@@ -69,6 +69,7 @@ _BY_ACTION = {action: group for group in RESELLER_GROUPS for action in group.act
 _BY_ACTION["res_cancellations"] = _BY_ID["sales"]
 # Extra group buttons gated by their own permission (``nav_inline._reseller_group_extras``).
 _BY_ACTION["res_order_purge"] = _BY_ID["sales"]
+_BY_ACTION["res_deposits"] = _BY_ID["sales"]
 
 
 def reseller_group(group_id: str) -> ResellerGroup | None:

@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message, PreCheckoutQuery
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.handlers.deposit_review_bot import send_review
 from app.services.pasarguard import failure_text
 from app.db.models import BotUser, Order, Payment, PaymentMethod, PaymentStatus
 from app.services.chat_records import keep_sent
@@ -351,13 +352,17 @@ async def _payrev_finish(callback: CallbackQuery, session: AsyncSession, result)
 
 
 @router.callback_query(F.data.startswith("payrev:ok:"))
-async def pay_approve(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
+async def pay_approve(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+):
     """Legacy + pending approve. Routes by diagnosis for old inline buttons."""
     payment = await load_reviewable_payment(callback, session, db_user)
     if not payment:
         return
     from app.services.payment_review_actions import execute_payment_legacy_ok
 
+    payment_id = int(payment.id)
     result = await execute_payment_legacy_ok(
         session,
         payment,
@@ -365,6 +370,10 @@ async def pay_approve(callback: CallbackQuery, session: AsyncSession, db_user: B
         bot=callback.bot,
     )
     await _payrev_finish(callback, session, result)
+    if result.is_deposit_refusal:
+        await send_review(
+            callback, session, db_user, payment_id, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+        )
 
 
 @router.callback_query(F.data.startswith("payrev:go:"))

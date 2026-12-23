@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.pasarguard import failure_text
 from app.db.models import BotUser, Order, Payment
 from app.services.delivery import send_delivery_to_user
+from app.services.deposit_ledger import DepositError, DepositReuse
 from app.services.orders import approve_payment
 from app.services.payment_review_diag import (
     PaymentReviewAction,
@@ -41,6 +42,8 @@ class PaymentActionResult:
     alert_fa: str = ""
     message_suffix: str = ""
     error: str | None = None
+    # The deposit was used before or lacks its tracking number: the caller offers the deposit's own screen.
+    is_deposit_refusal: bool = False
 
 
 async def _load_diag(
@@ -105,6 +108,7 @@ async def execute_payment_approve(
     reviewer_tg: int,
     bot: Any,
     source: str = "payrev:ok",
+    reuse: DepositReuse | None = None,
 ) -> PaymentActionResult:
     """First-time PENDING claim only. Refuses resume/resend kinds."""
     diag, _order = await _load_diag(session, payment)
@@ -118,7 +122,7 @@ async def execute_payment_approve(
             error="wrong_tool",
         )
     try:
-        order = await approve_payment(session, payment, reviewer_tg, bot=bot)
+        order = await approve_payment(session, payment, reviewer_tg, bot=bot, reuse=reuse)
     except Exception as exc:
         fresh = await session.get(Payment, int(payment.id))
         post, post_order = await _load_diag(session, fresh) if fresh else (diag, None)
@@ -139,6 +143,7 @@ async def execute_payment_approve(
             diag=post,
             alert_fa=alert_fa,
             error=str(exc),
+            is_deposit_refusal=isinstance(exc, DepositError),
         )
     send_err = await _deliver_and_notify(
         session, bot=bot, payment=payment, order=order, reviewer_tg=reviewer_tg
