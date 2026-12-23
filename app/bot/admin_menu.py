@@ -1,6 +1,6 @@
 """Keyboards of the owner's admin panel that are new with the nine-door home.
 
-The home is open work first, then search beside the command center, then the doors in pairs and
+The home is open work first, then search beside the command center, «🛍 فروش دستی», then the doors in pairs and
 «🖥 پاسارگارد» alone under them (settings holds the same button); «🎧 پشتیبانی» holds the tickets and the outage board.
 «📊 گزارش‌ها» collects the reports, and «🎨 ظاهر و دکمه‌ها» gathers everything about how the
 bot looks: button colors and texts and the main menu (the menu editor opens from the settings hub).
@@ -29,6 +29,7 @@ from app.bot.admin_menu_entries import (
     USER_PREVIEW,
     USERS_DOOR,
 )
+from app.bot.deposit_entries import ADMIN_HAND_SALE
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
 from app.bot.inbox_entries import ADMIN_INBOX
@@ -64,7 +65,7 @@ HOME_DOORS: tuple[HubEntry, ...] = (
 
 @editable_screen("a.home")
 def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None = None) -> InlineKeyboardMarkup:
-    """Open work (only while there is some), search and the command center, then the doors."""
+    """Open work (only while there is some), search and the command center, selling by hand, then the doors."""
     queue = queue or PendingCounts()
     rows: list[list[InlineKeyboardButton]] = []
     shortcuts = queue_shortcut_row(
@@ -79,7 +80,7 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
     badges = {SUPPORT_DOOR.callback: queue.tickets}
     doors = [_hub_entry_button(ui, door, badge=badges.get(door.callback, 0)) for door in HOME_DOORS]
     tools = [_hub_entry_button(ui, ADMIN_SEARCH), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)]
-    rows.extend(arrange_buttons([tools, *_pairs(doors), [_hub_entry_button(ui, PASARGUARD_DOOR)]], ui))
+    rows.extend(arrange_buttons([tools, [_hub_entry_button(ui, ADMIN_HAND_SALE)], *_pairs(doors), [_hub_entry_button(ui, PASARGUARD_DOOR)]], ui))
     rows.append(_hub_back_row(ui, callback_data=MAIN_MENU_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

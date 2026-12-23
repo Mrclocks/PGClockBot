@@ -55,7 +55,7 @@ class DeliveryTests(DepositCase):
         async def slow(*_args, **_kw):
             started.set()
             await asyncio.sleep(0.2)
-            return SimpleNamespace(id=11)
+            return SimpleNamespace(id=11, pg_user_id=70, pg_username="new")
 
         with patch(PROVISION, AsyncMock(side_effect=slow)) as create:
             first = asyncio.create_task(self.run_delivery(DeliveryRequest(BUYER, plan_id=1)))
@@ -100,7 +100,7 @@ class DeliveryTests(DepositCase):
         create.assert_awaited_once()
         async with self.Session() as session:
             await allow_retry(session, SHOP, self.record_id, reason="در پنل نبود", actor=ACTOR)
-        with patch(PROVISION, AsyncMock(return_value=SimpleNamespace(id=11))):
+        with patch(PROVISION, AsyncMock(return_value=SimpleNamespace(id=11, pg_user_id=70, pg_username="new"))):
             self.assertEqual(await self.run_delivery(request), 11)
         async with self.Session() as session:
             actions = set(await session.scalars(select(ShopStaffAction.action)))
@@ -134,7 +134,7 @@ class DeliveryTests(DepositCase):
         async def release_meanwhile(*_args, **_kw):
             with self.assertRaises(ledger.DepositError):
                 await release()
-            return SimpleNamespace(id=11)
+            return SimpleNamespace(id=11, pg_user_id=70, pg_username="new")
 
         with patch(PROVISION, AsyncMock(side_effect=release_meanwhile)):
             await self.run_delivery(DeliveryRequest(BUYER, plan_id=1))

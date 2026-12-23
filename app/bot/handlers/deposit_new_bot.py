@@ -3,8 +3,10 @@
 The draft lives in the person's chat state; photos are reduced to their marks at once and never stored.
 Every step checks ``deposits`` again; registering a used deposit needs ``deposit_override`` and a reason.
 
+Selling an account from the draft is ``deposit_sale_bot``; here the deposit is only written down.
+
 Callback data: ``dep:n`` new draft, ``dep:a`` one more photo or text, ``dep:f`` the draft, ``dep:e:<field>`` type a
-field, ``dep:u:<purpose>`` what was sold, ``dep:S`` register, ``dep:O`` register although used.
+field, ``dep:k:<S|O>`` ask what was sold, ``dep:S:<purpose>`` register, ``dep:O:<purpose>`` register although used.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from app.bot.deposit_common import (
     Rows,
     actor_of,
     button,
+    DRAFT,
     day,
     deposit_actor,
     markup_of,
@@ -32,6 +35,7 @@ from app.bot.deposit_common import (
     match_lines,
     may,
     money,
+    sale_buttons,
     show,
     staff_actor,
 )
@@ -66,7 +70,7 @@ CANCEL_CODE = "dep_new"
 FIELD_KEY = "dep_field"
 FORM_CALLBACK = f"{DEPOSIT_ROOT}:f"
 CLEAR = "پاک کردن"
-ASK_RECEIPT = "🧾 <b>بررسی و ثبت واریز</b>\n\nعکس رسید یا متن رسید و پیامک بانک را بفرستید. عکس نگه داشته نمی‌شود؛ فقط نشانه‌هایش ذخیره می‌شود."
+ASK_RECEIPT = "🛍 <b>فروش دستی و بررسی رسید</b>\n\nعکس رسید یا متن رسید و پیامک بانک را بفرستید. عکس نگه داشته نمی‌شود؛ فقط نشانه‌هایش ذخیره می‌شود."
 NOTHING_READ = "از این متن مبلغ، شمارهٔ پیگیری یا تاریخی خوانده نشد. متن کامل رسید یا عکس آن را بفرستید."
 PHOTO_UNREADABLE = "عکس خوانده نشد. دوباره بفرستید یا مشخصات را دستی وارد کنید."
 
@@ -160,21 +164,21 @@ async def draft_view(session: AsyncSession, actor: FeatureActor, draft: DepositD
     else:
         verdict = "✅ در واریزهای مصرف‌شده پیدا نشد. واریز شدن پول را در حساب خودتان ببینید."
     rows: Rows = []
+    if (draft.evidence.tracking_number or draft.evidence.photos) and not is_used:
+        # The amount may still be missing: the plan's price is offered on the next screens.
+        rows.append(sale_buttons(DRAFT))
     if missing is None and not is_used:
-        rows.append([button("✅ ثبت واریز", f"{DEPOSIT_ROOT}:S")])
+        rows.append([button("📝 فقط ثبت واریز، بدون ساخت اکانت", f"{DEPOSIT_ROOT}:k:S")])
     names = list(FIELDS)
     rows += [
         [button(f"✏️ {FIELDS[name].label}", f"{DEPOSIT_ROOT}:e:{name}") for name in names[start:start + 2]]
         for start in range(0, len(names), 2)
     ]
-    rows.append([
-        button(f"{'✅ ' if key == draft.purpose else ''}{label}", f"{DEPOSIT_ROOT}:u:{key}") for key, label in ledger.PURPOSES.items()
-    ])
     rows.append([button("➕ عکس یا متن رسید", f"{DEPOSIT_ROOT}:a")])
     rows += match_buttons(matches)
     if missing is None and is_used and may(actor, ledger.OVERRIDE_PERMISSION):
-        rows.append([button("⚠️ ثبت با وجود تکراری بودن", f"{DEPOSIT_ROOT}:O")])
-    text = format_message("🧾 بررسی و ثبت واریز", f"{_draft_lines(draft)}\n\n{verdict}")
+        rows.append([button("⚠️ ثبت با وجود تکراری بودن", f"{DEPOSIT_ROOT}:k:O")])
+    text = format_message("🛍 فروش دستی", f"{_draft_lines(draft)}\n\n{verdict}")
     return text, markup_of(rows, DEPOSIT_LIST_CALLBACK)
 
 
@@ -202,7 +206,7 @@ async def _ask_field(callback: CallbackQuery, state: FSMContext, draft: DepositD
     )
 
 
-@router.callback_query(F.data.regexp(rf"^{DEPOSIT_ROOT}:(?:[naf]|e:[a-z0-9_]{{1,20}}|u:[a-z]{{1,12}})$"))
+@router.callback_query(F.data.regexp(rf"^{DEPOSIT_ROOT}:(?:[naf]|e:[a-z0-9_]{{1,20}})$"))
 async def edit_draft(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
@@ -225,8 +229,6 @@ async def edit_draft(
             return
         await _ask_field(callback, state, draft, rest[0])
         return
-    if step == "u" and rest[0] in ledger.PURPOSES:
-        draft = replace(draft, purpose=rest[0])
     # A tap here leaves any prompt that was open.
     await state.set_state(None)
     await save_draft(state, draft)
@@ -234,7 +236,22 @@ async def edit_draft(
     await _show_draft(callback, session, actor, draft)
 
 
-@router.callback_query(F.data.in_({f"{DEPOSIT_ROOT}:S", f"{DEPOSIT_ROOT}:O"}))
+@router.callback_query(F.data.regexp(rf"^{DEPOSIT_ROOT}:k:[SO]$"))
+async def ask_purpose(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    actor = await deposit_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    if actor is None:
+        return
+    await callback.answer()
+    step = callback.data.rsplit(":", 1)[1]
+    rows: Rows = [[button(label, f"{DEPOSIT_ROOT}:{step}:{key}") for key, label in ledger.PURPOSES.items()]]
+    text = format_message("📝 ثبت واریز", "این پول بابت چه بود؟ سرویس را خودتان بیرون از اینجا داده‌اید یا می‌دهید.")
+    await show(callback, text, rows, FORM_CALLBACK)
+
+
+@router.callback_query(F.data.regexp(rf"^{DEPOSIT_ROOT}:[SO]:(?:{'|'.join(ledger.PURPOSES)})$"))
 async def register(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
@@ -242,9 +259,10 @@ async def register(
     actor = await deposit_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if actor is None:
         return
-    draft = await load_draft(state, actor.shop_id)
+    _root, step, purpose = callback.data.split(":")
+    draft = replace(await load_draft(state, actor.shop_id), purpose=purpose)
     reuse = None
-    if callback.data.endswith(":O"):
+    if step == "O":
         if not may(actor, ledger.OVERRIDE_PERMISSION):
             await callback.answer(feedback.NO_ACCESS, show_alert=True)
             return

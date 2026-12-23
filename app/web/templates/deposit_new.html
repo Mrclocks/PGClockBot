@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header %}
 {% from "_ds.html" import ds_sec, ds_foot %}
-{% block title %}بررسی و ثبت واریز{% endblock %}
+{% from "_deposit.html" import sale_fields with context %}
+{% block title %}فروش دستی{% endblock %}
 {% block content %}
 <div class="ds">
-{{ page_header('receipt', 'بررسی و ثبت واریز', back='/deposits', back_label='واریزها') }}
-{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+{{ page_header('receipt', 'فروش دستی', back='/deposits', back_label='واریزها') }}
 {# panel.js sends a form with a chosen file itself and hides the answer's text; this page shows it, so it opts out. #}
 <form method="post" action="/deposits" enctype="multipart/form-data" class="form-stack ds-page-stack" id="deposit-form" data-upload-xhr="1">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -33,7 +33,8 @@
   {% endcall %}
   <div id="deposit-verdict" class="ds-page-stack" aria-live="polite">{% include "_deposit_verdict.html" %}</div>
   {% call ds_sec('فروش') %}
-    <div class="form-field"><span>بابت</span>
+    {% if sale_kinds %}{{ sale_fields(sale_kinds, sale_plans, sale, sale_plan_id, sale_account_text, account, 'فقط ثبت') }}{% endif %}
+    <div class="form-field"{% if sale_kinds %} data-ds-show-when="#deposit-sale:none"{% if sale != 'none' %} hidden{% endif %}{% endif %}><span>بابت</span>
       <select name="purpose" id="deposit-purpose" data-ui-select="1" hidden>{% for key, label in purposes.items() %}<option value="{{ key }}"{% if v.purpose == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
       <div class="sales-seg ds-seg" role="radiogroup" aria-label="بابت" data-ds-choice data-ds-target="#deposit-purpose">
         {% for key, label in purposes.items() %}<button type="button" role="radio" aria-checked="{{ 'true' if v.purpose == key else 'false' }}" data-value="{{ key }}">{{ label }}</button>{% endfor %}
@@ -44,7 +45,7 @@
       <label class="form-field">یادداشت <input name="note" value="{{ v.note }}" maxlength="200" dir="auto" autocomplete="off" /></label>
     </div>
   {% endcall %}
-  {{ ds_foot('ثبت واریز', pinned=false) }}
+  {{ ds_foot('ثبت', pinned=false) }}
 </form>
 </div>
 <script src="/static/deposits.js?v={{ asset_v('deposits.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

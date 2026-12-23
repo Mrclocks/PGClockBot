@@ -15,7 +15,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
+from app.api.deposit_sale_pages import SALE_FIELDS, read_sale, sale_context
 from app.services import deposit_ledger as ledger
+from app.services import hand_sale
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
 from app.services.deposit_matching import (
@@ -54,11 +56,14 @@ IMAGE_UNREADABLE = "این فایل تصویر JPG، PNG یا WebP نیست"
 RESULTS = {
     "registered": "واریز ثبت شد و دیگر در ربات یا فروش دستی قابل استفاده نیست.",
     "released": "واریز آزاد شد و می‌تواند دوباره استفاده شود.",
-    "delivered": "سرویس مشتری آماده شد.",
+    "delivered": "اکانت مشتری آماده شد.",
     "retry": "می‌توانید دوباره تحویل بدهید.",
+    "absent": "در پنل انجام نشده بود؛ می‌توانید دوباره تحویل بدهید.",
     "saved": "اطلاعات رسید ذخیره شد.",
 }
-FIELDS = ("text", "amount", "tracking_number", "card_last4", "paid_on", "purpose", "customer_label", "note")
+FIELDS = (
+    "text", "amount", "tracking_number", "card_last4", "paid_on", "purpose", "customer_label", "note", *SALE_FIELDS,
+)
 
 
 @dataclass(slots=True)
@@ -128,7 +133,7 @@ async def _list_context(request: Request, session: AsyncSession, shop_id: int | 
 
 
 async def _register(session: AsyncSession, staff: dict, form: Mapping[str, object], deposit: DepositForm) -> int:
-    """Write the form's deposit down and commit; returns the record's id."""
+    """Write the form's deposit down, sell the account it asks for, and commit; returns the record's id."""
     shop_id = shop_of(staff)
     actor = actor_from_staff(staff, shop_id=shop_id)
     reuse = None
@@ -136,13 +141,19 @@ async def _register(session: AsyncSession, staff: dict, form: Mapping[str, objec
         if not may_override(staff):
             raise ledger.DepositError("برای ثبت واریز تکراری دسترسی ندارید")
         reuse = ledger.DepositReuse(note=parse_reason(form.get("reuse_reason")), by=actor)
+    written = ledger.ManualDeposit(
+        deposit.evidence(), deposit.values.get("purpose", ""), deposit.values.get("customer_label"),
+        deposit.values.get("note"),
+    )
+    request_key = parse_request_key(form.get("nonce"))
+    sale = read_sale(deposit.values)
+    if sale is not None:
+        sold = await hand_sale.sell(
+            session, staff, shop_id, written, sale, actor=actor, request_key=request_key, reuse=reuse
+        )
+        return sold.record_id
     record = await ledger.register_deposit(
-        session, shop_id,
-        ledger.ManualDeposit(
-            deposit.evidence(), deposit.values.get("purpose", ""), deposit.values.get("customer_label"),
-            deposit.values.get("note"),
-        ),
-        actor=actor, request_key=parse_request_key(form.get("nonce")), reuse=reuse,
+        session, shop_id, written, actor=actor, request_key=request_key, reuse=reuse
     )
     await session.commit()
     return int(record.id)
@@ -170,12 +181,13 @@ def register_deposit_pages(
         }
 
     async def form_page(
-        request: Request, staff: dict, values: dict[str, str], *, error: str | None = None,
+        request: Request, session: AsyncSession, staff: dict, values: dict[str, str], *, error: str | None = None,
         found: dict[str, object] | None = None, nonce: str = "",
     ) -> HTMLResponse:
         context = {
             "staff": staff, "v": values, "purposes": ledger.PURPOSES, "flash_err": error, "text_max": TEXT_MAX,
-            "nonce": nonce or new_request_key(), "can_override": may_override(staff), **(found or {}),
+            "nonce": nonce or new_request_key(), "can_override": may_override(staff),
+            **await sale_context(session, staff, shop_of(staff), values), **(found or {}),
         }
         return render(request, "deposit_new.html", context, status_code=400 if error else 200)
 
@@ -187,9 +199,10 @@ def register_deposit_pages(
         return render(request, "deposits.html", context | {"staff": staff})
 
     @app.get(PAGE + "/new", response_class=HTMLResponse)
-    async def deposit_new(request: Request, staff: dict = Depends(require_use)) -> HTMLResponse:
-        shop_of(staff)
-        return await form_page(request, staff, {"purpose": "new"})
+    async def deposit_new(
+        request: Request, staff: dict = Depends(require_use), session: AsyncSession = Depends(get_db)
+    ) -> HTMLResponse:
+        return await form_page(request, session, staff, {"purpose": "new"})
 
     @app.post(PAGE + "/read")
     async def deposit_read(text: str = Form(""), staff: dict = Depends(require_use)) -> dict[str, str]:
@@ -227,8 +240,14 @@ def register_deposit_pages(
         except ledger.DepositAlreadyUsed as exc:
             await rollback_quiet(session)
             found = await verdict(session, staff, deposit)
-            return await form_page(request, staff, deposit.values, error=str(exc), found=found, nonce=str(form.get("nonce") or ""))
+            return await form_page(
+                request, session, staff, deposit.values, error=str(exc), found=found, nonce=str(form.get("nonce") or "")
+            )
+        except hand_sale.SaleNotDelivered as exc:
+            # The deposit is written down; its page shows what went wrong and how to go on.
+            await rollback_quiet(session)
+            return RedirectResponse(f"{PAGE}/{exc.record_id}", status_code=303)
         except ValueError as exc:
             await rollback_quiet(session)
-            return await form_page(request, staff, deposit.values, error=str(exc))
+            return await form_page(request, session, staff, deposit.values, error=str(exc))
         return RedirectResponse(f"{PAGE}/{record_id}?ok=registered", status_code=303)

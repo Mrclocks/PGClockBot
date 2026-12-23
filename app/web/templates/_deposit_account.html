@@ -1,0 +1,8 @@
+{# The account a renewal is for, checked in the panel; its id goes with the form. #}
+{% from "_ds.html" import ico %}
+{% if account_error %}
+<div class="ds-note" data-tone="danger" role="alert">{{ ico('info') }}<span>{{ account_error }}</span></div>
+{% elif account %}
+<input type="hidden" name="account_id" value="{{ account.user_id }}">
+<div class="ds-note" data-tone="ok">{{ ico('info') }}<span><strong><bdi dir="ltr">{{ account.username }}</bdi></strong> · {{ account.status }}<br>مصرف {{ account.usage | fa }} · پایان {{ account.expire | fa }}<br>با تمدید، مصرف صفر می‌شود و حجم و مدت پلن از همین حالا شروع می‌شود.{% if account.service %} این اکانت به یک مشتری ربات وصل است و به او خبر داده می‌شود.{% endif %}</span></div>
+{% endif %}

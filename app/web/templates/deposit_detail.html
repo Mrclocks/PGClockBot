@@ -3,6 +3,7 @@
 {% from "macros.html" import page_header, act_label, search_submit %}
 {% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
 {% from "_deposit.html" import deposit_badge %}
+{% from "_deposit.html" import sale_fields with context %}
 {% set is_manual = record.source == 'manual' %}
 {% set needs_check = record.delivery_status in ['check', 'delivering'] %}
 {% block title %}واریز{% endblock %}
@@ -33,8 +34,6 @@
   <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-release">{{ act_label('آزاد کردن', 'آزاد', icon_name='refresh') }}</button>
   {%- endif %}
 {% endcall %}
-{% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
-{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
 
 <div class="card">
   <div class="card-flush-head"><h2>{{ record.amount | money }} تومان</h2>{{ deposit_badge(record) }}</div>
@@ -50,24 +49,60 @@
     {{ line('زمان ثبت', record.created_at | date, true) }}
     {{ line('پذیرفتن تکراری', (record.reuse_note ~ ' (' ~ record.reuse_by ~ ')') if record.reuse_note) }}
     {{ line('آزاد کردن', (record.release_note ~ ' (' ~ record.released_by ~ ')') if record.release_note) }}
+    {% if record.delivery_status %}{{ line('پلن', record.plan_name) }}{{ line('اکانت', record.panel_username, true) }}{% endif %}
     {{ line('تحویل', delivery_labels.get(record.delivery_status)) }}
   </ul>
   {% if record.service_id %}<p class="muted">سرویس {{ record.service_id | fa }} از همین واریز تحویل شد.</p>{% endif %}
 </div>
 
+{% if account_link or link_error %}
+<div class="card">
+  <h2>لینک اکانت</h2>
+  {% if link_error %}<p class="muted" role="status">{{ link_error }}</p>{% else %}
+  <div class="magic-link-item">
+    <span class="magic-link-label" id="deposit-link-label">برای مشتری بفرستید</span>
+    <div class="magic-link-field has-copy" dir="ltr">
+      <input class="magic-link-input" type="text" readonly value="{{ account_link }}" id="deposit-link" aria-labelledby="deposit-link-label" />
+      <button type="button" class="magic-link-copy" data-copy="{{ account_link }}" data-copy-from="#deposit-link" data-copy-idle="کپی" aria-label="کپی لینک اکانت">{{ btn_icon('copy', 'btn-ico') }}کپی</button>
+    </div>
+  </div>
+  {% if account_qr %}<img class="deposit-qr" src="data:image/png;base64,{{ account_qr }}" alt="QR لینک اکانت" />{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
 {% if needs_check and is_manual %}
 <div class="card">
   <h2>تحویل نیاز به بررسی دارد</h2>
-  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>نتیجهٔ تحویل معلوم نیست و شاید سرویس ساخته یا تمدید شده باشد. اول سرویس مشتری را در پنل ببینید.{% if record.delivery_note %} خطا: <bdi>{{ record.delivery_note }}</bdi>{% endif %}</span></div>
+  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>نتیجهٔ تحویل معلوم نیست و شاید اکانت ساخته یا تمدید شده باشد.{% if not can_check %} اول سرویس مشتری را در پنل ببینید.{% endif %}{% if record.delivery_note %} خطا: <bdi>{{ record.delivery_note }}</bdi>{% endif %}</span></div>
+  {% if can_check %}
+  <form method="post" action="/deposits/{{ record.id }}/check">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">{{ btn_icon('search', 'btn-ico') }}بررسی در پنل</button>
+  </form>
+  {% else %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-retry">{{ btn_icon('refresh', 'btn-ico') }}تحویل نشده؛ اجازهٔ تلاش دوباره</button>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if can_deliver and sale_kinds and not choices %}
+<div class="card" id="sell">
+  <h2>ساخت یا تمدید اکانت</h2>
+  {% if record.delivery_note and not flash_err %}<div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>آخرین تلاش انجام نشد: <bdi>{{ record.delivery_note }}</bdi></span></div>{% endif %}
+  <form method="post" action="/deposits/{{ record.id }}/sell" class="form-stack" id="deposit-sale-form" data-confirm="از همین واریز اکانت ساخته یا تمدید شود؟">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ sale_fields(sale_kinds, sale_plans, sale if sale in sale_kinds else (sale_kinds | list | first), sale_plan_id, sale_account_text, account) }}
+    <button type="submit" class="btn">{{ btn_icon('check', 'btn-ico') }}انجام شود</button>
+  </form>
 </div>
 {% endif %}
 
 {% if can_deliver %}
 <div class="card" id="deliver">
-  <h2>تحویل سرویس</h2>
+  <h2>تحویل به مشتری ربات</h2>
   {% if not choices %}
-  <p class="muted">مشتری را در ربات پیدا کنید تا از همین واریز سرویس بسازید یا تمدید کنید. اگر سرویس را بیرون از اینجا داده‌اید، لازم نیست.</p>
+  <p class="muted">اگر مشتری عضو ربات است، پیدایش کنید تا سرویس در حساب خودش بیاید. اگر سرویس را بیرون از اینجا داده‌اید، لازم نیست.</p>
   <form method="get" action="/deposits/{{ record.id }}#deliver" class="search-bar">
     <label class="search-bar-field"><input name="customer_q" value="{{ customer_q }}" maxlength="64" required placeholder="نام، یوزرنیم یا شناسهٔ تلگرام…" autocomplete="off" aria-label="جستجوی مشتری" /></label>
     {{ search_submit() }}
@@ -119,7 +154,8 @@
 {% if can_override and record.status == 'used' %}
 {{ reason_dialog('modal-deposit-release', 'آزاد کردن واریز', 'release', 'آزاد کردن', 'بعد از این، همین رسید دوباره در ربات و ثبت دستی پذیرفته می‌شود. سرویس یا اعتبار داده‌شده برنمی‌گردد.') }}
 {% endif %}
-{% if needs_check and is_manual %}
+{% if needs_check and is_manual and not can_check %}
 {{ reason_dialog('modal-deposit-retry', 'تلاش دوباره برای تحویل', 'retry', 'اجازهٔ تلاش دوباره', 'فقط وقتی ادامه بدهید که در پنل دیده‌اید سرویسی ساخته یا تمدید نشده است.') }}
 {% endif %}
+<script src="/static/deposits.js?v={{ asset_v('deposits.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endblock %}

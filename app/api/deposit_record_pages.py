@@ -14,9 +14,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deposit_pages import PAGE, SEARCH_MAX, may_override, result_text, shop_of
+from app.api.deposit_sale_pages import link_context, register_deposit_sale_pages, sale_context
 from app.db.models import DepositRecord
 from app.services import deposit_delivery as delivery
 from app.services import deposit_ledger as ledger
+from app.services import hand_sale
 from app.services.db_safe import rollback_quiet
 from app.services.deposit_text import paid_on_text
 from app.services.list_query import normalize_search_q
@@ -68,19 +70,26 @@ def register_deposit_record_pages(
     require_override = require_perm(ledger.OVERRIDE_PERMISSION)
 
     async def record_page(
-        request: Request, session: AsyncSession, staff: dict, record_id: int, error: str | None = None
+        request: Request, session: AsyncSession, staff: dict, record_id: int, error: str | None = None,
+        values: dict[str, str] | None = None,
     ) -> HTMLResponse:
         shop_id = shop_of(staff)
         try:
             record = await ledger.get_record(session, shop_id, record_id)
         except ledger.DepositError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
-        context = await _delivery_context(request, session, staff, record) | {
+        context = await _delivery_context(request, session, staff, record)
+        if context["can_deliver"]:
+            context |= await sale_context(session, staff, shop_id, values or {"sale": record.purpose or ""})
+        context |= await link_context(session, staff, record) | {
+            "can_check": hand_sale.can_check(record),
             "staff": staff, "record": record, "purposes": ledger.PURPOSES, "flash_err": error,
             "flash_ok": None if error else result_text(request), "can_override": may_override(staff),
             "delivery_labels": delivery.DELIVERY_LABELS, "paid_on_text": paid_on_text,
         }
         return render(request, "deposit_detail.html", context, status_code=400 if error else 200)
+
+    register_deposit_sale_pages(app, render=render, require_perm=require_perm, get_db=get_db, record_page=record_page)
 
     @app.get(PAGE + "/{record_id}", response_class=HTMLResponse)
     async def deposit_detail(

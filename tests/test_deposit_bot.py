@@ -35,7 +35,7 @@ class DepositBotCase(TrustBotCase):
 
     async def register(self) -> int:
         await self.write_receipt()
-        await self.tap("dep:S")
+        await self.tap("dep:S:new")
         return int((await self.records())[-1].id)
 
     async def waiting(self, payment_id: int = 20, user: int = BUYER, shop: int | None = SHOP) -> int:
@@ -62,8 +62,8 @@ class RegisterTests(DepositBotCase):
         self.assertIn("۲۵۰,۰۰۰", self.last().text)
         self.assertIn("123456", self.last().text)
         form = self.last()
-        await self.sim._tap(form, "dep:S")
-        await self.sim._tap(form, "dep:S")
+        await self.sim._tap(form, "dep:S:new")
+        await self.sim._tap(form, "dep:S:new")
         (record,) = await self.records()
         self.assertEqual((record.shop_id, record.source, record.amount, record.tracking_number), (SHOP, "manual", 250_000, "123456"))
 
@@ -76,7 +76,7 @@ class RegisterTests(DepositBotCase):
                 await self.tap("dep:e:amount")
                 await self.sim.type("۲۵۰٬۰۰۰")
                 if not await self.records():
-                    await self.tap("dep:S")
+                    await self.tap("dep:S:new")
         self.assertIn("مصرف شده", self.last().text)
         self.assertEqual([record.amount for record in await self.records()], [250_000])
 
@@ -86,17 +86,17 @@ class RegisterTests(DepositBotCase):
         await self.write_receipt()
         self.assertIn("مصرف شده", self.last().text)
         self.assertIn(f"dep:v:{record_id}", self.data())
-        self.assertNotIn("dep:S", self.data())
-        self.assertNotIn("dep:O", self.data())
-        await self.tap("dep:S")
-        await self.tap("dep:O")
+        self.assertNotIn("dep:k:S", self.data())
+        self.assertNotIn("dep:k:O", self.data())
+        await self.tap("dep:S:new")
+        await self.tap("dep:O:new")
         self.assertEqual(len(await self.records()), 1)
 
     async def test_the_override_asks_for_a_reason(self) -> None:
         await self.open(MANAGE)
         await self.register()
         await self.write_receipt()
-        await self.change("dep:O", "یک واریز برای دو سرویس")
+        await self.change("dep:O:new", "یک واریز برای دو سرویس")
         self.assertEqual((await self.records())[-1].reuse_note, "یک واریز برای دو سرویس")
 
     async def test_fields_are_typed_picked_and_cleared_and_names_are_escaped(self) -> None:
@@ -105,17 +105,17 @@ class RegisterTests(DepositBotCase):
         await self.tap("dep:e:customer_label")
         await self.sim.type(HOSTILE)
         self.assertIn("&lt;b&gt;Eve", self.last().text)
-        await self.tap("dep:u:renew")
         await self.tap("dep:e:paid_on")
         await self.sim.tap("امروز")
         await self.tap("dep:e:tracking_number")
         await self.sim.tap("پاک کردن")
         self.assertNotIn("123456", self.last().text)
-        self.assertNotIn("dep:S", self.data())
+        self.assertNotIn("dep:k:S", self.data())
         await self.tap("dep:e:tracking_number")
         await self.sim.type("!!")
         await self.sim.type("654321")
-        await self.tap("dep:S")
+        await self.tap("dep:k:S")
+        await self.tap("dep:S:renew")
         (record,) = await self.records()
         self.assertEqual((record.purpose, record.tracking_number, record.customer_label), ("renew", "654321", HOSTILE))
         self.assertIsNotNone(record.paid_on)
@@ -125,14 +125,14 @@ class RegisterTests(DepositBotCase):
         await self.write_receipt()
         await self.tap("dep:e:note")
         await self.sim.tap("انصراف")
-        self.assertIn("dep:S", self.data())
+        self.assertIn("dep:k:S", self.data())
         self.assertIn("123456", self.last().text)
 
     async def test_without_the_permission_nothing_opens(self) -> None:
         await self.open("dashboard,users,payments")
         await self.tap("nv:res:grp:sales")
         self.assertNotIn("dep:l:all:1", self.data())
-        for data in ("dep:l:all:1", "dep:n", "dep:S", "dep:v:1", "dep:d:1"):
+        for data in ("dep:l:all:1", "dep:n", "dep:S:new", "dep:k:S", "dep:z:0:0", "dep:x:0", "dep:Q:0:0:1:5", "dep:w:1", "dep:K:1", "dep:v:1", "dep:d:1"):
             await self.tap(data)
             self.assertEqual(self.sim.telegram.alerts[-1], feedback.NO_ACCESS)
 
@@ -205,7 +205,7 @@ class DeliveryTests(DepositBotCase):
         service = UserService(bot_user_id=BUYER, pg_username="new", shop_id=SHOP)
         session.add(service)
         await session.commit()
-        return SimpleNamespace(id=service.id)
+        return SimpleNamespace(id=service.id, pg_user_id=70, pg_username="new")
 
     async def test_a_strangers_customer_or_plan_is_refused(self) -> None:
         record_id = await self.prepare()

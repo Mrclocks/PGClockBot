@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, DepositRecord, Plan, UserService
@@ -53,6 +54,17 @@ class DeliveryRequest:
     customer_id: int
     plan_id: int | None = None
     service_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveryTarget:
+    """What a delivery aims at, so a lost answer can be looked up in the panel."""
+
+    plan_name: str
+    panel_username: str | None = None
+    # Set for a renewal only: a new account has no id before the panel answers.
+    panel_user_id: int | None = None
+    renews_until: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +117,7 @@ async def delivery_choices(session: AsyncSession, staff: dict, shop_id: int | No
     return DeliveryChoices(customer, plans, services[:SERVICE_CHOICES], can_create)
 
 
-async def _requested_plan(session: AsyncSession, staff: dict, plan_id: int | None) -> Plan | None:
+async def requested_plan(session: AsyncSession, staff: dict, plan_id: int | None) -> Plan | None:
     if plan_id is None:
         return None
     plan = await get_owned_plan(session, int(plan_id), staff)
@@ -114,14 +126,18 @@ async def _requested_plan(session: AsyncSession, staff: dict, plan_id: int | Non
     return plan
 
 
-async def _claim(session: AsyncSession, shop_id: int | None, record_id: int) -> None:
+async def claim_delivery(session: AsyncSession, shop_id: int | None, record_id: int, target: DeliveryTarget) -> None:
+    """Take the record for one delivery and save what it aims at, before the panel is called. Commits."""
     claimed = await session.execute(
         update(DepositRecord)
         .where(
             DepositRecord.id == int(record_id), in_shop(shop_id), DepositRecord.source == SOURCE_MANUAL,
             DepositRecord.status == STATUS_USED, DepositRecord.delivery_status.is_(None),
         )
-        .values(delivery_status=DELIVERING, delivery_note=None, delivery_at=func.now())
+        .values(
+            delivery_status=DELIVERING, delivery_note=None, delivery_at=func.now(), panel_username=target.panel_username,
+            panel_user_id=target.panel_user_id, renews_until=target.renews_until, plan_name=target.plan_name,
+        )
         .execution_options(synchronize_session=False)
     )
     await session.commit()
@@ -129,13 +145,25 @@ async def _claim(session: AsyncSession, shop_id: int | None, record_id: int) -> 
         raise DepositError(ALREADY_STARTED)
 
 
-async def _finish(session: AsyncSession, record_id: int, status: str, **values: object) -> None:
+async def finish_delivery(session: AsyncSession, record_id: int, status: str | None, **values: object) -> None:
+    """Close the claim: delivered, to be checked, or (``None``) open again because nothing was delivered."""
     await session.execute(
         update(DepositRecord)
         .where(DepositRecord.id == int(record_id), DepositRecord.delivery_status == DELIVERING)
         .values(delivery_status=status, delivery_at=func.now(), **values)
         .execution_options(synchronize_session=False)
     )
+
+
+def renewal_end(plan: Plan) -> datetime | None:
+    """When a renewal made now ends; None for a plan without an end."""
+    return datetime.now(timezone.utc) + timedelta(days=int(plan.duration_days)) if plan.duration_days else None
+
+
+def _target(plan: Plan, service: UserService | None) -> DeliveryTarget:
+    if service is None:
+        return DeliveryTarget(plan.name)
+    return DeliveryTarget(plan.name, service.pg_username, service.pg_user_id, renewal_end(plan))
 
 
 async def deliver(
@@ -148,7 +176,7 @@ async def deliver(
     amount = int(record.amount)
     customer = await _customer(session, shop_id, request.customer_id)
     customer_id, telegram_id = int(customer.id), int(customer.telegram_id or 0)
-    plan = await _requested_plan(session, staff, request.plan_id)
+    plan = await requested_plan(session, staff, request.plan_id)
     service = None
     if request.service_id is not None:
         service = await get_owned_service(
@@ -157,23 +185,26 @@ async def deliver(
         plan = plan or service.plan
     if plan is None:
         raise DepositError("پلن را انتخاب کنید")
-    await _claim(session, shop_id, record_id)
+    await claim_delivery(session, shop_id, record_id, _target(plan, service))
     try:
         if service is None:
             created = await admin_provision_service(
                 session, customer, plan, shop_id=shop_id, staff=staff, actor=actor.label
             )
-            service_id = int(created.id)
+            service_id, panel_user_id = int(created.id), created.pg_user_id
+            panel_username = created.pg_username
         else:
-            service_id = int(service.id)
+            service_id, panel_user_id, panel_username = int(service.id), service.pg_user_id, service.pg_username
             await admin_renew_service(session, service, plan=plan, reset_traffic=True, staff=staff)
     except Exception as exc:
         logger.warning("deposit delivery failed record=%s", record_id, exc_info=True)
         await rollback_quiet(session)
-        await _finish(session, record_id, CHECK, delivery_note=user_safe_error(exc, limit=200))
+        await finish_delivery(session, record_id, CHECK, delivery_note=user_safe_error(exc, limit=200))
         await session.commit()
         raise DepositError(UNKNOWN_OUTCOME) from exc
-    await _finish(session, record_id, DELIVERED, service_id=service_id)
+    await finish_delivery(
+        session, record_id, DELIVERED, service_id=service_id, panel_user_id=panel_user_id, panel_username=panel_username
+    )
     add_staff_action(
         session, actor, action="deposit_deliver", target_type="deposit", target_id=int(record_id), amount=amount
     )
@@ -186,6 +217,15 @@ async def deliver(
     return service_id
 
 
+def needs_check() -> ColumnElement[bool]:
+    """Deliveries whose outcome is unknown; a process that stopped in the middle leaves its claim behind."""
+    return or_(
+        DepositRecord.delivery_status == CHECK,
+        (DepositRecord.delivery_status == DELIVERING)
+        & (DepositRecord.delivery_at < func.now() - func.make_interval(0, 0, 0, 0, 0, 15)),
+    )
+
+
 async def allow_retry(
     session: AsyncSession, shop_id: int | None, record_id: int, *, reason: str, actor: StaffActor
 ) -> None:
@@ -194,13 +234,7 @@ async def allow_retry(
     cleared = await session.execute(
         update(DepositRecord)
         .where(
-            DepositRecord.id == int(record_id), in_shop(shop_id),
-            or_(
-                DepositRecord.delivery_status == CHECK,
-                # A process that stopped in the middle leaves the claim behind.
-                (DepositRecord.delivery_status == DELIVERING)
-                & (DepositRecord.delivery_at < func.now() - func.make_interval(0, 0, 0, 0, 0, 15)),
-            ),
+            DepositRecord.id == int(record_id), in_shop(shop_id), needs_check(),
         )
         .values(delivery_status=None, delivery_note=None, delivery_at=None)
         .execution_options(synchronize_session=False)

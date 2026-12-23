@@ -1354,7 +1354,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--g3); }
 .ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
 .ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--g3); }
-#deposit-verdict:empty { display: none; }
+.ds .deposit-qr { display: block; width: 200px; max-width: 100%; margin: var(--g3) auto 0; border-radius: var(--inner-radius); }
+#deposit-verdict:empty, [data-deposit-account]:empty { display: none; }
 #deposit-verdict[aria-busy="true"] { opacity: .6; }
 
 /* ===================================================================== «اشتراک من» (DESIGN_SYSTEM.md §6-5)

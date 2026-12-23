@@ -52,9 +52,14 @@ from app.services.pasarguard import (
 )
 from app.services.pg_access import staff_user_actions
 from app.services.pg_overview import traffic_meter
-from app.services.plan_hwid import plan_hwid_value, template_followup_payload
-from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
-from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
+from app.services.plan_user_create import (
+    CreatedPlanUser,
+    PlanUserOrder,
+    PlanUserRefused,
+    assign_error,
+    create_plan_user,
+    discard_plan_user,
+)
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
 from app.services.service_scope import assert_service_in_shop, service_shop_id, shop_services_clause
@@ -62,24 +67,19 @@ from app.services.shop_membership import ensure_member
 from app.services.provision_gate import (
     ProvisionError,
     hold_limit_change,
-    hold_plan_create,
     new_hold_key,
-    settle_failed_hold,
 )
 from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
-    charge_shop_change,
     charge_shop_changes,
     finish_charge,
     finish_charges,
-    read_template_volume,
     service_edit_changes,
-    settle_failed_charge,
     settle_failed_charges,
     shop_charges_at_creation,
 )
-from app.services.payg_pricing import ChargeEvent, ServiceChange
+from app.services.payg_pricing import ChargeEvent
 from app.services.service_connection_info import ConnectionRow, connection_lines_html, connection_rows, with_first_connection
 
 logger = logging.getLogger(__name__)
@@ -535,6 +535,47 @@ async def admin_create_bot_user(
     return user
 
 
+def assert_plan_assignable(plan: Plan, *, shop_id: int | None, staff: dict | None) -> None:
+    """The plan is active, belongs to the acting shop, and staff may create a panel user with it."""
+    from app.services.plans_catalog import plan_belongs_to_staff
+
+    if not plan.is_active:
+        raise ValueError("پلن غیرفعال است")
+    if plan.is_trial:
+        raise ValueError("پلن تست برای اختصاص دستی مجاز نیست")
+    if not _plan_matches_shop(plan, shop_id):
+        raise ValueError("این پلن متعلق به فروشگاه شما نیست")
+    if staff is not None and not plan_belongs_to_staff(plan, staff):
+        raise ValueError("دسترسی به این پلن ندارید")
+    # Shop isolation ∧ PasarGuard ACL (same axis as /pg/users create).
+    assert_staff_pg_user_action(staff, "create")
+
+
+def _assigned_service(user: BotUser, plan: Plan, created: CreatedPlanUser, *, username: str, remark: str, shop_id: int | None) -> UserService:
+    """The service row of a panel user just created for ``user``, with its quota cached."""
+    info = created.info
+    sub_url = user_subscription_url(info)
+    service = UserService(
+        bot_user_id=int(user.id),
+        plan_id=int(plan.id),
+        pg_user_id=created.user_id,
+        pg_username=info.get("username", username) if info else username,
+        subscription_url=sub_url,
+        subscription_token=extract_sub_token(sub_url),
+        remark=remark,
+        shop_id=shop_id,
+    )
+    plan_days = int(plan.duration_days or 0) or None
+    if info:
+        sync_service_quota_cache(service, info, fallback_duration_days=plan_days)
+    else:
+        sync_service_quota_cache(
+            service, expire_ts=created.limits.expire_ts, data_limit_bytes=created.limits.data_limit,
+            fallback_duration_days=plan_days,
+        )
+    return service
+
+
 async def admin_provision_service(
     session: AsyncSession,
     user: BotUser,
@@ -549,186 +590,36 @@ async def admin_provision_service(
     ``shop_id`` is the acting shop (None = platform): the plan, the panel admin and the
     stored service all belong to it, whatever shop the customer is attributed to.
     """
-    import time
+    # orders imports from this module, so its helper is loaded on use.
+    from app.services.orders import generate_pg_username
 
-    from app.services.orders import _reseller_pg_link, generate_pg_username
-    from app.services.pasarguard import (
-        build_user_create_payload,
-        extract_sub_token,
-        parse_group_ids,
-    )
-    from app.services.plans_catalog import plan_belongs_to_staff
-    from app.services.provision_gate import assert_provision_create
-
-    if not plan.is_active:
-        raise ValueError("پلن غیرفعال است")
-    if plan.is_trial:
-        raise ValueError("پلن تست برای اختصاص دستی مجاز نیست")
-    if not _plan_matches_shop(plan, shop_id):
-        raise ValueError("این پلن متعلق به فروشگاه شما نیست")
-    if staff is not None and not plan_belongs_to_staff(plan, staff):
-        raise ValueError("دسترسی به این پلن ندارید")
-    # Shop isolation ∧ PasarGuard ACL (same axis as /pg/users create).
-    assert_staff_pg_user_action(staff, "create")
-
+    assert_plan_assignable(plan, shop_id=shop_id, staff=staff)
     shop_rid = int(shop_id) if shop_id else None
-    if shop_rid:
-        from app.services.pasarguard import get_pg_for_reseller
-
-        pg = await get_pg_for_reseller(session, shop_rid)
-    else:
-        from app.services.pasarguard import get_pg
-
-        pg = get_pg()
-
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
-    data_limit = None
-    expire = None
-    if plan.data_limit_gb is not None:
-        data_limit = int(float(plan.data_limit_gb) * GB)
-    if plan.duration_days:
-        expire = int(time.time()) + int(plan.duration_days) * 86400
-    hwid_value = plan_hwid_value(plan)
-    on_hold = delivery_on_hold(plan, now_ts=int(time.time()))
-
-    # Always run provision gate when staff is present (Owner Hybrid limited role too).
-    # Reseller shop also passes username/role for quota ownership checks.
-    if staff is not None or shop_rid:
-        try:
-            await assert_provision_create(
-                session,
-                staff=staff,
-                reseller_user_id=shop_rid,
-                pg_admin_username=pg_owner,
-                pg_role_id=pg_role_id,
-                data_limit=data_limit,
-                expire_ts=expire,
-                hwid_limit=hwid_value,
-                from_template=bool(plan.pg_template_id),
-                template_id=plan.pg_template_id or None,
-                on_hold_timeout=delivery_wait_seconds(plan),
-                quantity=1,
-            )
-        except ProvisionError as e:
-            raise ValueError(e.message) from e
-
-    group_ids = None
-    if not plan.pg_template_id:
-        group_ids = parse_group_ids(getattr(plan, "pg_group_ids", None))
-        if not group_ids and not plan_uses_panel_groups(plan):
-            raise ValueError(
-                "هیچ گروهی برای ساخت کاربر انتخاب نشده — در وب‌پنل برای پلن، گروه پاسارگارد را انتخاب کنید"
-            )
-
     actor_label = (actor or "admin")[:64]
-    note = f"PGClockBot manual assign by {actor_label}"
-
-    username = await generate_pg_username(
-        session,
-        user_id=int(user.id),
-        plan=plan,
-        reseller_id=shop_rid,
-    )
-
-    hold = await _hold_assign_volume(session, shop_rid, pg, plan, data_limit)
-    assign_charge = await _charge_assign(session, shop_rid, pg, plan, data_limit, hold, username)
-    pg_uid: int | None = None
+    username = await generate_pg_username(session, user_id=int(user.id), plan=plan, reseller_id=shop_rid)
     try:
-        if plan.pg_template_id:
-            pg_user = await pg.create_user_from_template(
-                {
-                    "username": username,
-                    "user_template_id": plan.pg_template_id,
-                    "note": note,
-                }
-            )
-        else:
-            pg_user = await pg.create_user(
-                build_user_create_payload(
-                    username=username,
-                    group_ids=group_ids or [],
-                    data_limit=data_limit,
-                    expire_ts=expire,
-                    hwid_limit=hwid_value,
-                    note=note,
-                    on_hold=on_hold,
-                )
-            )
-        raw_uid = pg_user.get("id") if isinstance(pg_user, dict) else None
-        if raw_uid:
-            pg_uid = int(raw_uid)
-        if plan_uses_panel_groups(plan):
-            assert_panel_assigned_group(pg_user if isinstance(pg_user, dict) else None)
-        followup = template_followup_payload(plan, is_custom=False, data_limit=data_limit, expire_ts=expire)
-        if followup and pg_uid:
-            await pg.modify_user_by_id(pg_uid, followup)
-
-        if shop_rid and getattr(pg, "_login_username", None) is None:
-            owner_name = (pg_owner or "").strip()
-            if not owner_name or not pg_uid:
-                raise ValueError(
-                    "کاربر ساخته شد ولی مالکیت قابل تنظیم نیست — اختصاص لغو شد"
-                )
-            await pg.set_owner_by_id(int(pg_uid), owner_name)
-        elif shop_rid and not pg_uid:
-            raise ValueError("ساخت کاربر پاسارگارد شناسه برنگرداند — اختصاص لغو شد")
-
-        sub_url = user_subscription_url(pg_user if isinstance(pg_user, dict) else None)
-        service = UserService(
-            bot_user_id=int(user.id),
-            plan_id=int(plan.id),
-            pg_user_id=pg_uid,
-            pg_username=(pg_user.get("username", username) if isinstance(pg_user, dict) else username),
-            subscription_url=sub_url,
-            subscription_token=extract_sub_token(sub_url),
-            remark=f"manual:{actor_label}",
-            shop_id=shop_rid,
+        created = await create_plan_user(session, PlanUserOrder(
+            plan=plan, shop_id=shop_rid, staff=staff, username=username,
+            note=f"PGClockBot manual assign by {actor_label}",
+        ))
+    except PlanUserRefused:
+        raise
+    except Exception as exc:
+        raise assign_error(exc) from exc
+    try:
+        service = _assigned_service(
+            user, plan, created, username=username, remark=f"manual:{actor_label}", shop_id=shop_rid
         )
-        plan_days = int(getattr(plan, "duration_days", 0) or 0) or None
-        if isinstance(pg_user, dict):
-            sync_service_quota_cache(
-                service, pg_user, fallback_duration_days=plan_days
-            )
-        else:
-            sync_service_quota_cache(
-                service,
-                expire_ts=expire,
-                data_limit_bytes=data_limit,
-                fallback_duration_days=plan_days,
-            )
         session.add(service)
         await ensure_member(session, int(user.id), shop_rid)
-        await release_volume_hold(session, hold)
-        await finish_charge(session, assign_charge, commit=False)
+        await release_volume_hold(session, created.hold)
+        await finish_charge(session, created.charge, commit=False)
         await session.commit()
         await session.refresh(service)
         return service
     except Exception as exc:
-        if pg_uid:
-            try:
-                await pg.delete_user_by_id(int(pg_uid))
-            except Exception:
-                logger.debug(
-                    "rollback PG user failed uid=%s", pg_uid, exc_info=True
-                )
-        await session.rollback()
-        await settle_failed_hold(session, hold, exc, panel_touched=True)
-        await settle_failed_charge(session, assign_charge, exc, panel_touched=True)
-        from app.services.pasarguard import PasarGuardError
-
-        if isinstance(exc, PasarGuardError):
-            raise ValueError(
-                exc.user_message(
-                    fallback="ساخت کاربر در پاسارگارد ناموفق بود"
-                )
-            ) from exc
-        if isinstance(exc, ValueError):
-            raise
-        from app.services.redact import user_safe_error
-
-        raise ValueError(
-            user_safe_error(exc, fallback="اختصاص پلن ناموفق بود", limit=400)
-        ) from exc
+        await discard_plan_user(session, created, exc)
+        raise assign_error(exc) from exc
 
 
 async def admin_credit_user_wallet(
@@ -1077,42 +968,6 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
     new = new_expire if new_expire.tzinfo else new_expire.replace(tzinfo=timezone.utc)
     if new > old and new > datetime.now(timezone.utc):
         service.cleanup_warn_stage = 0
-
-
-async def _hold_assign_volume(
-    session: AsyncSession, shop_rid: int | None, pg: Any, plan: Plan, data_limit: int | None
-) -> HeldVolume | None:
-    """Hold a manual assignment's volume in the shop's ceiling before the panel create."""
-    try:
-        return await hold_plan_create(
-            session, shop_id=shop_rid, pg=pg, template_id=plan.pg_template_id,
-            data_limit=data_limit, key=new_hold_key("assign"),
-        )
-    except ProvisionError as e:
-        raise ValueError(e.message) from e
-
-
-async def _charge_assign(
-    session: AsyncSession, shop_rid: int | None, pg: Any, plan: Plan, data_limit: int | None,
-    hold: HeldVolume | None, username: str,
-) -> ResellerCharge | None:
-    """Take the shop's PAYG charge for a manual assignment; frees the hold when refused."""
-    if not shop_rid or not await shop_charges_at_creation(session, int(shop_rid)):
-        return None
-    try:
-        limit, days = int(data_limit or 0), int(plan.duration_days or 0)
-        if plan.pg_template_id:
-            limit, days = await read_template_volume(pg, int(plan.pg_template_id))
-        return await charge_shop_change(
-            session, shop_id=int(shop_rid),
-            change=ServiceChange(ChargeEvent.CREATE, data_limit_bytes=limit, days=days),
-            request_key=f"assign:{new_request_key()}", pg_username=username,
-            panel_target={"plan_id": int(plan.id), "username": username}, created_by="assign",
-        )
-    except ProvisionError as e:
-        await release_volume_hold(session, hold)
-        await session.commit()
-        raise ValueError(e.message) from e
 
 
 async def _charge_quota_edit(

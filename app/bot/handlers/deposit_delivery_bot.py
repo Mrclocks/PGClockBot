@@ -54,7 +54,7 @@ def _name(user: BotUser) -> str:
     return user.full_name or user.username or str(user.telegram_id)
 
 
-async def _delivery_actor(
+async def delivery_actor(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool, reseller_owner_id: int | None
 ) -> FeatureActor | None:
     """The actor with the shop's live panel rights, or ``None`` after telling them they may not."""
@@ -78,7 +78,7 @@ async def ask_customer(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    actor = await _delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    actor = await delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if actor is None:
         return
     record_id = int(callback.data.split(":")[2])
@@ -146,7 +146,7 @@ async def pick_item(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    actor = await _delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    actor = await delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if actor is None:
         return
     record_id, user_id = (int(part) for part in callback.data.split(":")[2:4])
@@ -181,7 +181,7 @@ async def confirm_or_deliver(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    actor = await _delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    actor = await delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if actor is None:
         return
     _root, step, raw_record, raw_user, kind, raw_item = callback.data.split(":")
@@ -222,7 +222,7 @@ async def allow_retry(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext | None = None,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    actor = await _delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    actor = await delivery_actor(callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if actor is None:
         return
     reason = await take_reason(state, callback)
