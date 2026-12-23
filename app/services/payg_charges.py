@@ -239,14 +239,36 @@ async def reserve_charge(
     return charge
 
 
-async def _debit(session: AsyncSession, profile: ResellerProfile, charge: ResellerCharge, request: ChargeRequest) -> None:
+async def take_charge(
+    session: AsyncSession, profile: ResellerProfile, request: ChargeRequest, quote: ChargeQuote, *, note: str
+) -> ResellerCharge:
+    """Take an already priced charge inside the caller's transaction; the caller commits or rolls back.
+
+    For a sale that is written to the database together with its charge, so neither exists without
+    the other. Raises ``WalletShortfall``.
+    """
+    request_key = checked_request_key(request.request_key)
+    latest = await _latest_attempt(session, int(profile.user_id), request_key)
+    if latest is not None and _reusable(latest) is not None:
+        return latest
+    attempt = int(latest.attempt) + 1 if latest is not None else 1
+    charge = _new_charge(profile, request, quote, request_key=request_key, attempt=attempt)
+    session.add(charge)
+    await session.flush()
+    await _debit(session, profile, charge, request, note=note)
+    return charge
+
+
+async def _debit(
+    session: AsyncSession, profile: ResellerProfile, charge: ResellerCharge, request: ChargeRequest, *, note: str = ""
+) -> None:
     await record_payg_ledger_entry(
         session,
         profile,
         kind=KIND_CHARGE,
         amount=-int(charge.amount),
         idempotency_key=charge.idempotency_key,
-        note=f"{request.change.event} {request.pg_username}"[:255],
+        note=(note or f"{request.change.event} {request.pg_username}")[:255],
         created_by=request.created_by,
         use_credit=True,
     )
@@ -337,8 +359,11 @@ async def send_to_review(session: AsyncSession, charge: ResellerCharge) -> bool:
     return claimed
 
 
-async def refund_charge(session: AsyncSession, charge: ResellerCharge, *, reason: str) -> bool:
-    """The panel definitely did not apply the change: return the money once (to the parent too)."""
+async def refund_charge(session: AsyncSession, charge: ResellerCharge, *, reason: str, commit: bool = True) -> bool:
+    """The panel definitely did not apply the change: return the money once (to the parent too).
+
+    ``commit=False`` joins the caller's transaction (for example the one that removes what was sold).
+    """
     charges = await _with_linked(session, charge)
     if not await _claim(session, charges[0], allowed=_OPEN, to=ChargeStatus.REFUNDED):
         # Already settled or refunded: the claim wrote nothing, so the caller's session is untouched.
@@ -360,7 +385,8 @@ async def refund_charge(session: AsyncSession, charge: ResellerCharge, *, reason
             idempotency_key=f"payg-refund:{int(item.id)}",
             note=(reason or "")[:255],
         )
-    await session.commit()
+    if commit:
+        await session.commit()
     return True
 
 

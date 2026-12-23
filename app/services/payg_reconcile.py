@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import PaygPanelSnapshot, ResellerCharge, ResellerProfile, UserService
+from app.db.models import OrgPrincipalProvision, PaygPanelSnapshot, ResellerCharge, ResellerProfile, UserService
 from app.services.billing import BILLING_MODE_PAYG, WalletShortfall
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import parse_expire
@@ -39,6 +39,8 @@ MAX_PANEL_USERS = 50_000
 MAX_CHARGES_PER_SHOP = 5_000
 SHOP_LIMIT = 500
 SECONDS_PER_DAY = 86400
+# ``representative_creation.STATUS_PENDING``.
+CREATION_PENDING = "pending"
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _PERIOD_EVENTS = frozenset({ChargeEvent.RENEW, ChargeEvent.REACTIVATE})
 # Every event whose charge paid for volume; a renewal pays for its whole new volume.
@@ -305,12 +307,20 @@ async def reconcile_shop(
 
 
 async def sweep_stale_pending(session: AsyncSession, *, now: datetime, older_than: timedelta = HOLD_TTL) -> int:
-    """Charges left pending (a crash between the panel call and the settle) go to review."""
+    """Charges left pending (a crash between the panel call and the settle) go to review.
+
+    The charge of a sub-representative that is still being made is closed by its creation instead:
+    a refund from the review list could be followed by the creation finishing after all.
+    """
     cutoff = now - older_than
+    being_made = select(OrgPrincipalProvision.pg_username).where(OrgPrincipalProvision.status == CREATION_PENDING)
     stale = (
         await session.scalars(
             select(ResellerCharge)
             .where(ResellerCharge.status == str(ChargeStatus.PENDING), ResellerCharge.created_at < cutoff)
+            .where(or_(
+                ResellerCharge.event != str(ChargeEvent.CHILD_SHARE), ResellerCharge.pg_username.not_in(being_made)
+            ))
             .order_by(ResellerCharge.id)
             .limit(MAX_CHARGES_PER_SHOP)
         )

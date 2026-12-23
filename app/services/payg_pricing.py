@@ -44,6 +44,8 @@ class ChargeEvent(StrEnum):
     ADD_DAYS = "add_days"
     RESET = "reset"
     REACTIVATE = "reactivate"
+    # Volume a representative buys for its sub-representative (``prepaid_shares``), not for a panel user.
+    CHILD_SHARE = "child_share"
 
 
 # Events that start a new period for the user: full volume, full user price.

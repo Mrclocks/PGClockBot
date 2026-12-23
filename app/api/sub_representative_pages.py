@@ -26,6 +26,7 @@ from app.services.formatting import format_number
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
 from app.services.pg_panel_access import pg_login_open
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
@@ -87,6 +88,11 @@ def _number(form: Mapping[str, Any], name: str) -> int:
         raise ShareError(BAD_NUMBER) from None
 
 
+def _expected_amount(form: Mapping[str, Any]) -> int | None:
+    """The price the form showed; None for a form that showed none."""
+    return _number(form, "expected_amount") if form.get("expected_amount") else None
+
+
 def _groups(form: Any) -> tuple[int, ...]:
     """The ticked groups; the marker tells a form that showed none from one with every box empty."""
     if not form.get("groups_shown"):
@@ -118,6 +124,7 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "q": query,
         "package": await desk.own_package_of(session, staff),
         "may_create": staff_may_create_children(staff),
+        "is_prepaid": await desk.offer_for_new(session, staff) is not None,
         "can_hold_shops": may_hold_shops(staff),
         "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in shown]),
         "flash_ok": request.query_params.get("ok"),
@@ -194,7 +201,7 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
         groups, groups_error = await _group_access(desk.groups_for_new(session, staff))
         return render(request, "_sub_representative_new.html", {
             "staff": staff, "package": package, "idempotency_key": secrets.token_hex(16),
-            "groups": groups, "groups_error": groups_error,
+            "groups": groups, "groups_error": groups_error, "offer": await desk.offer_for_new(session, staff),
         })
 
     @app.post(BASE_URL)
@@ -207,7 +214,7 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
             result = await provision_level2_child(session, staff, Level2ProvisionRequest(
                 pg_username=str(form.get("username") or ""), idempotency_key=str(form.get("idempotency_key") or ""),
                 gb=_number(form, "gb"), users=_number(form, "users"), pg_password=str(form.get("password") or ""),
-                group_ids=_groups(form),
+                group_ids=_groups(form), expected_amount=_expected_amount(form),
             ))
             if not result.created:
                 return _back(ok="این نماینده قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
@@ -231,10 +238,15 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         except (PrincipalLifecycleError, ShareError) as exc:
             raise HTTPException(status_code=404, detail=_message(exc)) from exc
         room, room_error = await _room_text(session, card, family)
+        try:
+            offer = await desk.offer_for(session, staff, family)
+        except ShareError as exc:
+            offer, room_error = None, room_error or str(exc)
         groups, groups_error = await _group_access(desk.groups_of(session, family))
         return render(request, "_sub_representative_card.html", {
             "staff": staff, "child": card, "room": room, "room_error": room_error,
-            "groups": groups, "groups_error": groups_error,
+            "groups": groups, "groups_error": groups_error, "offer": offer,
+            "wallet": "کیف پول نمایندهٔ بالادست" if is_explicit_owner_staff(staff) else "کیف پول شما",
         })
 
 
@@ -248,7 +260,8 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
 
         async def save() -> Response:
             result = await desk.change_share(
-                session, staff, principal_id, gb=_number(form, "gb"), users=_number(form, "users")
+                session, staff, principal_id, gb=_number(form, "gb"), users=_number(form, "users"),
+                expected_amount=_expected_amount(form),
             )
             return _back(ok=SAVED if result.applied else SAVED + APPLYING)
 
