@@ -150,6 +150,10 @@
         </div>
         <small class="muted">حداقل یک گروه — برای ثابت و PAYG</small>
       </div>
+      <div id="edit-group-limit" class="ds-rows" {% if is_system_plan %}hidden{% endif %}>
+        <input type="hidden" name="group_limit_shown" value="1" />
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'فقط روی نماینده‌هایی که از این به بعد با این پلن ساخته می‌شوند؛ نماینده‌های فعلی تغییر نمی‌کنند', plan.limit_to_groups) }}
+      </div>
       <label class="form-field" id="edit-role-field" {% if is_system_plan %}hidden{% endif %}>نقش پاسارگارد
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
           <option value="ready"{% if not plan.pg_role_id %} selected{% endif %}>نقش آمادهٔ نماینده (پیشنهادی)</option>
@@ -304,6 +308,7 @@
     setHidden(document.getElementById('edit-buy-extra-block'), isAddon || payg);
     setHidden(document.getElementById('edit-renew-carry-block'), isAddon || payg);
     setHidden(document.getElementById('edit-groups'), isAddon || isCurrent);
+    setHidden(document.getElementById('edit-group-limit'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-role-field'), isAddon || isCurrent);
     if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته (تومان)' : 'قیمت (تومان)';
     if (priceHint) {

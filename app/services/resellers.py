@@ -51,6 +51,7 @@ from app.services.pg_admin_roles import (
     resolve_new_admin_role,
 )
 from app.services.pg_role_ceiling import new_admin_data_limit
+from app.services.representative_group_roles import plan_group_limit, plan_role_id
 from app.services.representative_role import default_role_id
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
@@ -675,6 +676,7 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
         f"گروه‌های پاسارگارد: <code>{html.escape(groups) if groups else '—'}</code>"
+        + (" (محدود به همین‌ها)" if plan_group_limit(plan) else "")
     )
     role_id = getattr(plan, "pg_role_id", None)
     lines.append(
@@ -1421,6 +1423,7 @@ async def provision_reseller(
     if tid is not None:
         payload["telegram_id"] = tid
     chosen_role = int(role_id) if role_id else await default_role_id(get_pg())
+    chosen_role = await plan_role_id(get_pg(), plan, chosen_role)
     role_id, ceiling = await resolve_new_admin_role(get_pg(), chosen_role)
     apply_admin_role(payload, role_id)
     if plan is not None and is_subscription_plan(plan):

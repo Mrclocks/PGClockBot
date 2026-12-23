@@ -22,6 +22,7 @@ from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.bot_links import bot_deep_link
 from app.services.bot_setting_values import parse_bounded_int
 from app.services.db_safe import rollback_quiet
+from app.services.formatting import format_number
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
 from app.services.pg_panel_access import pg_login_open
@@ -31,6 +32,8 @@ from app.services.principal_child_provisioning import (
     provision_level2_child,
 )
 from app.services.principal_l2_lifecycle import PrincipalLifecycleError
+from app.services.representative_group_roles import PICK_ONE, GroupError
+from app.services.representative_groups import GroupAccess
 from app.services.representative_rights import staff_may_create_children
 from app.services.representative_shares import ShareError
 from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
@@ -47,6 +50,8 @@ NUMBER_MAX = 10**9
 BAD_NUMBER = "حجم و تعداد کاربر باید عدد صحیح باشند"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
 SAVED = "حجم و تعداد کاربر ذخیره شد"
+GROUPS_SAVED = "گروه‌ها ذخیره شد: {names}. سرویس‌های قبلی مشتریان در گروه خودشان می‌مانند"
+BROKEN_PLANS = "؛ {count} پلن فعال این فروشگاه به گروه دیگری وصل است و خرید تازه از آن تحویل نمی‌شود، گروه آن‌ها را عوض کنید"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
 PENDING = "پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند"
@@ -82,6 +87,25 @@ def _number(form: Mapping[str, Any], name: str) -> int:
         raise ShareError(BAD_NUMBER) from None
 
 
+def _groups(form: Any) -> tuple[int, ...]:
+    """The ticked groups; the marker tells a form that showed none from one with every box empty."""
+    if not form.get("groups_shown"):
+        return ()
+    ids = tuple(sorted({_number({"group": raw}, "group") for raw in form.getlist("group")}))
+    if not ids:
+        raise GroupError(PICK_ONE)
+    return ids
+
+
+async def _group_access(work: Awaitable[GroupAccess]) -> tuple[GroupAccess | None, str]:
+    """The groups to choose from, or why they are not known now; the form works without them."""
+    try:
+        return await work, ""
+    except (ShareError, PrincipalLifecycleError) as exc:
+        logger.info("groups for a sub-representative unknown", exc_info=True)
+        return None, str(exc)
+
+
 async def children_page(request: Request, session: AsyncSession, staff: dict[str, Any], *, render: Callable) -> Response:
     """The list for a level-1 representative (``GET /resellers``)."""
     children = await desk.list_children(session, staff)
@@ -94,7 +118,6 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "q": query,
         "package": await desk.own_package_of(session, staff),
         "may_create": staff_may_create_children(staff),
-        "idempotency_key": secrets.token_hex(16),
         "can_hold_shops": may_hold_shops(staff),
         "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in shown]),
         "flash_ok": request.query_params.get("ok"),
@@ -161,6 +184,19 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
         """Price lists for sub-representatives are gone; old bookmarks land on the list."""
         return RedirectResponse(LIST_URL, status_code=303)
 
+    @app.get(BASE_URL + "/new", response_class=HTMLResponse)
+    async def new_sub_representative(
+        request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        if not staff_may_create_children(staff):
+            raise HTTPException(status_code=403, detail="forbidden")
+        package = await desk.own_package_of(session, staff)
+        groups, groups_error = await _group_access(desk.groups_for_new(session, staff))
+        return render(request, "_sub_representative_new.html", {
+            "staff": staff, "package": package, "idempotency_key": secrets.token_hex(16),
+            "groups": groups, "groups_error": groups_error,
+        })
+
     @app.post(BASE_URL)
     async def create_sub_representative(
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
@@ -171,6 +207,7 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
             result = await provision_level2_child(session, staff, Level2ProvisionRequest(
                 pg_username=str(form.get("username") or ""), idempotency_key=str(form.get("idempotency_key") or ""),
                 gb=_number(form, "gb"), users=_number(form, "users"), pg_password=str(form.get("password") or ""),
+                group_ids=_groups(form),
             ))
             if not result.created:
                 return _back(ok="این نماینده قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
@@ -194,8 +231,10 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         except (PrincipalLifecycleError, ShareError) as exc:
             raise HTTPException(status_code=404, detail=_message(exc)) from exc
         room, room_error = await _room_text(session, card, family)
+        groups, groups_error = await _group_access(desk.groups_of(session, family))
         return render(request, "_sub_representative_card.html", {
             "staff": staff, "child": card, "room": room, "room_error": room_error,
+            "groups": groups, "groups_error": groups_error,
         })
 
 
@@ -214,6 +253,20 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
             return _back(ok=SAVED if result.applied else SAVED + APPLYING)
 
         return await _guarded(session, save(), what="share")
+
+    @app.post(CARD_URL + "/groups")
+    async def save_groups(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def save() -> Response:
+            done = await desk.change_groups(session, staff, principal_id, _groups(form))
+            broken = BROKEN_PLANS.format(count=format_number(done.broken_plans)) if done.broken_plans else ""
+            return _back(ok=GROUPS_SAVED.format(names=done.names) + broken)
+
+        return await _guarded(session, save(), what="groups")
 
     @app.post(CARD_URL + "/take-back")
     async def take_back(

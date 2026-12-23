@@ -1,0 +1,10 @@
+{#- Group tags of a sub-representative's forms. ``access`` is a GroupAccess (representative_groups.py). -#}
+{% from "_ds.html" import ico %}
+{% macro group_tags(access) -%}
+<input type="hidden" name="groups_shown" value="1" />
+<div class="ds-tags" data-ds-require-one data-ds-label="گروه‌ها">
+  {% for g in access.choices %}
+  <label class="ds-tag"><input type="checkbox" name="group" value="{{ g.id }}"{% if g.chosen %} checked{% endif %} />{{ ico('check') }}{{ g.name }}</label>
+  {% endfor %}
+</div>
+{%- endmacro %}

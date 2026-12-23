@@ -68,6 +68,14 @@ class CreateResellerPlanTests(ResellerPlanFormCase):
         await self.submit("/resellers/plans", form)
         self.assertTrue((await self.plan_named("Std")).pg_login_allowed)
 
+    async def test_a_new_plan_is_limited_to_its_groups_by_its_switch(self) -> None:
+        for name, form, expected in (
+            ("on", {"limit_to_groups": "1"}, True), ("off", {}, False),
+            ("pack", {"limit_to_groups": "1", "plan_kind": "addon_volume", "addon_gb": "5"}, False),
+        ):
+            await self.submit("/resellers/plans", {**FIXED_PLAN, "name": name, **form})
+            self.assertIs((await self.plan_named(name)).limit_to_groups, expected, name)
+
     async def test_a_payg_plan_drops_the_extra_purchase_fields_sent_with_it(self) -> None:
         await self.submit("/resellers/plans", {**PAYG_PLAN, **EXTRAS})
         plan = await self.plan_named("Metered")
@@ -120,6 +128,16 @@ class AddonPackTests(ResellerPlanFormCase):
 
 
 class EditResellerPlanTests(ResellerPlanFormCase):
+    async def test_an_earlier_plan_is_limited_only_when_the_owner_turns_it_on(self) -> None:
+        page = (await self.call(OWNER_SESSION, "GET", "/resellers/plans/31/edit")).text
+        self.assertIn('name="limit_to_groups"', page)
+        form = {**FIXED_PLAN, "name": "Gold"}
+        shown = {"group_limit_shown": "1"}
+        # A page opened before the switch existed keeps the stored value, off and on alike.
+        for sent, expected in (({}, False), (shown, False), ({**shown, "limit_to_groups": "1"}, True), ({}, True), (shown, False)):
+            await self.submit("/resellers/plans/31/edit", {**form, **sent})
+            self.assertIs((await self.plan_named("Gold")).limit_to_groups, expected, sent)
+
     async def test_an_edit_without_a_group_changes_nothing(self) -> None:
         form = {key: value for key, value in FIXED_PLAN.items() if key != "group_3"}
         response = await self.submit("/resellers/plans/31/edit", {**form, "name": "Renamed"})

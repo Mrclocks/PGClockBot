@@ -2135,7 +2135,7 @@ def admin_reseller_actions(
         )])
     if child_principal_id is not None:
         rows.append([InlineKeyboardButton(
-            text="📦 حجم و کاربر زیرنماینده", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"
+            text="📦 حجم، کاربر و گروه زیرنماینده", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"
         )])
     if pg_access:
         rows.append([InlineKeyboardButton(text="🔐 دسترسی پاسارگارد", callback_data=f"adm:resellers:pga:{user_id}")])

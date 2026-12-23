@@ -169,6 +169,10 @@ def _group_set(plan: ResellerPlan) -> frozenset[str]:
     return frozenset(p.strip() for p in str(plan.pg_group_ids or "").split(",") if p.strip())
 
 
+def _limits_groups(plan: ResellerPlan) -> bool:
+    return getattr(plan, "limit_to_groups", False) is True
+
+
 def _perm_set(plan: ResellerPlan) -> frozenset[str]:
     return frozenset(parse_perms(normalize_feature_perms(plan.web_permissions or plan.bot_permissions)))
 
@@ -187,6 +191,7 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
     same_rules = (
         target.pg_role_id == current.pg_role_id
         and _group_set(target) == _group_set(current)
+        and _limits_groups(target) == _limits_groups(current)
         and _perm_set(target) == _perm_set(current)
     )
     return None if same_rules else NEEDS_SUPPORT

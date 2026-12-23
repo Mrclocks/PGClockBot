@@ -2,12 +2,13 @@
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit %}
-{% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_fragment_modal %}
+{% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نمایندگان من{% endblock %}
 {% block content %}
 {% call(slot) page_header('users', 'نمایندگان من', help='resellers') %}
   {%- if slot == 'primary' and may_create %}
-  <button type="button" class="btn" data-modal-open="modal-sub-rep-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
+          data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
   {%- endif %}
 {% endcall %}
 
@@ -74,7 +75,7 @@
         <td class="li-badge" data-sort-value="{{ word }}"><span class="badge {{ badge }}"{% if c.refusal %} title="{{ c.refusal }}"{% endif %}>{{ word }}</span></td>
         <td class="col-actions">
           {% call row_actions() %}
-            {{ opener('btn btn-ghost btn-sm', 'حجم، کاربر و ورود') }}
+            {{ opener('btn btn-ghost btn-sm', 'حجم، گروه و ورود') }}
             {% if can_hold_shops %}{{ shop_hold_actions(c.shop_id, shop_holds.get(c.shop_id)) }}{% endif %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-tag"
                     data-modal-load="/resellers/{{ c.shop_id }}/color-tag?fragment=1"
@@ -90,34 +91,7 @@
   </div>
 </div>
 
-{% if may_create %}
-<div class="ui-modal ds" id="modal-sub-rep-create" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-sub-rep-create-title">
-    {{ ds_modal_head('resellers', 'افزودن نماینده', 'modal-sub-rep-create-title') }}
-    <form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
-      {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
-        <label class="form-field">نام کاربری
-          <input name="username" required dir="ltr" minlength="3" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
-          <small class="muted">حروف انگلیسی و عدد؛ برای وب‌پنل و پاسارگارد یکی است و بعداً تغییر نمی‌کند</small>
-        </label>
-        <div class="ds-grid-2">
-          <label class="form-field">حجم
-            <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
-          </label>
-          <label class="form-field">تعداد کاربر
-            <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
-          </label>
-        </div>
-        <small class="muted">حجم و کاربر از بستهٔ خود شما کم می‌شود. رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
-      {% endcall %}
-      {{ ds_foot('ساخت نماینده') }}
-    </form>
-  </div>
-</div>
-{% endif %}
+{% if may_create %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن نماینده', tone='brand') }}{% endif %}
 {{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت نماینده', tone='brand') }}
 {{ ds_fragment_modal('modal-sub-rep-tag', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

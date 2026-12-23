@@ -20,7 +20,12 @@ logger = logging.getLogger(__name__)
 
 # Everything of a role that a safe copy keeps; permissions are made safe first.
 _COPIED = ("permissions", "limits", "features", "access", "hwid", "disabled_when_limited", "disconnect_users_when_disabled")
-_COPIES = 20
+_COPIES = 100
+# Names of the roles that are limited to some groups; they are never taken for the ready-made role.
+_GROUP_PREFIX = f"{SAFE_ROLE_NAME} · "
+# PasarGuard takes 64 characters; the rest is for the number of a second role with the same name.
+_LABEL_MAX = 58
+_LIMIT_FLAG = "disconnect_users_when_limited"
 
 # What a package form sends for the ready-made role, which is stored as «no role chosen».
 READY = "ready"
@@ -30,6 +35,8 @@ NO_NAME = "نامی برای نقش تازه پیدا نشد؛ یکی از نق�
 
 def _pruned(value: Any) -> Any:
     """Without empty grants: the panel lists every action, a role made here only the granted ones."""
+    if isinstance(value, list):
+        return sorted(value, key=str)
     if not isinstance(value, Mapping):
         return value
     kept = {key: _pruned(item) for key, item in value.items()}
@@ -38,17 +45,29 @@ def _pruned(value: Any) -> Any:
 
 def _safe_copy(role: Mapping[str, Any]) -> dict[str, Any]:
     changed = {**role, **safe_role_change(role)}
-    return {"disconnect_users_when_limited": True, **{key: changed[key] for key in _COPIED if changed.get(key) is not None}}
+    return {_LIMIT_FLAG: True, **{key: changed[key] for key in _COPIED if changed.get(key) is not None}}
 
 
-async def _role_like(client: Any, wanted: Mapping[str, Any]) -> int:
+def _is_like(role: Mapping[str, Any], wanted: Mapping[str, Any]) -> bool:
+    # A panel that does not know the flag always disconnects, which is what is wanted.
+    known = {key: value for key, value in wanted.items() if key != _LIMIT_FLAG or key in role}
+    return all((_pruned(role.get(key)) or None) == (_pruned(value) or None) for key, value in known.items())
+
+
+def _made_here(role: Mapping[str, Any], *, limited_too: bool) -> bool:
+    name = str(role.get("name") or "")
+    return name.startswith(SAFE_ROLE_NAME) and (limited_too or not name.startswith(_GROUP_PREFIX))
+
+
+async def _role_like(client: Any, wanted: Mapping[str, Any], *, label: str = SAFE_ROLE_NAME) -> int:
     """The id of a role exactly like ``wanted``: an earlier copy when there is one, else a new one."""
     roles = await client.get_admin_roles_with_limits()
+    # ``wanted`` without ``access`` says nothing about groups, so a role limited to some never answers it.
     for role in roles:
-        if str(role.get("name") or "").startswith(SAFE_ROLE_NAME) and all(_pruned(role.get(k)) == _pruned(v) for k, v in wanted.items()):
+        if _made_here(role, limited_too="access" in wanted) and _is_like(role, wanted):
             return int(role["id"])
     taken = {str(role.get("name") or "") for role in roles}
-    names = [SAFE_ROLE_NAME, *(f"{SAFE_ROLE_NAME} {number}" for number in range(2, _COPIES))]
+    names = [label, *(f"{label} {number}" for number in range(2, _COPIES))]
     name = next((candidate for candidate in names if candidate not in taken), None)
     if name is None:
         raise RoleRefused(NO_NAME)
@@ -59,6 +78,26 @@ async def _role_like(client: Any, wanted: Mapping[str, Any]) -> int:
 async def safe_copy_of(client: Any, role: Mapping[str, Any]) -> int:
     """The id of a role like this one without its risky rights; made when the panel has none."""
     return await _role_like(client, _safe_copy(role))
+
+
+def allowed_groups(role: Mapping[str, Any]) -> list[int] | None:
+    """The groups a role is limited to; None when it reaches every group."""
+    access = role.get("access")
+    allowed = access.get("allowed_group_ids") if isinstance(access, Mapping) else None
+    return [int(group_id) for group_id in allowed] if isinstance(allowed, list) else None
+
+
+async def role_with_groups(client: Any, role: Mapping[str, Any], group_ids: list[int] | None, names: Mapping[int, str]) -> int:
+    """The id of a safe role like this one that reaches only ``group_ids`` (None: every group)."""
+    stored = role.get("access")
+    access = {**(stored if isinstance(stored, Mapping) else {}), "allowed_group_ids": group_ids and sorted(group_ids)}
+    wanted = _safe_copy({**role, "access": access})
+    if _is_like(role, wanted):
+        return int(role["id"])
+    label = SAFE_ROLE_NAME
+    if group_ids is not None:
+        label = (_GROUP_PREFIX + "، ".join(names.get(gid) or str(gid) for gid in sorted(group_ids)))[:_LABEL_MAX].strip()
+    return await _role_like(client, wanted, label=label)
 
 
 async def ready_role_id(client: Any) -> int:
@@ -84,7 +123,10 @@ async def default_role_id(client: Any) -> int | None:
         roles = await client.get_admin_roles_with_limits()
         if not roles:
             return None
-        others = [role for role in roles if role.get("is_owner") is not True]
+        others = [
+            role for role in roles
+            if role.get("is_owner") is not True and not str(role.get("name") or "").startswith(_GROUP_PREFIX)
+        ]
         if len(others) == 1 and "permissions" in others[0] and not role_risks(others[0]):
             return int(others[0]["id"])
         return await ready_role_id(client)

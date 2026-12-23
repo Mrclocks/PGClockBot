@@ -197,6 +197,20 @@ def filter_templates_for_staff(
     return [t for t in items if int(t.get("id") or 0) in allowed]
 
 
+def _templates_within_groups(items: list[dict], staff: dict | None) -> list[dict]:
+    """Without templates that put users in a group outside the role: PasarGuard refuses to use them.
+
+    A sale plan on such a template would fail after the customer paid. Rows of the simple list do not
+    name their groups and stay.
+    """
+    if not staff or _admin_pg_unrestricted(staff):
+        return items
+    allowed = _allowed_id_set((staff.get("pg_access") or {}).get("allowed_group_ids"))
+    if allowed is None:
+        return items
+    return [t for t in items if set(t.get("group_ids") or ()) <= allowed]
+
+
 def filter_groups_for_staff(
     items: list[dict],
     staff: dict | None,
@@ -456,6 +470,7 @@ async def load_pg_plan_options(
     groups = groups or []
     trust = trust_pg_list_scope(staff) if staff else True
     templates = filter_templates_for_staff(templates, staff, trust_client_scope=trust)
+    templates = _templates_within_groups(templates, staff)
     groups = filter_groups_for_staff(groups, staff, trust_client_scope=trust)
     return templates, groups, pg_error
 

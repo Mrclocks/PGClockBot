@@ -63,6 +63,8 @@ class Level2ProvisionRequest:
     users: int = 0
     pg_password: str = ""
     note: str | None = None
+    # Empty: every group the representative has.
+    group_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,7 +175,7 @@ async def _checked_child(
     return NewChild(
         parent_principal_id=int(parent.id), parent_shop_id=int(profile.user_id),
         parent_admin=str(profile.pg_admin_username), username=username, password=password, share=share,
-        scoped_key=key, note=request.note,
+        scoped_key=key, note=request.note, group_ids=request.group_ids,
     )
 
 

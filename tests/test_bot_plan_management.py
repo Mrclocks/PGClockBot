@@ -172,6 +172,7 @@ class ResellerPlanCreationTests(PlansChatCase):
             ("payg", "subscription", 1200, 500, "3", None),
         )
         self.assertEqual((plan.allow_pg_panel_access, plan.pg_login_allowed), (True, False))
+        self.assertTrue(plan.limit_to_groups)
         self.assertFalse(plan.allow_buy_extra)
         self.assertEqual((plan.extra_gb_price, plan.extra_user_price), (0, 0))
 

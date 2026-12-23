@@ -19,7 +19,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.form_wizard import BotContext, start_callback, start_wizard
-from app.bot.handlers.reseller_reps import CREATE_WIZARD, SHARE_WIZARD, child_staff, login_text, telegram_text
+from app.bot.handlers.reseller_reps import (
+    CREATE_WIZARD,
+    GROUPS_WIZARD,
+    SHARE_WIZARD,
+    assert_groups_choosable,
+    child_staff,
+    login_text,
+    telegram_text,
+)
 from app.bot.hold_buttons import shop_hold_button
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
@@ -126,6 +134,7 @@ def card_text(card: desk.ChildCard) -> str:
 def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
+    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
     if card.is_on:
@@ -236,13 +245,16 @@ async def _run(
     if action == "share":
         await desk.managed_family(session, staff, pid)
         await start_wizard(callback, state, session, wizard=SHARE_WIZARD, actor=staff, initial={"principal_id": pid})
+    elif action == "groups":
+        await assert_groups_choosable(session, staff, pid)
+        await start_wizard(callback, state, session, wizard=GROUPS_WIZARD, actor=staff, initial={"principal_id": pid})
     elif action.startswith("ask_"):
         await _ask(callback, session, staff, pid, action.removeprefix("ask_"))
     else:
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|groups|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

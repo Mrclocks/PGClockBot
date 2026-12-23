@@ -41,6 +41,7 @@ PRICE_PROMPTS = {
     PlanPrice.USER: "قیمت هر کاربر را به تومان بفرستید.",
     PlanPrice.UNLIMITED: "قیمت کاربر نامحدود را به تومان بفرستید، یا «🚫 ممنوع» را بزنید تا کاربر نامحدود ساخته نشود.",
 }
+GROUPS_NOTE = "محدودیت گروه روی نماینده‌هایی است که از این به بعد با این پلن ساخته می‌شوند."
 # «-» is what ``parse_plan_price`` reads as «not allowed».
 PRICE_QUICK = {PlanPrice.UNLIMITED: (QuickAnswer("🚫 ممنوع", "-"),)}
 
@@ -55,6 +56,7 @@ def _mark(on: bool) -> str:
 
 def screen_text(plan: ResellerPlan) -> str:
     lines = [f"💳 <b>PAYG و دسترسی پاسارگارد</b>\nپکیج: {html.escape(str(plan.name or ''))}"]
+    lines.append(GROUPS_NOTE)
     if is_payg_plan(plan):
         unlimited = plan.payg_unlimited_price
         lines += [
@@ -75,6 +77,9 @@ def screen_keyboard(plan: ResellerPlan, ui: dict[str, str]) -> InlineKeyboardMar
         rows.append([
             InlineKeyboardButton(text=_mark(login) + "ورود به خود پاسارگارد", callback_data=f"{PREFIX}:f:lgn:{pid}")
         ])
+    rows.append([
+        InlineKeyboardButton(text=_mark(plan.limit_to_groups is True) + "محدود به گروه‌های همین پلن", callback_data=f"{PREFIX}:f:grp:{pid}")
+    ])
     if is_payg_plan(plan):
         basis = str(plan.payg_basis or BASIS_TRAFFIC)
         rows.append([
@@ -119,7 +124,7 @@ async def payg_screen(callback: CallbackQuery, session: AsyncSession, db_user: B
     await _show(callback, session, plan)
 
 
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:(acc|lgn|up|p30):\d+$"))
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:(acc|lgn|grp|up|p30):\d+$"))
 @require_bot_owner_handler
 async def payg_flag(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
     if not await _guard(callback, db_user):

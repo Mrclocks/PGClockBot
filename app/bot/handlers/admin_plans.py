@@ -2706,6 +2706,7 @@ async def _save_reseller_plan(
         payg_charge_upfront=True if is_payg else False,
         pg_group_ids=pg_group_ids,
         pg_login_allowed=False,
+        limit_to_groups=True,
         plan_kind="subscription",
         allow_buy_extra=False,
         extra_gb_price=0,
