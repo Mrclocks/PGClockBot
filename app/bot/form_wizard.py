@@ -111,6 +111,8 @@ class Wizard:
     # More text for the first question, read when the form opens (what is free now); empty when unknown.
     load_intro: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[str]] | None = None
     labels: dict[str, Callable[[Any], str]] = field(default_factory=dict)
+    # More text above «ثبت», read when every question is answered (the price); it may add to the values.
+    load_summary: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[str]] | None = None
 
 
 WIZARDS: dict[str, Wizard] = {}
@@ -167,12 +169,13 @@ def _value_label(wizard: Wizard, step: Step, values: dict[str, Any]) -> str:
     return formatter(value) if formatter else str(value)
 
 
-def summary_text(wizard: Wizard, values: dict[str, Any]) -> str:
+def summary_text(wizard: Wizard, values: dict[str, Any], note: str = "") -> str:
     lines = [f"📝 <b>{html.escape(wizard.title)}</b>", ""]
     for step in wizard.steps:
         if step.field in values:
             shown = html.escape(_value_label(wizard, step, values))
             lines.append(f"{html.escape(step.label)}: <b>{shown}</b>")
+    lines += ["", html.escape(note)] if note else []
     lines += ["", "اگر درست است «ثبت» را بزنید."]
     return "\n".join(lines)
 
@@ -273,9 +276,10 @@ async def _advance(
     if following is not None:
         await _ask(target, state, session, wizard=wizard, actor=actor, values=values, index=following)
         return
+    note = await wizard.load_summary(session, actor, values) if wizard.load_summary else ""
     await state.set_state(None)
     await state.update_data({STATE_KEY: {"key": wizard.key, "step": len(wizard.steps), "values": values}})
-    text, markup = summary_text(wizard, values), _confirm_markup(wizard, actor)
+    text, markup = summary_text(wizard, values, note), _confirm_markup(wizard, actor)
     if is_tap(target):
         if target.message:
             await safe_edit_text(target.message, text, reply_markup=markup)

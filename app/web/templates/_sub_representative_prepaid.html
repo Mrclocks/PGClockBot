@@ -1,0 +1,14 @@
+{% from "_icons.html" import icon %}
+{#- Volume a PAYG representative buys for its sub-representative (prepaid_shares.py). ``offer`` is a PrepaidOffer or none;
+    prepaid-share.js keeps the text, the amount and the confirm question in step with the volume field. -#}
+{% macro prepaid_attrs(offer, wallet) -%}
+{% if offer and offer.price_per_gb %} data-prepaid-rate="{{ offer.price_per_gb }}" data-prepaid-paid="{{ offer.paid_gb }}" data-prepaid-balance="{{ [offer.spendable, 0] | max }}" data-prepaid-wallet="{{ wallet }}" data-confirm-title="خرید حجم" data-confirm-label="پرداخت و ذخیره"{% endif %}
+{%- endmacro %}
+{% macro prepaid_note(offer) -%}
+{% if offer and offer.price_per_gb %}
+<input type="hidden" name="expected_amount" value="0" />
+<div class="ds-note" data-prepaid-note>{{ icon('wallet') }}<span data-prepaid-text aria-live="polite">قیمت هر گیگ {{ offer.price_per_gb | num }} تومان · موجودی قابل خرج {{ [offer.spendable, 0] | max | num }} تومان</span></div>
+{% elif offer %}
+<div class="ds-note">پلن شما قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ حجم این نماینده را نمی‌شود بیشتر کرد.</div>
+{% endif %}
+{%- endmacro %}

@@ -18,11 +18,11 @@
 
 {% if package %}
 <div class="card">
-  <h2>سهم نمایندگان از بستهٔ شما</h2>
+  <h2>{{ 'حجم نمایندگان شما' if is_prepaid else 'سهم نمایندگان از بستهٔ شما' }}</h2>
   <ul class="bc-lines">
     <li><span class="bc-line-copy"><strong>کل بستهٔ شما</strong></span>
       <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
-    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>این مقدار از سقف خود شما کم شده است</small></span>
+    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'هزینهٔ این حجم از کیف پول شما پرداخت شده است' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
     {% if package.total.gb %}
     <li><span class="bc-line-copy"><strong>سقف خود شما</strong></span>

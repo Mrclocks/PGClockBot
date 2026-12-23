@@ -22,10 +22,12 @@ from app.db.models import (
     ResellerProfile,
     UserService,
 )
-from app.services.billing import GB, is_payg
+from app.services.billing import GB, is_payg, payg_spendable_for_charges
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.owner_telegram_link import IssuedLink, issue_owner_link, needs_owner_link
 from app.services.pasarguard import get_pg
+from app.services.platform_identity import is_explicit_owner_staff
+from app.services.prepaid_shares import PrepaidOffer, Purchase, paid_gb_of, price_for_children
 from app.services.principal_l2_lifecycle import (
     PrincipalLifecycleError,
     assert_level2_managed_by,
@@ -57,6 +59,9 @@ TURN_OFF_EFFECT_EARLIER = "ورود این نماینده بسته می‌شود
 EARLIER_PAYG = (
     "این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود."
 )
+EARLIER_PREPAID = (
+    "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند. با ذخیرهٔ حجم بیشتر، فقط پول حجم اضافه گرفته می‌شود."
+)
 EARLIER_OUTSIDE = (
     "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از بستهٔ بالادست کم نمی‌شود. "
     "با ذخیرهٔ حجم، از این پس سهمی از بستهٔ بالادست می‌شود."
@@ -83,18 +88,22 @@ class ChildCard:
     refusal: str | None
     # False for one made before shares existed: it works as it did, outside its parent's package.
     in_family: bool = True
+    # The parent pays per use, so it bought this volume: paid volume is not taken back.
+    is_prepaid: bool = False
 
     @property
     def unsold_gb(self) -> int:
         """Volume the parent could take back; none while it is not a share of the parent's package."""
-        return max(0, self.share.gb - self.sold_gb) if self.in_family else 0
+        return max(0, self.share.gb - self.sold_gb) if self.in_family and not self.is_prepaid else 0
 
     @property
     def earlier_note(self) -> str:
         """What giving a volume changes for one that does not share its parent's package yet."""
         if self.is_payg:
             return EARLIER_PAYG
-        return "" if self.in_family else EARLIER_OUTSIDE
+        if self.in_family:
+            return ""
+        return EARLIER_PREPAID if self.is_prepaid else EARLIER_OUTSIDE
 
     @property
     def turn_off_effect(self) -> str:
@@ -134,14 +143,14 @@ async def _sold_bytes(session: AsyncSession, shop_ids: list[int]) -> dict[int, i
 
 
 def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: bool, now: datetime) -> ChildCard:
-    child, principal, sub = row[0], row[1], row[2]
+    child, principal, sub, parent = row[0], row[1], row[2], row[4]
     sold += max(0, int(child.external_allocated_bytes or 0))
     return ChildCard(
         principal_id=int(principal.id), shop_id=int(child.user_id), username=str(child.pg_admin_username or ""),
         name=str(user.full_name or user.username or child.pg_admin_username or ""), share=total_of(sub),
         sold_gb=-(-sold // int(GB)), is_on=state.child_on, is_cut=not child.is_active or state.cut_now(now),
         is_pending=pending, is_payg=is_payg(child), has_telegram=not needs_owner_link(user),
-        refusal=state.sale_refusal(), in_family=state.in_family,
+        refusal=state.sale_refusal(), in_family=state.in_family, is_prepaid=parent is not None and is_payg(parent),
     )
 
 
@@ -282,10 +291,52 @@ async def room_for(
 
 
 async def change_share(
-    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, gb: object, users: object
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, gb: object, users: object,
+    expected_amount: int | None = None,
 ) -> ShareResult:
+    """Save the share; ``expected_amount`` is the price a PAYG parent's form showed for the added volume."""
     family = await managed_family(session, staff, principal_id)
-    return await set_child_share(session, family, gb=gb, users=users, pg=get_pg())
+    purchase = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {})))
+    return await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase)
+
+
+async def _offer(session: AsyncSession, parent: ResellerProfile | None, *, paid_gb: int = 0) -> PrepaidOffer | None:
+    if parent is None or not is_payg(parent):
+        return None
+    return PrepaidOffer(
+        price_per_gb=await price_for_children(session, parent),
+        spendable=await payg_spendable_for_charges(session, parent), paid_gb=paid_gb,
+    )
+
+
+async def offer_for_new(session: AsyncSession, staff: Mapping[str, Any]) -> PrepaidOffer | None:
+    """What volume for a new sub-representative costs the signed-in representative; None for a fixed package."""
+    return await _offer(session, await _staff_profile(session, staff))
+
+
+async def offer_for(session: AsyncSession, staff: Mapping[str, Any] | None, family: Family) -> PrepaidOffer | None:
+    """What more volume for this sub-representative costs its parent; None when nothing is charged.
+
+    ``ShareError`` when the panel does not say how much one from before shares existed has used.
+    """
+    parent = await _shop(session, family.parent_shop_id)
+    child = await _shop(session, family.child_shop_id)
+    if parent is None or child is None or not is_payg(parent):
+        return None
+    if not await price_for_children(session, parent) and is_explicit_owner_staff(dict(staff or {})):
+        return None
+    current = total_of(await session.scalar(
+        select(PgAdminSubscription).where(PgAdminSubscription.pg_username == family.child_admin)
+    ))
+    used_gb = 0
+    if is_payg(child) or not current.gb:
+        await session.commit()  # Nothing stays open while the panel answers.
+        used_gb = (await read_admin_use(get_pg(), family.child_admin)).used_gb
+    return await _offer(session, parent, paid_gb=await paid_gb_of(session, child, current, used_gb=used_gb))
+
+
+async def _shop(session: AsyncSession, shop_id: int) -> ResellerProfile | None:
+    return await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
 
 
 async def groups_for_new(session: AsyncSession, staff: Mapping[str, Any]) -> GroupAccess:
@@ -311,7 +362,8 @@ async def change_groups(
 
 async def take_back(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> ShareResult:
     family = await managed_family(session, staff, principal_id)
-    return await take_back_unsold(session, family, pg=get_pg())
+    purchase = Purchase(by_owner=is_explicit_owner_staff(dict(staff or {})))
+    return await take_back_unsold(session, family, pg=get_pg(), purchase=purchase)
 
 
 async def new_login(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> tuple[str, str]:

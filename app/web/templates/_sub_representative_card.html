@@ -1,6 +1,7 @@
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_foot %}
 {% from "_sub_representative_groups.html" import group_tags %}
+{% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
 {#- Body of «مدیریت نماینده» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
 {% set base = '/resellers/children/' ~ child.principal_id %}
 {% set badge, word = child.status %}
@@ -18,13 +19,13 @@
       <li><span class="bc-line-copy"><strong>تلگرام</strong></span><span class="bc-line-value">{{ 'وصل است' if child.has_telegram else 'وصل نیست' }}</span></li>
     </ul>
   {% endcall %}
-  <form method="post" action="{{ base }}/share" class="form-stack" id="sub-rep-share-form">
+  <form method="post" action="{{ base }}/share" class="form-stack" id="sub-rep-share-form"{{ prepaid_attrs(offer, wallet) }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     {% call ds_sec('حجم و کاربر') %}
       {% if child.earlier_note %}<div class="ds-note">{{ child.earlier_note }}</div>{% endif %}
       <div class="ds-grid-2">
         <label class="form-field">حجم
-          <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" value="{{ child.share.gb or '' }}" /><span class="ds-unit-label">گیگ</span></span>
+          <span class="ds-unit"><input name="gb" type="number" required min="{{ (child.share.gb if offer else 0) or 1 }}" inputmode="numeric" dir="ltr" value="{{ child.share.gb or '' }}" /><span class="ds-unit-label">گیگ</span></span>
           {% if room and room.gb is not none %}<small class="muted">حداکثر {{ room.gb | num }}</small>{% endif %}
         </label>
         <label class="form-field">تعداد کاربر
@@ -32,6 +33,7 @@
           {% if room and room.users is not none %}<small class="muted">حداکثر {{ room.users | num }}</small>{% endif %}
         </label>
       </div>
+      {{ prepaid_note(offer) }}
       {% if room_error %}<small class="muted">{{ room_error }}</small>{% endif %}
     {% endcall %}
     {{ ds_foot('ذخیرهٔ حجم و کاربر') }}
