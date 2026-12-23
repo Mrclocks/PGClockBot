@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_switch %}
+{% block title %}مهاجرت از ربات دیگر{% endblock %}
+{% macro line(title, value, detail='') -%}
+<li><span class="bc-line-copy"><strong>{{ title }}</strong>{% if detail %}<small>{{ detail }}</small>{% endif %}</span><span class="bc-line-value">{{ value }}</span></li>
+{%- endmacro %}
+{% macro num(value) %}{{ (value or 0) | num }}{% endmacro %}
+{% macro toman(value) %}{{ num(value) }} تومان{% endmacro %}
+{% macro issue_rows(issues) -%}
+{% if issues %}
+<p class="muted setup-hint">مواردی که خودکار منتقل نمی‌شود یا نظر شما را می‌خواهد:</p>
+<ul class="bc-lines">
+  {% for issue in issues %}
+  <li><span class="bc-line-copy"><strong>{{ issue.title }}</strong>{% if issue.example %}<small dir="auto">{{ issue.example }}</small>{% endif %}</span><span class="badge {{ 'warn' if issue.needs_attention else 'neutral' }}">{{ num(issue.count) }} مورد</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}
+{% block auth %}
+{% set phase = state.phase %}
+{% set names = {'mirza': 'میرزا', 'faoxima': 'فاکسیما', 'pasarguardbot': 'PasarguardBot'} %}
+<div class="auth-wrap auth-wrap--atmo">
+  <div class="auth-atmosphere" aria-hidden="true">
+    <span class="auth-orb auth-orb-a"></span>
+    <span class="auth-orb auth-orb-b"></span>
+    <span class="auth-grid"></span>
+  </div>
+  <div class="auth-panel auth-panel--stage setup-panel ds" id="setup-migrate" data-phase="{{ phase }}">
+    <div class="auth-brand">
+      <span class="brand-logo" aria-hidden="true"><img src="/static/logo-64.png" alt="" /></span>
+      <h1 dir="ltr">MrClockBot</h1>
+      <p>مهاجرت از ربات دیگر <span class="ds-badge" data-tone="warn">آزمایشی</span></p>
+    </div>
+
+    {% if flash_err and not running %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+    {% if flash_ok and not running and not flash_err %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+
+    {% if running %}
+    {# —— A step runs in the background; the script reloads the page when it ends —— #}
+    <div class="auth-form auth-form--card" id="setup-migrate-progress">
+      <h2 class="setup-title">{{ 'در حال انتقال' if phase == 'importing' else 'در حال بررسی' }}</h2>
+      <p class="muted setup-lead" role="status">{{ 'اطلاعات یک‌جا ذخیره می‌شود؛ اگر خطایی پیش بیاید هیچ چیزی ثبت نمی‌شود.' if phase == 'importing' else 'فایل ربات قبلی با کاربران پنل پاسارگارد مقایسه می‌شود.' }}</p>
+      {% if phase == 'importing' %}
+      <ol class="setup-probe-steps">
+        <li data-step="users">کاربران و معرف‌ها</li>
+        <li data-step="balances">موجودی کیف پول‌ها</li>
+        <li data-step="services">پلن‌ها و سرویس‌ها</li>
+        <li data-step="history">سابقهٔ خرید و پرداخت</li>
+        <li data-step="representatives">نماینده‌ها، کدها و کارت‌ها</li>
+        <li data-step="verify">مقایسهٔ نهایی با ربات قبلی</li>
+      </ol>
+      {% endif %}
+    </div>
+
+    {% elif phase == 'done' %}
+    {% set result = state.result or {} %}
+    <div class="auth-form auth-form--card">
+      <h2 class="setup-title">انتقال کامل شد</h2>
+      <p class="muted setup-lead">تعداد کاربران و سرویس‌ها و جمع موجودی‌ها با نتیجهٔ بررسی مقایسه شد و دقیقاً یکی بود.</p>
+      <ul class="bc-lines">
+        {{ line('کاربر', num(result.users)) }}
+        {{ line('سرویس', num(result.services)) }}
+        {{ line('جمع موجودی', toman(result.balance_total)) }}
+        {{ line('پلن', num(result.plans)) }}
+        {{ line('خرید و پرداخت', num((result.orders or 0) + (result.topups or 0))) }}
+        {% if result.representatives %}{{ line('نماینده', num(result.representatives), 'در «نماینده‌ها › درخواست‌ها» منتظر تأیید شماست') }}{% endif %}
+        {% if result.codes %}{{ line('کد هدیه و تخفیف', num(result.codes), 'خاموش منتقل شد') }}{% endif %}
+        {% if result.cards %}{{ line('کارت بانکی', num(result.cards), 'خاموش منتقل شد') }}{% endif %}
+      </ul>
+      {{ issue_rows(state.issues) }}
+      {% if has_report %}<a class="btn btn-ghost btn-block" href="/setup/migrate/report" download>{{ icon('download', 'btn-ico') }}دریافت گزارش موارد باقی‌مانده</a>{% endif %}
+      <div class="flash warn">پیش از ادامه، ربات قبلی باید خاموش باشد؛ وگرنه پیام‌ها بین دو ربات پخش می‌شود و ربات قبلی سرویس‌ها را از پنل حذف می‌کند.</div>
+      <a class="btn btn-block" href="/setup?step=4">{{ icon('chev', 'btn-ico') }}تکمیل راه‌اندازی</a>
+    </div>
+
+    {% elif phase == 'ready' %}
+    {% set preview = state.preview or {} %}
+    <div class="auth-form auth-form--card">
+      <h2 class="setup-title">نتیجهٔ بررسی</h2>
+      <p class="muted setup-lead">هنوز چیزی ذخیره نشده است.</p>
+      <ul class="bc-lines">
+        {{ line('کاربر', num(preview.users)) }}
+        {{ line('سرویس پیداشده در پنل', num(preview.services)) }}
+        {{ line('جمع موجودی', toman(preview.credit_total)) }}
+        {% if preview.debt_total %}{{ line('جمع بدهی نماینده‌ها', toman(preview.debt_total)) }}{% endif %}
+        {% if preview.representatives %}{{ line('نماینده', num(preview.representatives)) }}{% endif %}
+        {{ line('پلن', num(preview.plans), num(preview.active_plans) ~ ' پلن فعال') }}
+        {{ line('خرید و پرداخت', num((preview.orders or 0) + (preview.topups or 0))) }}
+      </ul>
+      {{ issue_rows(state.issues) }}
+      {% if has_report and state.issues %}<a class="btn btn-ghost btn-block" href="/setup/migrate/report" download>{{ icon('download', 'btn-ico') }}دریافت فهرست کامل</a>{% endif %}
+    </div>
+
+    <form class="auth-form auth-form--card" method="post" action="/setup/migrate/check" id="setup-migrate-options" data-migrate-busy="در حال بررسی…">
+      <h2 class="setup-title">تنظیم انتقال</h2>
+      {% if preview.panels %}
+      <p class="muted setup-hint">کدام پنلِ ربات قبلی همین پنل پاسارگارد است؟</p>
+      <div class="ds-rows">
+        {% for panel in preview.panels %}
+        {{ ds_switch('panels', panel.name, num(panel.found) ~ ' از ' ~ num(panel.services) ~ ' سرویس در پنل پیدا شد', checked=panel.selected, value=panel.code) }}
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if preview.needs_groups and preview.groups %}
+      <p class="muted setup-hint">گروه پاسارگارد برای پلن‌هایی که گروه مشخص ندارند:</p>
+      <div class="ds-rows">
+        {% for group in preview.groups %}
+        {{ ds_switch('groups', group.name, checked=group.selected, value=group.id) }}
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if preview.needs_price %}
+      <label>قیمت هر گیگ برای نماینده‌ها (تومان)
+        <input name="gb_price" type="number" min="1" inputmode="numeric" dir="ltr" value="{{ preview.gb_price or '' }}" required />
+        <small class="muted">از موجودی نماینده به‌ازای هر گیگ فروش کم می‌شود؛ بعداً در پلن نمایندگی قابل تغییر است.</small>
+      </label>
+      {% endif %}
+      <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}بررسی دوباره با این تنظیم‌ها</button>
+    </form>
+
+    <form class="auth-form auth-form--card" method="post" action="/setup/migrate/start" data-migrate-busy="شروع انتقال…">
+      <h2 class="setup-title">شروع انتقال</h2>
+      {% if preview.blockers %}
+      {% for blocker in preview.blockers %}<div class="flash warn">{{ blocker }}</div>{% endfor %}
+      {% else %}
+      <div class="ds-rows">{{ ds_switch('confirm', 'نتیجهٔ بررسی را دیدم', 'روی پنل پاسارگارد چیزی تغییر نمی‌کند و به مشتری‌ها پیامی نمی‌رود.', id='setup-migrate-confirm') }}</div>
+      <div class="flash warn" id="setup-migrate-stale" hidden>تنظیم انتقال را عوض کرده‌اید؛ اول «بررسی دوباره» را بزنید.</div>
+      <button class="btn btn-block" type="submit" id="setup-migrate-start">{{ icon('play', 'btn-ico') }}شروع انتقال</button>
+      {% endif %}
+    </form>
+    <form method="post" action="/setup/migrate/reset"><button class="btn btn-ghost btn-block" type="submit">{{ icon('upload', 'btn-ico') }}دادن فایل دیگر</button></form>
+
+    {% elif phase == 'uploaded' %}
+    {% set summary = state.summary or {} %}
+    <div class="auth-form auth-form--card">
+      <h2 class="setup-title">فایل ربات {{ names.get(summary.source, 'قبلی') }}</h2>
+      <ul class="bc-lines">
+        {{ line('کاربر', num(summary.users)) }}
+        {{ line('سرویس', num(summary.services)) }}
+        {{ line('جمع موجودی', toman(summary.balance_total)) }}
+        {{ line('نماینده', num(summary.representatives)) }}
+        {{ line('پلن', num(summary.plans)) }}
+      </ul>
+      {% if panel_connected %}
+      <p class="muted setup-lead">مرحلهٔ بعد فقط فایل را با پنل پاسارگارد مقایسه می‌کند و نتیجه را نشان می‌دهد.</p>
+      <form method="post" action="/setup/migrate/check" data-migrate-busy="در حال بررسی…"><button class="btn btn-block" type="submit">{{ icon('search', 'btn-ico') }}بررسی با پنل</button></form>
+      {% else %}
+      <p class="muted setup-lead">{{ 'مدیر پنل و اتصال پاسارگارد را وارد کنید؛ توکن و ادمین‌های ربات از همین فایل پر شده است.' if state.has_identity else 'مدیر پنل، ربات و اتصال پاسارگارد را وارد کنید.' }} بعد از آن خودکار به همین صفحه برمی‌گردید.</p>
+      <a class="btn btn-block" href="/setup?step=1">{{ icon('chev', 'btn-ico') }}ادامهٔ راه‌اندازی</a>
+      {% endif %}
+    </div>
+    <form method="post" action="/setup/migrate/reset"><button class="btn btn-ghost btn-block" type="submit">{{ icon('upload', 'btn-ico') }}دادن فایل دیگر</button></form>
+
+    {% else %}
+    <div class="auth-form auth-form--card">
+      <h2 class="setup-title">روش خودکار</h2>
+      <p class="muted setup-hint">این دستور را روی سرور ربات قبلی (میرزا، فاکسیما یا PasarguardBot) با کاربر root اجرا کنید. فایل رمزشده به همین پنل می‌رسد و صفحه خودش ادامه می‌دهد.</p>
+      <div class="magic-link-field has-copy" dir="ltr">
+        <input class="magic-link-input" type="text" readonly value="{{ command }}" id="setup-migrate-command" aria-label="دستور سرور قبلی" />
+        <button type="button" class="magic-link-copy" id="setup-migrate-copy" aria-label="کپی دستور">{{ icon('copy', 'btn-ico') }}<span>کپی</span></button>
+      </div>
+      <ul class="setup-hint">
+        <li>گزینهٔ ۱ فقط خروجی می‌گیرد و ربات قبلی روشن می‌ماند؛ برای امتحان.</li>
+        <li>گزینهٔ ۲ اول ربات قبلی را خاموش می‌کند؛ برای انتقال نهایی، تا هیچ خریدی جا نماند. با <code dir="ltr">--undo</code> برمی‌گردد.</li>
+        <li>دستور یک‌بارمصرف است و ۳ ساعت اعتبار دارد؛ آن را به کسی ندهید.</li>
+      </ul>
+    </div>
+    <form class="auth-form auth-form--card" method="post" action="/setup/migrate/upload" enctype="multipart/form-data" data-migrate-busy="در حال آپلود…">
+      <h2 class="setup-title">آپلود دستی</h2>
+      <label class="upload-box">
+        <input type="file" name="file" accept=".sql,.gz,.zip,.tar,.tgz" required data-migrate-file />
+        <span class="upload-box-plus" aria-hidden="true">+</span>
+        <span class="upload-box-title">انتخاب فایل ربات قبلی</span>
+        <span class="upload-box-hint muted">بکاپ ربات یا خروجی دیتابیس (‎.zip، ‎.sql یا ‎.tar.gz) تا ۵۰۰ مگابایت</span>
+        <span class="upload-box-name muted" data-migrate-file-name>فایلی انتخاب نشده</span>
+      </label>
+      <div class="setup-actions">
+        <a class="btn btn-ghost" href="/setup">{{ icon('back', 'btn-ico') }}قبلی</a>
+        <button class="btn" type="submit">{{ icon('upload', 'btn-ico') }}آپلود و خواندن</button>
+      </div>
+    </form>
+    {% endif %}
+
+    <div class="auth-foot">© ۲۰۲۶ MrClockBot</div>
+  </div>
+</div>
+<script src="/static/flash-icons.js?v={{ asset_v('flash-icons.js') if asset_v is defined else app_version }}"></script>
+<script src="/static/setup-migration.js?v={{ asset_v('setup-migration.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}

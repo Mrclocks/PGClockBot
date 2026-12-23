@@ -1,0 +1,198 @@
+"""The command the operator runs on the old bot's server, run for real with stand-ins for its database, cron and network."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app.services.bot_migration import transfer
+from app.services.bot_migration.bundle import Bundle, read_bundle
+from tests.bot_migration_support import (
+    BUYER,
+    MAIN_TOKEN,
+    OWNER,
+    REP,
+    SHOP_BUYER,
+    SHOP_TOKEN,
+    dump,
+    mirza_tables,
+    pasarguardbot_tables,
+)
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "migration_export.sh"
+CRON = "*/1 * * * * curl https://old.example.com/cronbot/a.php\n0 0 * * * /usr/bin/other\n"
+WEBHOOK = "https://old.example.com/index.php?secret=ab&x=1"
+DATABASE_CLIENT = """#!/bin/bash
+case "$*" in *"SHOW TABLES"*) cat "$FAKE/tables" ;; *"FROM botsaz"*) echo "$FAKE_SHOP_TOKEN" ;; *) exit 1 ;; esac
+"""
+DOCKER = """#!/bin/bash
+case "$1 $*" in
+  "ps "*ancestor=faoxima*) echo faoxima-app-1 ;;
+  "ps "*service=db*) echo faoxima-db-1 ;;
+  "ps "*pasarguardbot-mariadb*) echo pasarguardbot-mariadb ;;
+  "ps "*pasarguardbot*) echo pasarguardbot ;;
+  "ps ps") ;;
+  "inspect "*Mounts*) echo "$FAKE_FOLDER" ;;
+  "inspect "*project*) echo faoxima ;;
+  "exec "*) shift 2; exec "$@" ;;
+  "stop "*|"start "*) echo "$*" >>"$FAKE/docker" ;;
+esac
+"""
+CURL = """#!/bin/bash
+sent=""
+while [ $# -gt 0 ]; do case "$1" in -T) cp "$2" "$FAKE/sent"; sent=1; shift ;; -H) echo "$2" >>"$FAKE/headers"; shift ;; esac; shift; done
+if [ -n "$sent" ]; then printf 200; exit; fi
+config="$(cat)"; echo "$config" >>"$FAKE/telegram"
+[[ "$config" == *getWebhookInfo* ]] && echo '{"ok":true,"result":{"url":"https:\\/\\/old.example.com\\/index.php?secret=ab&x=1"}}'
+exit 0
+"""
+CRONTAB = """#!/bin/bash
+file="$FAKE/cron.$2"
+case "$3" in -l) cat "$file" 2>/dev/null ;; -) cat >"$file" ;; *) cat "$3" >"$file" ;; esac
+"""
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("openssl"), "needs bash and openssl")
+class ExportScriptTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        for name in ("bin", "fake", "www", "out"):
+            (self.root / name).mkdir()
+        self.fake = self.root / "fake"
+        dumper = '#!/bin/bash\ncat "$FAKE/dump.sql"; echo "$*" >"$FAKE/dumped"\n'
+        for name, text in {
+            "mariadb": DATABASE_CLIENT, "mariadb-dump": dumper, "curl": CURL, "crontab": CRONTAB,
+            "docker": '#!/bin/bash\nexit 1\n',
+        }.items():
+            self.command(name, text)
+        (self.fake / "cron.www-data").write_text(CRON, encoding="utf-8")
+
+    def command(self, name: str, text: str) -> None:
+        path = self.root / "bin" / name
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+
+    def database(self, tables: dict) -> None:
+        (self.fake / "dump.sql").write_text(dump(tables), encoding="utf-8")
+        (self.fake / "tables").write_text("\n".join([*tables, "secrets_of_another_kind"]) + "\n", encoding="utf-8")
+
+    def mirza(self) -> Path:
+        bot = self.root / "www" / "mirzaprobotconfig"
+        wallet = bot / "vpnbot" / f"{REP}RepShopBot" / "data" / str(SHOP_BUYER)
+        wallet.mkdir(parents=True)
+        (wallet / f"{SHOP_BUYER}.json").write_text('{"Balance": 15000}', encoding="utf-8")
+        (bot / "botapi.php").write_text("<?php", encoding="utf-8")
+        (bot / "config.php").write_text(
+            "<?php\n$dbhost = 'localhost';\n$dbname = 'mirza';\n$usernamedb = 'mir';\n$passworddb = 'pa$s w0rd';\n"
+            f"$APIKEY = '{MAIN_TOKEN}';\n$adminnumber = '{OWNER}';\n$domainhosts = 'old.example.com';\n$usernamebot = 'OldShopBot';\n",
+            encoding="utf-8",
+        )
+        self.database(mirza_tables())
+        return bot
+
+    def run_script(self, *args: str, folder: Path | None = None, answer: str = "") -> subprocess.CompletedProcess[str]:
+        env = {
+            "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "FAKE": str(self.fake), "FAKE_FOLDER": str(folder or ""),
+            "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
+            "PGCLOCK_EXPORT_OUT_DIR": str(self.root / "out"), "PGCLOCK_EXPORT_STATE_DIR": str(self.root / "state"),
+            "PGCLOCK_EXPORT_PASARGUARDBOT_DIR": str(self.root / "pasarguardbot"),
+        }
+        return subprocess.run(["bash", str(SCRIPT), *args], env=env, input=answer, capture_output=True, text=True, check=False)
+
+    def exported(self) -> Bundle:
+        (file,) = (self.root / "out").iterdir()
+        self.assertEqual(file.stat().st_mode & 0o077, 0, "only the owner may read the export")
+        return read_bundle(file)
+
+    def test_a_mirza_export_is_complete_and_names_no_password_in_the_output(self) -> None:
+        self.mirza()
+        done = self.run_script("--keep-running")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        bundle = self.exported()
+        self.assertEqual((len(bundle.data.users), bundle.data.users[BUYER].balance), (6, 25000))
+        self.assertEqual(bundle.data.representatives[REP].shop_balances, {SHOP_BUYER: 15000})
+        self.assertEqual((bundle.identity.token, bundle.identity.admin_ids), (MAIN_TOKEN, [OWNER]))
+        self.assertNotIn("w0rd", done.stdout + done.stderr)
+        self.assertNotIn(MAIN_TOKEN, done.stdout + done.stderr)
+        self.assertNotIn("secrets_of_another_kind", (self.fake / "dumped").read_text(encoding="utf-8"))
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
+    def test_what_is_sent_opens_with_the_code_and_only_with_it(self) -> None:
+        self.mirza()
+        code = "ab" * 32
+        for address in ("http://203.0.113.9:9000", "https://panel.example.com", "http://[2001:db8::1]:9000/"):
+            with self.subTest(address=address):
+                done = self.run_script("--to", address, "--code", code, "--keep-running")
+                self.assertEqual(done.returncode, 0, done.stderr)
+        headers = dict(line.split(": ", 1) for line in (self.fake / "headers").read_text(encoding="utf-8").splitlines())
+        live = transfer.TransferCode(code, 0)
+        opened = self.root / "opened"
+        with patch.object(transfer, "current_code", return_value=live):
+            self.assertTrue(transfer.sender_known(headers["X-Transfer-Id"]))
+            transfer.open_sealed(self.fake / "sent", opened, headers["X-Transfer-Seal"])
+        self.assertEqual(len(read_bundle(opened).data.users), 6)
+        self.assertNotIn(code, str(headers))
+
+    def test_an_address_that_is_not_one_is_refused_before_anything_is_read(self) -> None:
+        self.mirza()
+        for address in ("ftp://x", "http://a b", "http://x/$(id)", ""):
+            with self.subTest(address=address):
+                self.assertNotEqual(self.run_script("--to", address, "--code", "ab" * 32, "--keep-running").returncode, 0)
+        self.assertEqual(list((self.root / "out").iterdir()), [])
+
+    def test_the_final_move_stops_the_bot_and_undo_puts_everything_back(self) -> None:
+        self.mirza()
+        self.assertEqual(self.run_script(answer="2\n").returncode, 0)
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), "#pgclock# " + CRON)
+        stopped = (self.fake / "telegram").read_text(encoding="utf-8")
+        self.assertIn(f"bot{MAIN_TOKEN}/deleteWebhook", stopped)
+        self.assertIn(f"bot{SHOP_TOKEN}/deleteWebhook", stopped)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+        self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
+
+    def test_a_cut_database_export_is_never_saved(self) -> None:
+        self.mirza()
+        text = dump(mirza_tables())
+        (self.fake / "dump.sql").write_text(text[: len(text) // 2], encoding="utf-8")
+        self.assertNotEqual(self.run_script("--keep-running").returncode, 0)
+        self.assertEqual(list((self.root / "out").iterdir()), [])
+
+    def test_faoxima_in_docker_is_exported_and_its_app_stopped(self) -> None:
+        bot = self.root / "faoxima"
+        bot.mkdir()
+        (bot / ".env").write_text(
+            f"MYSQL_DATABASE=faoxima\nTELEGRAM_BOT_TOKEN={MAIN_TOKEN}\nTELEGRAM_ADMIN_ID={OWNER}\n", encoding="utf-8")
+        (bot / "config.php").write_text("<?php\n$usernamebot = getenv('X');\n", encoding="utf-8")
+        self.command("docker", DOCKER)
+        self.database({**mirza_tables(), "wallet_ledger": [{"id": 1}]})
+        done = self.run_script("--stop", folder=bot)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        bundle = self.exported()
+        self.assertEqual((bundle.data.kind, bundle.identity.token), ("faoxima", MAIN_TOKEN))
+        self.assertEqual(self.run_script("--undo", folder=bot).returncode, 0)
+        self.assertEqual((self.fake / "docker").read_text(encoding="utf-8").split("\n")[:2], ["stop faoxima-app-1", "start faoxima-app-1"])
+
+    def test_pasarguardbot_in_docker_is_exported(self) -> None:
+        bot = self.root / "pasarguardbot"
+        bot.mkdir()
+        (bot / ".env").write_text(
+            f"BOT_TOKEN={MAIN_TOKEN}\nADMIN_ID={OWNER},5\nSQLALCHEMY_DATABASE_URL=mysql+asyncmy://u:p@localhost:6162/pasarguardbot\n",
+            encoding="utf-8")
+        self.command("docker", DOCKER.replace('"ps "*ancestor=faoxima*) echo faoxima-app-1 ;;', '"ps "*ancestor=faoxima*) ;;'))
+        self.database(pasarguardbot_tables())
+        done = self.run_script("--keep-running")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        bundle = self.exported()
+        self.assertEqual((bundle.data.kind, bundle.identity.admin_ids), ("pasarguardbot", [OWNER, 5]))
+
+
+if __name__ == "__main__":
+    unittest.main()
