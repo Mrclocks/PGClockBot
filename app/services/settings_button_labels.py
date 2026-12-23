@@ -358,6 +358,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_billing", "کیف پول PAYG", "text"),
     ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
     ("btn_res_renew", "تمدید سرویس", "text"),
+    ("btn_res_deposits", "واریزها", "text"),
 ]
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.
@@ -368,7 +369,6 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
     ("btn_res_trust", "اعتماد مشتریان", "text"),
-    ("btn_res_deposits", "واریزها", "text"),
     ("btn_res_order_purge", "حذف سفارش‌های رهاشده", "text"),
     ("btn_res_inbox", "مرکز اقدام", "text"),
 ]
