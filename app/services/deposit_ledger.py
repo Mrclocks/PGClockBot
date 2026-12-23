@@ -44,7 +44,7 @@ COUNTED_METHODS = frozenset({
     PaymentMethod.CARD.value, PaymentMethod.GATEWAY.value, PaymentMethod.PSP.value,
     PaymentMethod.BBC.value, PaymentMethod.CARDPAY.value,
 })
-PURPOSES = {"new": "فروش سرویس تازه", "renew": "تمدید سرویس", "other": "مورد دیگر"}
+PURPOSES = {"new": "سرویس تازه", "renew": "تمدید سرویس", "other": "دیگر"}
 STATUS_LABELS = {STATUS_USED: "مصرف‌شده", STATUS_RELEASED: "آزادشده", STATUS_REVIEW: "در حال بررسی"}
 CUSTOMER_MAX, NOTE_MAX = 120, 255
 PAGE_SIZE = 30
