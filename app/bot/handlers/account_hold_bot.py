@@ -59,7 +59,7 @@ class AccountHoldStates(StatesGroup):
     reason = State()
 
 
-async def _owner_staff(session: AsyncSession, db_user: BotUser) -> dict[str, Any] | None:
+async def owner_staff(session: AsyncSession, db_user: BotUser) -> dict[str, Any] | None:
     owner = await get_active_owner(session)
     if owner is None:
         return None
@@ -80,7 +80,7 @@ async def hold_actor(session: AsyncSession, db_user: BotUser, *, is_reseller_bot
     if is_reseller_bot and kind == KIND_SHOP:
         return await shop_owner_staff(session, db_user, is_reseller_bot=True, reseller_owner_id=reseller_owner_id)
     if not is_reseller_bot and await is_bot_owner_principal(session, db_user, is_reseller_bot=False):
-        return await _owner_staff(session, db_user)
+        return await owner_staff(session, db_user)
     owner_id, profile = await load_reseller_actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )

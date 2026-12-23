@@ -108,7 +108,7 @@ async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> 
     return f"{PENDING}\n\n{card}" if result.pending else card
 
 
-async def _change_share(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+async def change_child_share(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
     try:
         result = await desk.change_share(
             session, staff, int(values["principal_id"]), gb=int(values["gb"]), users=int(values["users"])
@@ -124,7 +124,7 @@ def room_line(room: Room) -> str:
     return f"حداکثر چیزی که الان می‌توانید بدهید: {gb} · {users}"
 
 
-async def _room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+async def room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
     """What can be given now; the form works without it, saving checks it again."""
     try:
         if "principal_id" not in values:
@@ -136,11 +136,18 @@ async def _room_intro(session: AsyncSession, staff: Any, values: dict[str, Any])
         return ""
 
 
-_GB = Step("gb", "حجم (گیگ)", "چند گیگ به او بدهیم؟ این مقدار از بستهٔ خود شما کم می‌شود.",
-           parse=whole_number("حجم", 1, MAX_GB))
-_USERS = Step("users", "سقف کاربر", "حداکثر چند کاربر بسازد؟ اگر بستهٔ خود شما سقف کاربر دارد، عدد بفرستید.",
-              parse=whole_number("سقف کاربر", 0, MAX_USERS), quick=(UNLIMITED_ANSWER,))
-_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
+def share_steps(package: str) -> tuple[Step, Step]:
+    """The volume and user questions; ``package`` names whose package the share comes from."""
+    return (
+        Step("gb", "حجم (گیگ)", f"چند گیگ به او بدهیم؟ این مقدار از {package} کم می‌شود.",
+             parse=whole_number("حجم", 1, MAX_GB)),
+        Step("users", "سقف کاربر", f"حداکثر چند کاربر بسازد؟ اگر {package} سقف کاربر دارد، عدد بفرستید.",
+             parse=whole_number("سقف کاربر", 0, MAX_USERS), quick=(UNLIMITED_ANSWER,)),
+    )
+
+
+_SHARE_STEPS = share_steps("بستهٔ خود شما")
+SHARE_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
 
 CREATE_WIZARD = register_wizard(Wizard(
     key="kidnew",
@@ -148,14 +155,14 @@ CREATE_WIZARD = register_wizard(Wizard(
     intro="رمز خودکار ساخته می‌شود و در پایان همراه آدرس ورود نشان داده می‌شود.",
     steps=(
         Step("username", "نام کاربری", "نام کاربری را با حروف انگلیسی و عدد بفرستید؛ بعداً تغییر نمی‌کند.", parse=_username),
-        _GB, _USERS,
+        *_SHARE_STEPS,
     ),
-    authorize=_creator, submit=_create, load_intro=_room_intro, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
+    authorize=_creator, submit=_create, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
 ))
 
 SHARE_WIZARD = register_wizard(Wizard(
-    key="kidvol", title="حجم و کاربر زیرمجموعه", steps=(_GB, _USERS),
-    authorize=_manager, submit=_change_share, load_intro=_room_intro, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
+    key="kidvol", title="حجم و کاربر زیرمجموعه", steps=_SHARE_STEPS,
+    authorize=_manager, submit=change_child_share, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
 ))
 
 

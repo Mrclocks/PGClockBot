@@ -5,10 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from sqlalchemy import delete
+
 from app.bot import form_wizard
-from app.bot.handlers import account_hold_bot, representative_check_bot as check, reseller_panel_access_bot as access
-from app.bot.handlers import reseller_reps, sub_representatives_bot as screens
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile
+from app.bot.handlers import account_hold_bot, admin, representative_check_bot as check, reseller_panel_access_bot as access
+from app.bot.handlers import reseller_reps, sub_representative_volume_bot as volume, sub_representatives_bot as screens
+from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.pasarguard import PasarGuardError
 from app.services.representative_warnings import risky_roles
 from app.services.resellers import format_reseller_access_card
@@ -35,7 +37,9 @@ class OwnerCase(BotCase):
                 patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=owner)),
                 patch("app.bot.auth.platform_can_manage_representatives", AsyncMock(return_value=owner)),
             ):
-                await handler(callback, session=session, db_user=SimpleNamespace(id=1, telegram_id=5, role="user"))
+                await handler(callback, session=session, db_user=SimpleNamespace(
+                    id=1, telegram_id=5, role="user", username=None,
+                ))
         return callback
 
     def shown_text(self) -> str:
@@ -118,6 +122,85 @@ class CheckTests(OwnerCase):
             await self.press(check.open_check, check.CHECK_CALLBACK)
         self.assertIn(check.PANEL_SILENT, self.shown_text())
         self.assertNotIn(check.ALL_GOOD, self.shown_text())
+
+
+class OwnerVolumeTests(OwnerCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        for patcher in (
+            patch.object(volume, "safe_edit_text", self.edit), patch.object(form_wizard, "safe_edit_text", self.edit),
+            patch.object(form_wizard, "ask_text", AsyncMock()),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def tap_volume(self, action: str, *, member=None, owner: bool = True) -> MagicMock:
+        async def handler(callback, **kwargs):
+            await volume.child_volume(callback, state=self.state, **kwargs)
+
+        pid = (member or self.child).principal_id
+        return await self.press(handler, f"{volume.CHILD_VOLUME_PREFIX}:{action}:{pid}", owner=owner)
+
+    async def fill_form(self, *values: str, owner: bool = True, shop_bot: bool = False) -> None:
+        """Type the answers and confirm, as the platform owner or as somebody who is not."""
+        user = SimpleNamespace(id=1, telegram_id=5, role="user", username=None)
+        is_owner = AsyncMock(side_effect=lambda _s, _u, *, is_reseller_bot=False: owner and not is_reseller_bot)
+        async with self.Session() as session:
+            with (
+                patch.object(volume, "is_bot_owner_principal", is_owner),
+                patch.object(volume, "platform_can_manage_representatives", AsyncMock(return_value=True)),
+            ):
+                for value in values:
+                    message = MagicMock(text=value, answer=AsyncMock(), delete=AsyncMock())
+                    await form_wizard.wizard_input(message, session, user, self.state, is_reseller_bot=shop_bot)
+                callback = MagicMock(data="wz:kidown:ok", answer=AsyncMock(), message=MagicMock())
+                await form_wizard.wizard_callback(callback, session, user, self.state, is_reseller_bot=shop_bot)
+
+    async def test_the_owner_changes_the_volume_out_of_the_parents_package(self) -> None:
+        await self.tap_volume("view")
+        self.assertIn(f"adm:kid:go:{self.child.principal_id}", self.buttons())
+        await self.tap_volume("go")
+        await self.fill_form("80", "0")
+        self.assertEqual((self.panel.gb("sub"), self.panel.gb("rep")), (80, 120))
+
+    async def test_nobody_else_gets_through_the_form(self) -> None:
+        await self.tap_volume("go", owner=False)
+        await self.fill_form("80", "0")
+        for refused in ({"owner": False}, {"shop_bot": True}):
+            await self.tap_volume("go")
+            await self.fill_form("80", "0", **refused)
+        self.assertEqual((self.panel.gb("sub"), self.panel.writes), (50, []))
+
+    async def test_only_a_sub_representative_has_this_screen(self) -> None:
+        for action in ("view", "go", "back"):
+            callback = await self.tap_volume(action, member=self.parent)
+            self.assertTrue(callback.answer.await_args.kwargs["show_alert"])
+        self.assertEqual(self.panel.writes, [])
+
+    async def test_unsold_volume_goes_back_only_after_the_question(self) -> None:
+        await self.tap_volume("askback")
+        self.assertEqual(self.panel.writes, [])
+        await self.tap_volume("back")
+        self.assertLess(self.panel.gb("sub"), 50)
+
+    async def test_one_without_a_cap_is_offered_on_the_check_screen_and_asked_first(self) -> None:
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.child.profile_id)).shares_parent_package = False
+            await session.execute(delete(PgAdminSubscription).where(PgAdminSubscription.pg_username == "sub"))
+            await session.commit()
+        await self.press(check.open_check, check.CHECK_CALLBACK)
+        self.assertIn(f"adm:kid:view:{self.child.principal_id}", self.buttons())
+        await self.tap_volume("view")
+        self.assertNotIn(f"adm:kid:go:{self.child.principal_id}", self.buttons())
+        await self.tap_volume("ask")
+        self.assertIn("بالادست", self.shown_text())
+        self.assertIn(f"adm:kid:go:{self.child.principal_id}", self.buttons())
+
+    async def test_the_card_has_the_button_only_for_a_sub_representative(self) -> None:
+        async with self.Session() as session:
+            for member, expected in ((self.child, True), (self.parent, False)):
+                _text, markup = await admin._reseller_card(session, await session.get(BotUser, member.shop_id))
+                self.assertEqual(f"adm:kid:view:{member.principal_id}" in callbacks(markup), expected)
 
 
 class ShopBotTests(BotCase):

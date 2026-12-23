@@ -58,6 +58,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
+from app.services.representative_desk import sub_representative_links
 from app.services.representative_rights import children_switch_state
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
@@ -2389,6 +2390,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         f"{_oversell_line(profile)}\n"
         f"<i>سرویس‌های پاسارگارد = کاربران VPN زیر ادمین نماینده</i>"
     )
+    child = (await sub_representative_links(session, [int(user.id)])).get(int(user.id))
     markup = kb.admin_reseller_actions(
         user.id,
         has_shop_services=int(shop_svc_count) > 0,
@@ -2396,6 +2398,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         oversell=_oversell_button_state(profile),
         children=await children_switch_state(session, profile),
         pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
+        child_principal_id=child.principal_id if child else None,
     )
     return text, markup
 

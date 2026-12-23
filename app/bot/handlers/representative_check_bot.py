@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import logging
+from collections.abc import Sequence
 
 import httpx
 from aiogram import F, Router
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
-from app.bot.representative_check_entries import CHECK_CALLBACK
+from app.bot.representative_check_entries import CHECK_CALLBACK, CHILD_VOLUME_PREFIX
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.db_safe import rollback_quiet
@@ -56,7 +57,7 @@ def check_text(roles: list[RiskyRole] | None, children: list[UncappedChild], not
     if children:
         lines += [
             "ℹ️ این زیرنماینده‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. برای محدود کردن "
-            "فروششان، در وب‌پنل › نمایندگان به آن‌ها حجم بدهید:",
+            "فروششان، روی هر کدام بزنید و حجم بدهید:",
             _names([child.username for child in children]), "",
         ]
     if roles == [] and not children:
@@ -64,10 +65,14 @@ def check_text(roles: list[RiskyRole] | None, children: list[UncappedChild], not
     return "\n".join([*lines, note]).strip()
 
 
-def check_markup(roles: list[RiskyRole] | None) -> InlineKeyboardMarkup:
+def check_markup(roles: list[RiskyRole] | None, children: Sequence[UncappedChild] = ()) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text=f"🛡 امن کردن «{role.name[:30]}»", callback_data=f"{CHECK_CALLBACK}:ask:{role.role_id}")]
         for role in (roles or [])[:SHOWN]
+    ]
+    rows += [
+        [InlineKeyboardButton(text=f"📦 {child.username[:40]}", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{child.principal_id}")]
+        for child in children[:SHOWN]
     ]
     rows.append([InlineKeyboardButton(text="✨ ساخت نقش آمادهٔ نماینده", callback_data=f"{CHECK_CALLBACK}:add")])
     rows.append([kb.back_button(None, "adm:resellers:list:0")])
@@ -88,7 +93,8 @@ async def _show(callback: CallbackQuery, session: AsyncSession, note: str = "") 
     roles = await _read_roles(session)
     children = await uncapped_children(session)
     if callback.message:
-        await safe_edit_text(callback.message, check_text(roles, children, note), reply_markup=check_markup(roles))
+        markup = check_markup(roles, children)
+        await safe_edit_text(callback.message, check_text(roles, children, note), reply_markup=markup)
 
 
 @router.callback_query(F.data == CHECK_CALLBACK)
