@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import DepositImage, DepositRecord, Order, Payment, PaymentMethod, PaymentStatus
 from app.services.deposit_matching import (
+    DELIVERING,
     ROW_ID_MAX,
     SOURCE_BOT,
     SOURCE_MANUAL,
@@ -79,10 +80,18 @@ class DepositNeedsTracking(DepositError):
 
 @dataclass(frozen=True, slots=True)
 class DepositReuse:
-    """An authorized person's decision to accept a deposit that looks used."""
+    """The decision to accept a deposit that looks used: by an authorized person, or by the bank (no ``by``)."""
 
     note: str
-    actor: str
+    by: StaffActor | None = None
+
+    @property
+    def actor(self) -> str:
+        return self.by.label if self.by else AUTOMATIC_ACTOR
+
+
+# The bank or its gateway reported this very payment, so the photo the customer also sent decides nothing.
+CONFIRMED_BY_BANK = DepositReuse(note="بانک یا درگاه خودش این پرداخت را تأیید کرد")
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +158,7 @@ async def assert_deposit_unused(session: AsyncSession, payment: Payment, reuse: 
     await _lock_shop(session, shop_id)
     evidence = await evidence_of_payment(session, payment)
     problem: DepositError | None = None
-    if rules.needs_tracking and not evidence.tracking_number:
+    if rules.needs_tracking and not evidence.tracking_number and reuse is not CONFIRMED_BY_BANK:
         problem = DepositNeedsTracking()
     elif rules.blocks_reuse and reuse is None:
         matches = await counted_matches(session, shop_id, evidence, payment_id=int(payment.id))
@@ -171,10 +180,11 @@ async def count_deposit(
     # With the guard off (or for a gateway) a repeat is accepted; it says so, and the unique rule lets it in.
     repeats = [match for match in await counted_matches(session, shop_id, evidence, payment_id=int(payment.id))
                if match.is_certain]
-    note = reuse.note if reuse else (f"تکراری با {repeats[0].where}؛ جلوگیری خاموش بود" if repeats else None)
+    accepted = reuse if repeats else None
+    note = accepted.note if accepted else (f"تکراری با {repeats[0].where}؛ جلوگیری خاموش بود" if repeats else None)
     values = {
         "status": STATUS_USED, "amount": int(payment.amount), "actor": (actor or AUTOMATIC_ACTOR)[:128],
-        "reuse_note": note[:NOTE_MAX] if note else None, "reuse_by": reuse.actor[:128] if reuse else None,
+        "reuse_note": note[:NOTE_MAX] if note else None, "reuse_by": accepted.actor[:128] if accepted else None,
         "release_note": None, "released_by": None, "released_at": None, "created_at": func.now(),
     }
     record_id = await session.scalar(
@@ -190,6 +200,11 @@ async def count_deposit(
     )
     await session.execute(delete(DepositImage).where(DepositImage.record_id == record_id))
     await _keep_photos(session, int(record_id), evidence)
+    if accepted and accepted.by:
+        add_staff_action(
+            session, accepted.by, action="deposit_reuse", target_type="payment", target_id=int(payment.id),
+            amount=int(payment.amount), reason=accepted.note,
+        )
 
 
 async def _keep_photos(session: AsyncSession, record_id: int, evidence: DepositEvidence) -> None:
@@ -292,15 +307,18 @@ async def release_deposit(
     session: AsyncSession, shop_id: int | None, record_id: int, *, reason: str, actor: StaffActor
 ) -> None:
     """Let a used deposit be used again; the row stays in the list with the reason. The caller commits."""
+    await get_record(session, shop_id, record_id)
     released = await session.scalar(
         update(DepositRecord)
-        .where(DepositRecord.id == int(record_id), in_shop(shop_id), DepositRecord.status == STATUS_USED)
+        .where(DepositRecord.id == int(record_id), in_shop(shop_id), DepositRecord.status == STATUS_USED,
+               # A service is being made from it right now.
+               DepositRecord.delivery_status.is_distinct_from(DELIVERING))
         .values(status=STATUS_RELEASED, release_note=reason[:NOTE_MAX], released_by=actor.label[:128], released_at=func.now())
         .returning(DepositRecord.amount)
         .execution_options(synchronize_session=False)
     )
     if released is None:
-        raise DepositError("این واریز پیدا نشد یا قبلاً آزاد شده است")
+        raise DepositError("این واریز قبلاً آزاد شده یا همین حالا در حال تحویل است")
     add_staff_action(
         session, actor, action="deposit_release", target_type="deposit", target_id=int(record_id),
         amount=int(released), reason=reason,

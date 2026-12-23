@@ -34,7 +34,7 @@ from app.services.deposit_matching import (
 )
 from app.services.shop_manual_adjust import parse_reason
 from app.services.shop_scope import payment_shop_id
-from app.services.staff_audit import StaffActor, add_staff_action
+from app.services.staff_audit import StaffActor
 
 logger = logging.getLogger(__name__)
 
@@ -116,21 +116,16 @@ async def save_facts(
 async def allow_reuse(
     session: AsyncSession, staff: dict, shop_id: int | None, payment_id: int, *, reason: object, actor: StaffActor
 ) -> DepositReuse:
-    """The decision to approve a used deposit anyway: checks the permission and the reason and logs it.
+    """The decision to approve a used deposit anyway: checks the permission and the reason.
 
-    The log row joins the caller's transaction, which the approval commits.
+    The approval that uses the decision writes it to the staff log, so a refused approval leaves no trace of it.
     """
     if not can_shop(authz_from_staff(staff), OVERRIDE_PERMISSION):
         raise DepositError(REUSE_DENIED)
     payment = await _shop_payment(session, shop_id, payment_id)
     if payment.status != PaymentStatus.PENDING.value:
         raise DepositError(NOT_WAITING)
-    note = parse_reason(reason)
-    add_staff_action(
-        session, actor, action="deposit_reuse", target_type="payment", target_id=int(payment_id),
-        amount=int(payment.amount), reason=note,
-    )
-    return DepositReuse(note=note, actor=actor.label)
+    return DepositReuse(note=parse_reason(reason), by=actor)
 
 
 def matches_note(matches: list[DepositMatch]) -> str | None:

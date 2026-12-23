@@ -24,7 +24,7 @@ from app.services.bot_user_admin import (
 from app.services.customer_action_notices import NoticeTarget, notify_customers
 from app.services.db_safe import rollback_quiet
 from app.services.deposit_ledger import DepositError, get_record
-from app.services.deposit_matching import SOURCE_MANUAL, STATUS_USED, in_shop
+from app.services.deposit_matching import DELIVERING, SOURCE_MANUAL, STATUS_USED, in_shop
 from app.services.plans_catalog import get_owned_plan, list_catalog_plans
 from app.services.redact import user_safe_error
 from app.services.staff_audit import StaffActor, add_staff_action
@@ -33,7 +33,7 @@ from app.services.users_ops import scoped_users_where
 
 logger = logging.getLogger(__name__)
 
-DELIVERING, DELIVERED, CHECK = "delivering", "delivered", "check"
+DELIVERED, CHECK = "delivered", "check"
 DELIVERY_LABELS = {DELIVERING: "در حال تحویل", DELIVERED: "تحویل شد", CHECK: "نیاز به بررسی"}
 CUSTOMER_CHOICES = 8
 SERVICE_CHOICES = 30
@@ -109,7 +109,7 @@ async def _requested_plan(session: AsyncSession, staff: dict, plan_id: int | Non
     if plan_id is None:
         return None
     plan = await get_owned_plan(session, int(plan_id), staff)
-    if plan is None or not plan.is_active:
+    if plan is None or not plan.is_active or plan.is_trial:
         raise DepositError(PLAN_GONE)
     return plan
 
@@ -190,6 +190,7 @@ async def allow_retry(
     session: AsyncSession, shop_id: int | None, record_id: int, *, reason: str, actor: StaffActor
 ) -> None:
     """A person checked the panel: nothing was delivered, so the record may be delivered again. Commits."""
+    await get_record(session, shop_id, record_id)
     cleared = await session.execute(
         update(DepositRecord)
         .where(

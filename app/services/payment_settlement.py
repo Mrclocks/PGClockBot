@@ -31,6 +31,7 @@ from app.services.pasarguard import failure_text
 from app.config import get_settings
 from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.db_safe import rollback_quiet
+from app.services.deposit_ledger import CONFIRMED_BY_BANK
 from app.db.models import (
     BotUser,
     Order,
@@ -1044,7 +1045,7 @@ async def settle_and_approve(
             ):
                 ref = external_ref or settlement.external_ref or str(settlement.id)
                 payment.receipt_file_id = f"{settlement.channel}:{settlement.provider}:{ref}"[:255]
-            await approve_payment(session, payment, reviewer_tg=reviewer_tg)
+            await approve_payment(session, payment, reviewer_tg=reviewer_tg, reuse=CONFIRMED_BY_BANK)
             await session.refresh(payment)
             return payment
         raise ValueError("وضعیت پرداخت برای تسویه مناسب نیست")
@@ -1069,7 +1070,9 @@ async def settle_and_approve(
 
     attempt = DeliveryAttempt()
     try:
-        await approve_payment(session, payment, reviewer_tg=reviewer_tg, attempt=attempt)
+        await approve_payment(
+            session, payment, reviewer_tg=reviewer_tg, attempt=attempt, reuse=CONFIRMED_BY_BANK
+        )
     except Exception as exc:
         if isinstance(exc, ValueError) and "قبلاً تأیید شده" in str(exc):
             await _finalize_settled(session, settlement)

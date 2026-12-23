@@ -24,7 +24,8 @@ from app.services.numbers import to_fa_digits
 from app.services.receipt_reject_reasons import reasons_shop
 from app.services.staff_audit import StaffActor, actor_from_staff
 
-ID = r"\d{1,10}"
+# Nine digits always fit an id column; a longer number in a forged tap is nobody's row.
+ID = r"\d{1,9}"
 SHOP_ACTION = "res_deposits"
 MATCHES_SHOWN = 4
 Rows = list[list[InlineKeyboardButton]]

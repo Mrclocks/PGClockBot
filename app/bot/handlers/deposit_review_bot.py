@@ -15,6 +15,7 @@ from dataclasses import replace
 from typing import Any
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
@@ -216,7 +217,11 @@ async def approve(
     result = await execute_payment_approve(
         session, review.payment, reviewer_tg=int(db_user.telegram_id), bot=callback.bot, source="deposit_review", reuse=reuse
     )
-    await callback.answer(result.alert_fa[:190], show_alert=True)
+    try:
+        await callback.answer(result.alert_fa[:190], show_alert=True)
+    except TelegramAPIError:
+        # Delivering may outlast the tap; the screen below still shows the result.
+        logger.warning("deposit review: late answer payment=%s", payment_id, exc_info=True)
     text, markup = review_view(actor, await load_review(session, actor.shop_id, payment_id))
     if callback.message:
         await safe_edit_text(callback.message, text, reply_markup=markup)

@@ -103,6 +103,8 @@ def _record_text(record: DepositRecord) -> str:
     text = info_block(lines)
     if record.delivery_status == CHECK:
         text += "\n\n⚠️ نتیجهٔ تحویل معلوم نیست. اول سرویس مشتری را ببینید؛ شاید ساخته یا تمدید شده باشد."
+        if record.delivery_note:
+            text += f"\nخطا: {html.escape(record.delivery_note)}"
     return format_message(f"🧾 واریز {to_fa_digits(record.id)}", text)
 
 

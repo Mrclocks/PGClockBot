@@ -20,6 +20,7 @@ from app.db.models import (
     DepositRecord,
     Payment,
     PaymentReceiptFingerprint,
+    PaymentSettlement,
     PaymentStatus,
     ResellerSetting,
     ShopStaffAction,
@@ -29,6 +30,7 @@ from app.services.deposit_matching import AMOUNT, FILE, NUMBER, WAITING, Deposit
 from app.services.deposit_review import allow_reuse, load_review, save_facts
 from app.services.order_purge import _delete_payments
 from app.services.orders import approve_payment
+from app.services.payment_settlement import settle_and_approve
 from app.services.staff_audit import ACTOR_SHOP_OWNER, StaffActor
 from app.services.user_purge import purge_user_references
 from tests.postgres_support import PostgresTestCase, add_shop_users, scoped_sync_engine
@@ -193,6 +195,32 @@ class ApprovalTests(DepositCase):
             logged = await session.scalar(sa.select(ShopStaffAction).where(ShopStaffAction.action == "deposit_reuse"))
         self.assertEqual(logged.reason, "یک واریز برای دو خرید")
         self.assertEqual((await self.records())[1].reuse_by, "مالک")
+
+    async def test_a_reason_is_logged_only_when_it_let_a_repeat_through(self) -> None:
+        reuse = ledger.DepositReuse(note="دو خرید", by=ACTOR)
+        await self.approve(await self.topup(), reuse=reuse)
+        await self.setting("deposit_tracking_required", "1")
+        with self.assertRaises(ledger.DepositNeedsTracking):
+            await self.approve(await self.topup(), reuse=reuse)
+        async with self.Session() as session:
+            actions = list(await session.scalars(sa.select(ShopStaffAction.action)))
+        self.assertNotIn("deposit_reuse", actions)
+        self.assertIsNone((await self.records())[0].reuse_note)
+
+    async def test_a_payment_the_bank_confirmed_is_not_held_by_the_customers_photo(self) -> None:
+        await self.register(replace(NUMBERED, photos=(PHOTO,)))
+        await self.setting("deposit_tracking_required", "1")
+        payment_id = await self.topup()
+        async with self.Session() as session:
+            settlement = PaymentSettlement(
+                payment_id=payment_id, shop_owner_id=SHOP, tenant_key=SHOP, channel="card_auto", provider="generic",
+                status="awaiting", amount=AMOUNT_PAID, currency="IRT", idempotency_key="cardauto:1",
+            )
+            session.add(settlement)
+            await session.commit()
+            await settle_and_approve(session, settlement, expected_amount=AMOUNT_PAID, external_ref="bank-1")
+        self.assertEqual(await self.status(payment_id), "approved")
+        self.assertIn("بانک", (await self.records())[1].reuse_note)
 
     async def test_a_failed_wallet_credit_leaves_the_deposit_free(self) -> None:
         payment = await self.topup()

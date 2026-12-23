@@ -252,7 +252,7 @@ async def register(
         if reason is None:
             await ask_reason(callback, state, label="علت پذیرفتن واریز تکراری")
             return
-        reuse = ledger.DepositReuse(note=parse_reason(reason), actor=staff_actor(actor).label)
+        reuse = ledger.DepositReuse(note=parse_reason(reason), by=staff_actor(actor))
     try:
         record = await ledger.register_deposit(
             session, actor.shop_id, draft.deposit(), actor=staff_actor(actor), request_key=draft.request_key, reuse=reuse

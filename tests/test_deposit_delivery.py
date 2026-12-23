@@ -124,3 +124,25 @@ class DeliveryTests(DepositCase):
         async with self.Session() as session:
             await allow_retry(session, SHOP, self.record_id, reason="دلیل", actor=ACTOR)
         self.assertIsNone((await self.record()).delivery_status)
+
+    async def test_a_deposit_is_not_released_while_its_service_is_being_made(self) -> None:
+        async def release() -> None:
+            async with self.Session() as session:
+                await ledger.release_deposit(session, SHOP, self.record_id, reason="دلیل", actor=ACTOR)
+                await session.commit()
+
+        async def release_meanwhile(*_args, **_kw):
+            with self.assertRaises(ledger.DepositError):
+                await release()
+            return SimpleNamespace(id=11)
+
+        with patch(PROVISION, AsyncMock(side_effect=release_meanwhile)):
+            await self.run_delivery(DeliveryRequest(BUYER, plan_id=1))
+        await release()
+        self.assertEqual((await self.record()).status, "released")
+
+    async def test_a_number_no_id_can_have_is_answered_as_not_found(self) -> None:
+        async with self.Session() as session:
+            for action in (ledger.release_deposit, allow_retry):
+                with self.assertRaisesRegex(ledger.DepositError, ledger.NOT_FOUND):
+                    await action(session, SHOP, 2**40, reason="دلیل", actor=ACTOR)

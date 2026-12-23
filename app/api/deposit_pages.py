@@ -135,7 +135,7 @@ async def _register(session: AsyncSession, staff: dict, form: Mapping[str, objec
     if str(form.get("reuse_reason") or "").strip():
         if not may_override(staff):
             raise ledger.DepositError("برای ثبت واریز تکراری دسترسی ندارید")
-        reuse = ledger.DepositReuse(note=parse_reason(form.get("reuse_reason")), actor=actor.label)
+        reuse = ledger.DepositReuse(note=parse_reason(form.get("reuse_reason")), by=actor)
     record = await ledger.register_deposit(
         session, shop_id,
         ledger.ManualDeposit(

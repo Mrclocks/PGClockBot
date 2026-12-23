@@ -28,6 +28,7 @@ from app.services.receipt_signature import looks_same
 
 STATUS_REVIEW, STATUS_USED, STATUS_RELEASED = "review", "used", "released"
 SOURCE_BOT, SOURCE_MANUAL = "bot", "manual"
+DELIVERING = "delivering"
 
 FILE, TRANSACTION, NUMBER, WAITING, LOOKALIKE, AMOUNT = "file", "transaction", "number", "waiting", "lookalike", "amount"
 _ORDER = (FILE, TRANSACTION, NUMBER, WAITING, LOOKALIKE, AMOUNT)
