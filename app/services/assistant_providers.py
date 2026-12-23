@@ -28,7 +28,10 @@ RESPONSE_BYTES_MAX = 2_000_000
 MODEL_LIST_LIMIT = 200
 API_KEY_MAX = 512
 MODEL_NAME_MAX = 128
-_TIMEOUT = httpx.Timeout(60, connect=10)
+BASE_URL_MAX = 255
+SERVER_ERRORS_FROM = 500
+# Half of an answer's whole time, so a silent main model leaves the backup its turn.
+_TIMEOUT = httpx.Timeout(27, connect=10)
 
 
 class WireFormat(StrEnum):
@@ -73,7 +76,7 @@ FAULT_TEXTS: dict[ProviderFault, str] = {
     ProviderFault.BILLING: "اعتبار حساب شما نزد سرویس‌دهنده تمام شده است.",
     ProviderFault.MODEL: "این مدل پیدا نشد یا حساب شما به آن دسترسی ندارد.",
     ProviderFault.BUSY: "سرویس‌دهنده فعلاً شلوغ است یا سقف درخواست حساب شما پر شده؛ کمی بعد دوباره امتحان کنید.",
-    ProviderFault.REQUEST: "سرویس‌دهنده این درخواست را نپذیرفت؛ شاید این مدل ابزار را پشتیبانی نمی‌کند.",
+    ProviderFault.REQUEST: "سرویس‌دهنده این درخواست را نپذیرفت؛ کلید و نام مدل را بررسی کنید. شاید هم این مدل ابزار را پشتیبانی نمی‌کند.",
     ProviderFault.UNREACHABLE: "سرور به سرویس‌دهنده وصل نشد؛ اگر دسترسی مستقیم ندارد از «پروکسی خروجی» برایش پروکسی بگذارید.",
     ProviderFault.REFUSED: "مدل به این درخواست جواب نداد.",
     ProviderFault.ANSWER: "جواب سرویس‌دهنده قابل خواندن نبود.",
@@ -81,7 +84,6 @@ FAULT_TEXTS: dict[ProviderFault, str] = {
 _STATUS_FAULTS: dict[int, ProviderFault] = {
     400: ProviderFault.REQUEST, 401: ProviderFault.KEY, 402: ProviderFault.BILLING, 403: ProviderFault.KEY,
     404: ProviderFault.MODEL, 408: ProviderFault.UNREACHABLE, 422: ProviderFault.REQUEST, 429: ProviderFault.BUSY,
-    529: ProviderFault.BUSY,
 }
 
 
@@ -155,6 +157,8 @@ def build_target(provider: str, model_name: str, api_key: str, *, custom_url: st
     """A checked target; raises ``ValueError`` with a message for the person who filled the form."""
     preset = preset_of(provider)
     base_url = validate_public_https_url(custom_url)[0].rstrip("/") if preset.key == CUSTOM else preset.base_url
+    if len(base_url) > BASE_URL_MAX:
+        raise ValueError("آدرس سرویس بیش از حد بلند است.")
     key, name = api_key.strip(), model_name.strip()
     if not key or len(key) > API_KEY_MAX or not key.isascii() or not key.isprintable() or " " in key:
         raise ValueError("کلید API معتبر نیست.")
@@ -193,6 +197,11 @@ async def _error_type(response: httpx.Response) -> str:
     return redact(error.get("type") or error.get("code") or "-", limit=60) if isinstance(error, dict) else "-"
 
 
+def _fault_of(status: int) -> ProviderFault:
+    fallback = ProviderFault.BUSY if status >= SERVER_ERRORS_FROM else ProviderFault.UNREACHABLE
+    return _STATUS_FAULTS.get(status, fallback)
+
+
 async def _send(target: ModelTarget, method: str, path: str, body: dict[str, object] | None = None) -> dict[str, object]:
     if target.preset.key == CUSTOM:
         # Checked before every request: a name may start to point inside the server's network later.
@@ -204,7 +213,7 @@ async def _send(target: ModelTarget, method: str, path: str, body: dict[str, obj
         ):
             if response.status_code == httpx.codes.OK:
                 return await _read_json(response)
-            fault = _STATUS_FAULTS.get(response.status_code, ProviderFault.UNREACHABLE)
+            fault = _fault_of(response.status_code)
             logger.warning(
                 "assistant provider %s answered %s (%s)",
                 target.preset.key, response.status_code, await _error_type(response),

@@ -36,7 +36,8 @@ class Card:
 
 
 def unique_cards(cards: Iterable[Card]) -> tuple[Card, ...]:
-    return tuple({(c.kind, c.entity_id, c.target): c for c in cards}.values())[:CARDS_MAX]
+    """Each result once; two services of one customer share an ``entity_id`` and differ by their title."""
+    return tuple({(c.kind, c.entity_id, c.target, c.title): c for c in cards}.values())[:CARDS_MAX]
 
 
 def dump_cards(cards: Iterable[Card]) -> str:

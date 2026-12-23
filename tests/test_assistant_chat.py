@@ -5,14 +5,17 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from sqlalchemy import func, select, update
 
-from app.db.models import AssistantMessage, AssistantUsage
+from app.db.models import AssistantMessage, AssistantModel, AssistantUsage
 from app.services import assistant_chat as chat
 from app.services import assistant_settings
 from app.services.assistant_cards import CardKind
 from app.services.assistant_chat import AssistantProblem, Problem, ask
+from app.services.assistant_model_check import retest_model
+from app.services.assistant_providers import ProviderError
 from app.services.assistant_usage import current_month
 from tests.assistant_support import (
     API_KEY, BACKUP_KEY, SHOP, TOKEN, AssistantCase, FakeProvider, say, use,
@@ -177,6 +180,36 @@ class ChatTests(AssistantCase):
         self.assertEqual((await self.refused(provider)).kind, Problem.LIMIT)
         self.assertEqual(provider.requests, [])
         self.assertEqual(len((await self.answer(provider, "#70")).cards), 1)
+
+    async def test_every_service_of_a_customer_is_listed(self) -> None:
+        await self.connect()
+        answer = await self.answer(FakeProvider(use("customer_details", {"customer_id": 1}), say("بفرمایید")), "سرویس‌هاش")
+        titles = [card.title for card in answer.cards if card.kind == "service"]
+        self.assertEqual(sorted(titles), ["ali_22", "ali_home", "ali_old"])
+
+    async def test_a_chat_erased_while_answering_stays_erased(self) -> None:
+        await self.connect()
+        provider = FakeProvider(say("جواب"))
+        real = chat.complete
+
+        async def erase_then_answer(*args: object) -> object:
+            async with self.Session() as session:
+                await assistant_settings.erase_everything(session, shop_id=None)
+            return await real(*args)
+
+        with patch.object(chat, "complete", erase_then_answer):
+            await self.answer(provider, "سلام")
+        async with self.Session() as session:
+            self.assertEqual(list(await session.scalars(select(AssistantMessage))), [])
+
+    async def test_a_retest_in_a_crowded_minute_keeps_the_role(self) -> None:
+        model_id = await self.connect()
+        provider = FakeProvider(use("find_customers", {"query": "علی رضایی"}), *[429] * 11)
+        with provider.patch(), self.assertRaises(ProviderError):
+            await retest_model(self.Session, model_id, shop_id=None)
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(AssistantModel.role)), "main")
+            self.assertEqual(await session.scalar(select(AssistantUsage.requests)), 12)
 
     async def test_one_person_has_one_question_in_work(self) -> None:
         await self.connect()

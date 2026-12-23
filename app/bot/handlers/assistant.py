@@ -41,6 +41,10 @@ NEW_CHAT_CALLBACK = "ai:new"
 CHAT_KEY = "assistant_chat"
 BUTTON_TEXT_MAX = 60
 CALLBACK_BYTES_MAX = 64
+# Together with eight results and a notice these stay under Telegram's 4096 characters.
+ANSWER_TEXT_MAX = 2300
+LINE_TITLE_MAX = 60
+LINE_DETAILS_MAX = 110
 FAILED = "کاری انجام نشد؛ دوباره امتحان کنید."
 WORKING = "⏳ در حال بررسی…"
 PROMPT = (
@@ -58,7 +62,7 @@ CARD_ICONS: dict[CardKind, str] = {
 CARD_CALLBACKS: dict[CardKind, str] = {
     CardKind.CUSTOMER: "adm:users:view:{}", CardKind.RESELLER: "adm:resellers:view:{}",
     CardKind.SERVICE: "adm:users:view:{}", CardKind.ORDER: "adm:order:{}", CardKind.PAYMENT: "adm:payments",
-    CardKind.TICKET: "adm:ticket:{}", CardKind.REPORT: "adm:reports:week",
+    CardKind.TICKET: "adm:ticket:{}", CardKind.REPORT: "adm:reports:{}",
 }
 
 
@@ -66,8 +70,15 @@ class AssistantStates(StatesGroup):
     question = State()
 
 
+def _short(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def card_callback(card: Card) -> str:
-    target = card.target if card.kind is CardKind.PLACE else CARD_CALLBACKS[card.kind].format(card.entity_id)
+    if card.kind is CardKind.PLACE:
+        target = card.target
+    else:
+        target = CARD_CALLBACKS[card.kind].format(card.target if card.kind is CardKind.REPORT else card.entity_id)
     return target if len(target.encode()) <= CALLBACK_BYTES_MAX else ""
 
 
@@ -79,8 +90,7 @@ def card_buttons(cards: tuple[Card, ...]) -> list[list[InlineKeyboardButton]]:
         if not callback or callback in rows:
             continue
         text = " · ".join(part for part in (f"{CARD_ICONS[card.kind]} {card.title}", card.badge or card.subtitle) if part)
-        short = text if len(text) <= BUTTON_TEXT_MAX else text[: BUTTON_TEXT_MAX - 1] + "…"
-        rows[callback] = [InlineKeyboardButton(text=short, callback_data=callback)]
+        rows[callback] = [InlineKeyboardButton(text=_short(text, BUTTON_TEXT_MAX), callback_data=callback)]
     return list(rows.values())
 
 
@@ -92,13 +102,13 @@ def _footer(ui: dict[str, str]) -> list[InlineKeyboardButton]:
 
 
 def card_line(card: Card) -> str:
-    details = " · ".join(part for part in (card.subtitle, card.badge) if part)
-    return f"• <b>{html.escape(card.title)}</b>" + (f"\n{html.escape(details)}" if details else "")
+    details = _short(" · ".join(part for part in (card.subtitle, card.badge) if part), LINE_DETAILS_MAX)
+    return f"• <b>{html.escape(_short(card.title, LINE_TITLE_MAX))}</b>" + (f"\n{html.escape(details)}" if details else "")
 
 
 def answer_panel(answer: Answer, ui: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
     """The answer, its results as lines and buttons; everything from a customer or a model is escaped."""
-    parts = [html.escape(answer.text), "\n".join(card_line(card) for card in answer.cards)]
+    parts = [html.escape(_short(answer.text, ANSWER_TEXT_MAX)), "\n".join(card_line(card) for card in answer.cards)]
     if answer.notice:
         parts.append(f"<i>{html.escape(answer.notice)}</i>")
     return "\n\n".join(part for part in parts if part), InlineKeyboardMarkup(

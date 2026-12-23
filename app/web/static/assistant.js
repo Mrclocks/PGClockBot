@@ -80,15 +80,12 @@
       const waiting = bubble("asst-ai asst-typing", "");
       waiting.setAttribute("aria-label", "در حال فکر کردن");
       showBusy();
-      const started = chatKey;
       try {
         const answer = await request(text);
-        // A new chat was started meanwhile: the answer belongs to the old one, which keeps it.
-        if (started !== chatKey) return;
         chatKey = answer.chat_key;
         waiting.insertAdjacentHTML("beforebegin", answer.html);
       } catch (error) {
-        if (waiting.isConnected) bubble("asst-ai asst-problem", FAILED);
+        bubble("asst-ai asst-problem", FAILED);
         if (!input.value) input.value = text;
       } finally {
         waiting.remove();

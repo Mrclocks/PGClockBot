@@ -25,6 +25,8 @@ PARALLEL_REQUESTS = 4
 TEST_SECONDS = 50
 CHOICE_PASS = 9
 ASK_PASS = 1
+# Faults of the account or the connection, which say nothing about how well the model understands.
+OUTSIDE_FAULTS = frozenset({ProviderFault.KEY, ProviderFault.BILLING, ProviderFault.BUSY, ProviderFault.UNREACHABLE})
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,8 @@ class ModelReport:
     asked: int
     tokens: int
     requests: int
+    # Why some requests got no answer, when that was not the model's own doing.
+    outside_fault: ProviderFault | None = None
 
     @property
     def passed(self) -> bool:
@@ -121,10 +125,12 @@ async def run_test(target: ModelTarget) -> ModelReport:
     cases = (*CASES, *UNCLEAR_CASES)
     first = await _run_case(target, cases[0], slots)
     rest = await asyncio.gather(*(_run_case(target, case, slots) for case in cases[1:]), return_exceptions=True)
-    results = [first]
+    results, outside_fault = [first], None
     for result in rest:
         if isinstance(result, ProviderError):
-            # A busy or refused case counts as failed; the others still tell how the model does.
+            # A case without an answer counts as failed; the others still tell how the model does.
+            if result.fault in OUTSIDE_FAULTS:
+                outside_fault = result.fault
             result = CaseResult(False, False, 0)
         elif isinstance(result, BaseException):
             raise result
@@ -133,11 +139,16 @@ async def run_test(target: ModelTarget) -> ModelReport:
     return ModelReport(
         understood=sum(r.right_values for r in choice), chosen=sum(r.right_tool for r in choice),
         asked=sum(r.right_tool for r in unclear), tokens=sum(r.tokens for r in results), requests=len(results),
+        outside_fault=outside_fault,
     )
 
 
 async def _checked(sessions: async_sessionmaker[AsyncSession], target: ModelTarget, shop_id: int | None) -> ModelReport:
-    """Test ``target`` with no database session open, then count what the test used."""
+    """Test ``target`` with no database session open, then count what the test used.
+
+    A test that fell short because the provider was busy or out of reach is an error and not a verdict:
+    a working model must not lose its role to a crowded minute.
+    """
     try:
         async with py_compat.timeout(TEST_SECONDS):
             report = await run_test(target)
@@ -145,6 +156,8 @@ async def _checked(sessions: async_sessionmaker[AsyncSession], target: ModelTarg
         raise ProviderError(ProviderFault.UNREACHABLE) from None
     async with sessions() as session:
         await add_usage(session, shop_id=shop_id, tokens=report.tokens, requests=report.requests)
+    if not report.passed and report.outside_fault is not None:
+        raise ProviderError(report.outside_fault)
     return report
 
 

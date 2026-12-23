@@ -104,6 +104,13 @@ class BotAssistantTests(AssistantCase):
             await self.write("سلام")
         self.assertEqual(self.shown.await_args.args[1], assistant.FAILED)
 
+    def test_a_report_opens_its_own_period_and_a_long_answer_fits_a_message(self) -> None:
+        cards = (Card(CardKind.REPORT, "گزارش", target="month"),
+                 *(Card(CardKind.TICKET, "م" * 255, "ن" * 255, "باز", n) for n in range(1, 8)))
+        body, markup = assistant.answer_panel(Answer("ج" * 3000, cards, "k", "ه" * 260), {})
+        self.assertIn("adm:reports:month", callbacks(markup))
+        self.assertLessEqual(len(body.replace("<b>", "").replace("</b>", "")), 4096)
+
     def test_hostile_names_are_escaped_and_callbacks_fit(self) -> None:
         cards = (
             Card(CardKind.CUSTOMER, "<b>x</b>", "a & b", entity_id=2**31), Card(CardKind.SERVICE, "s", entity_id=2**31),

@@ -54,7 +54,7 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_status_has_a_safe_text(self) -> None:
         expected = {
             401: ProviderFault.KEY, 402: ProviderFault.BILLING, 404: ProviderFault.MODEL, 429: ProviderFault.BUSY,
-            500: ProviderFault.UNREACHABLE,
+            500: ProviderFault.BUSY,
         }
         target = build_target("claude", "m-1", API_KEY)
         for status, fault in expected.items():
@@ -76,6 +76,10 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
 
     def test_the_key_is_not_in_the_target_text(self) -> None:
         self.assertNotIn(API_KEY, repr(build_target("claude", "m-1", API_KEY)))
+
+    def test_an_address_longer_than_its_column_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            build_target(CUSTOM, "m", API_KEY, custom_url="https://api.example.com/" + "a" * 250)
 
     def test_private_addresses_and_bad_keys_are_refused(self) -> None:
         for url in ("http://api.example.com/v1", "https://127.0.0.1/v1", "https://169.254.169.254/latest", "https://localhost/v1", ""):
@@ -132,6 +136,13 @@ class ModelTestTests(unittest.IsolatedAsyncioTestCase):
         with provider.patch(), self.assertRaises(ProviderError):
             await run_test(build_target("claude", "m-1", API_KEY))
         self.assertEqual(len(provider.requests), 1)
+
+    async def test_a_crowded_provider_is_not_the_models_failure(self) -> None:
+        replies = [right_answer, *[429] * (len(CASES) + len(UNCLEAR_CASES) - 1)]
+        with FakeProvider(*replies).patch():
+            report = await run_test(build_target("claude", "m-1", API_KEY))
+        self.assertFalse(report.passed)
+        self.assertEqual(report.outside_fault, ProviderFault.BUSY)
 
     def test_no_shop_data_is_in_the_test(self) -> None:
         self.assertEqual(len({case.text for case in (*CASES, *UNCLEAR_CASES)}), 12)

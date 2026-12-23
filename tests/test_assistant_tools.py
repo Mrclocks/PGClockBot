@@ -98,6 +98,11 @@ class ToolListTests(unittest.TestCase):
                 read_call(ToolCall("1", name, values))
         self.assertTrue(all(not case.tools for case in UNCLEAR_CASES))
 
+    async def test_a_customer_search_without_a_word_finds_nobody(self) -> None:
+        async with self.Session() as session:
+            found = await queries.find_customers(session, self.asker.scope, query="@", state="any")
+        self.assertEqual(found.data["total"], 0)
+
     def test_every_evaluation_sentence_expects_values_the_tools_accept(self) -> None:
         cases = read_cases()
         self.assertGreaterEqual(len(cases), 95)

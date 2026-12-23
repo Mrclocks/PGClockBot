@@ -20,7 +20,7 @@ from app.services import assistant_models, assistant_settings
 from app.services.assistant_model_check import connect_model, retest_model
 from app.services.assistant_models import ModelRole
 from app.services.assistant_providers import (
-    API_KEY_MAX, CUSTOM, MODEL_NAME_MAX, PRESETS, ModelTarget, ProviderError, build_target, list_models,
+    API_KEY_MAX, BASE_URL_MAX, CUSTOM, MODEL_NAME_MAX, PRESETS, ModelTarget, ProviderError, build_target, list_models,
 )
 from app.services.assistant_usage import load_usage
 from app.services.numbers import to_fa_digits
@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 
 PAGE = "/settings/assistant"
 NEW_MODEL_PAGE = f"{PAGE}/models/new"
-BASE_URL_MAX = 300
 MODEL_REQUIRED = "نام مدل را انتخاب کنید یا بنویسید."
 TEST_FAILED = "مدل ذخیره شد ولی تست را قبول نشد، پس نقشی ندارد. {}"
 # The platform's own assistant account; shops get theirs with their own key.

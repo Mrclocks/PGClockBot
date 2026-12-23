@@ -47,7 +47,8 @@ HISTORY_MESSAGES = 8
 SHOWN_MESSAGES = 30
 KEEP_DAYS = 30
 PARALLEL_ANSWERS = 4
-ANSWER_SECONDS = 90
+# Below the usual 60 seconds after which a web server in front of the panel gives up.
+ANSWER_SECONDS = 55
 
 OFF = "دستیار خاموش است."
 BUSY = "هنوز دارم به پیام قبلی جواب می‌دهم؛ چند لحظه صبر کنید."
@@ -296,7 +297,7 @@ async def ask(
 
     The caller has already checked that ``asker`` may use the assistant for ``asker.scope``.
     """
-    text = question.strip()
+    text = question.replace("\x00", "").strip()
     if not text:
         raise AssistantProblem(Problem.INPUT, EMPTY)
     if len(text) > QUESTION_MAX:
@@ -314,5 +315,7 @@ async def ask(
         else:
             answer = await _answer_with_ai(sessions, asker, text, key, customer_id, config.monthly_tokens)
         async with sessions() as session:
-            await _keep(session, asker, text, answer)
+            # Switched off or erased while the answer was on its way: nothing of it is stored.
+            if (await load_config(session)).enabled:
+                await _keep(session, asker, text, answer)
     return answer

@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -115,7 +115,7 @@ async def find_customers(session: AsyncSession, scope: ToolScope, *, query: str,
     if query:
         match = bot_user_search_clause(query)
         extra = customer_extra_clause(query, shop_id=scope.shop_id)
-        clauses.append(or_(*(clause for clause in (match, extra) if clause is not None)))
+        clauses.append(or_(false(), *(clause for clause in (match, extra) if clause is not None)))
     if state == "blocked":
         clauses.append(BotUser.is_blocked.is_(True))
     if state == "no_service":

@@ -60,7 +60,7 @@ class AssistantWindowTests(RoutesHarness):
         self.assertNotIn("assistant-button", page.text)
         self.assertEqual((await self.call(OWNER_SESSION, "GET", WINDOW)).status_code, 404)
         provider = FakeProvider()
-        self.assertTrue((await self.ask(provider, {"text": "سلام"})).json()["off"])
+        self.assertIn(assistant_chat.OFF, (await self.ask(provider, {"text": "سلام"})).json()["html"])
         self.assertEqual(provider.requests, [])
 
     async def test_while_on_a_page_loads_only_the_button(self) -> None:

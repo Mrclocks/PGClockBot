@@ -133,9 +133,9 @@ def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_adm
             )
         except AssistantProblem as problem:
             html = lines_html(request, [], problem=str(problem), needs_setup=problem.kind is Problem.SETUP)
-            return JSONResponse({"html": html, "chat_key": chat_key, "off": problem.kind is Problem.OFF})
+            return JSONResponse({"html": html, "chat_key": chat_key})
         except Exception:  # last resort: the window must get an answer, never a stack trace
             logger.exception("assistant question failed")
-            return JSONResponse({"html": lines_html(request, [], problem=FAILED), "chat_key": chat_key, "off": False})
+            return JSONResponse({"html": lines_html(request, [], problem=FAILED), "chat_key": chat_key})
         html = lines_html(request, [ChatLine(True, answer.text, answer.cards)], notice=answer.notice)
-        return JSONResponse({"html": html, "chat_key": answer.chat_key, "off": False})
+        return JSONResponse({"html": html, "chat_key": answer.chat_key})
