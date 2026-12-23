@@ -545,6 +545,7 @@ tests/test_sub_representative_pages.py
 tests/test_representative_warnings.py
 tests/test_representative_access.py
 tests/test_representative_creation.py
+tests/test_prepaid_shares.py
 tests/test_representative_groups.py
 tests/test_earlier_sub_representatives.py
 tests/test_reseller_plan_payg.py
@@ -1087,3 +1088,8 @@ tests/test_deposit_delivery.py
 tests/test_deposit_pages.py
 tests/test_deposit_bot.py
 tests/test_deposit_uploads.py
+tests/test_bot_migration_readers.py
+tests/test_bot_migration_import.py
+tests/test_bot_migration_handover.py
+tests/test_bot_migration_wizard.py
+tests/test_migration_export_script.py

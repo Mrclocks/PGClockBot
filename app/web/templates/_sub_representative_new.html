@@ -1,7 +1,8 @@
 {% from "_ds.html" import ds_sec, ds_foot %}
 {% from "_sub_representative_groups.html" import group_tags %}
+{% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
 {#- Body of «افزودن نماینده» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none. -#}
-<form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off" id="sub-rep-create-form">
+<form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off" id="sub-rep-create-form"{{ prepaid_attrs(offer, 'کیف پول شما') }}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
   {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
@@ -17,7 +18,8 @@
         <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
       </label>
     </div>
-    <small class="muted">حجم و کاربر از بستهٔ خود شما کم می‌شود. رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
+    {{ prepaid_note(offer) }}
+    <small class="muted">{% if not offer %}حجم و کاربر از بستهٔ خود شما کم می‌شود. {% endif %}رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
   {% endcall %}
   {% if groups and groups.is_choosable %}
   {% call ds_sec('گروه‌ها') %}

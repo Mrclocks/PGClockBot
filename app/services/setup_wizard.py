@@ -24,6 +24,8 @@ SETUP_ENTRY_FILE = DATA_DIR / "setup_entry.url"
 ENV_PATH = ROOT_DIR / ".env"
 
 SETUP_GATE_TTL_SEC = 15 * 60
+# A wizard step that waits for another server may keep its own link open, but never longer than this.
+SETUP_GATE_MAX_SEC = 4 * 60 * 60
 
 # Keys the wizard may write; unknown keys in .env are preserved on merge.
 WIZARD_ENV_KEYS = (
@@ -152,6 +154,21 @@ def setup_gate_cookie_max_age() -> int:
     except (TypeError, ValueError):
         return 0
     return max(0, min(SETUP_GATE_TTL_SEC, rem))
+
+
+def extend_setup_gate() -> int:
+    """Keep a link that is still valid open for another TTL; seconds left. The caller proved it holds the link."""
+    meta = _read_gate_meta()
+    if not meta or _gate_meta_expired(meta):
+        return 0
+    try:
+        created_at = float(meta["created_at"])
+    except (KeyError, TypeError, ValueError):
+        return setup_gate_cookie_max_age()
+    expires_at = min(time.time() + SETUP_GATE_TTL_SEC, created_at + SETUP_GATE_MAX_SEC)
+    if expires_at > float(meta["expires_at"]):
+        _write_gate_meta(str(meta["token"]).strip(), expires_at=expires_at, created_at=created_at)
+    return setup_gate_cookie_max_age()
 
 
 def rotate_setup_gate_token() -> str:

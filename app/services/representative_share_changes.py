@@ -4,6 +4,7 @@ One path for the web panel and the bot. The caller authorizes and names the chil
 read from the child's own record. The panel is read before the locks, the split is decided and
 committed under them (parent first, then child, the order every sale uses), and the panel limits
 follow (``representative_limits``). A panel that does not answer afterwards only delays them.
+A PAYG parent buys the volume it gives (``prepaid_shares``), so its shares only grow.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.numbers import to_fa_digits
 from app.services.org_principals import DEPTH_TWO
 from app.services.pg_quota import extract_admin_capacity
+from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, paid_gb_of
 from app.services.representative_limits import push_family_limits
 from app.services.representative_shares import (
     KEPT_BY_PARENT,
@@ -149,6 +151,15 @@ async def _subscription(session: AsyncSession, pg_username: str) -> PgAdminSubsc
     )
 
 
+def _payg_room(total: Share, live: Share, others: Share, needed: Share) -> Room:
+    """A PAYG parent buys the volume; only a cap the owner recorded, or a user cap on the panel, limits it."""
+    users_cap = total.users or live.users
+    return Room(
+        gb=max(0, total.gb - others.gb - needed.gb) if total.gb else None,
+        users=max(0, users_cap - others.users - needed.users) if users_cap else None,
+    )
+
+
 def _free(total: int, live_limit: int, others: int, needed: int) -> int | None:
     if total <= 0:
         if live_limit > 0:
@@ -165,6 +176,8 @@ async def parent_room(
     total = total_of(await _subscription(session, uname))
     others = await shares_passed_on(session, uname, except_child=except_child)
     needed = await needed_by(session, parent, use)
+    if is_payg(parent):
+        return _payg_room(total, use.limit, others, needed)
     return Room(
         gb=_free(total.gb, use.limit.gb, others.gb, needed.gb),
         users=_free(total.users, use.limit.users, others.users, needed.users),
@@ -218,7 +231,9 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
 ShareChoice = Callable[[Share, Share], Share]
 
 
-async def _change(session: AsyncSession, family: Family, choose: ShareChoice, pg: Any) -> ShareResult:
+async def _change(
+    session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase
+) -> ShareResult:
     parent_use = await read_admin_use(pg, family.parent_admin)
     child_use = await read_admin_use(pg, family.child_admin)
     try:
@@ -235,6 +250,10 @@ async def _change(session: AsyncSession, family: Family, choose: ShareChoice, pg
         carved = current if child.shares_parent_package else NOTHING
         if share.gb > carved.gb or share.users > carved.users or not carved.users:
             assert_fits_room(share, await parent_room(session, parent, parent_use, except_child=family.child_admin))
+        paid_gb = await paid_gb_of(session, child, current, used_gb=child_use.used_gb)
+        charge = await buy_share(
+            session, parent, family.child_admin, gb=share.gb, paid_gb=paid_gb, purchase=purchase
+        )
         if share != carved or is_payg(child):
             await write_share(session, child, family.parent_admin, share)
         await session.commit()
@@ -246,16 +265,22 @@ async def _change(session: AsyncSession, family: Family, choose: ShareChoice, pg
         from app.services.billing_suspend import restore_payg_reseller
 
         await restore_payg_reseller(session, child, commit=True, force=True)
+    if charge is not None:
+        await alert_parent_credit(session, family.parent_shop_id)
     return ShareResult(share, applied=await push_family_limits(session, family.parent_admin, pg))
 
 
-async def set_child_share(session: AsyncSession, family: Family, *, gb: object, users: object, pg: Any) -> ShareResult:
+async def set_child_share(
+    session: AsyncSession, family: Family, *, gb: object, users: object, pg: Any, purchase: Purchase = Purchase()
+) -> ShareResult:
     """Set what the sub-representative may use; refused when the parent has no room or the child sold more."""
     wanted = checked_share(gb, users)
-    return await _change(session, family, lambda _current, _needed: wanted, pg)
+    return await _change(session, family, lambda _current, _needed: wanted, pg, purchase)
 
 
-async def take_back_unsold(session: AsyncSession, family: Family, *, pg: Any) -> ShareResult:
+async def take_back_unsold(
+    session: AsyncSession, family: Family, *, pg: Any, purchase: Purchase = Purchase()
+) -> ShareResult:
     """Lower the share to what the sub-representative sold and used; the rest returns to the parent."""
 
     def least(current: Share, needed: Share) -> Share:
@@ -263,4 +288,4 @@ async def take_back_unsold(session: AsyncSession, family: Family, *, pg: Any) ->
             raise ShareError("برای این زیرمجموعه هنوز حجمی تعیین نشده است")
         return Share(gb=min(current.gb, needed.gb), users=min(current.users, needed.users))
 
-    return await _change(session, family, least, pg)
+    return await _change(session, family, least, pg, purchase)

@@ -3,8 +3,8 @@
 The records, the share taken out of the parent and a ``pending`` provision are committed first. Then
 the parent's own panel limits are lowered, and only then the admin is created, with its limits
 already set, through the bot's own panel account; the parent needs no admin rights in PasarGuard. A
-definite refusal removes the records and returns the share. An unknown outcome leaves the provision
-pending: ``finish_pending_children`` looks for the admin by the mark in its note and finishes it.
+definite refusal removes the records and returns the share, and with it the money a PAYG parent paid
+for it. An unknown outcome leaves the provision (and the charge) pending: ``finish_pending_children`` looks for the admin by the mark in its note and finishes it.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from app.services.pasarguard import PasarGuardError
 from app.services.pg_role_admin import RoleRefused
 from app.services.pg_role_ceiling import RoleCeilingError, assert_role_within_creator
 from app.services.pg_role_safety import role_risks
+from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, settle_creation
 from app.services.representative_group_roles import GroupError, child_role_id
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_rights import may_create_children
@@ -86,6 +87,8 @@ class NewChild:
     note: str | None = None
     # PasarGuard groups out of the parent's own; empty: every group the parent has.
     group_ids: tuple[int, ...] = ()
+    # What a PAYG parent confirmed to pay for the volume.
+    expected_amount: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +152,7 @@ async def look_at_panel(pg: Any, new: NewChild) -> PanelView:
 
 async def _assert_fits(session: AsyncSession, new: NewChild, use: AdminUse) -> None:
     parent = await lock_reseller_profile(session, new.parent_shop_id)
-    if parent is None or not may_create_children(parent):
+    if parent is None or not await may_create_children(session, parent):
         raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
     try:
         assert_fits_room(new.share, await parent_room(session, parent, use))
@@ -187,11 +190,26 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
     return int(child.id), int(provision.id)
 
 
+async def _pay(session: AsyncSession, new: NewChild) -> None:
+    """A PAYG parent (locked by ``_assert_fits``) pays for the volume in the same transaction."""
+    parent = await lock_reseller_profile(session, new.parent_shop_id)
+    if parent is None:
+        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+    try:
+        await buy_share(
+            session, parent, new.username, gb=new.share.gb, paid_gb=0,
+            purchase=Purchase(expected_amount=new.expected_amount), request_key=admin_mark(new.scoped_key),
+        )
+    except ShareError as exc:
+        raise ChildProvisionError(str(exc), code="not_paid") from exc
+
+
 async def reserve_child(session: AsyncSession, new: NewChild, view: PanelView) -> tuple[int, int]:
     """Commit the records and the split under the parent's lock; returns principal and provision ids."""
     try:
         await _assert_fits(session, new, view.parent_use)
         ids = await _add_records(session, new, view.role_id)
+        await _pay(session, new)
         await session.commit()
     except IntegrityError as exc:
         await rollback_quiet(session)
@@ -209,23 +227,26 @@ async def _undo(session: AsyncSession, provision_id: int, parent_admin: str, pg:
     row = await session.get(OrgPrincipalProvision, provision_id, populate_existing=True)
     if row is None or row.status != STATUS_PENDING:
         return
-    username = str(row.pg_username)
+    username, charge_key = str(row.pg_username), admin_mark(str(row.idempotency_key))
     shop_id = await session.scalar(select(ResellerProfile.user_id).where(ResellerProfile.pg_admin_username == username))
     if shop_id is not None:
         await revoke_reseller(session, int(shop_id), delete_pg_admin=False, commit=False, reason=PANEL_REFUSED)
     await session.flush()
     await delete_unheld_subscription(session, username)
     await mark_limits_changed(session, parent_admin)
+    await settle_creation(session, parent_admin, charge_key, created=False)
     await session.commit()
     await push_family_limits(session, parent_admin, pg)
 
 
-async def _complete(session: AsyncSession, provision_id: int) -> None:
-    await session.execute(
+async def _complete(session: AsyncSession, provision_id: int, parent_admin: str) -> None:
+    key = await session.scalar(
         update(OrgPrincipalProvision)
         .where(OrgPrincipalProvision.id == provision_id, OrgPrincipalProvision.status == STATUS_PENDING)
-        .values(status=STATUS_COMPLETED)
+        .values(status=STATUS_COMPLETED).returning(OrgPrincipalProvision.idempotency_key)
     )
+    if key is not None:
+        await settle_creation(session, parent_admin, admin_mark(str(key)), created=True)
     await session.commit()
 
 
@@ -290,7 +311,7 @@ async def send_child(
         return None
     outcome = await _send(pg, payload)
     if outcome is True:
-        await _complete(session, provision_id)
+        await _complete(session, provision_id, parent_admin)
         await push_family_limits(session, parent_admin, pg)
     elif outcome is False:
         await _undo(session, provision_id, parent_admin, pg)
@@ -319,6 +340,7 @@ async def create_child(session: AsyncSession, new: NewChild, pg: Any) -> tuple[i
     outcome = await send_child(session, provision_id, new.parent_admin, pg, note=new.note)
     if outcome is False:
         raise ChildProvisionError(PANEL_REFUSED, code="panel_refused")
+    await alert_parent_credit(session, new.parent_shop_id)
     return principal_id, outcome is True
 
 
@@ -331,7 +353,7 @@ async def _finish_one(session: AsyncSession, provision_id: int, parent_admin: st
     if ours is None:
         return False
     if ours:
-        await _complete(session, provision_id)
+        await _complete(session, provision_id, parent_admin)
         return True
     if not await _parent_is_lowered(session, parent_admin, child_admin, pg):
         return False
