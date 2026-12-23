@@ -21,11 +21,12 @@ from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.db.models import BotUser, OrgPrincipal, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.bot_links import bot_deep_link
-from app.services.formatting import format_number
+from app.services.formatting import format_number, format_toman
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
 from app.services.pg_panel_access import pg_login_open
 from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
+from app.services.prepaid_shares import PrepaidOffer
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import SWITCH_OFF
 from app.services.representative_groups import GroupsChanged
@@ -41,6 +42,8 @@ USERNAME_MAX = 64
 PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
 NO_GROUP_CHOICE = "گروه‌ها از پاسارگارد خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گروه دیگری برای انتخاب نیست"
+EXPECTED_AMOUNT = "_expected_amount"
+PRICE_UNKNOWN = "هزینهٔ این حجم الان از پاسارگارد حساب نشد؛ «ثبت» را نزنید و کمی بعد دوباره تلاش کنید."
 KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود نماینده بفرستید و بعد پاک کنید."
 
 
@@ -104,6 +107,7 @@ async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> 
     result = await provision_level2_child(session, staff, Level2ProvisionRequest(
         pg_username=str(values["username"]), idempotency_key=str(values[REQUEST_KEY]),
         gb=int(values["gb"]), users=int(values["users"]), group_ids=tuple(int(gid) for gid in values.get("groups") or ()),
+        expected_amount=values.get(EXPECTED_AMOUNT),
     ))
     if not result.created:
         return "این نماینده قبلاً ساخته شده است. برای دیدن رمز، از کارت او «رمز تازه» را بزنید."
@@ -114,7 +118,8 @@ async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> 
 async def change_child_share(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
     try:
         result = await desk.change_share(
-            session, staff, int(values["principal_id"]), gb=int(values["gb"]), users=int(values["users"])
+            session, staff, int(values["principal_id"]), gb=int(values["gb"]), users=int(values["users"]),
+            expected_amount=values.get(EXPECTED_AMOUNT),
         )
     except PrincipalLifecycleError as exc:
         raise ValueError(exc.message) from exc
@@ -160,13 +165,54 @@ def room_line(room: Room) -> str:
     return f"حداکثر چیزی که الان می‌توانید بدهید: {gb} · {users}"
 
 
+async def _offer(session: AsyncSession, staff: Any, values: Mapping[str, Any]) -> PrepaidOffer | None:
+    """The price of volume below a PAYG representative; None when volume comes out of a package."""
+    if "principal_id" not in values:
+        return await desk.offer_for_new(session, staff)
+    return await desk.offer_for(session, staff, await desk.managed_family(session, staff, int(values["principal_id"])))
+
+
+def price_line(offer: PrepaidOffer) -> str:
+    if not offer.price_per_gb:
+        return "پلن این نمایندگی قیمت جدا برای هر گیگ ندارد؛ حجم زیرمجموعه را نمی‌شود بیشتر کرد."
+    paid = f"تا {format_number(offer.paid_gb)} گیگ قبلاً حساب شده است. " if offer.paid_gb else ""
+    return (
+        f"{paid}قیمت هر گیگ {format_toman(offer.price_per_gb)} است و موجودی قابل خرج "
+        f"{format_toman(max(0, offer.spendable))}؛ یعنی حداکثر {format_number(offer.affordable_gb)} گیگ تازه."
+    )
+
+
+async def price_summary(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    """The cost shown above «ثبت»; the same amount is sent back, so a changed price is refused."""
+    values.pop(EXPECTED_AMOUNT, None)
+    try:
+        offer = await _offer(session, staff, values)
+    except (ShareError, PrincipalLifecycleError):
+        logger.info("price of a share is unknown", exc_info=True)
+        return PRICE_UNKNOWN
+    if offer is None:
+        return ""
+    if not offer.price_per_gb:
+        return price_line(offer)
+    values[EXPECTED_AMOUNT] = offer.amount_for(int(values["gb"]))
+    if not values[EXPECTED_AMOUNT]:
+        return "این تغییر هزینه‌ای ندارد."
+    added = format_number(int(values["gb"]) - offer.paid_gb)
+    return (
+        f"💳 {added} گیگ، {format_toman(values[EXPECTED_AMOUNT])} با زدن «ثبت» همان لحظه از کیف پول نمایندهٔ خریدار کم "
+        "می‌شود. این پول برگشت ندارد، حتی اگر حجم فروخته یا مصرف نشود."
+    )
+
+
 async def room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
     """What can be given now; the form works without it, saving checks it again."""
     try:
+        offer = await _offer(session, staff, values)
+        price = f"\n{price_line(offer)}" if offer is not None else ""
         if "principal_id" not in values:
-            return room_line(await desk.own_room(session, staff))
+            return room_line(await desk.own_room(session, staff)) + price
         family = await desk.managed_family(session, staff, int(values["principal_id"]))
-        return room_line(await desk.room_for(session, family.parent_shop_id, except_child=family.child_admin))
+        return room_line(await desk.room_for(session, family.parent_shop_id, except_child=family.child_admin)) + price
     except (ShareError, PrincipalLifecycleError):
         logger.info("room for a sub-representative is unknown", exc_info=True)
         return ""
@@ -175,7 +221,7 @@ async def room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) 
 def share_steps(package: str) -> tuple[Step, Step]:
     """The volume and user questions; ``package`` names whose package the share comes from."""
     return (
-        Step("gb", "حجم (گیگ)", f"چند گیگ به او بدهیم؟ این مقدار از {package} کم می‌شود.",
+        Step("gb", "حجم (گیگ)", f"کل حجم او چند گیگ باشد؟ این مقدار از {package} کم می‌شود، یا اگر نماینده پلن مصرفی (PAYG) دارد پولش از کیف پولش.",
              parse=whole_number("حجم", 1, MAX_GB)),
         Step("users", "سقف کاربر", f"حداکثر چند کاربر بسازد؟ اگر {package} سقف کاربر دارد، عدد بفرستید.",
              parse=whole_number("سقف کاربر", 0, MAX_USERS), quick=(UNLIMITED_ANSWER,)),
@@ -199,11 +245,13 @@ CREATE_WIZARD = register_wizard(Wizard(
         GROUP_STEP,
     ),
     authorize=_creator, submit=_create, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
+    load_summary=price_summary,
 ))
 
 SHARE_WIZARD = register_wizard(Wizard(
     key="kidvol", title="حجم و کاربر زیرمجموعه", steps=_SHARE_STEPS,
     authorize=_manager, submit=change_child_share, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
+    load_summary=price_summary,
 ))
 
 

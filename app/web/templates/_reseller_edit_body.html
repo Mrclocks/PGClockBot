@@ -169,7 +169,7 @@
       {{ switch('share_pg_panel_url', 'ارسال لینک پنل پاسارگارد', checked=profile.share_pg_panel_url, help='فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود') }}
       {% if children_switch is not none %}
       <input type="hidden" name="children_switch_shown" value="1" />
-      {{ switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', checked=children_switch, help='حجم و کاربر زیرنماینده‌ها از بستهٔ خود این نماینده کم می‌شود. با خاموش کردن، زیرنماینده‌های فعلی باقی می‌مانند.') }}
+      {{ switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', checked=children_switch, help=('هزینهٔ حجم هر زیرنماینده با نرخ هر گیگ، همان لحظه از کیف پول این نماینده کم می‌شود و برگشت ندارد.' if is_payg else 'حجم و کاربر زیرنماینده‌ها از بستهٔ خود این نماینده کم می‌شود.') ~ ' با خاموش کردن، زیرنماینده‌های فعلی باقی می‌مانند.') }}
       {% endif %}
       {% if owner_can_toggle_oversell and not is_payg %}
       <input type="hidden" name="volume_oversell_shown" value="1" />
