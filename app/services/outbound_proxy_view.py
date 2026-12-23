@@ -13,16 +13,19 @@ ROUTE_LABELS: dict[ProxyRoute, str] = {
     ProxyRoute.TELEGRAM: "تلگرام",
     ProxyRoute.PANEL: "پنل پاسارگارد",
     ProxyRoute.PAYMENT: "درگاه‌های پرداخت",
+    ProxyRoute.AI: "دستیار هوشمند",
 }
 ROUTE_HELP: dict[ProxyRoute, str] = {
     ProxyRoute.TELEGRAM: "ربات اصلی، ربات فروشگاه‌ها و ربات‌های اعلان؛ برای سروری که به تلگرام دسترسی ندارد",
     ProxyRoute.PANEL: "همهٔ درخواست‌های ربات و وب‌پنل به پاسارگارد",
     ProxyRoute.PAYMENT: "همهٔ درگاه‌ها؛ معمولاً برای سرور خارج که درگاه ایرانی آن را نمی‌پذیرد",
+    ProxyRoute.AI: "سرویس‌های هوش مصنوعی؛ برای سروری که به Claude، GPT یا Gemini دسترسی ندارد",
 }
 ROUTE_ICONS: dict[ProxyRoute, str] = {
     ProxyRoute.TELEGRAM: "telegram",
     ProxyRoute.PANEL: "server",
     ProxyRoute.PAYMENT: "wallet",
+    ProxyRoute.AI: "spark",
 }
 
 

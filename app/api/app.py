@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.account_hold_pages import register_account_hold_pages
 from app.api.account_security_pages import register_account_security_pages
+from app.api.assistant_pages import register_assistant_pages
 from app.api.billing_report_pages import register_billing_report_pages
 from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.campaign_optout_pages import register_campaign_optout_pages
@@ -1748,6 +1749,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     )
     register_maintenance_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_proxy_pages(app, render=render, require_admin=require_admin)
+    register_assistant_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_order_purge_pages(app, require_staff=require_staff, get_db=get_db)
     register_cleanup_settings_pages(app, require_staff=require_staff, get_db=get_db)
     register_staff_audit_pages(app, render=render, require_staff=require_staff, get_db=get_db)

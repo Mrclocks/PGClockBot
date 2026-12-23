@@ -31,7 +31,7 @@ from app.bot.admin_menu_entries import (
 )
 from app.bot.deposit_entries import ADMIN_HAND_SALE
 from app.bot.edit_mode import editable_screen
-from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
+from app.bot.hub_entries import ADMIN_ASSISTANT, ADMIN_COMMAND_CENTER, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
 from app.bot.inbox_entries import ADMIN_INBOX
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
@@ -39,6 +39,7 @@ from app.bot.row_layout import arrange_buttons
 from app.bot.settings_groups import back_from_section
 from app.bot.shop_marketing_entries import ADMIN_FUNNEL
 from app.services.admin_counters import PendingCounts
+from app.services.assistant_settings import is_switched_on
 
 BUTTON_TEXTS = HubEntry("btn_adm_st_labels", "adm:st:sec:labels", "🔤 متن دکمه‌ها")
 BUTTON_COLORS = HubEntry("btn_adm_st_colors", "bcl:a:g", "🎨 رنگ دکمه‌ها")
@@ -80,6 +81,8 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
     badges = {SUPPORT_DOOR.callback: queue.tickets}
     doors = [_hub_entry_button(ui, door, badge=badges.get(door.callback, 0)) for door in HOME_DOORS]
     tools = [_hub_entry_button(ui, ADMIN_SEARCH), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)]
+    if is_switched_on(ui):
+        rows.append([_hub_entry_button(ui, ADMIN_ASSISTANT)])
     rows.extend(arrange_buttons([tools, [_hub_entry_button(ui, ADMIN_HAND_SALE)], *_pairs(doors), [_hub_entry_button(ui, PASARGUARD_DOOR)]], ui))
     rows.append(_hub_back_row(ui, callback_data=MAIN_MENU_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)

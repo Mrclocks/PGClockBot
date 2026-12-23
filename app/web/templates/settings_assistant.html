@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import empty_state %}
+{% from "_ds.html" import ds_sec, ds_toggle_sec %}
+{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}دستیار هوشمند{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
+{{ settings_menu(system_settings_nav('assistant'), tone='neutral') }}
+<div class="form-stack ds-page-form">
+  <form method="post" action="/settings/assistant/switch">
+    {{ csrf() }}
+    {% call ds_toggle_sec('دستیار هوشمند', 'خاموش که باشد دکمه‌ای دیده نمی‌شود و هیچ کاری در پس‌زمینه انجام نمی‌شود.', 'enabled', 'assistant-enabled', enabled) %}
+    <p class="muted">در منوی مدیریت ربات و وب‌پنل فقط مالک آن را می‌بیند. دستیار جستجو می‌کند و گزارش می‌دهد؛ چیزی را تغییر نمی‌دهد. فقط وقتی پیام می‌فرستید مصرف دارد.</p>
+    {% endcall %}
+  </form>
+
+  {% call ds_sec('مدل‌ها', flush=models|length > 0) %}
+  {%- for model in models %}
+  <details class="ds-acc">
+    <summary>{{ btn_icon('spark') }}<span class="ds-acc-title">{{ model.provider_label }} <bdi class="muted" dir="ltr">{{ model.model_name }}</bdi></span>
+      <span class="badge {{ 'ok' if model.role else 'muted' }}">{{ model.role_label }}</span>{{ btn_icon('chev', 'ds-chev') }}</summary>
+    <div class="ds-acc-note">{{ 'تست قبول شد' if model.tools_ok else 'تست قبول نشد' }}؛ {{ model.report }}</div>
+    <div class="ds-acc-note actions">
+      {%- for role, label in (('main', 'اصلی شود'), ('backup', 'بکاپ شود')) if model.tools_ok and model.role != role %}
+      <form method="post" action="/settings/assistant/models/{{ model.id }}/role">{{ csrf() }}<input type="hidden" name="role" value="{{ role }}">
+        <button class="btn btn-ghost" type="submit">{{ btn_icon('check', 'btn-ico') }}{{ label }}</button></form>
+      {%- endfor %}
+      <form method="post" action="/settings/assistant/models/{{ model.id }}/test">{{ csrf() }}
+        <button class="btn btn-ghost" type="submit">{{ btn_icon('refresh', 'btn-ico') }}تست دوباره</button></form>
+      <form method="post" action="/settings/assistant/models/{{ model.id }}/delete"
+            data-confirm="این مدل و کلید API آن حذف می‌شود." data-confirm-title="حذف مدل" data-confirm-label="حذف">{{ csrf() }}
+        <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button></form>
+    </div>
+  </details>
+  {%- else %}
+  {{ empty_state('هنوز مدلی وصل نشده است؛ کلید API خودتان را وارد کنید. هزینه مستقیم با سرویس‌دهنده حساب می‌شود.', 'spark') }}
+  {%- endfor %}
+  {% endcall %}
+  <p class="ds-desc">اگر مدل اصلی جواب نداد، بکاپ جایش را می‌گیرد.</p>
+  <div class="actions"><a class="btn" href="/settings/assistant/models/new">{{ btn_icon('plus', 'btn-ico') }}افزودن مدل</a></div>
+
+  {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} err{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
+  {% call ds_sec('مصرف این ماه', side=share) %}
+    <p>{{ used_label }}{% if limit_label %} از {{ limit_label }}{% endif %} توکن در {{ usage.requests | num }} درخواست</p>
+    {%- if limit_label %}
+    <div class="ov-track" role="meter" aria-label="مصرف این ماه" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ usage.percent }}"><i class="ov-fill" style="--p: {{ usage.percent }}"></i></div>
+    {%- endif %}
+    <form method="post" action="/settings/assistant/limit">
+      {{ csrf() }}
+      <label class="form-field">سقف ماهانه
+        <select name="monthly_tokens" data-ds-submit-on-change>
+          {%- for value, label in limit_choices %}
+          <option value="{{ value }}"{% if value == limit %} selected{% endif %}>{{ label }}</option>
+          {%- endfor %}
+        </select>
+        <small class="muted">در ۸۰٪ هشدار می‌دهد و در ۱۰۰٪ می‌ایستد.</small>
+      </label>
+    </form>
+  {% endcall %}
+
+  {% call ds_sec('حریم خصوصی') %}
+    <p>شماره تلفن، شماره کارت، کلیدها و لینک اشتراک فرستاده نمی‌شود. متن پیام شما و نام و یوزرنیم مشتری‌هایی که پیدا می‌شوند برای سرویس هوش مصنوعی انتخابی شما فرستاده می‌شود. کلید API رمزنگاری می‌شود و گفتگوهای قدیمی‌تر از ۳۰ روز پاک می‌شوند.</p>
+    <form method="post" action="/settings/assistant/erase"
+          data-confirm="دستیار خاموش می‌شود و مدل‌ها، کلیدها، گفتگوها و آمار مصرف برای همیشه پاک می‌شوند."
+          data-confirm-title="پاک‌کردن همه" data-confirm-label="پاک کن">
+      {{ csrf() }}
+      <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}پاک‌کردن همه</button>
+    </form>
+  {% endcall %}
+</div>
+</div>
+{% endblock %}

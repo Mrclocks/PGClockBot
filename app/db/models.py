@@ -4125,3 +4125,66 @@ class OutageIncident(Base):
     alert_status: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
     alert_attempted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssistantModel(Base):
+    """An AI model a shop connected with its own key; ``shop_id`` NULL is the platform.
+
+    ``role`` is ``main``, ``backup`` or NULL (kept but not used); at most one model per role and shop.
+    ``api_key_encrypted`` is sealed with ``secret_box`` and never shown again. ``tools_ok`` records that
+    the model passed the test, which a role requires.
+    """
+
+    __tablename__ = "assistant_models"
+    __table_args__ = (
+        Index(
+            "uq_assistant_models_role", text("coalesce(shop_id, 0)"), "role",
+            unique=True, postgresql_where=text("role IS NOT NULL"),
+        ),
+        Index("ix_assistant_models_shop_id", "shop_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    provider: Mapped[str] = mapped_column(String(16))
+    base_url: Mapped[str] = mapped_column(String(255))
+    model_name: Mapped[str] = mapped_column(String(128))
+    api_key_encrypted: Mapped[str] = mapped_column(Text)
+    role: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    tools_ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    test_report: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantMessage(Base):
+    """One line of a person's chat with the assistant, deleted on use once it is 30 days old.
+
+    ``actor_key`` names the person and the surface (bot or panel); ``chat_key`` separates their chats.
+    ``cards`` is the JSON of the results shown under an answer.
+    """
+
+    __tablename__ = "assistant_messages"
+    __table_args__ = (
+        Index("ix_assistant_messages_actor", "actor_key", "id"),
+        Index("ix_assistant_messages_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True, index=True)
+    actor_key: Mapped[str] = mapped_column(String(96))
+    chat_key: Mapped[str] = mapped_column(String(32))
+    is_answer: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    body: Mapped[str] = mapped_column(Text)
+    cards: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantUsage(Base):
+    """Tokens one shop used with its own AI keys in one month (``shop_key`` 0 is the platform)."""
+
+    __tablename__ = "assistant_usage"
+
+    shop_key: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")

@@ -184,6 +184,7 @@ def bot_routers() -> list[Router]:
         marketing_tools,
         cashback_tools,
         sub_representatives_bot,
+        assistant,
         command_center,
         command_schedules,
         command_switches,
@@ -328,6 +329,7 @@ def bot_routers() -> list[Router]:
         channel_draft_screens.router,
         nav_input_mod.router,
         # Its typed query is matched before other input steps; menu labels there are search words.
+        assistant.router,
         command_center.router,
         command_switches.router,
         command_schedules.router,
