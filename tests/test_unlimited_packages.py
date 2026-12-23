@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -37,6 +38,7 @@ class FakePanel:
     """One admin whose limits follow PasarGuard's rules: 0 clears the volume, overrides are replaced whole."""
 
     def __init__(self) -> None:
+        self.writes: list[dict] = []
         self.data_limit = 100 * GB
         self.overrides: dict = {"max_users": 10, "max_hwid_per_user": 3}
 
@@ -44,6 +46,7 @@ class FakePanel:
         return {"data_limit": self.data_limit, "permission_overrides": dict(self.overrides), "total_users": 1}
 
     async def modify_admin(self, _name: str, body: dict) -> dict:
+        self.writes.append(body)
         if "data_limit" in body:
             self.data_limit = body["data_limit"] or None
         if "permission_overrides" in body:
@@ -193,6 +196,60 @@ class UnlimitedPackageTests(unittest.IsolatedAsyncioTestCase):
         await start_or_refresh_subscription(
             self.session, pg_username="shop3", plan=await self.session.get(ResellerPlan, UNLIMITED),
         )
+        self.assertEqual(self.pg.limits, (100, 10))
+
+    async def adjust(self, **change: int) -> dict:
+        return await admin_adjust_reseller_subscription(self.session, (await self.rows()).profile, **change)
+
+    async def set_on_panel(self) -> None:
+        """The owner raises the volume and user cap in PasarGuard itself; the record stays at 100 and 10."""
+        self.pg.data_limit, self.pg.overrides["max_users"] = 250 * GB, 40
+        now = await self.rows()
+        now.sub.expires_at = datetime.now(timezone.utc) + timedelta(days=10)
+        now.sub.base_gb, now.sub.extra_gb_purchased = 100, 0
+        await self.session.commit()
+
+    async def test_changing_only_the_days_leaves_the_limits_on_the_panel(self) -> None:
+        await self.set_on_panel()
+        before = (await self.rows()).sub.expires_at
+        for days in (30, -5):
+            await self.adjust(extra_days=days)
+            self.assertEqual(self.pg.limits, (250, 40), days)
+        self.assertEqual(self.pg.writes, [])
+        self.assertEqual((await self.rows()).sub.expires_at - before, timedelta(days=25))
+
+    async def test_volume_is_changed_from_what_the_panel_has(self) -> None:
+        for change, expected in (({"extra_gb": 10}, 260), ({"extra_gb": -20, "extra_days": 3}, 230)):
+            with self.subTest(change=change):
+                await self.set_on_panel()
+                self.assertEqual((await self.adjust(**change))["total_gb"], expected)
+                self.assertEqual(self.pg.limits, (expected, 40), "the user cap was not asked to change")
+
+    async def test_an_unreadable_panel_changes_nothing_when_volume_is_asked(self) -> None:
+        await self.set_on_panel()
+        before = (await self.rows()).sub.expires_at
+        with patch.object(self.pg, "get_admin", AsyncMock(side_effect=TimeoutError)), self.assertRaises(ValueError):
+            await self.adjust(extra_gb=10, extra_days=5)
+        await self.session.rollback()
+        now = await self.rows()
+        self.assertEqual((now.sub.base_gb, now.sub.extra_gb_purchased, now.sub.expires_at), (100, 0, before))
+        self.assertEqual(self.pg.writes, [])
+
+    async def test_days_that_reach_the_future_reopen_an_ended_shop(self) -> None:
+        now = await self.rows()
+        ended = datetime.now(timezone.utc) - timedelta(days=4)
+        now.sub.access_status, now.sub.expires_at, now.sub.expired_at = "expired", ended, ended
+        now.profile.is_active = False
+        await self.session.commit()
+        with patch("app.services.pg_admin_subscription._sync_shop_bot", AsyncMock()) as bot:
+            await self.adjust(extra_days=2)
+            now = await self.rows()
+            self.assertEqual((now.sub.access_status, now.profile.is_active), ("expired", False), "still in the past")
+            bot.assert_not_awaited()
+            await self.adjust(extra_days=10)
+            bot.assert_awaited_once()
+        now = await self.rows()
+        self.assertEqual((now.sub.access_status, now.profile.is_active, now.sub.access_pending), ("active", True, False))
         self.assertEqual(self.pg.limits, (100, 10))
 
     async def test_free_adjustment_never_crosses_unlimited(self) -> None:
