@@ -1,7 +1,7 @@
 """The panel account a hand sale's deposit paid for.
 
-Revision ID: 0192_deposit_panel_account
-Revises: 0191_deposit_records
+Revision ID: 0195_deposit_panel_account
+Revises: 0194_deposit_records
 
 Adds four nullable columns to ``deposit_records``: the account's name and id, the expiry a renewal aims at and the
 plan's name. Idempotent; the downgrade drops the columns and keeps the rows.
@@ -14,8 +14,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0192_deposit_panel_account"
-down_revision: Union[str, None] = "0191_deposit_records"
+revision: str = "0195_deposit_panel_account"
+down_revision: Union[str, None] = "0194_deposit_records"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

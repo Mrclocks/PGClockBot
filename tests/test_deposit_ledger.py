@@ -370,7 +370,7 @@ if __name__ == "__main__":
     unittest.main()
 
     def test_the_sold_account_columns_come_and_go_without_losing_deposits(self) -> None:
-        spec = importlib.util.spec_from_file_location("account", ROOT / "alembic/versions/0192_deposit_panel_account.py")
+        spec = importlib.util.spec_from_file_location("account", ROOT / "alembic/versions/0195_deposit_panel_account.py")
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         engine = scoped_sync_engine(tables=True)
