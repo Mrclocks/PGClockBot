@@ -1344,3 +1344,16 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   .ds .table-list-sm .og-tags > * { flex: 0 0 auto; }
   .ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--g1); overflow-x: auto; scrollbar-width: none; }
 }
+
+/* ---------- Deposits: verdict tones, long record values and receipt photos ---------- */
+.ds .ds-note[data-tone="ok"] { background: color-mix(in srgb, var(--ok) 9%, transparent); }
+.ds .ds-note[data-tone="ok"] svg { stroke: var(--ok); }
+.ds .ds-note[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.ds .ds-note[data-tone="warn"] svg { stroke: var(--warn); }
+.ds .bc-line-value.deposit-value { flex: 0 1 auto; min-width: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
+.ds .form-field input.deposit-date[dir="ltr"] { text-align: center; }
+.ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--g3); }
+.ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
+.ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--g3); }
+#deposit-verdict:empty { display: none; }
+#deposit-verdict[aria-busy="true"] { opacity: .6; }

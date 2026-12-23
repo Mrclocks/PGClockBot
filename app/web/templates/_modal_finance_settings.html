@@ -9,6 +9,7 @@
 {% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'desc': 'درگاه‌ها، کارت به کارت و تأیید پرداخت', 'icon': 'card', 'url': 'settings=payment'}] %}{% endif %}
 {% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'مدیریت PAYG', 'desc': 'صورتحساب و حداقل موجودی نمایندگان', 'icon': 'payg', 'url': 'settings=billing'}] %}{% endif %}
 {% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'label': 'دلیل‌های رد رسید', 'desc': 'متن مشتری و کسر امتیاز هر دلیل', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
+{% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'label': 'واریزها', 'desc': 'جستجوی رسید و ثبت فروش دستی', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
 {% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'label': 'اعتماد مشتریان', 'desc': 'امتیاز رسید و سابقهٔ هر مشتری', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
 {% if export_datasets %}{% set rows = rows + [{'key': 'export', 'label': 'خروجی اکسل', 'desc': 'سفارش‌ها، پرداخت‌ها و کیف پول در یک بازه', 'icon': 'download', 'url': 'settings=export'}] %}{% endif %}
 {% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'desc': 'سفارش‌های رهاشده و قوانین حذف', 'icon': 'trash', 'url': 'settings=cleanup'}] %}{% endif %}

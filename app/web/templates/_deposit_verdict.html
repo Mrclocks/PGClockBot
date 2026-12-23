@@ -1,0 +1,13 @@
+{% from "_ds.html" import ds_sec, ico %}
+{% from "_deposit.html" import match_list, reuse_field, verdict_note %}
+{% if check_error %}
+<div class="flash err" role="alert">{{ check_error }}</div>
+{% elif checked %}
+{% call ds_sec('نتیجهٔ بررسی') %}
+  {{ verdict_note(matches, is_used) }}
+  {% if matches %}{{ match_list(matches, true) }}{% endif %}
+  {% if not has_proof %}<p class="muted">برای ثبت، شمارهٔ پیگیری یا تصویر رسید هم لازم است.</p>{% endif %}
+  {% if is_used and can_override %}{{ reuse_field() }}
+  {% elif is_used %}<p class="muted">پذیرفتن واریز تکراری فقط با دسترسی «پذیرفتن یا آزاد کردن واریز تکراری» ممکن است.</p>{% endif %}
+{% endcall %}
+{% endif %}

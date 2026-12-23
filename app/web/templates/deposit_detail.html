@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import page_header, act_label, search_submit %}
+{% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
+{% from "_deposit.html" import deposit_badge %}
+{% set is_manual = record.source == 'manual' %}
+{% set needs_check = record.delivery_status in ['check', 'delivering'] %}
+{% block title %}واریز{% endblock %}
+
+{% macro reason_dialog(id, title, action, label, text, danger=true) %}
+<div class="ui-modal ds ds-dialog" id="{{ id }}" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-title">
+    {{ ds_modal_head('receipt', title, id ~ '-title') }}
+    <form method="post" action="/deposits/{{ record.id }}/{{ action }}" class="form-stack ds-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% call ds_sec('دلیل', extra_class='ds-sec-first') %}
+        <p class="muted">{{ text }}</p>
+        <label class="form-field">دلیل <input name="reason" required maxlength="200" autocomplete="off" /></label>
+      {% endcall %}
+      {{ ds_foot(label, primary_class='btn btn-danger' if danger else 'btn', cancel=true) }}
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro line(title, value, ltr=false) %}{% if value %}<li><div class="bc-line-copy"><strong>{{ title }}</strong></div><span class="bc-line-value deposit-value"><bdi{% if ltr %} dir="ltr"{% endif %}>{{ value }}</bdi></span></li>{% endif %}{% endmacro %}
+
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('receipt', 'واریز ' ~ (record.id | fa), back='/deposits', back_label='واریزها') %}
+  {%- if slot == 'primary' and can_override and record.status == 'used' %}
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-release">{{ act_label('آزاد کردن', 'آزاد', icon_name='refresh') }}</button>
+  {%- endif %}
+{% endcall %}
+{% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
+{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+
+<div class="card">
+  <div class="card-flush-head"><h2>{{ record.amount | money }} تومان</h2>{{ deposit_badge(record) }}</div>
+  <ul class="bc-lines">
+    {{ line('منبع', 'ثبت دستی' if is_manual else 'ربات، پرداخت ' ~ (record.payment_ref | fa)) }}
+    {{ line('شمارهٔ پیگیری', record.tracking_number | fa if record.tracking_number, true) }}
+    {{ line('تاریخ واریز', paid_on_text(record.paid_on) | fa, true) }}
+    {{ line('۴ رقم آخر کارت شما', record.card_last4 | fa if record.card_last4, true) }}
+    {{ line('بابت', purposes.get(record.purpose)) }}
+    {{ line('مشتری', record.customer_label) }}
+    {{ line('یادداشت', record.note) }}
+    {{ line('ثبت‌کننده', record.actor) }}
+    {{ line('زمان ثبت', record.created_at | date, true) }}
+    {{ line('پذیرفتن تکراری', (record.reuse_note ~ ' (' ~ record.reuse_by ~ ')') if record.reuse_note) }}
+    {{ line('آزاد کردن', (record.release_note ~ ' (' ~ record.released_by ~ ')') if record.release_note) }}
+    {{ line('تحویل', delivery_labels.get(record.delivery_status)) }}
+  </ul>
+  {% if record.service_id %}<p class="muted">سرویس {{ record.service_id | fa }} از همین واریز تحویل شد.</p>{% endif %}
+</div>
+
+{% if needs_check and is_manual %}
+<div class="card">
+  <h2>تحویل نیاز به بررسی دارد</h2>
+  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>نتیجهٔ تحویل معلوم نیست و شاید سرویس ساخته یا تمدید شده باشد. اول سرویس مشتری را در پنل ببینید.{% if record.delivery_note %} خطا: <bdi>{{ record.delivery_note }}</bdi>{% endif %}</span></div>
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-retry">{{ btn_icon('refresh', 'btn-ico') }}تحویل نشده؛ اجازهٔ تلاش دوباره</button>
+</div>
+{% endif %}
+
+{% if can_deliver %}
+<div class="card" id="deliver">
+  <h2>تحویل سرویس</h2>
+  {% if not choices %}
+  <p class="muted">مشتری را در ربات پیدا کنید تا از همین واریز سرویس بسازید یا تمدید کنید. اگر سرویس را بیرون از اینجا داده‌اید، لازم نیست.</p>
+  <form method="get" action="/deposits/{{ record.id }}#deliver" class="search-bar">
+    <label class="search-bar-field"><input name="customer_q" value="{{ customer_q }}" maxlength="64" required placeholder="نام، یوزرنیم یا شناسهٔ تلگرام…" autocomplete="off" aria-label="جستجوی مشتری" /></label>
+    {{ search_submit() }}
+  </form>
+  {% if customers %}
+  <ul class="bc-lines">{% for c in customers %}
+    <li><div class="bc-line-copy"><strong dir="auto">{{ c.full_name or c.username or c.telegram_id }}</strong><small><bdi dir="ltr">{{ c.telegram_id or c.id }}</bdi></small></div>
+      <a class="btn btn-ghost btn-sm" href="/deposits/{{ record.id }}?customer={{ c.id }}#deliver">انتخاب</a></li>
+  {% endfor %}</ul>
+  {% elif customer_q %}<p class="muted" role="status">مشتری‌ای با این جستجو پیدا نشد.</p>{% endif %}
+  {% else %}
+  {% if not choices.can_create and not choices.services %}
+  <p class="muted" role="status">این مشتری سرویسی برای تمدید ندارد و اجازهٔ ساخت سرویس تازه را ندارید. <a href="/deposits/{{ record.id }}#deliver">تغییر مشتری</a></p>
+  {% else %}
+  {% set renews = choices.services and (record.purpose == 'renew' or not choices.can_create) %}
+  <form method="post" action="/deposits/{{ record.id }}/deliver" class="form-stack" data-confirm="سرویس برای این مشتری ساخته یا تمدید شود؟ مبلغی از کیف پول مشتری کم نمی‌شود.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="customer_id" value="{{ choices.customer.id }}">
+    <ul class="bc-lines"><li><div class="bc-line-copy"><strong dir="auto">{{ choices.customer.full_name or choices.customer.username or choices.customer.telegram_id }}</strong><small><bdi dir="ltr">{{ choices.customer.telegram_id or choices.customer.id }}</bdi></small></div>
+      <a class="btn btn-ghost btn-sm" href="/deposits/{{ record.id }}#deliver">تغییر مشتری</a></li></ul>
+    <div class="form-field"><span>کار</span>
+      <select name="kind" id="deposit-kind" data-ui-select="1" hidden>{% if choices.can_create %}<option value="new"{% if not renews %} selected{% endif %}>سرویس تازه</option>{% endif %}{% if choices.services %}<option value="renew"{% if renews %} selected{% endif %}>تمدید</option>{% endif %}</select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-label="کار" data-ds-choice data-ds-target="#deposit-kind">
+        {% if choices.can_create %}<button type="button" role="radio" aria-checked="{{ 'false' if renews else 'true' }}" data-value="new">سرویس تازه</button>{% endif %}
+        {% if choices.services %}<button type="button" role="radio" aria-checked="{{ 'true' if renews else 'false' }}" data-value="renew">تمدید</button>{% endif %}
+      </div>
+    </div>
+    <div data-ds-show-when="#deposit-kind:new"{% if renews %} hidden{% endif %}>
+      <label class="form-field">پلن
+        <select name="plan_id" class="select-block"><option value="">انتخاب پلن</option>{% for p in choices.plans %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <div class="form-stack" data-ds-show-when="#deposit-kind:renew"{% if not renews %} hidden{% endif %}>
+      <label class="form-field">سرویس
+        <select name="service_id" class="select-block"><option value="">انتخاب سرویس</option>{% for s in choices.services %}<option value="{{ s.id }}">{{ s.pg_username or s.id }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field">پلن تمدید
+        <select name="renew_plan_id" class="select-block"><option value="">همان پلن سرویس</option>{% for p in choices.plans %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <button type="submit" class="btn">{{ btn_icon('check', 'btn-ico') }}تحویل سرویس</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+</div>
+
+{% if can_override and record.status == 'used' %}
+{{ reason_dialog('modal-deposit-release', 'آزاد کردن واریز', 'release', 'آزاد کردن', 'بعد از این، همین رسید دوباره در ربات و ثبت دستی پذیرفته می‌شود. سرویس یا اعتبار داده‌شده برنمی‌گردد.') }}
+{% endif %}
+{% if needs_check and is_manual %}
+{{ reason_dialog('modal-deposit-retry', 'تلاش دوباره برای تحویل', 'retry', 'اجازهٔ تلاش دوباره', 'فقط وقتی ادامه بدهید که در پنل دیده‌اید سرویسی ساخته یا تمدید نشده است.') }}
+{% endif %}
+{% endblock %}

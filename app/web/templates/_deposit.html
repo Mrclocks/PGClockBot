@@ -1,0 +1,41 @@
+{# Shared pieces of the deposit pages (DESIGN_SYSTEM.md §9): the state of a record and the list of earlier uses. #}
+{% from "_ds.html" import ico %}
+
+{% macro deposit_badge(r) -%}
+{%- if r.status == 'released' %}<span class="badge neutral">آزادشده</span>
+{%- elif r.delivery_status == 'check' %}<span class="badge rejected">تحویل: نیاز به بررسی</span>
+{%- elif r.delivery_status == 'delivering' %}<span class="badge pending">در حال تحویل</span>
+{%- else %}<span class="badge ok">مصرف‌شده</span>{% endif -%}
+{%- endmacro %}
+
+{% macro match_list(matches, can_open) -%}
+<ul class="bc-lines">
+  {% for m in matches %}
+  <li>
+    <div class="bc-line-copy"><strong>{{ m.label }}</strong>
+      <small>{{ m.where }}
+        {%- if m.record %}، {{ m.record.amount | money }} تومان، <bdi dir="ltr">{{ m.record.created_at | date }}</bdi>
+        {%- if m.record.customer_label %}، <bdi>{{ m.record.customer_label }}</bdi>{% endif %}{% endif %}</small></div>
+    {% if can_open and m.record %}<a class="btn btn-ghost btn-sm" href="/deposits/{{ m.record.id }}">مشاهده</a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro reuse_field(note_max=200) -%}
+<label class="form-field">دلیل پذیرفتن واریز تکراری
+  <input name="reuse_reason" maxlength="{{ note_max }}" placeholder="مثلاً: یک واریز برای دو سرویس" autocomplete="off" />
+  <small class="muted">فقط اگر مطمئنید همین واریز باید دوباره حساب شود. نام شما و این دلیل ثبت می‌شود.</small>
+</label>
+{%- endmacro %}
+
+{# What the ledger found, as one coloured note. #}
+{% macro verdict_note(matches, is_used) -%}
+{%- if is_used %}
+<div class="ds-note" data-tone="danger" role="alert">{{ ico('info') }}<span><strong>این واریز قبلاً مصرف شده است.</strong> سرویس ندهید تا مورد زیر را ببینید.</span></div>
+{%- elif matches %}
+<div class="ds-note" data-tone="warn" role="status">{{ ico('info') }}<span><strong>با دقت بررسی کنید.</strong> موردی شبیه این واریز پیدا شد، ولی یکی بودنشان قطعی نیست.</span></div>
+{%- else %}
+<div class="ds-note" data-tone="ok" role="status">{{ ico('info') }}<span>در واریزهای مصرف‌شدهٔ این فروشگاه پیدا نشد. واریز شدن پول را در حساب خودتان ببینید.</span></div>
+{%- endif %}
+{%- endmacro %}

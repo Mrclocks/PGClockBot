@@ -9,10 +9,12 @@ import logging
 from collections.abc import Callable
 
 from fastapi import Depends, Form
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus
+from app.services.deposit_ledger import DepositError
 from app.services.orders import (
     approve_payment,
     cancel_order,
@@ -46,6 +48,11 @@ async def _notify_approved_payment(
         logger.warning(
             "payment_approve: post-approve notify failed payment=%s", payment.id, exc_info=True
         )
+
+
+def deposit_review_path(payment_id: int) -> str:
+    """Where a refused approval leads: the page that says where the deposit was used and what can be done."""
+    return f"/deposits/payment/{payment_id}?refused=1"
 
 
 async def _reject_with_reason(
@@ -159,6 +166,8 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                 await _notify_order_user(session, payment, delivered)
             else:
                 return redirect_msg("/finance?tab=orders", err="این سفارش هنوز قابل تأیید نیست (رسید لازم است)")
+        except DepositError:
+            return RedirectResponse(deposit_review_path(int(payment.id)), status_code=303)
         except Exception as e:
             return redirect_msg("/finance?tab=orders", err=operator_error(e))
         return redirect_msg("/finance?tab=orders", ok="سفارش تأیید و تحویل شد")
@@ -297,6 +306,8 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
             return redirect_msg("/finance?tab=payments", err="این پرداخت قابل تأیید نیست")
         try:
             order = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+        except DepositError:
+            return RedirectResponse(deposit_review_path(payment_id), status_code=303)
         except Exception as e:
             return redirect_msg("/finance?tab=payments", err=operator_error(e))
         user = await session.get(BotUser, payment.user_id)
