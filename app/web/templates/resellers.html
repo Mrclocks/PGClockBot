@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import switch, oversell_create_switch, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
+{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
 {% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
@@ -278,6 +278,7 @@
         </select>
         <small class="muted">ثابت یا PAYG — نرخ گیگ و حالت پرداخت از همین پلن تنظیم می‌شود</small>
       </label>
+      {% if can_set_children_right %}{{ children_right_field() }}{% endif %}
 
       {% if color_tags is defined and color_tags %}
       <div class="form-field">

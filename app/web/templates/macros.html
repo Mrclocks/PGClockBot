@@ -91,6 +91,18 @@
 {{ switch('allow_volume_oversell', 'اجازه فروش بیش از سقف حجم', checked=false, help='خاموش: فروش این نماینده از سقف حجم اشتراکش بیشتر نمی‌شود. روشن: محدودیتی نیست. برای پلن PAYG اثری ندارد. بعداً از صفحهٔ ویرایش نماینده هم قابل تغییر است.') }}
 {%- endmacro %}
 
+{# The owner's choice for one new representative; empty follows its package. ``show_when``: _ds.html. #}
+{% macro children_right_field(show_when='') -%}
+<label class="form-field"{% if show_when %} data-ds-show-when="{{ show_when }}" hidden{% endif %}>اجازهٔ ساخت زیرنماینده
+  <select name="children_right">
+    <option value="">طبق پلن (پیشنهادی)</option>
+    <option value="on">دارد</option>
+    <option value="off">ندارد</option>
+  </select>
+  <small class="muted">حجم زیرنماینده‌ها از بستهٔ همین نماینده کم می‌شود؛ در PAYG از کیف پولش. برای PAYG با قیمت هر کاربر اثری ندارد. بعداً از ویرایش نماینده هم عوض می‌شود.</small>
+</label>
+{%- endmacro %}
+
 {% macro switch_chip(name, label, checked=false, value='1') -%}
 <label class="ui-switch-chip">
   <span class="ui-switch-copy"><strong dir="auto">{{ label }}</strong></span>

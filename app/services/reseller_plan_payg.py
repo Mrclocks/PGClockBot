@@ -13,14 +13,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan
 from app.py_compat import StrEnum
+from app.services.new_shop_children import package_fits_children
 from app.services.numbers import parse_int
 from app.services.payg_pricing import MAX_PRICE, PAYG_BASES, PaygPriceError, assert_billable_rates, rates_from_plan
+
+PAYG_REFUSED_FOR_PLAN = "این پکیج قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نماینده‌اش نمی‌تواند زیرنماینده داشته باشد"
 
 
 class PlanFlag(StrEnum):
     PG_ACCESS = "acc"
     PG_LOGIN = "lgn"
     GROUPS = "grp"
+    CHILDREN = "kid"
     UPFRONT = "up"
     PER_30_DAYS = "p30"
 
@@ -34,12 +38,13 @@ _FLAG_COLUMNS = {
     PlanFlag.PG_ACCESS: "allow_pg_panel_access",
     PlanFlag.PG_LOGIN: "pg_login_allowed",
     PlanFlag.GROUPS: "limit_to_groups",
+    PlanFlag.CHILDREN: "can_create_children",
     PlanFlag.UPFRONT: "payg_charge_upfront",
     PlanFlag.PER_30_DAYS: "payg_user_price_per_30d",
 }
 # These belong to every package; the first two count as on while unset.
 _ON_WHILE_UNSET = frozenset({PlanFlag.PG_ACCESS, PlanFlag.PG_LOGIN})
-_PANEL_FLAGS = _ON_WHILE_UNSET | {PlanFlag.GROUPS}
+_PANEL_FLAGS = _ON_WHILE_UNSET | {PlanFlag.GROUPS, PlanFlag.CHILDREN}
 _PRICE_COLUMNS = {PlanPrice.USER: "payg_user_price", PlanPrice.UNLIMITED: "payg_unlimited_price"}
 
 
@@ -77,6 +82,8 @@ async def toggle_plan_flag(session: AsyncSession, plan_id: int, flag: PlanFlag) 
         _payg_only(plan)
     column = _FLAG_COLUMNS[flag]
     current = getattr(plan, column, None)
+    if flag == PlanFlag.CHILDREN and not current and not package_fits_children(plan):
+        raise ValueError(PAYG_REFUSED_FOR_PLAN)
     default_on = flag in _ON_WHILE_UNSET
     setattr(plan, column, not (default_on if current is None else bool(current)))
     return await _save(session, plan)

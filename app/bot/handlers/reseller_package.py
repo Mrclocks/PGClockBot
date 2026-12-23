@@ -24,6 +24,7 @@ from app.config import get_settings
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_toman
+from app.services.new_shop_children import package_lets_children
 from app.services.redact import user_safe_error
 from app.services.pg_admin_subscription import plan_has_time
 from app.services.reseller_access import load_reseller_capacity_actor
@@ -78,7 +79,8 @@ def _capacity(choice: PackageChoice) -> str:
     users = f"{int(plan.included_users)} کاربر" if plan.included_users else "کاربر نامحدود"
     gb = f"{int(plan.included_gb)} گیگ" if plan.included_gb else "حجم نامحدود"
     days = f"{int(plan.duration_days)} روز" if plan.duration_days else "بدون انقضا"
-    return f"{users} · {gb} · {days}"
+    children = " · ساخت زیرنماینده" if package_lets_children(plan) else ""
+    return f"{users} · {gb} · {days}{children}"
 
 
 def _expiry_line(label: str, expires: datetime | None) -> str:

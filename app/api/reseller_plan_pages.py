@@ -15,6 +15,7 @@ from app.db.models import ResellerPlan
 from app.services.pasarguard import get_pg
 from app.services.pg_admin_subscription import set_plan_keeps_extras_from_form
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.representative_role import role_from_form
 from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
@@ -35,6 +36,12 @@ def _parse_nonneg_int(form, key: str, default: int = 0) -> int:
         return max(0, parse_int(str(form.get(key) or default), default=default))
     except ValueError:
         return default
+
+
+def _set_children_right_from_form(plan: ResellerPlan, form, staff: dict) -> None:
+    """Only the owner grants sub-representatives; a form that did not show the switch leaves it as it is."""
+    if form.get("children_right_shown") and is_explicit_owner_staff(staff):
+        plan.can_create_children = bool(form.get("can_create_children"))
 
 
 def _parse_plan_kind(form) -> str:
@@ -283,6 +290,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
         )
         set_plan_keeps_extras_from_form(plan, form)
         apply_payg_settings(plan, payg_settings)
+        _set_children_right_from_form(plan, form, staff)
         session.add(plan)
         await session.flush()
         from app.services.billing import sync_plan_billing_rate
@@ -344,6 +352,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             {
                 "staff": staff,
                 "plan": plan,
+                "can_set_children_right": is_explicit_owner_staff(staff),
                 "feature_perms": FEATURE_PERMS,
                 "selected_perms": with_shop_settings(
                     parse_perms(plan.web_permissions) or parse_perms(DEFAULT_FEATURE_PERMS)
@@ -429,6 +438,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
             if form.get(LOGIN_SHOWN_FIELD):
                 plan.pg_login_allowed = bool(form.get("pg_login_allowed"))
+            _set_children_right_from_form(plan, form, staff)
             perms = _feature_perms_from_form(form)
             plan.web_permissions = perms
             plan.bot_permissions = perms
@@ -514,6 +524,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             plan.price_per_gb = 0
             plan.pg_group_ids = None
             plan.limit_to_groups = False
+            plan.can_create_children = False
             plan.duration_days = 0
             plan.included_gb = 0
             plan.included_users = 0
@@ -592,6 +603,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             plan.pg_login_allowed = bool(form.get("pg_login_allowed"))
         if form.get("group_limit_shown"):
             plan.limit_to_groups = bool(form.get("limit_to_groups"))
+        _set_children_right_from_form(plan, form, staff)
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
         plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
         set_plan_keeps_extras_from_form(plan, form)
