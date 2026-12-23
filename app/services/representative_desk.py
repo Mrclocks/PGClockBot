@@ -53,6 +53,14 @@ LIST_LIMIT = 200
 TURN_OFF_EFFECT = "فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
 TURN_OFF_EFFECT_EARLIER = "ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
 
+EARLIER_PAYG = (
+    "این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود."
+)
+EARLIER_OUTSIDE = (
+    "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از بستهٔ بالادست کم نمی‌شود. "
+    "با ذخیرهٔ حجم، از این پس سهمی از بستهٔ بالادست می‌شود."
+)
+
 LOGIN_CLOSED_LATER = "غیرفعال شد. پاسارگارد پاسخ نداد؛ بستن ورود او به پاسارگارد خودکار تکرار می‌شود"
 
 
@@ -79,6 +87,13 @@ class ChildCard:
     def unsold_gb(self) -> int:
         """Volume the parent could take back; none while it is not a share of the parent's package."""
         return max(0, self.share.gb - self.sold_gb) if self.in_family else 0
+
+    @property
+    def earlier_note(self) -> str:
+        """What giving a volume changes for one that does not share its parent's package yet."""
+        if self.is_payg:
+            return EARLIER_PAYG
+        return "" if self.in_family else EARLIER_OUTSIDE
 
     @property
     def turn_off_effect(self) -> str:
@@ -208,14 +223,44 @@ async def own_share(session: AsyncSession, staff: Mapping[str, Any]) -> OwnShare
     """The signed-in sub-representative's share; None for everyone else, and for one without a share."""
     if staff.get("org_depth") != DEPTH_TWO or not staff.get("org_principal_id"):
         return None
+    return await _own_share(
+        session, select(OrgPrincipal.reseller_profile_id).where(OrgPrincipal.id == int(staff["org_principal_id"]))
+    )
+
+
+async def shop_share(session: AsyncSession, shop_id: int) -> OwnShare | None:
+    """The share of the sub-representative that owns this shop; None as in ``own_share``."""
+    return await _own_share(session, select(ResellerProfile.id).where(ResellerProfile.user_id == int(shop_id)))
+
+
+async def _own_share(session: AsyncSession, mine: Any) -> OwnShare | None:
     query, child = children_query()
-    mine = select(OrgPrincipal.reseller_profile_id).where(OrgPrincipal.id == int(staff["org_principal_id"]))
     row = (await session.execute(query.where(child.id == mine.scalar_subquery()).limit(1))).first()
     if row is None or not row[0].shares_parent_package:
         return None
     parent, parent_sub = row[4], row[5]
     bound = parent_sub is not None and not (parent is not None and is_payg(parent))
     return OwnShare(card=(await _cards(session, [row]))[0], expires_at=parent_sub.expires_at if bound else None)
+
+
+async def own_package_of(session: AsyncSession, staff: Mapping[str, Any]) -> OwnPackage | None:
+    """The signed-in representative's package and what it passed on; None without a PasarGuard admin."""
+    profile = await _staff_profile(session, staff)
+    return await own_package(session, str(profile.pg_admin_username)) if profile and profile.pg_admin_username else None
+
+
+async def own_room(session: AsyncSession, staff: Mapping[str, Any]) -> Room:
+    """What the signed-in representative can give a new sub-representative; raises as ``room_for``."""
+    profile = await _staff_profile(session, staff)
+    return await room_for(session, int(profile.user_id) if profile else 0)
+
+
+async def _staff_profile(session: AsyncSession, staff: Mapping[str, Any]) -> ResellerProfile | None:
+    return await session.scalar(
+        select(ResellerProfile)
+        .join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id)
+        .where(OrgPrincipal.id == int(staff.get("org_principal_id") or 0))
+    )
 
 
 async def own_package(session: AsyncSession, parent_admin: str) -> OwnPackage:

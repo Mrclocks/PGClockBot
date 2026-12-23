@@ -103,6 +103,8 @@ class Wizard:
     # The screen the form opens from, and returns to (callback data).
     back: Callable[[Any], str]
     intro: str = ""
+    # More text for the first question, read when the form opens (what is free now); empty when unknown.
+    load_intro: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[str]] | None = None
     labels: dict[str, Callable[[Any], str]] = field(default_factory=dict)
 
 
@@ -177,6 +179,11 @@ def _confirm_markup(wizard: Wizard, actor: Any) -> InlineKeyboardMarkup:
     ])
 
 
+async def _intro(session: AsyncSession, wizard: Wizard, actor: Any, values: dict[str, Any]) -> str:
+    loaded = await wizard.load_intro(session, actor, values) if wizard.load_intro else ""
+    return "".join(f"{html.escape(part)}\n\n" for part in (wizard.intro, loaded) if part)
+
+
 async def _ask(
     target: Message | CallbackQuery,
     state: FSMContext,
@@ -197,7 +204,7 @@ async def _ask(
             for position, option in enumerate(options)
         ]
         extra = InlineKeyboardMarkup(inline_keyboard=kb.pack_long_list(buttons)) if buttons else None
-    intro = f"{html.escape(wizard.intro)}\n\n" if wizard.intro and index == _next_step(wizard, {}, 0) else ""
+    intro = await _intro(session, wizard, actor, values) if index == _next_step(wizard, {}, 0) else ""
     prompt = f"📝 <b>{html.escape(wizard.title)}</b>\n{intro}{html.escape(step.prompt)}"
     if step.is_choice and extra is None:
         prompt += f"\n\n{NOTHING_TO_PICK}"

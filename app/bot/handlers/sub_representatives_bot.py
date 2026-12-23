@@ -20,14 +20,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.form_wizard import BotContext, start_callback, start_wizard
 from app.bot.handlers.reseller_reps import CREATE_WIZARD, SHARE_WIZARD, child_staff, login_text, telegram_text
+from app.bot.hold_buttons import shop_hold_button
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.sub_representative_entries import CHILD_PREFIX, PANEL_CALLBACK
 from app.db.models import BotUser
 from app.services import representative_desk as desk
+from app.services.account_hold_actions import may_hold_shops
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.principal_lifecycle import PrincipalLifecycleError
+from app.services.representative_shares import Share
 from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
@@ -49,6 +52,7 @@ CONFIRMATIONS = {
     "login": ("رمز فعلی این نماینده از کار می‌افتد و رمز تازه همین‌جا نشان داده می‌شود.", "🔑 ساخت رمز تازه"),
     # Its effect depends on the sub-representative (``ChildCard.turn_off_effect``).
     "off": (None, "⛔ غیرفعال کردن"),
+    "share": (None, "📦 ادامه و تعیین حجم"),
 }
 
 
@@ -60,8 +64,28 @@ def _volume(card: desk.ChildCard) -> str:
     return f"{format_number(card.share.gb)} گیگ" if card.share.gb else "بدون حجم"
 
 
-def list_text(children: list[desk.ChildCard], *, may_create: bool) -> str:
-    lines = ["👥 <b>زیرمجموعه‌های من</b>", ""]
+def _amount(share: Share) -> str:
+    gb = f"{format_number(share.gb)} گیگ" if share.gb else "حجم نامحدود"
+    return f"{gb} · {format_number(share.users)} کاربر" if share.users else f"{gb} · کاربر نامحدود"
+
+
+def package_lines(package: desk.OwnPackage | None) -> list[str]:
+    """The representative's package, what it gave away and what is left for its own sales."""
+    if package is None:
+        return []
+    total, given = package.total, package.passed_on
+    lines = [
+        f"کل بستهٔ شما: <b>{_amount(total)}</b>",
+        f"داده‌شده: <b>{format_number(given.gb)} گیگ · {format_number(given.users)} کاربر</b>",
+    ]
+    if total.gb:
+        own_users = f" · {format_number(total.users - given.users)} کاربر" if total.users else ""
+        lines.append(f"سقف خود شما: <b>{format_number(total.gb - given.gb)} گیگ{own_users}</b>")
+    return [*lines, ""]
+
+
+def list_text(children: list[desk.ChildCard], *, may_create: bool, package: desk.OwnPackage | None = None) -> str:
+    lines = ["👥 <b>زیرمجموعه‌های من</b>", "", *package_lines(package)]
     lines += [
         f"• <code>{html.escape(c.username)}</code> — {_volume(c)}، فروخته {format_number(c.sold_gb)} — {c.status[1]}"
         for c in children[:BUTTON_LIMIT]
@@ -92,14 +116,16 @@ def card_text(card: desk.ChildCard) -> str:
         f"سقف کاربر: <b>{users}</b>",
         f"تلگرام: {'وصل است' if card.has_telegram else 'وصل نیست'}",
     ]
+    if card.earlier_note:
+        lines += ["", f"ℹ️ {card.earlier_note}"]
     if card.refusal:
         lines += ["", f"⚠️ {html.escape(card.refusal)}"]
     return "\n".join(lines)
 
 
-def card_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
+def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboardMarkup:
     pid = card.principal_id
-    rows = [[_button("📦 تغییر حجم و کاربر", "share", pid)]]
+    rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
     if card.is_on:
@@ -107,6 +133,8 @@ def card_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
         rows.append([_button("⛔ غیرفعال کردن", "ask_off", pid)])
     else:
         rows.append([_button("✅ فعال کردن", "on", pid)])
+    if may_hold:
+        rows.append([shop_hold_button(card.shop_id)])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -115,7 +143,8 @@ async def _show_list(message: Message, session: AsyncSession, state: FSMContext 
     children = await desk.list_children(session, staff)
     may_create = staff_may_create_children(staff)
     markup = list_markup(children, await get_all_settings(session), may_create=may_create)
-    await present_nav_panel(message, text=list_text(children, may_create=may_create), inline=markup, state=state)
+    text = list_text(children, may_create=may_create, package=await desk.own_package_of(session, staff))
+    await present_nav_panel(message, text=text, inline=markup, state=state)
 
 
 async def open_sub_representatives(
@@ -149,7 +178,7 @@ async def open_list_cb(
 async def _show_card(callback: CallbackQuery, session: AsyncSession, staff: dict, pid: int, note: str = "") -> None:
     card = await desk.child_card(session, await desk.managed_family(session, staff, pid))
     text = card_text(card) + (f"\n\n{note}" if note else "")
-    await present_nav_panel(callback.message, text=text, inline=card_markup(card))
+    await present_nav_panel(callback.message, text=text, inline=card_markup(card, may_hold=may_hold_shops(staff)))
 
 
 def _back_to_card(pid: int) -> InlineKeyboardMarkup:
@@ -185,7 +214,9 @@ async def _on(callback: CallbackQuery, session: AsyncSession, staff: dict, pid: 
 async def _ask(callback: CallbackQuery, session: AsyncSession, staff: dict, pid: int, action: str) -> None:
     family = await desk.managed_family(session, staff, pid)
     question, yes = CONFIRMATIONS[action]
-    question = question or (await desk.child_card(session, family)).turn_off_effect
+    if question is None:
+        card = await desk.child_card(session, family)
+        question = card.earlier_note if action == "share" else card.turn_off_effect
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [_button(yes, action, pid)], [kb.back_button(None, f"{CHILD_PREFIX}:view:{pid}")],
     ])
@@ -211,7 +242,7 @@ async def _run(
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|link|on|(ask_)?(back|login|off)):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

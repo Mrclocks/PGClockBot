@@ -2070,11 +2070,13 @@ def admin_reseller_actions(
     color_tag: str | None = None,
     oversell: bool | None = None,
     children: bool | None = None,
+    pg_access: bool = False,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
     ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
     ``children`` is the switch for creating sub-representatives; None hides it as well.
+    ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2128,6 +2130,8 @@ def admin_reseller_actions(
             text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}",
             callback_data=f"adm:resellers:kids:{user_id}",
         )])
+    if pg_access:
+        rows.append([InlineKeyboardButton(text="🔐 دسترسی پاسارگارد", callback_data=f"adm:resellers:pga:{user_id}")])
     if has_shop_services:
         rows.append(
             [

@@ -1612,6 +1612,8 @@ async def format_reseller_my_service_card(session: AsyncSession, profile) -> str
 
 async def format_reseller_access_card(session: AsyncSession, profile) -> str:
     """Non-secret access info for a reseller on the main bot (no plaintext passwords)."""
+    from app.services.representative_desk import shop_share  # its provisioning imports reach this module
+    from app.services.subscription_card import share_lines  # same cycle
     from app.services.formatting import copyable, format_message, info_block, kv_line
 
     panel = (await get_reseller_panel_base_url(session)).rstrip("/")
@@ -1622,7 +1624,8 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
     ]
     pg_u = (profile.pg_admin_username or "").strip()
     web_u = (profile.web_username or "").strip()
-    unified = bool(pg_u and web_u and pg_u.lower() == web_u.lower())
+    signs_in_to_pg = pg_login_open(profile)
+    unified = bool(signs_in_to_pg and pg_u and web_u and pg_u.lower() == web_u.lower())
     login_url = f"{panel}/login" if panel else ""
     block = [
         kv_line("🌐", "وب‌پنل", copyable(login_url) if login_url else "—"),
@@ -1633,7 +1636,7 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
         )
     else:
         block.append(kv_line("👤", "نام کاربری وب", copyable(web_u) if web_u else "—"))
-        if pg_u:
+        if pg_u and signs_in_to_pg:
             block.append(kv_line("🛡", "کاربر پاسارگارد", copyable(pg_u)))
     if profile.bot_username:
         block.append(kv_line("🤖", "ربات اختصاصی", copyable(f"@{profile.bot_username}")))
@@ -1643,6 +1646,8 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
         )
     lines.append(info_block(block))
     lines.append("")
+    if share := await shop_share(session, int(profile.user_id)):
+        lines += [*share_lines(share), ""]
     if unified:
         lines.append(
             "یک یوزر/رمز برای وب‌پنل ربات و پنل پاسارگارد است. "

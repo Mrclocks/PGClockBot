@@ -7,6 +7,7 @@ parent or level. The password is made here and shown once with the login card.
 from __future__ import annotations
 
 import html
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -28,9 +29,12 @@ from app.services.principal_child_provisioning import Level2ProvisionRequest, pr
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import SWITCH_OFF
 from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
-from app.services.representative_share_changes import MAX_GB, MAX_USERS
+from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
+from app.services.representative_shares import ShareError
 from app.services.representative_unification import shop_owner_staff
 from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
+
+logger = logging.getLogger(__name__)
 
 USERNAME_MAX = 64
 PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
@@ -114,6 +118,24 @@ async def _change_share(session: AsyncSession, staff: Any, values: dict[str, Any
     return "حجم و تعداد کاربر ذخیره شد." + ("" if result.applied else " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود.")
 
 
+def room_line(room: Room) -> str:
+    gb = f"{format_number(room.gb)} گیگ" if room.gb is not None else "حجم نامحدود"
+    users = f"{format_number(room.users)} کاربر" if room.users is not None else "کاربر نامحدود"
+    return f"حداکثر چیزی که الان می‌توانید بدهید: {gb} · {users}"
+
+
+async def _room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    """What can be given now; the form works without it, saving checks it again."""
+    try:
+        if "principal_id" not in values:
+            return room_line(await desk.own_room(session, staff))
+        family = await desk.managed_family(session, staff, int(values["principal_id"]))
+        return room_line(await desk.room_for(session, family.parent_shop_id, except_child=family.child_admin))
+    except (ShareError, PrincipalLifecycleError):
+        logger.info("room for a sub-representative is unknown", exc_info=True)
+        return ""
+
+
 _GB = Step("gb", "حجم (گیگ)", "چند گیگ به او بدهیم؟ این مقدار از بستهٔ خود شما کم می‌شود.",
            parse=whole_number("حجم", 1, MAX_GB))
 _USERS = Step("users", "سقف کاربر", "حداکثر چند کاربر بسازد؟ اگر بستهٔ خود شما سقف کاربر دارد، عدد بفرستید.",
@@ -128,12 +150,12 @@ CREATE_WIZARD = register_wizard(Wizard(
         Step("username", "نام کاربری", "نام کاربری را با حروف انگلیسی و عدد بفرستید؛ بعداً تغییر نمی‌کند.", parse=_username),
         _GB, _USERS,
     ),
-    authorize=_creator, submit=_create, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
+    authorize=_creator, submit=_create, load_intro=_room_intro, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
 ))
 
 SHARE_WIZARD = register_wizard(Wizard(
     key="kidvol", title="حجم و کاربر زیرمجموعه", steps=(_GB, _USERS),
-    authorize=_manager, submit=_change_share, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
+    authorize=_manager, submit=_change_share, load_intro=_room_intro, back=lambda _staff: PANEL_CALLBACK, labels=_LABELS,
 ))
 
 

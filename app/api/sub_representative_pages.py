@@ -92,7 +92,7 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "staff": staff,
         "children": shown,
         "q": query,
-        "package": await _own_package(session, staff),
+        "package": await desk.own_package_of(session, staff),
         "may_create": staff_may_create_children(staff),
         "idempotency_key": secrets.token_hex(16),
         "can_hold_shops": may_hold_shops(staff),
@@ -100,12 +100,6 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "flash_ok": request.query_params.get("ok"),
         "flash_err": request.query_params.get("err"),
     })
-
-
-async def _own_package(session: AsyncSession, staff: Mapping[str, Any]) -> desk.OwnPackage | None:
-    principal = await session.get(OrgPrincipal, int(staff["org_principal_id"]))
-    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
-    return await desk.own_package(session, str(profile.pg_admin_username)) if profile and profile.pg_admin_username else None
 
 
 async def _login_page(

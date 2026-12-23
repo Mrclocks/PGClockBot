@@ -6,11 +6,13 @@ reads what the page already loaded; prices and rules stay in ``reseller_package`
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from app.services.billing import GB
+from app.services.date_display import format_date
 from app.services.formatting import format_number
 from app.services.pg_admin_subscription import STATUS_ACTIVE, WARN_DAYS_BEFORE
 from app.services.pg_overview import traffic_meter, users_meter
@@ -75,3 +77,16 @@ def share_card(share: OwnShare) -> SubscriptionCard:
         expires_at_iso=share.expires_at.isoformat() if share.expires_at else None,
         meters=[("حجم فروخته‌شده", traffic_meter(card.sold_gb * GB, card.share.gb * GB))] if card.share.gb else [],
     )
+
+
+def share_lines(share: OwnShare) -> list[str]:
+    """The same share as text, for the bot."""
+    card = share.card
+    users = f"{format_number(card.share.users)} نفر" if card.share.users else "نامحدود"
+    lines = [
+        f"وضعیت: <b>{card.status[1]}</b>",
+        f"حجم شما: <b>{format_number(card.share.gb)} گیگ</b> · مانده برای فروش: <b>{format_number(card.unsold_gb)} گیگ</b>",
+        f"سقف کاربر: <b>{users}</b>",
+        f"پایان اشتراک: <b>{format_date(share.expires_at) if share.expires_at else 'بدون انقضا'}</b>",
+    ]
+    return lines + ([f"⚠️ {html.escape(card.refusal)}"] if card.refusal else [])

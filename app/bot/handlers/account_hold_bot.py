@@ -22,6 +22,7 @@ from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.auth import is_bot_owner_principal
 from app.bot.feature_staff import shop_bot_staff
+from app.bot.sub_representative_entries import PANEL_CALLBACK as SUB_REPRESENTATIVES
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.account_hold_actions import (
@@ -34,6 +35,7 @@ from app.services.account_hold_actions import (
     shop_hold_panel,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.representative_unification import shop_owner_staff
 from app.services.org_principals import get_active_owner
 from app.services.reseller_access import load_reseller_actor
 
@@ -69,11 +71,14 @@ async def _owner_staff(session: AsyncSession, db_user: BotUser) -> dict[str, Any
 
 
 async def hold_actor(session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool,
-                 reseller_owner_id: int | None) -> dict[str, Any] | None:
+                 reseller_owner_id: int | None, kind: str = KIND_CUSTOMER) -> dict[str, Any] | None:
     """Staff dict of the person acting on this bot, or None when they may not act here.
 
     The owner principal acts on the platform bot only; otherwise the shop the person works for.
+    Another shop (``KIND_SHOP``) is a sub-representative, which only the shop's owner manages.
     """
+    if is_reseller_bot and kind == KIND_SHOP:
+        return await shop_owner_staff(session, db_user, is_reseller_bot=True, reseller_owner_id=reseller_owner_id)
     if not is_reseller_bot and await is_bot_owner_principal(session, db_user, is_reseller_bot=False):
         return await _owner_staff(session, db_user)
     owner_id, profile = await load_reseller_actor(
@@ -91,9 +96,9 @@ def _parse(data: str | None) -> tuple[str, int] | None:
 
 def _back(kind: str, target: int, staff: dict[str, Any] | None) -> InlineKeyboardButton:
     """Back to the card this screen was opened from: the owner's cards, or the shop's customer card."""
-    if kind == KIND_SHOP:
-        return kb.back_button(None, f"adm:resellers:view:{target}")
     owner = bool(staff) and staff.get("org_depth") == 0
+    if kind == KIND_SHOP:
+        return kb.back_button(None, f"adm:resellers:view:{target}" if owner else SUB_REPRESENTATIVES)
     return kb.back_button(None, f"adm:users:view:{target}" if owner else f"res:user:{target}")
 
 
@@ -133,7 +138,8 @@ def _panel_markup(kind: str, target: int, panel: HoldPanel, staff: dict[str, Any
 async def ahb_show(callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
                    is_reseller_bot: bool = False, reseller_owner_id: int | None = None) -> None:
     parsed = _parse(callback.data)
-    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+                             kind=parsed[0] if parsed else KIND_CUSTOMER)
     panel = await _panel(session, staff, *parsed) if staff and parsed else None
     if panel is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
@@ -150,7 +156,8 @@ async def ahb_show(callback: CallbackQuery, session: AsyncSession, db_user: BotU
 async def ahb_ask_reason(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser,
                          is_reseller_bot: bool = False, reseller_owner_id: int | None = None) -> None:
     kind, target = callback.data.split(":")[1][0], int(callback.data.split(":")[2])
-    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+                             kind=kind)
     if staff is None or await _panel(session, staff, kind, target) is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
@@ -188,7 +195,8 @@ async def ahb_enable(callback: CallbackQuery, session: AsyncSession, db_user: Bo
 
 async def _run(message: Message, session: AsyncSession, db_user: BotUser, kind: str, target: int, call: Any,
                done: str, *, is_reseller_bot: bool, reseller_owner_id: int | None) -> None:
-    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+                             kind=kind)
     markup = InlineKeyboardMarkup(inline_keyboard=[[_back(kind, target, staff)]])
     if staff is None or not target:
         await message.answer(feedback.NO_ACCESS)

@@ -10,11 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.pg_panel_access_pages import (
-    access_target_from_form,
-    apply_access_after_save,
-    apply_access_before_save,
-)
+from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
 from app.db.models import BotUser, ResellerProfile, Role
 from app.services.account_hold_guard import shop_hold_open
@@ -28,6 +24,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
 from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
+from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.resellers import (
     FEATURE_PERMS,

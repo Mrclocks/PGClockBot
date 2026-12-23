@@ -17,13 +17,14 @@ from alembic.operations import Operations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.api.pg_panel_access_pages import AccessTarget, access_target_from_form, apply_access_before_save
+from app.api.pg_panel_access_pages import access_target_from_form
 from app.db import Base
 from app.db.models import BotUser, OrgPrincipal, ResellerPlan, ResellerProfile
 from app.services.authz import authz_from_staff, can_pg_page, can_pg_user_action
 from app.services.panel_nav import build_sidebar, viewer_from_context
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_access import PG_FEATURE_KEYS
+from app.services.shop_panel_switches import AccessTarget, apply_access_before_save
 from app.services.pg_panel_access import (
     API_KEY_STILL_VALID_MESSAGE,
     ROTATION_FAILED_MESSAGE,
