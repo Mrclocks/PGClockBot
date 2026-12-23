@@ -99,7 +99,7 @@ class ResellerExtrasTests(unittest.TestCase):
     def sub(self) -> SimpleNamespace:
         return SimpleNamespace(
             base_gb=100, base_users=10, extra_gb_purchased=20, extra_users_purchased=5,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=3), access_status="active", plan_id=3,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=3), access_status="active", access_pending=False, plan_id=3,
             last_renewed_at=None, warn_sent_at=None, expired_at=None,
         )
 
