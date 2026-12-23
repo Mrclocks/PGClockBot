@@ -608,15 +608,16 @@ async def _assert_owner_capacity_budget(
 
 
 async def sync_pg_capacity_from_sub(
-    session: AsyncSession, sub: PgAdminSubscription, *, lifted: frozenset[str] = frozenset()
+    session: AsyncSession, sub: PgAdminSubscription, *, lifted: frozenset[str] = frozenset(), volume_only: bool = False
 ) -> None:
+    """Write the recorded limits to the panel; ``volume_only`` leaves the user cap there as it is."""
     from app.services.pasarguard import get_pg
 
     # Sub-representatives have their share on their own admins, so this admin gets only the rest.
     limits = own_limits(total_of(sub), await shares_passed_on(session, sub.pg_username))
     try:
         await _apply_pg_capacity(
-            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=limits.users, lifted=lifted,
+            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=0 if volume_only else limits.users, lifted=lifted,
         )
     except Exception:
         logger.exception("sync PG capacity failed admin=%s", sub.pg_username)
@@ -1485,18 +1486,70 @@ def _adjusted(sub: PgAdminSubscription) -> dict[str, Any]:
     }
 
 
-async def _assert_adjustable_volume(session: AsyncSession, sub: PgAdminSubscription, gb: int) -> None:
-    """Refuse a change that would turn "unlimited" into a small limit, or a limit into "unlimited" (0).
+async def _prepare_volume_change(session: AsyncSession, sub: PgAdminSubscription, gb: int, *, is_child: bool) -> None:
+    """Bring the recorded volume up to the panel's before ``gb`` is added, and refuse a change across "unlimited" (0).
 
-    An old row without a recorded volume first takes the limit the panel already has.
+    A limit raised directly in PasarGuard would otherwise fall back to the recorded one plus the change.
+    A sub-representative's volume is a share its parent gave, so the record decides there.
     """
-    if _total_gb(sub) <= 0:
+    if not is_child or _total_gb(sub) <= 0:
         live_gb, _users = await read_whole_capacity(session, sub.pg_username)
-        if live_gb <= 0:
-            raise ValueError(VOLUME_IS_UNLIMITED)
-        sub.base_gb = live_gb
+        raise_subscription_total_to_live(sub, live_gb)
+    if _total_gb(sub) <= 0:
+        raise ValueError(VOLUME_IS_UNLIMITED)
     if _total_gb(sub) + gb <= 0:
         raise ValueError(VOLUME_WOULD_BE_ZERO)
+
+
+def _change_volume(sub: PgAdminSubscription, gb: int) -> None:
+    """Add to the bought extras; a reduction takes the extras first, then the package's own volume."""
+    extra = max(0, int(sub.extra_gb_purchased or 0))
+    if gb > 0:
+        sub.extra_gb_purchased = extra + gb
+        return
+    from_extra = min(extra, -gb)
+    sub.extra_gb_purchased = extra - from_extra
+    sub.base_gb = max(0, int(sub.base_gb or 0) - (-gb - from_extra))
+
+
+def _change_days(sub: PgAdminSubscription, days: int) -> bool:
+    """Move the end date; True when an ended subscription has time again and must be reopened."""
+    now, current = _utcnow(), _as_aware(sub.expires_at)
+    if current is None and days < 0:
+        raise ValueError("اشتراک بدون انقضا است — کاهش روز ممکن نیست")
+    sub.expires_at = (current or now) + timedelta(days=days)
+    if days > 0:
+        sub.warn_sent_at = None
+    if sub.access_status != STATUS_EXPIRED or sub.expires_at <= now:
+        return False
+    # As in a renewal: active first, and the scheduler repeats what the panel does not confirm.
+    sub.access_status, sub.expired_at, sub.access_pending = STATUS_ACTIVE, None, True
+    return True
+
+
+async def _push_changed_volume(session: AsyncSession, sub: PgAdminSubscription, previous_gb: int) -> None:
+    """Check the new total and bring the panel in line with it; the record is committed."""
+    await session.flush()
+    await assert_total_covers_shares(session, sub.pg_username, total_of(sub))
+    await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
+    users = _total_users(sub)
+    await _assert_owner_capacity_budget(
+        session, target_pg_username=sub.pg_username, next_total_gb=_total_gb(sub), next_total_users=users,
+        previous_total_gb=previous_gb, previous_total_users=users,
+    )
+    parent = await parent_admin_of(session, sub.pg_username)
+    if parent is not None:
+        # Both limits are flagged: the parent's is lowered before this one is raised.
+        await session.commit()
+        await push_family_limits(session, parent)
+        await session.refresh(sub)
+        return
+    try:
+        await sync_pg_capacity_from_sub(session, sub, volume_only=True)
+    except Exception:
+        logger.exception("admin adjust sync PG failed admin=%s", sub.pg_username)
+        raise ValueError("همگام‌سازی ظرفیت پاسارگارد ناموفق بود") from None
+    await session.commit()
 
 
 async def admin_adjust_reseller_subscription(
@@ -1508,7 +1561,8 @@ async def admin_adjust_reseller_subscription(
 ) -> dict[str, Any]:
     """Owner-admin free adjust of reseller PG subscription days/GB (signed deltas).
 
-    Not the paid buy_extra path. Fail-closed without pg username / subscription row.
+    Not the paid buy_extra path. Fail-closed without pg username / subscription row. A change of days
+    alone writes no limit to the panel, so a volume set directly there stays as it is.
     """
     days_n = int(extra_days or 0)
     gb_n = int(extra_gb or 0)
@@ -1527,56 +1581,17 @@ async def admin_adjust_reseller_subscription(
     if sub is None:
         raise ValueError("اشتراک پاسارگارد برای این نماینده یافت نشد")
 
-    now = _utcnow()
-    if days_n != 0:
-        cur_exp = _as_aware(sub.expires_at)
-        if cur_exp is None:
-            if days_n < 0:
-                raise ValueError("اشتراک بدون انقضا است — کاهش روز ممکن نیست")
-            sub.expires_at = now + timedelta(days=days_n)
-        else:
-            sub.expires_at = cur_exp + timedelta(days=days_n)
-
     if gb_n != 0:
-        await _assert_adjustable_volume(session, sub, gb_n)
+        is_child = await parent_admin_of(session, uname) is not None
+        await _prepare_volume_change(session, sub, gb_n, is_child=is_child)
     previous_gb = _total_gb(sub)
-    previous_users = _total_users(sub)
+    reopens = _change_days(sub, days_n) if days_n != 0 else False
     if gb_n != 0:
-        base = max(0, int(sub.base_gb or 0))
-        extra = max(0, int(sub.extra_gb_purchased or 0))
-        if gb_n > 0:
-            sub.extra_gb_purchased = extra + gb_n
-        else:
-            remain = -gb_n
-            take_extra = min(extra, remain)
-            sub.extra_gb_purchased = extra - take_extra
-            remain -= take_extra
-            if remain:
-                sub.base_gb = max(0, base - remain)
-
-    await session.flush()
-    await assert_total_covers_shares(session, sub.pg_username, total_of(sub))
-    await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
-    await _assert_owner_capacity_budget(
-        session,
-        target_pg_username=sub.pg_username,
-        next_total_gb=int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0),
-        next_total_users=int(sub.base_users or 0) + int(sub.extra_users_purchased or 0),
-        previous_total_gb=previous_gb,
-        previous_total_users=previous_users,
-    )
-    parent = await parent_admin_of(session, sub.pg_username)
-    if parent is not None:
-        # Both limits are flagged: the parent's is lowered before this one is raised.
+        _change_volume(sub, gb_n)
+        await _push_changed_volume(session, sub, previous_gb)
+    else:
         await session.commit()
-        await push_family_limits(session, parent)
-        await session.refresh(sub)
-        return _adjusted(sub)
-    try:
-        await sync_pg_capacity_from_sub(session, sub)
-    except Exception:
-        logger.exception("admin adjust sync PG failed admin=%s", uname)
-        raise ValueError("همگام‌سازی ظرفیت پاسارگارد ناموفق بود") from None
-
-    await session.commit()
+    if reopens:
+        await restore_subscription_access(session, sub, commit=True)
+        await _sync_shop_bot(session, sub.pg_username)
     return _adjusted(sub)

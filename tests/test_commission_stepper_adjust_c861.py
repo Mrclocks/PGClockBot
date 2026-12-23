@@ -172,6 +172,7 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
         session = AsyncMock()
         with (
             outside_any_family(),
+            patch("app.services.pg_admin_subscription.read_whole_capacity", AsyncMock(return_value=(130, 10))),
             patch(
                 "app.services.pg_admin_subscription.get_subscription",
                 AsyncMock(return_value=sub),

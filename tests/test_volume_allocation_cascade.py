@@ -235,7 +235,7 @@ class ParentBudgetTests(CascadeHarness):
         # Patched once around both tasks: nested patches in concurrent tasks restore out of order.
         with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
             "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-        ):
+        ), patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", new=AsyncMock(return_value=(10, 0))):
             results = await asyncio.gather(raise_child(20), raise_child(30))
         self.assertEqual(sorted(results), [False, True])
 
