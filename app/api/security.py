@@ -1,4 +1,4 @@
-"""Account security — change web panel username / password (admin + reseller + pg_staff)."""
+"""Account security — change web panel username / password (every panel role)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from app.api.account_security_pages import security_context
 from app.api.web_login import set_session_cookie
 from app.config import get_settings
 from app.db.models import ResellerProfile
+from app.services.principal_web_identity import password_version
+from app.services.representative_passwords import change_principal_password
 from app.services.resellers import apply_reseller_panel_password
 from app.services.setup_wizard import update_env_keys
 from app.services.shop_identity import align_web_login, load_shop_login
@@ -26,6 +28,9 @@ from app.services.web_auth import (
     verify_password_hash,
     verify_web_admin,
 )
+
+# Logins that carry their PasarGuard admin's name: only the password changes.
+FIXED_LOGIN_ROLES = frozenset({"reseller", "principal"})
 
 
 def register_security_pages(app, *, render, require_staff, get_db, get_signer, cookie_secure):
@@ -62,6 +67,8 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
             {
                 "staff": staff,
                 "current_username": staff.get("username") or "",
+                "principal_login": (staff.get("pg_admin_username") or staff.get("username") or "")
+                if staff.get("role") == "principal" else "",
                 "shop_login": shop_login,
                 "identity_help": identity_help_fa(staff.get("role")),
                 **await security_context(request, session),
@@ -86,8 +93,8 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         cur_pass = current_password or ""
         new_pass = new_password or ""
 
-        # A shop's login is fixed to its PasarGuard admin, so the form has no new username for it.
-        if not old_u or not cur_pass or not new_pass or (not new_u and role != "reseller"):
+        # A representative's login is fixed to its PasarGuard admin, so the form has no new username for it.
+        if not old_u or not cur_pass or not new_pass or (not new_u and role not in FIXED_LOGIN_ROLES):
             return _err("همه فیلدها الزامی هستند")
 
         ok, err = validate_password_strength(new_pass)
@@ -167,11 +174,30 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
                 pv=(updated.web_password_hash or "")[:24],
             )
 
-        if role != "reseller":
+        change = {"principal": _change_principal_credentials, "reseller": _change_shop_credentials}.get(str(role))
+        if change is None:
             return RedirectResponse("/logout", status_code=303)
-
-        return await _change_shop_credentials(
+        return await change(
             request, staff, session, old_u=old_u, cur_pass=cur_pass, new_u=new_u, new_pass=new_pass
+        )
+
+    async def _change_principal_credentials(
+        request: Request, staff: dict, session: AsyncSession, *,
+        old_u: str, cur_pass: str, new_u: str, new_pass: str,
+    ) -> RedirectResponse:
+        _ = new_u  # the login keeps the panel admin's name
+        try:
+            identity = await change_principal_password(
+                session,
+                identity_id=int(staff.get("web_identity_id") or 0),
+                old_username=old_u,
+                current_password=cur_pass,
+                new_password=new_pass,
+            )
+        except ValueError as e:
+            return _err(str(e))
+        return _refresh_session(
+            request, staff, username=identity.web_username, pv=password_version(identity.web_password_hash)
         )
 
     async def _new_shop_login(session: AsyncSession, profile: ResellerProfile, new_u: str) -> str:
@@ -376,8 +402,6 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         if not profile or not verify_password_hash(current_password, profile.web_password_hash):
             return _err("رمز فعلی اشتباه است")
         try:
-            from app.services.resellers import apply_reseller_panel_password
-
             await apply_reseller_panel_password(session, profile, new_password, sync_pg=True)
         except ValueError as e:
             return _err(str(e))

@@ -9,12 +9,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.payg_plan_form import apply_payg_settings, payg_rate_and_settings
+from app.api.pg_panel_access_pages import LOGIN_SHOWN_FIELD
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.db.models import ResellerPlan
 from app.services.pasarguard import get_pg
 from app.services.pg_admin_subscription import set_plan_keeps_extras_from_form
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.representative_role import role_from_form
 from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
@@ -209,12 +211,6 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
                 status_code=303,
             )
         perms = _feature_perms_from_form(form)
-        pg_role_raw = str(form.get("pg_role_id") or "").strip()
-        if not pg_role_raw.isdigit():
-            return RedirectResponse(
-                f"/plans?err={_q('نقش پاسارگارد الزامی است')}#reseller-plans",
-                status_code=303,
-            )
         try:
             await validate_reseller_plan_capacity(
                 staff,
@@ -277,7 +273,9 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             create_web_access=True,
             share_pg_panel_url=bool(form.get("share_pg_panel_url")),
             allow_pg_panel_access=bool(form.get("allow_pg_panel_access")),
-            pg_role_id=int(pg_role_raw) if pg_role_raw.isdigit() else None,
+            pg_login_allowed=bool(form.get("pg_login_allowed")),
+            limit_to_groups=bool(form.get("limit_to_groups")),
+            pg_role_id=role_from_form(form.get("pg_role_id"), None),
             button_style=button_style,
             category_id=category_id,
             is_active=bool(form.get("is_active", "1")),
@@ -429,6 +427,8 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             set_plan_keeps_extras_from_form(plan, form)
             plan.share_pg_panel_url = bool(form.get("share_pg_panel_url"))
             plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
+            if form.get(LOGIN_SHOWN_FIELD):
+                plan.pg_login_allowed = bool(form.get("pg_login_allowed"))
             perms = _feature_perms_from_form(form)
             plan.web_permissions = perms
             plan.bot_permissions = perms
@@ -513,6 +513,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             plan.billing_mode = "fixed"
             plan.price_per_gb = 0
             plan.pg_group_ids = None
+            plan.limit_to_groups = False
             plan.duration_days = 0
             plan.included_gb = 0
             plan.included_users = 0
@@ -587,6 +588,10 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
         plan.can_approve_receipts = "payments" in parse_perms(perms)
         plan.share_pg_panel_url = bool(form.get("share_pg_panel_url"))
         plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
+        if form.get(LOGIN_SHOWN_FIELD):
+            plan.pg_login_allowed = bool(form.get("pg_login_allowed"))
+        if form.get("group_limit_shown"):
+            plan.limit_to_groups = bool(form.get("limit_to_groups"))
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
         plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
         set_plan_keeps_extras_from_form(plan, form)
@@ -600,13 +605,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             form, allow_buy_extra=bool(plan.allow_buy_extra)
         )
         plan.create_web_access = True
-        pg_role_raw = str(form.get("pg_role_id") or "").strip()
-        if not pg_role_raw.isdigit():
-            return RedirectResponse(
-                f"/resellers/plans/{plan_id}/edit?err={_q('نقش پاسارگارد الزامی است')}",
-                status_code=303,
-            )
-        plan.pg_role_id = int(pg_role_raw)
+        plan.pg_role_id = role_from_form(form.get("pg_role_id"), plan.pg_role_id)
         try:
             from app.services.plan_categories import (
                 AUDIENCE_RESELLERS,

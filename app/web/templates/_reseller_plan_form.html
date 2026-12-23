@@ -9,7 +9,7 @@
   <input type="hidden" name="plan_kind" id="reseller-plan-kind" value="subscription" />
 
   {% call ds_sec('مشخصات', sid='rp-sec-basic') %}
-    <p class="ds-hint" id="reseller-mode-hint">اشتراک ثابت — گروه و نقش پاسارگارد الزامی است.</p>
+    <p class="ds-hint" id="reseller-mode-hint">اشتراک ثابت — گروه پاسارگارد الزامی است.</p>
     <label class="form-field"><span class="ds-label-text">نام پلن <span class="ds-req" aria-hidden="true">*</span></span>
       <input name="name" required placeholder="نمایندگی نقره‌ای" id="reseller-plan-name" data-ds-label="نام پلن" />
     </label>
@@ -108,17 +108,6 @@
     </section>
 
     {% call ds_sec('اتصال پاسارگارد', sid='rp-sec-pg') %}
-      <label class="form-field" id="reseller-role-field"><span class="ds-label-text">نقش ادمین <span class="ds-req" aria-hidden="true">*</span></span>
-        <select name="pg_role_id" id="reseller-pg-role" required data-ds-label="نقش ادمین">
-          <option value="" disabled selected>انتخاب نقش…</option>
-          {% for r in pg_roles %}
-          <option value="{{ r.id }}">{{ r.label }}</option>
-          {% endfor %}
-        </select>
-        <small class="muted">ادمین نماینده در پاسارگارد با همین نقش ساخته می‌شود.</small>
-        <small class="muted">{{ role_capacity_hint }}</small>
-        <small class="muted">{{ role_capacity_hint_payg }}</small>
-      </label>
       <div class="form-field" id="reseller-groups">
         <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
         <div class="ds-tags" data-ds-require-one data-ds-label="گروه‌های پاسارگارد">
@@ -128,13 +117,32 @@
           <span class="muted">گروهی از پاسارگارد لود نشد — اتصال پاسارگارد را بررسی کنید.</span>
           {% endfor %}
         </div>
-        <small class="muted">حداقل یک گروه؛ کاربران نماینده در همین گروه‌ها ساخته می‌شوند.</small>
+        <small class="muted">حداقل یک گروه</small>
       </div>
-      <div class="ds-divider"></div>
-      <div class="ds-rows" id="reseller-provision-switches">
-        {{ ds_switch('allow_pg_panel_access', 'دسترسی به پاسارگارد', 'خاموش: منو و صفحه‌های پاسارگارد پنهان می‌شود و رمز پنل جدا از رمز وب‌پنل و ارسال‌نشدنی است', true) }}
-        {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'فقط وقتی دسترسی به پاسارگارد روشن است ارسال می‌شود', false) }}
+      <div class="ds-rows">
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'پاسارگارد به نماینده و زیرمجموعه‌هایش فقط همین گروه‌ها را می‌دهد؛ نقش آن خودکار ساخته می‌شود. خاموش: همهٔ گروه‌هایی که نقش اجازه می‌دهد', true) }}
       </div>
+      <details class="ds-acc" id="reseller-pg-more">
+        <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ btn_icon('chev', 'ds-chev') }}</summary>
+        <div class="form-stack">
+        <label class="form-field" id="reseller-role-field"><span class="ds-label-text">نقش ادمین</span>
+          <select name="pg_role_id" id="reseller-pg-role">
+            <option value="ready" selected>نقش آمادهٔ نماینده (پیشنهادی)</option>
+            {% for r in pg_roles %}
+            <option value="{{ r.id }}">{{ r.label }}</option>
+            {% endfor %}
+          </select>
+          <small class="muted">نقش آماده فقط به کاربران خود نماینده دسترسی دارد و خودکار ساخته می‌شود.</small>
+          <small class="muted">{{ role_capacity_hint }}</small>
+          <small class="muted">{{ role_capacity_hint_payg }}</small>
+        </label>
+        <div class="ds-rows" id="reseller-provision-switches">
+          {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', true) }}
+          {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', false) }}
+          {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', false) }}
+        </div>
+        </div>
+      </details>
     {% endcall %}
 
     <section class="ds-sec" id="reseller-perms-section">

@@ -201,6 +201,14 @@ def traffic_meter(used: int | None, limit: int | None) -> dict[str, Any]:
     )
 
 
+def users_meter(used: int | None, limit: int | None) -> dict[str, Any]:
+    """A user quota as a meter, like ``traffic_meter``."""
+    return _meter(
+        label="کاربران", used=used, limit=limit, used_label="مصرف‌شده", remain_label="باقی‌مانده",
+        format_value=lambda v: format_number(v) if v is not None else "—",
+    )
+
+
 def _format_duration(seconds: float | int | None) -> str:
     if seconds is None:
         return "—"
@@ -425,15 +433,7 @@ async def build_reseller_pg_overview(
         label, badge = _status_meta(status_raw)
         out["status_label"] = label
         out["status_badge"] = badge
-        out["users"] = _meter(
-            label="کاربران",
-            used=total_users,
-            limit=max_users,
-            used_label="مصرف‌شده",
-            remain_label="باقی‌مانده",
-            format_value=lambda v: format_number(v) if v is not None else "—",
-            kind="count",
-        )
+        out["users"] = users_meter(total_users, max_users)
         out["traffic"] = traffic_meter(used_traffic, data_limit)
         if lifetime is not None:
             out["lifetime_text"] = format_bytes(lifetime)

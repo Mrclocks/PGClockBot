@@ -16,7 +16,7 @@
 <div class="card card-flush">
   {{ table_bulk_bar('/resellers/applications/bulk-action', [
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} درخواست تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
-    {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} درخواست رد شوند؟', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
+    {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} درخواست رد شوند؟ هزینهٔ پرداخت‌شده به کیف پول متقاضی برمی‌گردد.', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
   ]) }}
   {{ user_card_hint() }}
   <div class="table-wrap">
@@ -47,7 +47,7 @@
           {% if a.status == 'awaiting_approval' %}
           {% call row_actions() %}
           <form method="post" action="/resellers/applications/{{ a.id }}/approve" data-confirm="این درخواست نمایندگی تأیید شود؟" data-confirm-title="تأیید درخواست" data-confirm-label="تأیید"><button class="btn btn-sm" type="submit">{{ btn_icon('check', 'btn-ico') }}تأیید</button></form>
-          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="این درخواست رد شود؟" data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد</button></form>
+          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="این درخواست رد شود؟ اگر هزینه‌ای پرداخت شده باشد به کیف پول متقاضی برمی‌گردد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد</button></form>
           {% endcall %}
           {% elif a.status == 'pending_payment' %}
           {% call row_actions() %}

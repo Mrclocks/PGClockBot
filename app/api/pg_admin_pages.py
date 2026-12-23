@@ -491,6 +491,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 plan=plan,
                 payer=None,
                 charge_wallet=False,
+                moving=bool(sub.plan_id) and int(sub.plan_id) != int(plan.id),
             )
         except ValueError as e:
             return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)

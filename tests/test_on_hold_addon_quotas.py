@@ -61,6 +61,8 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg_for_reseller",
                 AsyncMock(return_value=pg),
             ) as get_reseller,
+            # The shop is not a sub-representative; the mocked session cannot say so.
+            patch("app.services.volume_allocation.sale_refusal", AsyncMock(return_value=None)),
             patch("app.services.users.current_shop_reseller_id", return_value=None),
             patch("time.time", return_value=NOW),
         ):

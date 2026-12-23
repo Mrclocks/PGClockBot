@@ -16,6 +16,7 @@ from app.services.panel_tickets import (
     PRIORITY_LABELS,
     STATUS_BADGE,
     STATUS_LABELS,
+    actor_from_staff,
     can_access_panel_tickets,
     create_ticket,
     get_ticket,
@@ -41,7 +42,7 @@ from app.services.ticket_rules import (
     SUBJECT_TOO_LONG,
     TAB_KEY as TICKET_RULES_TAB,
 )
-from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.shop_scope import is_platform_admin, runs_a_shop, shop_owner_id
 from app.services.support_nav import support_tabs
 import logging
 
@@ -64,7 +65,7 @@ _OK_FLASH = {
 def _staff_can_manage_bot_tickets(staff: dict) -> bool:
     if is_platform_admin(staff):
         return True
-    return staff.get("role") == "reseller" and "tickets" in (staff.get("permissions") or [])
+    return runs_a_shop(staff) and "tickets" in (staff.get("permissions") or [])
 
 
 async def _bot_ticket_in_scope(session: AsyncSession, staff: dict, ticket: Ticket) -> bool:
@@ -223,7 +224,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
-            staff.get("role") == "reseller" and "shop_settings" in (staff.get("permissions") or [])
+            runs_a_shop(staff) and "shop_settings" in (staff.get("permissions") or [])
         )
 
         tg_rows = [
@@ -258,7 +259,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             "status_badge": STATUS_BADGE,
             "priority_badge": PRIORITY_BADGE,
             "is_owner": is_platform_admin(staff),
-            "can_create": staff.get("role") in {"reseller", "pg_staff"},
+            "can_create": actor_from_staff(staff)["is_opener"],
             "support_tabs": support_tabs(staff),
             "flash_ok": flash_ok,
             "flash_err": request.query_params.get("err"),
@@ -346,7 +347,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         priority: str = Form("normal"),
         attachment: UploadFile | None = File(None),
     ):
-        if staff.get("role") not in {"reseller", "pg_staff"}:
+        if not can_access_panel_tickets(staff) or not actor_from_staff(staff)["is_opener"]:
             return RedirectResponse(
                 "/tickets?err=" + quote("فقط نماینده / ادمین فرعی می‌تواند تیکت بسازد"),
                 status_code=303,

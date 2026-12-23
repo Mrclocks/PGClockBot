@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.org_principals import DEPTH_TWO
 from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.settings_tab_groups import (
     BOT_AREA,
@@ -92,6 +93,7 @@ class NavViewer:
     # (label, href) of each tool the viewer may open; the sidebar entry and the panel search read it.
     tool_links: tuple[tuple[str, str], ...] = ()
     can_manage_pg_roles: bool = False
+    is_sub_representative: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -134,6 +136,7 @@ def viewer_from_context(
         marketing_hrefs=tuple(str(s.href) for s in marketing_sections),
         tool_links=tuple((str(s.label), str(s.href)) for s in tool_sections),
         can_manage_pg_roles=is_platform_pg_owner(staff),
+        is_sub_representative=staff.get("org_depth") == DEPTH_TWO,
     )
 
 
@@ -269,7 +272,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("shop_overview", "نمای کلی فروشگاه", "/dashboard", "shield-check", _perm("dashboard"), _exact("/dashboard")),
     # A shop owner's own package belongs with the shop, not with the account section.
     _ItemSpec("my_subscription", "اشتراک من", "/my-subscription", "card",
-              lambda v: v.is_reseller and not v.is_owner, _starts("/my-subscription")),
+              lambda v: (v.is_reseller or v.is_sub_representative) and not v.is_owner, _starts("/my-subscription")),
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),

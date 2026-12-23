@@ -1,0 +1,337 @@
+"""What a representative sees and does with its sub-representatives, for the web panel and the bot alike.
+
+Every function takes the signed-in staff and checks scope again on the record it touches: the owner
+reaches every sub-representative, a level-1 representative only its own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import (
+    BotUser,
+    OrgPrincipal,
+    OrgPrincipalProvision,
+    PgAdminSubscription,
+    ResellerProfile,
+    UserService,
+)
+from app.services.billing import GB, is_payg
+from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
+from app.services.owner_telegram_link import IssuedLink, issue_owner_link, needs_owner_link
+from app.services.pasarguard import get_pg
+from app.services.principal_l2_lifecycle import (
+    PrincipalLifecycleError,
+    assert_level2_managed_by,
+    disable_level2_principal,
+    enable_level2_principal,
+    load_management_actor,
+)
+from app.services.representative_access import close_login, renew_password
+from app.services.representative_creation import STATUS_PENDING
+from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
+from app.services.representative_parent_state import ChildState, child_state, children_query
+from app.services.representative_share_changes import (
+    Family,
+    Room,
+    ShareResult,
+    load_family,
+    parent_room,
+    read_admin_use,
+    set_child_share,
+    take_back_unsold,
+)
+from app.services.representative_shares import Share, shares_passed_on, total_of
+
+LIST_LIMIT = 200
+
+TURN_OFF_EFFECT = "فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
+TURN_OFF_EFFECT_EARLIER = "ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
+
+EARLIER_PAYG = (
+    "این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود."
+)
+EARLIER_OUTSIDE = (
+    "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از بستهٔ بالادست کم نمی‌شود. "
+    "با ذخیرهٔ حجم، از این پس سهمی از بستهٔ بالادست می‌شود."
+)
+
+LOGIN_CLOSED_LATER = "غیرفعال شد. پاسارگارد پاسخ نداد؛ بستن ورود او به پاسارگارد خودکار تکرار می‌شود"
+
+
+@dataclass(frozen=True, slots=True)
+class ChildCard:
+    """One sub-representative as the list and its card show it."""
+
+    principal_id: int
+    shop_id: int
+    username: str
+    name: str
+    share: Share
+    sold_gb: int
+    is_on: bool
+    is_cut: bool
+    is_pending: bool
+    is_payg: bool
+    has_telegram: bool
+    refusal: str | None
+    # False for one made before shares existed: it works as it did, outside its parent's package.
+    in_family: bool = True
+
+    @property
+    def unsold_gb(self) -> int:
+        """Volume the parent could take back; none while it is not a share of the parent's package."""
+        return max(0, self.share.gb - self.sold_gb) if self.in_family else 0
+
+    @property
+    def earlier_note(self) -> str:
+        """What giving a volume changes for one that does not share its parent's package yet."""
+        if self.is_payg:
+            return EARLIER_PAYG
+        return "" if self.in_family else EARLIER_OUTSIDE
+
+    @property
+    def turn_off_effect(self) -> str:
+        """What turning it off does, for the question before it."""
+        return TURN_OFF_EFFECT if self.in_family else TURN_OFF_EFFECT_EARLIER
+
+    @property
+    def status(self) -> tuple[str, str]:
+        """Badge class and Persian word, the most important state first."""
+        checks = (
+            (self.is_pending, "pending", "در حال ساخت"),
+            (not self.is_on, "neutral", "غیرفعال"),
+            (self.is_cut, "rejected", "متوقف"),
+            (self.in_family and not self.share.gb and not self.is_payg, "rejected", "بدون حجم"),
+            (self.refusal is not None, "warn", "فروش بسته"),
+        )
+        return next(((badge, word) for hit, badge, word in checks if hit), ("ok", "فعال"))
+
+
+@dataclass(frozen=True, slots=True)
+class OwnPackage:
+    """The representative's own package next to what it passed on; a zero total is unlimited."""
+
+    total: Share
+    passed_on: Share
+
+
+async def _sold_bytes(session: AsyncSession, shop_ids: list[int]) -> dict[int, int]:
+    rows = await session.execute(
+        select(UserService.shop_id, func.coalesce(func.sum(UserService.quota_data_limit_bytes), 0))
+        .where(
+            UserService.shop_id.in_(shop_ids), UserService.is_cancelled.is_(False), UserService.quota_data_limit_bytes > 0
+        )
+        .group_by(UserService.shop_id)
+    )
+    return {int(shop_id): int(total) for shop_id, total in rows}
+
+
+def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: bool, now: datetime) -> ChildCard:
+    child, principal, sub = row[0], row[1], row[2]
+    sold += max(0, int(child.external_allocated_bytes or 0))
+    return ChildCard(
+        principal_id=int(principal.id), shop_id=int(child.user_id), username=str(child.pg_admin_username or ""),
+        name=str(user.full_name or user.username or child.pg_admin_username or ""), share=total_of(sub),
+        sold_gb=-(-sold // int(GB)), is_on=state.child_on, is_cut=not child.is_active or state.cut_now(now),
+        is_pending=pending, is_payg=is_payg(child), has_telegram=not needs_owner_link(user),
+        refusal=state.sale_refusal(), in_family=state.in_family,
+    )
+
+
+async def _cards(session: AsyncSession, rows: list[Any]) -> list[ChildCard]:
+    now = datetime.now(timezone.utc)
+    shop_ids = [int(row[0].user_id) for row in rows]
+    if not shop_ids:
+        return []
+    sold = await _sold_bytes(session, shop_ids)
+    users = {int(u.id): u for u in await session.scalars(select(BotUser).where(BotUser.id.in_(shop_ids)))}
+    pending = set(await session.scalars(select(OrgPrincipalProvision.principal_id).where(
+        OrgPrincipalProvision.principal_id.in_([int(row[1].id) for row in rows]),
+        OrgPrincipalProvision.status == STATUS_PENDING,
+    )))
+    return [
+        _card(row, child_state(row, now), users[int(row[0].user_id)], sold.get(int(row[0].user_id), 0),
+              pending=int(row[1].id) in pending, now=now)
+        for row in rows
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class ChildLink:
+    """What the owner's list needs about a shop that is a sub-representative."""
+
+    principal_id: int
+    is_on: bool
+
+
+async def sub_representative_links(session: AsyncSession, shop_ids: list[int]) -> dict[int, ChildLink]:
+    """Every shop in ``shop_ids`` that is a sub-representative, for the owner's list."""
+    rows = await session.execute(
+        select(ResellerProfile.user_id, OrgPrincipal.id, OrgPrincipal.status)
+        .join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id)
+        .where(OrgPrincipal.depth == DEPTH_TWO, ResellerProfile.user_id.in_(shop_ids))
+    )
+    return {int(shop): ChildLink(int(principal_id), str(status) == STATUS_ACTIVE) for shop, principal_id, status in rows}
+
+
+async def list_children(session: AsyncSession, staff: Mapping[str, Any] | None) -> list[ChildCard]:
+    """The signed-in representative's own sub-representatives, newest first."""
+    actor = await load_management_actor(session, staff)
+    query, child = children_query()
+    parents = select(OrgPrincipal.id).where(OrgPrincipal.id == int(actor.id), OrgPrincipal.depth == DEPTH_ONE)
+    rows = await session.execute(
+        query.where(child.id.in_(_profiles_below(parents))).order_by(child.id.desc()).limit(LIST_LIMIT)
+    )
+    return await _cards(session, list(rows.all()))
+
+
+def _profiles_below(parents: Any) -> Any:
+    return select(OrgPrincipal.reseller_profile_id).where(OrgPrincipal.parent_id.in_(parents))
+
+
+async def managed_family(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> Family:
+    """The family of a sub-representative this staff manages; ``PrincipalLifecycleError`` or ``ShareError`` else."""
+    actor = await load_management_actor(session, staff)
+    await assert_level2_managed_by(session, actor, int(principal_id))
+    return await load_family(session, int(principal_id))
+
+
+async def child_card(session: AsyncSession, family: Family) -> ChildCard:
+    query, child = children_query()
+    rows = (await session.execute(query.where(child.user_id == family.child_shop_id).limit(1))).all()
+    cards = await _cards(session, list(rows))
+    if not cards:
+        raise PrincipalLifecycleError("زیرمجموعه یافت نشد", code="not_found")
+    return cards[0]
+
+
+@dataclass(frozen=True, slots=True)
+class OwnShare:
+    """A sub-representative's own share and the end of the package it comes from (None: no end)."""
+
+    card: ChildCard
+    expires_at: datetime | None
+
+
+async def own_share(session: AsyncSession, staff: Mapping[str, Any]) -> OwnShare | None:
+    """The signed-in sub-representative's share; None for everyone else, and for one without a share."""
+    if staff.get("org_depth") != DEPTH_TWO or not staff.get("org_principal_id"):
+        return None
+    return await _own_share(
+        session, select(OrgPrincipal.reseller_profile_id).where(OrgPrincipal.id == int(staff["org_principal_id"]))
+    )
+
+
+async def shop_share(session: AsyncSession, shop_id: int) -> OwnShare | None:
+    """The share of the sub-representative that owns this shop; None as in ``own_share``."""
+    return await _own_share(session, select(ResellerProfile.id).where(ResellerProfile.user_id == int(shop_id)))
+
+
+async def _own_share(session: AsyncSession, mine: Any) -> OwnShare | None:
+    query, child = children_query()
+    row = (await session.execute(query.where(child.id == mine.scalar_subquery()).limit(1))).first()
+    if row is None or not row[0].shares_parent_package:
+        return None
+    parent, parent_sub = row[4], row[5]
+    bound = parent_sub is not None and not (parent is not None and is_payg(parent))
+    return OwnShare(card=(await _cards(session, [row]))[0], expires_at=parent_sub.expires_at if bound else None)
+
+
+async def own_package_of(session: AsyncSession, staff: Mapping[str, Any]) -> OwnPackage | None:
+    """The signed-in representative's package and what it passed on; None without a PasarGuard admin."""
+    profile = await _staff_profile(session, staff)
+    return await own_package(session, str(profile.pg_admin_username)) if profile and profile.pg_admin_username else None
+
+
+async def own_room(session: AsyncSession, staff: Mapping[str, Any]) -> Room:
+    """What the signed-in representative can give a new sub-representative; raises as ``room_for``."""
+    profile = await _staff_profile(session, staff)
+    return await room_for(session, int(profile.user_id) if profile else 0)
+
+
+async def _staff_profile(session: AsyncSession, staff: Mapping[str, Any]) -> ResellerProfile | None:
+    return await session.scalar(
+        select(ResellerProfile)
+        .join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id)
+        .where(OrgPrincipal.id == int(staff.get("org_principal_id") or 0))
+    )
+
+
+async def own_package(session: AsyncSession, parent_admin: str) -> OwnPackage:
+    sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == parent_admin))
+    return OwnPackage(total=total_of(sub), passed_on=await shares_passed_on(session, parent_admin))
+
+
+async def room_for(
+    session: AsyncSession, parent_shop_id: int, *, except_child: str | None = None
+) -> Room:
+    """What the parent can pass on right now, with its live use; ``ShareError`` when the panel is silent."""
+    parent = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(parent_shop_id)))
+    if parent is None or not parent.pg_admin_username:
+        raise PrincipalLifecycleError("نماینده یافت نشد", code="not_found")
+    await session.commit()  # Nothing stays open while the panel answers.
+    use = await read_admin_use(get_pg(), str(parent.pg_admin_username))
+    return await parent_room(session, parent, use, except_child=except_child)
+
+
+async def change_share(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, gb: object, users: object
+) -> ShareResult:
+    family = await managed_family(session, staff, principal_id)
+    return await set_child_share(session, family, gb=gb, users=users, pg=get_pg())
+
+
+async def groups_for_new(session: AsyncSession, staff: Mapping[str, Any]) -> GroupAccess:
+    """The groups the signed-in representative can give a new sub-representative; ``GroupError`` when unreadable."""
+    profile = await _staff_profile(session, staff)
+    parent_admin = str(profile.pg_admin_username or "") if profile else ""
+    await session.commit()  # Nothing stays open while the panel answers.
+    return await group_access(get_pg(), parent_admin) if parent_admin else GroupAccess(())
+
+
+async def groups_of(session: AsyncSession, family: Family) -> GroupAccess:
+    """The groups of a sub-representative among its parent's; ``GroupError`` when unreadable."""
+    await session.commit()  # Nothing stays open while the panel answers.
+    return await group_access(get_pg(), family.parent_admin, family.child_admin)
+
+
+async def change_groups(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, group_ids: Collection[int]
+) -> GroupsChanged:
+    family = await managed_family(session, staff, principal_id)
+    return await set_child_groups(session, family, group_ids, client=get_pg())
+
+
+async def take_back(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> ShareResult:
+    family = await managed_family(session, staff, principal_id)
+    return await take_back_unsold(session, family, pg=get_pg())
+
+
+async def new_login(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> tuple[str, str]:
+    await managed_family(session, staff, principal_id)
+    return await renew_password(session, principal_id)
+
+
+async def telegram_link(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> IssuedLink:
+    family = await managed_family(session, staff, principal_id)
+    return await issue_owner_link(session, shop_id=family.child_shop_id)
+
+
+async def switch_child(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, on: bool
+) -> str | None:
+    """Turn a sub-representative on or off; returns what is still to come, if anything. Commits."""
+    if on:
+        await enable_level2_principal(session, staff, principal_id)
+        await session.commit()
+        return None
+    await disable_level2_principal(session, staff, principal_id)
+    await session.commit()
+    return None if await close_login(session, principal_id) else LOGIN_CLOSED_LATER

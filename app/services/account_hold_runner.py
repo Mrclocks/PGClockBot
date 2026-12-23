@@ -34,9 +34,9 @@ from app.services.account_holds import (
     finish_shop_release,
     sync_shop_bots,
 )
-from app.services.billing_suspend import parse_id_list
 from app.services.pasarguard import PasarGuardError
 from app.services.service_freeze_guard import frozen_pg_user_ids
+from app.services.shop_access_cut import parse_id_list
 
 logger = logging.getLogger(__name__)
 

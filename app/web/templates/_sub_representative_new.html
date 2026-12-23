@@ -1,0 +1,29 @@
+{% from "_ds.html" import ds_sec, ds_foot %}
+{% from "_sub_representative_groups.html" import group_tags %}
+{#- Body of «افزودن نماینده» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none. -#}
+<form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off" id="sub-rep-create-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
+  {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+    <label class="form-field">نام کاربری
+      <input name="username" required dir="ltr" minlength="3" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
+      <small class="muted">حروف انگلیسی و عدد؛ برای وب‌پنل و پاسارگارد یکی است و بعداً تغییر نمی‌کند</small>
+    </label>
+    <div class="ds-grid-2">
+      <label class="form-field">حجم
+        <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
+      </label>
+      <label class="form-field">تعداد کاربر
+        <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
+      </label>
+    </div>
+    <small class="muted">حجم و کاربر از بستهٔ خود شما کم می‌شود. رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
+  {% endcall %}
+  {% if groups and groups.is_choosable %}
+  {% call ds_sec('گروه‌ها') %}
+    {{ group_tags(groups) }}
+    <small class="muted">این نماینده فقط در گروه‌های انتخاب‌شده سرویس می‌سازد.</small>
+  {% endcall %}
+  {% elif groups_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
+  {{ ds_foot('ساخت نماینده') }}
+</form>

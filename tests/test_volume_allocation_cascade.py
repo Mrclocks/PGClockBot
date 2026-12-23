@@ -30,7 +30,6 @@ from app.services.volume_allocation import (
 from app.services.volume_allocation_cascade import (
     ParentVolumeError,
     assert_child_growth_fits,
-    assert_parent_has_room_for_reenabled,
     list_uncapped_children,
 )
 from tests.postgres_support import scoped_async_engine
@@ -110,6 +109,7 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
             )
             session.add(child)
             await session.flush()
+            child_prof.shares_parent_package = True
             await session.commit()
             return 10, 20, int(parent.id), int(child.id)
 
@@ -175,20 +175,13 @@ class ParentBudgetTests(CascadeHarness):
                 with self.assertRaises(ParentVolumeError):
                     await record_unit_extra(session, pg_username="child-admin", gb=11)
 
-    async def test_disabled_child_frees_and_reenable_is_checked(self) -> None:
+    async def test_a_disabled_child_keeps_its_share(self) -> None:
+        # Its customers stay connected, so freeing the share would let the parent sell it twice.
         _p, _c, _pp, child_pid = await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
         async with self.Session() as session:
-            child = await session.get(OrgPrincipal, child_pid)
-            child.status = "disabled"
+            (await session.get(OrgPrincipal, child_pid)).status = "disabled"
             await session.commit()
-            self.assertEqual(await sum_allocated_bytes(session, 10), 0)
-            session.add(BotUser(id=500, telegram_id=500, role=Role.USER.value, referral_code="c500"))
-            session.add(UserService(bot_user_id=500, pg_username="u", shop_id=10, quota_data_limit_bytes=70 * GB))
-            await session.commit()
-            child.status = STATUS_ACTIVE
-            await session.flush()
-            with self.assertRaises(ParentVolumeError):
-                await assert_parent_has_room_for_reenabled(session, child)
+            self.assertEqual(await sum_allocated_bytes(session, 10), 40 * GB)
 
     async def test_uncapped_child_counts_zero_and_is_listed(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=None)
@@ -197,14 +190,19 @@ class ParentBudgetTests(CascadeHarness):
             uncapped = await list_uncapped_children(session, 10)
             self.assertEqual([(c.shop_id, c.pg_username) for c in uncapped], [(20, "child-admin")])
 
-    async def test_parent_that_allows_oversell_passes_anything(self) -> None:
+    async def test_parent_that_allows_oversell_passes_at_most_its_own_total(self) -> None:
         await self._tree(parent_ceiling_gb=50, child_ceiling_gb=40)
         async with self.Session() as session:
             parent = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 10))
             parent.allow_volume_oversell = True
             await session.commit()
-        await self._adjust_child(500)
-        self.assertEqual(await self._child_total(), 540)
+            session.add(BotUser(id=500, telegram_id=500, role=Role.USER.value, referral_code="c500"))
+            session.add(UserService(bot_user_id=500, pg_username="u", shop_id=10, quota_data_limit_bytes=45 * GB))
+            await session.commit()
+        await self._adjust_child(9)
+        self.assertEqual(await self._child_total(), 49)
+        with self.assertRaises(ParentVolumeError):
+            await self._adjust_child(1)
 
     async def test_other_parents_children_are_not_counted(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
@@ -237,7 +235,7 @@ class ParentBudgetTests(CascadeHarness):
         # Patched once around both tasks: nested patches in concurrent tasks restore out of order.
         with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
             "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-        ):
+        ), patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", new=AsyncMock(return_value=(10, 0))):
             results = await asyncio.gather(raise_child(20), raise_child(30))
         self.assertEqual(sorted(results), [False, True])
 

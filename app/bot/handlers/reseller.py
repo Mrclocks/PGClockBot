@@ -34,8 +34,10 @@ from app.services.formatting import (
     format_toman,
     order_status_fa,
 )
-from app.services.reseller_access import load_reseller_actor
+from app.services.reseller_access import is_representative, load_reseller_actor
+from app.services.shop_ended import SHOP_ENDED, shop_has_ended
 from app.services.shop_membership import is_shop_customer
+from app.services.subscription_notices import renew_markup
 from app.services.resellers import (
     create_application,
     format_reseller_plan_apply_detail,
@@ -107,9 +109,9 @@ async def _actor(
     )
 
 
-def _can_start_reseller_apply(db_user: BotUser, owner_id: int | None) -> str | None:
-    """Return Persian deny reason, or None if allowed."""
-    if owner_id or db_user.role == Role.RESELLER.value:
+def _can_start_reseller_apply(db_user: BotUser, has_shop: int | bool | None) -> str | None:
+    """Return Persian deny reason, or None if allowed; ``has_shop`` is a shop id or ``is_representative``."""
+    if has_shop or db_user.role == Role.RESELLER.value:
         return "شما هم‌اکنون نماینده هستید"
     if db_user.role == Role.ADMIN.value:
         return "ادمین نیاز به درخواست ندارد"
@@ -278,6 +280,11 @@ async def res_creds(
         await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
         return
     profile = await get_reseller_profile(session, db_user.id)
+    if profile and await shop_has_ended(session, profile):
+        await callback.answer()
+        if callback.message:
+            await safe_edit_text(callback.message, SHOP_ENDED, reply_markup=renew_markup())
+        return
     if not profile or not profile.is_active:
         await callback.answer("حساب نمایندگی شما پیدا نشد؛ با پشتیبانی تماس بگیرید", show_alert=True)
         return
@@ -1074,7 +1081,7 @@ async def resapply_home(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1111,7 +1118,7 @@ async def resapply_category(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1175,7 +1182,7 @@ async def resapply_mode(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1227,7 +1234,7 @@ async def resapply_plan(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1286,7 +1293,7 @@ async def resapply_buy(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1329,7 +1336,7 @@ async def submit_reseller_application(
     owner_id, _profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    deny = _can_start_reseller_apply(db_user, owner_id)
+    deny = _can_start_reseller_apply(db_user, owner_id or await is_representative(session, db_user))
     plans = {p.id: p for p in await list_active_reseller_plans(session)}
     plan = plans.get(int(plan_id))
     if deny or not plan:

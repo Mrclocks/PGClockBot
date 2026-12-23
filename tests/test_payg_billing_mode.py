@@ -14,6 +14,7 @@ from app.db import Base
 from app.db.models import BotUser, ResellerPlan, ResellerProfile, Role
 from app.services.billing import GB, PaygRateError, is_billing_enabled, run_billing_tick
 from app.services.billing_mode import BillingModeChangeError, switch_billing_mode
+from app.services.pg_panel_access import pg_login_open
 from app.services.resellers import make_reseller, provision_existing_pg_admin
 from tests.postgres_support import scoped_async_engine
 
@@ -251,6 +252,20 @@ class RegrantExistingAdminTests(BillingModeTestCase):
         self.assertIsNotNone(granted)
         stored = await self._reload(profile)
         self.assertEqual((stored.billing_mode, stored.billing_watermark_bytes), ("payg", 9 * GB))
+
+    async def test_a_package_closed_to_newcomers_does_not_lock_out_an_admin_who_already_works(self) -> None:
+        async with self.Session() as session:
+            profile = await self._reseller(session, 8403, mode="fixed")
+            plan = await self._plan(session, mode="fixed")
+            plan.pg_login_allowed = False
+            await session.commit()
+            with patch("app.services.pg_admin_subscription.start_or_refresh_subscription", AsyncMock()):
+                _profile, _hint, error = await self._grant(session, plan, confirm=False)
+        self.assertIsNone(error)
+        stored = await self._reload(profile)
+        self.assertTrue(pg_login_open(stored))
+        sent = [update["password"] for update in self.panel.admin_updates if "password" in update]
+        self.assertEqual(sent, ["Str0ng-Passw0rd!"], "only the password the owner typed")
 
 
 if __name__ == "__main__":

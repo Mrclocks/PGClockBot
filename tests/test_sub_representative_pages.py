@@ -1,0 +1,316 @@
+"""Web pages for sub-representatives: what a representative, a sub-representative and the owner get."""
+
+from __future__ import annotations
+
+import html
+import re
+from unittest.mock import AsyncMock, patch
+from urllib.parse import unquote
+
+import httpx
+from fastapi import FastAPI
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.representative_role_pages import register_representative_role_pages
+from app.api.reseller_pages import register_reseller_pages
+from app.api.reseller_subscription_pages import register_reseller_subscription_pages
+from app.api.sub_representative_pages import register_sub_representative_pages
+from app.db.models import BotUser, OrgPrincipal, OrgPrincipalWebIdentity, PgAdminSubscription, ResellerProfile
+from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
+from app.services.pasarguard import PasarGuardError
+from app.services.representative_rights import attach_family_rights
+from app.services.web_auth import verify_password_hash
+from tests.fake_family_panel import FakeFamilyPanel
+from tests.postgres_support import PostgresTestCase
+from tests.representative_family import Member, add_member
+
+PANEL_USERS = ("app.services.pasarguard", "app.services.representative_desk", "app.services.pg_panel_access",
+               "app.api.representative_role_pages")
+
+
+class PagesCase(PostgresTestCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.panel = FakeFamilyPanel()
+        for name, gb in (("rep", 150), ("sub", 50), ("stranger", 200), ("foreign", 5)):
+            self.panel.add(name, gb=gb)
+        for module in PANEL_USERS:
+            patcher = patch(f"{module}.get_pg", return_value=self.panel)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        bot = patch("app.api.sub_representative_pages.platform_bot_username", return_value="main_bot")
+        bot.start()
+        self.addCleanup(bot.stop)
+        async with self.Session() as session:
+            self.parent = await add_member(session, "rep", gb=200, can_create_children=True)
+            self.child = await add_member(session, "sub", parent_id=self.parent.principal_id, gb=50)
+            self.stranger = await add_member(session, "stranger", gb=200)
+            self.foreign = await add_member(session, "foreign", parent_id=self.stranger.principal_id, gb=5)
+            await session.commit()
+
+    async def staff(self, member: Member | None) -> dict:
+        async with self.Session() as session:
+            if member is None:
+                owner = await ensure_owner_principal(session)
+                base = {"role": "admin", "web_owner": True, "username": "owner", "permissions": [], "pg_is_owner": True}
+                return attach_org_principal_fields(base, owner)
+            principal = await get_principal(session, member.principal_id)
+            base = {"role": "principal", "username": member.pg_username, "bot_user_id": member.shop_id, "permissions": ["dashboard"]}
+            return await attach_family_rights(session, attach_org_principal_fields(base, principal))
+
+    async def call(self, member: Member | None, method: str, path: str, **data: object) -> httpx.Response:
+        from app.api.app import render
+
+        staff = await self.staff(member)
+
+        async def get_db():
+            async with self.Session() as session:
+                yield session
+
+        async def require() -> dict:
+            return staff
+
+        async def require_admin() -> dict:
+            from fastapi import HTTPException
+
+            if not staff.get("web_owner"):
+                raise HTTPException(403)
+            return staff
+
+        app = FastAPI()
+        register_sub_representative_pages(app, render=render, require_staff=require, get_db=get_db)
+        register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
+        register_reseller_subscription_pages(app, render=render, require_staff=require, get_db=get_db)
+        register_reseller_pages(app, render=render, require_admin=require_admin, get_db=get_db, require_staff=require)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.request(method, path, data=data or None)
+
+    def card(self, member: Member) -> str:
+        return f"/resellers/children/{member.principal_id}"
+
+    def said(self, response: httpx.Response) -> str:
+        self.assertEqual(response.status_code, 303)
+        return unquote(response.headers["location"])
+
+
+class RepresentativeTests(PagesCase):
+    async def test_the_list_shows_only_its_own(self) -> None:
+        page = (await self.call(self.parent, "GET", "/resellers")).text
+        self.assertIn(self.card(self.child), page)
+        self.assertNotIn("foreign", page)
+        self.assertNotIn("stranger", page)
+        self.assertIn('id="modal-sub-rep-create"', page)
+        self.assertNotIn("pg_role_id", page)
+
+    async def test_without_the_switch_there_is_no_create_form(self) -> None:
+        page = await self.call(self.stranger, "GET", "/resellers")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('id="modal-sub-rep-create"', page.text)
+        self.assertIn(self.card(self.foreign), page.text)
+
+    async def test_creating_shows_the_login_once_and_stores_no_page(self) -> None:
+        form = dict(username="new_shop", gb="20", users="", idempotency_key="a" * 32)
+        response = await self.call(self.parent, "POST", "/resellers/children", **form)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        password = html.unescape(re.search(r'value="([^"]*)" id="rep-pass"', response.text).group(1))
+        async with self.Session() as session:
+            identity = await session.scalar(
+                select(OrgPrincipalWebIdentity).where(OrgPrincipalWebIdentity.web_username == "new_shop")
+            )
+        self.assertTrue(verify_password_hash(password, identity.web_password_hash))
+        self.assertIn("https://t.me/main_bot?start=", response.text)
+        self.assertNotIn('id="rep-pg"', response.text, "the panel login is closed, so its address is not given")
+        self.assertNotIn(html.escape(self.panel.admins["new_shop"]["password"]), response.text)
+        again = await self.call(self.parent, "POST", "/resellers/children", **form)
+        self.assertEqual(again.status_code, 303)
+        self.assertNotIn(password, unquote(again.headers["location"]))
+        self.assertEqual(self.panel.gb("new_shop"), 20)
+
+    async def test_ids_and_levels_in_the_form_change_nothing(self) -> None:
+        await self.call(
+            self.parent, "POST", "/resellers/children", username="new_shop", gb="5", idempotency_key="k" * 8,
+            parent_id=self.stranger.principal_id, depth="1", shop_id="1", web_owner="1", role_id="1", pg_role_id="1",
+        )
+        async with self.Session() as session:
+            made = await session.scalar(select(OrgPrincipal).where(OrgPrincipal.pg_username == "new_shop"))
+        self.assertEqual((made.parent_id, made.depth), (self.parent.principal_id, 2))
+        self.assertEqual(self.panel.admins["new_shop"]["role"]["id"], 5)
+
+    async def test_bad_numbers_come_back_as_a_message(self) -> None:
+        for gb in ("x", "-5", "1.5", "nan", "9" * 30, ""):
+            with self.subTest(gb=gb):
+                said = self.said(await self.call(
+                    self.parent, "POST", "/resellers/children", username="new_shop", gb=gb, idempotency_key="k" * 8
+                ))
+                self.assertIn("err=", said)
+                self.assertIn("err=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/share", gb=gb)))
+        self.assertEqual(self.panel.gb("sub"), 50)
+
+    async def test_the_card_edits_and_takes_back_the_share(self) -> None:
+        card = await self.call(self.parent, "GET", self.card(self.child))
+        self.assertIn('value="50"', card.text)
+        self.assertIn("take-back", card.text)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/share", gb="80", users="")))
+        self.assertEqual((self.panel.gb("sub"), self.panel.gb("rep")), (80, 120))
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/take-back")))
+        self.assertGreater(self.panel.gb("rep"), 150)
+
+    async def test_the_create_form_offers_the_parents_groups_and_makes_the_limit(self) -> None:
+        form = await self.call(self.parent, "GET", "/resellers/children/new")
+        self.assertIn("تانل", form.text)
+        self.assertEqual(form.text.count('name="group"'), 2)
+        base = dict(username="new_shop", gb="20", idempotency_key="a" * 32, groups_shown="1")
+        self.assertIn("err=", self.said(await self.call(self.parent, "POST", "/resellers/children", **base)))
+        self.assertNotIn("new_shop", self.panel.admins)
+        made = await self.call(self.parent, "POST", "/resellers/children", **base, group="1")
+        self.assertEqual(made.status_code, 200)
+        self.assertEqual(self.panel.allowed("new_shop"), [1])
+
+    async def test_only_who_may_create_gets_the_form(self) -> None:
+        for member in (self.stranger, self.child, None):
+            self.assertEqual((await self.call(member, "GET", "/resellers/children/new")).status_code, 403)
+
+    async def test_the_card_changes_the_groups_for_the_parent_and_the_owner(self) -> None:
+        for member, group in ((self.parent, "1"), (None, "2")):
+            self.assertIn('name="group"', (await self.call(member, "GET", self.card(self.child))).text)
+            said = self.said(await self.call(member, "POST", self.card(self.child) + "/groups", groups_shown="1", group=group))
+            self.assertIn("ok=", said)
+            self.assertEqual(self.panel.allowed("sub"), [int(group)])
+        for bad in ({}, {"groups_shown": "1"}, {"groups_shown": "1", "group": "99"}, {"groups_shown": "1", "group": "x"}):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/groups", **bad)))
+        self.assertEqual(self.panel.allowed("sub"), [2])
+
+    async def test_hostile_group_names_are_escaped(self) -> None:
+        self.panel.groups[1] = "<script>x</script>"
+        for path in ("/resellers/children/new", self.card(self.child)):
+            self.assertNotIn("<script>x</script>", (await self.call(self.parent, "GET", path)).text)
+
+    async def test_a_silent_panel_still_opens_the_card(self) -> None:
+        self.panel.unreadable.add("rep")
+        self.assertEqual((await self.call(self.parent, "GET", self.card(self.child))).status_code, 200)
+
+    async def test_switching_off_and_on(self) -> None:
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/disable")))
+        self.assertIn(self.card(self.child) + "/enable", (await self.call(self.parent, "GET", self.card(self.child))).text)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/enable")))
+        self.assertEqual((await self.call(self.parent, "POST", self.card(self.child) + "/delete")).status_code, 404)
+
+    async def test_hostile_names_are_escaped(self) -> None:
+        from app.db.models import BotUser
+
+        async with self.Session() as session:
+            (await session.get(BotUser, self.child.shop_id)).full_name = '"><script>x</script>'
+            await session.commit()
+        for path in ("/resellers", self.card(self.child)):
+            self.assertNotIn("<script>x</script>", (await self.call(self.parent, "GET", path)).text)
+
+
+class IsolationTests(PagesCase):
+    async def test_nobody_reaches_another_family(self) -> None:
+        for member in (self.stranger, self.child):
+            self.assertIn((await self.call(member, "GET", self.card(self.child))).status_code, (403, 404))
+            for action in ("share", "groups", "take-back", "login", "disable", "enable"):
+                with self.subTest(member=member.pg_username, action=action):
+                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1")
+                    self.assertEqual(response.status_code, 403)
+        self.assertEqual((self.panel.gb("sub"), self.panel.admins["sub"]["password"]), (50, ""))
+
+    async def test_a_sub_representative_has_no_representatives_page(self) -> None:
+        self.assertEqual((await self.call(self.child, "GET", "/resellers")).status_code, 403)
+        response = await self.call(
+            self.child, "POST", "/resellers/children", username="new_shop", gb="1", idempotency_key="k" * 8
+        )
+        self.assertEqual(response.status_code, 403)
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(func.count()).select_from(OrgPrincipal).where(OrgPrincipal.depth == 2)), 2)
+
+    async def test_only_the_owner_changes_roles(self) -> None:
+        for path in ("/resellers/roles/safe", "/resellers/roles/5/make-safe"):
+            self.assertEqual((await self.call(self.parent, "POST", path)).status_code, 403)
+
+    async def test_the_owner_does_not_create_a_sub_representative_here(self) -> None:
+        response = await self.call(None, "POST", "/resellers/children", username="new_shop", gb="1", idempotency_key="k" * 8)
+        self.assertEqual(response.status_code, 403)
+
+
+class OwnerTests(PagesCase):
+    async def test_risky_roles_and_missing_volumes_are_shown_with_their_fix(self) -> None:
+        self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
+        async with self.Session() as session:
+            sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "foreign"))
+            sub.base_gb = 0
+            await session.commit()
+        with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
+            page = await self.call(None, "GET", "/resellers")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("/resellers/roles/5/make-safe", page.text)
+        self.assertIn(self.card(self.foreign), page.text)
+        self.assertNotIn('id="modal-sub-rep-create"', page.text)
+
+    async def test_the_list_shows_a_turned_off_child_and_no_made_up_telegram_id(self) -> None:
+        async with self.Session() as session:
+            (await session.get(OrgPrincipal, self.foreign.principal_id)).status = "disabled"
+            await session.commit()
+            telegram_id = (await session.get(BotUser, self.foreign.shop_id)).telegram_id
+        with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
+            page = await self.call(None, "GET", "/resellers")
+        self.assertEqual(page.text.count('<span class="badge warn">غیرفعال</span>'), 1)
+        self.assertNotIn(f">{telegram_id}<", page.text)
+        self.assertIn("بدون تلگرام", page.text)
+
+    async def test_the_owner_list_still_renders_while_the_panel_or_a_warning_fails(self) -> None:
+        async def database_error(session: AsyncSession, *_args: object) -> list:
+            await session.execute(text("SELECT * FROM no_such_table"))
+            return []
+
+        silent = AsyncMock(side_effect=PasarGuardError("timeout"))
+        for name, broken in (
+            ("panel", patch.object(self.panel, "get_admins", silent)),
+            ("warning", patch("app.api.reseller_pages.risky_roles", database_error)),
+        ):
+            with self.subTest(name), broken, patch("app.api.reseller_pages.get_pg", return_value=self.panel):
+                page = await self.call(None, "GET", "/resellers")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("stranger", page.text)
+
+    async def test_the_owner_sets_the_volume_of_any_sub_representative(self) -> None:
+        self.assertIn("ok=", self.said(await self.call(None, "POST", self.card(self.foreign) + "/share", gb="9")))
+        self.assertEqual(self.panel.gb("foreign"), 9)
+
+    async def test_the_role_is_fixed_and_the_ready_one_added(self) -> None:
+        self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
+        self.assertIn("ok=", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))
+        self.assertEqual(self.panel.roles[5]["permissions"], {})
+        self.assertIn("ok=", self.said(await self.call(None, "POST", "/resellers/roles/safe")))
+        self.panel.modify_admin_role = AsyncMock(side_effect=RuntimeError("secret detail"))
+        self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
+        self.assertNotIn("secret", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))
+
+    async def test_the_edit_form_carries_the_switch_only_where_it_can_be_on(self) -> None:
+        for member, shown in ((self.parent, True), (self.child, False)):
+            page = await self.call(None, "GET", f"/resellers/{member.shop_id}/edit?fragment=1")
+            self.assertEqual(page.status_code, 200)
+            self.assertEqual('name="can_create_children"' in page.text, shown)
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.parent.profile_id)).billing_mode = "payg"
+            await session.commit()
+        page = await self.call(None, "GET", f"/resellers/{self.parent.shop_id}/edit?fragment=1")
+        self.assertNotIn('name="can_create_children"', page.text)
+
+
+class OwnShareTests(PagesCase):
+    async def test_a_sub_representative_sees_its_share_and_no_purchase(self) -> None:
+        page = await self.call(self.child, "GET", "/my-subscription")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("سهم شما", page.text)
+        self.assertNotIn("/my-subscription/renew", page.text)
+
+    async def test_it_cannot_renew_or_buy_by_hand(self) -> None:
+        response = await self.call(self.child, "POST", "/my-subscription/renew", plan_id="1", generation="0")
+        self.assertEqual(response.status_code, 403)
+
+    async def test_old_price_list_links_land_on_the_list(self) -> None:
+        self.assertEqual(self.said(await self.call(self.parent, "GET", "/resellers/children-pricing")), "/resellers")

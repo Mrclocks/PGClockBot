@@ -401,6 +401,7 @@ class Phase3DProvisionAndCacheTests(unittest.IsolatedAsyncioTestCase):
                         pg_username="evil_l3",
                         pg_password="AaBb12!@CdEf",
                         idempotency_key="no-l3",
+                        gb=1,
                     ),
                 )
             self.assertEqual(ctx.exception.code, "not_level1")

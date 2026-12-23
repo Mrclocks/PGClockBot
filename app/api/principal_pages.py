@@ -2,7 +2,7 @@
 
 GET / enable / disable use ``require_staff``; the service layer enforces
 Owner vs Level-1 vs deny. L1 create stays on the existing Owner dependency.
-L2 create wraps ``provision_level2_child`` only — no second provision path.
+Sub-representatives are created and managed in ``sub_representative_pages``.
 Web identity wraps attach helpers only — username is the Principal's PG username.
 L2 Telegram bind/unbind wraps ``bind_l2_bot_telegram`` / ``unbind_l2_bot_telegram``.
 """
@@ -28,8 +28,6 @@ from app.services.org_principals import (
     is_owner_principal,
 )
 from app.services.principal_l2_lifecycle import (
-    disable_level2_principal,
-    enable_level2_principal,
     get_level2_principal_detail,
     load_management_actor,
 )
@@ -38,11 +36,6 @@ from app.services.principal_lifecycle import (
     disable_level1_principal,
     enable_level1_principal,
     get_level1_principal_detail,
-)
-from app.services.principal_child_provisioning import (
-    ChildProvisionError,
-    Level2ProvisionRequest,
-    provision_level2_child,
 )
 from app.services.principal_provisioning import (
     Level1ProvisionRequest,
@@ -54,6 +47,7 @@ from app.services.principal_web_identity import (
     attach_level1_web_identity,
     attach_level2_web_identity,
 )
+from app.services.representative_desk import switch_child
 from app.services.bot_l2_bind import (
     L2BotBindError,
     bind_l2_bot_telegram,
@@ -80,24 +74,6 @@ def _raise_if_forbidden(exc: PrincipalLifecycleError) -> None:
         "not_found",
         "inactive_or_missing_principal",
         "pg_capability_denied",
-    }:
-        raise HTTPException(status_code=403, detail="forbidden") from exc
-
-
-def _raise_if_l2_create_denied(exc: ChildProvisionError) -> None:
-    """Hierarchy / actor / capability DENY — do not create via a second path."""
-    if exc.code in {
-        "forbidden",
-        "unauthenticated",
-        "not_found",
-        "not_level1",
-        "owner_creates_l1_only",
-        "inactive_or_missing_principal",
-        "parent_disabled",
-        "parent_missing",
-        "pg_capability_denied",
-        "depth_forbidden",
-        "cannot_become_owner",
     }:
         raise HTTPException(status_code=403, detail="forbidden") from exc
 
@@ -196,7 +172,7 @@ async def _disable_managed(session, staff, principal_id: int):
     if int(row.depth) == DEPTH_ONE:
         return await disable_level1_principal(session, staff, int(principal_id))
     if int(row.depth) == DEPTH_TWO:
-        return await disable_level2_principal(session, staff, int(principal_id))
+        return await switch_child(session, staff, int(principal_id), on=False)
     raise PrincipalLifecycleError("Principal قابل مدیریت نیست", code="invalid_depth")
 
 
@@ -212,7 +188,7 @@ async def _enable_managed(session, staff, principal_id: int):
     if int(row.depth) == DEPTH_ONE:
         return await enable_level1_principal(session, staff, int(principal_id))
     if int(row.depth) == DEPTH_TWO:
-        return await enable_level2_principal(session, staff, int(principal_id))
+        return await switch_child(session, staff, int(principal_id), on=True)
     raise PrincipalLifecycleError("Principal قابل مدیریت نیست", code="invalid_depth")
 
 
@@ -341,72 +317,6 @@ def register_principal_pages(app, *, render, require_admin, get_db, require_staf
                 await session.rollback()
             except Exception:
                 log.debug("principal_create: ignored failure", exc_info=True)
-            return RedirectResponse(
-                f"/resellers?err={_q('ساخت نماینده ناموفق بود')}",
-                status_code=303,
-            )
-        created = "ساخته شد" if result.created else "از قبل موجود بود"
-        return RedirectResponse(
-            f"/resellers?detail={int(result.principal.id)}"
-            f"&ok={_q(f'نماینده {created}')}",
-            status_code=303,
-        )
-
-    @app.post("/principals/create-l2")
-    async def principal_create_l2(
-        request: Request,
-        staff: dict = Depends(staff_dep),
-        session: AsyncSession = Depends(get_db),
-    ):
-        form = await request.form()
-        # Client hierarchy / owner fields are ignored. Parent is always the
-        # authenticated L1 inside provision_level2_child().
-        posted_parent = form.get("parent_id")
-        posted_depth = form.get("depth")
-        _ = form.get("org_principal_id")
-        _ = form.get("web_owner")
-        _ = form.get("idempotency_key")
-        username = str(form.get("pg_username") or "").strip()
-        password = str(form.get("pg_password") or "")
-        note = str(form.get("note") or "").strip() or None
-        role_raw = str(form.get("pg_role_id") or "").strip()
-        role_id = int(role_raw) if role_raw.isdigit() else None
-        key = f"ui-l2-{uuid.uuid4().hex}"
-        try:
-            # Same actor gate as GET /principals: shop / L2 / sticky admin DENY.
-            await load_management_actor(session, staff)
-            result = await provision_level2_child(
-                session,
-                staff,
-                Level2ProvisionRequest(
-                    pg_username=username,
-                    pg_password=password,
-                    idempotency_key=key,
-                    pg_role_id=role_id,
-                    note=note,
-                    parent_id=posted_parent,
-                    depth=posted_depth,
-                ),
-            )
-            await session.commit()
-        except PrincipalLifecycleError as exc:
-            _raise_if_forbidden(exc)
-            return RedirectResponse(
-                f"/resellers?err={_q(exc.message)}",
-                status_code=303,
-            )
-        except ChildProvisionError as exc:
-            _raise_if_l2_create_denied(exc)
-            return RedirectResponse(
-                f"/resellers?err={_q(exc.message)}",
-                status_code=303,
-            )
-        except Exception:
-            log.exception("l2 principal create failed")
-            try:
-                await session.rollback()
-            except Exception:
-                log.debug("principal_create_l2: ignored failure", exc_info=True)
             return RedirectResponse(
                 f"/resellers?err={_q('ساخت نماینده ناموفق بود')}",
                 status_code=303,

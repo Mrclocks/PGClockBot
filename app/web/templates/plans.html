@@ -854,7 +854,6 @@
     const addonUsers = document.getElementById('reseller-addon-users-field');
     const renew = document.getElementById('reseller-renew-fields');
     const duration = document.getElementById('reseller-duration-field');
-    const roleSel = document.getElementById('reseller-pg-role');
     const hint = document.getElementById('reseller-mode-hint');
     const priceLabel = document.getElementById('reseller-price-label');
     const priceHint = document.getElementById('reseller-price-hint');
@@ -898,15 +897,6 @@
       if (eu) eu.value = '0';
     }
 
-    if (roleSel) {
-      if (isAddon) {
-        roleSel.removeAttribute('required');
-        roleSel.value = '';
-      } else {
-        roleSel.setAttribute('required', 'required');
-      }
-    }
-
     if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته (تومان)' : 'قیمت ورود (تومان)';
     if (priceHint) {
       priceHint.textContent = isAddon
@@ -922,9 +912,9 @@
       } else if (isUsers) {
         hint.textContent = 'بسته کاربر — بدون گروه/نقش/دسترسی/نام‌گذاری سرویس؛ فقط برای نمایندگان با اشتراک فعال.';
       } else if (isPayg) {
-        hint.textContent = 'اشتراک PAYG — نرخ هر گیگ، گروه و نقش پاسارگارد الزامی است؛ خرید حجم/کاربر اضافه لازم نیست.';
+        hint.textContent = 'اشتراک PAYG — نرخ هر گیگ و گروه پاسارگارد الزامی است؛ خرید حجم/کاربر اضافه لازم نیست.';
       } else {
-        hint.textContent = 'اشتراک ثابت — گروه و نقش پاسارگارد الزامی است.';
+        hint.textContent = 'اشتراک ثابت — گروه پاسارگارد الزامی است.';
       }
     }
     if (!isAddon) syncResellerExtras();

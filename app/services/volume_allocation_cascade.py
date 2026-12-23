@@ -2,12 +2,13 @@
 
 A child's ceiling is its own subscription total (``base_gb + extra_gb_purchased``), the same
 number that gates the child's own sales, so there is one source of truth and nothing drifts.
-The parent counts the ceilings of its active children as allocated (``volume_allocation``).
-Every change that raises a child's total, or re-enables a child, is checked here against the
-parent's remaining volume, under the parent profile lock, after the new total is flushed and
-before the panel is told.
+The parent counts the ceilings of its children, disabled ones included, as allocated (``volume_allocation``).
+Every change that raises a child's total is checked here against the parent's remaining volume,
+under the parent profile lock, after the new total is flushed and before the panel is told. The
+parent's own panel limit shrinks by what it passes on (``representative_shares``).
 
-A parent that is not gated (PAYG, oversell allowed, no ceiling) passes anything on. A child
+A parent that is not gated (PAYG, oversell allowed, no ceiling) may pass on volume it also sold,
+but never more than its own total. A child
 without a subscription total is uncapped: it counts as zero for the parent and is listed as a
 warning on the parent's capacity page.
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -24,6 +25,13 @@ from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.billing import GB
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.formatting import format_bytes
+from app.services.representative_shares import (
+    KEPT_BY_PARENT,
+    mark_limits_changed,
+    parent_admin_of,
+    shares_passed_on,
+    total_of,
+)
 from app.services.volume_allocation import child_ceilings_query, gated_ceiling_locked, sum_allocated_bytes
 
 # Bounds the children read for the capacity page warning, and the warning list itself.
@@ -42,7 +50,7 @@ class UncappedChild:
 
 
 async def parent_shop_of(session: AsyncSession, pg_username: str) -> int | None:
-    """Shop id of the level-1 parent of the active level-2 shop whose panel admin is ``pg_username``."""
+    """Shop id of the level-1 parent of the level-2 shop (in any status) whose panel admin is ``pg_username``."""
     child, parent = aliased(OrgPrincipal), aliased(OrgPrincipal)
     child_profile, parent_profile = aliased(ResellerProfile), aliased(ResellerProfile)
     return await session.scalar(
@@ -54,30 +62,46 @@ async def parent_shop_of(session: AsyncSession, pg_username: str) -> int | None:
         .where(
             child_profile.pg_admin_username == (pg_username or "").strip(),
             child.depth == DEPTH_TWO,
-            child.status == STATUS_ACTIVE,
+            or_(child.status == STATUS_ACTIVE, child_profile.shares_parent_package.is_(True)),
             parent.depth == DEPTH_ONE,
         )
         .limit(1)
     )
 
 
+async def _assert_parent_total_covers(session: AsyncSession, child: str) -> None:
+    """A parent that may oversell still cannot pass on more than its own total."""
+    parent = await parent_admin_of(session, child)
+    sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == parent))
+    total, passed_on = total_of(sub), await shares_passed_on(session, parent)
+    if total.gb and passed_on.gb + KEPT_BY_PARENT > total.gb:
+        raise ParentVolumeError(
+            f"حجم نمایندهٔ والد کافی نیست: {passed_on.gb} گیگ به زیرمجموعه‌ها داده می‌شود و سقف خودش {total.gb} گیگ است"
+        )
+
+
 async def assert_parent_has_room(session: AsyncSession, *, pg_username: str, previous_total_gb: int) -> None:
     """Refuse a child's raised ceiling (already flushed) that its parent cannot cover.
 
     ``previous_total_gb`` is the child's total before the change; a decrease or no change
-    always passes. Raise ``ParentVolumeError`` with an admin-facing message.
+    always passes. The parent's and the child's panel limits are flagged with it. Raise ``ParentVolumeError`` with an admin-facing message.
     """
     sub = await session.scalar(
         select(PgAdminSubscription).where(PgAdminSubscription.pg_username == (pg_username or "").strip())
     )
     new_total_gb = int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0) if sub is not None else 0
-    if new_total_gb <= max(0, int(previous_total_gb or 0)):
-        return
     parent_shop = await parent_shop_of(session, pg_username)
     if parent_shop is None:
         return
+    if new_total_gb != max(0, int(previous_total_gb or 0)):
+        parent_admin = await parent_admin_of(session, pg_username)
+        if parent_admin is not None:
+            await mark_limits_changed(session, pg_username, parent_admin)
+    if new_total_gb <= max(0, int(previous_total_gb or 0)):
+        return
     # The lock makes a parent's own sales and its children's raises take turns.
     ceiling = await gated_ceiling_locked(session, int(parent_shop))
+    await _assert_parent_total_covers(session, pg_username)
     if ceiling is None:
         return
     allocated = await sum_allocated_bytes(session, int(parent_shop))
@@ -89,12 +113,13 @@ async def assert_parent_has_room(session: AsyncSession, *, pg_username: str, pre
 
 
 async def assert_parent_has_room_for_reenabled(session: AsyncSession, child: OrgPrincipal) -> None:
-    """A re-enabled child (status already flushed) counts again: its whole ceiling must fit."""
-    uname = await session.scalar(
-        select(ResellerProfile.pg_admin_username).where(ResellerProfile.id == child.reseller_profile_id)
-    )
-    if uname:
-        await assert_parent_has_room(session, pg_username=str(uname), previous_total_gb=0)
+    """A sub-representative without a share counts again when it is turned on: its whole ceiling must fit.
+
+    The status is already flushed. A share is counted in any status, so turning it on adds nothing.
+    """
+    profile = await session.get(ResellerProfile, int(child.reseller_profile_id or 0))
+    if profile is not None and profile.pg_admin_username and not profile.shares_parent_package:
+        await assert_parent_has_room(session, pg_username=profile.pg_admin_username, previous_total_gb=0)
 
 
 async def assert_child_growth_fits(session: AsyncSession, *, pg_username: str, add_gb: int) -> None:
@@ -116,7 +141,7 @@ async def assert_child_growth_fits(session: AsyncSession, *, pg_username: str, a
 
 
 async def list_uncapped_children(session: AsyncSession, shop_id: int) -> list[UncappedChild]:
-    """Active children of a level-1 shop without a subscription total (counted as zero)."""
+    """Children of a level-1 shop without a subscription total (counted as zero)."""
     rows = (await session.execute(child_ceilings_query([int(shop_id)]).limit(CHILDREN_READ_LIMIT))).all()
     uncapped = [int(child_id) for _, child_id, gb in rows if int(gb or 0) <= 0][:UNCAPPED_LIST_LIMIT]
     if not uncapped:

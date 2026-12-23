@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header %}
+{% from "_ds.html" import ds_sec, ico %}
+{% block title %}اطلاعات ورود نماینده{% endblock %}
+{% macro copy_row(id, label, value) -%}
+<div class="magic-link-item">
+  <span class="magic-link-label" id="{{ id }}-label">{{ label }}</span>
+  <div class="magic-link-field has-copy" dir="ltr">
+    <input class="magic-link-input" type="text" readonly value="{{ value }}" id="{{ id }}" title="{{ value }}" aria-labelledby="{{ id }}-label" />
+    <button type="button" class="magic-link-copy" data-copy="{{ value }}" data-copy-from="#{{ id }}" data-copy-idle="کپی" aria-label="کپی {{ label }}">{{ icon('copy', 'btn-ico') }}کپی</button>
+  </div>
+</div>
+{%- endmacro %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('key', 'اطلاعات ورود نماینده', back='/resellers', back_label='نمایندگان من') }}
+<div class="ds-page-stack">
+  {% if note %}<div class="flash warn">{{ note }}</div>{% endif %}
+  {% call ds_sec('ورود') %}
+    <div class="form-stack magic-links-stack">
+      {% if web_url %}{{ copy_row('rep-web', 'آدرس وب‌پنل', web_url) }}{% endif %}
+      {{ copy_row('rep-user', 'نام کاربری', username) }}
+      {{ copy_row('rep-pass', 'رمز', password) }}
+      {% if pg_url %}{{ copy_row('rep-pg', 'آدرس پاسارگارد (با همین نام کاربری و رمز)', pg_url) }}{% endif %}
+      <div class="ds-note" data-tone="danger" role="note">{{ ico('shield') }}<span>رمز فقط همین یک بار نشان داده می‌شود. آن را کپی کنید و فقط برای خود نماینده بفرستید.</span></div>
+    </div>
+  {% endcall %}
+  {% if telegram_url %}
+  {% call ds_sec('اتصال تلگرام') %}
+    <div class="form-stack magic-links-stack">
+      {{ copy_row('rep-tg', 'لینک اتصال در ربات اصلی', telegram_url) }}
+      <small class="muted">نماینده این لینک را تا {{ link_minutes | fa }} دقیقهٔ دیگر با حساب تلگرام خودش باز کند. هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود.</small>
+    </div>
+  {% endcall %}
+  {% endif %}
+</div>
+</div>
+{% endblock %}

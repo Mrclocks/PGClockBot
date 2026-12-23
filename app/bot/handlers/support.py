@@ -10,6 +10,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services.faq import current_shop_has_faq
@@ -154,7 +155,7 @@ async def ask_category_or_subject(target, session: AsyncSession, state: FSMConte
         buttons = [InlineKeyboardButton(text=c.title, callback_data=f"support:cat:{c.id}") for c in categories]
         rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
         rows.append([kb.back_button(await get_all_settings(session), "nv:s:home")])
-        message = target.message if isinstance(target, CallbackQuery) else target
+        message = target.message if is_tap(target) else target
         text, markup = "دستهٔ تیکت را انتخاب کنید:", InlineKeyboardMarkup(inline_keyboard=rows)
         if edit:
             await safe_edit_text(message, text, reply_markup=markup)

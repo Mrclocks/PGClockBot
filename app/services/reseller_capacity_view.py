@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.formatting import format_bytes
+from app.services.representative_shares import NOTHING, Share, family_total
 from app.services.volume_allocation import build_allocation_snapshot, sum_child_ceiling_bytes
 from app.services.volume_allocation_cascade import list_uncapped_children
 from app.services.volume_allocation_external import external_sync_is_stale, get_external_sync_minutes
@@ -17,7 +18,7 @@ from app.services.pg_admin_subscription import (
     PgCapacityUnreadable,
     get_subscription,
     is_current_capacity_plan,
-    read_live_pg_admin_capacity,
+    read_whole_capacity,
 )
 
 UNLIMITED = "نامحدود"
@@ -33,13 +34,20 @@ class LiveCapacity:
     users: int
 
 
-def live_capacity_from_overview(overview: dict[str, Any] | None) -> LiveCapacity | None:
-    """Live limits out of the reseller PasarGuard overview, or ``None`` when it was not readable."""
+def live_capacity_from_overview(
+    overview: dict[str, Any] | None, passed_on: Share = NOTHING
+) -> LiveCapacity | None:
+    """Live limits out of the reseller PasarGuard overview, or ``None`` when it was not readable.
+
+    ``passed_on`` is what sits on the sub-representatives' own admins; it is part of the same capacity.
+    """
     if not overview or not overview.get("ready"):
         return None
     traffic_limit = int((overview.get("traffic") or {}).get("limit") or 0)
     users_limit = int((overview.get("users") or {}).get("limit") or 0)
-    return LiveCapacity(gb=math.ceil(traffic_limit / BYTES_PER_GB) if traffic_limit > 0 else 0, users=users_limit)
+    live = Share(gb=math.ceil(traffic_limit / BYTES_PER_GB) if traffic_limit > 0 else 0, users=users_limit)
+    whole = family_total(live, passed_on)
+    return LiveCapacity(gb=whole.gb, users=whole.users)
 
 
 def _amount(value: int, unit: str) -> str:
@@ -119,7 +127,7 @@ async def sync_reseller_capacity(session: AsyncSession, profile: ResellerProfile
     if not is_current_capacity_plan(plan):
         raise ValueError(NOT_CURRENT_CAPACITY)
     try:
-        gb, users = await read_live_pg_admin_capacity(username)
+        gb, users = await read_whole_capacity(session, username)
     except PgCapacityUnreadable:
         await session.rollback()
         raise

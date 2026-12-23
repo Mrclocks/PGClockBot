@@ -157,14 +157,12 @@ class RepresentativeCreationTests(unittest.TestCase):
                  "org_status": "active"}
         return enrich_staff_pg_from_role(staff, features, role)
 
-    def test_level1_with_admins_create_may_add_representatives(self):
-        self.assertTrue(staff_can_manage_representatives(self._level1({"create": True})))
-
-    def test_level1_without_admins_create_may_not(self):
-        self.assertFalse(staff_can_manage_representatives(self._level1({"read": True})))
-
-    def test_limited_level1_may_not_add_representatives(self):
-        self.assertFalse(staff_can_manage_representatives(self._level1({"create": True}, status="limited")))
+    def test_a_panel_right_to_create_admins_is_not_a_permission_here(self):
+        # The owner's switch decides (representative_rights); that panel right would bypass every limit.
+        for status in ("active", "limited"):
+            staff = self._level1({"create": True}, status=status)
+            self.assertFalse(staff_can_manage_representatives(staff))
+            self.assertTrue(staff_can_manage_representatives({**staff, "can_create_children": True}))
 
 
 if __name__ == "__main__":

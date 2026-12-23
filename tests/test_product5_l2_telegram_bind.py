@@ -74,6 +74,7 @@ def _principal_staff(principal: OrgPrincipal, identity: OrgPrincipalWebIdentity)
             "web_owner": False,
             "pg_can_create_admin": True,
             "pg_actions": {"admins": {"create": True}},
+            "can_create_children": True,
         },
         principal,
         visible_principal_ids=frozenset({int(principal.id)}),

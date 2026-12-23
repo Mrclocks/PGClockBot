@@ -75,14 +75,14 @@ async def _decide_reseller_app(session: AsyncSession, app_id: int, action: str, 
             session, app, reviewer_tg=0, panel_base_url=await get_reseller_panel_base_url(session)
         )
     else:
-        await reject_application(session, app, reviewer_tg=0)
+        refunded = await reject_application(session, app, reviewer_tg=0)
     # Both service calls commit, so the applicant only hears about a decision that is saved.
     if not bot_box:
         bot_box.append(open_platform_notify_bot())
     if action == "approve":
         await tell_applicant_approved(session, app.user_id, creds, bot=bot_box[0])
     else:
-        await tell_applicant_rejected(session, app.user_id, bot=bot_box[0])
+        await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=bot_box[0])
     return True
 
 

@@ -272,6 +272,8 @@ async def sync_shop_bots(session: AsyncSession, shop_user_ids: list[int]) -> Non
         return
     profiles = (await session.scalars(
         select(ResellerProfile).where(ResellerProfile.user_id.in_([int(i) for i in shop_user_ids]))
+        # The switch was changed by a bulk update, which a row already loaded here does not show.
+        .execution_options(populate_existing=True)
     )).all()
     for profile in profiles:
         try:

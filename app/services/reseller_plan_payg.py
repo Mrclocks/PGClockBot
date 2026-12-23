@@ -1,4 +1,4 @@
-"""Owner edits of a reseller package's PasarGuard access switch and PAYG options, one at a time.
+"""Owner edits of a reseller package's PasarGuard switches and PAYG options, one at a time.
 
 The bot changes one option per tap, so each change is validated against the whole
 package before it is saved: a PAYG package must keep billing something
@@ -19,6 +19,8 @@ from app.services.payg_pricing import MAX_PRICE, PAYG_BASES, PaygPriceError, ass
 
 class PlanFlag(StrEnum):
     PG_ACCESS = "acc"
+    PG_LOGIN = "lgn"
+    GROUPS = "grp"
     UPFRONT = "up"
     PER_30_DAYS = "p30"
 
@@ -30,9 +32,14 @@ class PlanPrice(StrEnum):
 
 _FLAG_COLUMNS = {
     PlanFlag.PG_ACCESS: "allow_pg_panel_access",
+    PlanFlag.PG_LOGIN: "pg_login_allowed",
+    PlanFlag.GROUPS: "limit_to_groups",
     PlanFlag.UPFRONT: "payg_charge_upfront",
     PlanFlag.PER_30_DAYS: "payg_user_price_per_30d",
 }
+# These belong to every package; the first two count as on while unset.
+_ON_WHILE_UNSET = frozenset({PlanFlag.PG_ACCESS, PlanFlag.PG_LOGIN})
+_PANEL_FLAGS = _ON_WHILE_UNSET | {PlanFlag.GROUPS}
 _PRICE_COLUMNS = {PlanPrice.USER: "payg_user_price", PlanPrice.UNLIMITED: "payg_unlimited_price"}
 
 
@@ -66,11 +73,11 @@ def _payg_only(plan: ResellerPlan) -> None:
 
 async def toggle_plan_flag(session: AsyncSession, plan_id: int, flag: PlanFlag) -> ResellerPlan:
     plan = await _plan(session, plan_id)
-    if flag != PlanFlag.PG_ACCESS:
+    if flag not in _PANEL_FLAGS:
         _payg_only(plan)
     column = _FLAG_COLUMNS[flag]
     current = getattr(plan, column, None)
-    default_on = flag == PlanFlag.PG_ACCESS
+    default_on = flag in _ON_WHILE_UNSET
     setattr(plan, column, not (default_on if current is None else bool(current)))
     return await _save(session, plan)
 

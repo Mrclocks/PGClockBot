@@ -26,6 +26,7 @@ from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import shop_settings_shop_id
 from app.bot.handlers.crypto_rate_editor import entry_button as crypto_rate_entry_button
 from app.bot.nav_input import ask_text, delete_user_message, finish_text_step
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -181,7 +182,7 @@ def _quick_picks(actor: Actor, kind: str, field: str) -> InlineKeyboardMarkup | 
 
 
 async def _show(target: Message | CallbackQuery, state: FSMContext, view: tuple[str, InlineKeyboardMarkup]) -> None:
-    if isinstance(target, CallbackQuery):
+    if is_tap(target):
         if target.message:
             await safe_edit_text(target.message, view[0], reply_markup=view[1])
         return
@@ -200,7 +201,7 @@ async def _ask(
         cancel_code=_CANCEL_CODES[actor.audience],
         fsm_state=actor.input_state,
         extra_inline=_quick_picks(actor, kind, field),
-        edit=isinstance(target, CallbackQuery),
+        edit=is_tap(target),
         return_to=back,
     )
 

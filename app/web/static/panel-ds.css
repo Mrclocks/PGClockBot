@@ -1344,3 +1344,33 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   .ds .table-list-sm .og-tags > * { flex: 0 0 auto; }
   .ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--g1); overflow-x: auto; scrollbar-width: none; }
 }
+
+/* ===================================================================== «اشتراک من» (DESIGN_SYSTEM.md §6-5)
+   The status card beside the wallet and extras, then the other packages as boxes. */
+.ds .sub-top { display: grid; gap: var(--section-gap); align-items: start; }
+@media (min-width: 1100px) { .ds .sub-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.ds .card.sub-stack { gap: var(--g4); }
+.ds .sub-stack > * { margin: 0; }
+.ds .sub-go, .ds .sub-go > .btn { width: 100%; margin: 0; }
+.ds .sub-top > .card { margin: 0; }
+.ds .card.sub-wallet { flex-direction: row; align-items: center; gap: var(--g3); }
+.ds .sub-wallet-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--g1); }
+.ds .sub-wallet-copy small, .ds .sub-wallet-copy span { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.ds .sub-wallet-copy strong { font-size: var(--fs-4); font-weight: 700; }
+.ds .sub-extra { display: flex; align-items: flex-end; gap: var(--g2); }
+.ds .sub-extra > .form-field { flex: 1 1 auto; min-width: 0; margin: 0; }
+.ds .sub-extra > .btn { flex: 0 0 auto; }
+.ds .sub-packs {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: var(--section-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.ds .sub-pack {
+  display: flex; flex-direction: column; gap: var(--g4); margin: 0; padding: var(--g4);
+  border: 1px solid var(--border); border-radius: var(--inner-radius); background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+.ds .sub-pack-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
+.ds .sub-pack-head strong { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
+.ds .sub-pack-price { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
+.ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
+.ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
+.ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--g2); margin-top: auto; }

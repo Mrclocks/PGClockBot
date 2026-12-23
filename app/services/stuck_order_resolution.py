@@ -190,6 +190,41 @@ async def refund_undelivered_order(session: AsyncSession, order: Order, *, now: 
     )
 
 
+async def refund_closed_application(session: AsyncSession, app: ResellerApplication, *, reason: str) -> int:
+    """Return the fee of an application that will not be served to the applicant's wallet, once.
+
+    The fee order is already «delivered» while a paid application waits for review, so it is on
+    no stuck list. Nothing is committed: the caller closes the application in the same transaction.
+    """
+    if not app.order_id:
+        return 0
+    order_id = int(app.order_id)
+    claim = await session.execute(
+        update(Order)
+        .where(
+            Order.id == order_id,
+            Order.note == f"reseller_app:{int(app.id)}",
+            Order.status.in_((OrderStatus.PAID.value, OrderStatus.DELIVERED.value)),
+        )
+        .values(status=OrderStatus.CANCELLED.value)
+        .execution_options(synchronize_session=False)
+    )
+    if claim.rowcount != 1:
+        return 0
+    payments = await _approved_payments(session, order_id)
+    amount = sum(max(0, int(p.amount or 0)) for p in payments)
+    if amount > 0:
+        user = await session.get(BotUser, int(app.user_id))
+        if user is None:
+            raise ValueError(ORDER_NOT_FOUND)
+        await credit_wallet(
+            session, user, amount, f"بازگشت هزینه درخواست نمایندگی #{int(app.id)}", shop_id=None, commit=False,
+        )
+    _note(payments[-1] if payments else None, f"refunded {amount} to wallet: {reason}")
+    await _close_failures(session, order_id, datetime.now(timezone.utc))
+    return amount
+
+
 async def _refund_claimed(
     session: AsyncSession, order: Order, *, actor: str, now: datetime, claim: Callable[[], Awaitable[None]],
 ) -> Resolution:
