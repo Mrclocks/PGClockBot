@@ -1,0 +1,285 @@
+"""Decide what moves and what does not, before anything is written.
+
+``build_plan`` is a pure function of the old bot's data, the panel as it is now and the operator's choices,
+so the check shown to the operator and the import itself follow exactly the same rules. Whatever is not
+certain (two owners for one panel user, a service the panel does not know) is reported, never guessed.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+from app.services.bot_migration.panel_snapshot import PanelSnapshot
+from app.services.bot_migration.source_data import (
+    MAX_MONEY,
+    Issue,
+    SourceData,
+    SourceOrder,
+    SourcePlan,
+    SourceRepresentative,
+    SourceService,
+    SourceTopup,
+    SourceUser,
+    toman,
+)
+
+Shop = int | None  # Telegram id of the representative who owns the shop; None = the main bot
+_LIKELY_SHARE = 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """What the operator decides on the check page. ``panel_codes`` None = the likely panels."""
+
+    panel_codes: frozenset[str] | None = None
+    group_ids: tuple[int, ...] = ()
+    gb_price: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class PanelMatch:
+    code: str
+    name: str
+    host: str
+    services: int
+    found: int
+    selected: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LinkedService:
+    source: SourceService
+    panel_user: dict[str, Any]
+    shop: Shop
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedPlan:
+    source: SourcePlan
+    group_ids: tuple[int, ...]
+    is_active: bool
+
+
+@dataclass(slots=True)
+class MigrationPlan:
+    data: SourceData
+    panels: list[PanelMatch]
+    users: dict[int, SourceUser] = field(default_factory=dict)
+    home_shop: dict[int, Shop] = field(default_factory=dict)
+    memberships: dict[int, set[Shop]] = field(default_factory=dict)
+    services: list[LinkedService] = field(default_factory=list)
+    plans: list[PlannedPlan] = field(default_factory=list)
+    orders: list[SourceOrder] = field(default_factory=list)
+    topups: list[SourceTopup] = field(default_factory=list)
+    balances: dict[tuple[int, Shop], int] = field(default_factory=dict)
+    # Representatives who get a shop of their own once the owner approves them.
+    representatives: list[SourceRepresentative] = field(default_factory=list)
+    handover: dict[int, list[int]] = field(default_factory=dict)
+    issues: list[Issue] = field(default_factory=list)
+    needs_groups: bool = False
+    gb_price: int = 0
+
+    def price_of(self, rep: SourceRepresentative) -> int:
+        """The rate agreed in the old bot; the operator's rate for the ones without."""
+        return rep.gb_price or self.gb_price
+
+    @property
+    def blockers(self) -> list[str]:
+        """What the operator still has to answer before the import may start."""
+        found = []
+        if any(self.price_of(rep) <= 0 for rep in self.representatives):
+            found.append("قیمت هر گیگ نماینده را وارد کنید.")
+        if self.panels and not any(panel.selected for panel in self.panels):
+            found.append("پنلی از ربات قبلی را انتخاب کنید که همین پنل پاسارگارد است.")
+        return found
+
+
+def _host(url: str) -> str:
+    try:
+        return (urlsplit(url if "://" in url else f"https://{url}").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _panel_user(service: SourceService, panel: PanelSnapshot) -> dict[str, Any] | None:
+    """The panel user of a service: the id counts only while it still carries the service's name."""
+    if service.panel_user_id is not None:
+        row = panel.by_id.get(service.panel_user_id)
+        if row is not None and str(row.get("username") or "").lower() == service.username.lower():
+            return row
+    return panel.by_username.get(service.username.lower())
+
+
+def _match_panels(
+    data: SourceData, panel: PanelSnapshot, panel_url: str, chosen: frozenset[str] | None
+) -> list[PanelMatch]:
+    names = {p.code: p.name for p in data.panels}
+    hosts = {p.code: _host(p.url) for p in data.panels}
+    totals: Counter[str] = Counter()
+    found: Counter[str] = Counter()
+    for service in data.services:
+        if not service.is_removed:
+            totals[service.panel_code] += 1
+            found[service.panel_code] += _panel_user(service, panel) is not None
+    own_host, matches = _host(panel_url), []
+    for code in dict.fromkeys([*names, *totals]):
+        total = totals[code]
+        likely = (bool(own_host) and hosts.get(code) == own_host) or (total > 0 and found[code] / total >= _LIKELY_SHARE)
+        matches.append(PanelMatch(
+            code=code, name=names.get(code) or code or "بدون نام", host=hosts.get(code, ""), services=total,
+            found=found[code], selected=likely if chosen is None else code in chosen,
+        ))
+    return matches
+
+
+def _active_shops(data: SourceData) -> set[int]:
+    """Representatives with a bot of their own; only they have customers."""
+    return {tid for tid, rep in data.representatives.items() if rep.bot_username or rep.shop_balances}
+
+
+def _collect_users(plan: MigrationPlan, shops: set[int]) -> None:
+    """Everybody the old bot knows, plus owners and shop customers it lost the row of."""
+    plan.users = dict(plan.data.users)
+    extra = [(s.owner_id, s.shop_owner_id) for s in plan.data.services if not s.is_removed]
+    extra += [(tid, rep.telegram_id) for rep in plan.data.representatives.values() for tid in rep.shop_balances]
+    extra += [(tid, None) for tid in plan.data.representatives]
+    for tid, shop in extra:
+        plan.users.setdefault(tid, SourceUser(telegram_id=tid, shop_owner_id=shop if shop in shops else None))
+
+
+def _link_services(plan: MigrationPlan, panel: PanelSnapshot, shops: set[int]) -> None:
+    selected = {match.code for match in plan.panels if match.selected}
+    names = {match.code: match.name for match in plan.panels}
+    claims: defaultdict[int, list[SourceService]] = defaultdict(list)
+    for service in plan.data.services:
+        if service.is_removed:
+            continue
+        if service.panel_code not in selected:
+            plan.issues.append(Issue("other_panel", service.username, f"روی پنل «{names.get(service.panel_code, '')}» بود (کاربر {service.owner_id})"))
+            continue
+        row = _panel_user(service, panel)
+        if row is None:
+            plan.issues.append(Issue("not_on_panel", service.username, f"در پنل پیدا نشد (کاربر {service.owner_id})"))
+            continue
+        claims[int(row["id"])].append(service)
+    for panel_id, claimed in claims.items():
+        owners = {service.owner_id for service in claimed}
+        if len(owners) > 1:
+            listed = "، ".join(str(owner) for owner in sorted(owners))
+            plan.issues.append(Issue("two_owners", claimed[0].username, f"در ربات قبلی به نام چند نفر ثبت بود: {listed}"))
+            continue
+        newest = max(claimed, key=lambda s: (s.created_at is not None, s.created_at.timestamp() if s.created_at else 0))
+        shop = newest.shop_owner_id if newest.shop_owner_id in shops else None
+        plan.services.append(LinkedService(newest, panel.by_id[panel_id], shop))
+
+
+def _history(plan: MigrationPlan, shops: set[int]) -> None:
+    def keep(rows: Iterable[Any]) -> list[Any]:
+        kept = []
+        for row in rows:
+            if row.owner_id in plan.users:
+                row.shop_owner_id = row.shop_owner_id if row.shop_owner_id in shops else None
+                kept.append(row)
+        # Newer rows get higher ids, as if they had happened here.
+        return sorted(kept, key=lambda r: r.at.timestamp() if r.at else 0.0)
+
+    plan.orders, plan.topups = keep(plan.data.orders), keep(plan.data.topups)
+
+
+def _add_balance(plan: MigrationPlan, tid: int, shop: Shop, amount: int, *, may_owe: bool) -> None:
+    if amount == 0:
+        return
+    if abs(amount) > MAX_MONEY:
+        plan.issues.append(Issue("bad_balance", str(tid), f"موجودی {toman(amount)} از سقف مجاز بیشتر است و منتقل نمی‌شود"))
+    elif amount < 0 and not may_owe:
+        plan.issues.append(Issue("negative_balance", str(tid), f"موجودی منفی بود ({toman(amount)}) و صفر ثبت می‌شود"))
+    else:
+        plan.balances[(tid, shop)] = amount
+
+
+def _balances(plan: MigrationPlan, representatives: set[int]) -> None:
+    for tid, user in plan.data.users.items():
+        _add_balance(plan, tid, None, user.balance, may_owe=tid in representatives)
+    for rep in plan.data.representatives.values():
+        for tid, amount in rep.shop_balances.items():
+            _add_balance(plan, tid, rep.telegram_id, amount, may_owe=False)
+
+
+def _shops_of_users(plan: MigrationPlan, shops: set[int]) -> None:
+    """Which bots each person used. The old bot only remembers the last one, so purchases and wallets count too."""
+    used: defaultdict[int, set[Shop]] = defaultdict(set)
+    for link in plan.services:
+        used[link.source.owner_id].add(link.shop)
+    for row in [*plan.orders, *plan.topups]:
+        used[row.owner_id].add(row.shop_owner_id)
+    for tid, shop in plan.balances:
+        used[tid].add(shop)
+    for tid, user in plan.users.items():
+        came_from = user.shop_owner_id if user.shop_owner_id in shops and user.shop_owner_id != tid else None
+        is_representative = tid in plan.data.representatives
+        plan.home_shop[tid] = None if is_representative or None in used[tid] else came_from
+        plan.memberships[tid] = {shop for shop in used[tid] | {came_from, plan.home_shop[tid]} if shop != tid}
+
+
+def _plans(plan: MigrationPlan, panel: PanelSnapshot, fallback: tuple[int, ...]) -> None:
+    selected = {match.code for match in plan.panels if match.selected}
+    panel_groups = {p.code: p.group_ids for p in plan.data.panels}
+    usable_fallback = tuple(gid for gid in fallback if gid in panel.groups)
+    for source in plan.data.plans:
+        if source.panel_code is not None and source.panel_code not in selected:
+            plan.issues.append(Issue("plan_other_panel", source.name, "پلن پنل دیگری بود و منتقل نمی‌شود"))
+            continue
+        candidates = [source.group_ids] + [panel_groups.get(code, []) for code in (
+            [source.panel_code] if source.panel_code is not None else sorted(selected)
+        )]
+        groups = next((tuple(ids) for ids in candidates if ids and all(gid in panel.groups for gid in ids)), ())
+        if not groups:
+            plan.needs_groups = True
+            groups = usable_fallback
+        is_active = source.is_active and bool(groups) and source.price > 0 and not source.resets_volume
+        if source.resets_volume:
+            plan.issues.append(Issue("plan_resets", source.name, "حجمش دوره‌ای ریست می‌شد؛ غیرفعال منتقل می‌شود تا خودتان تنظیمش کنید"))
+        elif source.is_active and not is_active:
+            plan.issues.append(Issue("plan_off", source.name, "گروه پنل یا قیمت ندارد؛ غیرفعال منتقل می‌شود"))
+        plan.plans.append(PlannedPlan(source, groups, is_active))
+
+
+def _suggested_price(representatives: Iterable[SourceRepresentative]) -> int:
+    prices = Counter(rep.gb_price for rep in representatives if rep.gb_price > 0)
+    return prices.most_common(1)[0][0] if prices else 0
+
+
+def _representatives(plan: MigrationPlan, choices: Choices, panel: PanelSnapshot) -> None:
+    selected = {match.code for match in plan.panels if match.selected}
+    for tid, rep in plan.data.representatives.items():
+        if rep.panel_admins:
+            admins = "، ".join(rep.panel_admins)
+            plan.issues.append(Issue("rep_has_admin", str(tid), f"ادمین پاسارگارد دارد ({admins})؛ از «اعطای نماینده به ادمین موجود» وصلش کنید"))
+            continue
+        plan.representatives.append(rep)
+        plan.handover[tid] = [
+            panel_id for code, panel_id in rep.panel_users if code in selected and panel_id in panel.by_id
+        ]
+    for link in plan.services:
+        if link.shop in plan.handover:
+            plan.handover[link.shop].append(int(link.panel_user["id"]))
+    plan.handover = {tid: sorted(set(ids)) for tid, ids in plan.handover.items() if ids}
+    plan.gb_price = choices.gb_price or _suggested_price(plan.representatives)
+
+
+def build_plan(data: SourceData, panel: PanelSnapshot, choices: Choices, *, panel_url: str = "") -> MigrationPlan:
+    shops = _active_shops(data)
+    plan = MigrationPlan(data=data, panels=_match_panels(data, panel, panel_url, choices.panel_codes))
+    plan.issues = list(data.issues)
+    _collect_users(plan, shops)
+    _link_services(plan, panel, shops)
+    _history(plan, shops)
+    _balances(plan, set(data.representatives))
+    _shops_of_users(plan, shops)
+    _plans(plan, panel, choices.group_ids)
+    _representatives(plan, choices, panel)
+    return plan

@@ -99,6 +99,7 @@ JOB_LABELS: dict[str, str] = {
     "reward_followups": "تکمیل پاداش و برگشت ناتمام",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "service_link_resets": "پیگیری تغییر لینک مشتری",
+    "shop_handover": "انتقال کاربران نمایندهٔ منتقل‌شده",
     "expiry": "هشدار کمبود حجم و زمان",
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",

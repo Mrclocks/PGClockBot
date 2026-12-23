@@ -78,6 +78,8 @@ OPERATIONS = {
     "service_transfers",
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.
     "service_link_resets",
+    # Gives moved representatives their panel users; needs no running bot.
+    "shop_handover",
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
     # Forgets conversation steps nobody continued; needs no running bot.
