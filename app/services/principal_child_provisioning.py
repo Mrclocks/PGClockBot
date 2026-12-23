@@ -65,6 +65,8 @@ class Level2ProvisionRequest:
     note: str | None = None
     # Empty: every group the representative has.
     group_ids: tuple[int, ...] = ()
+    # The price a PAYG representative saw and confirmed for the volume.
+    expected_amount: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +116,7 @@ async def _load_parent(session: AsyncSession, staff: Mapping[str, Any]) -> tuple
     if int(parent.depth) != DEPTH_ONE:
         raise ChildProvisionError(LEVEL_ONE_ONLY, code="not_level1")
     profile = await session.get(ResellerProfile, int(parent.reseller_profile_id or 0))
-    if profile is None or not profile.pg_admin_username or not may_create_children(profile):
+    if profile is None or not profile.pg_admin_username or not await may_create_children(session, profile):
         raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
     if await subscription_stopped(session, profile):
         raise ChildProvisionError(PARENT_STOPPED, code="parent_stopped")
@@ -176,6 +178,7 @@ async def _checked_child(
         parent_principal_id=int(parent.id), parent_shop_id=int(profile.user_id),
         parent_admin=str(profile.pg_admin_username), username=username, password=password, share=share,
         scoped_key=key, note=request.note, group_ids=request.group_ids,
+        expected_amount=request.expected_amount,
     )
 
 

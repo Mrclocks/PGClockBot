@@ -44,6 +44,7 @@ EVENT_LABELS: dict[str, str] = {
     "add_days": "افزایش روز",
     "reset": "ریست ترافیک",
     "reactivate": "فعال‌سازی دوباره",
+    "child_share": "حجم زیرمجموعه",
 }
 SETTLED_MESSAGE = "هزینه تأیید شد ✅"
 REFUNDED_MESSAGE = "مبلغ به کیف پول نماینده برگشت ✅"

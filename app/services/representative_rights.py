@@ -16,13 +16,14 @@ from sqlalchemy.orm import aliased
 from app.db.models import OrgPrincipal, ResellerProfile
 from app.services.billing import is_payg
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
+from app.services.prepaid_shares import price_for_children
 
 # Server-side fields of the staff dict; always overwritten, so a session cookie cannot carry them.
 MAY_CREATE = "can_create_children"
 HAS_CHILDREN = "has_children"
 
 OWNER_ONLY = "فقط مالک سیستم می‌تواند اجازهٔ ساخت زیرمجموعه را تغییر دهد"
-PAYG_REFUSED = "نمایندهٔ پرداخت به‌اندازهٔ مصرف نمی‌تواند زیرمجموعه داشته باشد"
+PAYG_REFUSED = "پلن این نماینده قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نمی‌تواند زیرمجموعه داشته باشد"
 NOT_LEVEL_ONE = "این اجازه فقط برای نمایندهٔ سطح ۱ است"
 
 
@@ -43,12 +44,17 @@ async def attach_family_rights(session: AsyncSession, staff: Mapping[str, Any]) 
     )).first()
     if row is not None:
         profile, out[HAS_CHILDREN] = row[0], bool(row[1])
-        out[MAY_CREATE] = profile is not None and may_create_children(profile)
+        out[MAY_CREATE] = profile is not None and await may_create_children(session, profile)
     return out
 
 
-def may_create_children(profile: ResellerProfile) -> bool:
-    return bool(profile.can_create_children) and not is_payg(profile)
+async def _can_give_volume(session: AsyncSession, profile: ResellerProfile) -> bool:
+    """A fixed package is split; a PAYG representative needs a price per gigabyte to buy the volume at."""
+    return not is_payg(profile) or await price_for_children(session, profile) > 0
+
+
+async def may_create_children(session: AsyncSession, profile: ResellerProfile) -> bool:
+    return bool(profile.can_create_children) and await _can_give_volume(session, profile)
 
 
 def _is_active_level_one(staff: Mapping[str, Any]) -> bool:
@@ -71,8 +77,8 @@ def staff_may_manage_children(staff: Mapping[str, Any] | None) -> bool:
 
 
 async def children_switch_state(session: AsyncSession, profile: ResellerProfile | None) -> bool | None:
-    """The switch as the owner sees it; None hides it where it cannot be turned on (PAYG, sub-representative)."""
-    if profile is None or is_payg(profile) or await _depth_of(session, int(profile.id)) != DEPTH_ONE:
+    """The switch as the owner sees it; None hides it where it cannot be turned on."""
+    if profile is None or await _depth_of(session, int(profile.id)) != DEPTH_ONE or not await _can_give_volume(session, profile):
         return None
     return bool(profile.can_create_children)
 
@@ -88,7 +94,7 @@ async def set_may_create_children(session: AsyncSession, profile_id: int, *, all
     profile = await session.get(ResellerProfile, int(profile_id))
     if profile is None or await _depth_of(session, int(profile_id)) != DEPTH_ONE:
         raise ValueError(NOT_LEVEL_ONE)
-    if allow and is_payg(profile):
+    if allow and not await _can_give_volume(session, profile):
         raise ValueError(PAYG_REFUSED)
     await session.execute(
         update(ResellerProfile).where(ResellerProfile.id == int(profile_id)).values(can_create_children=bool(allow))

@@ -12,6 +12,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, Payment, PaymentStatus, Plan, UserService
+from app.services.bot_migration.note_prefixes import ADDON_NOTE_PREFIX, RENEWAL_NOTE_PREFIX
 from app.services.order_target_service import renewal_service_id, service_label
 
 PAGE_SIZE = 8
@@ -53,9 +54,9 @@ class CustomerOrder:
 
 def order_kind(order: Order) -> str:
     note = (order.note or "").strip()
-    if note.startswith("renew:"):
+    if note.startswith(("renew:", RENEWAL_NOTE_PREFIX)):
         return KIND_RENEWAL
-    if note.startswith("svc_addon:"):
+    if note.startswith(("svc_addon:", ADDON_NOTE_PREFIX)):
         return KIND_ADDON
     return KIND_PURCHASE
 

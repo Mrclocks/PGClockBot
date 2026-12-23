@@ -3751,7 +3751,7 @@ html[data-theme="light"] .auth-form--card {
 }
 .auth-foot { text-align: center; color: var(--muted-fg); font-size: var(--fs-2); }
 
-.setup-panel { width: min(460px, 100%); }
+.setup-panel { width: min(460px, 100%); min-width: 0; }
 .setup-title { margin: 0; font-size: var(--fs-4); }
 .setup-lead, .setup-hint {
   margin: 0;

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -417,6 +418,61 @@ async def debit_wallet(
             raise
         return restored
     return user
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningBalance:
+    """What a person already had in a wallet before this shop kept it; negative = a debt."""
+
+    user_id: int
+    shop_id: int | None
+    amount: int
+
+
+OPENING_CHUNK = 1000
+
+
+async def set_opening_balances(session: AsyncSession, rows: Sequence[OpeningBalance], reason: str) -> None:
+    """Give untouched wallets their first balance, with one ledger row each; the caller commits.
+
+    A wallet gets this once: its ledger key is unique, and a wallet that already holds money is refused,
+    so an import that runs twice can never add a balance to itself.
+    """
+    if any(row.amount == 0 for row in rows):
+        raise ValueError("opening balance must not be zero")
+    for start in range(0, len(rows), OPENING_CHUNK):
+        chunk = rows[start : start + OPENING_CHUNK]
+        await _set_platform_openings(session, [row for row in chunk if row.shop_id is None])
+        await _set_shop_openings(session, [row for row in chunk if row.shop_id is not None])
+        await session.execute(insert(WalletTransaction), [
+            {
+                "user_id": row.user_id, "amount": row.amount, "balance_after": row.amount, "reason": reason,
+                "reseller_id": normalize_shop_id(row.shop_id),
+                "idempotency_key": f"opening:{row.shop_id or 0}:{row.user_id}",
+            }
+            for row in chunk
+        ])
+
+
+async def _set_platform_openings(session: AsyncSession, rows: Sequence[OpeningBalance]) -> None:
+    if not rows:
+        return
+    ids = [row.user_id for row in rows]
+    empty = await session.scalars(
+        select(BotUser.id).where(BotUser.id.in_(ids), BotUser.wallet_balance == 0).with_for_update()
+    )
+    if set(empty) != set(ids):
+        raise ValueError("کیف پول یکی از کاربران از قبل موجودی دارد")
+    await session.execute(update(BotUser), [{"id": row.user_id, "wallet_balance": row.amount} for row in rows])
+
+
+async def _set_shop_openings(session: AsyncSession, rows: Sequence[OpeningBalance]) -> None:
+    if not rows:
+        return
+    # A wallet that exists already breaks the unique (user, shop) pair and stops the caller.
+    await session.execute(insert(ShopWallet), [
+        {"user_id": row.user_id, "reseller_id": normalize_shop_id(row.shop_id), "balance": row.amount} for row in rows
+    ])
 
 
 async def list_transactions(
