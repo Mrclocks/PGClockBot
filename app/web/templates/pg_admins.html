@@ -499,6 +499,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       </div>
       <details class="ds-acc" id="create-admin-more">
         <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
+      <div class="form-stack">
       <div class="form-row">
         <div>
           <label class="form-field">سقف حجم ادمین (گیگ)
@@ -528,6 +529,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       </div>
       <div class="ui-switch-list">
         {{ switch('is_sudo', 'دسترسی کامل (قدیمی)', help='فقط پنل‌های قدیمی؛ در نسخه‌های جدید از نقش استفاده کنید') }}
+      </div>
       </div>
       </details>
       </div></section>

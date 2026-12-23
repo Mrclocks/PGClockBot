@@ -435,6 +435,13 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds .ds-acc[open] .ds-chev { transform: rotate(-90deg); }
 .ds .ds-acc.is-risk summary { color: var(--destructive); }
 .ds .ds-acc.is-risk .ds-meta { background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive); }
+/* «تنظیمات بیشتر» as the last row of a padded card: edge to edge and flush with the card's bottom, so its
+   title stands in the middle between the line and the card's edge. Its fields keep the card's padding. */
+.ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child { margin-inline: calc(-1 * var(--box-pad)); margin-block: 0 calc(-1 * var(--box-pad)); }
+.ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child > summary { padding-inline: var(--box-pad); }
+.ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child > .form-stack { width: auto; margin-inline: var(--box-pad); padding-block: var(--box-pad); border-top: 1px dashed var(--dash); }
+/* Two switch lists in a row there (one of them can hide on its own) read as one divided list. */
+.ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child > .form-stack > .ui-switch-list:not([hidden]) + .ui-switch-list { border-top: 1px dashed var(--dash); padding-top: var(--box-gap); }
 .ds .ds-acc-note { margin: 0 var(--g4) var(--g3); font-size: var(--fs-2); color: var(--muted-fg); }
 /* Summary and rows are all 56 high with their content centred, and a dashed line separates every row —
    the summary from the first row too — so the space on both sides of each line is the same. */
@@ -812,11 +819,14 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   background: transparent !important; box-shadow: none !important;
 }
-/* …but a list of switches keeps its rows: 12 above and below each, and a dashed line between them. */
+/* …but a list of switches keeps its rows: 12 above and below each, and a dashed line between them.
+   A hidden input between or before the rows changes neither the line nor the top edge of the list. */
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) { padding: var(--g3) 0 !important; }
-.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):first-child { padding-top: 0 !important; }
+.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):first-child,
+.ds :is(.ds-rows, .ui-switch-list) > input[type="hidden"]:first-child + .ui-switch-row:not(.ui-switch-chip) { padding-top: 0 !important; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):last-child { padding-bottom: 0 !important; }
-.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) + .ui-switch-row { border-top: 1px dashed var(--dash) !important; }
+.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) + .ui-switch-row,
+.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) ~ input[type="hidden"] + .ui-switch-row { border-top: 1px dashed var(--dash) !important; }
 .ds .support-enabled { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--ctl-h); font-size: var(--fs-3); font-weight: 500; }
 .ds .ui-switch-section { display: flex; flex-direction: column; gap: var(--g2); }
 .ds .pay-dest-fields { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
@@ -829,7 +839,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   background: var(--control-bg); border-color: var(--input); color: var(--foreground);
 }
 /* In a container that spaces its children with gap, no child adds its own vertical margin. */
-.ds :is(.ds-body, .settings-form, .settings-main, .settings-modal-body, .form-stack, .ds-card, .settings-card, .edit-section, .pay-dest-fields, .pay-dest-rows) > * { margin-block: 0 !important; }
+.ds :is(.ds-body, .settings-form, .settings-main, .settings-modal-body, .form-stack, .ds-card, .settings-card, .edit-section, .pay-dest-fields, .pay-dest-rows) > :where(:not(.ds-acc:last-child)) { margin-block: 0 !important; }
 /* A section whose on/off switch is its header: title and switch share one row. */
 .ds .settings-card > .settings-card-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); padding: 0 !important; border: 0 !important; background: none !important; }
 .ds .settings-card > .settings-card-switch h2 { margin: 0; font-size: var(--fs-3); font-weight: 700; line-height: 1.25; }
