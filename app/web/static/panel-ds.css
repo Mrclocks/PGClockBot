@@ -247,7 +247,7 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 }
 /* A number box without a unit (count, sort order, numeric id) shows its number in the middle, in forms and in list
    rows alike. The base input rules carry long :not() chains that would push it to one side, so this is important. */
-.ds :is(input[type="number"], input[data-money], input[data-money-kind], input[inputmode="numeric"], input[inputmode="decimal"]) { text-align: center !important; }
+.ds :is(input[type="number"], input[data-money], input[data-money-kind], input[inputmode="numeric"], input[inputmode="decimal"], input.deposit-date) { text-align: center !important; }
 /* A box with its unit inside (تومان، گیگ، روز، …) keeps the number on the right. A list-row amount hides its unit
    (it is in the column title), so it stays a centred box. */
 .ds .ds-unit:not(.ds-pack-amt) > input { text-align: right !important; }
@@ -1351,7 +1351,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .ds-note[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 12%, transparent); }
 .ds .ds-note[data-tone="warn"] svg { stroke: var(--warn); }
 .ds .bc-line-value.deposit-value { flex: 0 1 auto; min-width: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
-.ds .form-field input.deposit-date[dir="ltr"] { text-align: center; }
 .ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--g3); }
 .ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
 .ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--g3); }
