@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Optional
 
@@ -8,11 +8,13 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -2766,7 +2768,89 @@ class PaymentReceiptFingerprint(Base):
     )
     file_unique_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
     sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    # Visual signature of the image (receipt_signature); NULL for older or unreadable images.
+    signature: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DepositRecord(Base):
+    """One bank deposit a shop has counted, so it is never accepted twice (shop_id NULL = platform).
+
+    A deposit arrives through the bot (``payment_id``) or is written down by support staff who sold by hand.
+    The row outlives its payment: deleting old orders clears ``payment_id`` and keeps ``payment_ref``.
+    ``review`` holds what staff read off a receipt that is not approved yet; ``used`` blocks the same deposit;
+    ``released`` was given back by an authorized person, with the reason.
+    """
+
+    __tablename__ = "deposit_records"
+    __table_args__ = (
+        Index("uq_deposit_records_payment", "payment_id", unique=True,
+              postgresql_where=text("payment_id IS NOT NULL")),
+        Index("uq_deposit_records_request", "request_key", unique=True,
+              postgresql_where=text("request_key IS NOT NULL")),
+        # The same bank transaction counts once; staff who accept a repeat on purpose leave ``reuse_note``.
+        Index(
+            "uq_deposit_records_transaction",
+            text("coalesce(shop_id, 0)"), "tracking_number", "amount", text("coalesce(paid_on, DATE '1970-01-01')"),
+            text("coalesce(card_last4, '')"), unique=True,
+            postgresql_where=text("status = 'used' AND tracking_number IS NOT NULL AND reuse_note IS NULL"),
+        ),
+        Index("ix_deposit_records_shop", "shop_id", "id"),
+        Index("ix_deposit_records_shop_amount", "shop_id", "amount", "created_at"),
+        Index("ix_deposit_records_tracking", "tracking_number"),
+        CheckConstraint("amount > 0", name="ck_deposit_records_amount"),
+        CheckConstraint("status IN ('review', 'used', 'released')", name="ck_deposit_records_status"),
+        CheckConstraint("source IN ('bot', 'manual')", name="ck_deposit_records_source"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    source: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(12), default="used", server_default="used")
+    amount: Mapped[int] = mapped_column(BigInteger)
+    method: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # As printed on the receipt, in ASCII digits.
+    tracking_number: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # The shop's card the money went to.
+    card_last4: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
+    paid_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    payment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), nullable=True)
+    # Plain numbers, kept for staff after the payment and its order are deleted.
+    payment_ref: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    order_ref: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Hand sales: what was sold and to whom, in the words of the person who sold it.
+    purpose: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    customer_label: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Why an authorized person accepted a deposit that looked already used.
+    reuse_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    reuse_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    release_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    released_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A hand sale delivered from its record: ``delivering`` is claimed before the panel is called,
+    # ``check`` means the outcome is unknown and a person must look before trying again.
+    delivery_status: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    delivery_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    delivery_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    service_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("user_services.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DepositImage(Base):
+    """What identifies one receipt photo of a counted deposit; the photo itself is not kept here."""
+
+    __tablename__ = "deposit_images"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    record_id: Mapped[int] = mapped_column(ForeignKey("deposit_records.id", ondelete="CASCADE"), index=True)
+    file_unique_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
+    sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    signature: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
 
 
 class PointsTransaction(Base):

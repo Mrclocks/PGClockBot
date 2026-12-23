@@ -27,6 +27,7 @@ from app.services.approval_rule import (
     unique_receipt_clause,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.deposit_review import needs_person
 from app.services.trust_limits import holds_receipt
 from app.services.receipt_risk import assess_receipt, holds_auto_approval
 from app.services.receipts import auto_approve_receipt
@@ -127,7 +128,7 @@ async def _approve_one(
         if risk.needs_review:
             await _stop_retrying(session, payment_id)
             return False
-    if await holds_receipt(session, shop_id, int(payment.user_id)):
+    if await holds_receipt(session, shop_id, int(payment.user_id)) or await needs_person(session, payment, shop_id):
         await _stop_retrying(session, payment_id)
         return False
     user = await session.get(BotUser, payment.user_id)

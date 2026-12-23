@@ -51,6 +51,7 @@ from app.services.pg_admin_roles import (
     resolve_new_admin_role,
 )
 from app.services.pg_role_ceiling import new_admin_data_limit
+from app.services.deposit_ledger import move_deposits_to_platform
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
@@ -70,6 +71,8 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("orders", "سفارش‌ها"),
     ("payments", "پرداخت‌ها و تأیید رسید"),
     ("payment_void", "ابطال پرداخت تأییدشده"),
+    ("deposits", "واریزهای مصرف‌شده: جستجو و ثبت فروش دستی"),
+    ("deposit_override", "پذیرفتن یا آزاد کردن واریز تکراری"),
     ("tickets", "پشتیبانی"),
     ("stats", "آمار"),
     ("demo_users", "مدیریت کاربران دمو"),
@@ -132,7 +135,7 @@ class FeaturePermGroup:
 # Display groups for the permission switches; every FEATURE_PERMS key is in exactly one group.
 # Risky money and data actions sit in their own group and are off by default.
 FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
-    ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "stats", "custom_service_name")),
+    ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "deposits", "stats", "custom_service_name")),
     ("مشتریان", False, ("tickets", "customer_notes", "customer_services", "service_import_assign", "demo_users",
                         "trial_users", "trial_users_manage", "trial_reset", "customers_block", "customers_approve",
                         "outage_reports")),
@@ -140,7 +143,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
                                    "referral_gifts", "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "trust_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
+    ("عملیات حساس مالی", True, ("payment_void", "deposit_override", "wallet_adjust", "loyalty_adjust", "trust_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
                             "accounts_disable", "services_disable")),
 )
 
@@ -1736,6 +1739,9 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "service_link_reset_per_period",
         "service_link_reset_plans",
         "service_freeze_plans",
+        "deposit_guard_enabled",
+        "deposit_similar_enabled",
+        "deposit_tracking_required",
         "receipt_risk_enabled",
         "receipt_risk_hold_auto_approve",
         "trust_enforcement_enabled",
@@ -2685,6 +2691,7 @@ async def _revoke_reseller_tree(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)
     )
     await move_members_to_platform(session, user_id)
+    await move_deposits_to_platform(session, int(user_id))
     await session.execute(
         update(Order).where(Order.reseller_id == user_id).values(reseller_id=None)
     )

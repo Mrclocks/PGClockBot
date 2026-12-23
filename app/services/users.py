@@ -45,6 +45,7 @@ from app.services.entry_approval_config import (
     touches_entry_approval,
 )
 from app.services.trust_settings import TRUST_DEFAULTS, WEB_FIELDS as TRUST_FIELDS
+from app.services.deposit_settings import DEPOSIT_DEFAULTS, WEB_FIELDS as DEPOSIT_FIELDS
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
 from app.services.auto_renew_settings import (
     AUTO_RENEW_DEFAULTS,
@@ -1079,6 +1080,7 @@ DEFAULT_SETTINGS = {
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_adm_trust": "🛡 اعتماد مشتریان",
+    "btn_adm_deposits": "🏦 واریزها",
     "btn_adm_inbox": "📥 مرکز اقدام",
     "btn_res_inbox": "📥 مرکز اقدام",
     "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
@@ -1086,6 +1088,7 @@ DEFAULT_SETTINGS = {
     "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_res_trust": "🛡 اعتماد مشتریان",
+    "btn_res_deposits": "🏦 واریزها",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",
     "btn_pg_users": "👥 کاربران",
@@ -1461,6 +1464,7 @@ DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
+DEFAULT_SETTINGS.update(DEPOSIT_DEFAULTS)
 DEFAULT_SETTINGS.update(TRUST_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
@@ -1658,6 +1662,7 @@ SETTING_GROUPS = {
             "اگر همان تصویر رسید برای پرداخت دیگری دیده شود",
             [("warn", "هشدار به بررسی‌کننده"), ("block", "رد کردن آپلود")],
         ),
+        *DEPOSIT_FIELDS,
         *RECEIPT_RISK_FIELDS,
         *TRUST_FIELDS,
     ],

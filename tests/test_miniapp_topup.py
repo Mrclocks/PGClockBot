@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.miniapp_pages import register_miniapp_pages
 from app.api.miniapp_topup import register_miniapp_topup
 from app.db.models import Base, BotUser, Payment, WalletTransaction
+from app.services.deposit_matching import ReceiptMarks
 from app.services import payment_settlement
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from app.services.wallet_topup import RECEIPT_MAX_BYTES, receipt_image_kind
@@ -96,7 +97,7 @@ class MiniAppTopupTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.api.miniapp_pages.assert_mini_force_join", AsyncMock()),
             patch("app.api.miniapp_pages.get_all_settings", AsyncMock(side_effect=settings)),
             patch("app.api.miniapp_topup.open_notify_bot_for_user", AsyncMock(side_effect=lambda *a, **k: (self.bot, False))),
-            patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value=None)),
+            patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks())),
             patch("app.services.receipts.notify_pending_approval", self.notify_pending),
             patch("app.services.receipts.notify_auto_approve", AsyncMock()),
             patch("app.services.receipts.notify_wallet_topup_ok", AsyncMock()),

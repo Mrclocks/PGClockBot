@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.models import (
     Base, BotUser, Order, Payment, PaymentReceipt, PaymentReviewMessage, PaymentStatus, Plan,
 )
+from app.services.deposit_matching import ReceiptMarks
 from app.services import payment_receipts as pr
 from app.services.receipts import submit_receipt
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
@@ -65,7 +66,7 @@ class ReceiptCase(unittest.IsolatedAsyncioTestCase):
             return "first answer"
 
         patches = [
-            patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value=None)),
+            patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks())),
             patch("app.services.receipts.process_receipt", review),
             patch("app.services.receipts.find_duplicate_receipts", AsyncMock(side_effect=lambda *a, **k: self.duplicates)),
             patch("app.services.receipts.get_receipt_dup_policy", AsyncMock(side_effect=lambda *a, **k: self.dup_policy)),

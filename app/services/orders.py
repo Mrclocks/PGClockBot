@@ -53,7 +53,8 @@ from app.db.models import (
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
-from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
+from app.services.deposit_ledger import DepositReuse, assert_deposit_unused, count_deposit, uncount_deposit
+from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision, reviewer_label
 from app.services.customer_trust import record_approval, record_rejection
 from app.services.trust_limits import assert_method_open, block_after_fakes
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
@@ -1335,6 +1336,9 @@ async def _claim_payable_order(
     return order
 
 
+MANUAL_APPROVAL_ACTOR = "تأیید دستی سفارش بدون رسید"
+
+
 async def manual_fulfill_unpaid_order(
     session: AsyncSession,
     order: Order,
@@ -1380,6 +1384,8 @@ async def manual_fulfill_unpaid_order(
         review_note=(note or "").strip() or "web manual approve",
     )
     session.add(payment)
+    await session.flush()
+    await count_deposit(session, payment, actor=MANUAL_APPROVAL_ACTOR)
     await session.commit()
     await session.refresh(order)
     await session.refresh(payment)
@@ -2085,6 +2091,7 @@ async def _resume_approved_payment(
             payment.review_note = (
                 payment.review_note or "wallet topup blocked: credit failed"
             )
+            await uncount_deposit(session, topup_payment_id)
             await session.commit()
             raise
         await open_followup(session, FollowupKind.TOPUP, topup_payment_id)
@@ -2200,9 +2207,15 @@ async def approve_payment(
     bot=None,
     attempt: DeliveryAttempt | None = None,
     actor: StaffActor | None = None,
+    reuse: DepositReuse | None = None,
 ) -> Order | None:
-    """Approve a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log."""
+    """Approve a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log.
+
+    A receipt whose deposit was used before raises ``DepositError`` and stays pending; ``reuse`` is an
+    authorized person's decision to accept it.
+    """
     payment_id = int(payment.id)
+    await assert_deposit_unused(session, payment, reuse)
     # DB-only claim: disable autoflush so a dirty in-memory status cannot
     # rewrite the row to pending before the conditional UPDATE runs.
     with session.no_autoflush:
@@ -2245,6 +2258,8 @@ async def approve_payment(
             raise ValueError(
                 "کاربر پرداخت‌کننده برای شارژ کیف پول یافت نشد — تأیید لغو شد"
             )
+        # Before the credit, which commits: the deposit is counted exactly when the wallet is.
+        await count_deposit(session, payment, actor=await reviewer_label(session, reviewer_tg, actor), reuse=reuse)
         try:
             topup_shop = (
                 int(payment.wallet_shop_id)
@@ -2265,6 +2280,7 @@ async def approve_payment(
             payment.review_note = (
                 payment.review_note or "wallet topup blocked: credit failed"
             )
+            await uncount_deposit(session, payment_id)
             await session.commit()
             raise
         decided_by = await record_payment_decision(
@@ -2351,6 +2367,7 @@ async def approve_payment(
         session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
     )
     await record_approval(session, payment, order, decided_by)
+    await count_deposit(session, payment, actor=decided_by.label if decided_by else None, reuse=reuse)
     await session.commit()
     await session.refresh(order)
     await _sync_payment_review_messages(session, payment_id, bot=bot)

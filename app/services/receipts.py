@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Receipt submission: manual admin approve or optional auto-approve."""
 
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from aiogram import Bot
@@ -9,10 +10,12 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Order, Payment, Plan
+from app.db.models import Order, Payment, PaymentReceiptFingerprint, Plan
 from app.services.delivery import send_delivery_to_user
 from app.services.customer_trust import trust_note, trust_of
 from app.services.db_safe import rollback_quiet
+from app.services.deposit_matching import DepositEvidence, DepositMatch, ReceiptMarks, counted_matches
+from app.services.deposit_review import matches_note, matches_of_receipt, needs_person
 from app.services.formatting import format_message
 from app.services.notifications import (
     notify_approved_delivery_stuck,
@@ -42,11 +45,14 @@ from app.services.receipt_risk import (
     risk_note,
 )
 from app.services.receipt_fingerprints import (
-    download_receipt_sha256,
+    OTHER_SHOP_WARNING,
+    blocks_upload,
+    download_receipt_marks,
     find_duplicate_receipts,
     format_dup_warning,
     get_receipt_dup_policy,
     store_receipt_fingerprint,
+    used_in_other_shop,
 )
 from app.services.approval_rule import (
     is_delayed_purchase,
@@ -59,6 +65,51 @@ from app.services.users import get_all_settings, get_setting, on
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class PhotoCheck:
+    """Where the photo of an arriving receipt was seen before."""
+
+    duplicates: list[PaymentReceiptFingerprint]
+    counted: list[DepositMatch]
+    in_other_shop: bool
+
+    def note(self, matches: list[DepositMatch] | None = None) -> str | None:
+        """The reviewer's warning; ``matches`` are all earlier uses of the deposit when they are known."""
+        seen = self.counted if matches is None else matches
+        shown = {match.record.payment_ref for match in seen if match.record is not None} | {m.payment_id for m in seen}
+        others = [row for row in self.duplicates if row.payment_id not in shown]
+        lines = [matches_note(seen), format_dup_warning(others), OTHER_SHOP_WARNING if self.in_other_shop else None]
+        return "\n\n".join(line for line in lines if line) or None
+
+
+async def _check_photo(
+    session: AsyncSession, payment: Payment, marks: ReceiptMarks, *, shop_id: int | None
+) -> PhotoCheck:
+    file = {"file_unique_id": marks.file_unique_id, "sha256": marks.sha256, "shop_id": shop_id}
+    return PhotoCheck(
+        duplicates=await find_duplicate_receipts(session, exclude_payment_id=int(payment.id), **file),
+        counted=await counted_matches(session, shop_id, DepositEvidence(photos=(marks,)), payment_id=int(payment.id)),
+        in_other_shop=await used_in_other_shop(session, **file),
+    )
+
+
+async def _duplicate_refusal(
+    session: AsyncSession, payment: Payment, photo: PhotoCheck, *, shop_id: int | None
+) -> str | None:
+    """The customer's answer when the shop refuses used photos at upload; None lets the photo through."""
+    if not photo.duplicates and not photo.counted:
+        return None
+    if await get_receipt_dup_policy(session, reseller_id=shop_id) != "block":
+        return None
+    if not photo.counted and not await blocks_upload(session, photo.duplicates, user_id=int(payment.user_id)):
+        return None
+    return format_message(
+        "⛔ رسید تکراری",
+        "این تصویر قبلاً برای پرداخت دیگری ثبت شده و طبق تنظیمات فروشگاه رد شد.\n"
+        "اگر اشتباه است با پشتیبانی تماس بگیرید.",
+    )
 
 
 async def submit_receipt(
@@ -77,7 +128,7 @@ async def submit_receipt(
 
     Duplicate policy (``receipt_dup_policy``):
     - ``warn`` (default): still accept; warn reviewers with earlier payment ids
-    - ``block``: reject upload when fingerprint matches another payment
+    - ``block``: reject the upload when the photo was used, or waits, for another payment of this shop
     """
     shop_rid = None
     if payment.is_wallet_topup:
@@ -90,22 +141,11 @@ async def submit_receipt(
         if ord_row and ord_row.reseller_id:
             shop_rid = int(ord_row.reseller_id)
 
-    sha = await download_receipt_sha256(bot, file_id)
-    matches = await find_duplicate_receipts(
-        session,
-        file_unique_id=file_unique_id,
-        sha256=sha,
-        exclude_payment_id=int(payment.id),
-    )
-    policy = await get_receipt_dup_policy(session, reseller_id=shop_rid)
-    if matches and policy == "block":
-        warn = format_dup_warning(matches)
-        return format_message(
-            "⛔ رسید تکراری",
-            (warn + "\n\n" if warn else "")
-            + "این تصویر قبلاً برای پرداخت دیگری ثبت شده و طبق تنظیمات فروشگاه رد شد.\n"
-            "اگر اشتباه است با پشتیبانی تماس بگیرید.",
-        )
+    marks = replace(await download_receipt_marks(bot, file_id), file_unique_id=(file_unique_id or "").strip() or None)
+    photo = await _check_photo(session, payment, marks, shop_id=shop_rid)
+    refusal = await _duplicate_refusal(session, payment, photo, shop_id=shop_rid)
+    if refusal:
+        return refusal
 
     refusal = await _review_room_refusal(session, payment, shop_id=shop_rid)
     if refusal:
@@ -119,8 +159,7 @@ async def submit_receipt(
         await session.refresh(payment)
         if accepts_extra_receipt(payment, now=datetime.now(timezone.utc)):
             # A later photo of the same purchase joins its review instead of opening a second one.
-            return await _add_extra(session, payment, bot=bot, file_id=file_id, file_unique_id=file_unique_id,
-                                    sha=sha, note=format_dup_warning(matches) if matches else None)
+            return await _add_extra(session, payment, bot=bot, file_id=file_id, marks=marks, note=photo.note())
         # A day later it is a new receipt for the payment, reviewed again as before.
         await attach_receipt(session, payment, file_id)
     payment_id = int(payment.id)
@@ -129,7 +168,8 @@ async def submit_receipt(
             session,
             payment_id=payment_id,
             file_unique_id=file_unique_id,
-            sha256=sha,
+            sha256=marks.sha256,
+            signature=marks.signature,
             commit=True,
         )
     except SQLAlchemyError:
@@ -140,10 +180,12 @@ async def submit_receipt(
         # The rollback expired the payment; reload the committed row before reviewing it.
         await session.refresh(payment)
 
-    dup_note = format_dup_warning(matches) if matches else None
-    risk = await _assess_risk(session, payment, shop_id=shop_rid, duplicates=len(matches or []))
+    matches = await matches_of_receipt(session, payment, shop_rid)
+    risk = await _assess_risk(
+        session, payment, shop_id=shop_rid, duplicates=len(photo.duplicates) + len(photo.counted)
+    )
     notes = [note for note in (
-        dup_note, risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
+        photo.note(matches), risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
     ) if note]
     answer = await process_receipt(
         session,
@@ -179,17 +221,17 @@ async def _review_room_refusal(session: AsyncSession, payment: Payment, *, shop_
 
 
 async def _add_extra(
-    session: AsyncSession, payment: Payment, *, bot: Bot, file_id: str, file_unique_id: str | None,
-    sha: str | None, note: str | None,
+    session: AsyncSession, payment: Payment, *, bot: Bot, file_id: str, marks: ReceiptMarks, note: str | None,
 ) -> str:
-    answer = await add_extra_receipt(session, payment, file_id=file_id, file_unique_id=file_unique_id, note=note)
+    answer = await add_extra_receipt(session, payment, file_id=file_id, file_unique_id=marks.file_unique_id, note=note)
     if answer != EXTRA_ADDED:
         return answer
     payment_id = int(payment.id)
     try:
         # Later payments are checked against this photo too.
         await store_receipt_fingerprint(
-            session, payment_id=payment_id, file_unique_id=file_unique_id, sha256=sha, commit=True
+            session, payment_id=payment_id, file_unique_id=marks.file_unique_id, sha256=marks.sha256,
+            signature=marks.signature, commit=True,
         )
     except SQLAlchemyError:
         logger.warning("extra receipt fingerprint not stored payment=%s", payment_id, exc_info=True)
@@ -388,7 +430,9 @@ async def _approves_at_once(
     if await _risk_holds(session, risk, shop_rid) or await holds_receipt(session, shop_rid, int(payment.user_id)):
         return False
     limits = limits_from_settings(await get_all_settings(session, reseller_id=shop_rid))
-    return await meets_approval_limits(session, payment, shop_id=shop_rid, limits=limits)
+    if not await meets_approval_limits(session, payment, shop_id=shop_rid, limits=limits):
+        return False
+    return not await needs_person(session, payment, shop_rid)
 
 
 async def process_receipt(

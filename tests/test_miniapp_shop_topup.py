@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.api.miniapp_topup import register_miniapp_topup
 from app.db.models import Payment, PaymentMethod, PaymentStatus
+from app.services.deposit_matching import ReceiptMarks
 from app.services.reseller_bots import ShopBotUnavailable
 from app.services.users import clear_settings_cache, set_setting
 from tests.test_miniapp_shop_readonly import CUSTOMER, KEY, OTHER_KEY, OTHER_SHOP, SHOP, ShopFixture
@@ -37,7 +38,7 @@ class ShopTopupTests(ShopFixture):
         self.notify_pending = AsyncMock()
         for p in (
             patch("app.api.miniapp_topup.open_notify_bot_for_user", self.opener),
-            patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value=None)),
+            patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks())),
             patch("app.services.receipts.notify_pending_approval", self.notify_pending),
         ):
             p.start()
