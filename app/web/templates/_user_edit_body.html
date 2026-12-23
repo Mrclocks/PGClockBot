@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import num_stepper %}
+{% from "macros.html" import num_stepper, children_right_field %}
 {% from "_ds.html" import ds_switch %}
 {% from "_trust.html" import trust_badge %}
 {% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
@@ -118,6 +118,7 @@
       </select>
       <small class="muted">نقش پاسارگارد، سقف‌ها و دسترسی‌ها از همین پلن گرفته می‌شود؛ اگر پنل چند نقش دارد، انتخاب پلن لازم است.</small>
     </label>
+    {% if can_set_children_right %}{{ children_right_field(show_when='#user-' ~ user.id ~ '-role:reseller') }}{% endif %}
     {% endif %}
     <div class="actions">
       <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>

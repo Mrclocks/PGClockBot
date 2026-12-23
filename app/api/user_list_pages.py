@@ -22,6 +22,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
 from app.services.customer_trust import trust_for_staff
 from app.services.list_query import normalize_search_q, parse_record_id
+from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
 
@@ -194,6 +195,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     web_permissions=perms,
                     bot_permissions=perms,
                     panel_base_url=await get_reseller_panel_base_url(session),
+                    may_create_children=choice_from_form(form, staff),
                 )
             except Exception as e:
                 return redirect_msg("/users", err=user_safe_error(e, fallback="تغییر نقش ناموفق بود"))

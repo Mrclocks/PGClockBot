@@ -4,7 +4,8 @@ Moving happens at renewal: the owner pays the target package's renewal invoice, 
 extends from the current expiry and the target's capacity applies at once. Self-service is
 limited to packages that differ only in capacity, duration and price (same permissions, panel
 role, groups and fixed billing), so a package change can never widen or narrow what the shop
-may do. A smaller package is offered only when the shop's live usage fits it.
+may do. The one exception is a package that lets its representatives create sub-representatives:
+moving to it turns that on, and no move turns it off. A smaller package is offered only when the shop's live usage fits it.
 
 Every renewal carries the subscription's ``renew_generation`` read when the page was shown,
 so a repeated tap or form submission renews once.
@@ -17,10 +18,13 @@ from dataclasses import dataclass
 from datetime import timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB, is_payg
+from app.services.db_safe import rollback_quiet
+from app.services.new_shop_children import package_lets_children
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_SUBSCRIPTION,
@@ -36,6 +40,7 @@ from app.services.pg_admin_subscription import (
     renew_subscription,
 )
 from app.services.pg_quota import _as_int
+from app.services.representative_rights import grant_with_package
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 
@@ -99,6 +104,10 @@ class PackageChoice:
     @property
     def label(self) -> str:
         return RELATION_LABELS[self.relation]
+
+    @property
+    def lets_children(self) -> bool:
+        return package_lets_children(self.plan)
 
 
 @dataclass(slots=True)
@@ -329,7 +338,7 @@ async def renew_package(
     await assert_shop_allows_renew(session, profile)
     if is_payg(profile):
         raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
-    uname = _pg_username(profile)
+    uname, profile_id = _pg_username(profile), int(profile.id)
     target = await session.get(ResellerPlan, int(plan_id))
     if target is None:
         raise ValueError("بسته پیدا نشد")
@@ -348,6 +357,13 @@ async def renew_package(
         charge_wallet=charge_wallet,
         moving=changed,
     )
+    if changed and package_lets_children(target):
+        try:
+            await grant_with_package(session, profile_id)
+        except SQLAlchemyError:
+            # The renewal is paid and applied; the owner can still turn this on for the shop.
+            logger.exception("sub-representative right not granted profile=%s plan=%s", profile_id, plan_id)
+            await rollback_quiet(session)
     out = {**result, "plan_name": target.name, "changed": changed}
     try:
         from app.services.reseller_purchase_notify import notify_package_wallet_renew

@@ -1,7 +1,7 @@
 """The smart assistant: connected AI models, chat lines and monthly usage.
 
-Revision ID: 0197_assistant
-Revises: 0196_receipt_texts
+Revision ID: 0198_assistant
+Revises: 0197_plan_children_right
 
 Adds ``assistant_models``, ``assistant_messages`` and ``assistant_usage``. Idempotent; the
 downgrade drops only these tables.
@@ -14,8 +14,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0197_assistant"
-down_revision: Union[str, None] = "0196_receipt_texts"
+revision: str = "0198_assistant"
+down_revision: Union[str, None] = "0197_plan_children_right"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

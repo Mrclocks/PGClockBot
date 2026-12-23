@@ -26,6 +26,7 @@ from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.numbers import parse_int
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import set_plan_carry_from_form
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import (
@@ -227,6 +228,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "can_create_template": staff_can_create_pg_template(staff),
                 "is_platform_admin": is_platform_admin(staff),
                 "reseller_plans": reseller_plans,
+                "can_set_children_right": is_explicit_owner_staff(staff),
                 "reseller_plans_err": reseller_plans_err,
                 "feature_perms": feature_perms,
                 "pg_roles": pg_roles,

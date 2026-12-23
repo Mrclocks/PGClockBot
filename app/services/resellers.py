@@ -53,6 +53,7 @@ from app.services.pg_admin_roles import (
 from app.services.pg_role_ceiling import new_admin_data_limit
 from app.services.deposit_ledger import move_deposits_to_platform
 from app.services.representative_group_roles import plan_group_limit, plan_role_id
+from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
@@ -676,6 +677,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
             "حجم اضافه در تمدید: <b>" + ("حفظ می‌شود" if keep_gb else "پاک می‌شود") + "</b> · "
             "کاربر اضافه در تمدید: <b>" + ("حفظ می‌شود" if keep_users else "پاک می‌شود") + "</b>"
         )
+    if package_lets_children(plan):
+        lines.append("ساخت زیرنماینده: <b>دارد</b>")
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
         f"گروه‌های پاسارگارد: <code>{html.escape(groups) if groups else '—'}</code>"
@@ -1311,12 +1314,14 @@ async def provision_reseller(
     panel_base_url: str = "",
     reuse_existing: bool = False,
     shop_username: str | None = None,
+    may_create_children: bool | None = None,
 ) -> dict:
     """Activate reseller: PG admin + web panel creds + optional bot-token setup link.
 
     Manual grant paths keep ``reuse_existing=False`` so an already-active shop raises
     instead of silently returning without secrets. Approve retries pass ``True``.
     ``shop_username`` is the admin's chosen login; empty means a generated one.
+    ``may_create_children`` is the owner's choice for this shop; None follows the package.
     """
     from app.services.pasarguard import get_pg
     from app.services.pg_admin_subscription import (
@@ -1479,6 +1484,7 @@ async def provision_reseller(
         profile.allow_pg_panel_access = allow_pg_access
         profile.pg_login_allowed = allow_pg_login
         profile.panel_login_paused = False
+        profile.can_create_children = new_shop_may_create_children(plan, may_create_children)
         await session.commit()
     except Exception as e:
         if pg_username:
@@ -2000,12 +2006,14 @@ async def provision_existing_pg_admin(
     web_permissions: str | None = None,
     share_pg_panel_url: bool | None = None,
     confirm_mode_change: bool = False,
+    may_create_children: bool | None = None,
 ) -> tuple[ResellerProfile | None, str | None, str | None]:
     """Grant web + shop access to an existing PG admin using a reseller plan.
 
     Creates/updates a ResellerProfile linked to ``pg_username`` (no new PG admin).
     Refuses when a PgStaffAccess row exists (Phase D2 — no automatic conversion).
     Optional ``web_permissions`` overrides the plan defaults (same keys as create-reseller).
+    ``may_create_children`` None follows the plan for a new shop and leaves an existing one as it is.
     Returns ``(profile, setup_hint, error)``.
     """
     from app.services.pg_staff_access import (
@@ -2188,6 +2196,8 @@ async def provision_existing_pg_admin(
         # Store operator note on profile via unused field if present; else ignore
         pass
     profile.is_active = True
+    if current is None or may_create_children is not None:
+        profile.can_create_children = new_shop_may_create_children(plan, may_create_children)
     allow_pg_access = plan_allows_pg_panel_access(plan)
     if share_pg_panel_url is not None:
         share_pg = bool(share_pg_panel_url)
@@ -2254,6 +2264,7 @@ async def convert_staff_to_reseller(
     plan_id: int,
     password: str = "",
     note: str = "",
+    may_create_children: bool | None = None,
 ) -> tuple[ResellerProfile | None, str | None, str | None]:
     """Owner-approved explicit migration: pg_staff → reseller (one web path).
 
@@ -2299,6 +2310,7 @@ async def convert_staff_to_reseller(
         password=pwd,
         plan_id=plan_id,
         note=note or "converted from pg_staff",
+        may_create_children=may_create_children,
     )
     if err and profile is None:
         # Staff delete was flushed but not committed; restore prior state.

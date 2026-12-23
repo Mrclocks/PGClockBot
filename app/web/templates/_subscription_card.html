@@ -50,6 +50,7 @@
   <div class="sub-pack-head"><strong dir="auto">{{ plan.name }}</strong><span class="badge {{ {'upgrade': 'ok', 'downgrade': 'warn'}.get(choice.relation, 'info') }}">{{ choice.label }}</span></div>
   <p class="sub-pack-price"><strong>{{ choice.invoice.total | money }}</strong> <span>تومان · {{ (plan.duration_days | num) ~ ' روز' if plan.duration_days else 'بدون انقضا' }}</span></p>
   {{ capacity_lines(plan.included_gb, plan.included_users) }}
+  {% if choice.lets_children %}<p class="muted sub-pack-note">اجازهٔ ساخت زیرنماینده دارد</p>{% endif %}
   <div class="sub-pack-foot">{{ renew_action(choice, wallet, generation, csrf_token) }}</div>
 </li>
 {%- endmacro %}

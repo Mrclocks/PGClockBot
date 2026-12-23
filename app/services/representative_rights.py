@@ -87,6 +87,14 @@ async def _depth_of(session: AsyncSession, profile_id: int) -> int | None:
     return await session.scalar(select(OrgPrincipal.depth).where(OrgPrincipal.reseller_profile_id == profile_id))
 
 
+async def grant_with_package(session: AsyncSession, profile_id: int) -> None:
+    """Turn the switch on for a level-1 shop that paid to move to a package with this right."""
+    if await _depth_of(session, profile_id) != DEPTH_ONE:
+        return
+    await session.execute(update(ResellerProfile).where(ResellerProfile.id == profile_id).values(can_create_children=True))
+    await session.commit()
+
+
 async def set_may_create_children(session: AsyncSession, profile_id: int, *, allow: bool, actor_is_owner: bool) -> bool:
     """Set and commit the switch of one level-1 representative; return the new value."""
     if not actor_is_owner:

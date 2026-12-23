@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label, load_failed %}
+{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, modal_title, page_header, act_label, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% macro edit_opener(uname) -%}
 data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
@@ -343,6 +343,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         {{ switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', checked=false, help='فقط اگر این ادمین از قبل نماینده است و نوع پلن جدید فرق دارد') }}
         {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
       </div>
+      {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
       <div class="flash warn">پلن پیش‌فرض «ظرفیت فعلی» سقف حجم/کاربر همین ادمین در پاسارگارد را حفظ می‌کند و صفر نمی‌کند. برای سقف ثابت پلن دیگری انتخاب کنید.</div>
       <label class="form-field">رمز عبور مشترک
         <input name="web_password" type="password" autocomplete="new-password" dir="ltr"
@@ -412,7 +413,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <input name="note" placeholder="نماینده فروش" />
         <small class="muted">اختیاری</small>
       </label>
-      {% if owner_can_toggle_oversell %}<div class="ui-switch-list">{{ oversell_create_switch() }}</div>{% endif %}
+      {% if owner_can_toggle_oversell %}{{ children_right_field() }}<div class="ui-switch-list">{{ oversell_create_switch() }}</div>{% endif %}
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
         <button class="btn" type="submit" {% if not grant_plans %}disabled{% endif %}>{{ icon('plus', 'btn-ico') }}اعطای دسترسی نماینده</button>
@@ -494,6 +495,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند', id='create-share-pg') }}
           {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
         </div>
+        {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
       </div>
       <details class="ds-acc" id="create-admin-more">
         <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>

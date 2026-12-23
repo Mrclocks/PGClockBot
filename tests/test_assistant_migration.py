@@ -13,7 +13,7 @@ from alembic.runtime.migration import MigrationContext
 from app.db.models import AssistantMessage, AssistantModel, AssistantUsage
 from tests.postgres_support import scoped_sync_engine
 
-MIGRATION = Path(__file__).resolve().parent.parent / "alembic" / "versions" / "0197_assistant.py"
+MIGRATION = Path(__file__).resolve().parent.parent / "alembic" / "versions" / "0198_assistant.py"
 TABLES = [model.__table__ for model in (AssistantModel, AssistantMessage, AssistantUsage)]
 
 

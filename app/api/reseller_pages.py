@@ -20,6 +20,7 @@ from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.db_safe import rollback_quiet
 from app.services.list_query import parse_record_id
 from app.services.pasarguard import get_pg
+from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
@@ -251,6 +252,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "feature_perms": FEATURE_PERMS,
                 "pg_roles": roles,
                 "reseller_plans": reseller_plans,
+                "can_set_children_right": is_explicit_owner_staff(staff),
                 "panel_url": panel_url,
                 "custom_panel_url": custom_url,
                 "default_panel_url": default_url,
@@ -347,6 +349,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 pg_role_id=pg_role_id,
                 panel_base_url=panel_url,
                 shop_username=str(form.get("shop_username") or ""),
+                may_create_children=choice_from_form(form, staff),
             )
         except Exception as e:
             return RedirectResponse(f"/resellers?err={_q(str(e))}", status_code=303)

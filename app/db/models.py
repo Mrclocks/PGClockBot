@@ -2296,6 +2296,8 @@ class ResellerPlan(Base):
     pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # New representatives of this package reach only those groups; off for packages made before this switch.
     limit_to_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # New representatives of this package may create sub-representatives; the ones it already made keep their own switch.
+    can_create_children: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # subscription | current_capacity | addon_volume | addon_users
     plan_kind: Mapped[str] = mapped_column(String(32), default="subscription")
     # Subscription period in days; 0 = no time limit (also skip for PAYG)
