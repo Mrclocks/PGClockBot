@@ -30,6 +30,7 @@ from app.bot.handlers.reseller_reps import (
     assert_groups_choosable,
     change_child_groups,
     change_child_share,
+    price_summary,
     room_intro,
     share_steps,
 )
@@ -58,7 +59,7 @@ async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] |
 OWNER_SHARE_WIZARD = register_wizard(Wizard(
     key="kidown", title="حجم و کاربر زیرنماینده", steps=share_steps("بستهٔ نمایندهٔ بالادست"),
     authorize=_owner, submit=change_child_share, load_intro=room_intro,
-    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS,
+    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_summary=price_summary,
 ))
 
 OWNER_GROUPS_WIZARD = register_wizard(Wizard(
