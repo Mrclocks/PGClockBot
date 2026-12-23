@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -48,6 +49,7 @@ sent=""
 while [ $# -gt 0 ]; do case "$1" in -T) cp "$2" "$FAKE/sent"; sent=1; shift ;; -H) echo "$2" >>"$FAKE/headers"; shift ;; esac; shift; done
 if [ -n "$sent" ]; then printf 200; exit; fi
 config="$(cat)"; echo "$config" >>"$FAKE/telegram"
+[ -n "${FAKE_TELEGRAM_DOWN:-}" ] && exit 22
 [[ "$config" == *getWebhookInfo* ]] && echo '{"ok":true,"result":{"url":"https:\\/\\/old.example.com\\/index.php?secret=ab&x=1"}}'
 exit 0
 """
@@ -97,12 +99,12 @@ class ExportScriptTests(unittest.TestCase):
         self.database(mirza_tables())
         return bot
 
-    def run_script(self, *args: str, folder: Path | None = None, answer: str = "") -> subprocess.CompletedProcess[str]:
+    def run_script(self, *args: str, folder: Path | None = None, answer: str = "", **extra: str) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "FAKE": str(self.fake), "FAKE_FOLDER": str(folder or ""),
             "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
             "PGCLOCK_EXPORT_OUT_DIR": str(self.root / "out"), "PGCLOCK_EXPORT_STATE_DIR": str(self.root / "state"),
-            "PGCLOCK_EXPORT_PASARGUARDBOT_DIR": str(self.root / "pasarguardbot"),
+            "PGCLOCK_EXPORT_PASARGUARDBOT_DIR": str(self.root / "pasarguardbot"), **extra,
         }
         return subprocess.run(["bash", str(SCRIPT), *args], env=env, input=answer, capture_output=True, text=True, check=False)
 
@@ -157,6 +159,35 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script("--undo").returncode, 0)
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
         self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
+
+    def test_undo_gives_faoxima_its_webhook_secrets_back(self) -> None:
+        """Without them the old bot would refuse every message although it runs again."""
+        bot = self.mirza()
+        (bot / "lib").mkdir()
+        (bot / "lib" / "WebhookAuth.php").write_text("<?php", encoding="utf-8")
+        (bot / ".env").write_text("TELEGRAM_WEBHOOK_SECRET=chosen-by-owner\n", encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        sent = (self.fake / "telegram").read_text(encoding="utf-8")
+        self.assertIn('"secret_token=chosen-by-owner"', sent)
+        self.assertIn(f'"secret_token={sha256(f"{SHOP_TOKEN}_faoxima_webhook_secret".encode()).hexdigest()}"', sent)
+
+    def test_a_bot_that_could_not_be_stopped_is_never_called_stopped(self) -> None:
+        self.mirza()
+        done = self.run_script("--stop", FAKE_TELEGRAM_DOWN="1")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("The old bot is stopped", done.stdout)
+        self.assertEqual(list((self.root / "out").iterdir()), [])
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
+    def test_a_database_password_arrives_whole(self) -> None:
+        self.command("mariadb", '#!/bin/bash\nprintf %s "$MYSQL_PWD" >"$FAKE/password"\n' + DATABASE_CLIENT.split("\n", 1)[1])
+        config = self.mirza() / "config.php"
+        text = config.read_text(encoding="utf-8")
+        config.write_text(text.replace("'pa$s w0rd';", "'a;b\"c'; // it's; set"), encoding="utf-8")
+        self.assertEqual(self.run_script("--keep-running").returncode, 0)
+        self.assertEqual((self.fake / "password").read_text(encoding="utf-8"), 'a;b"c')
 
     def test_a_cut_database_export_is_never_saved(self) -> None:
         self.mirza()

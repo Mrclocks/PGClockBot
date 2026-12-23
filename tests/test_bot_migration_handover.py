@@ -120,6 +120,26 @@ class HandoverTests(PostgresTestCase):
         async with self.Session() as session:
             self.assertEqual(await session.scalar(select(func.count(PaygPanelSnapshot.id))), 1)
 
+    async def test_users_the_panel_refuses_do_not_hold_up_the_rest(self) -> None:
+        admin = await self.approve()
+        async with self.Session() as session:
+            row = await session.get(Setting, await session.scalar(select(Setting.id).where(Setting.key == HANDOVER_KEY)))
+            row.value = json.dumps({str(self.rep_id): [12, 13]})
+            await session.commit()
+        move = self.panel.set_owner_by_id
+
+        async def refuse_the_first(user_id: int, name: str) -> dict[str, Any]:
+            if user_id == 12:
+                raise PasarGuardError("odd user", status_code=422)
+            return await move(user_id, name)
+
+        with patch.object(self.panel, "set_owner_by_id", refuse_the_first), patch.object(shop_handover, "USERS_PER_RUN", 1):
+            self.assertEqual(await run_shop_handover(self.Session, self.panel), 0)
+            self.assertEqual(await self.waiting(), {str(self.rep_id): [13, 12]}, "a refused user goes to the end")
+            shop_handover._retry_at.clear()
+            self.assertEqual(await run_shop_handover(self.Session, self.panel), 1)
+        self.assertEqual((self.panel.owners, await self.waiting()), ({13: admin}, {str(self.rep_id): [12]}))
+
     async def test_a_panel_that_answers_with_other_users_loses_nobody(self) -> None:
         await self.approve()
         others = {"users": [self.panel.users[0]], "total": 1}

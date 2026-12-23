@@ -165,7 +165,7 @@ def clean(raw: object, *, limit: int = 255) -> str:
 
 def telegram_id(raw: object) -> int | None:
     text = normalize_digits(str(raw if raw is not None else ""))
-    if not text.isdigit():
+    if not text.isdecimal():
         return None
     value = int(text) if len(text) <= 20 else 0
     return value if 0 < value <= MAX_TELEGRAM_ID else None
@@ -246,7 +246,7 @@ def group_ids(raw: object) -> list[int]:
     """Panel group ids out of a JSON list (numbers or number texts) or a comma-separated text."""
     value = json_value(raw)
     items: Iterable[object] = value if isinstance(value, list) else str(raw or "").strip("[]{} ").split(",")
-    found = {int(text) for item in items if (text := str(item).strip()).isdigit() and len(text) < 10}
+    found = {int(text) for item in items if (text := str(item).strip()).isdecimal() and len(text) < 10}
     return sorted(found - {0})
 
 

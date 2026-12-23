@@ -84,6 +84,11 @@ class PlanningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.services, [])
         self.assertEqual(kinds(plan)["two_owners"], ["Buyer_1"])
 
+    async def test_names_that_differ_only_in_letter_case_are_different_people(self) -> None:
+        plan = await plan_for(source(), FakePanel("BUYER_1", "Buyer_1", "Shop_1", "SHOP_1"))
+        self.assertEqual([(s.source.ref, s.panel_user["id"]) for s in plan.services], [("inv1", 12)])
+        self.assertIn("shop_1", kinds(plan)["not_on_panel"])
+
     async def test_a_reused_panel_id_does_not_link_another_customers_service(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "p.sql"

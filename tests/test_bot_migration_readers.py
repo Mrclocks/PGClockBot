@@ -103,6 +103,14 @@ class BundleTests(unittest.TestCase):
         path.write_bytes(gzip.compress(dump(mirza_tables()).encode()))
         self.assertEqual(len(read_bundle(path).data.users), 6)
 
+    def test_a_digit_like_sign_in_an_id_is_reported_not_a_crash(self) -> None:
+        tables = mirza_tables()
+        tables["user"].append({**tables["user"][0], "id": "12²"})
+        path = self.folder / "odd.sql"
+        path.write_text(dump(tables), encoding="utf-8")
+        data = read_bundle(path).data
+        self.assertEqual((len(data.users), [i.subject for i in data.issues if i.kind == "bad_user"]), (6, ["12²"]))
+
     def test_files_that_are_not_an_export_are_refused_with_a_message(self) -> None:
         broken = write_mirza_archive(self.folder / "cut.tar.gz").read_bytes()[:-400]
         cases = {

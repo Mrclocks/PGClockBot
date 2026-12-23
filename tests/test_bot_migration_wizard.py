@@ -74,7 +74,7 @@ class WizardCase(PostgresTestCase):
             patch("app.api.setup_pages.is_setup_complete", return_value=False),
             patch("app.api.app.is_setup_complete", return_value=False), patch.object(setup_wizard, "is_setup_complete", return_value=False),
             patch.object(setup_migration_pages, "begin_setup"), patch("app.api.setup_pages.begin_setup"),
-            patch.object(runner, "_task", None),
+            patch.object(runner, "_task", None), patch.object(runner, "_changing", asyncio.Lock()),
         ]
         for one in patches:
             one.start()
@@ -181,6 +181,21 @@ class WizardFlowTests(WizardCase):
         self.assertIn("err=", (await self.upload()).headers["location"])
         self.assertEqual([path.name for path in self.folder.iterdir()], [])
 
+    async def test_a_check_waits_for_a_file_that_is_just_arriving(self) -> None:
+        await self.upload()
+        accept = runner._accept
+
+        def slowly(received: Path) -> dict:
+            time.sleep(0.6)
+            return accept(received)
+
+        with patch.object(runner, "_accept", slowly):
+            arriving = asyncio.create_task(self.upload())
+            await asyncio.sleep(0.2)
+            state = await self.check(gb_price="2000")
+            await arriving
+        self.assertEqual((state["phase"], progress.load_state()["phase"]), ("ready", "ready"))
+
     async def test_starting_over_forgets_the_file(self) -> None:
         await self.upload()
         await self.client.post(f"{PAGE}/reset")
@@ -227,6 +242,12 @@ class TransferTests(WizardCase):
 
     async def test_the_page_shows_a_command_for_this_panel(self) -> None:
         self.assertIn(f"--to http://203.0.113.9:9000 --code {self.code}", self.page)
+
+    async def test_the_command_uses_https_when_a_trusted_proxy_ends_it(self) -> None:
+        settings = MagicMock(trust_proxy=True, web_port=9000)
+        with patch("app.api.app.get_settings", return_value=settings):
+            page = (await self.client.get(PAGE, headers={"x-forwarded-proto": "https"})).text
+        self.assertIn("--to https://203.0.113.9:9000 --code", page)
 
     async def test_the_old_server_delivers_once_with_the_code(self) -> None:
         body, headers = sealed(self.code, self.export)

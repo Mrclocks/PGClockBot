@@ -111,7 +111,7 @@ def _panel_user(service: SourceService, panel: PanelSnapshot) -> dict[str, Any] 
         row = panel.by_id.get(service.panel_user_id)
         if row is not None and str(row.get("username") or "").lower() == service.username.lower():
             return row
-    return panel.by_username.get(service.username.lower())
+    return panel.find(service.username)
 
 
 def _match_panels(

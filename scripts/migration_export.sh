@@ -52,13 +52,16 @@ done
 FOUND=()
 
 config_value() { # file, variable name: the quoted value of a PHP assignment
-  { grep -E "^[[:space:]]*\\\$$2[[:space:]]*=" "$1" || true; } | tail -n1 | sed -E "s/^[^=]*=[[:space:]]*['\"]?//; s/['\"]?[[:space:]]*;.*$//"
+  { grep -E "^[[:space:]]*\\\$$2[[:space:]]*=" "$1" || true; } | tail -n1 |
+    sed -E "s/^[^=]*=[[:space:]]*//; t start; :start; s/^'([^']*)'.*$/\1/; t; s/^\"([^\"]*)\".*$/\1/; t; s/[[:space:]]*;.*$//"
 }
 
 env_value() { # file, variable name
   [ -r "$1" ] || return 0
   { grep -E "^[[:space:]]*(export[[:space:]]+)?$2=" "$1" || true; } | tail -n1 | cut -d= -f2- | sed -E "s/^['\"]//; s/['\"][[:space:]]*$//; s/\r$//"
 }
+
+url_text() { printf '%b' "${1//%/\\x}"; } # undo the %40 style of a database address
 
 has_docker() { command -v docker >/dev/null 2>&1 && docker ps >/dev/null 2>&1; }
 
@@ -123,7 +126,7 @@ read_settings() {
       url="$(env_value "$FOLDER/.env" SQLALCHEMY_DATABASE_URL)"
       [[ "$url" == mysql* || "$url" == mariadb* ]] || die "this PasarguardBot does not use MariaDB; it cannot be exported"
       rest="${url#*://}"; DB_NAME="${rest##*/}"; DB_NAME="${DB_NAME%%\?*}"; rest="${rest%/*}"
-      DB_USER="${rest%%:*}"; DB_PASS="${rest#*:}"; DB_PASS="${DB_PASS%@*}"
+      DB_USER="$(url_text "${rest%%:*}")"; DB_PASS="${rest#*:}"; DB_PASS="$(url_text "${DB_PASS%@*}")"
       DB_HOST="${rest##*@}"; [[ "$DB_HOST" == *:* ]] && DB_PORT="${DB_HOST##*:}"; DB_HOST="${DB_HOST%%:*}"
       [ "$DB_HOST" = localhost ] && [ -n "$DB_PORT" ] && DB_HOST=127.0.0.1 ;;
   esac
@@ -178,8 +181,19 @@ telegram() { # token, method: the token stays out of the process list
   curl -fsS --max-time 20 -K - <<<"url = \"$TELEGRAM_API/bot$1/$2\""
 }
 
+# Faoxima only accepts updates that carry a secret, which Telegram never tells; it is set again on --undo.
+webhook_secret() { # token
+  [ -f "$FOLDER/lib/WebhookAuth.php" ] || return 0
+  local own=""
+  if [ "$1" = "$BOT_TOKEN" ]; then
+    own="$(env_value "$FOLDER/.env" TELEGRAM_WEBHOOK_SECRET)"
+    [ -n "$own" ] || own="$(sed -nE "s/^[[:space:]]*define\([[:space:]]*['\"]TELEGRAM_WEBHOOK_SECRET['\"][[:space:]]*,[[:space:]]*['\"]([^'\"]*)['\"].*/\1/p" "$FOLDER/config.php" | tail -n1)"
+  fi
+  printf '%s' "${own:-$(printf '%s_faoxima_webhook_secret' "$1" | digest)}"
+}
+
 stop_web_bot() {
-  local user token url tokens
+  local user token url info tokens
   : >"$STATE_DIR/webhooks"
   for user in www-data root; do
     crontab -u "$user" -l >"$STATE_DIR/crontab.$user" 2>/dev/null || { rm -f "$STATE_DIR/crontab.$user"; continue; }
@@ -190,9 +204,14 @@ stop_web_bot() {
   tokens="$(db_client mysql -N -B -e 'SELECT bot_token FROM botsaz' "$DB_NAME" 2>/dev/null || true)"
   while read -r token; do
     [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || continue
-    url="$(telegram "$token" getWebhookInfo | sed -nE 's/.*"url":"([^"]*)".*/\1/p' | sed 's#\\/#/#g' || true)"
+    if ! info="$(telegram "$token" getWebhookInfo)"; then
+      [ "$token" != "$BOT_TOKEN" ] || die "Telegram did not answer, so the bot could not be stopped; run --undo and try again"
+      say "Warning: Telegram did not answer for one representative's bot; it was left as it is."
+      continue
+    fi
+    url="$(sed -nE 's/.*"url":"([^"]*)".*/\1/p' <<<"$info" | sed 's#\\/#/#g')"
     [ -n "$url" ] || continue
-    printf '%s %s\n' "$token" "$url" >>"$STATE_DIR/webhooks"
+    printf '%s %s %s\n' "$token" "$url" "$(webhook_secret "$token")" >>"$STATE_DIR/webhooks"
     telegram "$token" deleteWebhook >/dev/null || die "Telegram did not accept stopping the bot; run --undo and try again"
   done <<<"$BOT_TOKEN
 $tokens"
@@ -210,17 +229,18 @@ stop_bot() {
 }
 
 undo_stop() {
-  local kind folder app user token url
+  local kind folder app user token url secret
   [ -r "$STATE_DIR/stopped" ] || die "no bot was stopped by this script"
   IFS='|' read -r kind folder app <"$STATE_DIR/stopped"
   if [ "$kind" = web ]; then
     for user in www-data root; do
       [ -r "$STATE_DIR/crontab.$user" ] && crontab -u "$user" "$STATE_DIR/crontab.$user"
     done
-    while read -r token url; do
+    while read -r token url secret; do
       [ -n "$url" ] || continue
       curl -fsS --max-time 20 -o /dev/null -K - <<<"url = \"$TELEGRAM_API/bot$token/setWebhook\"
-data-urlencode = \"url=$url\""
+data-urlencode = \"url=$url\"${secret:+
+data-urlencode = \"secret_token=$secret\"}"
     done <"$STATE_DIR/webhooks"
   elif [ -n "$app" ]; then docker start "$app" >/dev/null
   else systemctl start pasarguardbot; fi

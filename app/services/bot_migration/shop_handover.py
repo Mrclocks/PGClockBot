@@ -12,6 +12,7 @@ import json
 import logging
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -27,10 +28,30 @@ from app.services.payg_reconcile import PanelUser, panel_user
 logger = logging.getLogger(__name__)
 
 USERS_PER_RUN = 100
+MAX_FAILURES = 5  # one odd user must not stop the others, a panel that is down must
 NOT_FOUND = 404
 RETRY_AFTER_FAILURE_SEC = 1800
 # Shops whose move the panel refused lately; kept in memory so one broken shop does not fill the log.
 _retry_at: dict[int, float] = {}
+
+
+@dataclass(slots=True)
+class _Pass:
+    """What one batch came to. ``done`` needs no more work: moved, or removed from the panel meanwhile."""
+
+    done: set[int] = field(default_factory=set)
+    failed: set[int] = field(default_factory=set)
+
+    @property
+    def should_stop(self) -> bool:
+        return len(self.failed) >= MAX_FAILURES
+
+    def note_error(self, panel_id: int, error: PasarGuardError) -> None:
+        if error.status_code == NOT_FOUND:
+            self.done.add(panel_id)
+            return
+        self.failed.add(panel_id)
+        logger.warning("giving panel user %s to a representative failed", panel_id, exc_info=error)
 
 
 def parse_handover(raw: str | None) -> dict[int, list[int]]:
@@ -81,69 +102,69 @@ async def _remember_for_billing(factory: async_sessionmaker[AsyncSession], shop_
         await session.commit()
 
 
-async def _mark_moved(factory: async_sessionmaker[AsyncSession], shop_id: int, moved: set[int]) -> None:
+async def _save_pass(factory: async_sessionmaker[AsyncSession], shop_id: int, result: _Pass) -> None:
+    """Take the finished users off the list; the failed ones go to its end, so they never hold up the rest."""
     async with factory() as session:
         row = await session.scalar(select(Setting).where(Setting.key == HANDOVER_KEY).with_for_update())
         if row is None:
             return
         waiting = parse_handover(row.value)
-        waiting[shop_id] = [uid for uid in waiting.get(shop_id, []) if uid not in moved]
+        left = [uid for uid in waiting.get(shop_id, []) if uid not in result.done]
+        waiting[shop_id] = sorted(left, key=lambda uid: uid in result.failed)
         row.value = json.dumps({str(shop): ids for shop, ids in waiting.items() if ids})
         await session.commit()
 
 
-async def _read_users(pg: Any, ids: list[int]) -> tuple[list[PanelUser], set[int]]:
-    """The panel users of ``ids``, and the ids the panel no longer has.
+async def _read_users(pg: Any, ids: list[int], result: _Pass) -> list[PanelUser]:
+    """The panel users of ``ids``.
 
     A user missing from the list is asked for by id: only a clear «not found» means it is gone.
     """
     listed = await pg.list_users_by_ids(ids)
     rows = listed.get("users") if isinstance(listed, dict) else None
     found = {user.id: user for user in map(panel_user, rows if isinstance(rows, list) else []) if user is not None}
-    gone: set[int] = set()
     for panel_id in ids:
         if panel_id in found:
             continue
+        if result.should_stop:
+            break
         try:
             user = panel_user(await pg.get_user_by_id(panel_id, use_cache=False))
         except PasarGuardError as exc:
-            if exc.status_code != NOT_FOUND:
-                raise
-            gone.add(panel_id)
+            result.note_error(panel_id, exc)
             continue
         if user is not None and user.id == panel_id:
             found[panel_id] = user
-    return [found[panel_id] for panel_id in ids if panel_id in found], gone
+        else:
+            result.failed.add(panel_id)
+    return [found[panel_id] for panel_id in ids if panel_id in found]
 
 
-async def _move(pg: Any, admin: str, users: list[PanelUser]) -> set[int]:
-    """Panel ids that need no more work: moved, or removed from the panel meanwhile."""
-    done: set[int] = set()
+async def _move(pg: Any, admin: str, users: list[PanelUser], result: _Pass) -> None:
     for user in users:
+        if result.should_stop:
+            return
         try:
             await pg.set_owner_by_id(user.id, admin)
         except PasarGuardError as exc:
-            if exc.status_code != NOT_FOUND:
-                logger.warning("moving panel user %s to a representative failed", user.id, exc_info=True)
-                break
-        done.add(user.id)
-    return done
+            result.note_error(user.id, exc)
+        else:
+            result.done.add(user.id)
 
 
 async def run_shop_handover(factory: async_sessionmaker[AsyncSession], pg: Any) -> int:
     """Move one bounded batch; the number of users finished. One small query when nothing waits."""
     async with factory() as session:
-        found = await _ready_shop(session)
-    if found is None:
+        waiting = await _ready_shop(session)
+    if waiting is None:
         return 0
-    shop_id, admin, ids = found
-    batch = ids[:USERS_PER_RUN]
-    users, done = await _read_users(pg, batch)
+    shop_id, admin, ids = waiting
+    result = _Pass()
+    users = await _read_users(pg, ids[:USERS_PER_RUN], result)
     if users:
         await _remember_for_billing(factory, shop_id, users)
-        done |= await _move(pg, admin, users)
-    if len(done) < len(batch):
+        await _move(pg, admin, users, result)
+    if not result.done:
         _retry_at[shop_id] = time.monotonic() + RETRY_AFTER_FAILURE_SEC
-    if done:
-        await _mark_moved(factory, shop_id, done)
-    return len(done)
+    await _save_pass(factory, shop_id, result)
+    return len(result.done)

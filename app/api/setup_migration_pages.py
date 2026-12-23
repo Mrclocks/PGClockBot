@@ -94,17 +94,17 @@ async def _take(chunks: AsyncIterator[bytes], seal: str | None = None) -> str:
     return ""
 
 
-def _panel_address(request: Request) -> str:
+def _panel_address(request: Request, *, secure: bool) -> str:
     """How the old server reaches this panel: the address the operator's browser uses, unless that is local."""
     host = request.headers.get("host") or ""
     if _HOST.fullmatch(host) and host.partition(":")[0] != "localhost" and not is_local_setup_client(host.partition(":")[0]):
-        return f"{request.url.scheme}://{host}"
+        return f"{'https' if secure else 'http'}://{host}"
     return wizard_panel_url_hint(str(get_settings().web_port)).rstrip("/")
 
 
-def _command(request: Request, code: TransferCode) -> str:
+def _command(request: Request, code: TransferCode, *, secure: bool) -> str:
     script = github_raw_url("scripts/migration_export.sh")
-    return f"bash <(curl -fsSL {script}) --to {_panel_address(request)} --code {code.code}"
+    return f"bash <(curl -fsSL {script}) --to {_panel_address(request, secure=secure)} --code {code.code}"
 
 
 def _keep_gate_open(request: Request, response: Response, *, secure: bool) -> None:
@@ -116,11 +116,11 @@ def _keep_gate_open(request: Request, response: Response, *, secure: bool) -> No
         )
 
 
-def _page_context(request: Request, state: dict[str, Any]) -> dict[str, Any]:
+def _page_context(request: Request, state: dict[str, Any], secure: bool) -> dict[str, Any]:
     is_empty = state["phase"] == EMPTY
     return {
         "state": state, "running": state["phase"] in RUNNING, "panel_connected": panel_connected(),
-        "command": _command(request, ensure_code()) if is_empty else "",
+        "command": _command(request, ensure_code(), secure=secure) if is_empty else "",
         "has_report": REPORT_FILE.is_file(),
         "flash_err": request.query_params.get("err") or state.get("error"), "flash_ok": request.query_params.get("ok"),
     }
@@ -131,10 +131,11 @@ def register_setup_migration_pages(app: FastAPI, *, render: Callable, cookie_sec
     async def setup_migrate_page(request: Request) -> Response:
         begin_setup()
         state = await runner.current_state()
-        context = await asyncio.to_thread(_page_context, request, state)
+        secure = cookie_secure(request)
+        context = await asyncio.to_thread(_page_context, request, state, secure)
         response = render(request, "setup_migration.html", context)
         response.headers["Cache-Control"] = "no-store"
-        _keep_gate_open(request, response, secure=cookie_secure(request))
+        _keep_gate_open(request, response, secure=secure)
         return response
 
     @app.post(MIGRATE_PAGE + "/upload")

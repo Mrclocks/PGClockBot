@@ -59,6 +59,8 @@ BUSY = "یک مرحله در حال اجراست؛ تا پایان آن صبر �
 NO_PANEL = "اول اتصال پنل پاسارگارد را در مراحل راه‌اندازی کامل کنید."
 
 _task: asyncio.Task[None] | None = None
+# A file is replaced and a step is started one at a time, so a step always works on the file its page showed.
+_changing = asyncio.Lock()
 
 
 class MigrationBusy(ValueError):
@@ -113,11 +115,12 @@ def _accept(received: Path) -> dict[str, Any]:
 async def accept_file(received: Path) -> None:
     """Read a received export and keep it; ``BundleError`` when it cannot be used. ``received`` is consumed."""
     try:
-        if is_running():
-            raise MigrationBusy(BUSY)
-        if (await current_state())["phase"] == DONE:
-            raise MigrationBusy("مهاجرت قبلاً انجام شده است.")
-        await asyncio.to_thread(_accept, received)
+        async with _changing:
+            if is_running():
+                raise MigrationBusy(BUSY)
+            if (await current_state())["phase"] == DONE:
+                raise MigrationBusy("مهاجرت قبلاً انجام شده است.")
+            await asyncio.to_thread(_accept, received)
     finally:
         await asyncio.to_thread(received.unlink, missing_ok=True)
 
@@ -148,14 +151,14 @@ async def wait_until_idle() -> None:
 def parse_choices(panel_codes: list[str], groups: list[str], gb_price: str) -> Choices:
     """The check form's fields; ``ValueError`` with a safe message for a bad price."""
     text = (gb_price or "").strip().replace(",", "").replace("٬", "")
-    if text and not text.isdigit():
+    if text and not text.isdecimal():
         raise ValueError("قیمت هر گیگ باید عدد صحیح باشد.")
     price = int(text or 0)
     if price > MAX_MONEY:
         raise ValueError("قیمت هر گیگ بیش از حد بزرگ است.")
     return Choices(
         panel_codes=frozenset(panel_codes) if panel_codes else None,
-        group_ids=tuple(sorted({int(gid) for gid in groups if gid.isdigit() and len(gid) < 10})), gb_price=price,
+        group_ids=tuple(sorted({int(gid) for gid in groups if gid.isdecimal() and len(gid) < 10})), gb_price=price,
     )
 
 
@@ -259,28 +262,29 @@ async def _start(phase: str, allowed: frozenset[str]) -> dict[str, Any]:
         raise MigrationBusy("اول فایل ربات قبلی را بدهید و بررسی را انجام دهید.")
     if not panel_connected():
         raise MigrationBusy(NO_PANEL)
-    if is_running():  # another request started a step while this one read the state
-        raise MigrationBusy(BUSY)
     await asyncio.to_thread(write_state, {**state, "phase": phase, "step": "", "error": ""})
     return state
 
 
 async def start_check(choices: Choices) -> None:
-    state = await _start(CHECKING, frozenset({UPLOADED, READY}))
-    _launch(_run(CHECKING, state, _check(state, choices)))
+    async with _changing:
+        state = await _start(CHECKING, frozenset({UPLOADED, READY}))
+        _launch(_run(CHECKING, state, _check(state, choices)))
 
 
 async def start_import() -> None:
     """Import exactly what the last check showed the operator."""
-    state = await _start(IMPORTING, frozenset({READY}))
-    _launch(_run(IMPORTING, state, _import(state, _saved_choices(state))))
+    async with _changing:
+        state = await _start(IMPORTING, frozenset({READY}))
+        _launch(_run(IMPORTING, state, _import(state, _saved_choices(state))))
 
 
 async def start_over() -> None:
     """Forget the file, for example to send a fresh export."""
-    if is_running():
-        raise MigrationBusy(BUSY)
-    if (await current_state())["phase"] == DONE:
-        raise MigrationBusy("مهاجرت انجام شده است.")
-    for path in (BUNDLE_FILE, IDENTITY_FILE, REPORT_FILE, STATE_FILE):
-        await asyncio.to_thread(path.unlink, missing_ok=True)
+    async with _changing:
+        if is_running():
+            raise MigrationBusy(BUSY)
+        if (await current_state())["phase"] == DONE:
+            raise MigrationBusy("مهاجرت انجام شده است.")
+        for path in (BUNDLE_FILE, IDENTITY_FILE, REPORT_FILE, STATE_FILE):
+            await asyncio.to_thread(path.unlink, missing_ok=True)

@@ -27,13 +27,21 @@ class PanelSnapshot:
     by_id: dict[int, dict[str, Any]] = field(default_factory=dict)
     by_username: dict[str, dict[str, Any]] = field(default_factory=dict)
     groups: dict[int, str] = field(default_factory=dict)
+    # Names in lower case; None when two panel users differ only in letter case.
+    _by_folded: dict[str, dict[str, Any] | None] = field(default_factory=dict)
 
     def add(self, row: dict[str, Any]) -> None:
         raw_id, username = row.get("id"), str(row.get("username") or "").strip()
         if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0 or not username:
             return
         self.by_id[raw_id] = row
-        self.by_username[username.lower()] = row
+        self.by_username[username] = row
+        known, folded = self._by_folded.get(username.lower(), row), username.lower()
+        self._by_folded[folded] = row if known is not None and known.get("id") == raw_id else None
+
+    def find(self, username: str) -> dict[str, Any] | None:
+        """The user with exactly this name; another letter case counts only when nobody else could be meant."""
+        return self.by_username.get(username) or self._by_folded.get(username.lower())
 
 
 async def _read_users(pg: PanelReader, snapshot: PanelSnapshot) -> bool:
