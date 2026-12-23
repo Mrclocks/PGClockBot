@@ -63,6 +63,7 @@
   <link rel="stylesheet" href="/static/list-inputs.css?v={{ asset_v('list-inputs.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-nav-modes.css?v={{ asset_v('panel-nav-modes.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
+  {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
   {% block head %}{% endblock %}
 </head>
@@ -253,6 +254,8 @@
     </div>
     {% endif %}
 
+    {% if assistant_button %}{% include "_assistant_button.html" %}{% endif %}
+
     <main class="main ds" id="main">
       <div class="main-body">
         {# Page flashes stay above the title. When an edit/domain/catalog modal
@@ -371,6 +374,7 @@
   <script src="/static/modal-unsaved.js?v={{ asset_v('modal-unsaved.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/inbox-badge.js?v={{ asset_v('inbox-badge.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/header-motion.js?v={{ asset_v('header-motion.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  {% if assistant_button %}<script src="/static/assistant-button.js?v={{ asset_v('assistant-button.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endif %}
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs(daily_report_actor|default('shop' if shop_mode|default(false) else 'owner', true))|tojson }}</script>
   <script src="/static/template-variables.js?v={{ asset_v('template-variables.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

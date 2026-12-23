@@ -1,0 +1,125 @@
+/* The assistant's round button beside the phone's bottom bar, or at the page's lower left corner on desktop
+   (DESIGN_SYSTEM.md §7-4). Loaded only while the assistant is on; its window's styles are in assistant.css. */
+:root {
+  --asst-size: var(--dock-h);
+  --asst-inline: var(--space-3);
+  --asst-bottom: var(--space-3);
+  /* Endless waves: slow enough to stay calm, faster while an answer is on its way (§7-1). */
+  --asst-wave-mid: 6s;
+  --asst-wave-front: 4.6s;
+  --asst-ring: .9s;
+}
+.asst-btn {
+  /* The page frame around it is laid out left to right. */
+  direction: rtl;
+  position: fixed;
+  z-index: 52;
+  inset-inline-end: var(--asst-inline);
+  bottom: var(--asst-bottom);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--asst-size);
+  height: var(--asst-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--background) var(--dock-glass-alpha), transparent);
+  -webkit-backdrop-filter: var(--dock-glass-blur);
+  backdrop-filter: var(--dock-glass-blur);
+  color: var(--foreground);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--motion-fast) var(--ease-standard), visibility 0s linear 0s;
+}
+.asst-btn:active { transform: scale(.94); }
+.asst-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.asst-btn > * { grid-area: 1 / 1; }
+/* The hairline is drawn over the waves, so they never colour it. */
+.asst-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--dock-line) solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.asst-waves {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.asst-waves svg { position: absolute; top: 0; left: 0; width: 200%; height: 100%; }
+/* Three flat tones of the brand colour. The back one stands still: at most two layers move at a time. */
+.asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 24%, var(--bg-card)); }
+.asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 46%, var(--bg-card)); animation: asst-wave var(--asst-wave-mid) linear infinite; }
+.asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 72%, var(--bg-card)); animation: asst-wave var(--asst-wave-front) linear infinite reverse; }
+html[data-theme="light"] .asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 16%, var(--bg-card)); }
+html[data-theme="light"] .asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 32%, var(--bg-card)); }
+html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 54%, var(--bg-card)); }
+.asst-btn :is(.asst-spark, .asst-x) {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion-fast) var(--ease-standard);
+}
+.asst-btn .asst-x { opacity: 0; transform: rotate(-90deg) scale(.6); }
+
+/* Open: the red × of the phone menu, on the same red glass. The waves rest behind it. */
+.asst-open .asst-btn { z-index: 58; background: color-mix(in srgb, var(--destructive) 14%, var(--background)); color: var(--destructive); }
+.asst-open .asst-btn::after { border-color: color-mix(in srgb, var(--destructive) 55%, transparent); }
+.asst-open .asst-waves { opacity: 0; }
+.asst-open .asst-waves svg { animation-play-state: paused; }
+.asst-open .asst-spark { opacity: 0; transform: rotate(90deg) scale(.6); }
+.asst-open .asst-x { opacity: 1; transform: none; }
+
+/* Working while the window is closed: a turning ring; the waves stand still so two layers never become three. */
+.asst-btn[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: asst-turn var(--asst-ring) linear infinite;
+}
+.asst-btn[aria-busy="true"] .asst-waves svg:nth-child(2) { animation-play-state: paused; }
+
+/* A phone with little memory: no blur and one wave less. */
+.asst-weak .asst-btn { background: var(--dock-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-waves svg:nth-child(1) { display: none; }
+
+@keyframes asst-wave { to { transform: translateX(-50%); } }
+@keyframes asst-turn { to { transform: rotate(360deg); } }
+
+/* The end of the page scrolls clear of the button. */
+html:has(.asst-btn) .main-body { padding-bottom: calc(var(--asst-size) + var(--space-2)); }
+
+@media (max-width: 900px) {
+  :root { --asst-inline: var(--dock-inline); --asst-bottom: var(--dock-bottom); }
+  /* At the right end, with the bar giving up its width: one row of two shapes, 8 apart. */
+  .asst-btn { inset-inline: var(--asst-inline) auto; }
+  html:has(.asst-btn) .bottom-dock { inset-inline-start: calc(var(--dock-inline) + var(--dock-h) + var(--space-1)); }
+  html:has(.asst-btn) .main-body { padding-bottom: 0; }
+  /* Steps aside together with the bar. */
+  body.modal-open .asst-btn,
+  body:has(.ui-modal.open) .asst-btn,
+  body.kbd-up .asst-btn {
+    transform: translate3d(0, calc(100% + var(--dock-bottom) + var(--space-1)), 0);
+    visibility: hidden;
+    transition: transform var(--dock-hide) var(--ease-in), visibility 0s linear var(--dock-hide);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asst-waves svg:nth-child(n), .asst-btn[aria-busy="true"]::before { animation: none; }
+  .asst-btn, .asst-btn * { transition: none; }
+}
+@media print { .asst-btn { display: none; } }

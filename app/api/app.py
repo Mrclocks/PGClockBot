@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.account_hold_pages import register_account_hold_pages
 from app.api.account_security_pages import register_account_security_pages
+from app.api.assistant_chat_pages import register_assistant_chat_pages
 from app.api.assistant_pages import register_assistant_pages
 from app.api.billing_report_pages import register_billing_report_pages
 from app.api.bot_overview_pages import register_bot_overview_pages
@@ -98,6 +99,7 @@ from app.services.marketing_nav import marketing_area_nav, marketing_tabs
 from app.services.message_buttons import target_groups as message_button_target_groups
 from app.services.message_variables import template_variable_specs
 from app.services.miniapp_branding import ACCENT_PRESETS
+from app.services.assistant_settings import button_visible as assistant_button_visible
 from app.services.mobile_bar import load_bar_order
 from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.panel_assets import asset_version, get_panel_asset_cache_key
@@ -112,6 +114,7 @@ from app.services.panel_brand import PRESETS as BRAND_PRESETS
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.pg_panel_access import apply_pg_panel_access, is_pg_panel_blocked
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.psp_gateways import psp_gateways_form_json
 from app.services.representative_rights import attach_family_rights
 from app.services.resellers import (
@@ -372,6 +375,7 @@ def render(request: Request, name: str, context: dict | None = None, status_code
     ctx.setdefault("panel_brand", getattr(request.state, "panel_brand", None) or DEFAULT_BRAND)
     ctx.setdefault("panel_brand_css", BRAND_PRESET_CSS)
     ctx.setdefault("mobile_bar_order", getattr(request.state, "mobile_bar_order", ()))
+    ctx.setdefault("assistant_button", getattr(request.state, "assistant_button", False))
     if "pwa_name" not in ctx:
         try:
             from app.services.pwa import panel_display_name
@@ -899,6 +903,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         request.state.panel_brand = await brand_for_staff(session, user)
         # The owner's page order for the phone bar (cached; the default order on any failure).
         request.state.mobile_bar_order = await load_bar_order(session)
+        # The assistant's button is drawn for the owner, and only while the assistant is on.
+        request.state.assistant_button = is_explicit_owner_staff(user) and await assistant_button_visible(session)
         finish_panel_authentication(request)
         return user
 
@@ -1749,6 +1755,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     )
     register_maintenance_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_proxy_pages(app, render=render, require_admin=require_admin)
+    register_assistant_chat_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_assistant_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_order_purge_pages(app, require_staff=require_staff, get_db=get_db)
     register_cleanup_settings_pages(app, require_staff=require_staff, get_db=get_db)

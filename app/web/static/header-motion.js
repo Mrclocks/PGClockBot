@@ -102,6 +102,7 @@
     return;
   }
 
+  root.panelMotion = { isWeakDevice: isWeakDevice };
   var weak = isWeakDevice(root.navigator);
   root.addEventListener('pageswap', function (event) {
     if (!event.viewTransition) return;

@@ -1,0 +1,13 @@
+{# The assistant's round button: in the page only while the assistant is on, for the owner. Its window, styles and
+   script are fetched on the first tap (assistant-button.js). The waves are two periods wide and slide by one. #}
+{% from "_icons.html" import icon %}
+<button type="button" class="asst-btn" data-assistant-button aria-label="باز کردن دستیار هوشمند" aria-expanded="false"
+        data-css="/static/assistant.css?v={{ asset_v('assistant.css') if asset_v is defined else app_version }}"
+        data-js="/static/assistant.js?v={{ asset_v('assistant.js') if asset_v is defined else app_version }}">
+  <span class="asst-waves" aria-hidden="true">
+    <svg viewBox="0 0 200 100" preserveAspectRatio="none"><path d="M0 44C18 29 32 29 50 44S82 59 100 44C118 29 132 29 150 44S182 59 200 44V101H0Z"/></svg>
+    <svg viewBox="0 0 200 100" preserveAspectRatio="none"><path d="M0 60C18 73 32 73 50 60S82 47 100 60C118 73 132 73 150 60S182 47 200 60V101H0Z"/></svg>
+    <svg viewBox="0 0 200 100" preserveAspectRatio="none"><path d="M0 77C18 67 32 67 50 77S82 87 100 77C118 67 132 67 150 77S182 87 200 77V101H0Z"/></svg>
+  </span>
+  {{ icon('spark', 'asst-spark') }}{{ icon('close', 'asst-x') }}
+</button>

@@ -42,7 +42,7 @@
   <p class="ds-desc">اگر مدل اصلی جواب نداد، بکاپ جایش را می‌گیرد.</p>
   <div class="actions"><a class="btn" href="/settings/assistant/models/new">{{ btn_icon('plus', 'btn-ico') }}افزودن مدل</a></div>
 
-  {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} err{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
+  {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} danger{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
   {% call ds_sec('مصرف این ماه', side=share) %}
     <p>{{ used_label }}{% if limit_label %} از {{ limit_label }}{% endif %} توکن در {{ usage.requests | num }} درخواست</p>
     {%- if limit_label %}

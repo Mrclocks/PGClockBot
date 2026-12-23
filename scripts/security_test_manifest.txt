@@ -1105,3 +1105,4 @@ tests/test_assistant_tools.py
 tests/test_assistant_providers.py
 tests/test_assistant_pages.py
 tests/test_assistant_bot.py
+tests/test_assistant_window.py

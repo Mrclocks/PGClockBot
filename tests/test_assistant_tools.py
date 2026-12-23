@@ -11,6 +11,7 @@ from app.services.assistant_model_check import CASES, UNCLEAR_CASES
 from app.services.assistant_privacy import payload_without_secrets, without_secrets
 from app.services.assistant_providers import ToolCall
 from app.services.assistant_tools import TOOLS, read_call
+from scripts.assistant_eval import read_cases
 from tests.assistant_support import TOKEN, AssistantCase
 
 
@@ -96,3 +97,19 @@ class ToolListTests(unittest.TestCase):
             for name in case.tools:
                 read_call(ToolCall("1", name, values))
         self.assertTrue(all(not case.tools for case in UNCLEAR_CASES))
+
+    def test_every_evaluation_sentence_expects_values_the_tools_accept(self) -> None:
+        cases = read_cases()
+        self.assertGreaterEqual(len(cases), 95)
+        self.assertEqual(len({case.text for case in cases}), len(cases))
+        by_name = {tool.name: tool for tool in TOOLS}
+        for case in cases:
+            accepted = 0
+            for name in case.tools:
+                required = {f: "x" for f, field in by_name[name].fields.items() if field.required and f not in case.values}
+                try:
+                    read_call(ToolCall("1", name, {**required, **case.values}))
+                    accepted += 1
+                except ValueError:
+                    continue
+            self.assertTrue(accepted or not case.tools, case.text)
