@@ -55,6 +55,7 @@ from app.services.orders import (
 from app.services.automation_review import count_review_queue
 from app.services.payment_voids import offers_void
 from app.services.db_safe import rollback_quiet
+from app.services.deposit_ledger import DepositError
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
@@ -87,6 +88,7 @@ from app.services.reseller_application_notify import (
 )
 from app.services.service_hold_guard import held_service_ids
 from app.services.volume_allocation import set_shop_oversell
+from app.bot.handlers.deposit_review_bot import send_order_review
 from app.bot.handlers.receipt_reject import offer_reasons
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.services.action_reasons import bot_actor
@@ -579,6 +581,10 @@ async def order_approve_cb(callback: CallbackQuery, session: AsyncSession, db_us
             session, order, callback.bot, reviewer_tg=int(db_user.telegram_id)
         )
         await callback.answer(msg, show_alert=True)
+    except DepositError as exc:
+        await callback.answer(str(exc)[:190], show_alert=True)
+        await send_order_review(callback, session, db_user, order_id)
+        return
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return

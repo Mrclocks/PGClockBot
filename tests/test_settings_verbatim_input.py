@@ -16,6 +16,9 @@ from app.bot import menu_nav as nav
 from app.bot.handlers import reply_nav, start
 from app.bot.handlers.admin_settings import SettingsStates
 from app.bot.handlers.command_center import CommandCenterStates
+from app.bot.handlers.deposit_delivery_bot import DepositDeliveryInput
+from app.bot.handlers.deposit_new_bot import DepositInput
+from app.bot.handlers.deposit_review_bot import DepositReviewInput
 from app.bot.handlers.guide_editor import OwnerGuideInput, ShopGuideInput
 from app.bot.handlers.loyalty import LoyaltyManageStates
 from app.bot.handlers.payment_destinations_editor import OwnerDestinationInput, ShopDestinationInput
@@ -118,6 +121,9 @@ class VerbatimStateNamesTests(unittest.TestCase):
             PlanCatalogStates,
             OwnerDestinationInput,
             ShopDestinationInput,
+            DepositInput,
+            DepositDeliveryInput,
+            DepositReviewInput,
         )
         real = {s.state for group in groups for s in group.__all_states__}
         self.assertEqual(VERBATIM_TEXT_INPUT_STATES - real, set())

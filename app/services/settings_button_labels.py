@@ -171,6 +171,7 @@ BTN_ADMIN_HUB_ITEMS: list[Field] = [
 
 BTN_ADMIN_SERVICE_CARE: list[Field] = [
     ("btn_adm_trust", "اعتماد مشتریان", "text"),
+    ("btn_adm_deposits", "واریزها", "text"),
     ("btn_adm_service_cleanup", "پاکسازی سرویس‌ها", "text"),
     ("btn_adm_server_tools", "سلامت و نگهداری سرور", "text"),
     ("btn_adm_order_purge", "حذف سفارش‌های رهاشده", "text"),
@@ -357,6 +358,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_billing", "کیف پول PAYG", "text"),
     ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
     ("btn_res_renew", "تمدید سرویس", "text"),
+    ("btn_res_deposits", "واریزها", "text"),
 ]
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.

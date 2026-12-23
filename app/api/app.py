@@ -1639,6 +1639,15 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.trust_pages import register_trust_pages
 
     register_trust_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.deposit_review_pages import register_deposit_review_pages
+
+    register_deposit_review_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.deposit_pages import register_deposit_pages
+
+    register_deposit_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.deposit_record_pages import register_deposit_record_pages
+
+    register_deposit_record_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.outage_pages import register_outage_pages
 
     register_outage_pages(app, render=render, require_perm=require_perm, get_db=get_db)

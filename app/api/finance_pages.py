@@ -20,6 +20,7 @@ from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.dashboard_trend import sales_trend_or_empty
+from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
 from app.services.list_query import (
@@ -202,9 +203,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         search_q = normalize_search_q(request.query_params.get("q"))
         export_ctx = export_context(staff, entered=request.query_params)
         can_view_trust = _has_shop(staff) and can_shop(authz, trust.VIEW_PERMISSION)
+        can_use_deposits = _has_shop(staff) and can_shop(authz, DEPOSITS_PERMISSION)
         can_purge = staff.get("role") == "admin" or can_shop(authz, "orders_purge")
         open_settings = _settings_section(request.query_params, frozenset(key for key, allowed in {
-            "list": can_finance_settings or can_view_trust or export_ctx["export_datasets"],
+            "list": can_finance_settings or can_view_trust or can_use_deposits or export_ctx["export_datasets"],
             "payment": can_finance_settings,
             "billing": can_finance_settings and can_billing_settings,
             "cleanup": can_finance_settings and can_purge,
@@ -220,6 +222,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_billing_settings": can_billing_settings and can_finance_settings,
             "can_receipt_reasons": can_finance_settings and _has_shop(staff),
             "can_view_trust": can_view_trust,
+            "can_use_deposits": can_use_deposits,
             "can_pending_orders": False,
             "open_finance_settings": open_settings,
             "q": search_q,

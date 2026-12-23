@@ -605,6 +605,12 @@
       ],
       [
         {
+          "callback_data": "dep:l:all:1",
+          "text": "🏦 واریزها"
+        }
+      ],
+      [
+        {
           "callback_data": "nv:adm:home",
           "text": "⬅️ بازگشت"
         }

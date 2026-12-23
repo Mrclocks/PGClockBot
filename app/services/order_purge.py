@@ -30,6 +30,7 @@ from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, u
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
+    DepositRecord,
     Order,
     OrderStatus,
     Payment,
@@ -43,13 +44,14 @@ from app.db.models import (
 )
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
+from app.services.deposit_matching import STATUS_REVIEW
 from app.services.orders import release_unpaid_order_holds
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.pending_order_expiry import expiry_panel_context
 from app.services.stale_order_cleanup import disable_all_legacy_soft_cancel
 from app.services.user_purge import purge_row_references
 from app.services.users import get_all_settings, set_settings_bulk
-from app.services.action_center import payment_shop_clause
+from app.services.shop_scope import payment_shop_clause
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +274,10 @@ async def count_purgeable(
 
 
 async def _delete_payments(session: AsyncSession, where: ColumnElement[bool]) -> int:
+    # Facts noted on a receipt nobody approved go with it; a used deposit stays and only loses its link.
+    await session.execute(delete(DepositRecord).where(
+        DepositRecord.status == STATUS_REVIEW, DepositRecord.payment_id.in_(select(Payment.id).where(where))
+    ))
     await purge_row_references(session, Payment.__table__, where)
     return int((await session.execute(delete(Payment).where(where))).rowcount or 0)
 

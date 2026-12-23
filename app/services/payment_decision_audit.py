@@ -60,6 +60,12 @@ async def bot_reviewer_actor(session: AsyncSession, telegram_id: int | None, *, 
     )
 
 
+async def reviewer_label(session: AsyncSession, reviewer_tg: int | None, actor: StaffActor | None) -> str | None:
+    """Who is deciding, by name; None for an automatic approval."""
+    found = actor or await bot_reviewer_actor(session, reviewer_tg, shop_id=None)
+    return found.label if found is not None else None
+
+
 async def record_payment_decision(
     session: AsyncSession,
     payment: Payment,

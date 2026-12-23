@@ -31,7 +31,7 @@ from app.services.payment_limits import PaymentLimitError
 from app.services.psp_gateways import gateway_choices
 from app.bot.nav_input import retire_prompt_buttons
 from app.services.receipts import submit_receipt
-from app.services.action_center import payment_shop_clause
+from app.services.shop_scope import payment_shop_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
 from app.services.rich_screens import WALLET_HISTORY, shows_rich

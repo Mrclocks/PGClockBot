@@ -5,13 +5,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     DeliveryFailure,
-    Order,
-    Payment,
     Plan,
     Ticket,
     UserService,
@@ -96,22 +94,6 @@ async def check_pg_connection(
             "version": None,
             "base_url": None,
         }
-
-
-def payment_shop_clause(shop_id: int | None):
-    """Payments of one shop (None = platform): a top-up's purse or the order's shop.
-
-    The query must outer-join ``Order`` on ``Order.id == Payment.order_id``.
-    """
-    if shop_id is None:
-        return or_(
-            and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id.is_(None)),
-            and_(Payment.is_wallet_topup.is_(False), Order.reseller_id.is_(None)),
-        )
-    return or_(
-        and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id == int(shop_id)),
-        and_(Payment.is_wallet_topup.is_(False), Order.reseller_id == int(shop_id)),
-    )
 
 
 async def build_action_center(

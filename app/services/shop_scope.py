@@ -152,6 +152,22 @@ def payment_shop_id(payment: Any, order: Any | None) -> int | None:
     return _reseller_id_of(order) if order is not None else None
 
 
+def payment_shop_clause(shop_id: int | None) -> ColumnElement[bool]:
+    """Payments of one shop (None = platform): a top-up's purse or the order's shop.
+
+    The query must outer-join ``Order`` on ``Order.id == Payment.order_id``.
+    """
+    if shop_id is None:
+        return or_(
+            and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id.is_(None)),
+            and_(Payment.is_wallet_topup.is_(False), Order.reseller_id.is_(None)),
+        )
+    return or_(
+        and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id == int(shop_id)),
+        and_(Payment.is_wallet_topup.is_(False), Order.reseller_id == int(shop_id)),
+    )
+
+
 def pending_receipt_clause(shop_id: int | None) -> ColumnElement[bool]:
     """Payments with a receipt waiting for review in one shop (None = platform).
 

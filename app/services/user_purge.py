@@ -31,6 +31,7 @@ SHOP_OWNED_TABLES: frozenset[str] = frozenset(
         "catalog_discounts",
         "charge_codes",
         "customer_trust_events",
+        "deposit_records",
         "loyalty_discount_entitlements",
         "loyalty_rewards",
         "lucky_wheel_prizes",
@@ -46,6 +47,12 @@ SHOP_OWNED_TABLES: frozenset[str] = frozenset(
         "service_automations",
         "targeted_campaigns",
     }
+)
+
+# Rows of an owned table that only point here lose the pointer: a counted bank deposit outlives its payment
+# and its service, or the same receipt could be used again after a customer is deleted.
+KEPT_WITHOUT_REFERENCE: frozenset[tuple[str, str]] = frozenset(
+    {("deposit_records", "payment_id"), ("deposit_records", "service_id")}
 )
 
 
@@ -83,7 +90,7 @@ async def _purge_children(
             continue
         column = child.c[column_name]
         child_where = column.in_(parent_ids)
-        if column.nullable and child.name not in owned_tables:
+        if column.nullable and (child.name not in owned_tables or key in KEPT_WITHOUT_REFERENCE):
             await session.execute(update(child).where(child_where).values({column_name: None}))
             continue
         await _purge_children(session, child, child_where, stack=stack | {key}, owned_tables=owned_tables)

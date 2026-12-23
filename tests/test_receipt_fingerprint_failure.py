@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, Order, Payment, PaymentReceiptFingerprint, PaymentStatus, Plan
+from app.services.deposit_matching import ReceiptMarks
 from app.services.receipts import submit_receipt
 from tests.postgres_support import scoped_async_engine
 
@@ -40,7 +41,7 @@ class FingerprintFailureTests(unittest.IsolatedAsyncioTestCase):
             found = await session.scalar(select(Payment.receipt_file_id).where(Payment.id == payment.id))
             return f"reviewing {found}"
 
-        with patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value="ab" * 32)), \
+        with patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks(sha256="ab" * 32))), \
                 patch("app.services.receipts.store_receipt_fingerprint", broken_store), \
                 patch("app.services.receipts.process_receipt", review):
             async with self.Session() as session:

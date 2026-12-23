@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, act_label, empty_state, stat_strip, search_submit %}
+{% from "_deposit.html" import deposit_badge %}
+{% block title %}واریزها{% endblock %}
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('receipt', 'واریزها', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
+  {%- if slot == 'primary' %}<a class="btn" href="/deposits/new">{{ act_label('بررسی و ثبت واریز', 'واریز') }}</a>{%- endif %}
+{% endcall %}
+
+{% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
+{{ stat_strip([
+  {'label': filters.manual, 'value': counts.manual | num, 'icon': 'edit', 'href': '/deposits?kind=manual' ~ q_suffix, 'active': kind == 'manual'},
+  {'label': filters.bot, 'value': counts.bot | num, 'icon': 'bot', 'href': '/deposits?kind=bot' ~ q_suffix, 'active': kind == 'bot'},
+  {'label': filters.released, 'value': counts.released | num, 'icon': 'refresh', 'href': '/deposits?kind=released' ~ q_suffix, 'active': kind == 'released'},
+], 'فیلتر واریزها') }}
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>واریزهای مصرف‌شده</h2>{% if kind %}<a class="btn btn-ghost btn-sm" href="/deposits{% if q %}?q={{ q | urlencode }}{% endif %}">همه</a>{% endif %}</div>
+  <p class="muted card-flush-note">هر رسید تأییدشدهٔ ربات خودش اینجا ثبت می‌شود. واریز فروش دستی را پیش از دادن سرویس ثبت کنید تا دوباره استفاده نشود.</p>
+  <form method="get" action="/deposits" class="search-bar">
+    {% if kind %}<input type="hidden" name="kind" value="{{ kind }}" />{% endif %}
+    <label class="search-bar-field">
+      <input name="q" value="{{ q }}" placeholder="شمارهٔ پیگیری، مبلغ، شمارهٔ پرداخت یا مشتری…" maxlength="64" autocomplete="off" aria-label="جستجوی واریز" />
+    </label>
+    {{ search_submit() }}
+  </form>
+  <div class="table-wrap"><table class="table-compact table-list-sm">
+    <thead><tr>
+      <th>واریز</th><th>مبلغ (تومان)</th><th>پیگیری</th><th class="col-status">وضعیت</th>
+      <th class="li-head" scope="col"><span class="li-count">{{ (pager.total or 0) | num }} واریز</span></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="li-title"><a class="cell-name-link" href="/deposits/{{ r.id }}">{% if r.source == 'manual' %}{{ r.customer_label or 'فروش دستی' }}{% else %}پرداخت {{ r.payment_ref | fa }}{% endif %}</a></td>
+        <td class="li-value">{{ r.amount | money }}</td>
+        <td class="li-sub"><span>{% if r.tracking_number %}<bdi dir="ltr">{{ r.tracking_number | fa }}</bdi>، {% endif %}<bdi dir="ltr">{{ r.created_at | date }}</bdi></span></td>
+        <td class="cell-tight li-badge">{{ deposit_badge(r) }}</td>
+      </tr>
+    {% else %}
+      {{ empty_state('با این جستجو واریزی پیدا نشد' if (q or kind) else 'هنوز واریزی ثبت نشده است', 'receipt', colspan=4) }}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pager.has_prev or pager.has_next %}
+  {% set keep = ('&kind=' ~ kind if kind else '') ~ q_suffix %}
+  <nav class="list-pager" aria-label="صفحه‌بندی واریزها">
+    <p class="list-pager-meta">صفحه {{ pager.page | fa }} از {{ pager.pages | fa }}</p>
+    <div class="list-pager-actions">
+      {% if pager.has_prev %}<a class="btn btn-ghost btn-sm" href="/deposits?page={{ pager.page - 1 }}{{ keep }}">قبلی</a>{% endif %}
+      {% if pager.has_next %}<a class="btn btn-ghost btn-sm" href="/deposits?page={{ pager.page + 1 }}{{ keep }}">بعدی</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

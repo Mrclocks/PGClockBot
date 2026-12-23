@@ -32,6 +32,11 @@ VERBATIM_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "OwnerReasonInput:text",
         "ShopReasonInput:title",
         "ShopReasonInput:text",
+        # A hand sale's deposit: receipt texts, customer names and notes; the customer to deliver to.
+        "DepositInput:receipt",
+        "DepositInput:value",
+        "DepositDeliveryInput:customer",
+        "DepositReviewInput:tracking",
         # Guide editors: titles, bodies and link labels.
         "OwnerGuideInput:title",
         "OwnerGuideInput:body",

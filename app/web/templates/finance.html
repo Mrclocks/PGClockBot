@@ -16,13 +16,16 @@
 {% endblock %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
-{% set has_finance_settings = can_finance_settings or can_view_trust or export_datasets %}
+{% set has_finance_settings = can_finance_settings or can_view_trust or can_use_deposits or export_datasets %}
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and has_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
   {%- elif slot == 'more' and finance_tab == 'payments' %}
   {%- if can_receipt_reasons %}
   <a class="btn btn-ghost" href="/receipt-reasons">{{ icon('receipt', 'more-ico') }}دلیل‌های رد رسید</a>
+  {%- endif %}
+  {%- if can_use_deposits %}
+  <a class="btn btn-ghost" href="/deposits">{{ icon('receipt', 'more-ico') }}واریزها</a>
   {%- endif %}
   {%- if can_view_trust %}
   <a class="btn btn-ghost" href="/trust">{{ icon('shield-check', 'more-ico') }}اعتماد مشتری</a>
@@ -288,6 +291,9 @@
             <button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ p.id }}/receipt" data-receipt-count="{{ 1 + (extra_receipts or {}).get(p.id, 0) }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if (extra_receipts or {}).get(p.id) %} ({{ (1 + extra_receipts[p.id]) | num }}){% endif %}</button>
             {% endif %}
             {% if p.status == 'pending' %}
+            {% if p.method == 'card' and p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
+            <a class="btn btn-ghost btn-sm" href="/deposits/payment/{{ p.id }}">{{ icon('search', 'btn-ico') }}بررسی واریز</a>
+            {% endif %}
             <form method="post" action="/payments/{{ p.id }}/approve" data-confirm="این پرداخت تأیید شود؟ در صورت خرید، محصول هم ارسال می‌شود." data-confirm-title="تأیید پرداخت" data-confirm-label="تأیید"><button class="btn btn-ok btn-sm" type="submit">{{ icon('check', 'btn-ico') }}تأیید</button></form>
             {% if reject_reasons %}
             <button type="button" class="btn btn-danger btn-sm" data-receipt-reject-open="/payments/{{ p.id }}/reject"

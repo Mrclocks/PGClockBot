@@ -15,7 +15,7 @@ from app.db.models import (
     Payment,
     PaymentStatus,
 )
-from app.services.action_center import payment_shop_clause
+from app.services.shop_scope import payment_shop_clause
 
 
 async def suggest_receipt_matches(

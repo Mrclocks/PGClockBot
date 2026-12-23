@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, Order, Payment, PaymentStatus, Plan
+from app.services.deposit_matching import ReceiptMarks
 from app.services import receipt_risk as risk
 from app.services.receipt_clear_texts import CLEAR_NOTE
 from app.services.stale_receipts import STALE_RECEIPT_NOTE
@@ -140,7 +141,7 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_reviewer_note_carries_the_label(self) -> None:
         current = await self.payment()
         review = AsyncMock(return_value="ok")
-        with patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value="ab" * 32)), \
+        with patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks(sha256="ab" * 32))), \
                 patch("app.services.receipts.process_receipt", review):
             async with self.Session() as session:
                 await submit_receipt(session, await session.get(Payment, current.id), bot=AsyncMock(), file_id="F")
@@ -152,7 +153,7 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
         clear_settings_cache()
         second = await self.payment()
-        with patch("app.services.receipts.download_receipt_sha256", AsyncMock(return_value="cd" * 32)), \
+        with patch("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks(sha256="cd" * 32))), \
                 patch("app.services.receipts.process_receipt", review):
             async with self.Session() as session:
                 await submit_receipt(session, await session.get(Payment, second.id), bot=AsyncMock(), file_id="G")

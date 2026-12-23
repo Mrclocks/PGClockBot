@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import func, select
 
 from app.db.models import BotUser, Order, Payment, PaymentStatus, Plan
+from app.services.deposit_matching import ReceiptMarks
 from app.services.orders import create_wallet_topup
 from app.services.payment_limits import OPEN_TOPUP_LIMIT, PENDING_REVIEW_LIMIT, PaymentLimitError
 from app.services.receipts import submit_receipt
@@ -158,7 +159,7 @@ class PendingReviewLimitTests(PostgresTestCase):
         self.bot = FakeBot()
         self.reviews = AsyncMock(return_value="review opened")
         for target, value in (
-            ("app.services.receipts.download_receipt_sha256", AsyncMock(return_value=None)),
+            ("app.services.receipts.download_receipt_marks", AsyncMock(return_value=ReceiptMarks())),
             ("app.services.receipts.find_duplicate_receipts", AsyncMock(return_value=[])),
             ("app.services.receipts.get_receipt_dup_policy", AsyncMock(return_value="warn")),
             ("app.services.receipts._assess_risk", AsyncMock(return_value=None)),

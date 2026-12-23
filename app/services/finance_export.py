@@ -20,7 +20,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, WalletTransaction
-from app.services.action_center import payment_shop_clause
+from app.services.shop_scope import payment_shop_clause
 from app.services.jalali_date import gregorian_to_jalali
 
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
