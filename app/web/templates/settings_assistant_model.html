@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import page_header %}
+{% from "_ds.html" import ds_sec %}
+{% block title %}افزودن مدل{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('spark', 'افزودن مدل', back='/settings/assistant', back_label='دستیار هوشمند') }}
+<form method="post" action="/settings/assistant/models" class="form-stack ds-page-form" autocomplete="off" data-assistant-model>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_sec('سرویس', extra_class='ds-sec-first') %}
+    <label class="form-field">سرویس‌دهنده
+      <select name="provider" id="assistant-provider">
+        {%- for provider in providers %}
+        <option value="{{ provider.key }}">{{ provider.label }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <label class="form-field" data-ds-show-when="#assistant-provider:{{ custom }}" hidden>آدرس سرویس
+      <input name="base_url" dir="ltr" maxlength="255" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://api.example.com/v1">
+      <small class="muted">هر سرویسی که با قالب OpenAI سازگار باشد؛ فقط نشانی عمومی https.</small>
+    </label>
+    <label class="form-field">کلید API
+      <input name="api_key" type="password" dir="ltr" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <small class="muted">رمزنگاری می‌شود و دیگر نمایش داده نمی‌شود. هزینه مستقیم با سرویس‌دهنده حساب می‌شود.</small>
+    </label>
+  {% endcall %}
+  {% call ds_sec('مدل') %}
+    <div class="actions"><button type="button" class="btn btn-ghost" data-assistant-list>{{ btn_icon('refresh', 'btn-ico') }}گرفتن فهرست مدل‌ها</button></div>
+    <label class="form-field">نام مدل
+      <input name="model_name" dir="ltr" maxlength="128" list="assistant-models" autocapitalize="off" spellcheck="false" required>
+      <datalist id="assistant-models"></datalist>
+      <small class="muted" data-assistant-count>از فهرست خود سرویس انتخاب کنید یا نام مدل را بنویسید.</small>
+    </label>
+  {% endcall %}
+  <div class="ds-note">با ذخیره، مدل با ۱۲ درخواست کوتاه فارسی تست می‌شود: فهم فارسی، انتخاب کار درست و پرسیدن وقتی درخواست مبهم است. هیچ دادهٔ فروشگاه در تست فرستاده نمی‌شود. تست معمولاً کمتر از یک دقیقه طول می‌کشد.</div>
+  <div class="flash err" role="alert" data-assistant-error hidden></div>
+  <div class="actions"><button class="btn" type="submit" data-assistant-save>{{ btn_icon('save', 'btn-ico') }}تست و ذخیره</button></div>
+</form>
+</div>
+{% endblock %}
+{% block page_scripts %}<script src="/static/assistant-model.js?v={{ asset_v('assistant-model.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endblock %}

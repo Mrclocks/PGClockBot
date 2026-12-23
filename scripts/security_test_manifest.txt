@@ -1100,4 +1100,10 @@ tests/test_bot_migration_import.py
 tests/test_bot_migration_handover.py
 tests/test_bot_migration_wizard.py
 tests/test_migration_export_script.py
+tests/test_assistant_chat.py
+tests/test_assistant_tools.py
+tests/test_assistant_providers.py
+tests/test_assistant_pages.py
+tests/test_assistant_bot.py
+tests/test_assistant_window.py
 tests/test_plan_children_right.py

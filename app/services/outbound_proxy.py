@@ -37,12 +37,14 @@ class ProxyRoute(StrEnum):
     TELEGRAM = "telegram"
     PANEL = "panel"
     PAYMENT = "payment"
+    AI = "ai"
 
 
 ROUTE_ENV_KEYS: dict[ProxyRoute, str] = {
     ProxyRoute.TELEGRAM: "TELEGRAM_PROXY_URL",
     ProxyRoute.PANEL: "PANEL_PROXY_URL",
     ProxyRoute.PAYMENT: "PAYMENT_PROXY_URL",
+    ProxyRoute.AI: "AI_PROXY_URL",
 }
 
 # Schemes every client here can speak: aiohttp-socks (Telegram) and httpx (panel, payments).

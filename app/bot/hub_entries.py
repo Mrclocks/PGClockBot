@@ -41,6 +41,9 @@ ADMIN_QUICK_LINKS = HubEntry("btn_adm_quick_links", QUICK_LINKS_CALLBACK, "🔗 
 SHOP_QUICK_LINKS = HubEntry("btn_res_quick_links", QUICK_LINKS_CALLBACK, "🔗 لینک‌های سریع")
 ADMIN_COMMAND_CENTER = HubEntry("btn_adm_command_center", COMMAND_CENTER_CALLBACK, "⚡ مرکز فرمان")
 SHOP_COMMAND_CENTER = HubEntry("btn_res_command_center", COMMAND_CENTER_CALLBACK, "⚡ مرکز فرمان")
+# On the admin home only while the assistant is switched on, so its label is fixed and needs no setting.
+ASSISTANT_CALLBACK = "ai:open"
+ADMIN_ASSISTANT = HubEntry("btn_adm_assistant", ASSISTANT_CALLBACK, "🤖 دستیار هوشمند")
 ADMIN_SEARCH = HubEntry("btn_adm_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
 SHOP_SEARCH = HubEntry("btn_res_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
 SERVICE_SHOP_REVIEW = HubEntry("btn_adm_service_shop_review", SERVICE_SHOP_REVIEW_CALLBACK, "🏷 تعیین فروشگاه سرویس")

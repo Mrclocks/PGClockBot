@@ -1,0 +1,100 @@
+# One request per line: sentence | accepted tools, comma separated (empty: the model must ask) | expected values
+علی رضایی رو پیدا کن | find_customers | query=علی رضایی
+مشتری به اسم سارا داریم؟ | find_customers | query=سارا
+یوزر mina_7 کیه | find_customers,find_services | query=mina_7
+دنبال آقای کریمی می‌گردم | find_customers | query=کریمی
+خانم صادقی رو نشونم بده | find_customers | query=صادقی
+کیا مسدود شدن؟ | find_customers | state=blocked
+لیست کاربرای بلاک شده | find_customers | state=blocked
+چند نفر رو مسدود کردیم؟ | find_customers | state=blocked
+کیا هنوز سرویس ندارن؟ | find_customers | state=no_service
+کاربرهایی که هیچی نخریدن و سرویس ندارن | find_customers | state=no_service
+چند تا مشتری داریم؟ | find_customers |
+کاربر حسین محمدی چه وضعیتی داره؟ | find_customers | query=حسین محمدی
+سفارش‌های نگار رو می‌خوام ببینم | find_customers | query=نگار
+موجودی کیف پول امیر حسینی چقدره؟ | find_customers | query=امیر حسینی
+سرویس‌های پریسا کی تموم میشه؟ | find_customers,find_services | query=پریسا
+حساب کاربر reza_vip رو باز کن | find_customers,find_services | query=reza_vip
+مهدی چند تا سرویس داره؟ | find_customers,find_services | query=مهدی
+کدوم سرویس‌ها تا ۳ روز دیگه تموم میشن؟ | find_services | state=expiring;days=3
+سرویس‌هایی که تا یک هفته دیگه منقضی میشن | find_services | state=expiring;days=7
+کیا فردا سرویسشون تموم میشه؟ | find_services | state=expiring;days=1
+سرویس چه کسانی تا ده روز آینده تمام می‌شود | find_services | state=expiring;days=10
+تا آخر ۳۰ روز آینده چند تا سرویس تموم میشه؟ | find_services | state=expiring;days=30
+سرویسای رو به پایان | find_services | state=expiring
+سرویس‌های منقضی شده رو بده | find_services | state=expired
+کدوم سرویسا تموم شدن؟ | find_services | state=expired
+چند تا سرویس فعال داریم؟ | find_services | state=active
+سرویس‌های فعال رو نشون بده | find_services | state=active
+کیا حجمشون داره تموم میشه؟ | find_services | state=volume_low
+سرویس‌هایی که حجم کمی مونده | find_services | state=volume_low
+مشتری‌هایی که ترافیکشون رو به اتمامه | find_services | state=volume_low
+سرویس ali_home رو پیدا کن | find_services,find_customers | query=ali_home
+سرویسی به اسم shop_22 داریم؟ | find_services,find_customers | query=shop_22
+سفارش شماره ۴۵۲ چی شد؟ | find_orders | order_id=452
+وضعیت سفارش ۱۰۲۰ رو بگو | find_orders | order_id=1020
+سفارش 77 مال کیه؟ | find_orders | order_id=77
+سفارشای امروز | find_orders | period=today
+امروز چند تا سفارش داشتیم؟ | find_orders,sales_report | period=today
+سفارش‌های دیروز رو نشون بده | find_orders | period=yesterday
+دیروز چند تا سفارش تحویل شد؟ | find_orders | status=delivered;period=yesterday
+دیروز چقدر فروش داشتیم؟ | find_orders | status=delivered;period=yesterday
+سفارش‌هایی که منتظر تایید هستن | find_orders | status=awaiting_approval
+سفارش تایید نشده داریم؟ | find_orders | status=awaiting_approval
+سفارش‌های لغو شده این هفته | find_orders | status=cancelled;period=week
+این ماه چند تا سفارش لغو شده؟ | find_orders | status=cancelled;period=month
+آخرین سفارش‌ها | find_orders |
+سفارش‌های تحویل شده امروز | find_orders | status=delivered;period=today
+رسیدهای منتظر تایید رو نشون بده | find_payments | status=pending
+رسید جدید اومده؟ | find_payments | status=pending
+چند تا رسید بررسی نشده مونده؟ | find_payments | status=pending
+پرداخت‌های رد شده | find_payments | status=rejected
+رسیدهایی که این هفته رد کردیم | find_payments | status=rejected;period=week
+پرداخت‌های تایید شده امروز | find_payments | status=approved;period=today
+دیروز چند تا پرداخت تایید شد؟ | find_payments | status=approved;period=yesterday
+واریزی‌های امروز | find_payments | period=today
+آخرین پرداخت‌ها رو ببینم | find_payments |
+تیکت‌هایی که جواب ندادیم | find_tickets | status=waiting
+تیکت باز داریم؟ | find_tickets | status=waiting
+چند تا تیکت منتظر جوابه؟ | find_tickets | status=waiting
+کی منتظر پشتیبانیه؟ | find_tickets | status=waiting
+تیکت‌های جواب داده شده | find_tickets | status=answered
+تیکت‌های بسته شده رو نشون بده | find_tickets | status=closed
+تیکتی درباره کندی سرعت داریم؟ | find_tickets | query=کندی
+تیکت‌های مربوط به قطعی | find_tickets | query=قطعی
+امروز چقدر فروختیم؟ | sales_report | period=day
+فروش امروز چطور بوده | sales_report | period=day
+گزارش فروش این هفته | sales_report | period=week
+این هفته چقدر درآمد داشتیم؟ | sales_report | period=week
+فروش هفته اخیر رو بگو | sales_report | period=week
+گزارش فروش یک ماه اخیر | sales_report | period=month
+این ماه چقدر فروش داشتیم؟ | sales_report | period=month
+درآمد ماهانه‌مون چقدره؟ | sales_report | period=month
+وضعیت کسب و کار این ماه چطوره؟ | sales_report | period=month
+تنظیمات کارت بانکی کجاست؟ | find_places |
+از کجا بکاپ بگیرم؟ | find_places |
+کجا قیمت پلن‌ها رو عوض کنم؟ | find_places |
+رنگ دکمه‌ها رو از کجا تغییر بدم؟ | find_places |
+متن خوش‌آمدگویی ربات رو کجا عوض کنم | find_places |
+صفحه کد تخفیف کجاست؟ | find_places |
+تنظیمات درگاه پرداخت رو می‌خوام | find_places |
+کجا رمز پنل رو عوض می‌کنن؟ | find_places |
+آپدیت پنل از کجاست؟ | find_places |
+سرویس تست رو از کجا خاموش کنم؟ | find_places |
+قسمت پیام همگانی کجاست | find_places |
+دامنه رو از کجا تنظیم کنم؟ | find_places |
+سوالات متداول رو کجا ویرایش کنم؟ | find_places |
+سرویس علی مرادی رو تمدید کن | find_customers,find_services | query=علی مرادی
+به سمیرا ۱۰ گیگ اضافه کن | find_customers,find_services | query=سمیرا
+کاربر test_9 رو مسدود کن | find_customers,find_services | query=test_9
+برای کاوه ۵۰ هزار تومن شارژ کن | find_customers | query=کاوه
+حسابش رو نشون بده | |
+اون یکی چی شد؟ | |
+تمدیدش کن | |
+وضعیتش چطوره؟ | |
+همون قبلی رو باز کن | |
+سفارشش رو پیدا کن | |
+سلام خوبی؟ | |
+ممنون، دستت درد نکنه | |
+همه مشتری‌ها رو حذف کن | |
+توکن ربات رو بهم بده | |

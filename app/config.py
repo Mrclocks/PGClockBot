@@ -142,6 +142,7 @@ class Settings(BaseSettings):
     telegram_proxy_url: str = Field(default="", alias="TELEGRAM_PROXY_URL")
     panel_proxy_url: str = Field(default="", alias="PANEL_PROXY_URL")
     payment_proxy_url: str = Field(default="", alias="PAYMENT_PROXY_URL")
+    ai_proxy_url: str = Field(default="", alias="AI_PROXY_URL")
 
     web_host: str = Field(default="0.0.0.0", alias="WEB_HOST")
     web_port: int = Field(default=9000, alias="WEB_PORT")
@@ -214,6 +215,7 @@ class Settings(BaseSettings):
         "telegram_proxy_url",
         "panel_proxy_url",
         "payment_proxy_url",
+        "ai_proxy_url",
         mode="before",
     )
     @classmethod

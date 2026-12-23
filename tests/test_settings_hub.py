@@ -135,14 +135,14 @@ class SystemSettingsListTests(unittest.TestCase):
     def test_rows_follow_the_system_tabs_then_proxy_and_security(self) -> None:
         hrefs = [href for _label, href in rows(system_hub_sections())]
         self.assertEqual(
-            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS] + ["/settings/proxy", "/security"]
+            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS] + ["/settings/assistant", "/settings/proxy", "/security"]
         )
         for section in system_hub_sections():
             for row in section.rows:
                 self.assertTrue(row.description and row.icon, row.label)
 
     def test_every_system_description_belongs_to_a_system_page(self) -> None:
-        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"proxy", "security"}
+        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"assistant", "proxy", "security"}
         self.assertLessEqual(set(SYSTEM_DESCRIPTIONS) | set(SYSTEM_ICONS), keys)
 
     def test_security_is_placed_in_the_system_area(self) -> None:

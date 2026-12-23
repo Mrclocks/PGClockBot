@@ -1,0 +1,32 @@
+{# Lines of an assistant chat (assistant_chat_pages.py): the person's messages, answers with their result cards, and
+   a problem or notice. Everything is escaped text; links come from card_href only. #}
+{% from "_icons.html" import icon %}
+{% macro chat_line(line) -%}
+{%- if not line.is_answer %}<div class="asst-msg asst-me">{{ line.text }}</div>
+{%- else %}<div class="asst-msg asst-ai{% if line.cards %} asst-wide{% endif %}"><p>{{ line.text }}</p>
+  {%- for card in line.cards %}{% set href = card_href(card) %}
+  <{{ 'a' if href else 'div' }} class="asst-card"{% if href %} href="{{ href }}"{% endif %}>
+    <span class="asst-ico" aria-hidden="true">{{ icon(card_icons[card.kind]) }}</span>
+    <span class="asst-card-text"><b dir="auto">{{ card.title }}</b>{% if card.subtitle %}<small dir="auto">{{ card.subtitle }}</small>{% endif %}</span>
+    {%- if card.badge %}<span class="badge">{{ card.badge }}</span>{% endif %}
+    {%- if href %}{{ icon('chev', 'asst-chev') }}{% endif %}
+  </{{ 'a' if href else 'div' }}>
+  {%- endfor %}
+</div>{% endif %}
+{%- endmacro %}
+{% macro setup_card() -%}
+<div class="asst-msg asst-ai asst-wide">
+  <p class="asst-title">دستیار را راه بیندازید</p>
+  <p class="muted">کلید API خودتان را وارد کنید. هزینه مستقیم با سرویس‌دهنده حساب می‌شود.</p>
+  <dl class="asst-steps">
+    <div><dt>انتخاب سرویس</dt><dd>Claude، GPT، Gemini و …</dd></div>
+    <div><dt>وارد کردن کلید</dt><dd>رمزنگاری می‌شود</dd></div>
+    <div><dt>تست مدل</dt><dd>کمتر از یک دقیقه</dd></div>
+  </dl>
+  <a class="btn" href="/settings/assistant/models/new">شروع</a>
+</div>
+{%- endmacro %}
+{% for line in lines %}{{ chat_line(line) }}{% endfor %}
+{% if needs_setup %}{{ setup_card() }}
+{% elif problem %}<div class="asst-msg asst-ai asst-problem" role="alert">{{ problem }}</div>{% endif %}
+{% if notice %}<div class="asst-note">{{ notice }}</div>{% endif %}
