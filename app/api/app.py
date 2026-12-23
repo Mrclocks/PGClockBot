@@ -66,6 +66,7 @@ from app.api.service_hold_pages import register_service_hold_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
 from app.api.service_import_pages import register_service_import_pages
 from app.api.setup_pages import register_setup_pages
+from app.api.setup_migration_pages import is_migration_sender, register_setup_migration_pages
 from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
@@ -1015,7 +1016,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         # Protect open wizard from remote takeover with a one-time gate token
         needs_gate = path == "/" or path == "/setup" or path.startswith("/setup/")
-        if needs_gate:
+        if needs_gate and not is_migration_sender(request):
             gate_q = (request.query_params.get("gate") or "").strip()
             gate_c = (request.cookies.get("setup_gate") or "").strip()
             q_ok = bool(gate_q) and setup_gate_ok(gate_q)
@@ -1864,6 +1865,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     _setup_page = register_setup_pages(app, render=render)
     register_setup_restore_pages(app, render=render)
+    register_setup_migration_pages(app, render=render, cookie_secure=_cookie_secure)
 
     @app.get("/", response_class=HTMLResponse)
     async def root(request: Request):

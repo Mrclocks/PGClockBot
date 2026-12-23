@@ -16,6 +16,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from app.config import normalize_pg_base_url, normalize_pg_subscription_path
+from app.services.bot_migration.progress import migration_pending, saved_identity
 from app.services.pg_access import clear_platform_pg_capability_cache
 from app.services.pg_connection_form import (
     PgConnectionError,
@@ -77,6 +78,22 @@ def _requested_step(request: Request) -> int:
         return 0
 
 
+def _usable_token(token: str | None) -> bool:
+    return bool((token or "").strip()) and not is_placeholder_bot_token(token)
+
+
+def _known_values() -> dict[str, str]:
+    """The saved settings; the bot's fields not entered yet come from the export of the bot being moved."""
+    values = dict(current_setup_values())
+    if not _usable_token(values.get("BOT_TOKEN")):
+        moved = saved_identity()
+        if moved.token:
+            values["BOT_TOKEN"] = moved.token
+            values["BOT_USERNAME"] = values.get("BOT_USERNAME") or moved.username
+            values["ADMIN_IDS"] = values.get("ADMIN_IDS") or ",".join(str(i) for i in moved.admin_ids)
+    return values
+
+
 async def _setup_page(
     render: Callable,
     request: Request,
@@ -93,10 +110,8 @@ async def _setup_page(
     if finished is not None:
         return RedirectResponse(finished.target, status_code=303)
     begin_setup()
-    values = current_setup_values()
-    has_bot_token = bool((values.get("BOT_TOKEN") or "").strip()) and not is_placeholder_bot_token(
-        values.get("BOT_TOKEN")
-    )
+    values = await asyncio.to_thread(_known_values)
+    has_bot_token = _usable_token(values.get("BOT_TOKEN"))
     # Never echo a saved secret into the page source. A re-run of the wizard keeps it when its field is left
     # blank (see _bot_values and resolve_pg_credentials), so the page never needs it.
     display_values = dict(values)
@@ -153,10 +168,9 @@ def _bot_values(bot_token: str, bot_username: str, admin_ids: str) -> dict[str, 
     username = (bot_username or "").strip().lstrip("@")
     if not token:
         # The page never shows the saved token, so an empty field means "keep it", not "clear it".
-        existing = (current_setup_values().get("BOT_TOKEN") or "").strip()
-        if not existing or is_placeholder_bot_token(existing):
+        token = (_known_values().get("BOT_TOKEN") or "").strip()
+        if not _usable_token(token):
             raise SetupInputError("توکن ربات الزامی است.")
-        token = existing
     if is_placeholder_bot_token(token):
         raise SetupInputError("توکن ربات نامعتبر است — یک توکن واقعی از BotFather وارد کنید.")
     if not username:
@@ -278,7 +292,8 @@ def register_setup_pages(app: FastAPI, *, render: Callable) -> SetupPage:
     @app.post("/setup/bot")
     async def setup_bot(
         request: Request,
-        bot_token: str = Form(...),
+        # An empty field keeps the known token; a required form field would refuse it before the route runs.
+        bot_token: str = Form(""),
         bot_username: str = Form(""),
         admin_ids: str = Form(...),
     ) -> Response:
@@ -324,9 +339,11 @@ def register_setup_pages(app: FastAPI, *, render: Callable) -> SetupPage:
         ensure_web_secret()
         update_env_keys(values)
         clear_platform_pg_capability_cache()
+        # A bot being moved waits for exactly this connection; its import comes before the finish step.
+        next_page = "/setup/migrate" if await asyncio.to_thread(migration_pending) else "/setup?step=4"
         if _wants_json(request):
-            return JSONResponse({"ok": True, "next": "/setup?step=4"})
-        return RedirectResponse("/setup?step=4", status_code=303)
+            return JSONResponse({"ok": True, "next": next_page})
+        return RedirectResponse(next_page, status_code=303)
 
     @app.post("/setup/finish")
     async def setup_finish(request: Request) -> Response:
