@@ -6,7 +6,7 @@ reaches every sub-representative, a level-1 representative only its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -35,6 +35,7 @@ from app.services.principal_l2_lifecycle import (
 )
 from app.services.representative_access import close_login, renew_password
 from app.services.representative_creation import STATUS_PENDING
+from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
 from app.services.representative_parent_state import ChildState, child_state, children_query
 from app.services.representative_share_changes import (
     Family,
@@ -285,6 +286,27 @@ async def change_share(
 ) -> ShareResult:
     family = await managed_family(session, staff, principal_id)
     return await set_child_share(session, family, gb=gb, users=users, pg=get_pg())
+
+
+async def groups_for_new(session: AsyncSession, staff: Mapping[str, Any]) -> GroupAccess:
+    """The groups the signed-in representative can give a new sub-representative; ``GroupError`` when unreadable."""
+    profile = await _staff_profile(session, staff)
+    parent_admin = str(profile.pg_admin_username or "") if profile else ""
+    await session.commit()  # Nothing stays open while the panel answers.
+    return await group_access(get_pg(), parent_admin) if parent_admin else GroupAccess(())
+
+
+async def groups_of(session: AsyncSession, family: Family) -> GroupAccess:
+    """The groups of a sub-representative among its parent's; ``GroupError`` when unreadable."""
+    await session.commit()  # Nothing stays open while the panel answers.
+    return await group_access(get_pg(), family.parent_admin, family.child_admin)
+
+
+async def change_groups(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, group_ids: Collection[int]
+) -> GroupsChanged:
+    family = await managed_family(session, staff, principal_id)
+    return await set_child_groups(session, family, group_ids, client=get_pg())
 
 
 async def take_back(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> ShareResult:

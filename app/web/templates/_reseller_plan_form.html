@@ -117,7 +117,10 @@
           <span class="muted">گروهی از پاسارگارد لود نشد — اتصال پاسارگارد را بررسی کنید.</span>
           {% endfor %}
         </div>
-        <small class="muted">حداقل یک گروه؛ کاربران نماینده در همین گروه‌ها ساخته می‌شوند.</small>
+        <small class="muted">حداقل یک گروه</small>
+      </div>
+      <div class="ds-rows">
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'پاسارگارد به نماینده و زیرمجموعه‌هایش فقط همین گروه‌ها را می‌دهد؛ نقش آن خودکار ساخته می‌شود. خاموش: همهٔ گروه‌هایی که نقش اجازه می‌دهد', true) }}
       </div>
       <details class="ds-acc" id="reseller-pg-more">
         <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ btn_icon('chev', 'ds-chev') }}</summary>

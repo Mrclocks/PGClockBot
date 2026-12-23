@@ -1,5 +1,6 @@
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_foot %}
+{% from "_sub_representative_groups.html" import group_tags %}
 {#- Body of «مدیریت نماینده» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
 {% set base = '/resellers/children/' ~ child.principal_id %}
 {% set badge, word = child.status %}
@@ -33,8 +34,19 @@
       </div>
       {% if room_error %}<small class="muted">{{ room_error }}</small>{% endif %}
     {% endcall %}
-    {{ ds_foot('ذخیره') }}
+    {{ ds_foot('ذخیرهٔ حجم و کاربر') }}
   </form>
+  {% if groups and groups.is_choosable %}
+  <form method="post" action="{{ base }}/groups" class="form-stack" id="sub-rep-groups-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% call ds_sec('گروه‌ها') %}
+      {% if groups.reaches_more %}<div class="ds-note">این نماینده به گروهی بیرون از گروه‌های بالادست هم دسترسی دارد؛ با ذخیره، فقط همین‌ها برایش می‌ماند.</div>{% endif %}
+      {{ group_tags(groups) }}
+      <small class="muted">سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند.</small>
+      <button type="submit" class="btn btn-ghost">ذخیرهٔ گروه‌ها</button>
+    {% endcall %}
+  </form>
+  {% elif groups_error and not room_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
   {% call ds_sec('کارهای دیگر') %}
     <div class="actions">
       {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}

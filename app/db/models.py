@@ -2290,8 +2290,10 @@ class ResellerPlan(Base):
     )
     # Price of an unlimited user; NULL forbids unlimited users on this package.
     payg_unlimited_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    # Optional PasarGuard group ids this PAYG price is intended for (comma-separated)
+    # PasarGuard group ids of this package (comma-separated).
     pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # New representatives of this package reach only those groups; off for packages made before this switch.
+    limit_to_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # subscription | current_capacity | addon_volume | addon_users
     plan_kind: Mapped[str] = mapped_column(String(32), default="subscription")
     # Subscription period in days; 0 = no time limit (also skip for PAYG)

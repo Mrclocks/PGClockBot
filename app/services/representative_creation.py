@@ -31,6 +31,7 @@ from app.services.pasarguard import PasarGuardError
 from app.services.pg_role_admin import RoleRefused
 from app.services.pg_role_ceiling import RoleCeilingError, assert_role_within_creator
 from app.services.pg_role_safety import role_risks
+from app.services.representative_group_roles import GroupError, child_role_id
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_rights import may_create_children
 from app.services.representative_role import safe_copy_of
@@ -83,6 +84,8 @@ class NewChild:
     share: Share
     scoped_key: str
     note: str | None = None
+    # PasarGuard groups out of the parent's own; empty: every group the parent has.
+    group_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +105,8 @@ def _limit_pair(share: Share) -> dict[str, Any]:
     return limits_payload(share.gb * int(GB), share.users, {})
 
 
-async def _safe_role_id(pg: Any, parent_admin: str) -> int:
-    """The parent's own role, or its safe copy while the parent's still holds a risky right."""
+async def _safe_role_id(pg: Any, parent_admin: str, group_ids: tuple[int, ...]) -> int:
+    """The parent's own role, or a copy of it: safe while the parent's is not, and limited to ``group_ids``."""
     try:
         admin = await pg.get_admin(parent_admin)
         role = admin.get("role") if isinstance(admin, dict) else None
@@ -115,9 +118,13 @@ async def _safe_role_id(pg: Any, parent_admin: str) -> int:
     if not isinstance(full, dict) or not full:
         raise ChildProvisionError(ROLE_UNREADABLE, code="role_unreadable")
     try:
+        if group_ids:
+            return await child_role_id(pg, parent_role=full, base_role={**full, "id": role_id}, group_ids=group_ids)
         if role_risks(full):
             role_id = await safe_copy_of(pg, full)
         await assert_role_within_creator(pg, role_id)
+    except GroupError as exc:
+        raise ChildProvisionError(str(exc), code="groups_refused") from exc
     except RoleCeilingError as exc:
         raise ChildProvisionError(str(exc), code="role_above_creator") from exc
     except (RoleRefused, PasarGuardError, httpx.HTTPError, OSError) as exc:
@@ -131,7 +138,7 @@ async def look_at_panel(pg: Any, new: NewChild) -> PanelView:
         use = await read_admin_use(pg, new.parent_admin)
     except ShareError as exc:
         raise ChildProvisionError(PANEL_DOWN, code="panel_unavailable") from exc
-    role_id = await _safe_role_id(pg, new.parent_admin)
+    role_id = await _safe_role_id(pg, new.parent_admin, new.group_ids)
     gate, _admin = await pg.get_admin_gate(new.username)
     if gate == "ok":
         raise ChildProvisionError(NAME_TAKEN, code="pg_username_taken")

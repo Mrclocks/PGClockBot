@@ -108,7 +108,7 @@ class ConfiguredBackButtonTests(unittest.TestCase):
     def test_every_new_and_fixed_back_button_uses_the_back_setting(self) -> None:
         viewer = command_center.CommandViewer([], "nv:adm:home", ui=CUSTOM_BACK)
         _body, results = command_center.results_panel(viewer, "ززز")
-        plan = SimpleNamespace(id=7, allow_pg_panel_access=True, pg_login_allowed=True, billing_mode="fixed", payg_basis=None)
+        plan = SimpleNamespace(id=7, allow_pg_panel_access=True, pg_login_allowed=True, limit_to_groups=False, billing_mode="fixed", payg_basis=None)
         built = {
             "results": _last_button(results),
             "schedules": command_schedules._back_row(CUSTOM_BACK, "cmd:h")[0],

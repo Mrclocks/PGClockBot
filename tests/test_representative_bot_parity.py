@@ -183,6 +183,19 @@ class OwnerVolumeTests(OwnerCase):
         await self.tap_volume("back")
         self.assertLess(self.panel.gb("sub"), 50)
 
+    async def test_the_owner_limits_the_groups(self) -> None:
+        await self.tap_volume("groups")
+        user = SimpleNamespace(id=1, telegram_id=5, role="user", username=None)
+        async with self.Session() as session:
+            with (
+                patch.object(volume, "is_bot_owner_principal", AsyncMock(return_value=True)),
+                patch.object(volume, "platform_can_manage_representatives", AsyncMock(return_value=True)),
+            ):
+                for data in ("wz:kidogrp:t:1", "wz:kidogrp:d", "wz:kidogrp:ok"):
+                    callback = MagicMock(data=data, answer=AsyncMock(), message=MagicMock())
+                    await form_wizard.wizard_callback(callback, session, user, self.state)
+        self.assertEqual(self.panel.allowed("sub"), [1])
+
     async def test_one_without_a_cap_is_offered_on_the_check_screen_and_asked_first(self) -> None:
         async with self.Session() as session:
             (await session.get(ResellerProfile, self.child.profile_id)).shares_parent_package = False

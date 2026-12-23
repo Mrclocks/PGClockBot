@@ -1,4 +1,4 @@
-"""Owner bot: a sub-representative's volume and user cap, changed or taken back as in the web panel.
+"""Owner bot: a sub-representative's volume, user cap and groups, changed as in the web panel.
 
 ``representative_desk`` checks the sub-representative named in a callback again on every tap.
 """
@@ -24,7 +24,15 @@ from app.bot.auth import (
 )
 from app.bot.form_wizard import BotContext, Wizard, register_wizard, start_wizard
 from app.bot.handlers.account_hold_bot import owner_staff
-from app.bot.handlers.reseller_reps import SHARE_LABELS, change_child_share, room_intro, share_steps
+from app.bot.handlers.reseller_reps import (
+    GROUP_STEP,
+    SHARE_LABELS,
+    assert_groups_choosable,
+    change_child_groups,
+    change_child_share,
+    room_intro,
+    share_steps,
+)
 from app.bot.handlers.sub_representatives_bot import APPLYING, CONFIRMATIONS, FAILED, card_text
 from app.bot.representative_check_entries import CHILD_VOLUME_PREFIX
 from app.bot.tg_utils import safe_edit_text
@@ -53,6 +61,11 @@ OWNER_SHARE_WIZARD = register_wizard(Wizard(
     back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS,
 ))
 
+OWNER_GROUPS_WIZARD = register_wizard(Wizard(
+    key="kidogrp", title="گروه‌های زیرنماینده", steps=(GROUP_STEP,),
+    authorize=_owner, submit=change_child_groups, back=lambda _staff: "adm:resellers:list:0",
+))
+
 
 def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=f"{CHILD_VOLUME_PREFIX}:{action}:{int(principal_id)}")
@@ -61,6 +74,7 @@ def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
 def volume_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask" if card.earlier_note else "go", pid)]]
+    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "askback", pid)])
     rows.append([kb.back_button(None, f"adm:resellers:view:{card.shop_id}")])
@@ -90,18 +104,20 @@ async def _screen(session: AsyncSession, staff: dict[str, Any], action: str, pid
 
 async def _run(callback: CallbackQuery, session: AsyncSession, state: FSMContext, staff: dict[str, Any]) -> None:
     action, raw_id = str(callback.data).rsplit(":", 2)[1:]
-    if action == "go":
-        await desk.managed_family(session, staff, int(raw_id))
-        await start_wizard(
-            callback, state, session, wizard=OWNER_SHARE_WIZARD, actor=staff, initial={"principal_id": int(raw_id)}
-        )
+    if action in ("go", "groups"):
+        wizard = OWNER_SHARE_WIZARD if action == "go" else OWNER_GROUPS_WIZARD
+        if action == "go":
+            await desk.managed_family(session, staff, int(raw_id))
+        else:
+            await assert_groups_choosable(session, staff, int(raw_id))
+        await start_wizard(callback, state, session, wizard=wizard, actor=staff, initial={"principal_id": int(raw_id)})
         return
     text, markup = await _screen(session, staff, action, int(raw_id))
     if callback.message:
         await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|askback|back):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|groups|askback|back):\d{{1,9}}$"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
 async def child_volume(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:

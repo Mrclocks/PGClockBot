@@ -274,6 +274,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             share_pg_panel_url=bool(form.get("share_pg_panel_url")),
             allow_pg_panel_access=bool(form.get("allow_pg_panel_access")),
             pg_login_allowed=bool(form.get("pg_login_allowed")),
+            limit_to_groups=bool(form.get("limit_to_groups")),
             pg_role_id=role_from_form(form.get("pg_role_id"), None),
             button_style=button_style,
             category_id=category_id,
@@ -512,6 +513,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             plan.billing_mode = "fixed"
             plan.price_per_gb = 0
             plan.pg_group_ids = None
+            plan.limit_to_groups = False
             plan.duration_days = 0
             plan.included_gb = 0
             plan.included_users = 0
@@ -588,6 +590,8 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
         plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
         if form.get(LOGIN_SHOWN_FIELD):
             plan.pg_login_allowed = bool(form.get("pg_login_allowed"))
+        if form.get("group_limit_shown"):
+            plan.limit_to_groups = bool(form.get("limit_to_groups"))
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
         plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
         set_plan_keeps_extras_from_form(plan, form)

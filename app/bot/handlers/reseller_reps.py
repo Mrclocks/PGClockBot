@@ -15,7 +15,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.form_wizard import REQUEST_KEY, BotContext, Step, Wizard, register_wizard, start_wizard, whole_number
+from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, start_wizard, whole_number
 from app.bot.nav_input import UNLIMITED_ANSWER
 from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.db.models import BotUser, OrgPrincipal, ResellerProfile
@@ -28,6 +28,7 @@ from app.services.pg_panel_access import pg_login_open
 from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import SWITCH_OFF
+from app.services.representative_groups import GroupsChanged
 from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
 from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
 from app.services.representative_shares import ShareError
@@ -38,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 USERNAME_MAX = 64
 PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
+NO_GROUP_CHOICE = "گروه‌ها از پاسارگارد خوانده نشد؛ کمی بعد دوباره تلاش کنید"
+ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گروه دیگری برای انتخاب نیست"
 KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود نماینده بفرستید و بعد پاک کنید."
 
 
@@ -100,7 +103,7 @@ def _username(raw: str) -> str:
 async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
     result = await provision_level2_child(session, staff, Level2ProvisionRequest(
         pg_username=str(values["username"]), idempotency_key=str(values[REQUEST_KEY]),
-        gb=int(values["gb"]), users=int(values["users"]),
+        gb=int(values["gb"]), users=int(values["users"]), group_ids=tuple(int(gid) for gid in values.get("groups") or ()),
     ))
     if not result.created:
         return "این نماینده قبلاً ساخته شده است. برای دیدن رمز، از کارت او «رمز تازه» را بزنید."
@@ -116,6 +119,39 @@ async def change_child_share(session: AsyncSession, staff: Any, values: dict[str
     except PrincipalLifecycleError as exc:
         raise ValueError(exc.message) from exc
     return "حجم و تعداد کاربر ذخیره شد." + ("" if result.applied else " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود.")
+
+
+async def group_choices(session: AsyncSession, staff: Any, values: dict[str, Any]) -> list[Choice]:
+    """The groups the parent can pass on; none when they cannot be read, and the question is left out."""
+    try:
+        if "principal_id" in values:
+            access = await desk.groups_of(session, await desk.managed_family(session, staff, int(values["principal_id"])))
+        else:
+            access = await desk.groups_for_new(session, staff)
+    except (ShareError, PrincipalLifecycleError):
+        logger.info("groups for a sub-representative are unknown", exc_info=True)
+        return []
+    return [Choice(str(choice.id), choice.name, choice.chosen) for choice in access.choices]
+
+
+async def change_child_groups(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    if not values.get("groups"):
+        raise ValueError(NO_GROUP_CHOICE)
+    try:
+        done = await desk.change_groups(session, staff, int(values["principal_id"]), [int(gid) for gid in values["groups"]])
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    return html.escape(groups_saved_text(done))
+
+
+def groups_saved_text(done: GroupsChanged) -> str:
+    text = f"گروه‌های این نماینده: {done.names}. سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند."
+    if done.broken_plans:
+        text += (
+            f" توجه: {format_number(done.broken_plans)} پلن فعال فروشگاهش به گروه دیگری وصل است و خرید تازه از آن "
+            "تحویل نمی‌شود؛ باید گروه آن پلن‌ها را عوض کند."
+        )
+    return text
 
 
 def room_line(room: Room) -> str:
@@ -146,6 +182,10 @@ def share_steps(package: str) -> tuple[Step, Step]:
     )
 
 
+GROUP_STEP = Step(
+    "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
+    load_choices=group_choices, multi=True,
+)
 _SHARE_STEPS = share_steps("بستهٔ خود شما")
 SHARE_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
 
@@ -156,6 +196,7 @@ CREATE_WIZARD = register_wizard(Wizard(
     steps=(
         Step("username", "نام کاربری", "نام کاربری را با حروف انگلیسی و عدد بفرستید؛ بعداً تغییر نمی‌کند.", parse=_username),
         *_SHARE_STEPS,
+        GROUP_STEP,
     ),
     authorize=_creator, submit=_create, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
 ))
@@ -164,6 +205,19 @@ SHARE_WIZARD = register_wizard(Wizard(
     key="kidvol", title="حجم و کاربر زیرمجموعه", steps=_SHARE_STEPS,
     authorize=_manager, submit=change_child_share, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
 ))
+
+
+GROUPS_WIZARD = register_wizard(Wizard(
+    key="kidgrp", title="گروه‌های زیرمجموعه", steps=(GROUP_STEP,),
+    authorize=_manager, submit=change_child_groups, back=lambda _staff: PANEL_CALLBACK,
+))
+
+
+async def assert_groups_choosable(session: AsyncSession, staff: Mapping[str, Any], principal_id: int) -> None:
+    """Say before the form opens why there is nothing to choose, or that the panel is silent."""
+    access = await desk.groups_of(session, await desk.managed_family(session, staff, principal_id))
+    if len(access.choices) < 2:
+        raise ValueError(ONE_GROUP)
 
 
 async def start_add_representative(

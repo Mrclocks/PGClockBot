@@ -160,12 +160,16 @@ class FormTests(BotCase):
                 for value in values:
                     message = MagicMock(text=value, answer=AsyncMock())
                     await form_wizard.wizard_input(message, session, user, self.state, **kwargs)
+                if any(step.multi for step in wizard.steps):
+                    go_on = MagicMock(data=f"wz:{wizard.key}:d", answer=AsyncMock(), message=MagicMock())
+                    with patch.object(form_wizard, "safe_edit_text", AsyncMock()):
+                        await form_wizard.wizard_callback(go_on, session, user, self.state, **kwargs)
             callback = MagicMock(data=f"wz:{wizard.key}:ok", answer=AsyncMock(), message=MagicMock())
             with patch.object(form_wizard, "safe_edit_text", AsyncMock()) as edit:
                 await form_wizard.wizard_callback(callback, session, user, self.state, **kwargs)
             return edit.await_args.args[1] if edit.await_args else callback.answer.await_args.args[0]
 
-    async def test_creating_asks_three_things_and_shows_the_login(self) -> None:
+    async def test_creating_asks_its_questions_and_shows_the_login(self) -> None:
         shown = await self.send(reseller_reps.CREATE_WIZARD, "new_shop", "۲۰", "0")
         self.assertIn("رمز: <code>", shown)
         self.assertNotIn(html.escape(self.panel.admins["new_shop"]["password"]), shown, "the panel login is closed")

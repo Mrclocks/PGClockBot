@@ -158,6 +158,36 @@ class RepresentativeTests(PagesCase):
         self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/take-back")))
         self.assertGreater(self.panel.gb("rep"), 150)
 
+    async def test_the_create_form_offers_the_parents_groups_and_makes_the_limit(self) -> None:
+        form = await self.call(self.parent, "GET", "/resellers/children/new")
+        self.assertIn("تانل", form.text)
+        self.assertEqual(form.text.count('name="group"'), 2)
+        base = dict(username="new_shop", gb="20", idempotency_key="a" * 32, groups_shown="1")
+        self.assertIn("err=", self.said(await self.call(self.parent, "POST", "/resellers/children", **base)))
+        self.assertNotIn("new_shop", self.panel.admins)
+        made = await self.call(self.parent, "POST", "/resellers/children", **base, group="1")
+        self.assertEqual(made.status_code, 200)
+        self.assertEqual(self.panel.allowed("new_shop"), [1])
+
+    async def test_only_who_may_create_gets_the_form(self) -> None:
+        for member in (self.stranger, self.child, None):
+            self.assertEqual((await self.call(member, "GET", "/resellers/children/new")).status_code, 403)
+
+    async def test_the_card_changes_the_groups_for_the_parent_and_the_owner(self) -> None:
+        for member, group in ((self.parent, "1"), (None, "2")):
+            self.assertIn('name="group"', (await self.call(member, "GET", self.card(self.child))).text)
+            said = self.said(await self.call(member, "POST", self.card(self.child) + "/groups", groups_shown="1", group=group))
+            self.assertIn("ok=", said)
+            self.assertEqual(self.panel.allowed("sub"), [int(group)])
+        for bad in ({}, {"groups_shown": "1"}, {"groups_shown": "1", "group": "99"}, {"groups_shown": "1", "group": "x"}):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/groups", **bad)))
+        self.assertEqual(self.panel.allowed("sub"), [2])
+
+    async def test_hostile_group_names_are_escaped(self) -> None:
+        self.panel.groups[1] = "<script>x</script>"
+        for path in ("/resellers/children/new", self.card(self.child)):
+            self.assertNotIn("<script>x</script>", (await self.call(self.parent, "GET", path)).text)
+
     async def test_a_silent_panel_still_opens_the_card(self) -> None:
         self.panel.unreadable.add("rep")
         self.assertEqual((await self.call(self.parent, "GET", self.card(self.child))).status_code, 200)
@@ -182,9 +212,9 @@ class IsolationTests(PagesCase):
     async def test_nobody_reaches_another_family(self) -> None:
         for member in (self.stranger, self.child):
             self.assertIn((await self.call(member, "GET", self.card(self.child))).status_code, (403, 404))
-            for action in ("share", "take-back", "login", "disable", "enable"):
+            for action in ("share", "groups", "take-back", "login", "disable", "enable"):
                 with self.subTest(member=member.pg_username, action=action):
-                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1")
+                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1")
                     self.assertEqual(response.status_code, 403)
         self.assertEqual((self.panel.gb("sub"), self.panel.admins["sub"]["password"]), (50, ""))
 

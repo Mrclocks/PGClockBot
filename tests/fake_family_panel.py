@@ -18,6 +18,7 @@ class FakeFamilyPanel:
         self.refuse: dict[str, Exception] = {}
         self.lose_answer: dict[str, Exception] = {}
         self.unreadable: set[str] = set()
+        self.groups = {1: "تانل", 2: "مستقیم"}
         self.highest_family_gb = 0
         # The bot's own panel account.
         self.account: dict[str, Any] = {"username": "root", "role": {"id": 1, "name": "owner", "is_owner": True}}
@@ -62,6 +63,14 @@ class FakeFamilyPanel:
 
     async def get_admin_roles_with_limits(self) -> list[dict[str, Any]]:
         return await self.get_admin_roles()
+
+    async def get_groups_simple(self, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"id": group_id, "name": name} for group_id, name in self.groups.items()]
+
+    def allowed(self, username: str) -> list[int] | None:
+        """The groups the panel lets this admin use, read from its role as it is now."""
+        role = self.roles[self.admins[username]["role"]["id"]]
+        return (role.get("access") or {}).get("allowed_group_ids")
 
     async def get_admins(self) -> list[dict[str, Any]]:
         return [dict(admin) for admin in self.admins.values()]

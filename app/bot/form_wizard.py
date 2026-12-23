@@ -3,8 +3,8 @@
 A feature declares a ``Wizard``: its steps, who may use it (``authorize``) and what saving does
 (``submit``, which raises ``ValueError`` with a Persian message for a rule the service refuses).
 The actor is resolved again on every step and right before saving, so a permission taken away
-mid-form stops the form. Each form carries a request key from ``secrets`` that the submit may
-use to make a repeated «ثبت» tap idempotent. Callback data: ``wz:<wizard>:<c|ok|go>[:<choice>]``.
+mid-form stops the form. A ``multi`` step is a list of switches with «ادامه». Each form carries a request key from ``secrets`` that the submit may
+use to make a repeated «ثبت» tap idempotent. Callback data: ``wz:<wizard>:<c|t|d|ok|go>[:<choice>]``.
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ CANCEL_CODE = "wz"
 STATE_KEY = "wz_form"
 REQUEST_KEY = "_request_key"
 PICK_ONE = "یکی از گزینه‌ها را بزنید."
+PICK_SOME = "حداقل یک گزینه را روشن کنید."
 NOTHING_TO_PICK = "گزینه‌ای برای انتخاب نیست؛ «انصراف» را بزنید."
 CONFIRM_LABEL = "✅ ثبت"
 
@@ -59,6 +60,8 @@ class WizardInput(StatesGroup):
 class Choice:
     value: str
     label: str
+    # Of a ``multi`` step: on when the question opens.
+    chosen: bool = False
 
 
 ChoiceLoader = Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[Sequence[Choice]]]
@@ -78,6 +81,8 @@ class Step:
     when: Callable[[dict[str, Any]], bool] | None = None
     # One-tap answers of a typed step (unlimited, no cap, automatic); each goes through ``parse``.
     quick: tuple[QuickAnswer, ...] = ()
+    # Any number of the choices, at least one; the value is their list. Skipped with fewer than two choices.
+    multi: bool = False
 
     @property
     def is_choice(self) -> bool:
@@ -184,6 +189,30 @@ async def _intro(session: AsyncSession, wizard: Wizard, actor: Any, values: dict
     return "".join(f"{html.escape(part)}\n\n" for part in (wizard.intro, loaded) if part)
 
 
+def _multi_markup(wizard: Wizard, options: list[list[Any]]) -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(text=("✅ " if on else "⬜️ ") + str(label)[:60], callback_data=f"{ROOT}:{wizard.key}:t:{position}")
+        for position, (_value, label, on) in enumerate(options)
+    ]
+    count = to_fa_digits(sum(1 for option in options if option[2]))
+    done = InlineKeyboardButton(text=f"ادامه ({count})", callback_data=f"{ROOT}:{wizard.key}:d")
+    return InlineKeyboardMarkup(inline_keyboard=[*kb.pack_long_list(buttons), [done]])
+
+
+async def _ask_multi(
+    target: Message | CallbackQuery, state: FSMContext, *, wizard: Wizard, actor: Any,
+    pending: dict[str, Any],
+) -> None:
+    """Show the switches of a ``multi`` step; their state lives in the form, so a tap reads nothing again."""
+    await state.update_data({STATE_KEY: pending})
+    step = wizard.steps[int(pending["step"])]
+    await ask_text(
+        target, state, prompt=f"📝 <b>{html.escape(wizard.title)}</b>\n{html.escape(step.prompt)}",
+        cancel_code=CANCEL_CODE, fsm_state=WizardInput.value, extra_inline=_multi_markup(wizard, pending["options"]),
+        edit=is_tap(target), return_to=await form_origin(state) or wizard.back(actor),
+    )
+
+
 async def _ask(
     target: Message | CallbackQuery,
     state: FSMContext,
@@ -195,6 +224,14 @@ async def _ask(
     index: int,
 ) -> None:
     step = wizard.steps[index]
+    if step.multi:
+        options = [[o.value, o.label, o.chosen] for o in await _choices(session, actor, step, values)]
+        if len(options) < 2:
+            await _advance(target, state, session, wizard=wizard, actor=actor, values=values, after=index + 1)
+            return
+        pending = {"key": wizard.key, "step": index, "values": values, "options": options}
+        await _ask_multi(target, state, wizard=wizard, actor=actor, pending=pending)
+        return
     await state.update_data({STATE_KEY: {"key": wizard.key, "step": index, "values": values}})
     extra = None
     if step.is_choice:
@@ -290,6 +327,34 @@ async def _pick(
     await _advance(callback, state, session, wizard=wizard, actor=actor, values=values, after=index + 1)
 
 
+async def _multi_tap(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, wizard: Wizard, actor: Any, raw: str | None
+) -> None:
+    """Flip switch ``raw`` of a ``multi`` step, or go on with what is on when it is None."""
+    pending = await _pending(state, wizard.key)
+    options = [list(option) for option in (pending or {}).get("options") or []]
+    index = int(pending["step"]) if pending else 0
+    if pending is None or not options or (raw is not None and not (raw.isdigit() and int(raw) < len(options))):
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    if raw is not None:
+        options[int(raw)][2] = not options[int(raw)][2]
+        await callback.answer()
+        await _ask_multi(callback, state, wizard=wizard, actor=actor, pending={**pending, "options": options})
+        return
+    chosen = [option for option in options if option[2]]
+    if not chosen:
+        await callback.answer(PICK_SOME, show_alert=True)
+        return
+    field_name = wizard.steps[index].field
+    values = {
+        **(pending.get("values") or {}), field_name: [option[0] for option in chosen],
+        _picked_label_key(field_name): "، ".join(str(option[1]) for option in chosen),
+    }
+    await callback.answer()
+    await _advance(callback, state, session, wizard=wizard, actor=actor, values=values, after=index + 1)
+
+
 async def _confirm(callback: CallbackQuery, state: FSMContext, session: AsyncSession, wizard: Wizard, actor: Any) -> None:
     pending = await _pending(state, wizard.key)
     if pending is None or int(pending.get("step") or 0) < len(wizard.steps):
@@ -332,6 +397,8 @@ async def wizard_callback(
         await start_wizard(callback, state, session, wizard=wizard, actor=actor)
     elif action == "c" and len(parts) == 4:
         await _pick(callback, state, session, wizard, actor, parts[3])
+    elif action in ("t", "d"):
+        await _multi_tap(callback, state, session, wizard, actor, parts[3] if action == "t" and len(parts) == 4 else None)
     elif action == "ok":
         await _confirm(callback, state, session, wizard, actor)
     else:

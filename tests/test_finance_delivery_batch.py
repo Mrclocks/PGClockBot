@@ -13,6 +13,7 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, DeliveryFailure, Order, Payment, Plan, UserService
+from app.services.maintenance import clear_caches
 from app.services.payment_review_diag import (
     diagnose_order_deliveries,
     diagnose_order_delivery,
@@ -122,9 +123,11 @@ class DeliveryTabRouteTests(_Harness):
     async def statements_for_the_tab(self) -> int:
         """Statements of one load of the tab, measured right after a warm-up load.
 
-        The settings and sidebar caches live for 15-20 seconds. Warming them just before each
-        measurement keeps their expiry on a slow machine from counting as extra queries.
+        The settings and sidebar caches live for 15-20 seconds, and a load that finds one filled does
+        not renew it. Emptying them first makes the warm-up fill them anew, so none left by an earlier
+        load runs out during the measured one and counts as extra queries.
         """
+        clear_caches()
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
         await self.client.get("/finance?tab=delivery", headers={"cookie": cookie})
         self.statements = 0
