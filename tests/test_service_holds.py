@@ -66,7 +66,7 @@ def shop_staff(shop_id: int, perms: list[str] | None = None, principal_id: int |
     }
     if principal_id is not None:
         staff.update({"org_principal_id": principal_id, "org_depth": 1, "org_parent_id": 1, "org_status": "active",
-                      "pg_permissions": ["admins.create"], "pg_can_create_admin": True})
+                      "pg_permissions": ["admins.create"], "has_children": True})
     return staff
 
 

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerProfile
@@ -14,97 +14,94 @@ from app.services.billing import (
     get_low_balance_threshold,
     is_payg,
 )
-from app.services.account_hold_guard import defer_reenable_to_holds, defer_shop_reenable_to_hold
-from app.services.service_freeze_guard import frozen_pg_user_ids
+from app.services.account_hold_guard import defer_shop_reenable_to_hold
+from app.services.db_safe import rollback_quiet
+from app.services.shop_access_cut import (
+    PanelUsersUnreadable,
+    bring_users_back,
+    dump_id_list,
+    parse_id_list,
+    set_admin_status,
+    switch_user,
+    users_to_cut,
+)
 from app.services.staff_notice_buttons import shop_panel_markup
 
 logger = logging.getLogger(__name__)
 
-
-def parse_id_list(raw: str | None) -> list[int]:
-    """Panel user ids saved as a JSON list; anything unreadable is left out."""
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError, json.JSONDecodeError):
-        return []
-    out: list[int] = []
-    if isinstance(data, list):
-        for x in data:
-            try:
-                out.append(int(x))
-            except (TypeError, ValueError):
-                continue
-    return out
+PENDING_LIMIT = 50
 
 
-def _dump_id_list(ids: list[int]) -> str:
-    return json.dumps([int(x) for x in ids], separators=(",", ":"))
-
-
-async def list_owned_user_ids(pg, admin_username: str, *, page_size: int = 200) -> list[int]:
-    """Page through PG users owned by this admin."""
-    ids: list[int] = []
-    offset = 0
-    uname = (admin_username or "").strip()
-    if not uname:
-        return ids
-    while True:
-        try:
-            data = await pg.get_users(admin=uname, limit=page_size, offset=offset)
-        except Exception:
-            logger.exception("list users for suspend failed admin=%s", uname)
-            break
-        users = []
-        if isinstance(data, dict):
-            users = data.get("users") or data.get("items") or []
-        elif isinstance(data, list):
-            users = data
-        if not isinstance(users, list) or not users:
-            break
-        for u in users:
-            if not isinstance(u, dict):
-                continue
-            uid = u.get("id")
-            try:
-                ids.append(int(uid))
-            except (TypeError, ValueError):
-                continue
-        if len(users) < page_size:
-            break
-        offset += page_size
-        if offset > 50_000:
-            break
-    return ids
-
-
-async def _list_owned_user_ids(pg, admin_username: str, *, page_size: int = 200) -> list[int]:
-    return await list_owned_user_ids(pg, admin_username, page_size=page_size)
-
-
-async def _set_admin_enabled(pg, username: str, *, enabled: bool) -> None:
-    """Best-effort disable/enable PG admin across API field variants."""
+async def _set_admin_enabled(pg: Any, username: str, *, enabled: bool) -> bool:
+    """Disable or enable the panel admin; False when the panel did not confirm it."""
     uname = (username or "").strip()
-    if not uname:
+    return not uname or await set_admin_status(pg, uname, enabled=enabled)
+
+
+async def _save(session: AsyncSession, *, commit: bool) -> None:
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+
+
+async def _cut_suspended(
+    session: AsyncSession, pg: Any, profile: ResellerProfile, uname: str, stats: dict[str, int], *, commit: bool
+) -> None:
+    """Turn off a suspended shop on the panel; unfinished work keeps ``billing_access_pending``."""
+    admin_done = await _set_admin_enabled(pg, uname, enabled=False)
+    try:
+        ids = await users_to_cut(session, pg, uname)
+    except PanelUsersUnreadable:
+        logger.warning("PAYG suspend: users of admin %s unreadable; will retry", uname, exc_info=True)
+        stats["errors"] += 1
         return
-    # PasarGuard's admin update has only ``status``; unknown keys are accepted and ignored, so
-    # ``status`` must come first or the admin is never actually disabled or enabled.
-    payloads: list[dict[str, Any]] = (
-        [{"status": "active"}, {"enabled": True}, {"is_disabled": False}]
-        if enabled
-        else [{"status": "disabled"}, {"enabled": False}, {"is_disabled": True}]
-    )
-    last_err: Exception | None = None
-    for payload in payloads:
+    profile.billing_suspended_user_ids = dump_id_list([*parse_id_list(profile.billing_suspended_user_ids), *ids])
+    await _save(session, commit=commit)
+    failed = [uid for uid in ids if not await switch_user(pg, uid, enabled=False)]
+    stats["users_cut"] += len(ids) - len(failed)
+    stats["errors"] += len(failed) + int(not admin_done)
+    if commit:
+        await session.refresh(profile, ["billing_suspended_at"])
+        if profile.billing_suspended_at is None:
+            # Paid while this ran: list the users again, so the scheduler brings all of them back.
+            profile.billing_suspended_user_ids = dump_id_list(ids)
+            stats["errors"] += 1
+    profile.billing_access_pending = bool(stats["errors"])
+    await _save(session, commit=commit)
+
+
+async def finish_pending_suspensions(session: AsyncSession) -> int:
+    """Scheduler pass: repeat the panel steps a suspension or its end still waits for."""
+    from app.services.pasarguard import get_pg
+
+    ids = (await session.scalars(
+        select(ResellerProfile.id).where(ResellerProfile.billing_access_pending.is_(True))
+        .order_by(ResellerProfile.id).limit(PENDING_LIMIT)
+    )).all()
+    for profile_id in ids:
+        profile = await session.get(ResellerProfile, int(profile_id), populate_existing=True)
+        uname = (profile.pg_admin_username or "").strip()
+        stats = {"users_cut": 0, "errors": 0}
         try:
-            await pg.modify_admin(uname, payload)
-            return
-        except Exception as e:
-            last_err = e
-            continue
-    if last_err:
-        logger.warning("set admin enabled=%s failed admin=%s: %s", enabled, uname, last_err)
+            if profile.billing_suspended_at is not None and uname:
+                await _cut_suspended(session, get_pg(), profile, uname, stats, commit=True)
+            else:
+                await _finish_return(session, get_pg(), profile, uname)
+        except Exception:
+            logger.exception("PAYG access retry failed profile=%s", profile_id)
+            await rollback_quiet(session)
+    return len(ids)
+
+
+async def _finish_return(session: AsyncSession, pg: Any, profile: ResellerProfile, uname: str) -> None:
+    admin_done = True
+    if uname and not await defer_shop_reenable_to_hold(session, uname, include_shop=False):
+        admin_done = await _set_admin_enabled(pg, uname, enabled=True)
+    _back, failed, _kept = await bring_users_back(session, pg, parse_id_list(profile.billing_suspended_user_ids))
+    profile.billing_suspended_user_ids = dump_id_list(failed) if failed else None
+    profile.billing_access_pending = bool(failed) or not admin_done
+    await session.commit()
 
 
 async def suspend_payg_reseller(
@@ -140,23 +137,11 @@ async def suspend_payg_reseller(
 
     from app.services.pasarguard import get_pg
 
-    pg = get_pg()
-    await _set_admin_enabled(pg, uname, enabled=False)
-
-    disabled_ids: list[int] = []
-    for uid in await _list_owned_user_ids(pg, uname):
-        try:
-            await pg.set_disabled_by_id(uid, True)
-            disabled_ids.append(uid)
-            stats["users_cut"] += 1
-        except Exception:
-            stats["errors"] += 1
-            logger.debug("disable user %s failed", uid, exc_info=True)
-
+    # Saved before the panel is asked: a sale is refused from here on, and a retry knows what is left.
     profile.billing_suspended_at = datetime.now(timezone.utc)
-    profile.billing_suspended_user_ids = _dump_id_list(disabled_ids)
-    if commit:
-        await session.commit()
+    profile.billing_access_pending = True
+    await _save(session, commit=commit)
+    await _cut_suspended(session, get_pg(), profile, uname, stats, commit=commit)
 
     try:
         await _notify_suspended(session, profile)
@@ -191,27 +176,21 @@ async def restore_payg_reseller(
     from app.services.pasarguard import get_pg
 
     pg = get_pg()
+    failed: list[int] = []
+    admin_done = True
     if uname:
         # An owner's hold keeps the shop off; its release turns the admin back on.
         if not await defer_shop_reenable_to_hold(session, uname, include_shop=False):
-            await _set_admin_enabled(pg, uname, enabled=True)
-        cut_ids = parse_id_list(profile.billing_suspended_user_ids)
-        # A service the customer froze stays off; its own resume brings it back with its days.
-        frozen = await frozen_pg_user_ids(session, cut_ids)
-        frozen |= await defer_reenable_to_holds(session, cut_ids)
-        for uid in cut_ids:
-            if uid in frozen:
-                stats["skipped"] += 1
-                continue
-            try:
-                await pg.set_disabled_by_id(uid, False)
-                stats["users_restored"] += 1
-            except Exception:
-                stats["errors"] += 1
-                logger.debug("enable user %s failed", uid, exc_info=True)
+            admin_done = await _set_admin_enabled(pg, uname, enabled=True)
+        stats["users_restored"], failed, stats["skipped"] = await bring_users_back(
+            session, pg, parse_id_list(profile.billing_suspended_user_ids)
+        )
+        stats["errors"] = len(failed) + int(not admin_done)
 
     profile.billing_suspended_at = None
-    profile.billing_suspended_user_ids = None
+    # Whoever the panel did not confirm stays listed; the scheduler asks again.
+    profile.billing_suspended_user_ids = dump_id_list(failed) if failed else None
+    profile.billing_access_pending = bool(stats["errors"])
     if profile.billing_low_warned_at is not None:
         profile.billing_low_warned_at = None
     if commit:
@@ -266,8 +245,6 @@ async def maybe_restore_after_wallet_credit(
     if int(credit_amount or 0) <= 0:
         stats["skipped"] = 1
         return stats
-
-    from sqlalchemy import select
 
     from app.services.billing import ensure_payg_shop_wallet
 

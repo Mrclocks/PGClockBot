@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.bot.handlers import make_reseller_plan as flow
 from app.db import Base
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
+from app.services.pasarguard import PasarGuardError
 from tests.postgres_support import scoped_async_engine
 from tests.pg_role_fakes import as_owner_account
 
@@ -44,6 +45,8 @@ class FakeState:
 class FakePanel:
     def __init__(self, existing: tuple[str, ...] = ()) -> None:
         self.create_admin = AsyncMock(return_value={})
+        # An account that may not manage roles: the ready-made one cannot be made.
+        self.get_admin_roles_with_limits = AsyncMock(side_effect=PasarGuardError("forbidden", 403))
         self.existing = set(existing)
         as_owner_account(self)
 

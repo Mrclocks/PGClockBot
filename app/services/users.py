@@ -1181,7 +1181,7 @@ DEFAULT_SETTINGS = {
     "btn_adm_campaigns": "📣 کمپین‌ها",
     "btn_adm_cashback": "💸 کش‌بک",
     "btn_res_cashback": "💸 کش‌بک",
-    "btn_res_child_pricing": "🏷 قیمت زیرمجموعه",
+    "btn_res_child_pricing": "👥 زیرمجموعه‌های من",
     "btn_adm_trial_users": "🧪 کاربران تست",
     "btn_adm_broadcast_history": "📜 تاریخچهٔ ارسال‌ها",
     "btn_adm_channels": "📣 کانال‌ها",

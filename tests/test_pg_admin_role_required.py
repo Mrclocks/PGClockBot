@@ -25,11 +25,14 @@ from app.services.pg_admin_roles import (
     resolve_new_admin_role_id,
 )
 from app.services.resellers import grantable_reseller_plan, provision_reseller, reseller_plan_from_form
+from app.services.pg_role_safety import role_risks
+from app.services.representative_role import default_role_id
 from tests.postgres_support import scoped_async_engine
 
 OWNER_ROLE = {"id": 1, "name": "owner", "is_owner": True}
 SHOP_ROLE = {"id": 4, "name": "shop", "is_owner": False}
 STAFF_ROLE = {"id": 7, "name": "staff", "is_owner": False}
+READY_ID = 20
 
 
 class FakeRoleClient:
@@ -46,6 +49,13 @@ class FakeRoleClient:
         if isinstance(self._roles, Exception):
             raise self._roles
         return list(self._roles)
+
+    async def get_admin_roles_with_limits(self) -> list[dict]:
+        return [{"permissions": {}, **role} for role in await self.get_admin_roles()]
+
+    async def create_admin_role(self, payload: dict) -> dict:
+        self._roles.append({**payload, "id": READY_ID, "is_owner": False})
+        return self._roles[-1]
 
     async def _create(self, payload: dict) -> dict:
         if self._roles and not isinstance(self._roles, Exception) and "role_id" not in payload:
@@ -140,8 +150,22 @@ class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(profile.pg_role_id, 4)
         self.assertEqual(creds["pg_username"], profile.pg_admin_username)
 
-    async def test_ambiguous_roles_refuse_before_any_admin_is_created(self) -> None:
+    async def test_among_several_roles_nobody_chose_the_safe_ready_made_one_is_given_and_reused(self) -> None:
         pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE, STAFF_ROLE])
+        await self._provision(pg)
+        self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], READY_ID)
+        self.assertEqual(role_risks((await pg.get_admin_roles())[-1]), [])
+        self.assertEqual(await default_role_id(pg), READY_ID)
+        self.assertEqual(len(await pg.get_admin_roles()), 4, "no second ready-made role")
+
+    async def test_the_only_role_is_not_given_when_it_is_risky(self) -> None:
+        pg = FakeRoleClient([OWNER_ROLE, {**SHOP_ROLE, "permissions": {"admins": {"create": True}}}])
+        await self._provision(pg)
+        self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], READY_ID)
+
+    async def test_ambiguous_roles_refuse_when_the_ready_made_one_cannot_be_made(self) -> None:
+        pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE, STAFF_ROLE])
+        pg.create_admin_role = AsyncMock(side_effect=PasarGuardError("forbidden", 403))
         with self.assertRaises(ValueError):
             await self._provision(pg)
         pg.create_admin.assert_not_awaited()

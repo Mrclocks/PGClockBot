@@ -52,12 +52,14 @@ from app.services.pg_admin_roles import (
 )
 from app.services.pg_role_ceiling import new_admin_data_limit
 from app.services.deposit_ledger import move_deposits_to_platform
+from app.services.representative_group_roles import plan_group_limit, plan_role_id
+from app.services.representative_role import default_role_id
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
     may_share_pg_credentials,
-    pg_panel_allowed,
+    pg_login_open,
     pg_password_follows_web,
     set_pg_panel_access,
 )
@@ -359,6 +361,11 @@ def plan_allows_pg_panel_access(plan: ResellerPlan | None) -> bool:
     return True if value is None else bool(value)
 
 
+def plan_allows_pg_login(plan: ResellerPlan | None) -> bool:
+    """Whether a package lets its representatives sign in to PasarGuard itself; nobody asked, no login."""
+    return plan is not None and plan_allows_pg_panel_access(plan) and getattr(plan, "pg_login_allowed", True) is not False
+
+
 def _rand_password(length: int = 14) -> str:
     """PasarGuard-compatible password (Phase D1 shared generator)."""
     from app.services.credential_policy import generate_compliant_password
@@ -376,6 +383,8 @@ async def apply_reseller_panel_password(
     """Set web panel password and optionally the linked Pasarguard admin password (same secret)."""
     from app.services.credential_policy import validate_password_strength
     from app.services.pasarguard import get_pg, reset_pg
+    # Import cycle: that module needs the panel access switch, which needs this one.
+    from app.services.representative_passwords import set_own_admin_password
     from app.services.secret_box import encrypt_secret
     from app.services.web_auth import hash_password
 
@@ -407,7 +416,7 @@ async def apply_reseller_panel_password(
 
         try:
             client = await get_pg_for_principal(session, principal_id=int(linked.id))
-            await client.modify_admin(profile.pg_admin_username, {"password": pwd})
+            await set_own_admin_password(client, profile.pg_admin_username, pwd)
         except Exception as e:
             raise ValueError(f"به‌روزرسانی رمز پاسارگارد ناموفق: {user_safe_error(e)}") from e
         linked.pg_password_enc = enc
@@ -424,7 +433,7 @@ async def apply_reseller_panel_password(
 
         try:
             client = await get_pg_for_reseller(session, int(profile.user_id))
-            await client.modify_admin(profile.pg_admin_username, {"password": pwd})
+            await set_own_admin_password(client, profile.pg_admin_username, pwd)
         except Exception as e:
             raise ValueError(f"به‌روزرسانی رمز پاسارگارد ناموفق: {user_safe_error(e)}") from e
         profile.pg_admin_password_enc = enc
@@ -670,10 +679,11 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
         f"گروه‌های پاسارگارد: <code>{html.escape(groups) if groups else '—'}</code>"
+        + (" (محدود به همین‌ها)" if plan_group_limit(plan) else "")
     )
     role_id = getattr(plan, "pg_role_id", None)
     lines.append(
-        f"نقش پاسارگارد: <code>{html.escape(str(role_id)) if role_id else '—'}</code>"
+        f"نقش پاسارگارد: <code>{html.escape(str(role_id)) if role_id else 'نقش آمادهٔ نماینده'}</code>"
     )
     return "\n".join(lines)
 
@@ -903,6 +913,14 @@ _OPEN_APPLICATION_STATUSES = frozenset(
     }
 )
 
+# What staff may still reject: during ``provisioning`` the panel admin may already exist.
+_DECIDABLE_APPLICATION_STATUSES = frozenset(
+    {ResellerApplicationStatus.PENDING_PAYMENT.value, ResellerApplicationStatus.AWAITING_APPROVAL.value}
+)
+_CLOSED_APPLICATION_STATUSES = frozenset(
+    {ResellerApplicationStatus.REJECTED.value, ResellerApplicationStatus.CANCELLED.value}
+)
+
 # Stuck ``provisioning`` may be reclaimed only after this lease (AGENTS.md lease+expiry).
 PROVISION_LEASE = timedelta(minutes=5)
 _TIMEOUT_STATUS = 408
@@ -1020,6 +1038,19 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
     return username
 
 
+async def _assert_no_open_application(session: AsyncSession, user_id: int) -> None:
+    open_id = await session.scalar(
+        select(ResellerApplication.id)
+        .where(
+            ResellerApplication.user_id == user_id,
+            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+        )
+        .limit(1)
+    )
+    if open_id is not None:
+        raise ValueError("یک درخواست باز دارید؛ تا رسیدگی صبر کنید")
+
+
 async def create_application(
     session: AsyncSession,
     *,
@@ -1029,7 +1060,9 @@ async def create_application(
     requested_username: str | None = None,
 ) -> tuple[ResellerApplication, Order | None]:
     """Open an application; ``requested_username`` is the final shop name the applicant chose."""
-    if user.role == Role.RESELLER.value:
+    from app.services.reseller_access import is_representative  # import cycle: it reads profiles from here
+
+    if await is_representative(session, user):
         raise ValueError("شما هم‌اکنون نماینده هستید")
     if user.role == Role.ADMIN.value:
         raise ValueError("ادمین نیاز به درخواست نمایندگی ندارد")
@@ -1048,15 +1081,11 @@ async def create_application(
     # Clear orphan pending_payment rows (order cancelled/rejected) before the lock check.
     await release_stale_pending_payment_apps(session, user_id=int(user.id))
 
-    existing = await session.execute(
-        select(ResellerApplication).where(
-            ResellerApplication.user_id == user.id,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
-        )
-    )
-    if existing.scalar_one_or_none():
-        raise ValueError("یک درخواست باز دارید؛ تا رسیدگی صبر کنید")
+    await _assert_no_open_application(session, int(user.id))
     username = await _check_requested_username(session, requested_username)
+    # Two taps at once would open, and charge for, two applications: the second waits here.
+    await session.execute(select(BotUser.id).where(BotUser.id == int(user.id)).with_for_update())
+    await _assert_no_open_application(session, int(user.id))
 
     app = ResellerApplication(
         user_id=user.id,
@@ -1139,6 +1168,43 @@ async def list_open_applications(
     )
 
 
+async def _refund_unservable_application(
+    session: AsyncSession, app: ResellerApplication, order: Order
+) -> bool:
+    """Give the fee back when the paid application was closed meanwhile or its applicant already has a shop.
+
+    The amount is left on ``order._reseller_app_refunded`` for the message to the applicant.
+    """
+    # Local import: stuck_order_resolution reaches orders, which imports this module.
+    from app.services.stuck_order_resolution import refund_closed_application
+
+    closed = app.status in _CLOSED_APPLICATION_STATUSES
+    if not closed and app.status in _DECIDABLE_APPLICATION_STATUSES:
+        profile = await get_reseller_profile(session, int(app.user_id))
+        if profile is None or not profile.is_active or not (profile.pg_admin_username or "").strip():
+            return False
+        app.status = ResellerApplicationStatus.CANCELLED.value
+        app.admin_note = app.admin_note or "applicant already had a shop when the fee was paid"
+    elif not closed:
+        return False
+    refunded = await refund_closed_application(session, app, reason="application not open")
+    await session.commit()
+    await session.refresh(order)
+    order.__dict__["_reseller_app_refunded"] = refunded
+    return True
+
+
+async def settle_application_order(session: AsyncSession, order: Order) -> Order:
+    """Finish a paid application order: start the shop (or queue the review), or keep it refunded."""
+    await mark_application_paid(session, order)
+    if "_reseller_app_refunded" in order.__dict__:
+        return order
+    order.status = OrderStatus.DELIVERED.value
+    await session.commit()
+    await session.refresh(order)
+    return order
+
+
 async def mark_application_paid(session: AsyncSession, order: Order) -> ResellerApplication | None:
     """Mark reseller application paid, then auto-approve (provision) when possible.
 
@@ -1159,6 +1225,8 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
     app = await session.get(ResellerApplication, app_id)
     if not app:
         return None
+    if await _refund_unservable_application(session, app, order):
+        return app
     if app.status == ResellerApplicationStatus.PENDING_PAYMENT.value:
         app.status = ResellerApplicationStatus.AWAITING_APPROVAL.value
         await session.commit()
@@ -1294,7 +1362,8 @@ async def provision_reseller(
     else:
         share_pg = False
     allow_pg_access = plan_allows_pg_panel_access(plan)
-    share_pg = may_share_pg_credentials(allow_access=allow_pg_access, share_panel_url=share_pg)
+    allow_pg_login = plan_allows_pg_login(plan)
+    share_pg = may_share_pg_credentials(allow_access=allow_pg_login, share_panel_url=share_pg)
 
     # One username + password for Pasarguard admin AND bot web panel (when both created).
     from app.services.secret_box import encrypt_secret
@@ -1317,7 +1386,7 @@ async def provision_reseller(
             if await get_subscription(session, pg_username) is None:
                 await _start_new_subscription(session, plan, existing, pg_username)
         base = (panel_base_url or "").rstrip("/") or await get_reseller_panel_base_url(session)
-        share_pg = share_pg and pg_panel_allowed(existing)
+        share_pg = share_pg and pg_login_open(existing)
         pg_panel = await get_reseller_pg_panel_base_url(session) if share_pg else ""
         return {
             "profile": existing,
@@ -1341,8 +1410,8 @@ async def provision_reseller(
     shared_password = _rand_password(14)
 
     pg_username = shared_username
-    # Closed access: the panel password is never the web password and never sent.
-    pg_password = shared_password if allow_pg_access else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
+    # Closed login: the panel password is never the web password and never sent.
+    pg_password = shared_password if allow_pg_login else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
     pg_password_enc = encrypt_secret(pg_password)
     if not pg_password_enc:
         raise ValueError("رمز‌گذاری رمز پاسارگارد ناموفق بود — دوباره تلاش کنید")
@@ -1356,7 +1425,9 @@ async def provision_reseller(
     tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
     if tid is not None:
         payload["telegram_id"] = tid
-    role_id, ceiling = await resolve_new_admin_role(get_pg(), int(role_id) if role_id else None)
+    chosen_role = int(role_id) if role_id else await default_role_id(get_pg())
+    chosen_role = await plan_role_id(get_pg(), plan, chosen_role)
+    role_id, ceiling = await resolve_new_admin_role(get_pg(), chosen_role)
     apply_admin_role(payload, role_id)
     if plan is not None and is_subscription_plan(plan):
         # Refuse before anything exists, and create the admin with the package's limits:
@@ -1406,6 +1477,8 @@ async def provision_reseller(
         )
         profile.share_pg_panel_url = share_pg
         profile.allow_pg_panel_access = allow_pg_access
+        profile.pg_login_allowed = allow_pg_login
+        profile.panel_login_paused = False
         await session.commit()
     except Exception as e:
         if pg_username:
@@ -1421,19 +1494,19 @@ async def provision_reseller(
     if not base:
         base = await get_reseller_panel_base_url(session)
     pg_panel = await get_reseller_pg_panel_base_url(session) if share_pg else ""
-    unified = bool(allow_pg_access and do_web and shared_username and shared_password)
+    unified = bool(allow_pg_login and do_web and shared_username and shared_password)
 
     return {
         "profile": profile,
         "pg_username": pg_username,
-        "pg_password": pg_password if allow_pg_access and (share_pg or unified) else None,
+        "pg_password": pg_password if allow_pg_login and (share_pg or unified) else None,
         "pg_panel_url": pg_panel,
         "share_pg_panel_url": share_pg,
-        "pg_panel_access": allow_pg_access,
+        "pg_panel_access": allow_pg_login,
         "web_username": web_username,
         "web_password": web_password,
         "panel_username": shared_username if unified else (web_username or pg_username),
-        "panel_password": shared_password if unified else (web_password or pg_password),
+        "panel_password": shared_password if unified else (web_password or (pg_password if allow_pg_login else None)),
         "unified_credentials": unified,
         "panel_url": base,
         "permissions": perms,
@@ -1545,6 +1618,8 @@ async def format_reseller_my_service_card(session: AsyncSession, profile) -> str
 
 async def format_reseller_access_card(session: AsyncSession, profile) -> str:
     """Non-secret access info for a reseller on the main bot (no plaintext passwords)."""
+    from app.services.representative_desk import shop_share  # its provisioning imports reach this module
+    from app.services.subscription_card import share_lines  # same cycle
     from app.services.formatting import copyable, format_message, info_block, kv_line
 
     panel = (await get_reseller_panel_base_url(session)).rstrip("/")
@@ -1555,7 +1630,8 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
     ]
     pg_u = (profile.pg_admin_username or "").strip()
     web_u = (profile.web_username or "").strip()
-    unified = bool(pg_u and web_u and pg_u.lower() == web_u.lower())
+    signs_in_to_pg = pg_login_open(profile)
+    unified = bool(signs_in_to_pg and pg_u and web_u and pg_u.lower() == web_u.lower())
     login_url = f"{panel}/login" if panel else ""
     block = [
         kv_line("🌐", "وب‌پنل", copyable(login_url) if login_url else "—"),
@@ -1566,7 +1642,7 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
         )
     else:
         block.append(kv_line("👤", "نام کاربری وب", copyable(web_u) if web_u else "—"))
-        if pg_u:
+        if pg_u and signs_in_to_pg:
             block.append(kv_line("🛡", "کاربر پاسارگارد", copyable(pg_u)))
     if profile.bot_username:
         block.append(kv_line("🤖", "ربات اختصاصی", copyable(f"@{profile.bot_username}")))
@@ -1576,6 +1652,8 @@ async def format_reseller_access_card(session: AsyncSession, profile) -> str:
         )
     lines.append(info_block(block))
     lines.append("")
+    if share := await shop_share(session, int(profile.user_id)):
+        lines += [*share_lines(share), ""]
     if unified:
         lines.append(
             "یک یوزر/رمز برای وب‌پنل ربات و پنل پاسارگارد است. "
@@ -2116,12 +2194,13 @@ async def provision_existing_pg_admin(
         share_pg = bool(plan.share_pg_panel_url)
     else:
         share_pg = bool(getattr(profile, "share_pg_panel_url", False))
+    # This admin already works in PasarGuard: a package that is closed to newcomers does not lock it out.
     profile.share_pg_panel_url = may_share_pg_credentials(
-        allow_access=allow_pg_access, share_panel_url=share_pg
+        allow_access=allow_pg_access and pg_login_open(profile), share_panel_url=share_pg
     )
     # Keep Pasarguard password in sync when operator sets a new shared password;
     # with access closed the panel password is replaced below instead.
-    if pwd and allow_pg_access and pg_panel_allowed(profile):
+    if pwd and allow_pg_access and pg_login_open(profile):
         from app.services.pasarguard import get_pg, reset_pg
         from app.services.secret_box import encrypt_secret
 
@@ -2441,7 +2520,11 @@ async def reject_application(
     *,
     reviewer_tg: int | None,
     admin_note: str | None = None,
-) -> None:
+) -> int:
+    """Close an application and return what was paid for it to the applicant's wallet; the amount returned."""
+    # Local import: stuck_order_resolution reaches orders, which imports this module.
+    from app.services.stuck_order_resolution import refund_closed_application
+
     claim_values: dict[str, object] = {
         "status": ResellerApplicationStatus.REJECTED.value,
         "reviewed_by": reviewer_tg,
@@ -2453,7 +2536,7 @@ async def reject_application(
             update(ResellerApplication)
             .where(
                 ResellerApplication.id == int(app.id),
-                ResellerApplication.status.in_(tuple(_OPEN_APPLICATION_STATUSES)),
+                ResellerApplication.status.in_(tuple(_DECIDABLE_APPLICATION_STATUSES)),
             )
             .values(**claim_values)
             .execution_options(synchronize_session=False)
@@ -2486,7 +2569,9 @@ async def reject_application(
     app.reviewed_by = reviewer_tg
     if admin_note:
         app.admin_note = admin_note
+    refunded = await refund_closed_application(session, app, reason="application rejected")
     await session.commit()
+    return refunded
 
 
 PANEL_ADMIN_DELETE_REFUSED_MSG = (

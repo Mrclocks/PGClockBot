@@ -1,7 +1,7 @@
 """Bank deposits a shop has already counted, so one receipt is not accepted twice.
 
-Revision ID: 0191_deposit_records
-Revises: 0190_unpaid_order_reminder
+Revision ID: 0194_deposit_records
+Revises: 0193_plan_group_limit
 
 Creates ``deposit_records`` and ``deposit_images`` and adds the nullable ``payment_receipt_fingerprints.signature``.
 Card receipts that were approved before are copied in with their fingerprints. Idempotent; the downgrade drops the
@@ -15,8 +15,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0191_deposit_records"
-down_revision: Union[str, None] = "0190_unpaid_order_reminder"
+revision: str = "0194_deposit_records"
+down_revision: Union[str, None] = "0193_plan_group_limit"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

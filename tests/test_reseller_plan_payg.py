@@ -46,6 +46,8 @@ class PlanEditTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_flags_toggle_and_payg_options_stay_on_payg_packages(self) -> None:
         async with self.Session() as session:
+            login = await toggle_plan_flag(session, 2, PlanFlag.PG_LOGIN)
+            self.assertEqual((login.pg_login_allowed, login.allow_pg_panel_access), (False, True))
             self.assertFalse((await toggle_plan_flag(session, 2, PlanFlag.PG_ACCESS)).allow_pg_panel_access)
             self.assertTrue((await toggle_plan_flag(session, 1, PlanFlag.UPFRONT)).payg_charge_upfront)
             with self.assertRaises(ValueError):
@@ -74,7 +76,7 @@ class PlanEditTests(unittest.IsolatedAsyncioTestCase):
         payg_data = [b.callback_data for row in screen_keyboard(payg, {}).inline_keyboard for b in row]
         fixed_data = [b.callback_data for row in screen_keyboard(fixed, {}).inline_keyboard for b in row]
         self.assertIn("adm:rpg:b:user_traffic:1", payg_data)
-        self.assertEqual(fixed_data, ["adm:rpg:f:acc:2", "adm:resplan:view:2"])
+        self.assertEqual(fixed_data, ["adm:rpg:f:acc:2", "adm:rpg:f:lgn:2", "adm:rpg:f:grp:2", "adm:resplan:view:2"])
         self.assertTrue(all(len(d.encode()) <= 64 for d in payg_data))
 
 

@@ -15,6 +15,7 @@ from app.bot.demo_user_entries import demo_user_button
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.bot.representative_check_entries import CHILD_VOLUME_PREFIX
 from app.bot.screen_settings import screen_settings
 from app.bot.trust_entries import customer_trust_button
 from app.services.button_icons import icon_kwargs
@@ -2069,10 +2070,16 @@ def admin_reseller_actions(
     has_shop_services: bool = False,
     color_tag: str | None = None,
     oversell: bool | None = None,
+    children: bool | None = None,
+    pg_access: bool = False,
+    child_principal_id: int | None = None,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
     ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
+    ``children`` is the switch for creating sub-representatives; None hides it as well.
+    ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
+    ``child_principal_id`` marks a sub-representative and opens its volume screen.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2121,6 +2128,17 @@ def admin_reseller_actions(
                 )
             ]
         )
+    if children is not None:
+        rows.append([InlineKeyboardButton(
+            text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}",
+            callback_data=f"adm:resellers:kids:{user_id}",
+        )])
+    if child_principal_id is not None:
+        rows.append([InlineKeyboardButton(
+            text="📦 حجم، کاربر و گروه زیرنماینده", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"
+        )])
+    if pg_access:
+        rows.append([InlineKeyboardButton(text="🔐 دسترسی پاسارگارد", callback_data=f"adm:resellers:pga:{user_id}")])
     if has_shop_services:
         rows.append(
             [

@@ -23,7 +23,8 @@ from app.services.reseller_capacity import (
     CapacityOffer,
     PanelRaiseRefused,
     PanelRaiseUnknown,
-    ensure_base_gb_before_extra,
+    align_record_before_extra,
+    assert_kind_is_limited,
     raise_admin_limit,
     revert_extras,
     unit_offer_for_plan,
@@ -105,6 +106,7 @@ async def create_capacity_order(
         note = format_note(kind, ref)
     else:
         raise ValueError(INVALID_ORDER)
+    await assert_kind_is_limited(session, offer)
     if parse_note(note) is None:
         raise ValueError(INVALID_ORDER)
     order = Order(user_id=int(user.id), plan_id=None, amount=offer.price, status=OrderStatus.PENDING.value, note=note, reseller_id=None)
@@ -136,7 +138,9 @@ async def _offer_for_paid_order(session: AsyncSession, order: Order, parsed: Cap
         raise ValueError(INVALID_ORDER)
     await assert_subscription_open(session, uname)
     await assert_child_growth_fits(session, pg_username=uname, add_gb=parsed.gb)
-    return CapacityOffer(uname=uname, gb=parsed.gb, users=parsed.users, price=int(order.amount), reason=f"reseller_order:{int(order.id)}")
+    offer = CapacityOffer(uname=uname, gb=parsed.gb, users=parsed.users, price=int(order.amount), reason=f"reseller_order:{int(order.id)}")
+    await assert_kind_is_limited(session, offer)
+    return offer
 
 
 async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
@@ -156,7 +160,7 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
     try:
         offer = await _offer_for_paid_order(session, order, parsed)
         purchase = offer.purchase()
-        await ensure_base_gb_before_extra(session, purchase)
+        await align_record_before_extra(session, purchase)
         await record_unit_extra(session, pg_username=offer.uname, gb=offer.gb, users=offer.users)
         await session.commit()
     except Exception:
@@ -175,11 +179,11 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
         raise CapacityPendingReview from exc
     if offer.gb and new_limit:
         from app.services.billing import GB
-        from app.services.pg_admin_subscription import get_subscription, raise_subscription_total_to_live
+        from app.services.pg_admin_subscription import get_subscription, heal_total_from_live
 
         sub = await get_subscription(session, offer.uname)
         if sub is not None:
-            raise_subscription_total_to_live(sub, int(new_limit) // int(GB))
+            await heal_total_from_live(session, sub, int(new_limit) // int(GB))
     await _set_state(session, order_id, expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False)
     await session.commit()
     await session.refresh(order)

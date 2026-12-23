@@ -11,7 +11,6 @@ import logging
 from collections.abc import Callable
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -26,6 +25,7 @@ from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
+from app.bot.soft_callback import SoftCallback as _SoftCallback
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
 from app.services.button_icons import icon_kwargs
@@ -38,6 +38,8 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
+from app.services.shop_ended import SHOP_ENDED, may_open_subscription, shop_has_ended
+from app.services.subscription_notices import renew_markup
 from app.services.service_list_status import load_service_list
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -98,33 +100,6 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "ResellerPlanStates:edit_description",
     }
 )
-
-
-class _SoftCallback:
-    """Duck-typed CallbackQuery so admin handlers can edit a bot-owned message."""
-
-    def __init__(self, message: Message, data: str, *, back_callback: str | None = None):
-        self.id = "reply"
-        self.from_user = message.from_user
-        self.message = message
-        self.data = data
-        self.bot = message.bot
-        # A denial replaces the «⏳» bubble, so it always keeps a way out.
-        self._denial_markup = InlineKeyboardMarkup(
-            inline_keyboard=[[kb.back_button(None, back_callback)] if back_callback else [kb.home_button(None)]]
-        )
-
-    async def answer(self, *args, **kwargs):
-        # Show denial / alert text on the ⏳ bubble (no-op answer would leave it stuck)
-        text = args[0] if args else kwargs.get("text")
-        if text:
-            try:
-                await self.message.edit_text(
-                    str(text)[:500], reply_markup=self._denial_markup
-                )
-            except TelegramAPIError:
-                logger.debug("soft callback denial edit failed", exc_info=True)
-        return True
 
 
 def _admin_back(callback_data: str) -> InlineKeyboardMarkup:
@@ -220,7 +195,7 @@ async def _menu_profile(
         from app.services.resellers import get_reseller_profile
 
         profile = await get_reseller_profile(session, int(db_user.id))
-        if profile is not None and not profile.is_active:
+        if profile is not None and not await may_open_subscription(session, profile):
             profile = None
     return profile
 
@@ -269,7 +244,6 @@ class ReplyMenuTextFilter(BaseFilter):
                 db_user,
                 is_reseller_bot=True,
                 reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
             )
         mapping = kb.reply_action_map(
             role,
@@ -907,6 +881,9 @@ async def open_reseller_creds(
         await message.answer("فقط نمایندگان.", reply_markup=main_kb)
         return
     profile = await get_reseller_profile(session, db_user.id)
+    if profile and await shop_has_ended(session, profile):
+        await message.answer(SHOP_ENDED, reply_markup=renew_markup())
+        return
     if not profile or not profile.is_active:
         await message.answer("پروفایل نماینده یافت نشد.", reply_markup=main_kb)
         return
@@ -2261,9 +2238,9 @@ async def _soft_reseller(
         )
         return
     if action == "res_child_pricing":
-        from app.bot.handlers.child_pricing_bot import open_child_pricing_panel
+        from app.bot.handlers.sub_representatives_bot import open_sub_representatives
 
-        await open_child_pricing_panel(
+        await open_sub_representatives(
             message,
             session,
             db_user,

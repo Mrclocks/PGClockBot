@@ -30,7 +30,7 @@ class ResellerCreatePermGroupTests(unittest.TestCase):
         cls.modal = create_modal()
 
     def test_permissions_are_in_the_plan_groups(self) -> None:
-        self.assertEqual(self.modal.count("<details class=\"ds-acc"), len(feature_perm_groups()))
+        self.assertEqual(self.modal.count("data-ds-group>") + self.modal.count("data-ds-group open>"), len(feature_perm_groups()))
         self.assertIn("data-ds-perms", self.modal)
         for group in feature_perm_groups():
             self.assertIn(group.title, self.modal)

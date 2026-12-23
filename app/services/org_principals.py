@@ -164,7 +164,7 @@ async def ensure_owner_principal(session: AsyncSession) -> OrgPrincipal:
             await session.flush()
         return owner
     except IntegrityError as exc:
-        session.expunge(owner)
+        # The savepoint rollback already took the refused row out of the session.
         existing = await get_active_owner(session)
         if existing is not None:
             return existing
@@ -273,15 +273,22 @@ async def map_reseller_profile_to_principal(
     # get_pg_for_reseller. Do not copy pg_admin_password_enc onto the adapter
     # Principal — Principal-web / get_pg_for_principal is not the credential
     # path for these rows.
-    return await create_principal(
-        session,
-        parent_id=int(owner.id),
-        depth=DEPTH_ONE,
-        pg_username=(getattr(profile, "pg_admin_username", None) or None),
-        reseller_profile_id=pid,
-        bot_user_id=user_id,
-        status=STATUS_ACTIVE,
-    )
+    try:
+        return await create_principal(
+            session,
+            parent_id=int(owner.id),
+            depth=DEPTH_ONE,
+            pg_username=(getattr(profile, "pg_admin_username", None) or None),
+            reseller_profile_id=pid,
+            bot_user_id=user_id,
+            status=STATUS_ACTIVE,
+        )
+    except IntegrityError:
+        # Another request of the same shop mapped it first.
+        existing = await get_principal_by_reseller_profile(session, pid)
+        if existing is None:
+            raise
+        return existing
 
 
 async def bind_reseller_profile_principal(

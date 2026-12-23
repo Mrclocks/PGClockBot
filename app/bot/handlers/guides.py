@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.nav_input import delete_user_message
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, UserService
 from app.services.button_icons import icon_kwargs
@@ -186,7 +187,7 @@ async def show_guides_list(
         if items
         else kb.back_home(ui)
     )
-    if isinstance(target, CallbackQuery):
+    if is_tap(target):
         await target.answer()
         if target.message and as_new_message:
             await target.message.answer(text, reply_markup=markup)

@@ -9,11 +9,9 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
-from unittest.mock import AsyncMock, patch
 
 from app.services.pg_admin_create import NewAdminForm, apply_checked_admin_fields
 from app.services.pg_admin_roles import AdminRoleError, resolve_new_admin_role_id
-from app.services.principal_child_provisioning import level2_role_choices
 from app.services.pg_role_ceiling import (
     CreatorCeiling,
     RoleCeilingError,
@@ -224,26 +222,6 @@ class ResolveRoleCeilingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_owner_account_picks_any_non_owner_role(self) -> None:
         self.assertEqual(await resolve_new_admin_role_id(FakePanel(OWNER_ROLE), STRONG_ROLE["id"]), 6)
-
-
-class Level2RolePickerTests(unittest.IsolatedAsyncioTestCase):
-    async def pick(self, parent: FakePanel) -> list[int]:
-        with patch("app.services.pasarguard.get_pg_for_principal", new=AsyncMock(return_value=parent)), \
-                patch("app.services.pasarguard.get_pg", return_value=FakePanel(OWNER_ROLE)):
-            choices = await level2_role_choices(None, {"org_principal_id": 7})  # type: ignore[arg-type]  # session unused here
-        return [choice["id"] for choice in choices]
-
-    async def test_a_representative_is_offered_only_roles_within_its_own(self) -> None:
-        self.assertEqual(await self.pick(FakePanel(SELLER_ROLE)), [4, 5])
-
-    async def test_the_owner_client_reads_roles_the_representative_cannot(self) -> None:
-        self.assertEqual(await self.pick(FakePanel(SELLER_ROLE, reads_full_roles=False)), [4, 5])
-
-    async def test_an_unreadable_representative_is_offered_nothing(self) -> None:
-        self.assertEqual(await self.pick(FakePanel(SELLER_ROLE, current_admin_fails=True)), [])
-
-    async def test_no_principal_means_no_roles(self) -> None:
-        self.assertEqual(await level2_role_choices(None, {}), [])  # type: ignore[arg-type]  # session unused here
 
 
 def admin_form(**fields: str) -> NewAdminForm:

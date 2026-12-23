@@ -150,9 +150,16 @@
         </div>
         <small class="muted">حداقل یک گروه — برای ثابت و PAYG</small>
       </div>
+      <div id="edit-group-limit" class="ds-rows" {% if is_system_plan %}hidden{% endif %}>
+        <input type="hidden" name="group_limit_shown" value="1" />
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'فقط روی نماینده‌هایی که از این به بعد با این پلن ساخته می‌شوند؛ نماینده‌های فعلی تغییر نمی‌کنند', plan.limit_to_groups) }}
+      </div>
       <label class="form-field" id="edit-role-field" {% if is_system_plan %}hidden{% endif %}>نقش پاسارگارد
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
-          <option value="" disabled {% if not plan.pg_role_id %}selected{% endif %}>انتخاب کنید…</option>
+          <option value="ready"{% if not plan.pg_role_id %} selected{% endif %}>نقش آمادهٔ نماینده (پیشنهادی)</option>
+          {% if plan.pg_role_id and plan.pg_role_id not in pg_roles | map(attribute='id') | list %}
+          <option value="{{ plan.pg_role_id }}" selected>نقش فعلی (#{{ plan.pg_role_id }})</option>
+          {% endif %}
           {% for r in pg_roles %}
           <option value="{{ r.id }}" {% if plan.pg_role_id == r.id %}selected{% endif %}>{{ r.label }}</option>
           {% endfor %}
@@ -165,9 +172,11 @@
       {% if is_system_plan %}
       <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
       {% endif %}
+      <input type="hidden" name="pg_login_shown" value="1" />
       <div class="ds-rows" id="edit-provision-switches">
-        {{ ds_switch('allow_pg_panel_access', 'دسترسی به پاسارگارد', 'خاموش: منو و صفحه‌های پاسارگارد پنهان می‌شود و رمز پنل جدا از رمز وب‌پنل و ارسال‌نشدنی است', plan.allow_pg_panel_access) }}
-        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی دسترسی به پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
+        {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', plan.allow_pg_panel_access) }}
+        {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', plan.pg_login_allowed) }}
+        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
       </div>
     </div>
   </section>
@@ -226,7 +235,6 @@
   const rateField = document.getElementById('edit-price-per-gb-field');
   const billingWrap = document.getElementById('edit-billing-wrap');
   const planKind = document.getElementById('edit-plan-kind');
-  const roleSel = document.getElementById('edit-pg-role');
   const priceLabel = document.getElementById('edit-price-label');
   const priceHint = document.getElementById('edit-price-hint');
 
@@ -300,14 +308,8 @@
     setHidden(document.getElementById('edit-buy-extra-block'), isAddon || payg);
     setHidden(document.getElementById('edit-renew-carry-block'), isAddon || payg);
     setHidden(document.getElementById('edit-groups'), isAddon || isCurrent);
+    setHidden(document.getElementById('edit-group-limit'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-role-field'), isAddon || isCurrent);
-    if (roleSel) {
-      if (isAddon || isCurrent) {
-        roleSel.removeAttribute('required');
-      } else {
-        roleSel.setAttribute('required', 'required');
-      }
-    }
     if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته (تومان)' : 'قیمت (تومان)';
     if (priceHint) {
       priceHint.textContent = isAddon

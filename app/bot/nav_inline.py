@@ -862,7 +862,7 @@ def _reseller_entry_buttons(
     entries: list[tuple[str, str]], ui: dict | None, badge_for: dict[str, int]
 ) -> list[InlineKeyboardButton]:
     from app.bot.handlers.cashback_tools import SHOP_CASHBACK_PANEL_CALLBACK
-    from app.bot.handlers.child_pricing_bot import PANEL_CALLBACK as CHILD_PRICING_HUB
+    from app.bot.sub_representative_entries import PANEL_CALLBACK as SUB_REPRESENTATIVES
     from app.bot.marketing_panels import SHOP_CAMPAIGN_PANEL_CALLBACK, SHOP_GIFT_PANEL_CALLBACK
     from app.bot.handlers.shop_broadcast import CB_HUB as SHOP_BROADCAST_HUB
     from app.services.admin_counters import with_badge
@@ -871,7 +871,7 @@ def _reseller_entry_buttons(
     dedicated = {
         "res_broadcast": SHOP_BROADCAST_HUB,
         "res_cashback": SHOP_CASHBACK_PANEL_CALLBACK,
-        "res_child_pricing": CHILD_PRICING_HUB,
+        "res_child_pricing": SUB_REPRESENTATIVES,
         "res_gift_codes": SHOP_GIFT_PANEL_CALLBACK,
         "res_campaigns": SHOP_CAMPAIGN_PANEL_CALLBACK,
         "res_discounts": DISCOUNTS_CALLBACK,

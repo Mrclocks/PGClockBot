@@ -29,6 +29,7 @@ from app.bot.chat_cleanup import keep_message, note_throwaway, sweep_above
 from app.bot.chat_screen import keep_in_turn
 from app.bot.nav_inline import NAV_PANEL_CHAT_KEY, NAV_PANEL_MSG_KEY, is_bot_panel_message, panel_is_still_live
 from app.bot.screen_replay import replay_screen
+from app.bot.soft_callback import is_tap
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 
@@ -153,6 +154,19 @@ def cancel_callback(cancel_code: str) -> str:
     return f"nv:cancel:{cancel_code}"
 
 
+async def _show_prompt(
+    base: Message, prompt: str, markup: InlineKeyboardMarkup, *, edit: bool, **send_kw: Any
+) -> Message | None:
+    """The message now showing the prompt: ``base`` itself when it could be edited, else a new one."""
+    if edit:
+        try:
+            await base.edit_text(prompt, reply_markup=markup, **send_kw)
+            return base
+        except Exception:
+            logger.debug("prompt edit failed; sending a new message", exc_info=True)
+    return await base.answer(prompt, reply_markup=markup, **send_kw)
+
+
 async def ask_text(
     target: Message | CallbackQuery,
     state: FSMContext,
@@ -185,28 +199,10 @@ async def ask_text(
     # ``cancel_button`` (callback ``cancel_callback(cancel_code)``) replaces the «انصراف» row, for a
     # prompt that is a screen of its own, whose way out reads «بازگشت».
     markup = _merge_inline(cancel_code, extra_inline, cancel_button, quick)
-    msg: Message | None = None
-    if isinstance(target, CallbackQuery):
-        if not target.message:
-            return None
-        base = target.message
-        if edit:
-            try:
-                await base.edit_text(prompt, reply_markup=markup, **send_kw)
-                msg = base
-            except Exception:
-                msg = await base.answer(prompt, reply_markup=markup, **send_kw)
-        else:
-            msg = await base.answer(prompt, reply_markup=markup, **send_kw)
-    else:
-        if edit:
-            try:
-                await target.edit_text(prompt, reply_markup=markup, **send_kw)
-                msg = target
-            except Exception:
-                msg = await target.answer(prompt, reply_markup=markup, **send_kw)
-        else:
-            msg = await target.answer(prompt, reply_markup=markup, **send_kw)
+    base = target.message if is_tap(target) else target
+    if base is None:
+        return None
+    msg = await _show_prompt(base, prompt, markup, edit=edit, **send_kw)
     if msg is not None:
         await state.update_data(
             **{
@@ -218,7 +214,7 @@ async def ask_text(
                 QUICK_ANSWERS_KEY: _quick_spec(fsm_state, int(msg.message_id), quick),
             }
         )
-        await _tidy_after_step(target.message if isinstance(target, CallbackQuery) else target, msg)
+        await _tidy_after_step(base, msg)
     return msg
 
 

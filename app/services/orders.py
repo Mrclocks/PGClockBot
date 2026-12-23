@@ -107,6 +107,7 @@ from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
+    assert_shop_may_sell,
     assert_volume_delta_allowed,
     is_hard_panel_rejection,
     release_volume_hold,
@@ -152,13 +153,9 @@ async def fulfill_paid_order(
     """
     note = _order_note(order)
     if note.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
+        from app.services.resellers import settle_application_order
 
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order
+        return await settle_application_order(session, order)
     if note.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")
@@ -876,6 +873,7 @@ def calc_custom_plan_price(
 
 
 CUSTOM_ORDER_NOTE = "custom"
+CUSTOM_PLAN_UNPRICED = "قیمت پلن دلخواه هنوز تنظیم نشده است"
 
 
 async def _assert_shop_can_deliver_custom(
@@ -977,6 +975,9 @@ async def create_custom_order(
     amount = calc_custom_plan_price(
         gb=gb, days=days, price_per_gb=terms.price_per_gb, price_per_day=terms.price_per_day,
     )
+    if amount <= 0:
+        # Both rates left at 0: anyone could take any size for free, any number of times.
+        raise ValueError(CUSTOM_PLAN_UNPRICED)
     link = await custom_link(session, scope, shop_id=shop_rid)
     _assert_custom_link(link, shop_rid)
     name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)
@@ -1124,12 +1125,14 @@ async def _assert_plan_volume_available(
 ) -> None:
     """Refuse an order the shop cannot deliver within its volume ceiling; delivery holds it again.
 
-    A template plan's volume lives in the panel and is read at delivery, so it is not checked here.
+    A template plan's volume lives in the panel and is read at delivery, so only the shop itself is checked.
     """
-    if shop_rid is None or plan.pg_template_id:
+    if shop_rid is None:
         return
     per_user = plan_limit_bytes(plan)
     try:
+        if plan.pg_template_id:
+            return await assert_shop_may_sell(session, int(shop_rid), "customer")
         await assert_volume_delta_allowed(
             session, shop_id=int(shop_rid), delta_bytes=per_user * max(1, int(quantity)), audience="customer",
         )
@@ -1391,13 +1394,9 @@ async def manual_fulfill_unpaid_order(
     await session.refresh(payment)
 
     if note_txt.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
+        from app.services.resellers import settle_application_order
 
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order, payment
+        return await settle_application_order(session, order), payment
     if note_txt.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")

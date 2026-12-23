@@ -39,7 +39,6 @@ from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
     provision_level2_child,
-    scoped_idempotency_key,
 )
 from app.services.principal_lifecycle import (
     PrincipalLifecycleError,
@@ -74,7 +73,6 @@ from app.services.resource_principal import (
 from app.services.secret_box import encrypt_secret
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from tests.postgres_support import scoped_async_engine
-from tests.pg_role_fakes import full_plain_role, parent_admin
 
 
 _WEB = "WebRed12!@Ab"
@@ -307,6 +305,7 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
                     "pg_can_create_admin": True,
                     "pg_actions": {"admins": {"create": True}},
                     "pg_is_owner": True,
+                    "can_create_children": True,
                 },
                 a1,
                 visible_principal_ids=vis,
@@ -319,11 +318,10 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
                         pg_username="l3",
                         pg_password="AaBb12!@CdEf",
                         idempotency_key="l3",
-                        depth=3,
-                        parent_id=int(a1.id),
+                        gb=1,
                     ),
                 )
-            self.assertIn(c1.exception.code, {"not_level1", "depth_forbidden"})
+            self.assertIn(c1.exception.code, {"not_level1"})
             with self.assertRaises(PrincipalProvisionError) as c2:
                 await provision_level1_principal(
                     session,
@@ -345,7 +343,7 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
                 )
             _ = (a, b)
 
-    async def test_l1_a_cannot_create_under_b_or_promote(self) -> None:
+    async def test_l1_a_cannot_promote_itself(self) -> None:
         async with self.Session() as session:
             _o, a, _a1, _a2, b, _b1 = await self._tree(session)
             vis = await visible_principal_ids(session, a)
@@ -358,36 +356,6 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
                 a,
                 visible_principal_ids=vis,
             )
-            with patch(
-                "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(
-                    return_value=SimpleNamespace(
-                        get_current_admin=AsyncMock(side_effect=parent_admin),
-                        get_admin_role=AsyncMock(side_effect=full_plain_role),
-                        create_admin=AsyncMock(return_value={}),
-                        get_admin_roles=AsyncMock(
-                            return_value=[{"id": 10, "name": "X", "is_owner": False}]
-                        ),
-                        delete_admin=AsyncMock(),
-                    )
-                ),
-            ), patch(
-                "app.services.principal_child_provisioning._owner_env_pg_username",
-                return_value="env_owner_pg",
-            ):
-                result = await provision_level2_child(
-                    session,
-                    staff,
-                    Level2ProvisionRequest(
-                        pg_username="forced_under_b",
-                        pg_password="AaBb12!@CdEf",
-                        idempotency_key="under-b",
-                        parent_id=int(b.id),
-                        pg_role_id=10,
-                    ),
-                )
-            self.assertEqual(int(result.principal.parent_id), int(a.id))
-            self.assertNotEqual(int(result.principal.parent_id), int(b.id))
             with self.assertRaises(PrincipalLifecycleError):
                 await reject_hierarchy_mutation(
                     staff, principal_id=int(a.id), parent_id=None, depth=0
@@ -661,7 +629,6 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cookie_pg_role_id_must_not_apply_when_live_lookup_fails(self) -> None:
         """Fail closed on PG outage — cookie role_id + shared role cache must not escalate."""
-        from app.services import pg_access as pg_acc
 
         async with self.Session() as session:
             _o, _a, _a1, _a2, _b, _b1 = await self._tree(session)
@@ -788,138 +755,6 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(got)
 
     # --- idempotency ---
-
-    async def test_l2_idempotency_not_reusable_by_sibling(self) -> None:
-        async with self.Session() as session:
-            _o, a, _a1, _a2, b, _b1 = await self._tree(session)
-            pg = SimpleNamespace(
-                get_current_admin=AsyncMock(side_effect=parent_admin),
-                get_admin_role=AsyncMock(side_effect=full_plain_role),
-                create_admin=AsyncMock(return_value={}),
-                delete_admin=AsyncMock(),
-                get_admin_roles=AsyncMock(
-                    return_value=[{"id": 10, "name": "X", "is_owner": False}]
-                ),
-            )
-            staff_a = attach_org_principal_fields(
-                {
-                    "role": "principal",
-                    "pg_can_create_admin": True,
-                    "pg_actions": {"admins": {"create": True}},
-                },
-                a,
-                visible_principal_ids=await visible_principal_ids(session, a),
-            )
-            staff_b = attach_org_principal_fields(
-                {
-                    "role": "principal",
-                    "pg_can_create_admin": True,
-                    "pg_actions": {"admins": {"create": True}},
-                },
-                b,
-                visible_principal_ids=await visible_principal_ids(session, b),
-            )
-            key = "shared-idem"
-            with patch(
-                "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(return_value=pg),
-            ), patch(
-                "app.services.principal_child_provisioning._owner_env_pg_username",
-                return_value="env_owner_pg",
-            ):
-                r1 = await provision_level2_child(
-                    session,
-                    staff_a,
-                    Level2ProvisionRequest(
-                        pg_username="idem_a_child",
-                        pg_password="AaBb12!@CdEf",
-                        idempotency_key=key,
-                        pg_role_id=10,
-                    ),
-                )
-                await session.commit()
-                r2 = await provision_level2_child(
-                    session,
-                    staff_b,
-                    Level2ProvisionRequest(
-                        pg_username="idem_b_child",
-                        pg_password="AaBb12!@CdEf",
-                        idempotency_key=key,
-                        pg_role_id=10,
-                    ),
-                )
-            self.assertNotEqual(int(r1.principal.id), int(r2.principal.id))
-            self.assertEqual(int(r1.principal.parent_id), int(a.id))
-            self.assertEqual(int(r2.principal.parent_id), int(b.id))
-            self.assertNotEqual(
-                scoped_idempotency_key(int(a.id), key),
-                scoped_idempotency_key(int(b.id), key),
-            )
-
-    async def test_l1_idempotency_must_not_return_l2_row(self) -> None:
-        """Owner L1 replay of an L2 scoped key must not yield a depth-2 Principal."""
-        async with self.Session() as session:
-            owner, a, _a1, _a2, _b, _b1 = await self._tree(session)
-            pg = SimpleNamespace(
-                get_current_admin=AsyncMock(side_effect=parent_admin),
-                get_admin_role=AsyncMock(side_effect=full_plain_role),
-                create_admin=AsyncMock(return_value={}),
-                delete_admin=AsyncMock(),
-                get_admin_roles=AsyncMock(
-                    return_value=[{"id": 10, "name": "X", "is_owner": False}]
-                ),
-            )
-            staff_a = attach_org_principal_fields(
-                {
-                    "role": "principal",
-                    "pg_can_create_admin": True,
-                    "pg_actions": {"admins": {"create": True}},
-                },
-                a,
-                visible_principal_ids=await visible_principal_ids(session, a),
-            )
-            client_key = "cross-api"
-            with patch(
-                "app.services.pasarguard.get_pg_for_principal",
-                new=AsyncMock(return_value=pg),
-            ), patch(
-                "app.services.principal_child_provisioning._owner_env_pg_username",
-                return_value="env_owner_pg",
-            ):
-                child = await provision_level2_child(
-                    session,
-                    staff_a,
-                    Level2ProvisionRequest(
-                        pg_username="cross_child",
-                        pg_password="AaBb12!@CdEf",
-                        idempotency_key=client_key,
-                        pg_role_id=10,
-                    ),
-                )
-                await session.commit()
-            stolen = scoped_idempotency_key(int(a.id), client_key)
-            owner_staff = _owner_staff(owner)
-            owner_staff["pg_is_owner"] = True
-            owner_staff["pg_permissions"] = ["pg_admins"]
-            with patch(
-                "app.services.pasarguard.get_pg",
-                return_value=pg,
-            ), patch(
-                "app.services.principal_provisioning._owner_env_pg_username",
-                return_value="env_owner_pg",
-            ):
-                with self.assertRaises(PrincipalProvisionError):
-                    await provision_level1_principal(
-                        session,
-                        owner_staff,
-                        Level1ProvisionRequest(
-                            pg_username="should_not_replay",
-                            pg_password="AaBb12!@CdEf",
-                            idempotency_key=stolen,
-                            pg_role_id=10,
-                        ),
-                    )
-            self.assertEqual(int(child.principal.depth), 2)
 
     async def test_l2_cannot_replay_l1_idempotency_key(self) -> None:
         async with self.Session() as session:

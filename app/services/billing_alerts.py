@@ -232,7 +232,7 @@ def _billing_markup() -> InlineKeyboardMarkup:
     ]])
 
 
-def _reseller_row(profile: ResellerProfile) -> NoticeRow:
+def reseller_row(profile: ResellerProfile) -> NoticeRow:
     name = profile.pg_admin_username or profile.web_username or f"#{profile.user_id}"
     return NoticeRow(RESELLER_ICON, RESELLER_LABEL, str(name), code=True, ltr=True)
 
@@ -251,7 +251,7 @@ async def announce_wallet_short(session: AsyncSession, profile: ResellerProfile)
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     owner_card = NoticeCard(
         "⚠️ موجودی نماینده PAYG کافی نیست",
-        [_reseller_row(profile)],
+        [reseller_row(profile)],
         notes=["فروش و تحویل سرویس تازهٔ این نماینده تا شارژ کیف پول متوقف است."],
     )
     await _send_card(session, owner_shop_id, owner_chat_ids, owner_card, markup=_reseller_card_markup(profile, owner_shop_id))
@@ -277,7 +277,7 @@ def _usage_held_card(profile: ResellerProfile, held: HeldUsage) -> NoticeCard:
     return NoticeCard(
         "⚠️ مصرف نماینده PAYG حساب نمی‌شود",
         [
-            _reseller_row(profile),
+            reseller_row(profile),
             NoticeRow("🧾", "مصرف ثبت‌نشده", format_toman(held.owed)),
             NoticeRow("💳", "خط اعتبار", format_toman(held.line)),
         ],
@@ -301,7 +301,7 @@ async def announce_usage_held(session: AsyncSession, profile: ResellerProfile, h
 
 def _tick_issue_card(profile: ResellerProfile, issue: TickIssue) -> NoticeCard:
     return NoticeCard(
-        "⚠️ مصرف نماینده PAYG حساب نمی‌شود", [_reseller_row(profile)], notes=[f"{_TICK_ISSUE_TEXT[issue]}."]
+        "⚠️ مصرف نماینده PAYG حساب نمی‌شود", [reseller_row(profile)], notes=[f"{_TICK_ISSUE_TEXT[issue]}."]
     )
 
 
@@ -323,8 +323,26 @@ def _reseller_card(level: int, balance: int) -> NoticeCard:
 def _owner_card(profile: ResellerProfile, level: int, balance: int) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی نماینده PAYG کم است",
-        [_reseller_row(profile), *_balance_rows(level, balance)],
+        [reseller_row(profile), *_balance_rows(level, balance)],
         notes=["در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."],
+    )
+
+
+async def notify_shop(
+    session: AsyncSession, profile: ResellerProfile, card: NoticeCard, *, markup: InlineKeyboardMarkup | None = None
+) -> None:
+    """Send ``card`` to the person who runs this shop, when their Telegram is known."""
+    person = await session.get(BotUser, int(profile.user_id))
+    chat_id = deliverable_telegram_id(getattr(person, "telegram_id", None))
+    if chat_id is not None:
+        await _send_card(session, int(profile.user_id), [chat_id], card, markup=markup)
+
+
+async def notify_shop_owner(session: AsyncSession, profile: ResellerProfile, card: NoticeCard) -> None:
+    """Send ``card`` to whoever this shop reports to: its representative, or the platform admins."""
+    owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
+    await _send_card(
+        session, owner_shop_id, owner_chat_ids, card, markup=_reseller_card_markup(profile, owner_shop_id)
     )
 
 
@@ -409,7 +427,7 @@ async def notify_credit_use(session: AsyncSession, profile: ResellerProfile, *, 
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     await _send_card(
         session, owner_shop_id, owner_chat_ids,
-        NoticeCard(f"⚠️ اعتبار نماینده: {level}٪", [_reseller_row(profile), *usage]),
+        NoticeCard(f"⚠️ اعتبار نماینده: {level}٪", [reseller_row(profile), *usage]),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
 
@@ -442,6 +460,6 @@ async def notify_statement(
         )
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     await _send_card(
-        session, owner_shop_id, owner_chat_ids, NoticeCard(title, [_reseller_row(profile), *due], notes=[meaning]),
+        session, owner_shop_id, owner_chat_ids, NoticeCard(title, [reseller_row(profile), *due], notes=[meaning]),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
