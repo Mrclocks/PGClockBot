@@ -2838,6 +2838,12 @@ class DepositRecord(Base):
     service_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("user_services.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # The panel account sold or renewed, which may have no customer in the bot. The name (a new account) or the
+    # id and target expiry (a renewal) are saved before the panel is called, so a lost answer can be looked up.
+    panel_username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    panel_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    renews_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    plan_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

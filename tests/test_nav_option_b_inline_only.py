@@ -26,10 +26,10 @@ class TestAdminHubSettingsLabels(unittest.TestCase):
         labels = [
             b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row
         ]
-        # Search and the command center come first, then the eight doors in pairs.
-        self.assertEqual(labels[2], "AAA users")
-        self.assertEqual(labels[5], "EEE rewards")
-        self.assertEqual(labels[7:9], ["SSS support", "RRR reports"])
+        # Search, the command center and selling by hand come first, then the eight doors in pairs.
+        self.assertEqual(labels[3], "AAA users")
+        self.assertEqual(labels[6], "EEE rewards")
+        self.assertEqual(labels[8:10], ["SSS support", "RRR reports"])
 
 
 class TestPlanActionsBackAndLabel(unittest.TestCase):

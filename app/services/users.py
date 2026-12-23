@@ -1081,6 +1081,7 @@ DEFAULT_SETTINGS = {
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_adm_trust": "🛡 اعتماد مشتریان",
     "btn_adm_deposits": "🏦 واریزها",
+    "btn_adm_hand_sale": "🛍 فروش دستی",
     "btn_adm_inbox": "📥 مرکز اقدام",
     "btn_res_inbox": "📥 مرکز اقدام",
     "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
@@ -1089,6 +1090,7 @@ DEFAULT_SETTINGS = {
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_res_trust": "🛡 اعتماد مشتریان",
     "btn_res_deposits": "🏦 واریزها",
+    "btn_res_hand_sale": "🛍 فروش دستی",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",
     "btn_pg_users": "👥 کاربران",

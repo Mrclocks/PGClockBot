@@ -20,6 +20,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
             [
                 "cmd:s",
                 "cmd:h",
+                "dep:n",
                 "nv:adm:users",
                 "nv:adm:resellers",
                 "nv:adm:plans",

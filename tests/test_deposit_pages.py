@@ -44,7 +44,7 @@ def png(color: str = "red") -> bytes:
     return out.getvalue()
 
 
-class DepositPageTests(DepositCase):
+class DepositPageCase(DepositCase):
     async def call(self, staff: dict, method: str, path: str, *, photo: bytes | None = None, **form: str) -> httpx.Response:
         app = FastAPI()
 
@@ -87,6 +87,8 @@ class DepositPageTests(DepositCase):
             await session.commit()
             return int(plan.id)
 
+
+class DepositPageTests(DepositPageCase):
     async def test_a_registered_deposit_is_listed_once_and_escaped(self) -> None:
         record_id = await self.register()
         self.assertEqual(await self.register(), record_id)
@@ -171,8 +173,8 @@ class DepositPageTests(DepositCase):
         await self.make_customers()
         record_id, plan_id = await self.register(), await self.plan()
         path = f"{PAGE}/{record_id}/deliver"
-        self.assertIn('name="plan_id"', (await self.call(SELLER, "GET", f"{PAGE}/{record_id}?customer={BUYER}")).text)
-        self.assertNotIn('name="plan_id"', (await self.call(SELLER, "GET", f"{PAGE}/{record_id}?customer={STRANGER}")).text)
+        self.assertIn('name="customer_id"', (await self.call(SELLER, "GET", f"{PAGE}/{record_id}?customer={BUYER}")).text)
+        self.assertNotIn('name="customer_id"', (await self.call(SELLER, "GET", f"{PAGE}/{record_id}?customer={STRANGER}")).text)
         with patch("app.services.deposit_delivery.admin_provision_service", AsyncMock(return_value=SimpleNamespace(id=None))) as make:
             wrong = (
                 {"customer_id": str(STRANGER), "plan_id": str(plan_id)}, {"customer_id": str(BUYER)},

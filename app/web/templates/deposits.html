@@ -5,7 +5,7 @@
 {% block content %}
 <div class="ds">
 {% call(slot) page_header('receipt', 'واریزها', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
-  {%- if slot == 'primary' %}<a class="btn" href="/deposits/new">{{ act_label('بررسی و ثبت واریز', 'واریز') }}</a>{%- endif %}
+  {%- if slot == 'primary' %}<a class="btn" href="/deposits/new">{{ act_label('فروش دستی', 'فروش') }}</a>{%- endif %}
 {% endcall %}
 
 {% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
@@ -17,7 +17,7 @@
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>واریزهای مصرف‌شده</h2>{% if kind %}<a class="btn btn-ghost btn-sm" href="/deposits{% if q %}?q={{ q | urlencode }}{% endif %}">همه</a>{% endif %}</div>
-  <p class="muted card-flush-note">هر رسید تأییدشدهٔ ربات خودش اینجا ثبت می‌شود. واریز فروش دستی را پیش از دادن سرویس ثبت کنید تا دوباره استفاده نشود.</p>
+  <p class="muted card-flush-note">هر رسید تأییدشدهٔ ربات خودش اینجا ثبت می‌شود. برای فروش دستی هم رسید را همین‌جا وارد کنید تا دوباره استفاده نشود.</p>
   <form method="get" action="/deposits" class="search-bar">
     {% if kind %}<input type="hidden" name="kind" value="{{ kind }}" />{% endif %}
     <label class="search-bar-field">

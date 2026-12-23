@@ -51,7 +51,7 @@ from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.inbox_entries import SHOP_INBOX
-from app.bot.deposit_entries import ADMIN_DEPOSITS, SHOP_DEPOSITS
+from app.bot.deposit_entries import ADMIN_DEPOSITS, SHOP_DEPOSITS, SHOP_HAND_SALE
 from app.bot.trust_entries import ADMIN_TRUST, SHOP_TRUST
 from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
@@ -995,7 +995,8 @@ def reseller_manage_hub_keyboard(
         rows.append(shortcuts)
     # Search and the command center on top, like the admin panel, then the doors in pairs.
     tools = [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)]
-    rows.extend(arrange_buttons([tools, *_pairs(doors)], ui))
+    sale = [[_hub_entry_button(ui, SHOP_HAND_SALE)]] if has_bot_perm(profile, "deposits") else []
+    rows.extend(arrange_buttons([tools, *sale, *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

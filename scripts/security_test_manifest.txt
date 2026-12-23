@@ -1070,3 +1070,6 @@ tests/test_deposit_delivery.py
 tests/test_deposit_pages.py
 tests/test_deposit_bot.py
 tests/test_deposit_uploads.py
+tests/test_hand_sale.py
+tests/test_hand_sale_pages.py
+tests/test_hand_sale_bot.py

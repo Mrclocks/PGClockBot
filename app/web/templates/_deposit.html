@@ -1,5 +1,6 @@
 {# Shared pieces of the deposit pages (DESIGN_SYSTEM.md §9): the state of a record and the list of earlier uses. #}
 {% from "_ds.html" import ico %}
+{% from "_icons.html" import icon as btn_icon %}
 
 {% macro deposit_badge(r) -%}
 {%- if r.status == 'released' %}<span class="badge neutral">آزادشده</span>
@@ -27,6 +28,33 @@
   <input name="reuse_reason" maxlength="{{ note_max }}" placeholder="مثلاً: یک واریز برای دو سرویس" autocomplete="off" />
   <small class="muted">فقط اگر مطمئنید همین واریز باید دوباره حساب شود. نام شما و این دلیل ثبت می‌شود.</small>
 </label>
+{%- endmacro %}
+
+{# What is sold for the deposit: a new account of a plan, or a renewal of an account checked first. ``only_label`` adds
+   the choice of writing the deposit down without selling. #}
+{% macro sale_fields(kinds, plans, sale, plan_id, account_text, account, only_label='') -%}
+<div class="form-field"><span>چه چیزی می‌فروشید؟</span>
+  <select name="sale" id="deposit-sale" data-ui-select="1" hidden>{% for key, label in kinds.items() %}<option value="{{ key }}"{% if sale == key %} selected{% endif %}>{{ label }}</option>{% endfor %}{% if only_label %}<option value="none"{% if sale == 'none' %} selected{% endif %}>{{ only_label }}</option>{% endif %}</select>
+  <div class="sales-seg ds-seg" role="radiogroup" aria-label="چه چیزی می‌فروشید؟" data-ds-choice data-ds-target="#deposit-sale">
+    {% for key, label in kinds.items() %}<button type="button" role="radio" aria-checked="{{ 'true' if sale == key else 'false' }}" data-value="{{ key }}">{{ label }}</button>{% endfor %}
+    {% if only_label %}<button type="button" role="radio" aria-checked="{{ 'true' if sale == 'none' else 'false' }}" data-value="none">{{ only_label }}</button>{% endif %}
+  </div>
+</div>
+<div class="form-stack" data-ds-show-when="#deposit-sale:renew"{% if sale != 'renew' %} hidden{% endif %}>
+  <div class="form-field"><span id="deposit-account-label">نام کاربری یا لینک اشتراک اکانت</span>
+    <div class="search-bar">
+      <label class="search-bar-field"><input name="account" value="{{ account_text }}" dir="ltr" maxlength="2048" autocomplete="off" aria-labelledby="deposit-account-label" /></label>
+      <button type="button" class="search-submit" data-deposit-account-check aria-label="بررسی اکانت" title="بررسی اکانت">{{ btn_icon('search') }}</button>
+    </div>
+    <small class="muted">ذره‌بین را بزنید تا اکانت را پیش از تمدید ببینید. لازم نیست مشتری عضو ربات باشد.</small>
+  </div>
+  <div data-deposit-account aria-live="polite">{% include "_deposit_account.html" %}</div>
+</div>
+<div data-ds-show-when="#deposit-sale:new,renew"{% if sale == 'none' %} hidden{% endif %}>
+  <label class="form-field">پلن
+    <select name="plan_id" id="deposit-plan" class="select-block"><option value="">انتخاب پلن</option>{% for p in plans %}<option value="{{ p.id }}" data-price="{{ p.price }}"{% if plan_id == p.id %} selected{% endif %}>{{ p.name }} ({{ p.price | money }} تومان)</option>{% endfor %}</select>
+  </label>
+</div>
 {%- endmacro %}
 
 {# What the ledger found, as one coloured note. #}

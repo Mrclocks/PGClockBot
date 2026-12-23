@@ -28,6 +28,10 @@ from app.services.staff_audit import StaffActor, actor_from_staff
 ID = r"\d{1,9}"
 SHOP_ACTION = "res_deposits"
 MATCHES_SHOWN = 4
+# In place of a record's id: the sale starts from the draft that is still open in the chat.
+DRAFT = 0
+# In place of a panel account's id: a new one is made.
+NEW_ACCOUNT = 0
 Rows = list[list[InlineKeyboardButton]]
 
 
@@ -64,6 +68,14 @@ def staff_actor(actor: FeatureActor) -> StaffActor:
 
 def button(text: str, data: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text[:64], callback_data=data)
+
+
+def sale_buttons(record_id: int) -> list[InlineKeyboardButton]:
+    """Sell from the open draft (``DRAFT``) or from a deposit that is already written down."""
+    return [
+        button("➕ اکانت تازه", f"{DEPOSIT_ROOT}:z:{record_id}:{NEW_ACCOUNT}"),
+        button("🔄 تمدید اکانت", f"{DEPOSIT_ROOT}:x:{record_id}"),
+    ]
 
 
 def markup_of(rows: Rows, back: str) -> InlineKeyboardMarkup:

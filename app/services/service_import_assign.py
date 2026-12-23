@@ -85,7 +85,11 @@ STAFF_REASON_LABELS: dict[str, str] = {
 
 
 class AssignRefused(ValueError):
-    """A refusal whose Persian message is safe to show the staff member."""
+    """A refusal whose Persian message is safe to show the staff member; ``reason`` when a panel check gave it."""
+
+    def __init__(self, message: str, reason: Reason | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +174,7 @@ def parse_panel_user_id(raw: object) -> int:
 
 
 def _refused(reason: Reason) -> AssignRefused:
-    return AssignRefused(STAFF_REASON_LABELS.get(reason.value) or UNKNOWN_REFUSAL)
+    return AssignRefused(STAFF_REASON_LABELS.get(reason.value) or UNKNOWN_REFUSAL, reason)
 
 
 async def _target_shop(session: AsyncSession, staff: Mapping[str, Any], user: BotUser) -> int | None:
@@ -200,7 +204,7 @@ def _visible_reason(lookup: ServiceLookup, reason: Reason) -> Reason:
     return reason
 
 
-async def _verify(
+async def verify_lookup(
     session: AsyncSession, lookup: ServiceLookup, shop_id: int | None, config: ImportSettings
 ) -> VerifiedService:
     """Panel checks for the lookup; only reads reach the panel."""
@@ -230,7 +234,7 @@ async def _checked_lookup(
     config = read_settings(await get_all_settings(session, reseller_id=shop_id))
     # End the read transaction before the panel calls; the session does not expire on commit.
     await session.commit()
-    return shop_id, config, await _verify(session, lookup, shop_id, config)
+    return shop_id, config, await verify_lookup(session, lookup, shop_id, config)
 
 
 def _limit_bytes(record: Mapping[str, Any]) -> int:

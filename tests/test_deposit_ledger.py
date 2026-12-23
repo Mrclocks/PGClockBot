@@ -368,3 +368,23 @@ class MigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_the_sold_account_columns_come_and_go_without_losing_deposits(self) -> None:
+        spec = importlib.util.spec_from_file_location("account", ROOT / "alembic/versions/0192_deposit_panel_account.py")
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        engine = scoped_sync_engine(tables=True)
+
+        def columns(conn: sa.Connection) -> set[str]:
+            return {column["name"] for column in sa.inspect(conn).get_columns("deposit_records")}
+
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            conn.execute(sa.insert(DepositRecord.__table__).values(source="manual", status="used", amount=9000, actor="a"))
+            current = columns(conn)
+            migration.downgrade()
+            self.assertEqual(current - columns(conn), {"panel_username", "panel_user_id", "renews_until", "plan_name"})
+            migration.upgrade()
+            migration.upgrade()
+            self.assertEqual(columns(conn), current)
+            self.assertEqual(conn.scalar(sa.text("SELECT count(*) FROM deposit_records")), 1)
+        engine.dispose()
