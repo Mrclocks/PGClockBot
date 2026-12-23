@@ -24,6 +24,7 @@ from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from app.services.wallet_topup import RECEIPT_MAX_BYTES, receipt_image_kind
 from tests.postgres_support import scoped_async_engine
 
+TEXT = "مبلغ: ۱۰۰٬۰۰۰ تومان\nشماره پیگیری: 445566"
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 CARDS = json.dumps([
@@ -247,6 +248,40 @@ class TopupReceiptTests(MiniAppTopupTestCase):
         self.assertEqual(payment.receipt_file_id, "file-1")
         self.notify_pending.assert_awaited_once()
         self.assertEqual(await self.wallet(), 0)
+
+    async def send_text(self, payment_id: int, text: object = TEXT, **body):
+        return await self.client.post(f"/api/mini/topup/{payment_id}/receipt-text", json={"text": text, **body})
+
+    async def test_a_text_alone_is_a_receipt_once(self) -> None:
+        payment_id = await self.started()
+        self.assertEqual((await self.send_text(payment_id)).json()["status"], "pending")
+        self.assertEqual((await self.send_text(payment_id)).status_code, 400)
+        [payment] = await self.payments()
+        self.assertEqual((payment.receipt_file_id, self.bot.sent), ("text", []))
+        self.notify_pending.assert_awaited_once()
+
+    async def test_a_text_with_a_photo_is_kept_until_the_photo_arrives(self) -> None:
+        payment_id = await self.started()
+        self.assertEqual((await self.send_text(payment_id, with_photo=True)).json()["status"], "kept")
+        self.notify_pending.assert_not_awaited()
+        self.assertEqual((await self.upload(payment_id)).status_code, 200)
+        self.assertIn("445566", self.notify_pending.await_args.kwargs["extra_note"])
+
+    async def test_a_shop_that_wants_both_refuses_one_part(self) -> None:
+        self.settings["receipt_accepts"] = "both"
+        payment_id = await self.started()
+        with patch("app.services.receipt_intake.get_setting_values", AsyncMock(return_value={"receipt_accepts": "both"})):
+            self.assertEqual((await self.upload(payment_id)).status_code, 400)
+            self.assertEqual((await self.send_text(payment_id)).status_code, 400)
+        self.assertEqual(self.bot.sent, [])
+        self.notify_pending.assert_not_awaited()
+
+    async def test_words_that_are_no_receipt_are_refused(self) -> None:
+        payment_id = await self.started()
+        for text in ("", "  ", "سلام", 5, None, "ا" * 5000):
+            self.assertEqual((await self.send_text(payment_id, text)).status_code, 400, repr(text)[:20])
+        self.assertEqual((await self.send_text(999)).status_code, 400)
+        self.notify_pending.assert_not_awaited()
 
     async def test_second_receipt_is_refused_before_sending_anything(self) -> None:
         payment_id = await self.started()

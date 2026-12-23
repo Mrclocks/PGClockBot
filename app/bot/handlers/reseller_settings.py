@@ -72,6 +72,7 @@ from app.services.settings_message_texts import (
 )
 from app.services.trust_settings import BOT_FIELDS as TRUST_BOT_FIELDS
 from app.services.deposit_settings import BOT_FIELDS as DEPOSIT_BOT_FIELDS
+from app.services.receipt_mode import BOT_FIELDS as RECEIPT_MODE_BOT_FIELDS
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
@@ -265,6 +266,7 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
             ]),
             ("receipt_dup", "بررسی رسید", [
+                *RECEIPT_MODE_BOT_FIELDS,
                 ("receipt_dup_policy", "رسید تکراری", "select"),
                 *DEPOSIT_BOT_FIELDS,
                 *RECEIPT_RISK_BOT_FIELDS,

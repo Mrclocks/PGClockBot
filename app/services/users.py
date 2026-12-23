@@ -46,6 +46,7 @@ from app.services.entry_approval_config import (
 )
 from app.services.trust_settings import TRUST_DEFAULTS, WEB_FIELDS as TRUST_FIELDS
 from app.services.deposit_settings import DEPOSIT_DEFAULTS, WEB_FIELDS as DEPOSIT_FIELDS
+from app.services.receipt_mode import MODE_DEFAULTS as RECEIPT_MODE_DEFAULTS, WEB_FIELDS as RECEIPT_MODE_FIELDS
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
 from app.services.auto_renew_settings import (
     AUTO_RENEW_DEFAULTS,
@@ -964,7 +965,7 @@ DEFAULT_SETTINGS = {
         "مبلغ قابل پرداخت: <b>{amount}</b>\n"
         "شماره کارت: <code>{card}</code>\n"
         "به نام: {holder}\n\n"
-        "پس از واریز، عکس رسید را در همین گفتگو ارسال کنید."
+        "پس از واریز، رسید را در همین گفتگو ارسال کنید."
     ),
     "referral_text": (
         "با دعوت دوستان پاداش بگیرید.\n\n"
@@ -1467,6 +1468,7 @@ DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(DEPOSIT_DEFAULTS)
+DEFAULT_SETTINGS.update(RECEIPT_MODE_DEFAULTS)
 DEFAULT_SETTINGS.update(TRUST_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
@@ -1657,6 +1659,7 @@ SETTING_GROUPS = {
         ),
     ],
     "ضدتقلب رسید": [
+        *RECEIPT_MODE_FIELDS,
         (
             "receipt_dup_policy",
             "رسید تکراری",

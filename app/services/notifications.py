@@ -33,6 +33,7 @@ from app.services.formatting import (
     format_uptime,
     kv_line,
 )
+from app.services.receipt_texts import is_text_receipt
 from app.services.replaceable_notices import replace_notices
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import (
@@ -1000,7 +1001,7 @@ async def notify_pending_approval(
         "notify_pending_approval",
         card.text(),
         markup=markup,
-        photo=payment.receipt_file_id,
+        photo=_receipt_photo(payment),
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
         rich=card.rich(),
@@ -1443,9 +1444,9 @@ async def notify_ticket_message(
 
 
 def _receipt_photo(payment: Payment) -> str | None:
-    """The receipt as a Telegram file id; internal markers («stars:…», «card_auto:…») are not photos."""
+    """The receipt as a Telegram file id; a text receipt and markers («stars:…», «card_auto:…») are not photos."""
     file_id = (payment.receipt_file_id or "").strip()
-    return file_id if file_id and ":" not in file_id else None
+    return file_id if file_id and ":" not in file_id and not is_text_receipt(payment) else None
 
 
 VOID_CALLBACK_PREFIX = "payvoid:v:"
@@ -1705,7 +1706,7 @@ async def notify_approved_delivery_stuck(
         "notify_pending_approval",
         card.text(),
         markup=markup,
-        photo=payment.receipt_file_id,
+        photo=_receipt_photo(payment),
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
         rich=card.rich(),

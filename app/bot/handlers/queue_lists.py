@@ -34,6 +34,9 @@ from app.services import operator_queues as queues
 from app.services.chat_records import keep_sent
 from app.services.formatting import bot_user_ticket_who, format_toman, format_user_label
 from app.services.numbers import to_fa_digits
+from app.services.payment_receipts import CAPTION_LIMIT, receipt_file_id
+from app.services.receipt_texts import staff_text_note
+from app.services.rich_text import visible_text
 from app.services.payment_review_messages import remember_review_message, sync_review_messages
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
@@ -304,7 +307,7 @@ async def show_receipts(
             text=f"🧾 #{payment.id} · {amount}"[:64], callback_data=receipt_callback(scope, int(payment.id)),
         )])
     lines.append(_page_line(result))
-    lines.append(f"\n<i>روی هر رسید بزنید تا عکسش با دکمه‌های تأیید و رد بیاید.</i>\n<i>{RECEIPT_EXIT_HINT}</i>")
+    lines.append(f"\n<i>روی هر رسید بزنید تا خودش با دکمه‌های تأیید و رد بیاید.</i>\n<i>{RECEIPT_EXIT_HINT}</i>")
     pager_cb = (
         (lambda p: receipt_category_callback(scope, category, p))
         if category is not None
@@ -320,6 +323,25 @@ async def show_receipts(
     await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit, tabs=tabs)
 
 
+async def _send_review_copy(
+    callback: CallbackQuery, chat_id: int, payment_id: int, *, photo: str | None, caption: str
+) -> Message:
+    markup = kb.payment_review(payment_id)
+    if photo and len(visible_text(caption)) <= CAPTION_LIMIT:
+        try:
+            return await callback.bot.send_photo(chat_id, photo=photo, caption=caption, reply_markup=markup)
+        except TelegramBadRequest:
+            # A receipt sent as a file, or one this bot cannot read: review it from the caption alone.
+            logger.warning("receipt %s could not be sent as a photo", payment_id, exc_info=True)
+    elif photo:
+        # The customer's texts do not fit under the photo: the photo goes first, then the text with the buttons.
+        try:
+            await callback.bot.send_photo(chat_id, photo=photo)
+        except TelegramBadRequest:
+            logger.warning("receipt %s could not be sent as a photo", payment_id, exc_info=True)
+    return await callback.bot.send_message(chat_id, caption, reply_markup=markup)
+
+
 async def send_receipt(callback: CallbackQuery, session: AsyncSession, scope: QueueScope, payment_id: int) -> bool:
     """Send one receipt for review; ``False`` when it has left this shop's queue."""
     found = await queues.pending_receipt_in_queue(session, shop_id=scope.shop_id, payment_id=payment_id)
@@ -330,16 +352,13 @@ async def send_receipt(callback: CallbackQuery, session: AsyncSession, scope: Qu
         f"رسید #{payment.id}\nکاربر: {format_user_label(user)}\n"
         f"مبلغ: {format_toman(payment.amount, get_settings().currency)}"
     )
+    text_note = await staff_text_note(session, payment, scope.shop_id)
+    if text_note:
+        caption = f"{caption}\n\n{text_note}"
+    photo = await receipt_file_id(session, payment, 0)
     chat_id = callback.from_user.id
     with keep_sent():  # a review item, never a temporary panel
-        try:
-            sent = await callback.bot.send_photo(
-                chat_id, photo=payment.receipt_file_id, caption=caption, reply_markup=kb.payment_review(payment.id)
-            )
-        except TelegramBadRequest:
-            # A receipt sent as a file, or one this bot cannot read: review it from the caption alone.
-            logger.warning("receipt %s could not be sent as a photo", payment.id, exc_info=True)
-            sent = await callback.bot.send_message(chat_id, caption, reply_markup=kb.payment_review(payment.id))
+        sent = await _send_review_copy(callback, chat_id, int(payment.id), photo=photo, caption=caption)
     # Registered like the notice copies, so a decision anywhere retires this copy too.
     await remember_review_message(session, int(payment.id), callback.bot, sent)
     await session.commit()

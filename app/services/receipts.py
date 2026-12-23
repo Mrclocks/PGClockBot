@@ -31,9 +31,17 @@ from app.services.pasarguard import failure_text
 from app.services.payment_limits import PENDING_REVIEW_LIMIT, PaymentLimitError, assert_review_room
 from app.services.payment_receipts import (
     EXTRA_ADDED,
+    EXTRA_LIMIT,
     accepts_extra_receipt,
     add_extra_receipt,
+    forget_held_photo,
     forward_extra_receipts,
+)
+from app.services.receipt_texts import (
+    TEXT_RECEIPT,
+    is_text_receipt,
+    mark_shown_on_card,
+    staff_text_note,
 )
 from app.services.receipt_risk import (
     ENABLED_KEY as RISK_ENABLED_KEY,
@@ -112,6 +120,13 @@ async def _duplicate_refusal(
     )
 
 
+async def shop_of_receipt(session: AsyncSession, payment: Payment) -> int | None:
+    """The shop whose rules judge this payment's receipt (None = the platform)."""
+    if payment.is_wallet_topup:
+        return int(payment.wallet_shop_id) if payment.wallet_shop_id else None
+    return await _order_shop(session, payment)
+
+
 async def submit_receipt(
     session: AsyncSession,
     payment: Payment,
@@ -130,17 +145,7 @@ async def submit_receipt(
     - ``warn`` (default): still accept; warn reviewers with earlier payment ids
     - ``block``: reject the upload when the photo was used, or waits, for another payment of this shop
     """
-    shop_rid = None
-    if payment.is_wallet_topup:
-        wid = getattr(payment, "wallet_shop_id", None)
-        shop_rid = int(wid) if wid else None
-    elif payment.order_id:
-        from app.db.models import Order
-
-        ord_row = await session.get(Order, payment.order_id)
-        if ord_row and ord_row.reseller_id:
-            shop_rid = int(ord_row.reseller_id)
-
+    shop_rid = await shop_of_receipt(session, payment)
     marks = replace(await download_receipt_marks(bot, file_id), file_unique_id=(file_unique_id or "").strip() or None)
     photo = await _check_photo(session, payment, marks, shop_id=shop_rid)
     refusal = await _duplicate_refusal(session, payment, photo, shop_id=shop_rid)
@@ -163,6 +168,7 @@ async def submit_receipt(
         # A day later it is a new receipt for the payment, reviewed again as before.
         await attach_receipt(session, payment, file_id)
     payment_id = int(payment.id)
+    await forget_held_photo(session, payment_id, file_id)
     try:
         await store_receipt_fingerprint(
             session,
@@ -180,12 +186,53 @@ async def submit_receipt(
         # The rollback expired the payment; reload the committed row before reviewing it.
         await session.refresh(payment)
 
+    return await _open_review(session, payment, photo, bot=bot, shop_rid=shop_rid, user_tg_id=user_tg_id)
+
+
+async def submit_text_receipt(
+    session: AsyncSession, payment: Payment, *, bot: Bot, user_tg_id: int | None
+) -> str | None:
+    """Open the review of a receipt whose text is already kept with the payment and that has no photo.
+
+    Raises ``ValueError`` when the payment already has a receipt or is decided.
+    """
+    shop_rid = await shop_of_receipt(session, payment)
+    refusal = await _review_room_refusal(session, payment, shop_id=shop_rid)
+    if refusal:
+        return refusal
+    await attach_receipt(session, payment, TEXT_RECEIPT, first_only=True)
+    no_photo = PhotoCheck(duplicates=[], counted=[], in_other_shop=False)
+    return await _open_review(session, payment, no_photo, bot=bot, shop_rid=shop_rid, user_tg_id=user_tg_id)
+
+
+async def hold_photo(
+    session: AsyncSession, payment: Payment, *, bot: Bot, file_id: str, file_unique_id: str | None
+) -> str | None:
+    """Keep a photo whose receipt still misses its text; returns a refusal, or None when it is kept."""
+    shop_rid = await shop_of_receipt(session, payment)
+    marks = replace(await download_receipt_marks(bot, file_id), file_unique_id=(file_unique_id or "").strip() or None)
+    photo = await _check_photo(session, payment, marks, shop_id=shop_rid)
+    refusal = await _duplicate_refusal(session, payment, photo, shop_id=shop_rid)
+    if refusal:
+        return refusal
+    answer = await _add_extra(session, payment, bot=bot, file_id=file_id, marks=marks, note=photo.note())
+    return answer if answer == EXTRA_LIMIT else None
+
+
+async def _open_review(
+    session: AsyncSession, payment: Payment, photo: PhotoCheck, *, bot: Bot, shop_rid: int | None, user_tg_id: int | None
+) -> str | None:
+    """Judge a receipt that was just attached, then approve it or hand it to staff."""
+    payment_id = int(payment.id)
     matches = await matches_of_receipt(session, payment, shop_rid)
     risk = await _assess_risk(
         session, payment, shop_id=shop_rid, duplicates=len(photo.duplicates) + len(photo.counted)
     )
+    text_note = await staff_text_note(session, payment, shop_rid)
+    if text_note:
+        await mark_shown_on_card(session, payment_id)
     notes = [note for note in (
-        photo.note(matches), risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
+        text_note, photo.note(matches), risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
     ) if note]
     answer = await process_receipt(
         session,
@@ -419,8 +466,8 @@ async def _approves_at_once(
     session: AsyncSession, payment: Payment, *, risk: ReceiptRisk | None
 ) -> bool:
     """Whether this receipt is approved now without a person (the rule is in approval_rule)."""
-    if payment.is_wallet_topup:
-        # The panel promises a top-up is never approved from a receipt image alone.
+    if payment.is_wallet_topup or is_text_receipt(payment):
+        # The panel promises a top-up is never approved from a receipt image alone, and a text never by itself.
         return False
     shop_rid = await _order_shop(session, payment)
     if not on(await get_setting(session, "auto_approve_payments", "0", reseller_id=shop_rid)):

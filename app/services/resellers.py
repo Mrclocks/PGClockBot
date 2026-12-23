@@ -1803,6 +1803,7 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "trial_require_contact",
         "purchase_require_contact",
         "trial_require_iran_phone",
+        "receipt_accepts",
         "receipt_dup_policy",
         "service_freeze_enabled",
         "service_freeze_max_days",

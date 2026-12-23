@@ -37,6 +37,9 @@ _TRACKING = re.compile(
 )
 _TO_CARD = re.compile(r"(?:به\s*کارت|کارت\s*مقصد|مقصد)[^\n0-9*]{0,16}([0-9*xX•\- ]{4,30})")
 _DATE = re.compile(r"(?<![0-9])((?:1[34]|20)[0-9]{2})\s*[/\-.]\s*([0-9]{1,2})\s*[/\-.]\s*([0-9]{1,2})(?![0-9])")
+# A sum of money in any wording a person or a bank uses, also where its unit or exact value stays unknown.
+_LABELLED_MONEY = re.compile(rf"(?:مبلغ|واریز|انتقال|برداشت|کارت\s*به\s*کارت){_GAP}[0-9][0-9,٬.]{{3,}}")
+_SPOKEN_MONEY = re.compile(r"[0-9][0-9,٬.]*\s*(?:هزار|میلیون)?\s*(?:ریال|تومان|تومن)")
 _PREFERRED_TRACKING = ("پیگیری", "رهگیری", "ارجاع", "مرجع")
 
 
@@ -169,11 +172,24 @@ def _date_in(text: str) -> date | None:
     return None
 
 
+def _readable(raw: str | None) -> str:
+    """The text with one spelling per letter and ASCII digits."""
+    text = str(raw or "")[:TEXT_MAX].translate(_LETTERS)
+    # Character by character: ``normalize_digits`` also drops the spaces and separators that keep the fields apart.
+    return "".join(normalize_digits(char) or char for char in text)
+
+
+def names_a_deposit(raw: str | None) -> bool:
+    """Whether the text speaks of a payment at all: a sum of money or a tracking number, and not in a question."""
+    text = _readable(raw)
+    if _tracking_in(text) is not None or _LABELLED_MONEY.search(text):
+        return True
+    return _SPOKEN_MONEY.search(text) is not None and not any(mark in text for mark in "?؟")
+
+
 def read_deposit_text(raw: str | None) -> DepositFacts:
     """What a pasted receipt or bank SMS says; every field may be empty."""
-    text = str(raw or "")[:TEXT_MAX].translate(_LETTERS)
-    # Line by line: ``normalize_digits`` also drops the spaces and separators that keep the fields apart.
-    text = "".join(normalize_digits(char) or char for char in text)
+    text = _readable(raw)
     return DepositFacts(
         amount=_amount_in(text), tracking_number=_tracking_in(text), card_last4=_card_in(text), paid_on=_date_in(text)
     )

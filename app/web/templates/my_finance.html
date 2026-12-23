@@ -47,7 +47,7 @@
     {% else %}
     <h2>پرداخت <span dir="ltr">{{ topup.amount | money }}</span></h2>
     {% endif %}
-    {% if topup.card_number %}<p>به کارت <b dir="ltr">{{ topup.card_number }}</b>{% if topup.card_holder %} به نام {{ topup.card_holder }}{% endif %} واریز کنید و تصویر رسید را بفرستید.</p>{% endif %}
+    {% if topup.card_number %}<p>به کارت <b dir="ltr">{{ topup.card_number }}</b>{% if topup.card_holder %} به نام {{ topup.card_holder }}{% endif %} واریز کنید و رسید را بفرستید.</p>{% endif %}
     {% if topup.crypto_address %}<p>{% if topup.crypto_amount %}<b dir="ltr">{{ topup.crypto_amount }}</b> {% endif %}{{ topup.crypto_asset }} ({{ topup.crypto_network }}) به آدرس <b dir="ltr">{{ topup.crypto_address }}</b></p>{% endif %}
     {% if topup.gateway_link %}<p><a class="btn" href="{{ topup.gateway_link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}پرداخت در {{ topup.gateway_name or 'درگاه' }}</a></p>{% endif %}
     {% if topup.checkout_url %}<p><a class="btn" href="{{ topup.checkout_url }}" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}رفتن به درگاه پرداخت</a></p>{% endif %}
@@ -56,7 +56,10 @@
     {% if topup.needs_receipt %}
     <form method="post" action="/my-subscription/wallet/topup/{{ topup.payment_id }}/receipt" enctype="multipart/form-data" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label class="form-field">تصویر رسید <input type="file" name="receipt" accept="image/*" required /></label>
+      <label class="form-field">تصویر رسید{% if topup.receipt_mode == 'any' %} (یا فقط متن آن){% endif %} <input type="file" name="receipt" accept="image/*"{% if topup.receipt_mode != 'any' %} required{% endif %} /></label>
+      {% if topup.receipt_mode in ('any', 'both') %}
+      <label class="form-field">متن رسید یا پیامک بانک <textarea name="receipt_text" rows="4" maxlength="1500" placeholder="مبلغ: ۲۵۰٬۰۰۰ تومان&#10;شماره پیگیری: ۱۲۳۴۵۶"{% if topup.receipt_mode == 'both' %} required{% endif %}></textarea></label>
+      {% endif %}
       <div class="actions"><button class="btn" type="submit">{{ icon('send', 'btn-ico') }}ارسال رسید</button></div>
     </form>
     {% endif %}

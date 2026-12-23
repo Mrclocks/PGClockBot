@@ -44,6 +44,7 @@ from app.config import get_settings
 from app.db.models import BotUser, Order, Payment, PaymentMethod, Plan, PlanCategory
 from app.services.bbc_settlement import CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, start_bbc_checkout
 from app.services.db_safe import rollback_quiet
+from app.services.receipt_mode import PHOTO, ask_receipt, mode_of
 from app.services.redact import user_safe_error
 from app.services.trial_notify import notify_trial_claimed
 from app.services.crypto_rates import display_amount, quote_for_wallet, record_crypto_payment, validity_note
@@ -2194,8 +2195,9 @@ async def _await_order_receipt(
     reply_markup=None,
     state: FSMContext | None = None,
     send_kw: dict | None = None,
+    receipt_mode: str = PHOTO,
 ):
-    """Show pay instructions + inline cancel on the same panel (await photo)."""
+    """Show pay instructions + inline cancel on the same panel (await the receipt)."""
     from app.bot.nav_input import remember_prompt, with_cancel_row
 
     _ = (session, db_user)
@@ -2207,7 +2209,7 @@ async def _await_order_receipt(
             text = body
             kw = dict(send_kw)
         hint = (
-            "\n\nپس از واریز، عکس رسید را در همین گفتگو بفرستید.\n"
+            f"\n\nپس از واریز، در همین گفتگو {ask_receipt(receipt_mode)}.\n"
             "با ارسال رسید به منوی اصلی برمی‌گردید."
         )
         await safe_edit_text(
@@ -2325,6 +2327,7 @@ async def pay_card_cb(
         body=text,
         state=state,
         send_kw=send_kw,
+        receipt_mode=mode_of(ui, PaymentMethod.CARD.value),
     )
 
 @router.callback_query(F.data.regexp(r"^pay:gateway:\d+(?::\w+)?$"))

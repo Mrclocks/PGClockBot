@@ -35,6 +35,7 @@ from app.services.service_import_config import (
     UNLIMITED_WORDS as IMPORT_UNLIMITED_WORDS,
 )
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOUNDS
+from app.services.receipt_mode import MODE_CHOICES as RECEIPT_MODE_CHOICES, MODE_KEY as RECEIPT_MODE_KEY
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_emergency_settings import EMERGENCY_BOUNDS
@@ -101,6 +102,7 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
     # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
     RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),
+    RECEIPT_MODE_KEY: RECEIPT_MODE_CHOICES,
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
     **CANCEL_CHOICES,

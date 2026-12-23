@@ -1092,7 +1092,7 @@
       <fieldset class="field-group"><legend>روش پرداخت</legend>
         ${methods.map((m, i) => `<label class="method-option">
           <input type="radio" name="method" value="${esc(m.key)}"${i === 0 ? " checked" : ""}>
-          <span class="plan-meta"><strong>${esc(m.label)}</strong>${m.needs_receipt ? '<span class="muted sm">پس از واریز، تصویر رسید را بفرستید</span>' : '<span class="muted sm">پرداخت آنلاین و تأیید خودکار</span>'}</span>
+          <span class="plan-meta"><strong>${esc(m.label)}</strong>${m.needs_receipt ? `<span class="muted sm">پس از واریز، ${RECEIPT_WANTS[m.receipt_mode] || RECEIPT_WANTS.photo} را بفرستید</span>` : '<span class="muted sm">پرداخت آنلاین و تأیید خودکار</span>'}</span>
           ${(m.choices || []).length ? `<select name="dest_${esc(m.key)}" aria-label="مقصد ${esc(m.label)}">${m.choices.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select>` : ""}
         </label>`).join("")}
       </fieldset>
@@ -1107,12 +1107,19 @@
       <button type="button" class="btn ghost sm" data-action="copy-value" data-value="${esc(value)}">کپی</button></div></div>`;
   }
 
-  function receiptFormHtml(paymentId) {
+  const RECEIPT_WANTS = { photo: "تصویر رسید", any: "تصویر رسید یا متن آن", both: "تصویر رسید و متن آن" };
+
+  /** ``mode``: photo, any (a photo, a text or both) or both (the photo and the text). */
+  function receiptFormHtml(paymentId, mode) {
     const id = Number(paymentId) || 0;
-    return `<form class="receipt-form" data-form="receipt" data-id="${id}">
+    const wants = RECEIPT_WANTS[mode] ? mode : "photo";
+    const textField = wants === "photo" ? "" : `<label class="form-field">${wants === "both" ? "متن رسید یا پیامک بانک" : "یا متن رسید / پیامک بانک"}
+        <textarea name="receipt_text" rows="4" maxlength="1500" placeholder="مبلغ: ۲۵۰٬۰۰۰ تومان&#10;شماره پیگیری: ۱۲۳۴۵۶"></textarea></label>`;
+    return `<form class="receipt-form" data-form="receipt" data-id="${id}" data-mode="${wants}">
       <label class="file-field"><span class="file-field-label">انتخاب تصویر رسید</span>
         <span class="muted sm">عکس JPG یا PNG، حداکثر ۸ مگابایت</span>
         <input type="file" name="receipt" class="visually-hidden" accept="image/jpeg,image/png,image/*" data-input="receipt-file"></label>
+      ${textField}
       <button type="submit" class="btn block">ارسال رسید</button>
       <p class="muted sm">تصویر رسید برای شما در ربات هم فرستاده می‌شود. می‌توانید رسید را مستقیم در ربات هم بفرستید.</p>
     </form>`;
@@ -1144,17 +1151,17 @@
     }
     if (t.note) rows.push(`<p class="muted sm pre-line">${esc(t.note)}</p>`);
     rows.push(`<p class="muted sm">شمارهٔ پرداخت: ${esc(num(t.payment_id))}</p>`);
-    if (t.needs_receipt) rows.push(receiptFormHtml(t.payment_id));
+    if (t.needs_receipt) rows.push(receiptFormHtml(t.payment_id, t.receipt_mode));
     return rows.join("");
   }
 
-  function recentTopupsHtml(rows) {
+  function recentTopupsHtml(rows, cardMode) {
     if (!rows || !rows.length) return "";
     return `<section class="card list-card" aria-label="شارژهای اخیر"><h2 class="card-title">شارژهای اخیر</h2>
       ${rows.map((r) => `<div class="list-row">
         <span class="list-row-label"><bdi>${esc(money(r.amount))}</bdi><span class="muted sm">، ${esc(core.formatDateTime(r.created_at))}</span></span>
         ${r.waiting_receipt
-          ? `<button type="button" class="btn sm" data-action="topup-receipt" data-id="${Number(r.id) || 0}">ارسال رسید</button>`
+          ? `<button type="button" class="btn sm" data-action="topup-receipt" data-id="${Number(r.id) || 0}" data-mode="${esc(r.method === "card" ? cardMode || "photo" : "photo")}">ارسال رسید</button>`
           : badge(r.status_fa, TOPUP_STATUS_TONES[r.status] || "warn")}
       </div>`).join("")}
     </section>`;
@@ -1879,7 +1886,8 @@
     const photo = imageUrl && /^blob:/.test(imageUrl)
       ? `<img class="receipt-photo" src="${esc(imageUrl)}" alt="تصویر رسید پرداخت #${esc(num(id))}">`
       : imageError ? `<p class="muted sm">${esc(imageError)}</p>` : loadingHtml(1);
-    return `${photo}
+    const texts = (item.texts || []).map((text) => `<p class="receipt-text pre-line" dir="auto">${esc(text)}</p>`).join("");
+    return `${item.has_photo === false ? '<p class="muted sm">این رسید عکس ندارد؛ واریز را در حساب بانک ببینید.</p>' : photo}${texts}
       <div class="kv-list">
         <p><span class="muted">مبلغ</span> <strong>${esc(money(item.amount))}</strong></p>
         <p><span class="muted">نوع</span> ${esc(reviewKindText(item))}</p>

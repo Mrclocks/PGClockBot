@@ -243,6 +243,7 @@ def bot_routers() -> list[Router]:
         deposit_new_bot,
         deposit_review_bot,
         deposit_sale_bot,
+        receipt_text_bot,
         demo_user_bot,
         inbox_bot,
         reseller_capacity_sync_bot,
@@ -466,6 +467,8 @@ def bot_routers() -> list[Router]:
         admin_points_adjust.router,
         make_reseller_plan.router,
         admin.router,
+        # Receipt texts of card transfers; the last-resort handler below answers any other text.
+        receipt_text_bot.router,
         stale_menu.router,
     ]
 

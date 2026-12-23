@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store, _require_commerce_ready, _scope_ui
+from app.db.models import BotUser
+from app.services.deposit_text import TEXT_MAX
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.payment_settlement import check_psp_payment, claim_psp_check_slot
@@ -25,6 +27,7 @@ from app.services.wallet_topup import (
     PSP_CHECK_MESSAGES,
     RECEIPT_MAX_BYTES,
     TopupError,
+    keep_topup_text,
     recent_topups,
     start_topup,
     submit_topup_receipt,
@@ -57,7 +60,64 @@ async def _read_capped(request: Request, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+async def _submit_receipt(
+    session: AsyncSession, request: Request, user: BotUser, payment_id: int, *, image: bytes | None, text: str = ""
+):
+    """Hand the receipt over with the purse's own bot."""
+    shop_id = mini_scope(request).shop_id
+    try:
+        bot, should_close = await open_notify_bot_for_user(session, user, shop_id=shop_id)
+    except ShopBotUnavailable:
+        logger.warning("mini top-up receipt: shop bot unavailable shop=%s", shop_id, exc_info=True)
+        raise HTTPException(503, "ربات فروشگاه در دسترس نیست؛ کمی بعد دوباره تلاش کنید") from None
+    try:
+        result = await submit_topup_receipt(
+            session, bot=bot, user_id=int(user.id), shop_id=shop_id, telegram_id=int(user.telegram_id),
+            payment_id=payment_id, image=image, text=text,
+        )
+    except TopupError as exc:
+        raise HTTPException(400, str(exc)) from None
+    finally:
+        if should_close:
+            await bot.session.close()
+    return _no_store({"status": result.status, "message": result.message})
+
+
+def _register_receipts(app: FastAPI, *, get_db) -> None:
+    @app.post("/api/mini/topup/{payment_id}/receipt")
+    async def mini_topup_receipt(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        user = await load_mini_user(session, request)
+        await _require_commerce_ready(session, user)
+        payment_id = _valid_id(payment_id)
+        image = await _read_capped(request, RECEIPT_MAX_BYTES)
+        if not image:
+            raise HTTPException(400, "تصویر رسید را انتخاب کنید")
+        return await _submit_receipt(session, request, user, payment_id, image=image)
+
+    @app.post("/api/mini/topup/{payment_id}/receipt-text")
+    async def mini_topup_receipt_text(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        """The receipt's text. With ``with_photo`` it is only kept: the image that follows opens the review."""
+        user = await load_mini_user(session, request)
+        await _require_commerce_ready(session, user)
+        payment_id = _valid_id(payment_id)
+        body = await json_object(request)
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > TEXT_MAX:
+            raise HTTPException(400, "متن رسید را بنویسید")
+        if body.get("with_photo") is not True:
+            return await _submit_receipt(session, request, user, payment_id, image=None, text=text)
+        try:
+            await keep_topup_text(
+                session, user_id=int(user.id), shop_id=mini_scope(request).shop_id, payment_id=payment_id, text=text
+            )
+        except TopupError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return _no_store({"status": "kept"})
+
+
 def register_miniapp_topup(app: FastAPI, *, get_db) -> None:
+    _register_receipts(app, get_db=get_db)
+
     @app.get("/api/mini/topup")
     async def mini_topup_options(request: Request, session: AsyncSession = Depends(get_db)):
         user = await load_mini_user(session, request)
@@ -84,30 +144,6 @@ def register_miniapp_topup(app: FastAPI, *, get_db) -> None:
             logger.warning("mini top-up start refused user=%s", user_id, exc_info=True)
             raise HTTPException(400, user_safe_error(exc, fallback="شروع پرداخت ناموفق بود")) from None
         return _no_store({"topup": start.payload()})
-
-    @app.post("/api/mini/topup/{payment_id}/receipt")
-    async def mini_topup_receipt(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
-        user = await load_mini_user(session, request)
-        await _require_commerce_ready(session, user)
-        payment_id = _valid_id(payment_id)
-        image = await _read_capped(request, RECEIPT_MAX_BYTES)
-        shop_id = mini_scope(request).shop_id
-        try:
-            bot, should_close = await open_notify_bot_for_user(session, user, shop_id=shop_id)
-        except ShopBotUnavailable:
-            logger.warning("mini top-up receipt: shop bot unavailable shop=%s", shop_id, exc_info=True)
-            raise HTTPException(503, "ربات فروشگاه در دسترس نیست؛ کمی بعد دوباره تلاش کنید") from None
-        try:
-            result = await submit_topup_receipt(
-                session, bot=bot, user_id=int(user.id), shop_id=shop_id, telegram_id=int(user.telegram_id),
-                payment_id=payment_id, image=image,
-            )
-        except TopupError as exc:
-            raise HTTPException(400, str(exc)) from None
-        finally:
-            if should_close:
-                await bot.session.close()
-        return _no_store({"status": result.status, "message": result.message})
 
     @app.post("/api/mini/topup/check")
     async def mini_topup_check(request: Request, session: AsyncSession = Depends(get_db)):

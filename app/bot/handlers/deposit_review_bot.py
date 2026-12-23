@@ -94,7 +94,8 @@ def review_view(actor: FeatureActor, review: DepositReview) -> tuple[str, Inline
         rows += match_buttons(review.matches)
     back = "adm:payments" if actor.shop_id is None else "res:payments"
     title = f"🧾 بررسی واریز پرداخت {to_fa_digits(payment_id)}"
-    return format_message(title, f"{text}\n\n{_verdict(review)}"), markup_of(rows, back)
+    warnings = "".join(f"\n⚠️ {html.escape(line)}" for line in review.text_warnings)
+    return format_message(title, f"{text}\n\n{_verdict(review)}{warnings}"), markup_of(rows, back)
 
 
 async def send_review(

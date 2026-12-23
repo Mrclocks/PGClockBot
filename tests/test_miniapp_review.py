@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_review import register_miniapp_review
-from app.db.models import Base, BotUser, Order, Payment, ResellerProfile, ShopWallet, WalletTransaction
+from app.db.models import Base, BotUser, Order, Payment, PaymentReceiptText, ResellerProfile, ShopWallet, WalletTransaction
 from app.services.receipt_review import may_review_receipts
 from app.services.secret_box import seal_bot_token
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
@@ -115,6 +115,19 @@ class ReviewScopeTests(MiniAppReviewTestCase):
         item = (await self.client.get("/api/mini/review")).json()["items"][0]
         self.assertEqual((item["kind"], item["amount"], item["payer"]), ("topup", 70_000, "<b>Ali</b>"))
         self.assertNotIn("PLATFORM_FILE", (await self.client.get("/api/mini/review")).text)
+
+    async def test_a_text_receipt_is_listed_with_its_words_and_without_a_photo(self) -> None:
+        (await self.payment(10)).receipt_file_id = "text"
+        self.session.add_all([
+            PaymentReceiptText(payment_id=10, text="<b>words</b>", digest="a"),
+            PaymentReceiptText(payment_id=12, text="shop words", digest="b"),
+        ])
+        await self.session.commit()
+        response = await self.client.get("/api/mini/review")
+        item = response.json()["items"][0]
+        self.assertEqual((item["texts"], item["has_photo"]), (["<b>words</b>"], False))
+        self.assertNotIn("shop words", response.text)
+        self.assertEqual((await self.client.get("/api/mini/review/10/receipt")).status_code, 404)
 
     async def test_shop_owner_sees_their_shop_only(self) -> None:
         self.caller_id = OWNER

@@ -9794,6 +9794,17 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
   min-height: 200px;
   max-height: min(70vh, 640px);
 }
+.receipt-modal-frame[hidden] { display: none; }
+.receipt-text {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: var(--fs-3);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.receipt-text[hidden] { display: none; }
 .receipt-modal-nav {
   display: flex;
   align-items: center;
