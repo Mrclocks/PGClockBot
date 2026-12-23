@@ -60,7 +60,7 @@ def _line(item: CustomerOrder) -> str:
 
 def _hint(item: CustomerOrder) -> str | None:
     if item.waiting_receipt:
-        return "رسید را در همین چت بفرستید؛ به آخرین پرداخت منتظر رسید شما پیوست می‌شود."
+        return "عکس رسید را در همین چت بفرستید؛ به آخرین پرداخت منتظر رسید شما پیوست می‌شود."
     if item.delayed:
         return "تحویل بیش از حد معمول طول کشیده است. با پشتیبانی تماس بگیرید و شناسه سفارش را بگویید."
     if item.status == OrderStatus.REJECTED.value:
