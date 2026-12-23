@@ -24,7 +24,6 @@ from app.api.campaign_optout_pages import register_campaign_optout_pages
 from app.api.cashback_pages import register_cashback_pages
 from app.api.catalog_discounts import register_catalog_discounts
 from app.api.category_sales_pages import register_category_sales_pages
-from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.cleanup_settings_pages import register_cleanup_settings_pages
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.custom_plan_pages import register_custom_plan_pages
@@ -58,6 +57,7 @@ from app.api.plan_pages import register_plan_pages
 from app.api.proxy_pages import register_proxy_pages
 from app.api.random_discounts import register_random_discounts
 from app.api.referral_gift_pages import register_referral_gift_pages
+from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.reservation_pages import register_reservation_pages
 from app.api.restore_gate_middleware import register_restore_gate
@@ -73,6 +73,7 @@ from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.static_files import GuideStatic, PanelStatic
+from app.api.sub_representative_pages import register_sub_representative_pages
 from app.api.support_settings_pages import register_support_settings_pages
 from app.api.ticket_canned_pages import register_ticket_canned_pages
 from app.api.tools_pages import register_tools_pages
@@ -110,6 +111,7 @@ from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.pg_panel_access import apply_pg_panel_access, is_pg_panel_blocked
 from app.services.psp_gateways import psp_gateways_form_json
+from app.services.representative_rights import attach_family_rights
 from app.services.resellers import (
     feature_perm_groups,
 )
@@ -144,6 +146,7 @@ from app.services.setup_wizard import (
     setup_gate_ok,
 )
 from app.services.shop_scope import is_platform_admin
+from app.services.shop_ended import SHOP_ENDED_WEB, shop_has_ended
 from app.services.tools_nav import tool_sections, tools_area_nav, tools_first_page
 from app.services.updates import local_version
 from app.services.user_card import can_open_user_card
@@ -536,7 +539,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     routers already live under ``register_*_pages``.
     """
     app = FastAPI(
-        title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
+        title="PGClockBot Panel", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, **telemetry_options()
     )
     class _PublicUploads(StaticFiles):
         """Public shop media only — never serve private ticket attachments.
@@ -663,6 +666,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                 select(ResellerProfile).where(ResellerProfile.user_id == int(bot_user_id))
             )
             profile = result.scalar_one_or_none()
+            if profile and await shop_has_ended(session, profile):
+                raise NotAuthenticated(login_error=SHOP_ENDED_WEB)
             if not profile or not profile.is_active or not setup_is_complete(profile):
                 from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
 
@@ -834,6 +839,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             user = attach_org_principal_fields(
                 user, principal, visible_principal_ids=visible
             )
+        user = await attach_family_rights(session, user)
         # Skip unread COUNT on mutations / JSON polls that never render the sidebar.
         try:
             from app.services.panel_tickets import should_skip_unread_count, sidebar_unread_count
@@ -1758,7 +1764,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
     register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reservation_pages(app, render=render, require_staff=require_staff, get_db=get_db)
-    register_child_pricing_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_sub_representative_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
     register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)

@@ -25,7 +25,6 @@ from app.services.pg_access import (
     staff_has_pg_admins_create,
 )
 from app.services.pg_staff_access import resolve_pg_role_id_for_admin
-from app.services.principal_child_provisioning import has_pg_admin_create_capability
 from app.services.principal_lifecycle import _safe_pg_role_name
 from app.services.principal_provisioning import owner_has_pg_admin_create_capability
 from app.services.secret_box import encrypt_secret
@@ -193,7 +192,6 @@ class PrincipalPgAuthzHardenTests(unittest.IsolatedAsyncioTestCase):
             },
         }
         self.assertFalse(staff_has_pg_admins_create(page_only))
-        self.assertFalse(has_pg_admin_create_capability(page_only))
         self.assertFalse(owner_has_pg_admin_create_capability(page_only))
 
         real = enrich_staff_pg_from_role(
@@ -207,12 +205,10 @@ class PrincipalPgAuthzHardenTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertTrue(staff_has_pg_admins_create(real))
-        self.assertTrue(has_pg_admin_create_capability(real))
 
     def test_f_owner_explicit_capability_still_works(self) -> None:
         owner = {"pg_is_owner": True, "pg_permissions": []}
         self.assertTrue(owner_has_pg_admin_create_capability(owner))
-        self.assertFalse(has_pg_admin_create_capability(owner))
 
         owner_via_action = {
             "pg_is_owner": False,

@@ -59,6 +59,8 @@ from app.services.deposit_ledger import DepositError
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
+from app.services.representative_desk import sub_representative_links
+from app.services.representative_rights import children_switch_state
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
@@ -81,6 +83,7 @@ from app.services.bot_user_admin import (
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
+    rejection_note,
     tell_applicant_rejected,
 )
 from app.services.service_hold_guard import held_service_ids
@@ -130,6 +133,7 @@ from app.services.reseller_list import (
     parse_reseller_sort,
     reseller_page,
 )
+from app.bot.representative_check_entries import CHECK_CALLBACK
 from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
 from app.services.shop_membership import is_shop_customer, shop_member_clause
@@ -2265,7 +2269,10 @@ async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_
     sort, page_index = parse_list_callback(callback.data, RESELLERS_LIST, parse=parse_reseller_sort)
     page = await reseller_page(session, sort=sort, page=page_index, size=RESELLERS_PAGE_SIZE)
     ui = await get_all_settings(session)
-    back = with_inline_back(InlineKeyboardMarkup(inline_keyboard=[]), ui, "nv:adm:resellers").inline_keyboard
+    check = InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="🛡 بررسی نقش و سقف نمایندگان", callback_data=CHECK_CALLBACK)]]
+    )
+    back = with_inline_back(check, ui, "nv:adm:resellers").inline_keyboard
     screen = customer_list_screen(
         title="🤝 لیست نمایندگان", page=page, base=RESELLERS_LIST,
         buttons=[_reseller_button(row, page.sort) for row in page.rows], tail=back,
@@ -2389,11 +2396,15 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         f"{_oversell_line(profile)}\n"
         f"<i>سرویس‌های پاسارگارد = کاربران VPN زیر ادمین نماینده</i>"
     )
+    child = (await sub_representative_links(session, [int(user.id)])).get(int(user.id))
     markup = kb.admin_reseller_actions(
         user.id,
         has_shop_services=int(shop_svc_count) > 0,
         color_tag=effective_color_tag(user),
         oversell=_oversell_button_state(profile),
+        children=await children_switch_state(session, profile),
+        pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
+        child_principal_id=child.principal_id if child else None,
     )
     return text, markup
 
@@ -2619,23 +2630,13 @@ async def adm_resellers_capacity_adjust(
         total = result.get("total_gb", 0)
         exp = result.get("expires_at")
         exp_txt = str(exp) if exp else "نامحدود"
-        shop_count = await session.scalar(
-            select(func.count()).select_from(UserService).where(UserService.bot_user_id == user_id)
-        ) or 0
-        from app.services.color_tags import effective_color_tag
-
         reseller_user = await session.get(BotUser, user_id)
-        reseller_profile = await load_reseller_profile(session, user_id)
-        if callback.message:
+        if callback.message and reseller_user is not None:
+            _text, card_actions = await _reseller_card(session, reseller_user)
             await safe_edit_text(
                 callback.message,
                 f"✅ ظرفیت اشتراک به‌روز شد\n\nحجم کل: <b>{total}</b> گیگ\nانقضا: {html.escape(exp_txt)}",
-                reply_markup=kb.admin_reseller_actions(
-                    user_id,
-                    has_shop_services=int(shop_count) > 0,
-                    color_tag=effective_color_tag(reseller_user) if reseller_user else None,
-                    oversell=_oversell_button_state(reseller_profile),
-                ),
+                reply_markup=card_actions,
             )
         return
     else:
@@ -3061,15 +3062,15 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     try:
-        await reject_application(session, app, reviewer_tg=db_user.telegram_id)
+        refunded = await reject_application(session, app, reviewer_tg=db_user.telegram_id)
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    await tell_applicant_rejected(session, app.user_id, bot=callback.bot)
+    await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=callback.bot)
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         await callback.message.edit_text(
-            f"❌ درخواست #{app.id} رد شد.",
+            f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip(),
             reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
         )
 

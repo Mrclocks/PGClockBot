@@ -157,22 +157,22 @@ class ResellerPlanCreationTests(PlansChatCase):
         for answer in answers:
             await self.sim.type(answer)
 
-    async def test_a_payg_plan_is_saved_only_with_a_group_and_a_role(self) -> None:
+    async def test_a_payg_plan_is_saved_only_with_a_group_and_starts_with_the_safe_defaults(self) -> None:
         await self.start_adding("اشتراک PAYG", "Pro", "۱۲۰۰", "500")
         await self.sim.tap("تأیید گروه")
         self.assertEqual(self.sim.telegram.alerts[-1], GROUP_REQUIRED)
         await self.sim.tap("gold")
         await self.sim.tap("تأیید گروه")
-        self.assertIn("نقش پاسارگارد الزامی است", self.latest().text)
-        await self.sim.tap("shop")
         await self.sim.tap("ارث از دسته")
         self.assertEqual(self.sim.telegram.alerts[-1], SAVED)
         async with self.sim.Session() as session:
             plan = await session.scalar(select(ResellerPlan).where(ResellerPlan.name == "Pro"))
         self.assertEqual(
             (plan.billing_mode, plan.plan_kind, plan.price, plan.price_per_gb, plan.pg_group_ids, plan.pg_role_id),
-            ("payg", "subscription", 1200, 500, "3", 7),
+            ("payg", "subscription", 1200, 500, "3", None),
         )
+        self.assertEqual((plan.allow_pg_panel_access, plan.pg_login_allowed), (True, False))
+        self.assertTrue(plan.limit_to_groups)
         self.assertFalse(plan.allow_buy_extra)
         self.assertEqual((plan.extra_gb_price, plan.extra_user_price), (0, 0))
 

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import cancellation_screen
 from app.bot.handlers import guides, loyalty, service_freeze, service_import, service_link_reset, service_transfer
@@ -33,12 +33,11 @@ def last(markup: InlineKeyboardMarkup) -> InlineKeyboardButton:
 
 class GuideListBackTests(unittest.IsolatedAsyncioTestCase):
     async def show(self, svc_id: int | None) -> InlineKeyboardMarkup:
-        callback = MagicMock(answer=AsyncMock(), message=MagicMock())
+        callback = MagicMock(spec=CallbackQuery, answer=AsyncMock(), message=MagicMock())
         with (
             patch.object(guides, "get_all_settings", AsyncMock(return_value=UI)),
             patch.object(guides, "get_connection_guides", AsyncMock(return_value=GUIDES)),
             patch.object(guides, "guides_for_audience", side_effect=lambda items, _aud: items),
-            patch.object(guides, "CallbackQuery", MagicMock),
             patch.object(guides, "safe_edit_text", new_callable=AsyncMock) as edit,
         ):
             await guides.show_guides_list(callback, MagicMock(), MagicMock(), svc_id=svc_id, audience="user")

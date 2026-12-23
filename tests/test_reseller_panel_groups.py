@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.bot.handlers.sub_representatives_bot import list_markup
+from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.bot.handlers import reseller, reseller_hub, reseller_reps
 from app.bot.nav_inline import reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.bot.reply_keyboards import _reseller_submenu_entries
@@ -220,14 +221,12 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(home.await_args.kwargs["is_reseller_bot"])
 
 
-class AddRepresentativeCancelTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancel_returns_to_the_representatives_group(self) -> None:
-        callback = MagicMock(answer=AsyncMock(), from_user=SimpleNamespace(id=9))
-        callback.message = MagicMock(chat=SimpleNamespace(id=9), answer=AsyncMock())
-        with patch.object(reseller_reps, "replay_screen", AsyncMock(return_value=True)) as replay:
-            await reseller_reps.rrep_cancel(callback, AsyncMock())
-        self.assertEqual(replay.await_args.kwargs["data"], "nv:res:grp:reps")
-        callback.message.answer.assert_not_awaited()
+class SubRepresentativeFormTests(unittest.TestCase):
+    def test_the_forms_and_the_list_lead_back_to_the_representatives_group(self) -> None:
+        for wizard in (reseller_reps.CREATE_WIZARD, reseller_reps.SHARE_WIZARD):
+            self.assertEqual(wizard.back(None), PANEL_CALLBACK)
+        last_row = list_markup([], {}, may_create=False).inline_keyboard[-1]
+        self.assertEqual(last_row[-1].callback_data, "nv:res:grp:reps")
 
 
 if __name__ == "__main__":

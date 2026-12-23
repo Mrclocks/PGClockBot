@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -35,7 +34,6 @@ from app.services.secret_box import encrypt_secret
 from tests.postgres_support import scoped_async_engine
 
 
-ROOT = Path(__file__).resolve().parents[1]
 _PLAIN = "SecretA12!@xx"
 _PG_ROLES = [
     {"id": 10, "name": "Operator", "is_owner": False},
@@ -73,11 +71,11 @@ def _l1_staff(principal: OrgPrincipal, *, capable: bool = False) -> dict:
         visible_principal_ids=frozenset({int(principal.id)}),
     )
     if capable:
+        staff["can_create_children"] = True
+    else:
+        # A PasarGuard right alone does not make a representative of representatives.
         staff["pg_can_create_admin"] = True
         staff["pg_actions"] = {"admins": {"create": True}}
-    else:
-        staff["pg_can_create_admin"] = False
-        staff["pg_actions"] = {"admins": {"create": False}}
     return staff
 
 
@@ -510,20 +508,8 @@ class L2ManagementHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.status_code, 403)
 
 
-class Product2SourceContracts(unittest.TestCase):
-    def test_no_new_authz_or_bind_ui(self) -> None:
-        pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
-        self.assertIn("disable_level2_principal", pages)
-        self.assertIn("Depends(require_admin)", pages)
-        self.assertNotIn("can_shop", pages)
-        self.assertNotIn("bind_telegram", pages)
-        tpl = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
-        self.assertIn("افزودن نماینده", tpl)
-        self.assertIn("/resellers/create-child", tpl)
-        self.assertNotIn("Administrator", tpl)
-        self.assertNotIn("pg_password_enc", tpl)
-        self.assertNotIn('name="parent_id"', tpl)
-        self.assertNotIn('name="depth"', tpl)
+class Product2NavigationTests(unittest.TestCase):
+    def test_representatives_link_needs_the_permission(self) -> None:
         from tests.sidebar_view import sidebar
 
         self.assertNotIn("نمایندگان من", [label for label, _ in sidebar("principal", perms=("dashboard",))["shop"]])

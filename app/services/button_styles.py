@@ -328,7 +328,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_referral_gifts", "label": "هدیهٔ دعوت (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_random_discounts", "label": "تخفیف تصادفی (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_discount_rules", "label": "تخفیف خودکار (نماینده)", "group": "منوی نماینده", "default": ""},
-    {"id": "res_child_pricing", "label": "قیمت زیرمجموعه", "group": "منوی نماینده", "default": ""},
+    {"id": "res_child_pricing", "label": "زیرمجموعه‌های من", "group": "منوی نماینده", "default": ""},
     {"id": "res_trial_users", "label": "کاربران تست (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_staff_audit", "label": "گزارش کارکنان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_quick_links", "label": "لینک‌های سریع (نماینده)", "group": "منوی نماینده", "default": ""},

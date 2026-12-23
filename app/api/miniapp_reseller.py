@@ -23,6 +23,7 @@ from app.services.redact import user_safe_error
 from app.services.reseller_capacity import buy_extra_gb, buy_extra_users, load_reseller_plan
 from app.services.reseller_packs import buy_addon_pack
 from app.services.reseller_package import renew_package, renewal_effect
+from app.services.shop_ended import may_open_subscription
 from app.services.reseller_subscription_overview import build_overview
 from app.services.wallet import get_wallet_balance
 
@@ -52,12 +53,12 @@ class RenewBody(_Body):
 
 
 async def _owner_context(session: AsyncSession, request: Request) -> tuple[BotUser, ResellerProfile]:
-    """The reseller behind this request and their own active profile; anyone else gets a 403."""
+    """The reseller behind this request and their own profile, on or ended; anyone else gets a 403."""
     user = await load_mini_user(session, request)
     if mini_scope(request).is_shop or resolve_mini_persona(user) != "reseller":
         raise HTTPException(403, NOT_A_RESELLER)
     profile = await load_reseller_profile(session, user)
-    if profile is None or int(profile.user_id) != int(user.id) or not profile.is_active:
+    if profile is None or int(profile.user_id) != int(user.id) or not await may_open_subscription(session, profile):
         raise HTTPException(403, NOT_A_RESELLER)
     return user, profile
 

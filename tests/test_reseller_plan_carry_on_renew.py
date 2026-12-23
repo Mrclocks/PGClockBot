@@ -294,7 +294,7 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             outcome = await _apply_renewal_on_panel(
-                self.session, self.sub, [], refills_volume=True
+                self.session, self.sub, [], refills_volume=True, lifted=frozenset()
             )
         sync.assert_awaited_once()
         called_sub = sync.await_args.args[1]

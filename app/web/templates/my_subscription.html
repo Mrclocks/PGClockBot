@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import card_title, row_actions, page_header %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, empty_state %}
 {% from "_my_account_tabs.html" import my_account_tabs %}
+{% from "_subscription_card.html" import subscription_status, renew_action, package_box, extra_form %}
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -10,127 +11,49 @@
 {{ my_account_tabs('subscription') }}
 
 {% if unavailable %}
-<div class="card">
-  <p class="muted">{{ unavailable }}</p>
-</div>
+<div class="card">{{ empty_state(unavailable, 'payments', action_label='کیف پول', action_href='/my-subscription/wallet') }}</div>
 {% else %}
 {% set ov = overview %}
-{% set sub = ov.sub %}
-<div class="grid">
-  <div class="stat">
-    <span>بستهٔ فعلی</span>
-    <strong>{{ ov.current.name if ov.current else '—' }}</strong>
-  </div>
-  <div class="stat">
-    <span>انقضا</span>
-    <strong>{{ (ov.expires_at_iso | expire) if ov.expires_at_iso else 'بدون انقضا' }}</strong>
-  </div>
-  <div class="stat">
-    <span>کاربران</span>
-    {% set users_total = (sub.base_users or 0) + (sub.extra_users_purchased or 0) if sub else 0 %}
-    <strong><bdi dir="ltr">{{ (ov.usage.users | num) if ov.usage else '—' }} / {{ (users_total | num) if users_total else '∞' }}</bdi></strong>
-  </div>
-  <div class="stat">
-    <span>حجم مصرف‌شده</span>
-    {% set gb_total = (sub.base_gb or 0) + (sub.extra_gb_purchased or 0) if sub else 0 %}
-    <strong>{{ (ov.usage.used_bytes | bytes) if ov.usage else '—' }} / {{ ((gb_total | num) ~ ' گیگ') if gb_total else '∞' }}</strong>
-  </div>
-  <div class="stat">
-    <span>کیف پول</span>
-    <strong><bdi dir="ltr">{{ wallet | money }}</bdi> تومان</strong>
-    {% if bot_username %}<small><a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener">شارژ کیف پول در ربات</a></small>{% endif %}
-  </div>
-</div>
+{% set current = ov.choices | selectattr('relation', 'equalto', 'current') | first %}
+{% set others = ov.choices | rejectattr('relation', 'equalto', 'current') | list %}
 {% if not ov.usage %}
 <div class="flash warn">مصرف فعلی از پنل خوانده نشد؛ بسته‌های کوچک‌تر هنگام خرید دوباره بررسی می‌شوند.</div>
 {% endif %}
-
-<div class="card card-flush">
-  <div class="card-flush-head">{{ card_title('payments', 'تمدید یا تغییر بسته') }}</div>
-  <p class="muted">با تمدید، ظرفیت بستهٔ انتخابی اعمال می‌شود، مصرف خود ادمین (حجم بسته) صفر می‌شود و هزینه از کیف پول کسر می‌شود. مصرف مشتریان دست‌نخورده می‌ماند. انتقال زمان باقی‌مانده و حفظ حجم/کاربر اضافه را تنظیمات همان بسته مشخص می‌کند. بستهٔ بدون زمان تمدید نمی‌شود؛ برای افزایش از بسته‌های اضافه یا ارتقا استفاده کنید.</p>
-  <div class="table-wrap">
-    <table class="table-compact table-list-sm">
-      <thead>
-        <tr><th>بسته</th><th>ظرفیت</th><th>مدت</th><th>مبلغ</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ ov.choices | length | num }} بسته</span></th></tr>
-      </thead>
-      <tbody>
-        {% for c in ov.choices %}
-        <tr>
-          <td class="li-title">
-            <span dir="auto">{{ c.plan.name }}</span>
-            <span class="badge li-hide {{ 'ok' if c.relation == 'upgrade' else ('warn' if c.relation == 'downgrade' else 'info') }}">{{ c.label }}</span>
-          </td>
-          <td class="li-sub">
-            <span class="li-only badge {{ 'ok' if c.relation == 'upgrade' else ('warn' if c.relation == 'downgrade' else 'info') }}">{{ c.label }}</span>
-            <span><span dir="ltr">{{ (c.plan.included_users | num) if c.plan.included_users else '∞' }}</span> کاربر · {{ ((c.plan.included_gb | num) ~ ' گیگ') if c.plan.included_gb else 'حجم ∞' }}</span>
-            <span class="li-only">· {{ (c.plan.duration_days | num) ~ ' روز' if c.plan.duration_days else 'بدون انقضا' }}{% if c.blocked %} · {{ c.blocked }}{% endif %}</span>
-          </td>
-          <td>{{ (c.plan.duration_days | num) ~ ' روز' if c.plan.duration_days else 'بدون انقضا' }}</td>
-          <td class="li-value"><span dir="ltr">{{ c.invoice.total | money }}</span> <span class="li-hide">تومان</span></td>
-          <td class="col-actions">
-            {% if c.blocked %}
-            <span class="muted li-hide">{{ c.blocked }}</span>
-            {% else %}
-            {% call row_actions() %}
-            {% set renew_base = ('تمدید «' ~ c.plan.name ~ '» با ' ~ (c.invoice.total | money) ~ ' تومان از کیف پول؟') if c.relation == 'current' else ('تغییر به «' ~ c.plan.name ~ '» و پرداخت ' ~ (c.invoice.total | money) ~ ' تومان از کیف پول؟ ظرفیت بستهٔ جدید همین حالا اعمال می‌شود.') %}
-            <form method="post" action="/my-subscription/renew"
-                  data-confirm="{{ renew_base }}{% if c.invoice.cleared_extra_gb or c.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if c.plan.duration_days and not c.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}"
-                  data-confirm-title="{{ 'تمدید بسته' if c.relation == 'current' else c.label ~ ' بسته' }}"
-                  data-confirm-label="پرداخت و تمدید">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="plan_id" value="{{ c.plan.id }}">
-              <input type="hidden" name="generation" value="{{ ov.generation }}">
-              <button type="submit" class="btn btn-sm{{ '' if c.relation in ('current', 'upgrade') else ' btn-ghost' }}">{{ btn_icon('refresh', 'btn-ico') }}{{ 'تمدید' if c.relation == 'current' else c.label }}</button>
-            </form>
-            {% endcall %}
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<div class="sub-top">
+  <section class="card sub-stack" aria-labelledby="sub-status-title">
+    <h2 id="sub-status-title">{{ ov.current.name if ov.current else 'بستهٔ شما' }}</h2>
+    {{ subscription_status(card) }}
+    {% if current %}{{ renew_action(current, wallet, ov.generation, csrf_token, primary=true) }}{% endif %}
+  </section>
+  <div class="ds-page-stack">
+    <section class="card sub-wallet" aria-label="کیف پول">
+      <span class="ds-type-ico" aria-hidden="true">{{ icon('wallet') }}</span>
+      <div class="sub-wallet-copy"><small>موجودی کیف پول</small><strong>{{ wallet | money }} <span>تومان</span></strong></div>
+      <a class="btn btn-ghost" href="/my-subscription/wallet">{{ icon('plus', 'btn-ico') }}شارژ</a>
+    </section>
+    {# An ended package takes no extras until it is renewed. #}
+    {% set sells = extras and card.tone != 'err' %}
+    {% set gb_offer = sells and extras.gb_price and extras.gb_options %}
+    {% set user_offer = sells and extras.user_price and extras.user_options %}
+    {% if gb_offer or user_offer %}
+    <section class="card sub-stack" aria-labelledby="sub-extra-title">
+      <h2 id="sub-extra-title">ظرفیت اضافه</h2>
+      {% if gb_offer %}{{ extra_form('gb', 'حجم اضافه', 'گیگ', extras.gb_price, extras.gb_options, ov.generation, csrf_token) }}{% endif %}
+      {% if user_offer %}{{ extra_form('users', 'کاربر اضافه', 'کاربر', extras.user_price, extras.user_options, ov.generation, csrf_token) }}{% endif %}
+      {% set stays = 'در تمدید بعدی هم می‌ماند' %}{% set ends = 'فقط تا پایان همین دوره می‌ماند' %}
+      <small class="muted">{% if gb_offer %}حجم اضافه {{ stays if ov.current and ov.current.keep_extra_gb_on_renew else ends }}{% endif %}{% if gb_offer and user_offer %}؛ {% endif %}{% if user_offer %}کاربر اضافه {{ stays if ov.current and ov.current.keep_extra_users_on_renew else ends }}{% endif %}.</small>
+    </section>
+    {% endif %}
   </div>
 </div>
 
-{% if extras and (extras.gb_price or extras.user_price) %}
-<p class="muted">حجم اضافه {% if ov.current and ov.current.keep_extra_gb_on_renew %}در تمدید بعدی هم می‌ماند{% else %}فقط تا پایان همین دوره می‌ماند{% endif %}؛ کاربر اضافه {% if ov.current and ov.current.keep_extra_users_on_renew %}در تمدید بعدی هم می‌ماند{% else %}فقط تا پایان همین دوره می‌ماند{% endif %}. هر نوع را جدا بخرید.</p>
-{% if extras.gb_price and extras.gb_options %}
-<div class="card">
-  {{ card_title('payments', '📦 حجم اضافه') }}
-  <form method="post" action="/my-subscription/extra" class="form-stack"
-        data-confirm="حجم اضافه با گیگی {{ extras.gb_price | money }} تومان از کیف پول خریده شود؟" data-confirm-title="خرید حجم اضافه" data-confirm-label="خرید">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="kind" value="gb">
-    <input type="hidden" name="generation" value="{{ ov.generation }}">
-    <label class="form-field">
-      <span class="form-field-label">نرخ هر گیگ: <bdi dir="ltr">{{ extras.gb_price | money }}</bdi> تومان — یک پله انتخاب کنید</span>
-      <select name="amount">
-        {% for n in extras.gb_options %}<option value="{{ n }}">{{ (n) | fa }} گیگ — {{ (n * extras.gb_price) | money }} تومان</option>{% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="btn btn-sm">{{ btn_icon('cart', 'btn-ico') }}خرید حجم</button>
-  </form>
-</div>
+{% if others %}
+<section class="card sub-stack" aria-labelledby="sub-packs-title">
+  <h2 id="sub-packs-title">بسته‌های دیگر</h2>
+  <ul class="sub-packs">{% for choice in others %}{{ package_box(choice, wallet, ov.generation, csrf_token) }}{% endfor %}</ul>
+</section>
 {% endif %}
-{% if extras.user_price and extras.user_options %}
-<div class="card">
-  {{ card_title('payments', '👥 کاربر اضافه') }}
-  <form method="post" action="/my-subscription/extra" class="form-stack"
-        data-confirm="کاربر اضافه با هر نفر {{ extras.user_price | money }} تومان از کیف پول خریده شود؟" data-confirm-title="خرید کاربر اضافه" data-confirm-label="خرید">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="kind" value="users">
-    <input type="hidden" name="generation" value="{{ ov.generation }}">
-    <label class="form-field">
-      <span class="form-field-label">نرخ هر کاربر: <bdi dir="ltr">{{ extras.user_price | money }}</bdi> تومان — یک پله انتخاب کنید</span>
-      <select name="amount">
-        {% for n in extras.user_options %}<option value="{{ n }}">{{ (n) | fa }} کاربر — {{ (n * extras.user_price) | money }} تومان</option>{% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="btn btn-sm">{{ btn_icon('user', 'btn-ico') }}خرید کاربر</button>
-  </form>
-</div>
-{% endif %}
-{% endif %}
+<p class="muted">با تمدید یا تغییر بسته، هزینه از کیف پول کم می‌شود و در بستهٔ مدت‌دار، مصرف بستهٔ شما از صفر شروع می‌شود؛ سرویس و مصرف مشتریانتان تغییری نمی‌کند.</p>
 {% endif %}
 </div>
 {% endblock %}

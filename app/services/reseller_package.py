@@ -36,7 +36,7 @@ from app.services.pg_admin_subscription import (
     renew_subscription,
 )
 from app.services.pg_quota import _as_int
-from app.services.reseller_shop_gates import assert_shop_allows_renew
+from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 
 logger = logging.getLogger(__name__)
@@ -147,6 +147,10 @@ def _rank(value: int) -> float:
     return float("inf") if value <= 0 else float(value)
 
 
+def _is_other_package(current: ResellerPlan | None, target: ResellerPlan) -> bool:
+    return current is None or int(target.id) != int(current.id)
+
+
 def package_relation(current: ResellerPlan | None, target: ResellerPlan) -> str:
     if current is None or int(target.id) == int(current.id):
         return RELATION_CURRENT
@@ -163,6 +167,10 @@ def package_relation(current: ResellerPlan | None, target: ResellerPlan) -> str:
 
 def _group_set(plan: ResellerPlan) -> frozenset[str]:
     return frozenset(p.strip() for p in str(plan.pg_group_ids or "").split(",") if p.strip())
+
+
+def _limits_groups(plan: ResellerPlan) -> bool:
+    return getattr(plan, "limit_to_groups", False) is True
 
 
 def _perm_set(plan: ResellerPlan) -> frozenset[str]:
@@ -183,6 +191,7 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
     same_rules = (
         target.pg_role_id == current.pg_role_id
         and _group_set(target) == _group_set(current)
+        and _limits_groups(target) == _limits_groups(current)
         and _perm_set(target) == _perm_set(current)
     )
     return None if same_rules else NEEDS_SUPPORT
@@ -235,6 +244,7 @@ async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
 
 async def package_overview(session: AsyncSession, profile: ResellerProfile) -> PackageOverview:
     """The current package first, then every package the owner could renew into."""
+    await assert_buys_from_the_platform(session, profile)
     if is_payg(profile):
         raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)
@@ -253,7 +263,8 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         # Post-renew capacity (extras dropped when the target plan does not keep them).
         if blocked is None and usage is not None:
             blocked = usage_blocker(plan, sub, usage)
-        choices.append(PackageChoice(plan=plan, relation=relation, invoice=compute_renew_invoice(plan, sub), blocked=blocked))
+        invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
+        choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
         sub=sub, current=current, generation=int(sub.renew_generation or 0) if sub else 0, choices=choices,
@@ -328,8 +339,7 @@ async def renew_package(
     if int(sub.renew_generation or 0) != int(generation):
         raise ValueError(STALE_PAGE)
     await _assert_target_allowed(current=current, target=target, sub=sub, uname=uname)
-    changed = current is None or int(target.id) != int(current.id)
-    profile_id = int(profile.id)
+    changed = _is_other_package(current, target)
     result = await renew_subscription(
         session,
         sub=sub,
@@ -338,10 +348,6 @@ async def renew_package(
         charge_wallet=charge_wallet,
         moving=changed,
     )
-    if changed:
-        fresh = await session.get(ResellerProfile, profile_id)
-        fresh.plan_id = int(target.id)
-        await session.commit()
     out = {**result, "plan_name": target.name, "changed": changed}
     try:
         from app.services.reseller_purchase_notify import notify_package_wallet_renew

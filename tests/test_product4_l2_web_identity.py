@@ -72,6 +72,7 @@ def _l1_staff(principal: OrgPrincipal) -> dict:
             "web_owner": False,
             "pg_can_create_admin": True,
             "pg_actions": {"admins": {"create": True}},
+            "can_create_children": True,
         },
         principal,
         visible_principal_ids=frozenset({int(principal.id)}),

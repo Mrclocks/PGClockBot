@@ -5,6 +5,8 @@ from __future__ import annotations
 from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+from app.services.formatting import format_toman
 from app.services.payer_notify import notify_payer
 from app.services.resellers import format_credentials_message
 from app.services.support_button import support_markup
@@ -44,13 +46,23 @@ async def tell_applicant_approved(
     )
 
 
-async def tell_applicant_rejected(session: AsyncSession, user_id: int, *, bot: Bot | None = None) -> bool:
-    """Tell the applicant their application was rejected, with the support button."""
+def rejection_note(refunded: int) -> str:
+    """What the reviewing admin is told about the fee; empty when nothing had been paid."""
+    return f"{format_toman(refunded, get_settings().currency)} به کیف پول متقاضی برگشت." if refunded else ""
+
+
+async def tell_applicant_rejected(
+    session: AsyncSession, user_id: int, *, refunded: int = 0, bot: Bot | None = None
+) -> bool:
+    """Tell the applicant their application was rejected and what came back, with the support button."""
+    body = REJECTED_TEXT
+    if refunded:
+        body += f"\n💰 {format_toman(refunded, get_settings().currency)} به کیف پول شما برگشت."
     return await notify_payer(
         session,
         user_id,
         title=REJECTED_TITLE,
-        body=REJECTED_TEXT,
+        body=body,
         send_kw={"parse_mode": "HTML"},
         shop_id=None,
         reply_markup=support_markup(),

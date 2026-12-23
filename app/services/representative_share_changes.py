@@ -1,0 +1,266 @@
+"""Give a sub-representative its volume and users, change them, or take back what it has not sold.
+
+One path for the web panel and the bot. The caller authorizes and names the child; the parent is
+read from the child's own record. The panel is read before the locks, the split is decided and
+committed under them (parent first, then child, the order every sale uses), and the panel limits
+follow (``representative_limits``). A panel that does not answer afterwards only delays them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
+from app.services.billing_mode import apply_mode_fields
+from app.services.db_safe import rollback_quiet
+from app.services.numbers import to_fa_digits
+from app.services.org_principals import DEPTH_TWO
+from app.services.pg_quota import extract_admin_capacity
+from app.services.representative_limits import push_family_limits
+from app.services.representative_shares import (
+    KEPT_BY_PARENT,
+    NOTHING,
+    Share,
+    ShareError,
+    mark_limits_changed,
+    shares_passed_on,
+    total_of,
+)
+from app.services.volume_allocation import (
+    lock_reseller_profile,
+    sum_active_holds,
+    sum_external_bytes,
+    sum_service_bytes,
+)
+
+MAX_GB = 1_000_000
+MAX_USERS = 1_000_000
+
+NOT_A_CHILD = "زیرمجموعه یافت نشد"
+PANEL_UNREADABLE = "مصرف فعلی از پاسارگارد خوانده نشد؛ چیزی تغییر نکرد. کمی بعد دوباره تلاش کنید"
+GB_REQUIRED = "حجم زیرمجموعه باید یک عدد از ۱ گیگ به بالا باشد"
+USERS_INVALID = "تعداد کاربر زیرمجموعه نامعتبر است"
+USERS_REQUIRED = "تعداد کاربر نمایندهٔ شما سقف دارد؛ برای زیرمجموعه هم تعداد کاربر تعیین کنید"
+NO_PACKAGE = "سقف این نماینده در ربات ثبت نشده است؛ مالک باید اول بستهٔ نمایندگی او را ثبت کند"
+
+
+@dataclass(frozen=True, slots=True)
+class Family:
+    """One sub-representative with the representative above it."""
+
+    child_principal_id: int
+    child_shop_id: int
+    child_admin: str
+    parent_shop_id: int
+    parent_admin: str
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUse:
+    """What a panel admin has used and may use; a zero limit is unlimited."""
+
+    used_gb: int
+    users: int
+    limit: Share
+
+
+@dataclass(frozen=True, slots=True)
+class Room:
+    """What a parent can still pass on; ``None`` is unlimited on that axis."""
+
+    gb: int | None
+    users: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ShareResult:
+    share: Share
+    # False while the panel has not confirmed the new limits yet; the scheduler keeps trying.
+    applied: bool
+
+
+def _ceil_gb(value: int) -> int:
+    return -(-max(0, int(value)) // int(GB))
+
+
+async def load_family(session: AsyncSession, child_principal_id: int) -> Family:
+    child = await session.get(OrgPrincipal, int(child_principal_id))
+    if child is None or int(child.depth) != DEPTH_TWO or not child.reseller_profile_id or not child.parent_id:
+        raise ShareError(NOT_A_CHILD)
+    parent = await session.get(OrgPrincipal, int(child.parent_id))
+    profile = await session.get(ResellerProfile, int(child.reseller_profile_id))
+    above = await session.get(ResellerProfile, int(parent.reseller_profile_id or 0)) if parent is not None else None
+    if profile is None or above is None or not profile.pg_admin_username or not above.pg_admin_username:
+        raise ShareError(NOT_A_CHILD)
+    return Family(
+        child_principal_id=int(child.id), child_shop_id=int(profile.user_id), child_admin=str(profile.pg_admin_username),
+        parent_shop_id=int(above.user_id), parent_admin=str(above.pg_admin_username),
+    )
+
+
+def _count(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+async def read_admin_use(pg: Any, pg_username: str) -> AdminUse:
+    """Live use of one admin; an unreadable panel refuses the change instead of looking like «nothing used»."""
+    try:
+        admin = await pg.get_admin(pg_username)
+    except Exception as exc:
+        raise ShareError(PANEL_UNREADABLE) from exc
+    if not isinstance(admin, dict) or not admin:
+        raise ShareError(PANEL_UNREADABLE)
+    role = admin.get("role") if isinstance(admin.get("role"), dict) else None
+    data_limit, max_users = extract_admin_capacity(admin, role)
+    return AdminUse(
+        used_gb=_ceil_gb(_count(admin.get("used_traffic"))),
+        users=_count(admin.get("total_users")) or _count(admin.get("users_count")),
+        limit=Share(gb=_ceil_gb(data_limit), users=max_users),
+    )
+
+
+async def needed_by(session: AsyncSession, profile: ResellerProfile, use: AdminUse) -> Share:
+    """The least this shop's own admin must keep: what it sold, and more than it already used.
+
+    The panel stops an admin whose use reaches its limit, so one gigabyte above the use stays.
+    """
+    needed_gb = use.used_gb + 1
+    if not is_payg(profile) and not profile.allow_volume_oversell:
+        shop_id = int(profile.user_id)
+        sold = (
+            await sum_service_bytes(session, shop_id)
+            + await sum_active_holds(session, shop_id)
+            + await sum_external_bytes(session, shop_id)
+        )
+        needed_gb = max(needed_gb, _ceil_gb(sold))
+    return Share(gb=max(KEPT_BY_PARENT, needed_gb), users=max(KEPT_BY_PARENT, use.users))
+
+
+async def _subscription(session: AsyncSession, pg_username: str) -> PgAdminSubscription | None:
+    return await session.scalar(
+        select(PgAdminSubscription).where(PgAdminSubscription.pg_username == pg_username)
+        .execution_options(populate_existing=True)
+    )
+
+
+def _free(total: int, live_limit: int, others: int, needed: int) -> int | None:
+    if total <= 0:
+        if live_limit > 0:
+            raise ShareError(NO_PACKAGE)
+        return None
+    return max(0, total - others - needed)
+
+
+async def parent_room(
+    session: AsyncSession, parent: ResellerProfile, use: AdminUse, *, except_child: str | None = None
+) -> Room:
+    """What the parent can pass on now (to ``except_child``, its present share counts as free)."""
+    uname = str(parent.pg_admin_username)
+    total = total_of(await _subscription(session, uname))
+    others = await shares_passed_on(session, uname, except_child=except_child)
+    needed = await needed_by(session, parent, use)
+    return Room(
+        gb=_free(total.gb, use.limit.gb, others.gb, needed.gb),
+        users=_free(total.users, use.limit.users, others.users, needed.users),
+    )
+
+
+def checked_share(gb: object, users: object) -> Share:
+    if isinstance(gb, bool) or not isinstance(gb, int) or not 1 <= gb <= MAX_GB:
+        raise ShareError(GB_REQUIRED)
+    if isinstance(users, bool) or not isinstance(users, int) or not 0 <= users <= MAX_USERS:
+        raise ShareError(USERS_INVALID)
+    return Share(gb=gb, users=users)
+
+
+def assert_fits_room(share: Share, room: Room) -> None:
+    if room.gb is not None and share.gb > room.gb:
+        raise ShareError(to_fa_digits(f"حجم آزاد برای این زیرمجموعه {room.gb} گیگ است"))
+    if room.users is None:
+        return
+    if share.users == 0:
+        raise ShareError(USERS_REQUIRED)
+    if share.users > room.users:
+        raise ShareError(to_fa_digits(f"تعداد کاربر آزاد برای این زیرمجموعه {room.users} کاربر است"))
+
+
+def _assert_child_keeps_enough(new: Share, needed: Share, current: Share) -> None:
+    if new.gb < needed.gb and (new.gb < current.gb or not current.gb):
+        raise ShareError(to_fa_digits(f"این زیرمجموعه {needed.gb} گیگ را فروخته یا مصرف کرده است؛ کمتر از آن نمی‌شود"))
+    if new.users and new.users < needed.users and (new.users < current.users or not current.users):
+        raise ShareError(to_fa_digits(f"این زیرمجموعه {needed.users} کاربر دارد؛ کمتر از آن نمی‌شود"))
+
+
+async def write_share(session: AsyncSession, child: ResellerProfile, parent_admin: str, share: Share) -> None:
+    """Save the share as the child's own subscription and flag both admins' limits (the caller commits)."""
+    uname = str(child.pg_admin_username)
+    sub = await _subscription(session, uname)
+    if sub is None:
+        sub = PgAdminSubscription(pg_username=uname)
+        session.add(sub)
+    sub.base_gb, sub.base_users = share.gb, share.users
+    sub.extra_gb_purchased = sub.extra_users_purchased = 0
+    child.shares_parent_package = True
+    if is_payg(child):
+        # A sub-representative with a share is not billed per use any more.
+        apply_mode_fields(child, BILLING_MODE_FIXED)
+        child.child_plan_id = None
+    await session.flush()
+    await mark_limits_changed(session, parent_admin, uname)
+
+
+ShareChoice = Callable[[Share, Share], Share]
+
+
+async def _change(session: AsyncSession, family: Family, choose: ShareChoice, pg: Any) -> ShareResult:
+    parent_use = await read_admin_use(pg, family.parent_admin)
+    child_use = await read_admin_use(pg, family.child_admin)
+    try:
+        parent = await lock_reseller_profile(session, family.parent_shop_id)
+        child = await lock_reseller_profile(session, family.child_shop_id)
+        if parent is None or child is None:
+            raise ShareError(NOT_A_CHILD)
+        was_suspended = is_payg(child) and child.billing_suspended_at is not None
+        current = total_of(await _subscription(session, family.child_admin))
+        needed = await needed_by(session, child, child_use)
+        share = choose(current, needed)
+        _assert_child_keeps_enough(share, needed, current)
+        # A volume from before shares existed was never taken out of the parent's package.
+        carved = current if child.shares_parent_package else NOTHING
+        if share.gb > carved.gb or share.users > carved.users or not carved.users:
+            assert_fits_room(share, await parent_room(session, parent, parent_use, except_child=family.child_admin))
+        if share != carved or is_payg(child):
+            await write_share(session, child, family.parent_admin, share)
+        await session.commit()
+    except ShareError:
+        await rollback_quiet(session)
+        raise
+    if was_suspended:
+        # Deferred: the PAYG suspension pulls in the bot layer at import time.
+        from app.services.billing_suspend import restore_payg_reseller
+
+        await restore_payg_reseller(session, child, commit=True, force=True)
+    return ShareResult(share, applied=await push_family_limits(session, family.parent_admin, pg))
+
+
+async def set_child_share(session: AsyncSession, family: Family, *, gb: object, users: object, pg: Any) -> ShareResult:
+    """Set what the sub-representative may use; refused when the parent has no room or the child sold more."""
+    wanted = checked_share(gb, users)
+    return await _change(session, family, lambda _current, _needed: wanted, pg)
+
+
+async def take_back_unsold(session: AsyncSession, family: Family, *, pg: Any) -> ShareResult:
+    """Lower the share to what the sub-representative sold and used; the rest returns to the parent."""
+
+    def least(current: Share, needed: Share) -> Share:
+        if not current.gb:
+            raise ShareError("برای این زیرمجموعه هنوز حجمی تعیین نشده است")
+        return Share(gb=min(current.gb, needed.gb), users=min(current.users, needed.users))
+
+    return await _change(session, family, least, pg)

@@ -338,7 +338,7 @@ class HistoryTests(DepositCase):
 
 class MigrationTests(unittest.TestCase):
     def test_upgrade_copies_approved_receipts_and_downgrade_keeps_payments(self) -> None:
-        spec = importlib.util.spec_from_file_location("deposits", ROOT / "alembic/versions/0191_deposit_records.py")
+        spec = importlib.util.spec_from_file_location("deposits", ROOT / "alembic/versions/0194_deposit_records.py")
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         engine = scoped_sync_engine(tables=True)

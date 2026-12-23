@@ -13,6 +13,7 @@ from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
 from app.services.bot_texts import INVOICE
 from app.services.custom_service_name import needs_service_name
+from app.services.shop_ended import may_open_subscription
 from app.services.service_scope import shop_services_clause
 from app.services.staff_free_checkout import may_take_order_free
 from app.services.trial_offer import TRIAL_MENU_KEY, customer_trial_plans, shows_trial_on_keyboard
@@ -169,7 +170,12 @@ async def build_main_reply_keyboard(
     as_user: bool = False,
     ui: dict | None = None,
 ) -> tuple[ReplyKeyboardMarkup, dict, str]:
-    from app.services.reseller_access import effective_menu_role, is_shop_owner_on_main_bot, load_reseller_actor
+    from app.services.reseller_access import (
+        effective_menu_role,
+        is_representative,
+        is_shop_owner_on_main_bot,
+        load_reseller_actor,
+    )
 
     if ui is None:
         ui = await get_all_settings(session)
@@ -198,7 +204,6 @@ async def build_main_reply_keyboard(
                 db_user,
                 is_reseller_bot=True,
                 reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
             )
         markup = kb.reseller_hub_main_keyboard(
             profile, ui, can_add_representative=can_add
@@ -217,7 +222,7 @@ async def build_main_reply_keyboard(
         from app.services.resellers import get_reseller_profile
 
         owner_profile = await get_reseller_profile(session, int(db_user.id))
-        if owner_profile is not None and not owner_profile.is_active:
+        if owner_profile is not None and not await may_open_subscription(session, owner_profile):
             owner_profile = None
     pg_feats: frozenset[str] | set[str] | None = None
     can_reps = True
@@ -233,7 +238,7 @@ async def build_main_reply_keyboard(
         not is_reseller_bot
         and _setting_on(ui.get("show_reseller_apply"))
         and "reseller_apply" in set(kb._menu_order(ui))
-        and (as_user or role == "user")
+        and (as_user or (role == "user" and not await is_representative(session, db_user)))
     )
     # Like the home offer: a customer menu only, never the admin's own keyboard.
     show_trial = (as_user or role != "admin") and await keyboard_shows_trial(session, ui, int(db_user.id))

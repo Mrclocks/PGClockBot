@@ -64,6 +64,11 @@ def shop_owner_id(staff: dict | None) -> int | None:
     return None
 
 
+def runs_a_shop(staff: dict | None) -> bool:
+    """A shop operator session: a reseller login, or a representative login linked to an active shop."""
+    return (staff or {}).get("role") in {"reseller", "principal"} and shop_owner_id(staff) is not None
+
+
 def is_platform_admin(staff: dict | None) -> bool:
     """Platform shop/tenant privileges — explicit Owner Principal only (Phase 1G).
 

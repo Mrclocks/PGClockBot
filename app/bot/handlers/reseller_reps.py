@@ -1,292 +1,232 @@
-"""Representative → Sub-Representative create on the Representative's own bot.
+"""Shop bot forms of a representative: create a sub-representative, change its volume and user cap.
 
-Parent is always the authenticated shop Principal. Client parent/depth/ids
-are ignored. PG ``admins.create`` is required; Sub-Representatives are denied.
+The representative is always the one behind the bot the update arrived on; a form carries no
+parent or level. The password is made here and shown once with the login card.
 """
 
 from __future__ import annotations
 
 import html
-import uuid
+import logging
+from collections.abc import Mapping
+from typing import Any
 
-from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import (
-    CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    Message,
-)
+from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.keyboards import REPLY_ACTION_RES_ADD_REP, back_button
-from app.bot.reseller_hub_groups import back_callback_for
-from app.bot.screen_replay import replay_screen
-from app.db.models import BotUser
-from app.services.bot_principal_identity import resolve_bot_principal_bridge
-from app.services.principal_child_provisioning import (
-    ChildProvisionError,
-    Level2ProvisionRequest,
-    level2_role_choices,
-    provision_level2_child,
-)
-from app.services.representative_unification import (
-    RepresentativeUnifyError,
-    assert_staff_can_manage_representatives,
-)
-from app.services import bot_feedback_texts as feedback
-from app.services.shop_usernames import load_shop_username_affixes, naming_hint
-import logging
+from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, start_wizard, whole_number
+from app.bot.nav_input import UNLIMITED_ANSWER
+from app.bot.sub_representative_entries import PANEL_CALLBACK
+from app.db.models import BotUser, OrgPrincipal, ResellerProfile
+from app.services import representative_desk as desk
+from app.services.bot_links import bot_deep_link
+from app.services.formatting import format_number
+from app.services.miniapp_main_app import platform_bot_username
+from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
+from app.services.pg_panel_access import pg_login_open
+from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
+from app.services.principal_lifecycle import PrincipalLifecycleError
+from app.services.representative_creation import SWITCH_OFF
+from app.services.representative_groups import GroupsChanged
+from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
+from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
+from app.services.representative_shares import ShareError
+from app.services.representative_unification import shop_owner_staff
+from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
 
 logger = logging.getLogger(__name__)
 
-router = Router(name="reseller_reps")
-
-_USERNAME_KEY = "rrep_username"
-_PASSWORD_KEY = "rrep_password"
-
-
-class ResellerRepStates(StatesGroup):
-    username = State()
-    password = State()
+USERNAME_MAX = 64
+PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
+NO_GROUP_CHOICE = "گروه‌ها از پاسارگارد خوانده نشد؛ کمی بعد دوباره تلاش کنید"
+ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گروه دیگری برای انتخاب نیست"
+KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود نماینده بفرستید و بعد پاک کنید."
 
 
-async def _actor_staff(
-    session: AsyncSession,
-    db_user: BotUser,
-    *,
-    is_reseller_bot: bool,
-    reseller_owner_id: int | None,
-) -> dict | None:
-    if not is_reseller_bot:
-        return None
-    resolution = await resolve_bot_principal_bridge(
-        session,
-        db_user=db_user,
-        is_reseller_bot=True,
-        reseller_owner_id=reseller_owner_id,
+async def child_staff(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
+    """The owner of this shop bot, as the staff its services check; None for anybody else."""
+    return await shop_owner_staff(
+        session, context.db_user, is_reseller_bot=context.is_reseller_bot, reseller_owner_id=context.reseller_owner_id
     )
-    return None if resolution is None else resolution.staff
+
+
+async def _creator(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
+    staff = await child_staff(session, context)
+    return staff if staff_may_create_children(staff) else None
+
+
+async def _manager(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
+    staff = await child_staff(session, context)
+    return staff if staff_may_manage_children(staff) else None
+
+
+async def telegram_text(session: AsyncSession, staff: Mapping[str, Any], principal_id: int) -> str:
+    """A fresh link that makes whoever opens it the owner of this shop in Telegram."""
+    issued = await desk.telegram_link(session, staff, principal_id)
+    url = bot_deep_link(platform_bot_username(), issued.start_payload)
+    if url is None:
+        raise ValueError("نام ربات اصلی هنوز معلوم نیست؛ کمی بعد دوباره تلاش کنید")
+    minutes = format_number(int(LINK_TTL.total_seconds() // 60))
+    return (
+        f"🔗 لینک اتصال تلگرام (تا {minutes} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
+        "فقط برای خود نماینده بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
+    )
+
+
+async def login_text(session: AsyncSession, staff: Mapping[str, Any], principal_id: int, username: str, password: str) -> str:
+    """The login card: addresses, name, password and, until Telegram is connected, the link for it."""
+    principal = await session.get(OrgPrincipal, int(principal_id))
+    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
+    web_url = await get_reseller_panel_base_url(session)
+    pg_url = await get_reseller_pg_panel_base_url(session) if pg_login_open(profile) else ""
+    lines = ["🔑 <b>اطلاعات ورود</b>", ""]
+    lines += [f"وب‌پنل: {html.escape(web_url)}"] if web_url else []
+    lines += [f"پاسارگارد: {html.escape(pg_url)}"] if pg_url else []
+    lines += [f"نام کاربری: <code>{html.escape(username)}</code>", f"رمز: <code>{html.escape(password)}</code>", "", KEEP_SAFE]
+    card = await desk.child_card(session, await desk.managed_family(session, staff, principal_id))
+    if not card.has_telegram:
+        try:
+            lines += ["", await telegram_text(session, staff, principal_id)]
+        except (OwnerLinkError, ValueError):
+            lines += ["", "لینک تلگرام را از کارت نماینده بگیرید."]
+    return "\n".join(lines)
+
+
+def _username(raw: str) -> str:
+    name = raw.strip()
+    if not 3 <= len(name) <= USERNAME_MAX or any(ch.isspace() for ch in name):
+        raise ValueError("نام کاربری ۳ تا ۶۴ حرف انگلیسی و بدون فاصله است؛ دوباره بفرستید.")
+    return name
+
+
+async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    result = await provision_level2_child(session, staff, Level2ProvisionRequest(
+        pg_username=str(values["username"]), idempotency_key=str(values[REQUEST_KEY]),
+        gb=int(values["gb"]), users=int(values["users"]), group_ids=tuple(int(gid) for gid in values.get("groups") or ()),
+    ))
+    if not result.created:
+        return "این نماینده قبلاً ساخته شده است. برای دیدن رمز، از کارت او «رمز تازه» را بزنید."
+    card = await login_text(session, staff, int(result.principal.id), result.pg_username, result.password)
+    return f"{PENDING}\n\n{card}" if result.pending else card
+
+
+async def change_child_share(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    try:
+        result = await desk.change_share(
+            session, staff, int(values["principal_id"]), gb=int(values["gb"]), users=int(values["users"])
+        )
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    return "حجم و تعداد کاربر ذخیره شد." + ("" if result.applied else " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود.")
+
+
+async def group_choices(session: AsyncSession, staff: Any, values: dict[str, Any]) -> list[Choice]:
+    """The groups the parent can pass on; none when they cannot be read, and the question is left out."""
+    try:
+        if "principal_id" in values:
+            access = await desk.groups_of(session, await desk.managed_family(session, staff, int(values["principal_id"])))
+        else:
+            access = await desk.groups_for_new(session, staff)
+    except (ShareError, PrincipalLifecycleError):
+        logger.info("groups for a sub-representative are unknown", exc_info=True)
+        return []
+    return [Choice(str(choice.id), choice.name, choice.chosen) for choice in access.choices]
+
+
+async def change_child_groups(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    if not values.get("groups"):
+        raise ValueError(NO_GROUP_CHOICE)
+    try:
+        done = await desk.change_groups(session, staff, int(values["principal_id"]), [int(gid) for gid in values["groups"]])
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    return html.escape(groups_saved_text(done))
+
+
+def groups_saved_text(done: GroupsChanged) -> str:
+    text = f"گروه‌های این نماینده: {done.names}. سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند."
+    if done.broken_plans:
+        text += (
+            f" توجه: {format_number(done.broken_plans)} پلن فعال فروشگاهش به گروه دیگری وصل است و خرید تازه از آن "
+            "تحویل نمی‌شود؛ باید گروه آن پلن‌ها را عوض کند."
+        )
+    return text
+
+
+def room_line(room: Room) -> str:
+    gb = f"{format_number(room.gb)} گیگ" if room.gb is not None else "حجم نامحدود"
+    users = f"{format_number(room.users)} کاربر" if room.users is not None else "کاربر نامحدود"
+    return f"حداکثر چیزی که الان می‌توانید بدهید: {gb} · {users}"
+
+
+async def room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    """What can be given now; the form works without it, saving checks it again."""
+    try:
+        if "principal_id" not in values:
+            return room_line(await desk.own_room(session, staff))
+        family = await desk.managed_family(session, staff, int(values["principal_id"]))
+        return room_line(await desk.room_for(session, family.parent_shop_id, except_child=family.child_admin))
+    except (ShareError, PrincipalLifecycleError):
+        logger.info("room for a sub-representative is unknown", exc_info=True)
+        return ""
+
+
+def share_steps(package: str) -> tuple[Step, Step]:
+    """The volume and user questions; ``package`` names whose package the share comes from."""
+    return (
+        Step("gb", "حجم (گیگ)", f"چند گیگ به او بدهیم؟ این مقدار از {package} کم می‌شود.",
+             parse=whole_number("حجم", 1, MAX_GB)),
+        Step("users", "سقف کاربر", f"حداکثر چند کاربر بسازد؟ اگر {package} سقف کاربر دارد، عدد بفرستید.",
+             parse=whole_number("سقف کاربر", 0, MAX_USERS), quick=(UNLIMITED_ANSWER,)),
+    )
+
+
+GROUP_STEP = Step(
+    "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
+    load_choices=group_choices, multi=True,
+)
+_SHARE_STEPS = share_steps("بستهٔ خود شما")
+SHARE_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
+
+CREATE_WIZARD = register_wizard(Wizard(
+    key="kidnew",
+    title="ساخت زیرمجموعه",
+    intro="رمز خودکار ساخته می‌شود و در پایان همراه آدرس ورود نشان داده می‌شود.",
+    steps=(
+        Step("username", "نام کاربری", "نام کاربری را با حروف انگلیسی و عدد بفرستید؛ بعداً تغییر نمی‌کند.", parse=_username),
+        *_SHARE_STEPS,
+        GROUP_STEP,
+    ),
+    authorize=_creator, submit=_create, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
+))
+
+SHARE_WIZARD = register_wizard(Wizard(
+    key="kidvol", title="حجم و کاربر زیرمجموعه", steps=_SHARE_STEPS,
+    authorize=_manager, submit=change_child_share, load_intro=room_intro, back=lambda _staff: PANEL_CALLBACK, labels=SHARE_LABELS,
+))
+
+
+GROUPS_WIZARD = register_wizard(Wizard(
+    key="kidgrp", title="گروه‌های زیرمجموعه", steps=(GROUP_STEP,),
+    authorize=_manager, submit=change_child_groups, back=lambda _staff: PANEL_CALLBACK,
+))
+
+
+async def assert_groups_choosable(session: AsyncSession, staff: Mapping[str, Any], principal_id: int) -> None:
+    """Say before the form opens why there is nothing to choose, or that the panel is silent."""
+    access = await desk.groups_of(session, await desk.managed_family(session, staff, principal_id))
+    if len(access.choices) < 2:
+        raise ValueError(ONE_GROUP)
 
 
 async def start_add_representative(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    *,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
+    message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext,
+    *, is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    staff = await _actor_staff(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    try:
-        assert_staff_can_manage_representatives(staff)
-    except RepresentativeUnifyError:
-        await message.answer("ساخت نماینده برای این حساب فعال نیست.")
+    """Shop hub entry «افزودن نماینده»."""
+    staff = await _creator(session, BotContext(db_user, is_reseller_bot, reseller_owner_id))
+    if staff is None:
+        await message.answer(SWITCH_OFF)
         return
-    await state.set_state(ResellerRepStates.username)
-    affixes = await load_shop_username_affixes(session)
-    await message.answer(
-        "➕ افزودن نماینده\n\nنام کاربری پاسارگارد نمایندهٔ جدید را بفرستید.\n"
-        "نمایندهٔ جدید زیرمجموعهٔ همین حساب ساخته می‌شود.\n"
-        f"<i>{html.escape(naming_hint(affixes))}</i>"
-    )
-
-
-@router.message(ResellerRepStates.username, F.text)
-async def rrep_username(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    staff = await _actor_staff(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    try:
-        assert_staff_can_manage_representatives(staff)
-    except RepresentativeUnifyError:
-        await state.clear()
-        await message.answer("ساخت نماینده برای این حساب فعال نیست.")
-        return
-    username = (message.text or "").strip()
-    if not username or "parent_id" in username.lower() or len(username) > 64:
-        await message.answer("نام کاربری نامعتبر است. دوباره بفرستید.")
-        return
-    await state.update_data(**{_USERNAME_KEY: username})
-    await state.set_state(ResellerRepStates.password)
-    await message.answer("رمز پاسارگارد نماینده را بفرستید.")
-
-
-@router.message(ResellerRepStates.password, F.text)
-async def rrep_password(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    staff = await _actor_staff(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    try:
-        assert_staff_can_manage_representatives(staff)
-    except RepresentativeUnifyError:
-        await state.clear()
-        await message.answer("ساخت نماینده برای این حساب فعال نیست.")
-        return
-    password = message.text or ""
-    data = await state.get_data()
-    username = str(data.get(_USERNAME_KEY) or "").strip()
-    await state.update_data(**{_PASSWORD_KEY: password})
-    if not username:
-        await state.clear()
-        await message.answer("اطلاعات این مرحله از بین رفته است. ساخت نماینده را از اول شروع کنید.")
-        return
-    roles = await level2_role_choices(session, staff)
-    if not roles:
-        await state.clear()
-        await message.answer("نقشی در پاسارگارد برای نمایندهٔ جدید پیدا نشد. از ادمین بخواهید یک نقش بسازد.")
-        return
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=str(role.get("name") or role["id"])[:40],
-                callback_data=f"rrep:role:{int(role['id'])}",
-            )
-        ]
-        for role in roles[:12]
-    ]
-    rows.append([InlineKeyboardButton(text="انصراف", callback_data="rrep:cancel")])
-    await message.answer(
-        "نقش پاسارگارد را انتخاب کنید. نام نقش، سطح سازمان نیست.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-    )
-
-
-@router.callback_query(F.data == "rrep:cancel")
-async def rrep_cancel(callback: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
-    try:
-        await callback.answer(feedback.CANCELLED_SHORT)
-    except Exception:
-        logger.debug("rrep_cancel: ignored failure", exc_info=True)
-    if not callback.message:
-        return
-    # One step back: the customers group the flow was started from.
-    reopened = await replay_screen(
-        callback.bot,
-        user=callback.from_user,
-        chat_id=int(callback.message.chat.id),
-        data=back_callback_for(REPLY_ACTION_RES_ADD_REP),
-        message=callback.message,
-    )
-    if not reopened:
-        await callback.message.answer("ساخت نماینده لغو شد.")
-
-
-@router.callback_query(F.data.startswith("rrep:role:"))
-async def rrep_role(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    staff = await _actor_staff(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    try:
-        assert_staff_can_manage_representatives(staff)
-    except RepresentativeUnifyError:
-        await state.clear()
-        try:
-            await callback.answer(feedback.NO_ACCESS, show_alert=True)
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        return
-    raw = (callback.data or "").split(":")
-    try:
-        role_id = int(raw[-1])
-    except (TypeError, ValueError, IndexError):
-        try:
-            await callback.answer("نقش نامعتبر", show_alert=True)
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        return
-    data = await state.get_data()
-    username = str(data.get(_USERNAME_KEY) or "").strip()
-    password = str(data.get(_PASSWORD_KEY) or "")
-    await state.clear()
-    if not username or not password:
-        try:
-            await callback.answer("این مرحله منقضی شده است؛ از اول شروع کنید", show_alert=True)
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        return
-    try:
-        await provision_level2_child(
-            session,
-            staff,
-            Level2ProvisionRequest(
-                pg_username=username,
-                pg_password=password,
-                pg_role_id=role_id,
-                idempotency_key=f"bot-child-{uuid.uuid4()}",
-                parent_id=None,
-                depth=None,
-            ),
-        )
-        await session.commit()
-    except ChildProvisionError as exc:
-        try:
-            await session.rollback()
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        try:
-            await callback.answer(exc.message[:180], show_alert=True)
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        if callback.message:
-            await callback.message.answer(exc.message)
-        return
-    except Exception:
-        try:
-            await session.rollback()
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        try:
-            await callback.answer("ساخت نماینده انجام نشد", show_alert=True)
-        except Exception:
-            logger.debug("rrep_role: ignored failure", exc_info=True)
-        return
-    try:
-        await callback.answer("نماینده ساخته شد")
-    except Exception:
-        logger.debug("rrep_role: ignored failure", exc_info=True)
-    if callback.message:
-        await callback.message.answer(
-            "نماینده ساخته شد.",
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[[back_button(None, back_callback_for(REPLY_ACTION_RES_ADD_REP))]]
-            ),
-        )
+    await start_wizard(message, state, session, wizard=CREATE_WIZARD, actor=staff)

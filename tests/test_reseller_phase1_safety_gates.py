@@ -92,17 +92,14 @@ class Phase1SafetyGateTests(unittest.IsolatedAsyncioTestCase):
         sub.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
         await self.session.commit()
         owner = await self.session.get(BotUser, 3)
+        plan = await self.session.get(ResellerPlan, 1)
+        with self.assertRaises(ValueError) as refused:
+            await buy_addon_pack(self.session, user=owner, profile=profile, plan=plan, pack_id=11, generation=0)
+        self.assertIn(str(refused.exception), {PACK_EXPIRED, SUB_EXPIRED, SUB_NEEDS_ACTIVE, SHOP_INACTIVE})
         result = await renew_package(self.session, owner=owner, profile=profile, plan_id=1, generation=0)
         self.assertEqual(result["amount"], 100_000)
-        pack_err = None
-        plan = await self.session.get(ResellerPlan, 1)
-        try:
-            await buy_addon_pack(
-                self.session, user=owner, profile=profile, plan=plan, pack_id=11, generation=1,
-            )
-        except ValueError as exc:
-            pack_err = str(exc)
-        self.assertIn(pack_err, {PACK_EXPIRED, SUB_EXPIRED, SUB_NEEDS_ACTIVE, SHOP_INACTIVE})
+        # The renewal opened the shop again, so the same pack can be bought right after it.
+        await buy_addon_pack(self.session, user=owner, profile=profile, plan=plan, pack_id=11, generation=1)
 
     async def test_expired_clock_blocks_pack_like_unit_extras(self) -> None:
         from sqlalchemy import select

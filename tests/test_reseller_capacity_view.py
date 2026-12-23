@@ -89,7 +89,7 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
     async def sync(self, live):
         profile = SimpleNamespace(pg_admin_username="shopadmin")
         async with self.Session() as session:
-            with patch("app.services.reseller_capacity_view.read_live_pg_admin_capacity", live):
+            with patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", live):
                 return await sync_reseller_capacity(session, profile)
 
     async def stored(self):
@@ -142,7 +142,7 @@ class ScreenTests(RoutesHarness):
             self.assertIn(needle, response.text)
 
     async def test_the_owner_syncs_and_a_shop_cannot(self):
-        with patch("app.services.reseller_capacity_view.read_live_pg_admin_capacity", AsyncMock(return_value=(500, 50))):
+        with patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", AsyncMock(return_value=(500, 50))):
             ok = await self.call_form(OWNER_SESSION, "POST", "/resellers/5/subscription/sync")
             denied = await self.call_form(SHOP_SESSION, "POST", "/resellers/5/subscription/sync")
         self.assertIn("ok=", ok.headers["location"])
@@ -152,7 +152,7 @@ class ScreenTests(RoutesHarness):
         self.assertEqual((row.base_gb, row.base_users), (500, 50))
 
     async def test_an_unreadable_panel_is_reported_and_nothing_changes(self):
-        with patch("app.services.reseller_capacity_view.read_live_pg_admin_capacity", AsyncMock(side_effect=PgCapacityUnreadable("خوانده نشد"))):
+        with patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", AsyncMock(side_effect=PgCapacityUnreadable("خوانده نشد"))):
             response = await self.call_form(OWNER_SESSION, "POST", "/resellers/5/subscription/sync")
         self.assertIn("err=", response.headers["location"])
         async with self.Session() as session:

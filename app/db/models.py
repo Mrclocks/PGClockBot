@@ -1692,6 +1692,9 @@ class BroadcastUnreachable(Base):
 
 class ResellerProfile(Base):
     __tablename__ = "reseller_profiles"
+    __table_args__ = (
+        Index("ix_reseller_profiles_access_pending", "id", postgresql_where=text("billing_access_pending")),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), unique=True)
@@ -1703,10 +1706,12 @@ class ResellerProfile(Base):
     pg_api_key_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Off: no PasarGuard pages, actions or direct panel password for this shop (see pg_panel_access).
+    # Off: no PasarGuard pages, actions or login for this shop (see pg_panel_access).
     allow_pg_panel_access: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true")
     )
+    # Off: the shop never gets its PasarGuard password; it works through this panel and the bot only.
+    pg_login_allowed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # New PasarGuard password saved before the panel call that sets it, so a retry
     # after an unknown outcome sends the same secret (Fernet ciphertext).
     pg_password_rotation_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -1752,6 +1757,8 @@ class ResellerProfile(Base):
     billing_suspended_user_ids: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True
     )  # JSON list of PG user ids disabled by suspend
+    # The panel has not confirmed every step of the last suspension or of its end.
+    billing_access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # After True: shop wallet is SoT; billing_balance is kept as a mirror
     payg_wallet_linked: Mapped[bool] = mapped_column(Boolean, default=False)
     capacity_warned_at: Mapped[Optional[datetime]] = mapped_column(
@@ -1762,6 +1769,16 @@ class ResellerProfile(Base):
     allow_volume_oversell: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("true")
     )
+    # The owner lets this level-1 shop create its own sub-representatives. NULL: made before the switch
+    # existed and not decided yet (``representative_creation_rights``); it counts as off.
+    can_create_children: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True, default=False, server_default=text("false")
+    )
+    # A sub-representative whose volume is a share of its parent's package, so it also stops with the
+    # parent. Off for the ones made before shares existed; they keep working as they did.
+    shares_parent_package: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # The panel login was closed together with the shop or its parent, not by the owner's own switch.
+    panel_login_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Volume of PasarGuard users not present in UserService (refreshed by sync job).
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
@@ -2248,10 +2265,12 @@ class ResellerPlan(Base):
     create_pg_admin: Mapped[bool] = mapped_column(Boolean, default=True)
     create_web_access: Mapped[bool] = mapped_column(Boolean, default=True)
     share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Default «دسترسی به پاسارگارد» for resellers granted this package.
+    # Defaults of the PasarGuard pages and login for resellers granted this package.
     allow_pg_panel_access: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true")
     )
+    # Whether they may also sign in to PasarGuard itself; new packages turn it off.
+    pg_login_allowed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Default billing for new resellers on this package: fixed | payg
     billing_mode: Mapped[str] = mapped_column(String(16), default="fixed")
@@ -2273,8 +2292,10 @@ class ResellerPlan(Base):
     )
     # Price of an unlimited user; NULL forbids unlimited users on this package.
     payg_unlimited_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    # Optional PasarGuard group ids this PAYG price is intended for (comma-separated)
+    # PasarGuard group ids of this package (comma-separated).
     pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # New representatives of this package reach only those groups; off for packages made before this switch.
+    limit_to_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # subscription | current_capacity | addon_volume | addon_users
     plan_kind: Mapped[str] = mapped_column(String(32), default="subscription")
     # Subscription period in days; 0 = no time limit (also skip for PAYG)
@@ -2362,6 +2383,14 @@ class PgAdminSubscription(Base):
     """Shared time+capacity clock for a PasarGuard admin (reseller and/or pg_staff)."""
 
     __tablename__ = "pg_admin_subscriptions"
+    __table_args__ = (
+        Index("ix_pg_admin_subscriptions_access_pending", "id", postgresql_where=text("access_pending")),
+        Index(
+            "ix_pg_admin_subscriptions_limits_pending",
+            "id",
+            postgresql_where=text("limits_version <> limits_applied_version"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     pg_username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
@@ -2380,11 +2409,16 @@ class PgAdminSubscription(Base):
     extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The panel has not confirmed every step of the last expiry or of the return after it.
+    access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     last_renewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     renew_generation: Mapped[int] = mapped_column(Integer, default=0)
     warn_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Raised with every change of the limits the panel must get; they differ until the panel confirms.
+    limits_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    limits_applied_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

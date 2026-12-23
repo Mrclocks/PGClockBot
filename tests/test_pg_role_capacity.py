@@ -82,11 +82,12 @@ class BotRolePickerTests(unittest.IsolatedAsyncioTestCase):
         panel.get_admin_roles_with_limits = AsyncMock(return_value=[OPERATOR, OPEN_ROLE])
         edit = AsyncMock()
         with patch.object(admin_plans, "get_pg", return_value=panel), patch.object(admin_plans, "safe_edit_text", edit):
-            await admin_plans._show_resplan_role_picker(MagicMock(), MagicMock(), edit_plan_id=12)
+            await admin_plans._show_resplan_role_picker(MagicMock(), plan_id=12)
         text = edit.await_args.args[1]
         buttons = [row[0] for row in edit.await_args.kwargs["reply_markup"].inline_keyboard]
         self.assertIn(ROLE_CAPACITY_HINT, text)
         self.assertIn(ROLE_CAPACITY_HINT_PAYG, text)
+        self.assertEqual(buttons.pop(0).callback_data, "adm:resplan:edit:setrole:12:0")
         self.assertEqual(buttons[0].text, "#4 — اپراتور — حداکثر ۲۰ کاربر · هر کاربر تا ۲۰ گیگ")
         self.assertEqual(buttons[0].callback_data, "adm:resplan:edit:setrole:12:4")
         self.assertEqual(buttons[1].text, f"#5 — آزاد — {NO_USER_CAP}")

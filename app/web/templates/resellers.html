@@ -2,30 +2,55 @@
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
 {% from "macros.html" import switch, oversell_create_switch, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
-{% from "_ds.html" import ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
+{% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
-{% block title %}{% if owner_view %}نمایندگان{% else %}نمایندگان من{% endif %}{% endblock %}
+{% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('resellers' if owner_view else 'users', 'نمایندگان' if owner_view else 'نمایندگان من', help='resellers') %}
-  {%- if slot == 'primary' and (owner_view or can_create_l2) %}
-  <button type="button" class="btn" data-modal-open="{{ 'modal-reseller-create' if owner_view else 'modal-reseller-create-child' }}">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
-  {%- elif slot == 'more' and owner_view %}
+{% call(slot) page_header('resellers', 'نمایندگان', help='resellers') %}
+  {%- if slot == 'primary' %}
+  <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+  {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-reseller-settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</button>
-  {%- elif slot == 'more' and not owner_view and can_create_l2 %}
-  <a class="btn btn-ghost" href="/resellers/children-pricing">{{ icon('money', 'more-ico') }}قیمت و اعتبار زیرمجموعه</a>
+  <form method="post" action="/resellers/roles/safe"
+        data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
+        data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button type="submit" class="btn btn-ghost">{{ icon('shield-check', 'more-ico') }}ساخت نقش امن نماینده</button>
+  </form>
   {%- endif %}
 {% endcall %}
 
-{% if owner_view %}
 <div class="section-tabs">
   {% for t in tabs %}
   <a href="{{ t.href }}" class="{% if tab == t.id %}active{% endif %}">{{ t.label }}</a>
   {% endfor %}
 </div>
+
+{% for role in roles_at_risk %}
+<div class="flash warn"><div class="flash-copy">
+  <p>نقش پاسارگارد «<bdi>{{ role.name }}</bdi>» برای نماینده امن نیست: {{ role.risks | join('، ') }}.
+    نماینده‌ها: {% for name in role.usernames[:10] %}<bdi dir="ltr">{{ name }}</bdi>{% if not loop.last %}، {% endif %}{% endfor %}{% if role.usernames | length > 10 %} و {{ (role.usernames | length - 10) | fa }} نفر دیگر{% endif %}</p>
+  <form method="post" action="/resellers/roles/{{ role.role_id }}/make-safe"
+        data-confirm="دسترسی‌های خطرناک از نقش این نماینده‌ها برداشته شود؟ سقف‌ها، گروه‌ها و قالب‌های مجازشان تغییر نمی‌کند. اگر ادمین دیگری همین نقش را دارد، برای نماینده‌ها یک نقش جدا ساخته می‌شود."
+        data-confirm-title="امن کردن نقش نماینده" data-confirm-label="امن کردن نقش">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button type="submit" class="btn btn-sm">{{ icon('shield-check', 'btn-ico') }}امن کردن نقش</button>
+  </form>
+</div></div>
+{% endfor %}
+
+{% if uncapped_children %}
+<div class="flash warn"><p class="flash-copy">
+  این زیرنماینده‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. اگر می‌خواهید فروششان محدود شود، روی هر کدام بزنید و حجم بدهید:
+  {% for c in uncapped_children %}
+  <button type="button" class="ds-link-btn" data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
+          data-modal-load-target="modal-sub-rep-card-body"><bdi dir="ltr">{{ c.username }}</bdi> (زیر <bdi dir="ltr">{{ c.parent_username }}</bdi>)</button>{% if not loop.last %}، {% endif %}
+  {% endfor %}
+</p></div>
 {% endif %}
 
-{% if owner_view and oversold_shop_ids %}
+{% if oversold_shop_ids %}
 <div class="flash warn"><p class="flash-copy">
   نمایندگانی که تخصیص حجمشان از سقف بیشتر است:
   {% for sid in oversold_shop_ids %}
@@ -34,7 +59,7 @@
 </p></div>
 {% endif %}
 
-{% if owner_view and identity_issues %}
+{% if identity_issues %}
 <div class="flash warn"><div class="flash-copy">
   <p>این نماینده‌ها ورود یکپارچه ندارند. خودکار چیزی عوض نمی‌شود؛ از صفحهٔ ویرایش اصلاح کنید.</p>
   <ul>
@@ -79,19 +104,17 @@
     </label>
     {% endif %}
   </form>
-  {% if owner_view %}
   {{ table_bulk_bar('/resellers/bulk-action', [
     {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی «مینی‌اپ فروشگاه برای مشتریان» داده شود؟ نماینده‌ای که دسترسی‌هایش عمداً خالی است تغییر نمی‌کند و مینی‌اپ تا وقتی خود نماینده روشنش نکند باز نمی‌شود.', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
     {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
-  {% endif %}
-  {% if owner_view %}{{ user_card_hint() }}{% endif %}
+  {{ user_card_hint() }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable{% if owner_view %} data-bulk-select{% endif %}>
+  <table class="table-compact table-list-sm" data-sortable data-bulk-select>
     <thead>
       <tr>
-        {% if owner_view %}{{ table_select_head() }}{% endif %}
+        {{ table_select_head() }}
         <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="3">کاربر</th>
         <th class="col-hide-sm" data-sort-type="num">تلگرام</th>
         <th class="col-hide-sm" data-sort-type="text">نقش</th>
@@ -112,14 +135,16 @@
     <tbody>
     {% for u, p in rows %}
       {% set usage = (reseller_usage or {}).get(u.id) or {} %}
-      <tr{% if owner_view %} data-bulk-ops="grant_miniapp,delete_reseller,delete_user"{% endif %}>
-        {% if owner_view %}{{ table_select_cell(u.id) }}{% endif %}
+      {% set turned_off = u.id in child_links and not child_links[u.id].is_on %}
+      {% set telegram_text = u.telegram_id if u.telegram_id > 0 else 'بدون تلگرام' %}
+      <tr data-bulk-ops="grant_miniapp,delete_reseller,delete_user">
+        {{ table_select_cell(u.id) }}
         <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
           <div class="cell-name">
             <span class="cell-name-primary">
               {% set tag = color_tag_meta(u.color_tag) if color_tag_meta is defined else none %}
-              {% set oversold = owner_view and oversold_shop_ids and u.id in oversold_shop_ids %}
-              {{ user_card_link(u.id if owner_view else none, u.full_name or u.username or '—', 'resellers', title=true, context='این نماینده') }}
+              {% set oversold = oversold_shop_ids and u.id in oversold_shop_ids %}
+              {{ user_card_link(u.id, u.full_name or u.username or '—', 'resellers', title=true, context='این نماینده') }}
               {% if tag %}<span class="badge badge-risk-tag li-hide" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
               {% if oversold %}
               <span class="badge rejected li-hide">تجاوز از سقف حجم</span>
@@ -127,12 +152,12 @@
             </span>
           </div>
         </td>
-        <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi dir="ltr">{{ u.telegram_id }}</bdi></td>
+        <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi>{{ telegram_text }}</bdi></td>
         <td class="col-hide-sm" data-sort-value="{{ u.role }}">
           {{ role_tag(u) }}
         </td>
         <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
-          <bdi class="li-only" dir="ltr">{{ u.telegram_id }}</bdi>
+          <bdi class="li-only">{{ telegram_text }}</bdi>
           {#- On phones line two: the Telegram id, billing mode, the tags that matter, the bot and the users used. -#}
           {% if (p.billing_mode or 'fixed') == 'payg' %}
           <span class="badge info">PAYG</span>
@@ -144,12 +169,12 @@
           {% if p.bot_username %}<span class="li-only"><bdi dir="ltr">@{{ p.bot_username }}</bdi></span>{% endif %}
           <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
         </td>
-        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active %}1{% else %}0{% endif %}">
+        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
           {% if shop_holds.get(u.id) %}
           <span class="badge blocked">غیرفعال کامل</span>
           {% elif p.billing_suspended_at %}
           <span class="badge rejected">مسدود</span>
-          {% elif p.is_active %}
+          {% elif p.is_active and not turned_off %}
           <span class="badge approved">فعال</span>
           {% else %}
           <span class="badge warn">غیرفعال</span>
@@ -171,7 +196,6 @@
         <td class="col-hide-sm" data-sort-value="{% if p.setup_completed_at %}2{% elif p.web_username %}1{% else %}0{% endif %}">{% if p.setup_completed_at %}<span class="badge approved">کامل</span>{% elif p.web_username %}<span class="badge pending">بدون ربات</span>{% else %}—{% endif %}</td>
         <td class="col-actions">
           {% call row_actions() %}
-          {% if owner_view %}
             <button type="button" class="btn btn-ghost btn-sm"
                     data-modal-open="modal-reseller-edit"
                     data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
@@ -199,6 +223,10 @@
               <input type="hidden" name="reason" value="" />
               <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف کاربر</button>
             </form>
+          {% if u.id in child_links %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-card"
+                    data-modal-load="/resellers/children/{{ child_links[u.id].principal_id }}"
+                    data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرنماینده</button>
           {% endif %}
           {% if can_hold_shops %}
             {{ shop_hold_actions(u.id, shop_holds.get(u.id)) }}
@@ -211,14 +239,13 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=(13 if owner_view else 12)) }}
+      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=13) }}
     {% endfor %}
     </tbody>
   </table>
   </div>
 </div>
 
-{% if owner_view %}
 <div class="ui-modal ds" id="modal-reseller-create" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true">
@@ -234,26 +261,10 @@
       {% if not reseller_plans %}
       <div class="flash warn">هنوز پلن نمایندگی فعالی ندارید — ابتدا از بخش پلن‌ها یک پلن نماینده بسازید.</div>
       {% endif %}
-      <div class="form-row">
-        <div>
-          <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
-            <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
-            <small class="muted">باید یک بار ربات را استارت کرده باشد. یوزرنیم فقط برای پیدا کردن است و آیدی عددی ذخیره می‌شود.</small>
-          </label>
-        </div>
-        <div>
-          <label class="form-field">نقش پاسارگارد
-            
-            <select name="pg_role_id">
-              <option value="">— از پلن —</option>
-              {% for r in pg_roles %}
-              <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
-              {% endfor %}
-            </select>
-        <small class="muted">خالی = نقش تعریف‌شده در پلن؛ در غیر این صورت این نقش جایگزین می‌شود</small>
-          </label>
-        </div>
-      </div>
+      <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
+        <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
+        <small class="muted">باید یک بار ربات را استارت کرده باشد. یوزرنیم فقط برای پیدا کردن است و آیدی عددی ذخیره می‌شود.</small>
+      </label>
       <label class="form-field">نام کاربری نماینده (اختیاری)
         <input name="shop_username" dir="ltr" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
         <small class="muted">همان یوزر وب‌پنل و ادمین پاسارگارد؛ بعداً قابل تغییر نیست. ۳ تا ۱۲۸ کاراکتر: حروف انگلیسی، عدد و - _ @ . — پیشوند و پسوند تنظیمات «نام کاربری نماینده» اضافه می‌شود — خالی = نام خودکار</small>
@@ -282,9 +293,25 @@
       <section class="ds-sec">
         <div class="ds-sec-head"><h3 class="ds-sec-title">پاسارگارد</h3></div>
         <div class="ds-card"><div class="ui-switch-list">
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند') }}
-          {% if owner_view %}{{ oversell_create_switch() }}{% endif %}
-        </div></div>
+          {{ oversell_create_switch() }}
+        </div>
+        <details class="ds-acc" id="create-reseller-more">
+          <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
+          <div class="form-stack">
+          <label class="form-field">نقش پاسارگارد
+            <select name="pg_role_id">
+              <option value="">طبق پلن (پیشنهادی)</option>
+              {% for r in pg_roles %}
+              <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
+              {% endfor %}
+            </select>
+            <small class="muted">پلنی که نقش ندارد، نقش آمادهٔ نماینده را می‌دهد</small>
+          </label>
+          <div class="ui-switch-list">
+            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='فقط برای پلنی که ورود به خود پاسارگارد در آن روشن است') }}
+          </div>
+          </div>
+        </details></div>
       </section>
 
       {# Same groups as the representative plan; a new representative starts with every permission on, as before. #}
@@ -302,49 +329,6 @@
     </form>
   </div>
 </div>
-{% endif %}
-
-{% if can_create_l2 %}
-<div class="ui-modal ds" id="modal-reseller-create-child" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('resellers', 'افزودن نماینده', tone='brand') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/resellers/create-child" class="form-stack ds-body" autocomplete="off">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">نام کاربری و رمز پنل همان نام کاربری و رمز پاسارگارد است. نقش از پاسارگارد شما انتخاب می‌شود.</p>
-      <label class="form-field">نام کاربری پاسارگارد
-        <input name="pg_username" required dir="ltr" autocomplete="off" />
-        <small class="muted">اگر ادمین اصلی پیشوند یا پسوند نام نماینده تعیین کرده باشد، به این نام اضافه می‌شود.</small>
-      </label>
-      <label class="form-field">رمز پاسارگارد
-        <input name="pg_password" type="password" required dir="ltr" autocomplete="new-password" />
-      </label>
-      <label class="form-field">نقش پاسارگارد
-        <select name="pg_role_id" required>
-          <option value="">— انتخاب نقش زنده —</option>
-          {% for r in l2_pg_roles %}
-          <option value="{{ r.id }}">{{ r.name }}</option>
-          {% endfor %}
-        </select>
-        <small class="muted">فهرست زنده از پاسارگارد شما — نام نقش، سطح سازمان نیست.</small>
-      </label>
-      <label class="form-field">یادداشت (اختیاری)
-        <input name="note" maxlength="200" />
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit" {% if not l2_pg_roles %}disabled{% endif %}>{{ icon('plus', 'btn-ico') }}ساخت</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
-{% endif %}
 
 <div class="ui-modal ds" id="modal-reseller-edit" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
@@ -361,7 +345,6 @@
   </div>
 </div>
 
-{% if owner_view %}{% if owner_view %}
 <div class="ui-modal ds" id="modal-reseller-settings" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-reseller-settings-title">
@@ -416,8 +399,8 @@
     </div>
   </div>
 </div>
-{% endif %}
-{{ user_card_modals(return_page='resellers') }}{% endif %}
+{{ user_card_modals(return_page='resellers') }}
+{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرنماینده', tone='brand') }}
 
 <div class="ui-modal ds" id="modal-reseller-color" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>

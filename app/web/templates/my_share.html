@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% from "_subscription_card.html" import subscription_status %}
+{% block title %}اشتراک من{% endblock %}
+{% block content %}
+{{ page_header('payments', 'اشتراک من') }}
+{% set own = share.card %}
+{% if own.refusal %}<div class="flash warn">{{ own.refusal }}</div>{% endif %}
+<div class="sub-top">
+  <section class="card sub-stack" aria-labelledby="share-title">
+    <h2 id="share-title">سهم شما</h2>
+    {{ subscription_status(card) }}
+  </section>
+  <section class="card sub-stack" aria-labelledby="share-details-title">
+    <h2 id="share-details-title">جزئیات</h2>
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>فروخته‌شده</strong><small>جمع حجم سرویس‌هایی که به مشتریان داده‌اید</small></span>
+        <span class="bc-line-value">{{ own.sold_gb | num }} گیگ</span></li>
+      <li><span class="bc-line-copy"><strong>سقف کاربر</strong></span>
+        <span class="bc-line-value">{% if own.share.users %}{{ own.share.users | num }} کاربر{% else %}نامحدود{% endif %}</span></li>
+      {% if not share.expires_at %}<li><span class="bc-line-copy"><strong>پایان اشتراک</strong></span><span class="bc-line-value">بدون انقضا</span></li>{% endif %}
+    </ul>
+    <small class="muted">برای حجم یا کاربر بیشتر، با نماینده‌ای که این حساب را ساخته است هماهنگ کنید.</small>
+  </section>
+</div>
+{% endblock %}

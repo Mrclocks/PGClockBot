@@ -1,0 +1,71 @@
+{# Shared by «اشتراک من» of a representative and of a sub-representative (subscription_card.py). #}
+{% from "_icons.html" import icon %}
+{% from "_pg_quota_gauges.html" import quota_bar %}
+
+{% macro capacity_lines(gb, users) -%}
+<ul class="bc-lines">
+  <li><span class="bc-line-copy"><strong>حجم</strong></span><span class="bc-line-value">{{ (gb | num) ~ ' گیگ' if gb else 'نامحدود' }}</span></li>
+  <li><span class="bc-line-copy"><strong>کاربر</strong></span><span class="bc-line-value">{{ (users | num) ~ ' نفر' if users else 'نامحدود' }}</span></li>
+</ul>
+{%- endmacro %}
+
+{# The state box of the update page (DESIGN_SYSTEM.md §6-4) with the subscription's own headline, then its bars. #}
+{% macro subscription_status(card) -%}
+<div class="upd-hero" data-tone="{{ card.tone }}">
+  <div class="upd-ver"><small>{{ card.caption }}</small><strong>{{ card.headline }}</strong></div>
+  <span class="upd-status">{{ icon('check', 'ico') }}<i aria-hidden="true"></i><span>{{ card.status }}</span></span>
+  {% if card.expires_at_iso %}<p class="upd-meta">پایان اشتراک: <bdi>{{ card.expires_at_iso | datetime }}</bdi></p>{% endif %}
+</div>
+{% for label, meter in card.meters %}{{ quota_bar(meter, label) }}{% endfor %}
+{% if card.total and not card.meters %}{{ capacity_lines(card.total.gb, card.total.users) }}{% endif %}
+{%- endmacro %}
+
+{# Pay for one package from the wallet, or go and charge the wallet when it is not enough. #}
+{% macro renew_action(choice, wallet, generation, csrf_token, primary=false) -%}
+{% set current = choice.relation == 'current' %}
+{% set short = (choice.invoice.total or 0) - wallet %}
+{% set price = choice.invoice.total | money %}
+{% if choice.blocked %}
+<p class="muted sub-pack-note">{{ choice.blocked | fa }}</p>
+{% elif short > 0 %}
+<p class="muted sub-pack-note">{{ short | money }} تومان در کیف پول کم دارید</p>
+<a class="btn{{ '' if primary else ' btn-ghost' }} sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
+{% else %}
+{% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت بستهٔ جدید همین حالا اعمال می‌شود.') %}
+<form method="post" action="/my-subscription/renew" class="sub-go"
+      data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}"
+      data-confirm-title="{{ 'تمدید بسته' if current else choice.label ~ ' بسته' }}" data-confirm-label="پرداخت و تمدید">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
+  <input type="hidden" name="generation" value="{{ generation }}">
+  <button type="submit" class="btn{{ '' if primary else ' btn-ghost' }}">{{ icon('refresh', 'btn-ico') }}{% if current %}تمدید با {{ price }} تومان{% else %}{{ 'تغییر به این بسته' if choice.relation == 'other' else choice.label ~ ' به این بسته' }}{% endif %}</button>
+</form>
+{% endif %}
+{%- endmacro %}
+
+{# One package to move to: name and direction, price, what it holds, and its action at the bottom. #}
+{% macro package_box(choice, wallet, generation, csrf_token) -%}
+{% set plan = choice.plan %}
+<li class="sub-pack">
+  <div class="sub-pack-head"><strong dir="auto">{{ plan.name }}</strong><span class="badge {{ {'upgrade': 'ok', 'downgrade': 'warn'}.get(choice.relation, 'info') }}">{{ choice.label }}</span></div>
+  <p class="sub-pack-price"><strong>{{ choice.invoice.total | money }}</strong> <span>تومان · {{ (plan.duration_days | num) ~ ' روز' if plan.duration_days else 'بدون انقضا' }}</span></p>
+  {{ capacity_lines(plan.included_gb, plan.included_users) }}
+  <div class="sub-pack-foot">{{ renew_action(choice, wallet, generation, csrf_token) }}</div>
+</li>
+{%- endmacro %}
+
+{# One kind of extra capacity: choose a step and buy it. #}
+{% macro extra_form(kind, title, unit, price, options, generation, csrf_token) -%}
+<form method="post" action="/my-subscription/extra" class="sub-extra"
+      data-confirm="{{ title }} با هر {{ unit }} {{ price | money }} تومان از کیف پول خریده شود؟" data-confirm-title="خرید {{ title }}" data-confirm-label="خرید">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input type="hidden" name="generation" value="{{ generation }}">
+  <label class="form-field">{{ title }}
+    <select name="amount">
+      {% for n in options %}<option value="{{ n }}">{{ n | num }} {{ unit }} — {{ (n * price) | money }} تومان</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn btn-ghost" aria-label="خرید {{ title }}">{{ icon('cart', 'btn-ico') }}خرید</button>
+</form>
+{%- endmacro %}

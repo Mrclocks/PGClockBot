@@ -94,6 +94,8 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg_for_reseller",
                 new=AsyncMock(return_value=pg),
             ),
+            # The shop is not a sub-representative; the mocked session cannot say so.
+            patch("app.services.volume_allocation.sale_refusal", AsyncMock(return_value=None)),
             patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
             patch(
                 "app.services.orders._reseller_pg_link",
@@ -169,6 +171,8 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg_for_reseller",
                 new=AsyncMock(return_value=pg),
             ),
+            # The shop is not a sub-representative; the mocked session cannot say so.
+            patch("app.services.volume_allocation.sale_refusal", AsyncMock(return_value=None)),
             patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
             patch(
                 "app.services.orders._reseller_pg_link",

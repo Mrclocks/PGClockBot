@@ -755,9 +755,9 @@ async def nv_res_ra(
         )
         return
     if action == "res_child_pricing":
-        from app.bot.handlers.child_pricing_bot import open_child_pricing_panel
+        from app.bot.handlers.sub_representatives_bot import open_sub_representatives
 
-        await open_child_pricing_panel(
+        await open_sub_representatives(
             callback.message,
             session,
             db_user,

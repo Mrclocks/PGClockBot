@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.authz import authz_from_staff, can_shop
-from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.shop_scope import is_platform_admin, runs_a_shop, shop_owner_id
 from app.services.ticket_canned import add_canned, delete_canned
 from app.services.ticket_categories import CategoryError, add_category, delete_category
 
@@ -25,7 +25,7 @@ def canned_desk(staff: dict) -> int | None:
     """
     if is_platform_admin(staff):
         return None
-    if staff.get("role") != "reseller" or not can_shop(authz_from_staff(staff), "shop_settings"):
+    if not runs_a_shop(staff) or not can_shop(authz_from_staff(staff), "shop_settings"):
         raise PermissionError("دسترسی ندارید")
     shop_id = shop_owner_id(staff)
     if not shop_id:

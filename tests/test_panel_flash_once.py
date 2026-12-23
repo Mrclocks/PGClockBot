@@ -45,15 +45,16 @@ class PageFlashOnceTests(unittest.TestCase):
         )
         self.assertEqual(html.count('<div class="flash ok">'), 1)
 
-    def test_children_pricing_render_shows_a_single_ok_flash(self):
+    def test_sub_representatives_render_shows_a_single_ok_flash(self):
         html = page(
-            "children_pricing.html",
-            "/resellers/children-pricing",
+            "sub_representatives.html",
+            "/resellers",
             L1,
-            flash_ok="پلن ذخیره شد",
-            plans=[],
+            flash_ok="ذخیره شد",
             children=[],
-            free_credit=0,
+            q="",
+            may_create=False,
+            package=None,
         )
         self.assertEqual(html.count('<div class="flash ok">'), 1)
 

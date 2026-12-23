@@ -31,6 +31,7 @@ from app.bot.nav_input import (
     finish_text_step,
     register_cancel_code,
 )
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -253,7 +254,7 @@ _PROMPTS: dict[str, tuple[str, str, bool]] = {
 async def _ask(target: CallbackQuery | Message, state: FSMContext, actor: Actor, prompt: str, step: str) -> None:
     await ask_text(
         target, state, prompt=prompt, cancel_code=_CANCEL_CODES[actor.audience],
-        fsm_state=getattr(actor.states, step), edit=isinstance(target, CallbackQuery),
+        fsm_state=getattr(actor.states, step), edit=is_tap(target),
         cancel_button=kb.back_button(None, cancel_callback(_CANCEL_CODES[actor.audience])),
     )
 

@@ -609,10 +609,8 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
             req_l2 = Level2ProvisionRequest(
                 pg_username="evil_l2",
                 pg_password="EvilL2pw12!@",
-                pg_role_id=10,
                 idempotency_key="k-l2",
-                parent_id=int(fx.l1b.id),
-                depth=1,
+                gb=1,
             )
             with self.assertRaises(ChildProvisionError) as z:
                 await provision_level2_child(session, staff_a1, req_l2)

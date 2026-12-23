@@ -23,33 +23,15 @@ from app.db.models import (
     ShopCreditAccount,
 )
 from app.services.billing import shop_bills_usage
-from app.services.child_pricing import (
-    ChildPlanInput,
-    ChildPricingError,
-    assign_child_plan,
-    create_child_plan,
-    delete_child_plan,
-    parent_scope,
-    set_child_credit,
-    update_child_plan,
-)
 from app.services.payg_charges import PARENT_SHORTFALL_MESSAGE, ChargeRequest, list_review_charges, refund_charge, reserve_charge, send_to_review, settle_charge
 from app.services.credit_statements import LadderStep
 from app.services.payg_gate import PARENT_OVERDUE_MESSAGE, assert_shop_can_afford, charge_shop_change
 from app.services.payg_pricing import GB, ChargeEvent, ServiceChange
 from app.services.provision_gate import ProvisionError
-from app.services.shop_credit import CreditLimitChange, child_shop_ids, set_credit_limit, shop_credit_limit
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = "/resellers/children-pricing"
 L1, L2, OTHER_L1, OTHER_L2 = 5, 6, 8, 9
-
-
-def plan_input(**kw) -> ChildPlanInput:
-    base = dict(name="فروش", basis="traffic", price_per_gb=1500, user_price=0, user_price_per_30d=False, unlimited_price=None)
-    base.update(kw)
-    return ChildPlanInput(**base)
 
 
 def request(gb: int, key: str) -> ChargeRequest:
@@ -84,8 +66,14 @@ class CascadeCase(unittest.IsolatedAsyncioTestCase):
                 OrgPrincipal(id=14, depth=2, parent_id=13, status="active", reseller_profile_id=4),
             ])
             await session.commit()
-            self.plan = await create_child_plan(session, L1, plan_input())
-            await assign_child_plan(session, L1, L2, self.plan.id)
+            # A price list from before they were closed to new ones.
+            plan = ChildPricePlan(owner_shop_id=L1, name="فروش", payg_basis="traffic", payg_charge_upfront=True,
+                                  price_per_gb=1500)
+            session.add(plan)
+            await session.flush()
+            child = await session.get(ResellerProfile, 2)
+            child.child_plan_id, child.billing_mode = plan.id, "payg"
+            await session.commit()
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -99,53 +87,7 @@ class CascadeCase(unittest.IsolatedAsyncioTestCase):
             return await reserve_charge(session, await session.get(ResellerProfile, 2), request(gb, key))
 
 
-class ScopeTests(CascadeCase):
-    async def test_parents_see_and_change_only_their_own_children(self) -> None:
-        async with self.Session() as session:
-            self.assertEqual(await child_shop_ids(session, L1), [L2])
-            self.assertEqual(await child_shop_ids(session, OTHER_L1), [OTHER_L2])
-            with self.assertRaises(ChildPricingError):
-                await assign_child_plan(session, L1, OTHER_L2, self.plan.id)
-            with self.assertRaises(ChildPricingError):
-                await assign_child_plan(session, OTHER_L1, OTHER_L2, self.plan.id)  # another parent's plan
-            with self.assertRaises(ChildPricingError):
-                await set_child_credit(session, OTHER_L1, L2, 1_000, actor="x")
-
-    async def test_a_plan_that_bills_nothing_is_refused(self) -> None:
-        async with self.Session() as session:
-            for bad in (plan_input(price_per_gb=0), plan_input(name=" "), plan_input(basis="user", user_price=0)):
-                with self.subTest(bad=bad), self.assertRaises(ChildPricingError):
-                    await create_child_plan(session, L1, bad)
-
-    def test_only_level_one_staff_manage_children(self) -> None:
-        with self.assertRaises(PermissionError):
-            parent_scope({"role": "admin", "web_owner": True})
-        with self.assertRaises(PermissionError):
-            parent_scope({"role": "principal", "org_depth": 2, "bot_user_id": L2})
-
-
-class PlanEditTests(CascadeCase):
-    async def test_an_edit_prices_only_later_charges(self) -> None:
-        first = await self.reserve(10, "order:7101")
-        async with self.Session() as session:
-            await update_child_plan(session, L1, self.plan.id, plan_input(name="تازه", price_per_gb=2000))
-            with self.assertRaises(ChildPricingError):
-                await update_child_plan(session, OTHER_L1, self.plan.id, plan_input(price_per_gb=1))
-            with self.assertRaises(ChildPricingError):
-                await update_child_plan(session, L1, self.plan.id, plan_input(price_per_gb=0))
-        second = await self.reserve(10, "order:7102")
-        self.assertEqual((int(first.amount), int(second.amount)), (15_000, 20_000))
-
-    async def test_a_plan_in_use_or_of_another_parent_is_not_deleted(self) -> None:
-        async with self.Session() as session:
-            with self.assertRaises(ChildPricingError):
-                await delete_child_plan(session, L1, self.plan.id)  # still assigned to L2
-            with self.assertRaises(ChildPricingError):
-                await delete_child_plan(session, OTHER_L1, self.plan.id)
-            await assign_child_plan(session, L1, L2, None)
-            await delete_child_plan(session, L1, self.plan.id)
-            self.assertIsNone(await session.get(ChildPricePlan, self.plan.id))
-
+class PlanTests(CascadeCase):
     async def test_a_lost_price_list_refuses_the_sale_instead_of_making_it_free(self) -> None:
         async with self.Session() as session:
             profile = await session.get(ResellerProfile, 2)
@@ -219,40 +161,6 @@ class ChargeTests(CascadeCase):
     async def test_child_shops_are_never_billed_for_usage(self) -> None:
         async with self.Session() as session:
             self.assertFalse(await shop_bills_usage(session, await session.get(ResellerProfile, 2)))
-
-
-class CreditTests(CascadeCase):
-    async def test_credit_handed_to_a_child_comes_out_of_the_parents_line(self) -> None:
-        async with self.Session() as session:
-            await set_credit_limit(session, L1, CreditLimitChange(limit=30_000), actor="owner")
-            await set_child_credit(session, L1, L2, 20_000, actor="l1")
-            self.assertEqual(await shop_credit_limit(session, L1), 10_000)
-            self.assertEqual(await shop_credit_limit(session, L2), 20_000)
-            with self.assertRaises(ChildPricingError):
-                await set_child_credit(session, L1, L2, 30_001, actor="l1")
-            await set_child_credit(session, L1, L2, 30_000, actor="l1")  # its own share is not double counted
-            self.assertEqual(await shop_credit_limit(session, L1), 0)
-
-
-class TemplateTests(unittest.TestCase):
-    def test_plan_edit_and_delete_forms_are_escaped(self) -> None:
-        from types import SimpleNamespace
-
-        from jinja2 import ChainableUndefined
-
-        from app.api.app import templates
-
-        env = templates.env.overlay(undefined=ChainableUndefined)
-        plan = SimpleNamespace(id=4, name="<b>x</b>", payg_basis="user", price_per_gb=0, payg_user_price=900,
-                               payg_user_price_per_30d=True, payg_unlimited_price=None)
-        html = env.get_template("children_pricing.html").render(
-            request=SimpleNamespace(query_params={}, url=SimpleNamespace(path=PAGE), cookies={}),
-            staff={"role": "reseller"}, plans=[plan], children=[], free_credit=0, csrf_token="t",
-        )
-        self.assertNotIn("<b>x</b>", html)
-        self.assertIn(f'action="{PAGE}/plans/4"', html)
-        self.assertIn(f'action="{PAGE}/plans/4/delete"', html)
-        self.assertIn('value="user" selected', html)
 
 
 class MigrationTests(unittest.TestCase):

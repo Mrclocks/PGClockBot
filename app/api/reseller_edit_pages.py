@@ -10,11 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.pg_panel_access_pages import (
-    access_target_from_form,
-    apply_access_after_save,
-    apply_access_before_save,
-)
+from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
 from app.db.models import BotUser, ResellerProfile, Role
 from app.services.account_hold_guard import shop_hold_open
@@ -26,7 +22,9 @@ from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
+from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
+from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.resellers import (
     FEATURE_PERMS,
@@ -147,6 +145,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             from app.db.models import ResellerPlan
             from app.services.formatting import format_expire_short
             from app.services.pg_admin_subscription import get_subscription, is_current_capacity_plan
+            from app.services.representative_shares import shares_passed_on
             from app.services.reseller_capacity_view import build_capacity_view, live_capacity_from_overview
 
             sub = await get_subscription(session, profile.pg_admin_username)
@@ -159,7 +158,9 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                     **build_capacity_view(
                         sub,
                         current_capacity=is_current_capacity_plan(plan),
-                        live=live_capacity_from_overview(pg_limits),
+                        live=live_capacity_from_overview(
+                            pg_limits, await shares_passed_on(session, profile.pg_admin_username)
+                        ),
                         allocation=alloc,
                     ),
                 }
@@ -190,6 +191,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
+            "children_switch": await children_switch_state(session, profile) if is_explicit_owner_staff(staff) else None,
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
             if is_payg(profile)
             else None,
@@ -424,6 +426,11 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
             await sync_reseller_bot_runtime(profile)
         _resync_menu_if_miniapp_changed(profile, miniapp_before)
+        if form.get("children_switch_shown") and await children_switch_state(session, profile) is not None:
+            await set_may_create_children(
+                session, int(profile.id), allow=bool(form.get("can_create_children")),
+                actor_is_owner=is_explicit_owner_staff(staff),
+            )
         access_warning = await apply_access_after_save(session, profile, target=pg_access_target)
         if access_warning:
             return _redirect_reseller_edit(user_id, err=access_warning)

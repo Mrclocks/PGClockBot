@@ -33,6 +33,7 @@ from app.services.org_principals import (
 )
 from app.services.org_scope import visible_principal_ids
 from app.services.pg_panel_access import apply_pg_panel_access
+from app.services.representative_rights import attach_family_rights
 
 
 @dataclass(frozen=True)
@@ -736,6 +737,7 @@ async def resolve_bot_principal_bridge(
     )
     if staff is None:
         return None
+    staff = await attach_family_rights(session, staff)
     try:
         depth = int(principal.depth)
     except (TypeError, ValueError):

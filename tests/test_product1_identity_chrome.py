@@ -264,7 +264,6 @@ class PrincipalPageSourceContracts(unittest.TestCase):
     def test_template_never_hardcodes_pg_roles_as_hierarchy(self) -> None:
         tpl = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
         self.assertIn("نمایندگان", tpl)
-        self.assertIn("/resellers/create-child", tpl)
         self.assertNotIn("Administrator", tpl)
         self.assertNotIn("Operator", tpl)
         self.assertNotIn("pg_password_enc", tpl)
