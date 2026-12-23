@@ -217,6 +217,8 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
         from tests.test_update_owner_only import SHOP_SESSION
 
         self.harness = PanelSessionCase("run")
+        # No test runner runs the harness, so this test undoes what the harness patches for the whole process.
+        self.harness.addCleanup = self.addCleanup
         await self.harness.asyncSetUp()
         self.addAsyncCleanup(self.harness.asyncTearDown)
         self.cookie = f"session={self.harness.signer.dumps(SHOP_SESSION)}"
