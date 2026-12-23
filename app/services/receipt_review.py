@@ -22,6 +22,8 @@ from app.services.customer_trust import Trust, trust_of_many
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.orders import reject_payment
 from app.services.payment_review_actions import execute_payment_approve
+from app.services.payment_receipts import photo_counts, receipt_file_id
+from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.receipt_reject_reasons import RejectReasonError, get_reason, list_reasons, picker_items
 from app.services.receipt_rejection import tell_payer_rejected
@@ -149,6 +151,10 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
         }
         for payment, payer, plan_name in rows
     ]
+    texts = await texts_of_payments(session, [item["id"] for item in items])
+    photos = await photo_counts(session, [payment for payment, _payer, _plan in rows])
+    for item in items:
+        item.update(texts=texts.get(item["id"], []), has_photo=photos[item["id"]] > 0)
     reasons = await list_reasons(session, reviewer.shop_id) if items else []
     return {"items": items, "total": int(total or 0), "reasons": picker_items(reasons)}
 
@@ -171,7 +177,7 @@ async def _reviewable_payment(session: AsyncSession, reviewer: Reviewer, payment
 async def receipt_image(session: AsyncSession, reviewer: Reviewer, payment_id: int) -> tuple[bytes, str]:
     """The receipt photo, read with the token of the bot that received it."""
     payment, order = await _reviewable_payment(session, reviewer, payment_id)
-    file_id = (payment.receipt_file_id or "").strip()
+    file_id = (await receipt_file_id(session, payment, 0) or "").strip()
     if not file_id or file_id.startswith(STARS_RECEIPT_PREFIX):
         raise ReviewNotFound("این پرداخت رسید تصویری ندارد")
     token = await payment_bot_token(session, payment, order=order, payer_reseller_id=payment_shop_id(payment, order))

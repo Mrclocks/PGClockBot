@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import page_header %}
-{% from "_ds.html" import ds_sec %}
+{% from "_ds.html" import ds_sec, ico %}
 {% from "_deposit.html" import match_list, reuse_field, verdict_note %}
 {% block title %}بررسی واریز{% endblock %}
 {% block content %}
@@ -12,6 +12,9 @@
 <div class="card">
   <div class="card-flush-head"><h2>{{ payment.amount | money }} تومان</h2><span class="muted">پرداخت {{ payment.id | fa }}</span></div>
   <p class="muted">{% if customer %}<bdi>{{ customer.full_name or customer.username or customer.telegram_id }}</bdi>، {% endif %}<bdi dir="ltr">{{ payment.created_at | date }}</bdi></p>
+  {% for text in texts %}<p class="receipt-text" dir="auto">{{ text }}</p>{% endfor %}
+  {% for line in review.text_warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('info') }}<span>{{ line }}</span></div>{% endfor %}
+  {% if not photos %}<p class="muted">این رسید عکس ندارد؛ واریز را در حساب بانک ببینید و بعد تأیید کنید.</p>{% endif %}
   <div class="deposit-photos">
     {% for n in range(photos) %}<a href="/payments/{{ payment.id }}/receipt?n={{ n }}" target="_blank" rel="noopener"><img src="/payments/{{ payment.id }}/receipt?n={{ n }}" alt="تصویر رسید {{ (n + 1) | fa }}" loading="lazy" /></a>{% endfor %}
   </div>

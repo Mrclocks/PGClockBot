@@ -17,10 +17,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import (
-    Base, BotUser, Order, Payment, PaymentReceipt, PaymentReviewMessage, PaymentStatus, Plan,
+    Base, BotUser, Order, Payment, PaymentReceipt, PaymentReceiptText, PaymentReviewMessage, PaymentStatus, Plan,
 )
 from app.services.deposit_matching import ReceiptMarks
 from app.services import payment_receipts as pr
+from app.services.receipt_texts import TEXT_RECEIPT
 from app.services.receipts import submit_receipt
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
@@ -313,6 +314,24 @@ class ReceiptRouteTests(RoutesHarness):
         page = (await self.call(OWNER_SESSION, "GET", "/finance?tab=payments")).text
         self.assertIn('data-sort-value="31"', page)
         self.assertNotIn('data-sort-value="32"', page)
+
+    async def test_a_text_receipt_shows_its_words_escaped_and_has_no_photo(self) -> None:
+        async with AsyncSession(bind=self.engine, expire_on_commit=False) as session:
+            payment = await session.get(Payment, 1)
+            payment.receipt_file_id = TEXT_RECEIPT
+            session.add_all([
+                PaymentReceiptText(payment_id=1, text='مبلغ ۵۰ تومان "><script>x</script>', digest="a"),
+                PaymentReceiptText(payment_id=2, text="other shop words", digest="b"),
+            ])
+            await session.commit()
+        self.assertEqual((await self.call(SHOP_SESSION, "GET", "/payments/1/receipt")).content, b"F2")
+        for path in ("/finance?tab=payments", "/finance?tab=orders", "/deposits/payment/1"):
+            page = (await self.call(SHOP_SESSION, "GET", path)).text
+            self.assertIn("&lt;script&gt;x", page, path)
+            self.assertNotIn("<script>x", page, path)
+            self.assertNotIn("other shop words", page, path)
+        self.assertIn("یکی نیست", page)
+        self.assertNotIn("other shop words", (await self.call(SHOP_SESSION, "GET", "/deposits/payment/2")).text)
 
     async def test_a_receipt_is_not_stored_by_caches(self) -> None:
         response = await self.call(SHOP_SESSION, "GET", "/payments/1/receipt")

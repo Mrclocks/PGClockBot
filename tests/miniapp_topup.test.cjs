@@ -50,11 +50,11 @@ function topupForm({ preset = "100000", custom = "", method = "card", dest = "c1
   };
 }
 
-function receiptForm(paymentId, file) {
+function receiptForm(paymentId, file, extra) {
   const button = { disabled: false, isConnected: true };
   return {
-    elements: { receipt: { files: file ? [file] : [] } },
-    getAttribute: (name) => ({ "data-form": "receipt", "data-id": String(paymentId) }[name] || null),
+    elements: { receipt: { files: file ? [file] : [] }, receipt_text: { value: (extra && extra.text) || "" } },
+    getAttribute: (name) => ({ "data-form": "receipt", "data-id": String(paymentId), "data-mode": extra && extra.mode }[name] || null),
     querySelector: () => button,
   };
 }
@@ -164,6 +164,30 @@ test("receipt upload is sent once, and a lost response is not retried", async ()
   await settle();
   assert.equal(posts(env, "/receipt").length, 2, "one try, no automatic retry");
   assert.ok(env.calls.filter((c) => c.url === "/api/mini/me").length > mesBefore, "state is re-read after an unknown outcome");
+});
+
+test("a receipt text is sent alone, or before its photo which then opens the review", async () => {
+  const env = await boot([[/POST \/api\/mini\/topup\/9\/receipt/, () => ({ status: 200, body: { status: "pending", message: "ok" } })]]);
+  const send = async (mode, file, text) => {
+    env.mini.app.ACTIONS["topup-receipt"](trigger({ "data-id": 9, "data-mode": mode }));
+    const before = posts(env, "/receipt").length;
+    await env.mini.app.submitForm(receiptForm(9, file, { mode, text }));
+    await settle();
+    return posts(env, "/receipt").slice(before).map((c) => [c.url.split("/").pop(), c.body]);
+  };
+  const file = { type: "image/jpeg", size: 1000 };
+  assert.deepEqual(await send("any", null, " مبلغ ۱۰ تومان "), [["receipt-text", { text: "مبلغ ۱۰ تومان", with_photo: false }]]);
+  assert.deepEqual(await send("both", file, "x"), [["receipt-text", { text: "x", with_photo: true }], ["receipt", file]]);
+  assert.deepEqual(await send("both", file, ""), [], "both parts are needed");
+  assert.deepEqual(await send("both", null, "x"), []);
+  assert.deepEqual(await send("any", null, "  "), []);
+});
+
+test("the receipt form asks for a text only where the shop takes one", async () => {
+  const env = await boot();
+  const R = env.mini.render;
+  assert.ok(!R.receiptFormHtml(9, "photo").includes("receipt_text") && !R.receiptFormHtml(9, "<x>").includes("<x>"));
+  for (const mode of ["any", "both"]) assert.ok(R.receiptFormHtml(9, mode).includes('name="receipt_text"'));
 });
 
 test("non-image files are never uploaded", async () => {

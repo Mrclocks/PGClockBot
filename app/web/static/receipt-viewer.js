@@ -1,6 +1,6 @@
 /* The finance receipt modal. A payment may have more than one receipt photo (an album, a second page):
    the opener carries data-receipt-open (the first photo's URL) and data-receipt-count, and the modal
-   steps through the photos with «قبلی» / «بعدی»; photo n is the same URL with ?n=<index>. */
+   shows the customer's text (data-receipt-text) and steps through the photos with «قبلی» / «بعدی»; photo n is the same URL with ?n=<index>. */
 (function (root) {
   'use strict';
 
@@ -9,10 +9,10 @@
     return numbers ? numbers.faDigits(value) : String(value);
   }
 
-  /** The photo count an opener carries: a whole number from 1, else 1. */
+  /** The photo count an opener carries: a whole number from 0 (a receipt that is only a text), else 1. */
   function readCount(raw) {
     var n = Number(String(raw == null ? '' : raw).trim());
-    return Number.isInteger(n) && n >= 1 ? n : 1;
+    return String(raw == null ? '' : raw).trim() !== '' && Number.isInteger(n) && n >= 0 ? n : 1;
   }
 
   /** The URL of photo ``index`` (0 is the first), with a cache breaker so a reopened modal reloads it. */
@@ -39,9 +39,23 @@
   var counter = modal.querySelector('[data-receipt-counter]');
   var prev = modal.querySelector('[data-receipt-step="-1"]');
   var next = modal.querySelector('[data-receipt-step="1"]');
+  var frame = modal.querySelector('[data-receipt-frame]');
+  var textBox = modal.querySelector('[data-receipt-text-view]');
   var view = { base: '', index: 0, count: 1, stamp: 0 };
 
+  /** The customer's own words: always as text, never as markup. */
+  function showText(text) {
+    if (!textBox) return;
+    textBox.textContent = text;
+    textBox.hidden = !text;
+  }
+
   function show() {
+    if (frame) frame.hidden = view.count < 1;
+    if (view.count < 1) {
+      if (nav) nav.hidden = true;
+      return;
+    }
     img.src = photoUrl(view.base, view.index, view.stamp);
     img.alt = 'رسید پرداخت — ' + counterText(view.index, view.count);
     if (nav) nav.hidden = view.count < 2;
@@ -62,6 +76,7 @@
       if (!base) return;
       view = { base: base, index: 0, count: readCount(opener.getAttribute('data-receipt-count')), stamp: Date.now() };
       clear();
+      showText(opener.getAttribute('data-receipt-text') || '');
       show();
       if (root.openModal) root.openModal('modal-receipt');
       return;

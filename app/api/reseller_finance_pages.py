@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.reseller_subscription_pages import shop_owner_context
 from app.db.models import CreditStatement, ResellerCharge
 from app.services.billing import is_payg
+from app.services.deposit_text import TEXT_MAX
 from app.services.numbers import parse_int
 from app.services.payment_settlement import check_psp_payment, claim_psp_check_slot
 from app.services.redact import user_safe_error
@@ -89,8 +90,8 @@ async def _charges_page(session: AsyncSession, shop_id: int, before: int | None)
     return list((await session.scalars(query.order_by(ResellerCharge.id.desc()).limit(CHARGES_PAGE_SIZE))).all())
 
 
-async def _submit_receipt(session: AsyncSession, owner, payment_id: int | None, image: bytes) -> RedirectResponse:
-    if payment_id is None or not image:
+async def _submit_receipt(session: AsyncSession, owner, payment_id: int | None, image: bytes, text: str) -> RedirectResponse:
+    if payment_id is None or len(text) > TEXT_MAX or not (image or text.strip()):
         return _back(WALLET, err="رسید نامعتبر است")
     if len(image) > RECEIPT_MAX_BYTES:
         return _back(WALLET, err="حجم تصویر رسید باید کمتر از ۸ مگابایت باشد")
@@ -101,7 +102,7 @@ async def _submit_receipt(session: AsyncSession, owner, payment_id: int | None, 
         return _back(WALLET, err="ربات در دسترس نیست؛ کمی بعد دوباره تلاش کنید")
     try:
         result = await submit_topup_receipt(session, bot=bot, user_id=int(owner.id), shop_id=None,
-                                            telegram_id=int(owner.telegram_id), payment_id=payment_id, image=image)
+                                            telegram_id=int(owner.telegram_id), payment_id=payment_id, image=image or None, text=text)
     except TopupError as exc:
         return _back(WALLET, err=str(exc))
     finally:
@@ -148,12 +149,13 @@ def register_reseller_finance_pages(app: FastAPI, *, render: Callable, require_s
                                                    "topup": start.payload()})
 
     @app.post(WALLET + "/topup/{payment_id}/receipt")
-    async def my_wallet_receipt(payment_id: int, receipt: UploadFile = File(...),
+    async def my_wallet_receipt(payment_id: int, receipt: UploadFile | None = File(None),
+                                receipt_text: str = Form(""),
                                 staff: dict = Depends(require_staff),
                                 session: AsyncSession = Depends(get_db)) -> RedirectResponse:
         owner, _profile = await shop_owner_context(session, staff)
-        image = await receipt.read(RECEIPT_MAX_BYTES + 1)
-        return await _submit_receipt(session, owner, _positive_id(payment_id), image)
+        image = await receipt.read(RECEIPT_MAX_BYTES + 1) if receipt is not None else b""
+        return await _submit_receipt(session, owner, _positive_id(payment_id), image, receipt_text)
 
     @app.post(f"{WALLET}/check")
     async def my_wallet_check(settlement_id: str = Form(""), staff: dict = Depends(require_staff),

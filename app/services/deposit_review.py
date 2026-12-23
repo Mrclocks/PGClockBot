@@ -7,7 +7,7 @@ authorized person to accept a deposit that was used before.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,6 +32,7 @@ from app.services.deposit_matching import (
     DepositMatch,
     find_matches,
 )
+from app.services.receipt_texts import is_unusual_text, text_warnings
 from app.services.shop_manual_adjust import parse_reason
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
@@ -52,6 +53,8 @@ class DepositReview:
     evidence: DepositEvidence
     matches: list[DepositMatch]
     needs_tracking: bool
+    # What staff should check in the customer's texts, as plain text.
+    text_warnings: list[str] = field(default_factory=list)
 
     @property
     def is_waiting(self) -> bool:
@@ -82,7 +85,10 @@ async def load_review(session: AsyncSession, shop_id: int | None, payment_id: in
     matches = await find_matches(
         session, shop_id, evidence, payment_id=int(payment.id), similar=rules.warns_similar
     )
-    return DepositReview(payment, evidence, matches, rules.needs_tracking and not evidence.tracking_number)
+    return DepositReview(
+        payment, evidence, matches, rules.needs_tracking and not evidence.tracking_number,
+        await text_warnings(session, payment, shop_id),
+    )
 
 
 async def save_facts(
@@ -156,8 +162,8 @@ async def matches_of_receipt(session: AsyncSession, payment: Payment, shop_id: i
 
 
 async def needs_person(session: AsyncSession, payment: Payment, shop_id: int | None) -> bool:
-    """Whether automatic approval must leave this receipt to a person because of its deposit."""
-    if (await shop_rules(session, shop_id)).needs_tracking:
+    """Whether automatic approval must leave this receipt to a person because of its deposit or its text."""
+    if (await shop_rules(session, shop_id)).needs_tracking or await is_unusual_text(session, payment, shop_id):
         return True
     matches = await matches_of_receipt(session, payment, shop_id)
     return matches is None or bool(matches)

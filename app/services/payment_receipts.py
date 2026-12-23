@@ -12,16 +12,18 @@ handled at the same moment: whichever runs after the review cards exist sends it
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentReceipt, PaymentReceiptFingerprint, PaymentReviewMessage, PaymentStatus
 from app.services.formatting import format_message
+from app.services.receipt_texts import claim_unsent_texts, is_text_receipt
 
 logger = logging.getLogger(__name__)
 
@@ -112,9 +114,25 @@ async def extra_receipt_counts(session: AsyncSession, payment_ids: list[int]) ->
     return {int(pid): int(count) for pid, count in rows.all()}
 
 
+def first_photo_count(payment: Payment) -> int:
+    """1 when the receipt itself is a photo, 0 for a receipt that opened with a text."""
+    return 0 if is_text_receipt(payment) else 1
+
+
+async def photo_counts(session: AsyncSession, payments: Sequence[Payment]) -> dict[int, int]:
+    """How many photos each payment of a page has, its receipt included, in one query."""
+    extra = await extra_receipt_counts(session, [int(payment.id) for payment in payments])
+    return {int(p.id): first_photo_count(p) + extra.get(int(p.id), 0) for p in payments}
+
+
 async def receipt_file_id(session: AsyncSession, payment: Payment, index: int) -> str | None:
-    """The payment's ``index``-th photo: 0 is the first receipt, then the extra ones in the order sent."""
-    if index == 0:
+    """The payment's ``index``-th photo: the first receipt, then the extra ones in the order sent.
+
+    A receipt that opened with a text has only the photos sent after it.
+    """
+    if is_text_receipt(payment):
+        index += 1
+    elif index == 0:
         return payment.receipt_file_id
     if index < 0 or index > MAX_EXTRA_RECEIPTS:
         return None
@@ -127,8 +145,45 @@ async def receipt_file_id(session: AsyncSession, payment: Payment, index: int) -
     )
 
 
+async def forget_held_photo(session: AsyncSession, payment_id: int, file_id: str) -> None:
+    """Drop the kept copy of a photo that just became the payment's receipt. Commits."""
+    await session.execute(
+        delete(PaymentReceipt)
+        .where(PaymentReceipt.payment_id == int(payment_id), PaymentReceipt.file_id == file_id)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+
+
+async def held_photo(session: AsyncSession, payment_id: int) -> tuple[str, str | None] | None:
+    """The first photo kept while the receipt still misses its text: file id and unique id."""
+    row = (await session.execute(
+        select(PaymentReceipt.file_id, PaymentReceipt.file_unique_id)
+        .where(PaymentReceipt.payment_id == int(payment_id)).order_by(PaymentReceipt.id).limit(1)
+    )).first()
+    return (row[0], row[1]) if row is not None else None
+
+
+async def _forward_texts(session: AsyncSession, payment_id: int, *, bot: Bot, cards: list) -> int:
+    """Texts the review cards do not show in full, sent under them as plain text."""
+    sent = 0
+    for text, note in await claim_unsent_texts(session, payment_id):
+        body = f"📝 متن رسید پرداخت #{int(payment_id)} — بررسی با همان پیام بالا\n\n{text}" + (f"\n\n{note}" if note else "")
+        for chat_id, message_id in cards:
+            try:
+                await bot.send_message(
+                    chat_id=int(chat_id), text=body, parse_mode=None,
+                    reply_to_message_id=int(message_id), allow_sending_without_reply=True,
+                )
+                sent += 1
+            except TelegramAPIError:
+                # The text stays on the payment and in the web panel; one closed chat must not stop the rest.
+                logger.warning("receipt text forward failed payment=%s chat=%s", payment_id, chat_id, exc_info=True)
+    return sent
+
+
 async def forward_extra_receipts(session: AsyncSession, payment_id: int, *, bot: Bot) -> int:
-    """Send the payment's not yet forwarded photos under its review cards on ``bot``; returns photos sent.
+    """Send the payment's not yet forwarded photos and texts under its review cards; returns messages sent.
 
     Nothing is claimed while ``bot`` has no review card for the payment yet: the run that sends the
     cards forwards them afterwards. A photo's file id belongs to the bot that received it, so only
@@ -144,6 +199,7 @@ async def forward_extra_receipts(session: AsyncSession, payment_id: int, *, bot:
     )).all())
     if not cards:
         return 0
+    sent = await _forward_texts(session, payment_id, bot=bot, cards=cards)
     claimed = list((await session.execute(
         update(PaymentReceipt)
         .where(PaymentReceipt.payment_id == int(payment_id), PaymentReceipt.forwarded_at.is_(None))
@@ -152,7 +208,6 @@ async def forward_extra_receipts(session: AsyncSession, payment_id: int, *, bot:
         .execution_options(synchronize_session=False)
     )).all())
     await session.commit()
-    sent = 0
     for _receipt_id, file_id, note in sorted(claimed):
         for chat_id, message_id in cards:
             try:

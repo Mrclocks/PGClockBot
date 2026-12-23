@@ -14,6 +14,11 @@
 {%- else -%}مالی
 {%- endif -%}
 {% endblock %}
+{# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
+{% macro receipt_opener(pay) %}
+{% set photos = (receipt_photos or {}).get(pay.id, 1) %}
+<button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ photos }}" data-receipt-text="{{ (receipt_texts or {}).get(pay.id, []) | join('\n\n') }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if photos > 1 %} ({{ photos | num }}){% endif %}</button>
+{% endmacro %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
 {% set has_finance_settings = can_finance_settings or can_view_trust or can_use_deposits or export_datasets %}
@@ -131,7 +136,7 @@
           {% if has_receipt or can_act %}
           {% call row_actions() %}
             {% if has_receipt %}
-            <button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ 1 + (extra_receipts or {}).get(pay.id, 0) }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if (extra_receipts or {}).get(pay.id) %} ({{ (1 + extra_receipts[pay.id]) | num }}){% endif %}</button>
+            {{ receipt_opener(pay) }}
             {% endif %}
             {% if pay and pay.status == 'pending' %}
               <form method="post" action="/orders/{{ o.id }}/approve" data-confirm="این سفارش تأیید و محصول ارسال شود؟" data-confirm-title="تأیید سفارش" data-confirm-label="تأیید">
@@ -288,7 +293,7 @@
           {% if p.status == 'pending' or can_void_row or can_retry_void or (p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:')) %}
           {% call row_actions() %}
             {% if p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:') %}
-            <button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ p.id }}/receipt" data-receipt-count="{{ 1 + (extra_receipts or {}).get(p.id, 0) }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if (extra_receipts or {}).get(p.id) %} ({{ (1 + extra_receipts[p.id]) | num }}){% endif %}</button>
+            {{ receipt_opener(p) }}
             {% endif %}
             {% if p.status == 'pending' %}
             {% if p.method == 'card' and p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
@@ -509,7 +514,8 @@
       </div>
     </div>
     <div class="receipt-modal-body">
-      <div class="receipt-modal-frame">
+      <p class="receipt-text" data-receipt-text-view dir="auto" hidden></p>
+      <div class="receipt-modal-frame" data-receipt-frame>
         <img id="receipt-modal-img" class="receipt-modal-img" alt="رسید پرداخت" />
       </div>
       {#- A payment with more than one photo steps through them; hidden for a single photo. -#}

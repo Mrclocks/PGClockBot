@@ -97,6 +97,12 @@ test("the receipt photo is fetched with initData and shown from a blob URL that 
   assert.deepEqual(env.revoked, ["blob:receipt-1"]);
 });
 
+test("a text receipt shows its escaped words and never asks for a photo", async () => {
+  const env = await boot("admin");
+  const html = env.mini.render.reviewSheetHtml({ id: 10, amount: 1, texts: ["<img src=y>"], has_photo: false }, "", "");
+  assert.ok(html.includes("&lt;img src=y&gt;") && !html.includes("<img") && html.includes("عکس ندارد"));
+});
+
 test("only a blob: URL is ever used as the photo source", async () => {
   const env = await boot("admin");
   env.context.URL.createObjectURL = () => "javascript:alert(1)";

@@ -2791,6 +2791,28 @@ class PaymentReceipt(Base):
     forwarded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class PaymentReceiptText(Base):
+    """A text a customer sent as the receipt of a card transfer, or beside its photo.
+
+    ``digest`` finds the same text on another payment. ``forwarded_at`` is claimed once when staff get the text.
+    """
+
+    __tablename__ = "payment_receipt_texts"
+    __table_args__ = (
+        Index("uq_payment_receipt_texts_payment_digest", "payment_id", "digest", unique=True),
+        Index("ix_payment_receipt_texts_digest", "digest"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"))
+    text: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(String(64))
+    # What staff should check about this text, shown with it when it is sent under the review cards (plain text).
+    review_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    forwarded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class PaymentReceiptFingerprint(Base):
     """Telegram file_unique_id + image sha256 for duplicate-receipt review warnings."""
 

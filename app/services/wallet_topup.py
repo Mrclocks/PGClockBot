@@ -21,7 +21,7 @@ from typing import Any
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import BufferedInputFile
+from aiogram.types import BufferedInputFile, PhotoSize
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,7 +57,9 @@ from app.services.payment_settlement import (
     public_checkout_button_url,
 )
 from app.services.psp_gateways import enabled_psp_gateways
-from app.services.receipts import submit_receipt
+from app.services.receipt_intake import keep_receipt_text, web_receipt_problem
+from app.services.receipt_mode import PHOTO, mode_of
+from app.services.receipts import submit_receipt, submit_text_receipt
 from app.services.rich_text import visible_text
 from app.services.users import on
 
@@ -221,6 +223,7 @@ def topup_options(ui: dict) -> dict[str, Any]:
             "key": key,
             "label": visible_text(ui.get(label_key)) or fallback,
             "needs_receipt": key in RECEIPT_METHODS,
+            "receipt_mode": mode_of(ui, key),
             "choices": _method_choices(key, ui),
         })
     return {
@@ -228,6 +231,8 @@ def topup_options(ui: dict) -> dict[str, Any]:
         "presets": parse_topup_presets(ui)[:PRESET_LIMIT],
         "min_amount": MIN_TOPUP_AMOUNT,
         "max_amount": MAX_TOPUP_AMOUNT,
+        # What a card top-up that still waits for its receipt takes: photo, text or both.
+        "receipt_mode": mode_of(ui, "card"),
         "bot_only": any(on(ui.get(TOPUP_METHODS[key][0])) for key in ("bbc", "cardpay")),
     }
 
@@ -240,6 +245,7 @@ class TopupStart:
     method: str
     amount: int
     needs_receipt: bool
+    receipt_mode: str = PHOTO
     card_number: str | None = None
     card_holder: str | None = None
     gateway_name: str | None = None
@@ -377,6 +383,7 @@ async def _prepare_payment(
     value = int(payment.amount)
     start = TopupStart(
         payment_id=int(payment.id), method=method, amount=value, needs_receipt=method in RECEIPT_METHODS,
+        receipt_mode=mode_of(ui, method),
     )
     if method == "psp":
         settlement, card = await create_psp_checkout_with_details(
@@ -455,44 +462,39 @@ async def submit_topup_receipt(
     shop_id: int | None,
     telegram_id: int,
     payment_id: int,
-    image: bytes,
+    image: bytes | None,
+    text: str = "",
 ) -> ReceiptResult:
-    """Send the image to the customer's own chat, then hand the photo to ``submit_receipt``.
+    """Take a top-up's receipt from outside the bot: its image, its text or both.
+
+    The image is sent to the customer's own chat, then handed to ``submit_receipt``.
 
     The photo in their chat is the customer's copy and gives reviewers the same
     Telegram file as a receipt sent in the bot, so ``bot`` must be the purse's own bot.
     Only the first receipt is accepted.
     """
-    if not image or len(image) > RECEIPT_MAX_BYTES:
-        raise TopupError("حجم تصویر رسید باید کمتر از ۸ مگابایت باشد")
-    kind = receipt_image_kind(image)
-    if kind is None:
-        raise TopupError("فقط تصویر JPG یا PNG رسید را بفرستید")
+    image = image or None
+    kind = _checked_image_kind(image) if image else None
     payment = await _receipt_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
     try:
         await assert_review_room(session, user_id=int(user_id), shop_id=shop_id, payment_id=int(payment.id))
     except PaymentLimitError as exc:
         await session.commit()
         raise TopupError(str(exc)) from exc
+    await _keep_text_or_refuse(session, payment, has_photo=image is not None, text=text)
     # End the read transaction, and the customer lock the check took, before talking to Telegram.
     await session.commit()
     try:
-        sent = await bot.send_photo(
-            chat_id=int(telegram_id),
-            photo=BufferedInputFile(image, filename=f"receipt-{int(payment.id)}.{kind}"),
-            caption=f"رسید شارژ کیف پول #{int(payment.id)} از مینی‌اپ",
-        )
-    except TelegramAPIError as exc:
-        logger.warning("mini app receipt upload failed payment=%s", payment.id, exc_info=True)
-        raise TopupError("ارسال رسید ناموفق بود؛ مطمئن شوید ربات را در تلگرام Start کرده‌اید و دوباره تلاش کنید") from exc
-    photo = (sent.photo or [None])[-1]
-    if photo is None:
-        raise TopupError("ارسال رسید ناموفق بود؛ دوباره تلاش کنید")
-    try:
-        answer = await submit_receipt(
-            session, payment, bot=bot, file_id=photo.file_id,
-            file_unique_id=photo.file_unique_id, user_tg_id=int(telegram_id), first_only=True,
-        )
+        if image is None:
+            answer = await submit_text_receipt(session, payment, bot=bot, user_tg_id=int(telegram_id))
+        else:
+            photo = await _photo_in_customer_chat(bot, int(telegram_id), payment, image, str(kind))
+            answer = await submit_receipt(
+                session, payment, bot=bot, file_id=photo.file_id,
+                file_unique_id=photo.file_unique_id, user_tg_id=int(telegram_id), first_only=True,
+            )
+    except TopupError:
+        raise
     except ValueError as exc:
         raise TopupError("رسید این پرداخت قبلاً ثبت شده یا پرداخت دیگر باز نیست") from exc
     await session.refresh(payment)
@@ -502,6 +504,47 @@ async def submit_topup_receipt(
     if payment.status == PaymentStatus.APPROVED.value:
         return ReceiptResult(status="approved", message="کیف پول شارژ شد")
     return ReceiptResult(status="pending", message="رسید ثبت شد؛ پس از تأیید، کیف پول شارژ می‌شود")
+
+
+def _checked_image_kind(image: bytes) -> str:
+    if len(image) > RECEIPT_MAX_BYTES:
+        raise TopupError("حجم تصویر رسید باید کمتر از ۸ مگابایت باشد")
+    kind = receipt_image_kind(image)
+    if kind is None:
+        raise TopupError("فقط تصویر JPG یا PNG رسید را بفرستید")
+    return kind
+
+
+async def _keep_text_or_refuse(session: AsyncSession, payment: Payment, *, has_photo: bool, text: str) -> None:
+    problem = await web_receipt_problem(session, payment, has_photo=has_photo, text=text)
+    if problem:
+        raise TopupError(problem)
+    await keep_receipt_text(session, payment, text)
+
+
+async def keep_topup_text(
+    session: AsyncSession, *, user_id: int, shop_id: int | None, payment_id: int, text: str
+) -> None:
+    """Keep a receipt's text while its image is still being uploaded; the image then opens the review."""
+    payment = await _receipt_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
+    await _keep_text_or_refuse(session, payment, has_photo=True, text=text)
+
+
+async def _photo_in_customer_chat(bot: Bot, telegram_id: int, payment: Payment, image: bytes, kind: str) -> PhotoSize:
+    """The customer's own copy; it gives reviewers the same Telegram file as a receipt sent in the bot."""
+    try:
+        sent = await bot.send_photo(
+            chat_id=telegram_id,
+            photo=BufferedInputFile(image, filename=f"receipt-{int(payment.id)}.{kind}"),
+            caption=f"رسید شارژ کیف پول #{int(payment.id)} از مینی‌اپ",
+        )
+    except TelegramAPIError as exc:
+        logger.warning("mini app receipt upload failed payment=%s", payment.id, exc_info=True)
+        raise TopupError("ارسال رسید ناموفق بود؛ مطمئن شوید ربات را در تلگرام Start کرده‌اید و دوباره تلاش کنید") from exc
+    photo = (sent.photo or [None])[-1]
+    if photo is None:
+        raise TopupError("ارسال رسید ناموفق بود؛ دوباره تلاش کنید")
+    return photo
 
 
 async def recent_topups(

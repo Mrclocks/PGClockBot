@@ -94,6 +94,15 @@ class OwnerTests(FinancePagesCase):
         self.assertIn("6037-0000", page.text)
         self.assertIn("/my-subscription/wallet/topup/7/receipt", page.text)
 
+    async def test_the_receipt_form_asks_for_a_text_where_the_platform_takes_one(self) -> None:
+        for mode, asks in (("photo", False), ("any", True), ("both", True)):
+            start = AsyncMock(return_value=TopupStart(
+                payment_id=7, method="card", amount=50_000, needs_receipt=True, receipt_mode=mode, card_number="6037",
+            ))
+            with patch("app.api.reseller_finance_pages.start_topup", start):
+                page = await self.client.post("/my-subscription/wallet/topup", data={"amount": "50000", "method": "card"})
+            self.assertEqual('name="receipt_text"' in page.text, asks, mode)
+
     async def test_refused_top_up_shows_a_safe_message(self) -> None:
         with patch("app.api.reseller_finance_pages.start_topup", AsyncMock(side_effect=TopupError("مبلغ کم است"))):
             response = await self.client.post("/my-subscription/wallet/topup", data={"amount": "1", "method": "card"})
@@ -111,6 +120,12 @@ class OwnerTests(FinancePagesCase):
             submit.assert_not_awaited()
             ok = await self.client.post("/my-subscription/wallet/topup/7/receipt",
                                         files={"receipt": ("r.jpg", b"\xff\xd8\xff", "image/jpeg")})
+            text = await self.client.post("/my-subscription/wallet/topup/7/receipt", data={"receipt_text": "مبلغ ۱۰ تومان"},
+                                          files={"receipt": ("", b"", "application/octet-stream")})
+            self.assertIn("ok=", text.headers["location"])
+            self.assertEqual((submit.await_args.kwargs["image"], submit.await_args.kwargs["text"]), (None, "مبلغ ۱۰ تومان"))
+            empty = await self.client.post("/my-subscription/wallet/topup/7/receipt", data={"receipt_text": " "})
+            self.assertIn("err=", empty.headers["location"])
         self.assertIn("ok=", ok.headers["location"])
         kwargs = submit.await_args.kwargs
         self.assertEqual((kwargs["user_id"], kwargs["shop_id"], kwargs["telegram_id"], kwargs["payment_id"]),

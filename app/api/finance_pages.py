@@ -33,7 +33,8 @@ from app.services.list_query import (
 )
 from app.services import customer_trust as trust
 from app.services.payment_voids import list_voids
-from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
+from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
+from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
@@ -83,6 +84,14 @@ def _payment_search_clause(pat: str, needle: str):
     if "خرید" in needle:
         parts.append(Payment.is_wallet_topup.is_(False))
     return or_(*parts)
+
+
+async def _receipt_ctx(session: AsyncSession, payments: list[Payment]) -> dict[str, dict]:
+    """The receipt photos and texts of the payments shown on the page."""
+    return {
+        "receipt_photos": await photo_counts(session, payments),
+        "receipt_texts": await texts_of_payments(session, [int(payment.id) for payment in payments]),
+    }
 
 
 async def _authorize_receipt_access(
@@ -229,8 +238,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "orders": [],
             "payments_by_order": {},
             "payments": [],
-            # Extra receipt photos per payment shown on the page (payment_receipts).
-            "extra_receipts": {},
+            # Receipt photos and texts per payment shown on the page.
+            "receipt_photos": {},
+            "receipt_texts": {},
             "payers": {},
             "delivery_failures": [],
             "stuck_paid_orders": [],
@@ -422,9 +432,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             ctx["orders"] = orders
             ctx["order_renewal_services"] = await renewal_service_labels(session, list(orders))
             ctx["payments_by_order"] = payments_by_order
-            ctx["extra_receipts"] = await extra_receipt_counts(
-                session, [int(p.id) for p in payments_by_order.values()]
-            )
+            ctx.update(await _receipt_ctx(session, list(payments_by_order.values())))
             ctx["pager"] = pager
             ctx["stuck_order_ids"] = {
                 int(o.id)
@@ -523,7 +531,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 }
             ctx["payments"] = payments
             ctx["payers"] = payers
-            ctx["extra_receipts"] = await extra_receipt_counts(session, [int(p.id) for p in payments])
+            ctx.update(await _receipt_ctx(session, list(payments)))
             ctx["pager"] = pager
             ctx["can_void_payment"] = can_shop(authz, "payment_void") and (
                 is_platform_admin(staff) or bool(shop_owner_id(staff))

@@ -30,6 +30,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.deposit_review import needs_person
 from app.services.trust_limits import holds_receipt
 from app.services.receipt_risk import assess_receipt, holds_auto_approval
+from app.services.receipt_texts import TEXT_RECEIPT
 from app.services.receipts import auto_approve_receipt
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,8 @@ def _waiting_clause() -> ColumnElement[bool]:
         Payment.is_wallet_topup.is_(False),
         Payment.receipt_at.is_not(None),
         Payment.receipt_file_id.is_not(None),
+        # A receipt without a photo always waits for a person.
+        Payment.receipt_file_id != TEXT_RECEIPT,
         Order.status == OrderStatus.AWAITING_APPROVAL.value,
         or_(Order.note.is_(None), and_(*[~Order.note.like(f"{prefix}%") for prefix in MUTATION_NOTE_PREFIXES])),
     )

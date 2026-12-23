@@ -997,7 +997,7 @@
     return viewHead(user.name || "حساب من", "حساب")
       + R.walletCardHtml(customer(), { features: features() })
       + cashbackHtml()
-      + (topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent) : "")
+      + (topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "")
       + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
       + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
           ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">تراکنش‌های بیشتر</button>' : ""}</section>`;
@@ -1904,9 +1904,9 @@
     });
   }
 
-  function openReceiptSheet(paymentId) {
+  function openReceiptSheet(paymentId, mode) {
     state.topupCurrent = null;
-    openSheet("receipt", "ارسال رسید", R.receiptFormHtml(paymentId));
+    openSheet("receipt", "ارسال رسید", R.receiptFormHtml(paymentId, mode));
   }
 
   /** Re-encode as a bounded JPEG: smaller upload, and the photo's location data is dropped. */
@@ -1929,24 +1929,38 @@
     throw new Error("این نوع تصویر پشتیبانی نمی‌شود؛ عکس JPG یا PNG انتخاب کنید");
   }
 
+  /** What the shop still wants before the receipt can be sent, or "" when it is enough. */
+  function missingReceiptPart(mode, hasPhoto, hasText) {
+    if (mode === "both" && hasPhoto && !hasText) return "متن رسید یا پیامک بانک را هم بنویسید";
+    if (mode === "any") return hasPhoto || hasText ? "" : "تصویر رسید را انتخاب کنید یا متن آن را بنویسید";
+    return hasPhoto ? "" : "تصویر رسید را انتخاب کنید";
+  }
+
   async function uploadReceipt(form) {
     const paymentId = intAttr(form, "data-id");
     const button = form.querySelector("button[type=submit]");
     const files = form.elements.receipt && form.elements.receipt.files;
-    if (!paymentId || !files || !files.length) {
-      core.toast("تصویر رسید را انتخاب کنید", "err");
+    const hasPhoto = Boolean(files && files.length);
+    const text = String((form.elements.receipt_text && form.elements.receipt_text.value) || "").trim();
+    const mode = form.getAttribute("data-mode") || "photo";
+    const missing = missingReceiptPart(mode, hasPhoto, Boolean(text));
+    if (!paymentId || missing) {
+      core.toast(missing || "تصویر رسید را انتخاب کنید", "err");
       return;
     }
     await guarded("receipt:" + paymentId, button, async () => {
       let image;
       try {
-        image = await prepareReceipt(files[0]);
+        image = hasPhoto ? await prepareReceipt(files[0]) : null;
       } catch (err) {
         core.toast(err.message, "err");
         return;
       }
       try {
-        const res = await core.api(`/api/mini/topup/${paymentId}/receipt`, { method: "POST", raw: image });
+        let res = null;
+        // The text goes first; with a photo it is only kept, and the photo then opens the review with both.
+        if (text) res = await core.api(`/api/mini/topup/${paymentId}/receipt-text`, { method: "POST", body: { text, with_photo: hasPhoto } });
+        if (hasPhoto) res = await core.api(`/api/mini/topup/${paymentId}/receipt`, { method: "POST", raw: image });
         core.toast(res.message || "رسید ثبت شد");
         closeSheet();
       } catch (err) {
@@ -2467,6 +2481,7 @@
     const item = findReviewItem(id);
     if (!item) return;
     const seq = openSheet("review", `رسید #${core.num(id)}`, R.reviewSheetHtml(item, "", ""), { paymentId: id });
+    if (item.has_photo === false) return;
     let url = "";
     let error = "";
     try {
@@ -2737,7 +2752,7 @@
     "close-sheet": () => closeSheet(),
     back: () => onTelegramBack(),
     topup: () => openTopup(),
-    "topup-receipt": (el) => openReceiptSheet(intAttr(el, "data-id")),
+    "topup-receipt": (el) => openReceiptSheet(intAttr(el, "data-id"), el.getAttribute("data-mode")),
     "open-topup-link": () => openTopupLink(),
     "atlas-receipt": () => {
       const url = state.topupCurrent && state.topupCurrent.atlas_receipt_url;

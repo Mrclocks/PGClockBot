@@ -22,7 +22,8 @@ from app.services.deposit_ledger import PERMISSION, DepositError
 from app.services.deposit_review import NOT_WAITING, allow_reuse, load_review, save_facts
 from app.services.deposit_text import paid_on_text
 from app.services.orders import approve_payment
-from app.services.payment_receipts import count_extra_receipts
+from app.services.payment_receipts import photo_counts
+from app.services.receipt_texts import texts_of
 from app.services.payment_settlement import notify_after_settlement
 from app.services.redact import operator_error
 from app.services.staff_audit import actor_from_staff
@@ -79,7 +80,8 @@ def register_deposit_review_pages(
         context = {
             "staff": staff, "review": review, "payment": review.payment, "matches": review.matches,
             "customer": await session.get(BotUser, int(review.payment.user_id)), "v": facts,
-            "photos": 1 + await count_extra_receipts(session, payment_id), "can_override": may_override(staff),
+            "photos": (await photo_counts(session, [review.payment]))[payment_id],
+            "texts": await texts_of(session, payment_id), "can_override": may_override(staff),
             "can_open": can_shop(authz_from_staff(staff), PERMISSION), "is_used": review.is_used, "flash_err": error, "flash_ok": None if error else result_text(request),
         }
         return render(request, "deposit_review.html", context, status_code=400 if error else 200)

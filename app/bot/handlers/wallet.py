@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import bbc_checkout_view as bbc_view
@@ -19,19 +17,18 @@ from app.bot.handlers.customer_orders import with_orders_button
 from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, checkout_message, psp_gateway_picker
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
-from app.db.models import BotUser, Order, Payment, PaymentMethod, PaymentStatus
+from app.db.models import BotUser, Payment, PaymentMethod
 from app.services.bbc_settlement import (
     CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, reusable_bbc_topup, start_bbc_checkout,
 )
-from app.services.payment_receipts import EXTRA_RECEIPT_WINDOW
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
 from app.services.orders import MIN_TOPUP_AMOUNT, create_wallet_topup
 from app.services.payment_limits import PaymentLimitError
 from app.services.psp_gateways import gateway_choices
-from app.bot.nav_input import retire_prompt_buttons
-from app.services.receipts import submit_receipt
-from app.services.shop_scope import payment_shop_clause
+from app.bot.receipt_input import handle_receipt
+from app.services.receipt_intake import payment_awaiting_receipt
+from app.services.receipt_mode import ask_receipt, mode_of
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
 from app.services.rich_screens import WALLET_HISTORY, shows_rich
@@ -400,7 +397,7 @@ async def _topup_instructions(
         amount = display_amount(quote, amount)
     rows: list[list[InlineKeyboardButton]] = []
     shop_title = rich_plain_text(ui.get("shop_title")) or ""
-    append = f"\n\nسپس عکس رسید را بفرستید.\n(پرداخت #{payment.id})" + (
+    append = f"\n\nسپس {ask_receipt(mode_of(ui, method))}.\n(پرداخت #{payment.id})" + (
         validity_note(quote) if quote is not None else ""
     )
     raw = ""
@@ -727,7 +724,7 @@ async def wtop_choose_method(
     if callback.message:
         from app.bot.nav_input import remember_prompt, with_cancel_row
 
-        hint = "\n\nعکس رسید را بفرستید یا انصراف بزنید:"
+        hint = f"\n\n{ask_receipt(mode_of(ui, method))} یا انصراف بزنید:"
         await safe_edit_text(
             callback.message,
             text + hint,
@@ -789,7 +786,7 @@ async def wallet_choose_method_cancel(
     await _show_methods_for_typed_amount(message, state, ui, amount, push=False, note=note)
 
 @router.message(WalletStates.waiting_receipt, F.photo)
-async def wallet_receipt_photo(
+async def wallet_receipt_message(
     message: Message,
     state: FSMContext,
     session: AsyncSession,
@@ -812,34 +809,11 @@ async def wallet_receipt_photo(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    photo = message.photo[-1]
-    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
-    await retire_prompt_buttons(message, state)
-    await state.clear()
-    text = await submit_receipt(
-        session,
-        payment,
-        bot=message.bot,
-        file_id=photo.file_id,
-        file_unique_id=getattr(photo, "file_unique_id", None),
-        user_tg_id=message.from_user.id if message.from_user else None,
+    await handle_receipt(
+        message, session, db_user, state, payment,
+        is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
     )
-    # Receipt ack only — do not re-send welcome (restore_main_reply would glue the notice under it).
-    from app.bot.menu_nav import acknowledge_receipt, clear_checkout_nav
 
-    if text:
-        await acknowledge_receipt(
-            message,
-            session,
-            db_user,
-            text=text,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-            order=await session.get(Order, payment.order_id) if payment.order_id else None,
-        )
-    else:
-        await clear_checkout_nav(state)
 
 @router.message(WalletStates.waiting_receipt)
 async def wallet_receipt_cancel(
@@ -874,7 +848,10 @@ async def wallet_receipt_cancel(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    await message.answer("عکس رسید را بفرستید یا انصراف بزنید.")
+    if message.text:
+        await wallet_receipt_message(message, state, session, db_user, is_reseller_bot, reseller_owner_id)
+        return
+    await message.answer("رسید را به صورت عکس یا متن بفرستید یا انصراف بزنید.")
 
 # Only outside any input step: a photo sent while a flow waits for one (a group message, for example) is that flow's.
 @router.message(F.photo, StateFilter(None))
@@ -891,49 +868,13 @@ async def generic_receipt(
     A payment still waiting for its receipt comes first; otherwise a photo sent soon after the receipt
     of a pending payment joins that payment (a second page, an album) instead of being ignored.
     """
-    extra_since = datetime.now(timezone.utc) - EXTRA_RECEIPT_WINDOW
-    result = await session.execute(
-        select(Payment)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .where(
-            Payment.user_id == db_user.id,
-            Payment.status == PaymentStatus.PENDING.value,
-            or_(Payment.receipt_file_id.is_(None), Payment.receipt_at >= extra_since),
-            # Only a payment of the shop whose bot received the photo.
-            payment_shop_clause(current_shop_reseller_id()),
-        )
-        .order_by(Payment.receipt_file_id.is_not(None), Payment.id.desc())
-        .limit(1)
-    )
-    payment = result.scalar_one_or_none()
+    payment = await payment_awaiting_receipt(session, int(db_user.id), current_shop_reseller_id())
     if not payment:
         return
-    photo = message.photo[-1]
-    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
-    await retire_prompt_buttons(message, state)
-    text = await submit_receipt(
-        session,
-        payment,
-        bot=message.bot,
-        file_id=photo.file_id,
-        file_unique_id=getattr(photo, "file_unique_id", None),
-        user_tg_id=message.from_user.id if message.from_user else None,
+    await handle_receipt(
+        message, session, db_user, state, payment,
+        is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
     )
-    from app.bot.menu_nav import acknowledge_receipt, clear_checkout_nav
-
-    if text:
-        await acknowledge_receipt(
-            message,
-            session,
-            db_user,
-            text=text,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-            order=await session.get(Order, payment.order_id) if payment.order_id else None,
-        )
-    else:
-        await clear_checkout_nav(state)
 
 
 def _register_wallet_cancel_codes() -> None:
