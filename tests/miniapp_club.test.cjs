@@ -56,12 +56,13 @@ const clubReads = (env) => env.calls.filter((c) => c.url === "/api/mini/club").l
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-test("club screen escapes every customer and admin text and disables unaffordable rewards", async () => {
+test("club screen escapes every customer and admin text; a reward the points do not reach is no button", async () => {
   const env = await boot();
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
   assert.ok(html.includes('data-action="back"'), "the club has a way back to the account");
-  assert.match(html, /data-action="redeem-reward" data-id="6" disabled/);
+  assert.ok(html.includes('data-action="redeem-reward" data-id="1"') && !html.includes('data-action="redeem-reward" data-id="6"'));
+  assert.ok(html.includes("امتیاز کافی نیست"));
   assert.ok(html.includes("https://t.me/ClockBot?start=ref_REF1"));
   assert.ok(html.includes('data-action="club-history-more"'));
 });

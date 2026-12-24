@@ -37,6 +37,8 @@
   --danger: var(--danger-base);
   --border: var(--line);
   --track: #48484a;
+  --bar-track: #3a3a3c;
+  --warn-solid: #ff9f0a;
   --check-line: color-mix(in srgb, var(--fg) 30%, transparent);
   --ok-soft: rgba(48, 209, 88, 0.18);
   --warn-soft: rgba(255, 159, 10, 0.18);
@@ -48,6 +50,12 @@
   --box-bg: var(--surface-2);
   /* A neutral button, on the page and inside a card. */
   --fill: #3a3a3c;
+  /* A sheet is the grouped page once more: its own ground and cards that stand out on it, as in the panel. */
+  --sheet-bg: #1c1c1e;
+  --sheet-card: #2c2c2e;
+  --sheet-box: #3a3a3c;
+  /* The square of work that waits (a paused service, receipts to review). */
+  --waiting: #c25700;
   /* The glass of the panel's phone header and bottom bar. */
   --glass-bg: rgba(40, 40, 44, 0.86);
   --glass-blur: blur(14px) saturate(1.4);
@@ -57,23 +65,14 @@
   --pop-blur: blur(24px) saturate(1.8);
   --pop-dim: rgba(0, 0, 0, 0.45);
 
-  /* Shortcut and row icon tiles: [tone]-bg / [tone]-fg, light values below. */
-  --green-bg: rgba(34, 197, 94, 0.16);   --green-fg: #86efac;
-  --blue-bg: rgba(59, 130, 246, 0.18);   --blue-fg: #93c5fd;
-  --purple-bg: rgba(168, 85, 247, 0.18); --purple-fg: #d8b4fe;
-  --teal-bg: rgba(20, 184, 166, 0.16);   --teal-fg: #5eead4;
-  --pink-bg: rgba(236, 72, 153, 0.16);   --pink-fg: #f9a8d4;
-  --amber-bg: rgba(234, 179, 8, 0.16);   --amber-fg: #fde047;
-  --sky-bg: rgba(14, 165, 233, 0.16);    --sky-fg: #7dd3fc;
-  --red-bg: rgba(239, 68, 68, 0.16);     --red-fg: #fca5a5;
 
   /* The panel's corners: 28 card, 22 box inside a card, 36 sheet, 8 icon tile, and a full capsule for controls. */
   --radius: 28px;
   --inner-radius: 22px;
   --sheet-radius: 36px;
-  --r-mark: 12px; --r-tile: 8px;  /* the 38 square of a shortcut or a card head, and the 30 square of a row */
+  --r-mark: 12px; --r-tile: 8px;  /* a figure on its way and the picked row of the result popup, and the 30 square of a row */
   --control-radius: 999px;
-  /* The panel's text sizes and heights: 46 control, 34 compact, 60 list row, 54 header and bar, 30 icon tile. */
+  /* The panel's text sizes and heights: 46 control, 34 compact, 50 list row and 66 with a second line, 54 header and bar, 30 icon tile. */
   --space-hair: 2px; --track-pad: 3px;
   /* Fields stay at 16 or iOS zooms the page into them. */
   --control-fs: 16px;
@@ -81,11 +80,12 @@
   --fs-2: 13px;
   --fs-3: 15px;
   --fs-4: 17px;
+  --fs-who: 22px;
   --fs-5: 28px;
   --ctl-h: 46px;
   --cmp-h: 34px;
-  --lbl-h: 26px;
-  --row-h: 60px;
+  --row-h: 50px;
+  --row2-h: 66px;
   --dock-h: 54px;
   --tile: 30px;
   --bubble-tail-radius: 6px;
@@ -137,6 +137,8 @@
   --danger-solid: #d70015;
   --switch-on: #34c759;
   --track: #d1d1d6;
+  --bar-track: #e5e5ea;
+  --warn-solid: #ff9500;
   --check-line: color-mix(in srgb, var(--fg) 30%, transparent);
   --fill: #e5e5ea;
   --ok-soft: rgba(52, 199, 89, 0.16);
@@ -146,18 +148,12 @@
   --accent-soft: rgba(0, 113, 227, 0.12);
   --accent-line: rgba(0, 113, 227, 0.4);
   --sel-bg: rgba(0, 113, 227, 0.1);
+  --sheet-bg: #f2f2f7;
+  --sheet-card: #ffffff;
+  --sheet-box: #f0f0f3;
   --glass-bg: rgba(255, 255, 255, 0.86);
   --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
-
-  --green-bg: #dcfce7;  --green-fg: #15803d;
-  --blue-bg: #dbeafe;   --blue-fg: #1d4ed8;
-  --purple-bg: #f3e8ff; --purple-fg: #7e22ce;
-  --teal-bg: #ccfbf1;   --teal-fg: #0f766e;
-  --pink-bg: #fce7f3;   --pink-fg: #be185d;
-  --amber-bg: #fef9c3;  --amber-fg: #a16207;
-  --sky-bg: #e0f2fe;    --sky-fg: #0369a1;
-  --red-bg: #fee2e2;    --red-fg: #b91c1c;
 }
 
 /* Tints of the (possibly custom) accent. Without color-mix the default blue's tints above stay. */
@@ -218,7 +214,7 @@ svg { flex-shrink: 0; }
 .center { text-align: center; }
 .pre-line { white-space: pre-line; }
 
-.view { display: flex; flex-direction: column; gap: var(--space-2_5); }
+.ma-root, .view { display: flex; flex-direction: column; gap: var(--space-2_5); }  /* the root itself holds the steps before entry */
 /* Only a screen that was not on show slides in; redrawing the same screen with new data stays still. */
 .view.is-entering { animation: view-in var(--motion-med) var(--ease-out); }
 @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -227,11 +223,11 @@ svg { flex-shrink: 0; }
 /* ---------- header: the panel's phone header, floating glass shapes over the page ----------
    The header row paints nothing; each shape is its own glass. On a tab: the title capsule at the
    start and actions at the end. On a sub-screen: the back circle, then the title capsule. */
-.view-head > div, .view-head .icon-btn, .back-link, .brand-id, .head-btn, .tabbar {
+.view-head > div, .view-head .icon-btn, .back-link, .head-btn, .tabbar {
   border: 0; background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
-.view-head, .brand-head {
+.view-head {
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);
 }
@@ -264,230 +260,102 @@ svg { flex-shrink: 0; }
 .view:has(> .back-link) > .back-link { grid-column: 1; grid-row: 1; }
 .view:has(> .back-link) > .view-head { grid-column: 2; grid-row: 1; }
 
-/* Home: the brand capsule at the left end (as in the panel), its action circle at the right end. */
-.brand-head { direction: ltr; justify-content: space-between; }
-.brand-id {
-  min-width: 0; height: var(--dock-h); padding: var(--space-0) var(--space-2_5) var(--space-0) var(--space-0);
-  display: flex; align-items: center; gap: var(--space-1); border-radius: var(--control-radius);
-}
-.brand-logo {
-  position: relative; width: var(--ctl-h); height: var(--ctl-h); flex-shrink: 0; overflow: hidden;
-  border-radius: 50%; background: var(--accent); color: var(--accent-fg);
-  display: flex; align-items: center; justify-content: center;
-}
-.brand-initial { font-size: var(--fs-4); font-weight: 700; line-height: 1; }
-.brand-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.brand-text { direction: rtl; min-width: 0; display: flex; flex-direction: column; gap: 0; }
-.brand-text strong {
-  font-size: var(--fs-3); font-weight: 700; line-height: 1.35;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.brand-sub {
-  display: flex; align-items: center; gap: var(--space-0); min-width: 0;
-  color: var(--muted-fg); font-size: var(--fs-1); line-height: 1.35;
-}
-.brand-sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brand-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--ok); }
+/* The action circle at the header's end. */
 .head-btn {
-  position: relative; width: var(--dock-h); height: var(--dock-h); flex-shrink: 0; padding: 0;
+  position: relative; width: var(--dock-h); height: var(--dock-h); flex-shrink: 0; margin-inline-start: auto; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%; color: var(--fg); cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .head-btn:active { transform: scale(0.96); }
-/* On the circle's top-left shoulder, where its edge curves away, like the panel's inbox count. */
+/* On the circle's shoulder, where its edge curves away, like the panel's inbox count. */
 .head-count {
   position: absolute; top: 2px; left: 0; min-width: 18px; height: 18px; padding: 0 var(--space-0);
   display: flex; align-items: center; justify-content: center;
   border-radius: var(--control-radius); background: var(--danger-solid); color: var(--on-solid);
   font-size: var(--fs-1); font-weight: 700; line-height: 1;
 }
-.greeting { display: flex; flex-direction: column; }
-.greeting { padding-inline: var(--space-0); }
-.greeting strong { font-size: var(--fs-4); font-weight: 700; line-height: 1.35; }
 
-/* ---------- hero (wallet, revenue, points): a plain card with one big number ---------- */
-.hero-card {
-  position: relative; overflow: hidden;
-  display: flex; flex-direction: column; gap: var(--space-1_5);
-  padding: var(--space-2_5); border-radius: var(--radius); background: var(--card);
+/* ---------- who or what the screen is about ---------- */
+.who { padding: var(--space-0) var(--space-2) 0; text-align: center; }
+.who h1 { font-size: var(--fs-who); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.who h1[dir="ltr"] { direction: ltr; }
+.who p { color: var(--muted-fg); font-size: var(--fs-2); }
+/* The usual state with its dot; any other state is its coloured word. */
+.state { display: inline-flex; align-items: center; gap: var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); }
+.state i { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
+.state.is-ok i { background: var(--ok); }
+.state.is-warn { color: var(--warn); }
+.state.is-danger { color: var(--danger); }
+
+/* ---------- a group: the small title sits over its card, never inside ---------- */
+.group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.group > :is(.btn, .btn-row):not(:first-child) { margin-top: var(--space-1_5); }
+.group > :is(.btn, .btn-row) + .card { margin-top: var(--space-1_5); }
+.group-title { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; }
+/* Words on the page itself: before a list, or as a footnote under a card. */
+.lead, .foot { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); }
+.sheet :is(.lead, .foot) { padding-inline: 0; }
+
+/* ---------- the one figure of a screen (points, today's sales) ---------- */
+.headline { gap: var(--space-hair); padding-block: var(--space-2); }
+.headline-value { font-size: var(--fs-5); font-weight: 700; line-height: 1.35; }
+.headline-value small { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 400; }
+
+/* ---------- what is left: a figure and a bar that empties ---------- */
+.usage-card { gap: var(--space-2); }
+.left { display: block; }
+.left-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
+.left-line strong { font-size: var(--fs-4); font-weight: 600; white-space: nowrap; }
+.left-line small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.left-bar {
+  display: block; height: 8px; margin-top: var(--space-1); overflow: hidden;
+  border-radius: var(--control-radius); background: var(--bar-track);
 }
-.hero-head {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1);
-  min-height: var(--lbl-h); color: var(--muted-fg); font-size: var(--fs-2);
+.left-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.left-bar.is-warn i { background: var(--warn-solid); }
+.left-bar.is-danger i { background: var(--danger-solid); }
+/* The place of a figure that is on its way, so the page does not jump when it lands. */
+.left.is-waiting { height: 42px; border-radius: var(--r-mark); background: var(--bar-track); animation: pulse 1.2s var(--ease-standard) infinite alternate; }
+.service-card {
+  width: 100%; border: 0; color: var(--fg); font-size: var(--fs-3); text-align: start; cursor: pointer; gap: var(--space-2);
 }
-/* The state beside the label: a dot and a word in the state's colour, no box. */
-.hero-chip { display: inline-flex; align-items: center; gap: var(--space-0); font-weight: 600; }
-.hero-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.hero-chip.is-ok { color: var(--ok); }
-.hero-chip.is-danger { color: var(--danger); }
-.hero-value {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--space-1);
-  font-size: var(--fs-5); font-weight: 700; line-height: 1.3; 
-}
-.hero-unit { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 600; }
-.hero-sub { color: var(--muted-fg); font-size: var(--fs-2); }
-/* The points line doubles as the way into the club: text-sized, with a chevron, no button chrome. */
-.hero-link {
-  position: relative; display: inline-flex; align-items: center; gap: var(--space-0); align-self: flex-start;
-  min-height: var(--lbl-h); padding: 0; border: 0; background: none; color: var(--link);
-  font: inherit; font-size: var(--fs-2); font-weight: 600; cursor: pointer;
-}
-.hero-link::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); }
-.hero-link:active { opacity: 0.7; }
-.hero-card .btn-row { padding-top: var(--space-0); }
+.service-card-name { display: flex; flex-direction: column; min-width: 0; }
+.service-card-name strong { font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; text-align: start; }
+.service-card-name > span { display: flex; align-items: center; gap: var(--space-0); min-width: 0; }
 
 /* Persian digits in a number box, as in the panel (panel-look.css); the typed value stays plain. */
 input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 
-/* ---------- shortcuts: the tile is the button, the tinted square inside is its sign ---------- */
-.shortcuts-card { display: flex; flex-direction: column; gap: var(--space-1_5); }
-.section-title { font-size: var(--fs-4); font-weight: 700; }
-/* Every tile in a grid is as tall as the tallest and its icons share one line, whatever the length of the label. */
-.shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-1); }
-.shortcut {
-  position: relative; min-width: 0; min-height: 96px; padding: var(--space-2) 0 var(--space-1);
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--space-1);
-  border-radius: var(--inner-radius); border: 0; background: var(--card);
-  color: var(--fg); cursor: pointer;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-.shortcut:active { transform: scale(0.96); }
-.shortcut-icon {
-  width: 38px; height: 38px; border-radius: var(--r-mark);
-  display: flex; align-items: center; justify-content: center;
-}
-.shortcut-icon svg { width: 21px; height: 21px; }
-/* A count in the tile's corner: answered tickets, rewards ready to take, receipts to review. */
-.shortcut-badge {
-  position: absolute; top: var(--space-0); inset-inline-end: var(--space-0);
-  min-width: 18px; height: 18px; padding: 0 var(--space-0);
-  display: flex; align-items: center; justify-content: center;
-  border-radius: var(--control-radius); background: var(--danger-solid); color: var(--on-solid);
-  font-size: var(--fs-1); font-weight: 700; line-height: 1;
-  animation: badge-pop var(--motion-med) var(--ease-out);
-}
-@keyframes badge-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
-.shortcut-label {
-  max-width: 100%; font-size: var(--fs-1); font-weight: 600; line-height: 1.4; text-align: center;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
-.tone-brand { background: var(--accent-soft); color: var(--link); }
-.tone-green { background: var(--green-bg); color: var(--green-fg); }
-.tone-blue { background: var(--blue-bg); color: var(--blue-fg); }
-.tone-purple { background: var(--purple-bg); color: var(--purple-fg); }
-.tone-teal { background: var(--teal-bg); color: var(--teal-fg); }
-.tone-pink { background: var(--pink-bg); color: var(--pink-fg); }
-.tone-amber { background: var(--amber-bg); color: var(--amber-fg); }
-.tone-sky { background: var(--sky-bg); color: var(--sky-fg); }
-.tone-red { background: var(--red-bg); color: var(--red-fg); }
-
+/* The square is for sections and for work that waits, never for one thing in a list. */
 .row-icon {
   width: var(--tile); height: var(--tile); flex-shrink: 0; border-radius: var(--r-tile);
   display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--accent-fg);
 }
-.row-icon svg { width: 18px; height: 18px; }
-
-/* ---------- shop notice ---------- */
-.promo {
-  display: flex; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-2); border-radius: var(--radius);
-  background: var(--accent-soft);
-}
-.promo-icon {
-  width: 38px; height: 38px; flex-shrink: 0; border-radius: var(--r-mark);
-  background: var(--accent-soft); color: var(--link);
-  display: flex; align-items: center; justify-content: center;
-}
-.promo-body { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
-.promo-body .sm { color: var(--link); font-weight: 600; }
-.promo-body strong { font-size: var(--fs-3); }
+.row-icon.is-warn { background: var(--waiting); color: var(--on-solid); }
 
 /* ---------- cards ---------- */
 .card {
   background: var(--card);
   border-radius: var(--radius);
-  padding: var(--space-2_5);
+  padding: var(--space-2);
   display: flex; flex-direction: column; gap: var(--space-1_5);
 }
 .card.inset { background: var(--box-bg); border-radius: var(--inner-radius); padding: var(--space-2); gap: var(--space-1); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--cmp-h); }
-.card-title { font-size: var(--fs-4); font-weight: 700; }
-.list-card { padding-block: var(--space-0); gap: 0; }
-.list-card > p { margin: 0; padding-block: 0 var(--space-1_5); }
-.list-card > .card-title, .list-card > .card-head { padding-block: var(--space-1_5) var(--space-0); }
+/* Rows run to the card's edges; its round corners cut the first and last row's touch shade. */
+.list-card { padding: 0 var(--space-2); gap: 0; overflow: hidden; }
 
-.usage-card { align-items: stretch; }
-.usage-ring { display: flex; justify-content: center; padding-block: var(--space-1); }
-/* A long value («۴۴ دقیقه پیش», a date) wraps instead of being cut off. */
-.usage-card .tile strong { white-space: normal; line-height: 1.4; }
-.usage-ring .ring-center { gap: 0; }
-.usage-ring .ring-center strong { font-size: var(--fs-5); font-weight: 700; line-height: 1.3; }
-.usage-line { font-size: var(--fs-3); text-align: center; color: var(--muted-fg); }
-.usage-ring .ring-center .usage-left { max-width: 120px; overflow-wrap: anywhere; }
-.days.is-warn { color: var(--warn); font-weight: 600; }
-.days.is-danger { color: var(--danger); font-weight: 600; }
-
-/* Status tags: the panel's 28-high label tier. */
-.badge {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius);
-  background: var(--card-2); color: var(--muted-fg);
-  font-size: var(--fs-1); font-weight: 600; line-height: 1; white-space: nowrap;
-}
-.badge.is-ok { background: var(--ok-soft); color: var(--ok); }
-.badge.is-warn { background: var(--warn-soft); color: var(--warn); }
-.badge.is-danger { background: var(--danger-soft); color: var(--danger); }
-
-.tile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
-.tile-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.tile.is-wide { grid-column: 1 / -1; }
-.tile {
-  background: var(--box-bg); border-radius: var(--inner-radius);
-  padding: var(--space-1_5) var(--space-2);
-  display: flex; flex-direction: column; gap: var(--space-hair); min-width: 0;
-}
-.tile > span:not(.row-icon):not(.stat-text), .stat-text > span { font-size: var(--fs-2); color: var(--muted-fg); }
-.tile strong { font-size: var(--fs-3); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-tile { flex-direction: row; align-items: center; gap: var(--space-1_5); }
-.stat-text { min-width: 0; display: flex; flex-direction: column; }
-.stat-text strong { font-size: var(--fs-4); font-weight: 700;  }
-
-/* ---------- usage ring ---------- */
-.ring { position: relative; display: inline-flex; flex-shrink: 0; }
-.ring svg { transform: rotate(-90deg); }
-.ring circle { fill: none; stroke-width: 5; }
-.ring-track { stroke: var(--track); }
-.ring-value { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray var(--motion-slow) var(--ease-out); }
-.ring.is-warn .ring-value { stroke: var(--warn); }
-.ring.is-danger .ring-value { stroke: var(--danger); }
-.ring-center {
-  position: absolute; inset: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-size: var(--fs-2); font-weight: 700; line-height: 1.2; text-align: center;
-}
-
-/* A notice is a box in the soft shade of its tone; its button takes the same tone (DESIGN_SYSTEM.md §4). */
-.notice {
-  display: flex; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--card);
-}
-.notice.is-warn { background: var(--warn-soft); }
-.notice.is-danger { background: var(--danger-soft); }
-.notice.is-ok { background: var(--ok-soft); }
-.notice-icon {
-  width: var(--cmp-h); height: var(--cmp-h); flex-shrink: 0; border-radius: var(--r-tile);
-  background: var(--warn-soft); color: var(--warn);
-  display: flex; align-items: center; justify-content: center;
-}
-.notice-body { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-3); }
-.notice-body > span { color: var(--muted-fg); font-size: var(--fs-2); }
-/* A long service name ends in «…» on its own line instead of breaking at a hyphen. */
-.notice-name {
-  display: inline-block; max-width: 100%; vertical-align: bottom;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+/* The state of a thing is a word in its colour, never a capsule. */
+.badge { color: var(--muted-fg); font-weight: 600; }
+.badge.is-ok { color: var(--ok); }
+.badge.is-warn { color: var(--warn); }
+.badge.is-danger { color: var(--danger); }
+/* A line of news inside a popup, in its tone. */
+.notice { font-size: var(--fs-3); font-weight: 600; }
+.notice.is-ok { color: var(--ok); }
+.notice.is-warn { color: var(--warn); }
+.notice.is-danger { color: var(--danger); }
 
 /* ---------- buttons ----------
    One capsule for every button, as in the panel: a solid fill, no border, its icon before its words. The main action
@@ -515,7 +383,7 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .btn.sm svg { width: 16px; height: 16px; }
 .btn.block { width: 100%; }
 /* A primary action sits a little apart from the content it acts on. */
-:is(.card, .sheet-body, .topup-form, .receipt-form, .ticket-form, .code-form) > :is(.btn, .btn-row, .btn-col):not(:first-child) {
+:is(.card, .topup-form, .receipt-form, .ticket-form, .code-form) > :is(.btn, .btn-row, .btn-col):not(:first-child) {
   margin-top: var(--space-1);
 }
 /* Equal buttons in one row while their labels fit; a button that would be squeezed moves to the next row instead. */
@@ -531,37 +399,48 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .icon-btn:active { transform: scale(0.96); }
-.link-btn {
-  height: var(--cmp-h); padding: 0 var(--space-1);
-  display: inline-flex; align-items: center; gap: var(--space-0);
-  border: 0; border-radius: var(--control-radius); background: none;
-  color: var(--link); font-size: var(--fs-2); font-weight: 600; cursor: pointer;
-}
 
+/* ---------- the one row ---------- */
 .list-row {
-  width: 100%; min-height: var(--row-h);
+  position: relative; width: 100%; min-height: var(--row-h);
   display: flex; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-1) 0; border: 0; border-bottom: 1px solid var(--border);
-  background: none; color: var(--fg); font-size: var(--fs-3); text-align: start; cursor: pointer;
+  padding: var(--space-1) 0; border: 0; background: none; color: var(--fg);
+  font-size: var(--fs-3); line-height: 1.5; text-align: start; cursor: pointer;
 }
-.list-row:last-child { border-bottom: 0; }
-.list-row > svg:first-child {
-  width: var(--tile); height: var(--tile); padding: calc((var(--tile) - 18px) / 2); flex-shrink: 0; border-radius: var(--r-tile);
-  background: var(--accent-soft); color: var(--link);
+.list-row.is-two { min-height: var(--row2-h); }
+.list-row.has-tile { min-height: 58px; }
+/* The hairline starts where the words do, past the square. */
+.list-card > :not(:last-child)::after {
+  content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 1px; background: var(--border);
 }
-.list-row > svg:last-child { color: var(--muted-fg); flex-shrink: 0; }
+.list-card > .has-tile:not(:last-child)::after { inset-inline-start: calc(var(--tile) + var(--space-1_5)); }
+/* A touched row is shaded to the card's edges. */
+button.list-row::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--space-2)); background: var(--fg); opacity: 0; pointer-events: none; }
+button.list-row:active::before { opacity: 0.06; }
+.list-row:focus-visible, .faq-item > summary:focus-visible { outline-offset: -2px; }
+div.list-row { cursor: default; }
+.row-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.row-title { max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.row-title[dir] { text-align: right; }
+.row-sub { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; overflow-wrap: anywhere; }
+.row-sub .is-warn { color: var(--warn); }
+.row-sub .is-danger { color: var(--danger); }
+.row-end { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; align-items: flex-end; text-align: end; }
+.row-value { font-weight: 600; overflow-wrap: anywhere; }
+.row-value small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.row-value.is-ok { color: var(--ok); }
+.row-value.is-warn { color: var(--warn); }
+.row-value.is-danger { color: var(--danger); }
+.row-end .badge { font-size: var(--fs-2); }
+.row-when { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+/* A named value: the name is quiet and the value is what is read. */
+.list-row.is-fact .row-title { color: var(--muted-fg); font-weight: 400; }
+.list-row > svg:last-child { flex-shrink: 0; color: var(--muted-fg); }
 .list-row.is-danger { color: var(--danger); }
-.list-row > .tx-meta { flex: 1; }
-.list-row-label { flex: 1; min-width: 0; font-weight: 600; }
-.reward-desc { display: block; font-weight: 400; }
+.list-row.is-danger > svg:last-child { color: inherit; }
+.copy-row .row-title { font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .receipt-photo { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius); background: var(--card-2); }
 .receipt-text { margin: 0; padding: var(--space-2); border-radius: var(--radius); background: var(--card-2); overflow-wrap: anywhere; }
-.kv-list { display: grid; gap: var(--space-1); }
-.kv-list p { margin: 0; display: flex; justify-content: space-between; gap: var(--space-1); }
-div.list-row { cursor: default; }
-/* A row whose only control is a switch: label and a one-line state underneath, the switch at the end. */
-.switch-row .list-row-label { display: flex; flex-direction: column; gap: 0; }
-.switch-row .list-row-label .muted { font-weight: 400; }
 /* The panel's switch: a 56×28 track (green when on) inside a 46-high hit area; only the thumb moves. */
 .switch {
   --sw-travel: 22px;
@@ -584,24 +463,9 @@ div.list-row { cursor: default; }
 .switch:disabled { opacity: 0.6; cursor: progress; }
 .switch:focus-visible .switch-track { outline: 2px solid var(--sel-line); outline-offset: 2px; }
 
-/* Orders: what and when on one side, the amount and its state on the other. */
-.order-row {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5);
-  padding-block: var(--space-1_5); border-bottom: 1px solid var(--border); font-size: var(--fs-3);
-}
-.order-row:last-child { border-bottom: 0; }
-.order-row .tx-meta strong { font-weight: 600; }
-.order-side { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-0); }
-.order-amt { font-weight: 700; white-space: nowrap; }
-.order-hint { color: var(--warn); font-size: var(--fs-2); }
-
 /* Frequent questions: one row per question, the answer opens under it; only the chevron turns. */
-.faq-item { border-bottom: 1px solid var(--border); }
-.faq-item:last-child { border-bottom: 0; }
-.faq-item > summary {
-  min-height: var(--row-h); display: flex; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-1) 0; font-size: var(--fs-3); cursor: pointer; list-style: none;
-}
+.faq-item { position: relative; }
+.faq-item > summary { list-style: none; }
 .faq-item > summary::-webkit-details-marker { display: none; }
 .faq-item > summary > svg:last-child { color: var(--muted-fg); flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-out); }
 .faq-item[open] > summary > svg:last-child { transform: rotate(-90deg); }
@@ -619,13 +483,12 @@ div.list-row { cursor: default; }
 .card .seg { background: var(--box-bg); }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-/* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
+/* Lucky wheel: the prizes as a wrapping row of words. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* The drawn wheel, in the panel's own materials: a softly lit bezel on a blurred shadow, neutral slices alternating
    with the soft brand tint, a dome of light over them, and the spin button in the hub as the panel's glass.
    Only the middle layer (the disc) turns, so the light and the shadow stay where the light comes from. */
 .wheel-card { gap: var(--space-2); }
-.wheel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin: var(--space-1) auto 0; }
 .wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wheel-light { pointer-events: none; }
@@ -686,52 +549,20 @@ div.list-row { cursor: default; }
 .wheel-stage.is-spinning .wheel-hub { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
 /* The landed prize waits to glow until the result popup is closed, so nothing under the popup's glass moves. */
 body.has-sheet .wheel-win { animation-play-state: paused; }
-.wheel-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
+.wheel-facts { color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
+.chip-word { padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--box-bg); font-size: var(--fs-2); }
+/* Work or news that waits, counted in red at the row's end. */
 .count {
-  min-width: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1);
+  min-width: 22px; height: 22px; padding: 0 var(--space-0); flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);
-  background: var(--warn-soft); color: var(--warn); font-size: var(--fs-1); font-weight: 700; line-height: 1;
-}
-.all-clear {
-  display: flex; align-items: center; gap: var(--space-1);
-  padding-block: var(--space-1_5); color: var(--ok); font-size: var(--fs-3); font-weight: 600;
+  background: var(--danger-solid); color: var(--on-solid); font-size: var(--fs-1); font-weight: 700; line-height: 1;
 }
 
 /* ---------- services ---------- */
-.svc-list { display: flex; flex-direction: column; gap: var(--space-1); }
 /* The services tab: the list, then «more», «add an old service» and «buy», a section gap apart. */
 .svc-stack { display: flex; flex-direction: column; gap: var(--space-2_5); }
 /* A slot that is empty for now (e.g. no low-balance notice) must not add a second gap. */
 :is(.view, .card, .svc-stack, .ticket-form) > div:empty { display: none; }
-.svc-row {
-  width: 100%; display: flex; align-items: center; gap: var(--space-1_5);
-  min-height: 66px; padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius);
-  border: 0; background: var(--card);
-  color: var(--fg); text-align: start; cursor: pointer;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-.svc-row:active { transform: scale(0.99); }
-/* Inside a card the services are one list, a hairline between rows, like a panel list. */
-.card .svc-list { gap: 0; }
-.card .svc-row { padding: var(--space-1_5) 0; border: 0; border-radius: 0; border-top: 1px solid var(--border); background: none; }
-.card .svc-row:first-child { border-top: 0; padding-top: var(--space-0); }
-.card .svc-row:last-child { padding-bottom: 0; }
-.svc-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
-.svc-row-head, .svc-row-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
-.svc-row-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-3); font-weight: 700; }
-.svc-row-meta { font-size: var(--fs-2); color: var(--muted-fg); }
-.svc-days { display: inline-flex; align-items: center; gap: var(--space-0); }
-.svc-days > svg { opacity: 0.8; }
-.svc-days:has(.days.is-warn) { color: var(--warn); }
-.svc-days:has(.days.is-danger) { color: var(--danger); }
-.svc-avatar {
-  width: 38px; height: 38px; flex-shrink: 0; border-radius: var(--r-mark);
-  display: flex; align-items: center; justify-content: center;
-  background: var(--accent-soft); color: var(--link);
-}
-.svc-avatar.is-ok { background: var(--ok-soft); color: var(--ok); }
-.svc-avatar.is-warn { background: var(--warn-soft); color: var(--warn); }
-.svc-avatar.is-danger { background: var(--danger-soft); color: var(--danger); }
 .inline-error { color: var(--danger); font-size: var(--fs-2); }
 
 .link-box {
@@ -751,37 +582,36 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 .search-field:focus-within { box-shadow: 0 0 0 2px var(--accent-line); }
 
 /* ---------- plans and checkout ---------- */
-/* A selected option is an inset ring over the soft accent, so selecting never shifts the layout. */
-.plan-list { display: flex; flex-direction: column; gap: var(--space-1); }
+/* The choices are one card of rows; the round mark alone says which is chosen. */
+.plan-list { padding: 0 var(--space-2); overflow: hidden; border-radius: var(--radius); background: var(--card); }
 .plan-option {
-  width: 100%; display: flex; align-items: center; gap: var(--space-1_5);
-  min-height: 66px; padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius);
-  border: 0; background: var(--card);
-  color: var(--fg); text-align: start; cursor: pointer;
+  position: relative; width: 100%; display: flex; align-items: center; gap: var(--space-1_5);
+  min-height: var(--row2-h); padding: var(--space-1) 0; border: 0; background: none;
+  color: var(--fg); font-size: var(--fs-3); text-align: start; cursor: pointer;
 }
-.card .plan-option, .sheet .plan-option { background: var(--box-bg); }
-/* Second lines on the accent's wash are a step darker than on a plain card, so they stay readable on it. */
-:is(.plan-option.is-selected, .method-option:has(input:checked), .bubble.is-staff) { --muted-fg: color-mix(in srgb, var(--fg) 74%, transparent); }
-:is(.view, .card, .sheet) .plan-option.is-selected { box-shadow: inset 0 0 0 1.5px var(--sel-line); background: var(--sel-bg); }
-.plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-hair); }
-.plan-meta strong { font-size: var(--fs-3); font-weight: 700; }
-.plan-meta .badge { align-self: flex-start; }
-.plan-price { flex-shrink: 0; text-align: end; font-size: var(--fs-3); font-weight: 700; white-space: nowrap; }
+.plan-option:not(:last-child)::after { content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 1px; background: var(--border); }
+.plan-option:has(> input):not(:last-child)::after { inset-inline-start: calc(22px + var(--space-1_5)); }
+.plan-option > svg:last-child { flex-shrink: 0; color: var(--muted-fg); }
+.bubble.is-staff { --muted-fg: color-mix(in srgb, var(--fg) 74%, transparent); }
+.plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.plan-meta strong { font-size: var(--fs-3); font-weight: 600; overflow-wrap: anywhere; }
+.plan-meta strong[dir] { text-align: right; }
+.plan-meta .badge { align-self: flex-start; font-size: var(--fs-2); }
+.plan-price { flex-shrink: 0; text-align: end; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
 /* A reduced price: the old amount over the new one, the end date under it, so the plan's name keeps its line. */
 :is(.plan-price, .is-total > span) :is(s, .muted) { display: block; color: var(--muted-fg); font-weight: 400; font-size: var(--fs-2); }
 .is-total > span:last-child { text-align: end; }
-.sum-row { display: flex; justify-content: space-between; gap: var(--space-1); font-size: var(--fs-3); }
-.sum-row.is-total { padding-top: var(--space-1); border-top: 1px solid var(--border); font-size: var(--fs-4); font-weight: 700; }
-
-.tx-row {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5);
-  padding-block: var(--space-1); border-bottom: 1px solid var(--border); font-size: var(--fs-3);
+.sum-row {
+  position: relative; min-height: var(--row-h); padding: var(--space-1) 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3);
 }
-.tx-row:last-of-type { border-bottom: 0; }
-.tx-meta { display: flex; flex-direction: column; min-width: 0; }
-.tx-amt { flex-shrink: 0; display: inline-flex; gap: var(--space-hair); font-weight: 700; }
-.tx-amt.is-plus { color: var(--ok); }
-.tx-amt.is-minus { color: var(--danger); }
+.sum-row > :last-child { font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.sum-row.is-total > :last-child { font-size: var(--fs-4); font-weight: 700; }
+/* The unit is small and quiet everywhere, so the figure is what is read. */
+:is(.sum-row, .plan-price, .chip) small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.tx-amt { display: inline-flex; gap: var(--space-hair); }
+/* A checkout: the figures in one card, the code field and the buttons on the page under it. */
+.checkout { display: flex; flex-direction: column; gap: var(--space-2); --box-bg: var(--card); }
 
 /* ---------- forms: 46 fields, 16px text so iOS does not zoom ---------- */
 .form-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-3); }
@@ -793,6 +623,9 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 .form-field textarea { padding: var(--space-1_5) var(--space-2); resize: vertical; border-radius: var(--inner-radius); }
 .form-field > span:first-child { font-weight: 600; }
 :is(.form-field, .code-line, .stepper) :is(input, textarea):focus { box-shadow: inset 0 0 0 2px var(--accent-line); outline: none; }
+.sheet-body form:not([class]) { display: flex; flex-direction: column; gap: var(--space-2); }
+/* A field on the page itself takes the card's colour, or it would sink into the ground. */
+.view > form { --box-bg: var(--card); }
 .check-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-h); }
 /* The panel's own round (one of many) and square (on or off) marks instead of the phone's. */
 input:is([type="radio"], [type="checkbox"]) {
@@ -808,10 +641,19 @@ input[type="checkbox"]:checked::after {
 }
 .auto-form {
   display: flex; flex-direction: column; gap: var(--space-1);
-  padding-block: var(--space-1_5); border-bottom: 1px solid var(--border);
+  padding: var(--space-1_5) var(--space-2); border-radius: var(--radius); background: var(--card); --box-bg: var(--sheet-box);
 }
-.auto-form:last-child { border-bottom: 0; }
 .auto-form .btn { align-self: flex-start; }
+/* On or off is the panel's switch at the row's end, here on a plain checkbox. */
+.auto-form .check-row { flex-direction: row-reverse; justify-content: space-between; font-weight: 600; }
+.auto-form .check-row input { display: block; position: relative; width: 56px; height: 28px; border-radius: var(--control-radius); background: var(--track); box-shadow: none; }
+.auto-form .check-row input::after {
+  content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 30px; height: 24px; margin: 0; border: 0;
+  border-radius: var(--control-radius); background: var(--on-solid); box-shadow: var(--thumb-shadow); transform: none;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.auto-form .check-row input:checked { background: var(--switch-on); }
+.auto-form .check-row input:checked::after { transform: translateX(-22px); }
 
 /* ---------- wallet top-up ---------- */
 .topup-form, .receipt-form { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -828,26 +670,16 @@ input[type="checkbox"]:checked::after {
 .chip input:checked + span { box-shadow: inset 0 0 0 1.5px var(--sel-line); background: var(--sel-bg); color: var(--link); }
 .pick-list { display: flex; flex-wrap: wrap; gap: var(--space-1); width: 100%; }
 .pick-list .chip { flex: 1 1 auto; }
+.chip-grid > .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* The field for an amount of one's own opens with its choice. */
+.field-group:has(input[value="custom"]:not(:checked)) > .form-field { display: none; }
 .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .method-option { padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--box-bg); }
-.method-option:has(input[name="method"]:checked) { box-shadow: inset 0 0 0 1.5px var(--sel-line); background: var(--sel-bg); }
 .method-pick { display: flex; align-items: center; gap: var(--space-1_5); cursor: pointer; }
 .method-option .pick-list { margin-top: var(--space-1_5); }
-.method-option .chip span { background: var(--card); }
-.copy-row { display: flex; flex-direction: column; gap: var(--space-1); }
-.copy-line {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1);
-  min-height: var(--ctl-h); padding: var(--space-0) var(--space-2) var(--space-0) var(--space-0);
-  border-radius: var(--control-radius); background: var(--box-bg);
-}
-/* One line: a long value (an invite link) ends in «…»; the button keeps its width when it says «کپی شد». */
-.copy-line strong {
-  flex: 1; min-width: 0; font-size: var(--fs-4); font-weight: 600; letter-spacing: 0.04em; text-align: right;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.copy-line .btn { flex-shrink: 0; min-width: 92px; white-space: nowrap; --fill: var(--pill-bg); }
+.method-option .chip span { background: var(--sheet-box); }
 .file-field {
-  min-height: var(--row-h); display: flex; flex-direction: column; justify-content: center; gap: var(--space-0);
+  min-height: var(--row2-h); display: flex; flex-direction: column; justify-content: center; gap: var(--space-0);
   padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--box-bg);
   font-size: var(--fs-3); cursor: pointer;
 }
@@ -896,7 +728,8 @@ input[type="checkbox"]:checked::after {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
   padding: var(--space-3) var(--space-2); color: var(--muted-fg); text-align: center;
 }
-.view > .empty { border-radius: var(--radius); background: var(--card); }
+.empty > svg { color: var(--muted-fg); }
+:is(.view, .group, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }
 /* Like the panel's notices: an ordinary card with a red icon, never a coloured card. */
 .error-box {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1);
@@ -909,7 +742,7 @@ input[type="checkbox"]:checked::after {
   display: grid; place-items: center; width: var(--tile); height: var(--tile); border-radius: var(--r-tile);
   background: var(--danger-solid); color: var(--on-solid); font-size: var(--fs-4); font-weight: 700;
 }
-:is(.card, .sheet) .error-box { background: var(--box-bg); }
+.card .error-box { background: var(--box-bg); }
 /* The reason code a customer can quote to support. */
 .error-box .error-code { margin: 0; color: var(--muted-fg); font-size: var(--fs-1); }
 
@@ -937,13 +770,14 @@ input[type="checkbox"]:checked::after {
 }
 .nav-btn:active { transform: scale(0.96); }
 .nav-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.tabbar[hidden] { display: none; }
+/* No tabs yet (loading, a failed launch): no empty capsule. */
+.tabbar:is([hidden], :empty) { display: none; }
 /* Admins open on a dashboard that already holds every shortcut, so they get no tab bar. */
 body.no-tabbar { padding-bottom: calc(var(--nav-bottom) + var(--space-3)); }
 body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .nav-icon { display: flex; align-items: center; justify-content: center; }
 .nav-icon svg { width: 20px; height: 20px; }
-.nav-btn.is-active { background: var(--pill-bg); color: var(--fg); animation: fade-in var(--motion-med) var(--ease-out); }
+.nav-btn.is-active { background: var(--pill-bg); color: var(--link); animation: fade-in var(--motion-med) var(--ease-out); }
 /* The tab just left settles back without the pill. */
 .nav-btn.is-leaving .nav-icon { animation: tab-settle var(--motion-fast) var(--ease-out); }
 @keyframes tab-settle { from { transform: translateY(-3px); opacity: 0.6; } to { transform: none; opacity: 1; } }
@@ -978,7 +812,8 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   padding: 0 calc(var(--safe-right) + var(--space-2_5))
     calc(max(var(--safe-bottom), var(--space-0)) + var(--space-2)) calc(var(--safe-left) + var(--space-2_5));
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
-  background: var(--card);
+  --card: var(--sheet-card); --box-bg: var(--sheet-card);
+  background: var(--sheet-bg);
   display: flex; flex-direction: column; gap: var(--space-2);
   animation: sheet-up var(--sheet-in) var(--ease-out);
 }
@@ -988,11 +823,13 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   position: sticky; top: 0; z-index: 1;
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5);
   margin-inline: calc(-1 * var(--space-2_5)); padding: var(--space-2_5) var(--space-2_5) var(--space-0);
-  background: var(--card);
+  background: var(--sheet-bg);
 }
 .sheet-head .icon-btn { width: var(--cmp-h); height: var(--cmp-h); }
 .sheet-head .icon-btn svg { width: 18px; height: 18px; }
 .sheet-head h2 { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .card { --box-bg: var(--sheet-box); }
+.sheet .card.inset { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
 .sheet-body { display: flex; flex-direction: column; gap: var(--space-2); }
 
 /* ---------- result popup: a glass card in the middle, green for a prize and red for none ----------
@@ -1020,13 +857,12 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); text-align: center; }
 .result-eyebrow { color: var(--pop-tone); font-size: var(--fs-2); font-weight: 700; }
 .result-title { font-size: var(--fs-5); font-weight: 700; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
-.result-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin-block-start: var(--space-1); }
-.result-chips .badge { background: var(--box-bg); }
+.result-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-1_5); font-size: var(--fs-2); margin-block-start: var(--space-1); }
 .result-mark { position: relative; display: grid; place-items: center; width: 96px; height: 96px; margin-block-end: var(--space-1); }
 /* A won gift is put on a service from the popup; a long service list scrolls inside it. */
 .result-gift-list { max-height: 40vh; overflow-y: auto; }
-.result-gift-note { justify-content: center; text-align: center; font-size: var(--fs-3); }
-.sheet.is-pop .plan-option.is-selected { --sel-line: var(--pop-tone); --sel-bg: var(--pop-soft); }
+.result-gift-note { text-align: center; }
+.sheet.is-pop .plan-option.is-selected { box-shadow: inset 0 0 0 1.5px var(--pop-tone); border-radius: var(--r-mark); }
 .result-icon {
   position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
   background: var(--pop-soft); color: var(--pop-tone);
@@ -1077,23 +913,15 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-/* Narrow phones: the three service tiles become two columns (the third spans the row), and on the
-   narrowest one tile per row with the label and value side by side, so no value breaks into three lines. */
-@media (max-width: 420px) {
-  .usage-card .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .usage-card .tile-grid > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
-/* Four tiles in a row need 78px each for the longest label («سرویس‌های من») on one line. */
-@media (max-width: 379px) { .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 340px) {
   /* The price takes a line of its own under the name, so neither is squeezed. */
   .plan-option { flex-wrap: wrap; }
   .plan-option > .plan-price { flex: 1 1 100%; min-width: 0; text-align: start; }
   .plan-option:has(> input) > .plan-price { padding-inline-start: calc(22px + var(--space-1_5)); }
   .plan-option > .plan-price s { display: inline; }
-  .usage-card .tile-grid { grid-template-columns: minmax(0, 1fr); }
-  .usage-card .tile { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
-  .usage-card .tile strong { text-align: end; }
+  /* The chevron stays at the row's end, across from the name. */
+  .plan-option > svg:last-child { order: 1; }
+  .plan-option:has(> svg:last-child) > .plan-price { order: 2; }
 }
 @media (min-width: 592px) {
   body { max-width: 592px; margin-inline: auto; }

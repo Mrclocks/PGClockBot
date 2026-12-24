@@ -42,13 +42,13 @@ test("an open wheel gets a home shortcut that counts the waiting spins", async (
   const tile = html.split('data-view="wheel"')[1] || "";
   assert.ok(html.includes('data-view="wheel"'), "the wheel shortcut is on the home screen");
   assert.ok(tile.slice(0, 900).includes("گردونه شانس"));
-  assert.ok(tile.slice(0, 900).includes('class="shortcut-badge" aria-hidden="true">۲<'));
+  assert.ok(tile.slice(0, 900).includes('class="count" aria-hidden="true">۲<'));
 });
 
 test("no waiting spins means no badge, and a closed wheel has no shortcut", async () => {
   let { env } = await boot({ customer: { wheel: { enabled: true, free_spins: 0 } } });
   const tile = env.element("root").innerHTML.split('data-view="wheel"')[1] || "";
-  assert.ok(!tile.slice(0, 900).includes("shortcut-badge"));
+  assert.ok(!tile.slice(0, 900).split("</button>")[0].includes('class="count"'));
   ({ env } = await boot({}));
   assert.ok(!env.element("root").innerHTML.includes('data-view="wheel"'));
 });

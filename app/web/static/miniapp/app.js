@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  const { core, render: R, onboarding: O } = root.PGMini;
+  const { core, render: R, home: H, onboarding: O } = root.PGMini;
   const doc = root.document;
 
   const SEARCH_DEBOUNCE_MS = 350;
@@ -25,7 +25,6 @@
     serviceId: null,
     ticketId: null,
     tickets: new Map(),
-    then: null,
     resources: {},
     services: null,
     details: new Map(),
@@ -146,7 +145,7 @@
   // Screens below a tab: where Back goes, its label, and which tab stays highlighted.
   const SUB_VIEWS = new Map([
     ["service", { parent: "services", tab: "services", label: "سرویس‌ها" }],
-    ["subscription", { parent: "services", tab: "services", label: "سرویس‌ها" }],
+    ["subscription", { parent: "home", tab: "home", label: "خانه" }],
     ["support", { parent: "account", tab: "account", label: "حساب" }],
     ["club", { parent: "account", tab: "account", label: "حساب" }],
     ["wheel", { parent: "club", tab: "account", label: "باشگاه" }],
@@ -349,7 +348,6 @@
     if (next === "desk") state.desk = null;
     state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
     state.deskTicket = null;
-    state.then = options.then || null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
     if (next === "desk-ticket" && !state.deskTicketId) state.view = "desk";
@@ -483,49 +481,37 @@
     return null;
   }
 
-  const ROLE_LABELS = { admin: "ادمین", reseller: "نماینده", user: "مشتری" };
-
   /** ``withSupport`` adds the support circle, with its count, when this Mini App has support open. */
   function brandHeaderHtml({ withSupport = false } = {}) {
-    const name = (state.me.user && state.me.user.name) || "";
     const badges = customer().badges || {};
-    return R.brandHeaderHtml(brand(), {
-      greeting: name ? "سلام، " + name : "سلام",
-      role: ROLE_LABELS[persona()] || ROLE_LABELS.user,
-      support: withSupport && can("support") ? { count: badges.support } : null,
-    });
+    return R.brandHeaderHtml(brand(), { support: withSupport && can("support") ? { count: badges.support } : null });
   }
 
-  function myServicesHtml(home) {
-    const recent = home.recent || [];
-    if (!home.service_count) {
-      return `<section class="card">${R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید اولین سرویس"))}</section>`;
-    }
-    return `<section class="card" aria-label="سرویس‌های من">
-      <div class="card-head"><h2 class="card-title">سرویس‌های من <span class="muted sm">(${core.esc(core.num(home.service_count))})</span></h2>
-        <button type="button" class="link-btn" data-action="goto" data-view="services">همه</button></div>
-      <div class="svc-list">${recent.map(R.glanceRowHtml).join("")}</div>
-    </section>`;
-  }
+  const SHOP_PEEK_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"]];
 
-  const SHOP_PEEK_STATS = [
-    ["users", "کاربران", false, "users", "blue"], ["orders", "سفارش‌ها", false, "receipt", "green"],
-    ["pending", "رسید معلق", false, "clock", "amber"], ["tickets", "تیکت باز", false, "headset", "pink"],
-  ];
-
+  /** The reseller's own shop on their home: what waits, two counts, and the way to the rest. */
   function shopPeekHtml() {
     const r = resource("ops");
-    const body = settled(r, 1, "retry") || R.statsHtml(r.data.stats, SHOP_PEEK_STATS, { columns: 2 });
-    return `<section class="card" aria-label="فروشگاه من">
-      <div class="card-head"><h2 class="card-title">فروشگاه من</h2>
-        <button type="button" class="link-btn" data-action="goto" data-view="ops">بیشتر</button></div>
-      ${body}
-    </section>`;
+    const more = [
+      R.rowHtml({ title: "فروشگاه من", tile: "store", action: "goto", attrs: { view: "ops" } }),
+      R.rowHtml({ title: "اشتراک نمایندگی", tile: "receipt", action: "goto", attrs: { view: "subscription" } }),
+    ];
+    if (r.status === "error") return R.errorHtml(r.error, "retry") + R.listHtml("فروشگاه من", more);
+    if (r.status !== "ready") return R.listHtml("فروشگاه من", more);
+    return attentionCard(r.data) + R.statsHtml(r.data.stats, SHOP_PEEK_STATS, "فروشگاه من") + R.listHtml("", more, "بخش‌های فروشگاه");
   }
 
-  /** The service a «renew» or «guide» shortcut acts on: the first one ending soon, else the latest. */
-  function shortcutService(home) {
-    return (home.attention || [])[0] || (home.recent || [])[0] || null;
+  /** The service the home opens on: the running one that ends first, else the latest. */
+  function primaryService(home) {
+    return home.primary || (home.attention || [])[0] || (home.recent || [])[0] || null;
+  }
+
+  /** The live reading of the home's service; it is read once and drawn when it lands. */
+  function primaryLive(service) {
+    if (!service) return null;
+    const id = Number(service.id) || 0;
+    if (!state.details.has(id)) loadDetail(id);
+    return state.details.get(id);
   }
 
   /** The wheel is open in this Mini App (its club and wheel switches are both on). */
@@ -540,49 +526,40 @@
     return Number.isInteger(n) && n > 0 ? n : 0;
   }
 
-  /** Home shortcuts, only for the sections this Mini App has opened. */
-  function customerShortcuts(home) {
-    const f = features();
+  /** «کد هدیه و دعوت»: the club takes the code too; without the club the row opens the code form itself. */
+  function rewardsSection() {
+    const { gift, club } = features();
     const badges = customer().badges || {};
-    const target = shortcutService(home);
-    const targetId = target ? Number(target.id) || 0 : 0;
+    if (club) return { action: "goto", attrs: { view: "club" }, icon: "gift", label: gift ? "کد هدیه و دعوت" : "دعوت و جوایز", badge: badges.club };
+    return gift && { action: "gift-code", icon: "gift", label: "کد هدیه" };
+  }
+
+  /** Home sections, only those this Mini App has opened. */
+  function customerSections(service) {
     return [
-      f.shop && { action: "goto", attrs: { view: "shop" }, icon: "shop", tone: "brand", label: "خرید سرویس" },
-      targetId && f.walletPay && { action: "open-service", attrs: { id: targetId, then: "renew" }, icon: "refresh", tone: "green", label: "تمدید سرویس" },
-      { action: "goto", attrs: { view: "services" }, icon: "svc", tone: "blue", label: "سرویس‌های من" },
-      f.topup && { action: "topup", icon: "wallet", tone: "amber", label: "شارژ کیف پول" },
-      can("guides") && { action: "guides", attrs: { id: targetId }, icon: "book", tone: "teal", label: "آموزش اتصال" },
-      can("support") && { action: "goto", attrs: { view: "support" }, icon: "headset", tone: "pink", label: "پشتیبانی", badge: badges.support },
-      can("club") && { action: "goto", attrs: { view: "club" }, icon: "gift", tone: "purple", label: "دعوت و جوایز", badge: badges.club },
-      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, icon: "wheel", tone: "amber", label: "گردونه شانس", badge: wheelBadge() },
-      f.gift && { action: "gift-code", icon: "tag", tone: "sky", label: "کد هدیه" },
+      features().shop && { action: "goto", attrs: { view: "shop" }, icon: "shop", label: service ? "خرید سرویس تازه" : "خرید سرویس" },
+      can("guides") && { action: "guides", attrs: { id: service ? Number(service.id) || 0 : 0 }, icon: "book", label: "آموزش اتصال" },
+      rewardsSection(),
+      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, icon: "wheel", label: "گردونه شانس", badge: wheelBadge() },
     ];
   }
 
   function customerHomeHtml() {
     const c = customer();
-    const home = c.home || { service_count: 0, attention: [], recent: [] };
-    return brandHeaderHtml({ withSupport: true })
-      + R.walletCardHtml(c, { actions: true, features: features() })
-      + (home.attention || []).map(R.attentionCardHtml).join("")
-      + R.noticeBannerHtml(brand().notice)
-      + R.shortcutsHtml(customerShortcuts(home))
-      + (persona() === "reseller" ? shopPeekHtml() : "")
-      + subscriptionCardHtml()
-      + myServicesHtml(home);
+    const home = c.home || {};
+    const service = primaryService(home);
+    return brandHeaderHtml({ withSupport: true }) + H.homeHtml({
+      customer: c, home, live: primaryLive(service), features: features(), notice: brand().notice,
+      sections: customerSections(service), buyCta: buyCta("خرید اولین سرویس"),
+      shopHtml: persona() === "reseller" ? shopPeekHtml() : "",
+    });
   }
 
-  const ADMIN_STATS = [
-    ["users", "کاربران", false, "users", "blue"], ["resellers", "نمایندگان", false, "store", "purple"],
-    ["orders", "سفارش‌ها", false, "receipt", "green"], ["services", "سرویس‌ها", false, "svc", "sky"],
-  ];
-  const RESELLER_STATS = [
-    ["users", "کاربران", false, "users", "blue"], ["orders", "سفارش‌ها", false, "receipt", "green"],
-    ["services", "سرویس‌ها", false, "svc", "sky"], ["plans", "پلن‌ها", false, "tag", "purple"],
-  ];
+  const ADMIN_STATS = [["users", "کاربران"], ["resellers", "نمایندگان"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"]];
+  const RESELLER_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"], ["plans", "پلن‌ها"]];
   const ATTENTION = [
-    ["pending", "رسیدهای در انتظار تأیید", "finance", "review", "receipt", "amber"],
-    ["tickets", "تیکت‌های باز", "tickets", "desk", "headset", "pink"],
+    ["pending", "رسیدهای در انتظار تأیید", "finance", "review", "receipt"],
+    ["tickets", "تیکت‌های باز", "tickets", "desk", "headset"],
   ];
 
   function inAppAttention(ops) {
@@ -593,25 +570,19 @@
   }
 
   function attentionCard(ops) {
-    return `<section class="card list-card" aria-label="نیاز به اقدام">
-      <h2 class="card-title">نیاز به اقدام</h2>
-      ${R.attentionListHtml(ops.stats, ops.panel_links, ATTENTION, inAppAttention(ops))}
-    </section>`;
+    return R.attentionListHtml(ops.stats, ops.panel_links, ATTENTION, inAppAttention(ops));
   }
 
-  /** In-app operations, each only when the server says this account may use it here. */
-  function opsShortcuts(ops) {
-    const stats = ops.stats || {};
-    const tiles = [];
-    if (ops.can_review) tiles.push({ action: "goto", attrs: { view: "review" }, icon: "receipt", tone: "amber", label: "بررسی رسیدها", badge: stats.pending });
-    if (ops.can_tickets) tiles.push({ action: "goto", attrs: { view: "desk" }, icon: "headset", tone: "pink", label: "پاسخ به تیکت‌ها", badge: stats.tickets });
-    return tiles;
+  /** In-app operations, each only when the server says this account may use it here; what waits is counted above. */
+  function opsSections(ops) {
+    return [
+      ops.can_review && { action: "goto", attrs: { view: "review" }, icon: "receipt", label: "بررسی رسیدها" },
+      ops.can_tickets && { action: "goto", attrs: { view: "desk" }, icon: "headset", label: "پاسخ به تیکت‌ها" },
+    ].filter(Boolean);
   }
 
-  /** Counts on the panel's tiles, unless the same work is done here (receipts and tickets have their own tiles). */
-  function opsPanelBadges(ops) {
-    const stats = ops.stats || {};
-    return { tickets: ops.can_tickets ? 0 : stats.tickets, finance: ops.can_review ? 0 : stats.pending };
+  function opsSectionsHtml(ops) {
+    return R.panelSectionsHtml(ops.panel_links, { leading: opsSections(ops) });
   }
 
   function adminHomeHtml() {
@@ -621,56 +592,44 @@
     const ops = r.data;
     const s = ops.stats || {};
     return brandHeaderHtml()
-      + R.heroHtml({
-        label: "درآمد پلتفرم", value: core.num(s.revenue), unit: core.currency(),
-        sub: `${core.num(s.users)} کاربر، ${core.num(s.resellers)} نماینده`,
-      })
       + R.todayCardHtml(ops.today)
       + attentionCard(ops)
-      + R.panelShortcutsHtml(ops.panel_links, { leading: opsShortcuts(ops), badges: opsPanelBadges(ops) })
-      + `<section class="card" aria-label="نمای کلی"><h2 class="card-title">نمای کلی پلتفرم</h2>${R.statsHtml(s, ADMIN_STATS, { columns: 2 })}</section>`;
+      + opsSectionsHtml(ops)
+      + R.statsHtml(s, [["revenue", "درآمد پلتفرم", true], ...ADMIN_STATS], "نمای کلی");
   }
 
-  function resellerHeroHtml(ops) {
+  function resellerFactsHtml(ops) {
     const shop = ops.shop || {};
     const billing = shop.billing;
-    const credit = billing
-      ? `<p class="hero-sub">اعتبار فروشگاه (پرداخت به‌ازای مصرف): <bdi>${core.esc(core.money(billing.balance))}</bdi>${billing.suspended ? '، <strong>مسدود</strong>' : ""}</p>`
-      : "";
-    return R.heroHtml({
-      label: "درآمد فروشگاه",
-      chip: shop.active ? "ربات فعال" : "ربات غیرفعال",
-      chipTone: shop.active ? "ok" : "danger",
-      value: core.num((ops.stats || {}).revenue),
-      unit: core.currency(),
-      footer: credit,
-      aria: "فروشگاه من",
-    });
+    const credit = billing ? R.rowHtml({
+      title: "اعتبار فروشگاه", sub: "پرداخت به‌ازای مصرف", valueHtml: R.moneyHtml(billing.balance), fact: true,
+      word: billing.suspended ? "مسدود" : "", wordTone: "danger" }) : "";
+    const stopped = shop.active ? "" : R.rowHtml({ title: "ربات فروشگاه", word: "خاموش", wordTone: "danger", fact: true });
+    return R.listHtml("", [stopped, credit], "وضعیت فروشگاه");
   }
 
   function resellerOpsHtml(ops) {
     const shop = ops.shop || {};
-    return viewHead("فروشگاه من", shop.bot_username ? "@" + shop.bot_username : "", { subtitleLtr: true })
-      + resellerHeroHtml(ops)
+    return viewHead("فروشگاه")
+      + (shop.bot_username ? R.whoHtml(`@${shop.bot_username}`, { dir: "ltr" }) : "")
+      + resellerFactsHtml(ops)
       + R.todayCardHtml(ops.today)
       + attentionCard(ops)
-      + R.panelShortcutsHtml(ops.panel_links, { leading: opsShortcuts(ops), badges: opsPanelBadges(ops) })
-      + `<section class="card" aria-label="آمار فروشگاه"><h2 class="card-title">آمار فروشگاه</h2>${R.statsHtml(ops.stats, RESELLER_STATS, { columns: 2 })}</section>`;
+      + opsSectionsHtml(ops)
+      + R.statsHtml(ops.stats, [["revenue", "درآمد فروشگاه", true], ...RESELLER_STATS], "آمار فروشگاه");
   }
 
   function opsViewHtml() {
     const r = resource("ops");
+    const title = persona() === "admin" ? "بخش‌ها" : "فروشگاه";
     const body = settled(r, 3, "retry");
-    if (body) return viewHead(persona() === "admin" ? "میانبرها" : "فروشگاه من") + body;
-    if (persona() === "reseller") return resellerOpsHtml(r.data);
-    return viewHead("میانبرها")
-      + R.panelShortcutsHtml(r.data.panel_links, { title: "عملیات و پنل وب", leading: opsShortcuts(r.data), badges: opsPanelBadges(r.data) });
+    if (body) return viewHead(title) + body;
+    return persona() === "reseller" ? resellerOpsHtml(r.data) : viewHead(title) + opsSectionsHtml(r.data);
   }
 
   function servicesViewHtml() {
     const q = (state.services && state.services.q) || "";
     return viewHead("سرویس‌ها")
-      + subscriptionCardHtml()
       + `<label class="search-field">${R.icon("search", 18)}<span class="visually-hidden">جست‌وجوی نام سرویس</span>
           <input type="search" data-input="service-search" maxlength="64" placeholder="جست‌وجوی نام سرویس" value="${core.esc(q)}" dir="auto"></label>
         <div id="svc-list" class="svc-stack">${serviceListHtml()}</div>`;
@@ -691,7 +650,7 @@
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${R.icon("more", 18)}${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
       : "";
     const err = s.status === "error" ? R.errorHtml(s.error) : "";
-    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}${s.q ? "" : buyButtonHtml()}`;
+    return `${R.listHtml("", s.items.map(R.serviceRowHtml), "سرویس‌ها")}${err}${more}${add}${s.q ? "" : buyButtonHtml()}`;
   }
 
   /** Under a list of services: buy another one, where this person may buy. */
@@ -739,10 +698,10 @@
     const row = state.details.get(id);
     if (!row) {
       loadDetail(id);
-      return R.loadingHtml(3);
+      return viewHead("سرویس") + R.loadingHtml(3);
     }
-    if (row.status === "loading") return R.loadingHtml(3);
-    if (row.status === "error") return viewHead("جزئیات سرویس") + R.errorHtml(row.error, "retry");
+    if (row.status === "loading") return viewHead("سرویس") + R.loadingHtml(3);
+    if (row.status === "error") return viewHead("سرویس") + R.errorHtml(row.error, "retry");
     return R.serviceDetailHtml(row.data, features());
   }
 
@@ -754,24 +713,17 @@
     } catch (err) {
       state.details.set(id, { status: "error", error: err.message });
     }
-    if (state.view !== "service" || state.serviceId !== id) return;
-    renderView();
-    const then = state.then;
-    state.then = null;
-    const row = state.details.get(id);
-    if (then === "renew" && row.status === "ready" && !row.data.is_cancelled && !row.data.cancellation_pending) {
-      showRenew(id);
-    }
+    const isShown = state.view === "home" || (state.view === "service" && state.serviceId === id);
+    if (state.me && isShown) renderView();
   }
 
   function shopViewHtml() {
-    const c = customer();
     const r = resource("plans");
     const body = settled(r, 3, "retry");
-    const head = viewHead("خرید سرویس", "موجودی: " + core.money(c.wallet));
+    const head = viewHead("خرید سرویس");
     if (body) return head + body;
     if (!r.data.wallet_pay_enabled) {
-      return head + `<section class="card"><p class="muted">پرداخت با کیف پول در تنظیمات ربات غیرفعال است؛ خرید را از داخل ربات انجام دهید.</p></section>`;
+      return head + R.emptyHtml("پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
     }
     const plans = r.data.plans || [];
     const offers = r.data.custom_plans || [];
@@ -985,29 +937,19 @@
   }
 
   function accountViewHtml() {
-    const user = state.me.user || {};
     const r = resource("activity");
     const body = settled(r, 3, "retry");
-    const rows = body || R.activityHtml(r.data.items);
-    const canMore = !body && state.activityLimit < ACTIVITY_MORE && (r.data.items || []).length >= state.activityLimit;
+    const items = body ? [] : r.data.items || [];
+    const canMore = !body && state.activityLimit < ACTIVITY_MORE && items.length >= state.activityLimit;
     const topups = can("topup") ? resource("topup") : null;
-    const links = [
-      can("activity") ? `<button type="button" class="list-row" data-action="goto" data-view="orders">
-          ${R.icon("receipt")}<span class="list-row-label">سفارش‌های من</span>${R.icon("chevron", 16)}</button>` : "",
-      can("support") ? `<button type="button" class="list-row" data-action="goto" data-view="support">
-          ${R.icon("chat")}<span class="list-row-label">پشتیبانی و تیکت‌ها</span>${R.icon("chevron", 16)}</button>` : "",
-      can("club") ? `<button type="button" class="list-row" data-action="goto" data-view="club">
-          ${R.icon("gift")}<span class="list-row-label">امتیاز، جوایز و دعوت دوستان</span>${R.icon("chevron", 16)}</button>` : "",
-      core.canAddToHomeScreen() ? `<button type="button" class="list-row" data-action="add-home-screen">
-          ${R.icon("shortcut")}<span class="list-row-label">افزودن به صفحهٔ اصلی</span>${R.icon("chevron", 16)}</button>` : "",
-    ].join("");
-    return viewHead(user.name || "حساب من", "حساب")
-      + R.walletCardHtml(customer(), { features: features() })
-      + cashbackHtml()
-      + (topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "")
-      + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
-      + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
-          ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">' + R.icon("more", 18) + 'تراکنش‌های بیشتر</button>' : ""}</section>`;
+    return viewHead("حساب") + H.accountHtml({
+      user: state.me.user, customer: customer(), features: features(), can,
+      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("هنوز تراکنشی ندارید.")),
+      ordersCount: body ? null : r.data.orders_count,
+      topupsHtml: topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "",
+      cashbackHtml: cashbackHtml(), addHome: core.canAddToHomeScreen(),
+      more: canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">' + R.icon("more", 18) + "تراکنش‌های بیشتر</button>" : "",
+    });
   }
 
   // Keyset-paged lists: the state key, the route, its cursor parameter and the answer's fields.
@@ -1180,7 +1122,7 @@
     const gifts = resource("gifts");
     return viewHead("باشگاه مشتریان")
       + R.clubHtml(r.data.club, state.clubHistory, wheel.status === "ready" ? R.wheelCardHtml(wheel.data) : "",
-        gifts.status === "ready" ? R.giftsCardHtml(gifts.data) : "");
+        gifts.status === "ready" ? R.giftsCardHtml(gifts.data) : "", { giftCode: features().gift });
   }
 
   function wheelViewHtml() {
@@ -1225,15 +1167,6 @@
   }
 
   /** A reseller who is also a customer finds the shop package next to their services. */
-  function subscriptionCardHtml() {
-    if (persona() !== "reseller") return "";
-    return `<section class="card" aria-label="اشتراک نمایندگی">
-      <div class="card-head"><h2 class="card-title">اشتراک نمایندگی</h2>
-        <button type="button" class="link-btn" data-action="goto" data-view="subscription">مشاهده</button></div>
-      <p class="muted sm">ظرفیت حجم و کاربر، زمان باقی‌مانده، تمدید و خرید بسته.</p>
-    </section>`;
-  }
-
   function subscriptionViewHtml() {
     const r = resource("resub");
     return viewHead("اشتراک نمایندگی") + (settled(r, 3, "retry") || R.resellerSubscriptionHtml(r.data));
@@ -2140,8 +2073,8 @@
   async function showGuides(serviceId) {
     const seq = state.sheet && state.sheet.kind === "guides"
       ? state.sheetSeq
-      : openSheet("guides", "راهنمای اتصال", R.loadingHtml(2), { serviceId });
-    els.sheetTitle.textContent = "راهنمای اتصال";
+      : openSheet("guides", "آموزش اتصال", R.loadingHtml(2), { serviceId });
+    els.sheetTitle.textContent = "آموزش اتصال";
     const r = await ensure("guides");
     if (r.status !== "ready") {
       setSheetBody(seq, R.errorHtml(r.error || "دریافت آموزش‌ها ناموفق بود"));
@@ -2692,7 +2625,7 @@
       if (el.classList && el.classList.contains && el.classList.contains("nav-btn")) core.haptic("select");
       go(el.getAttribute("data-view"));
     },
-    "open-service": (el) => go("service", { serviceId: intAttr(el, "data-id"), then: el.getAttribute("data-then") }),
+    "open-service": (el) => go("service", { serviceId: intAttr(el, "data-id") }),
     "refresh-service": (el) => refreshService(intAttr(el, "data-id"), el),
     "copy-link": (el) => copyLink(intAttr(el, "data-id"), el),
     "open-link": (el) => openLink(intAttr(el, "data-id")),
@@ -2901,15 +2834,7 @@
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  /** A missing or broken shop photo leaves the name's initial showing underneath. */
-  function onImageError(event) {
-    const el = event.target;
-    if (el && el.matches && el.matches("img[data-brand-logo]")) el.remove();
-  }
-
   function bindEvents() {
-    // Image errors do not bubble, so this listens in the capture phase.
-    doc.addEventListener("error", onImageError, true);
     doc.addEventListener("click", onClick);
     doc.addEventListener("change", onChange);
     doc.addEventListener("submit", onSubmit);

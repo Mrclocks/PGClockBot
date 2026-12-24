@@ -31,7 +31,7 @@ test("missing connection facts add no empty tiles", () => {
   const html = render().serviceDetailHtml(service({ sub_updated_at: null, client_app: null, first_connected_at: null }), {});
   assert.ok(html.includes("آخرین اتصال"));
   assert.ok(!html.includes("آخرین آپدیت اشتراک"));
-  assert.ok(!html.includes("برنامه</span>"));
+  assert.ok(!html.includes(">برنامه</span>"));
   assert.ok(!html.includes("اولین اتصال"));
 });
 
@@ -40,14 +40,14 @@ test("a service the panel said nothing about shows its error, not a page of dash
     online_at: null, error: "x", error_message: "لینک ثبت نشده" });
   const { serviceDetailHtml, serviceRowHtml } = render();
   const card = serviceDetailHtml(unknown, {}).split("</section>")[0];
-  assert.ok(card.includes("لینک ثبت نشده") && card.includes("نامشخص"));
+  assert.ok(card.includes("لینک ثبت نشده") && serviceDetailHtml(unknown, {}).includes("نامعلوم"));
   for (const html of [card, serviceRowHtml(unknown)]) assert.ok(!html.includes("—"), html);
-  assert.ok(!card.includes('class="tile"') && !card.includes("usage-ring"));
+  assert.ok(!card.includes("left-bar") && !card.includes("نامحدود"));
 });
 
 test("an unlimited service still says how much was used", () => {
   const html = render().serviceDetailHtml(service({ traffic: "210 گیگ", traffic_pct: null, traffic_left: "" }), {});
-  assert.match(html, /usage-ring[^]*۲۱۰ گیگ/);
+  assert.match(html, /حجم مانده[^]*نامحدود[^]*>مصرف<[^]*۲۱۰ گیگ/);
 });
 
 test("a hostile client name is escaped", () => {

@@ -30,6 +30,11 @@ class TrafficLeftTests(unittest.TestCase):
                               is_cancelled=False, cancellation_pending=False)
         row = _serialize_service(svc, {"used_traffic": 15 * GB, "data_limit": 20 * GB, "status": "active"})
         self.assertEqual(row["traffic_left"], "5 گیگ")
+        self.assertEqual(row["traffic_left_of"], "5 از 20 گیگ")
+        over = _serialize_service(svc, {"used_traffic": 25 * GB, "data_limit": 20 * GB, "status": "active"})
+        self.assertTrue(over["traffic_left_of"].startswith("0 "), over["traffic_left_of"])
+        unlimited = _serialize_service(svc, {"used_traffic": 15 * GB, "data_limit": 0, "status": "active"})
+        self.assertEqual(unlimited["traffic_left_of"], "")
         self.assertEqual(_serialize_service(svc, {"status": "active"})["traffic_left"], "—")
         self.assertEqual(_unavailable_service_row(svc)["traffic_left"], "—")
 

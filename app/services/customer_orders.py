@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, Payment, PaymentStatus, Plan, UserService
@@ -140,6 +140,11 @@ async def list_customer_orders(
     rows = [(order, name, service) for order, name, service in (await session.execute(query)).all()]
     next_cursor = int(rows[limit - 1][0].id) if len(rows) > limit else None
     return await _build(session, rows[:limit]), next_cursor
+
+
+async def count_customer_orders(session: AsyncSession, user_id: int, *, shop_id: int | None) -> int:
+    query = select(func.count()).select_from(Order).where(Order.user_id == int(user_id), _shop_clause(shop_id))
+    return int(await session.scalar(query) or 0)
 
 
 async def get_customer_order(session: AsyncSession, user_id: int, order_id: int, *, shop_id: int | None) -> CustomerOrder | None:
