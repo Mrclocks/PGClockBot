@@ -10,6 +10,7 @@ from unittest.mock import patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, Plan, ResellerProfile, UserService
+from app.services.users_quick import quick_renew_user
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 CUSTOMER, SHOP = 100, 5
@@ -47,6 +48,34 @@ class CardServiceRenewTests(RoutesHarness):
         self.assertEqual(sorted(asked), ["11", "12"])
         self.assertIn("«ماهانه»", asked["11"])
         self.assertIn("<img src=x", asked["12"])
+
+    @patch("app.services.user_card.customer_service_actions", return_value={"update": True})
+    async def test_a_cancelled_a_trial_and_a_planless_service_offer_no_renew(self, _actions: object) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(Plan(id=3, name="تست", price=0, duration_days=1, data_limit_gb=1, is_trial=True))
+            await session.flush()
+            session.add_all([
+                UserService(id=13, bot_user_id=CUSTOMER, plan_id=1, pg_username="svc13", is_cancelled=True),
+                UserService(id=14, bot_user_id=CUSTOMER, plan_id=3, pg_username="svc14"),
+                UserService(id=15, bot_user_id=CUSTOMER, pg_username="svc15"),
+            ])
+            await session.commit()
+        offered = {re.search(r'name="service_id" value="(\d+)"', form)[1] for form in await self.forms()}
+        self.assertIn("svc13", self.page)
+        self.assertEqual(offered, {"11", "12"})
+
+    async def test_a_cancelled_service_is_not_renewed_even_when_it_is_asked_for(self) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            customer = await session.get(BotUser, CUSTOMER)
+            for service_id in (11, 12):
+                (await session.get(UserService, service_id)).is_cancelled = True
+            await session.commit()
+            await session.refresh(customer)
+            with patch("app.services.bot_user_admin.admin_renew_service") as renew:
+                for asked in (11, None):
+                    with self.assertRaises(ValueError):
+                        await quick_renew_user(session, customer, service_id=asked, shop_id=None)
+            renew.assert_not_called()
 
     async def test_a_plan_name_is_escaped_in_the_card_and_in_the_question(self) -> None:
         await self.forms()

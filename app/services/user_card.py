@@ -26,6 +26,7 @@ from app.services.loyalty import points_balance
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.users import is_protected_admin
 from app.services.users_ops import ServiceSummary, build_user_ops_row
+from app.services.users_quick import can_quick_renew
 from app.services.wallet import get_wallet_balance
 
 # The card and its message form are part of the users list, so they need its right.
@@ -74,6 +75,7 @@ class UserCard:
     services: list[ServiceSummary] = field(default_factory=list)
     # The same services in words, in the same order.
     lines: list[ServiceLine] = field(default_factory=list)
+    renewable_ids: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,4 +148,5 @@ async def build_user_card(
         risk_tag=color_tag_meta((await marks_of(session, shop_id, user)).tag) if show_private_marks else None,
         services=row.services,
         lines=service_lines(row, now=datetime.now(timezone.utc)),
+        renewable_ids=frozenset(int(service.id) for service in row.records if can_quick_renew(service)),
     )
