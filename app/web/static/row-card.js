@@ -101,12 +101,19 @@
     return [table.id || '', box ? box.value : form ? form.getAttribute('action') : row.id || '#' + index].join(':');
   }
 
+  /** The text of a cell in a row; what only the card shows (.li-hide) is left out. */
+  function shownText(cell) {
+    var copy = cell.cloneNode(true);
+    copy.querySelectorAll('.li-hide').forEach(function (el) { el.remove(); });
+    return copy.textContent;
+  }
+
   function prepareRow(table, row, index) {
     var title = row.querySelector('td.li-title');
     if (!title || row.querySelector('td[colspan]') || row.hasAttribute('data-row-plain')) return;
     var name = nameElement(title);
     var value = row.querySelector('td.li-value');
-    if (value && isEmptyText(value.textContent)) value.classList.add('is-empty');
+    if (value && isEmptyText(shownText(value))) value.classList.add('is-empty');
     var box = row.querySelector('.table-select-input');
     if (box) box.setAttribute('aria-label', 'انتخاب ' + name.textContent.trim());
     var page = row.querySelector('td.col-actions a.li-open[href]') || (name.matches('a[href]') ? name : null);

@@ -187,7 +187,7 @@
 .table-list-sm:has(tbody [data-mark]) { --sel-w: 40px; }
 /* Rows without a select circle, or without a menu, give that column up. */
 .table-list-sm > tbody > tr:not(:has(> .col-select)) { grid-template-columns: 0 minmax(0, 1fr) auto var(--ctl-sm-h); column-gap: 0; }
-.table-compact.table-list-sm > tbody > tr:not(:has(> .col-select)) > :is(.li-value, .li-badge) { margin-inline: var(--space-1_5); }
+.table-compact.table-list-sm:not(.li-tap) > tbody > tr:not(:has(> .col-select)) > :is(.li-value, .li-badge) { margin-inline: var(--space-1_5); }
 .table-list-sm > tbody > tr:not(:has(> .col-actions)) { grid-template-columns: var(--sel-w) minmax(0, 1fr) auto 0; }
 .table-list-sm > tbody > tr + tr::before {
   content: "";

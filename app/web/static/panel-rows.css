@@ -50,10 +50,10 @@
 /* Line two is one line of plain words with a dot between them; what does not fit ends in «…», never inside a word. */
 .table-list-sm.li-tap > tbody > tr > td.li-sub { display: block; align-self: start; height: auto; min-height: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
 .table-list-sm.li-tap .li-sub > :not(.li-hide) { display: inline; white-space: nowrap; }
-.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, .li-join, :empty)::before { content: "·"; display: inline; width: auto; height: auto; margin-inline: var(--space-0); background: none; color: var(--muted-fg); }
+.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, .li-join, :empty)::before { content: " · "; display: inline; width: auto; height: auto; margin: 0; background: none; color: var(--muted-fg); }
 .table-list-sm.li-tap .li-sub.li-sub:not(:has(> :not(.li-hide)))::before { content: none; }
 .ds .table-list-sm.li-tap > tbody > tr > td.li-sub.og-tags-cell { width: auto; min-width: 0; white-space: nowrap; }
-.table-list-sm.li-tap .li-sub .og-tag + .og-tag::before { content: "·"; margin-inline: var(--space-0); }
+.table-list-sm.li-tap .li-sub .og-tag + .og-tag::before { content: " · "; margin: 0; }
 /* Who the person is: one tinted capsule behind the name. A state of the thing is a coloured word, never a capsule. */
 .person-tag {
   display: inline-flex;
@@ -117,7 +117,7 @@
 .table-list-sm.li-tap > tbody > tr:not(:has(> td.li-go)) { grid-template-columns: minmax(0, 1fr) auto 0; }
 
 /* The line above the rows: how many, what is filtered, the order by its name, «انتخاب». */
-.table-list-sm.li-tap > thead > tr { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-sm-h); padding: 0 0 var(--space-1_5); }
+.table-list-sm.li-tap > thead > tr { display: flex; align-items: center; gap: var(--space-1); min-height: calc(var(--ctl-sm-h) + var(--space-1_5)); padding: 0 0 var(--space-1_5); }
 .table-list-sm.li-tap > thead > tr > th.li-head { display: contents; }
 .table-list-sm.li-tap:not(.li-tap-columns) > thead > tr > th:not(.li-head, .col-select) { display: none; }
 .table-list-sm.li-tap .li-count { order: 0; flex: 1 1 auto; min-width: 0; padding-inline-start: var(--card-pad); overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
@@ -154,6 +154,8 @@
 .li-tool svg { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .table-list-sm.li-tap > thead .ui-select-toggle { flex-direction: row-reverse; max-width: 100%; }
 .table-list-sm.li-tap > thead .ui-select-label { display: block; align-self: center; min-width: 0; font-size: var(--fs-2); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+/* It is a button that can be pressed, so its name is never pale. */
+.table-list-sm.li-tap > thead .ui-select-label.is-placeholder { color: var(--foreground); }
 .table-list-sm.li-tap > thead .ui-select-toggle svg { position: static; flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); margin: 0; }
 /* A phone has no room for the words of three capsules: the filter's own button already says what is filtered. */
 @media (max-width: 899px) {

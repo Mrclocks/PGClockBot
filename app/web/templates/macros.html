@@ -180,7 +180,7 @@
   <span class="search-submit" aria-hidden="true">{{ icon('search') }}</span>
   {%- if states %}
   <div class="row-actions filter-menu">
-    <button type="button" class="row-actions-toggle filter-menu-toggle" aria-label="فیلتر وضعیت" aria-expanded="false" aria-haspopup="true">{{ icon('filter') }}<span data-find-label>همه</span>{{ icon('chev-down', 'ico-caret') }}</button>
+    <button type="button" class="row-actions-toggle filter-menu-toggle" aria-label="فیلتر وضعیت" aria-expanded="false" aria-haspopup="true">{{ icon('filter') }}<span data-find-label>همه</span></button>
     <div class="row-actions-menu filter-menu-list">
       {%- for value, label in [('', 'همه'), ('on', 'روشن'), ('off', 'خاموش')] %}
       <button type="button" class="btn btn-ghost btn-sm" data-find-state="{{ value }}"{% if not value %} aria-current="true"{% endif %}>{{ icon('check', 'btn-ico') }}<span>{{ label }}</span></button>

@@ -633,7 +633,7 @@
 | کلمهٔ وضعیت یک ردیف | `row_state([(کلاس, متن)])`، مهم‌ترین اول |
 | فهرست خالی «منتظر» | `waiting_empty` در `_waiting_empty.html` |
 | وضعیت روشن یا خاموش | `on_off(is_on)` |
-| فهرست چیزهایی که پنجرهٔ ویرایش دارند | `item_table(columns, count)` با ردیف‌های `item_row(modal, title, sub, value, state)` |
+| فهرست چیزهایی که پنجرهٔ ویرایش دارند | `item_table(columns, count, search=list_find(…))` با ردیف‌های `item_row(modal, title, sub, value, state)` |
 | عنوان گروه با چیزی در طرف دیگرش | `group_head(text)` |
 | کارهای ردیف | `row_actions()` |
 | انتخاب گروهی | `table_select_head`، `table_select_cell`، `table_bulk_bar` |

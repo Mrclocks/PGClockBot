@@ -10,8 +10,7 @@
 {% set amount_types = reward_units.keys() | list %}
 {% set live_rewards = rewards | rejectattr('archived') | list %}
 {% if live_rewards %}
-{% if live_rewards | length > 3 %}{{ list_find('reward-list', 'نام جایزه') }}{% endif %}
-{% call item_table(['جایزه', 'نوع', 'هزینه', 'وضعیت'], (live_rewards | length | fa) ~ ' جایزه', 'reward-list') %}
+{% call item_table(['جایزه', 'نوع', 'هزینه', 'وضعیت'], (live_rewards | length | fa) ~ ' جایزه', 'reward-list', search=list_find('reward-list', 'نام جایزه') if live_rewards | length > 3 else '') %}
   {% for reward in live_rewards %}
   {% call item_row('modal-reward-' ~ reward.id, reward.name, reward_type_labels.get(reward.reward_type, reward.reward_type) ~ (' · ' ~ (reward.redemption_count | num) ~ ' بار گرفته شد' if reward.redemption_count else ''), (reward.points_cost | num) ~ ' امتیاز', reward.enabled) %}
     <form method="post" action="/loyalty/rewards/{{ reward.id }}/archive"
