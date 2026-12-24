@@ -232,15 +232,16 @@ async def build_action_center(
             }
         )
 
+    shop_review = 0
     if reseller_id is None:
         from app.services.service_shop_review import count_services_under_review
 
-        waiting = await count_services_under_review(session)
-        if waiting:
+        shop_review = await count_services_under_review(session)
+        if shop_review:
             items.append(
                 {
                     "key": "shop_review",
-                    "title": f"{to_fa_digits(waiting)} سرویس در انتظار تعیین فروشگاه",
+                    "title": f"{to_fa_digits(shop_review)} سرویس در انتظار تعیین فروشگاه",
                     "detail": "تا تعیین نشود برای هیچ فروشگاهی نمایش داده نمی‌شود",
                     "href": "/service-shop-review",
                     "tone": "warn",
@@ -277,6 +278,7 @@ async def build_action_center(
         "failures": failures,
         "expiring": expiring,
         "low_volume": low_volume,
+        "shop_review": shop_review,
         # Key must NOT be named ``items`` — Jinja ``ac.items`` resolves to dict.items().
         "entries": items,
         "has_items": bool(items),

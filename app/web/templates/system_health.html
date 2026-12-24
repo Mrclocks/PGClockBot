@@ -11,5 +11,6 @@
   {%- endif %}
 {% endcall %}
 {{ status_hub(groups) }}
+{% if pg_link_health %}<div id="link-health">{% include "_pg_link_health.html" %}</div>{% endif %}
 </div>
 {% endblock %}

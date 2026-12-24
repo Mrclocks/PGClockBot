@@ -21,7 +21,7 @@ from app.services.identity_chrome import hierarchy_identity
 from app.services.inbox_entries import inbox_entries
 from app.services.jalali_date import today_label
 from app.services.nav_areas import HubRow, create_links, panel_nav
-from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, home_inbox_count, safe_action_center
+from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
@@ -294,21 +294,27 @@ async def _safe_settings(session: AsyncSession, *, reseller_id: int | None) -> d
     return ui if isinstance(ui, dict) else {}
 
 
-async def _with_inbox_count(session: AsyncSession, request, staff: dict, ctx: dict) -> dict:
-    """The page's context with the bell's count, so «همهٔ … مورد» and the bell say one number."""
-    shown = len((ctx.get("action_center") or {}).get("entries") or [])
-    return {**ctx, "inbox_count": await home_inbox_count(session, request, staff, shown=shown)}
+async def _with_inbox(session: AsyncSession, request, staff: dict, ctx: dict) -> dict:
+    """The page's context with the work that waits for the viewer: the same list the bell opens, and its count.
 
+    Customers who wait come first. A new version is left to the bar above the card, which already tells it.
+    """
+    from app.services.db_safe import rollback_quiet
 
-async def _visible_action_center(session: AsyncSession, staff: dict, action_center: dict) -> dict:
-    """The action center without the items this staff member dismissed."""
+    known = {} if ctx.get("dashboard_degraded") else {
+        key: ctx[key] for key in ("action_center", "pg_limits") if key in ctx
+    }
     try:
-        from app.services.inbox_dismissals import filter_action_center_for_staff
-
-        return await filter_action_center_for_staff(session, staff, action_center)
+        inbox = await build_inbox_context(session, request, staff, known=known)
     except Exception:
-        logger.exception("home action_center dismiss filter failed")
-        return action_center
+        logger.exception("home inbox failed")
+        await rollback_quiet(session)
+        return {**ctx, "waiting": inbox_entries({"action_center": ctx.get("action_center")}), "inbox_count": 0}
+    waiting = [entry for entry in inbox_entries(inbox) if entry.dismiss_key != "update"]
+    waiting.sort(key=lambda entry: not entry.dismiss_key.startswith(("ac:", "ticket_alert")))
+    return {
+        **ctx, "action_center": inbox["action_center"], "waiting": waiting, "inbox_count": int(inbox["inbox_count"] or 0),
+    }
 
 
 async def _safe_home_overview(session: AsyncSession, *, include_nodes: bool) -> dict:
@@ -393,7 +399,6 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
         _safe_trend(reseller_id=None),
         hybrid_limits(),
     )
-    action_center = await _visible_action_center(session, staff, action_center)
     wallet_card = None
     try:
         wallet_card = await _staff_wallet_card(session, staff)
@@ -524,7 +529,6 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
     )
     await _warn_capacity(session, profile, pg_limits)
     billing_card = await _shop_billing_card(session, profile, rid)
-    action_center = await _visible_action_center(session, staff, action_center)
     return (
         "reseller_home.html",
         {
@@ -741,7 +745,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
         ctx = dict(ctx)
         _header_links(ctx, staff)
         ctx["widgets_deferred"] = False
-        ctx = await _with_inbox_count(session, request, staff, ctx)
+        ctx = await _with_inbox(session, request, staff, ctx)
         return render(request, template, _flash_from_query(request, ctx))
 
     @app.get("/home/body", response_class=HTMLResponse)
@@ -767,7 +771,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
             await rollback_quiet(session)
             result = _degraded_home_shell(staff)
         if not isinstance(result, RedirectResponse):
-            result = (result[0], await _with_inbox_count(session, request, staff, result[1]))
+            result = (result[0], await _with_inbox(session, request, staff, result[1]))
         mark(request, "page_data")
         return await _render_home_result(request, result, as_body_fragment=True)
 

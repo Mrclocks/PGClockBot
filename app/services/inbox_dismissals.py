@@ -36,6 +36,7 @@ ALLOWED_ALERT_KEYS = frozenset(
         "ac:tickets",
         "ac:expiring",
         "ac:low_volume",
+        "ac:shop_review",
     }
 )
 
@@ -261,6 +262,7 @@ _AC_COUNT_FIELDS = {
     "ac:tickets": "tickets",
     "ac:expiring": "expiring",
     "ac:low_volume": "low_volume",
+    "ac:shop_review": "shop_review",
 }
 
 

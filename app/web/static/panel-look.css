@@ -547,7 +547,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .home-head h2, .home-today-title { margin: 0; font-size: var(--title-size); font-weight: 700; color: var(--foreground); }
-.page-head-note { margin-inline-start: auto; font-size: var(--fs-2); white-space: nowrap; }
+.page-head-note { font-size: var(--fs-2); white-space: nowrap; }
 .home-dash > .home-group-title { margin: 0 0 var(--space-1); }
 /* One piece of work at a time: the row slides under the finger, «بعدی» moves it by one card (home-deck.js). */
 .home-deck {

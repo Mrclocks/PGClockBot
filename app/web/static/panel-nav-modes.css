@@ -245,7 +245,8 @@
    sideways the title row simply stays in the page and the dashboard header stays. —— */
 @supports selector(:has(*)) {
   @media (max-width: 900px) and (min-height: 501px) {
-    .page-head[data-page-head="flow"] { display: none; }
+    .page-head[data-page-head="flow"],
+    .page-head[data-page-head="capsule"][data-phone-brand] { display: none; }
     .page-head[data-page-head="capsule"] {
       position: fixed;
       top: var(--hdr-top);
@@ -254,10 +255,10 @@
       margin: 0;
     }
     /* The action center goes with the brand: a page title takes the header instead. */
-    .shell:has(.page-head[data-page-head="capsule"]) :is(.topbar-brand, .topbar-inbox, .topbar-search-glass),
-    .shell:has(.page-head[data-page-head="capsule"]) .topbar::before { display: none; }
+    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) :is(.topbar-brand, .topbar-inbox, .topbar-search-glass),
+    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) .topbar::before { display: none; }
     /* The closed search field waits unseen under the page's own shapes, folded at the end where its button is. */
-    .shell:has(.page-head[data-page-head="capsule"]) .topbar .topbar-search:not(:focus-within):has(input:placeholder-shown) {
+    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) .topbar .topbar-search:not(:focus-within):has(input:placeholder-shown) {
       opacity: 0;
       pointer-events: none;
       view-transition-name: none;

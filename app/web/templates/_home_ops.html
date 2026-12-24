@@ -1,23 +1,23 @@
 {# Shared home block «منتظر شما»: the work waiting for the viewer as one card at a time (swipe or «بعدی»; home-deck.js).
-   Expects: action_center (optional) #}
+   Expects: waiting, the rows of the action center (inbox_entries.InboxEntry; optional) #}
 {% from "_icons.html" import icon, icon_tile %}
 {% from "macros.html" import inbox_dismiss_btn %}
-{% set ac = action_center or {} %}
-{% set WORK_ICONS = {'pending': ('receipt', 'orange'), 'delivery': ('alert', 'red'), 'tickets': ('ticket', 'pink'),
-                     'expiring': ('time', 'orange'), 'low_volume': ('traffic', 'cyan'), 'shop_review': ('shop', 'violet')} %}
+{% set jobs = waiting | default([]) %}
+{% set WORK_TONES = {'ac:pending': ('receipt', 'orange'), 'ac:delivery': ('alert', 'red'), 'ac:tickets': ('ticket', 'pink'),
+                     'ac:expiring': ('time', 'orange'), 'ac:low_volume': ('traffic', 'cyan'), 'ac:shop_review': ('shop', 'violet')} %}
 
 <section class="card home-action-card" aria-label="منتظر شما" data-home-deck{% if not widgets_deferred %} data-inbox-count="{{ inbox_badge_count | default(0) | int }}"{% endif %}>
   {#- The button leads to the list the header bell opens, so it shows the bell's own count (inbox_badge_count). -#}
   <div class="home-head">
     <h2>منتظر شما</h2>
-    {%- if ac.has_items and ac.entries %}
+    {%- if jobs %}
     <a class="btn btn-sm btn-ghost" href="/inbox">{{ icon('inbox', 'btn-ico') }}{% if inbox_badge_count | default(0) %}همهٔ {{ inbox_badge_count | num }} مورد{% else %}همهٔ موارد{% endif %}</a>
     {%- endif %}
   </div>
-  {% if ac.has_items and ac.entries %}
+  {% if jobs %}
   <div class="home-deck" data-deck-track tabindex="0" role="group" aria-label="کارهای منتظر">
-    {% for item in ac.entries %}
-    {% set look = WORK_ICONS.get(item.key, ('inbox', 'gray')) %}
+    {% for item in jobs %}
+    {% set look = WORK_TONES.get(item.dismiss_key, (item.icon, 'red' if item.tone == 'err' else 'orange')) %}
     <article class="home-action-item tone-{{ item.tone or 'neutral' }}" data-deck-card>
       <div class="home-action-leading">
         {{ icon_tile(look[0], look[1]) }}
@@ -28,21 +28,21 @@
       </div>
       <div class="home-action-btns">
         <a class="btn" href="{{ item.href }}">{{ icon('check', 'btn-ico') }}رسیدگی</a>
-        {{ inbox_dismiss_btn('ac:' ~ item.key) }}
-        {%- if ac.entries | length > 1 %}
+        {% if item.dismiss_key %}{{ inbox_dismiss_btn(item.dismiss_key, item.entity_id) }}{% endif %}
+        {%- if jobs | length > 1 %}
         <button type="button" class="btn btn-ghost" data-deck-next>{{ icon('next', 'btn-ico') }}بعدی</button>
         {%- endif %}
       </div>
     </article>
     {% endfor %}
   </div>
-  {%- if ac.entries | length > 1 %}
-  <div class="home-deck-dots" data-deck-dots aria-hidden="true">{% for item in ac.entries %}<i{% if loop.first %} class="on"{% endif %}></i>{% endfor %}</div>
+  {%- if jobs | length > 1 %}
+  <div class="home-deck-dots" data-deck-dots aria-hidden="true">{% for item in jobs %}<i{% if loop.first %} class="on"{% endif %}></i>{% endfor %}</div>
   {%- endif %}
   {% else %}
   <div class="home-action-empty" role="status">
     {{ icon_tile('check-circle') }}
-    <strong>کاری منتظر شما نیست</strong>
+    <strong>{% if inbox_badge_count | default(0) %}جز نسخهٔ تازه کاری منتظر شما نیست{% else %}کاری منتظر شما نیست{% endif %}</strong>
     <span class="muted">رسید یا تیکت تازه همین‌جا می‌آید.</span>
   </div>
   {% endif %}

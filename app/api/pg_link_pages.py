@@ -16,14 +16,16 @@ from app.services.pg_link_reconnect import (
 )
 
 RECONNECT_PATH = "/pg-link/reconnect"
+# The page with the button; only the owner may open it, so a refusal is told on the home page.
+PAGE = "/tools/health"
 HOME = "/home"
 DENIED_MESSAGE = "دسترسی لازم برای ارتباط مجدد را ندارید"
 
 
-def _flash_redirect(*, ok: str | None = None, err: str | None = None) -> RedirectResponse:
+def _flash_redirect(*, page: str = PAGE, ok: str | None = None, err: str | None = None) -> RedirectResponse:
     if ok:
-        return RedirectResponse(f"{HOME}?ok={quote(ok)}", status_code=303)
-    return RedirectResponse(f"{HOME}?err={quote(err or '')}", status_code=303)
+        return RedirectResponse(f"{page}?ok={quote(ok)}", status_code=303)
+    return RedirectResponse(f"{page}?err={quote(err or '')}", status_code=303)
 
 
 def _owner_may_reconnect(staff: dict) -> bool:
@@ -38,7 +40,7 @@ def register_pg_link_pages(app: FastAPI, *, require_admin: Callable) -> None:
     @router.post(RECONNECT_PATH)
     async def pg_link_reconnect(staff: dict = Depends(require_admin)) -> RedirectResponse:
         if not _owner_may_reconnect(staff):
-            return _flash_redirect(err=DENIED_MESSAGE)
+            return _flash_redirect(page=HOME, err=DENIED_MESSAGE)
         result = await reconnect_panel()
         key, message = flash_for_result(result)
         if key == "ok":

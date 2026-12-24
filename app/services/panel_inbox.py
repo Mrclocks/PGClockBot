@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -152,7 +153,7 @@ async def _payg_risk_strip(session: AsyncSession) -> dict:
 async def safe_action_center(
     session: AsyncSession, *, reseller_id: int | None, expire_days: int = 3
 ) -> dict:
-    """The action center, or an empty one when it cannot be read; a widget must not break its page."""
+    """The action center, or ``{}`` when it cannot be read; a widget must not break its page."""
     from app.services.db_safe import rollback_quiet
     from app.services.action_center import build_action_center
 
@@ -163,7 +164,7 @@ async def safe_action_center(
     except Exception:
         logger.exception("action_center failed reseller_id=%s", reseller_id)
         await rollback_quiet(session)
-        return dict(EMPTY_ACTION)
+        return {}
 
 
 def _customer_alerts_off_page(staff: dict, ui: dict, *, is_owner: bool) -> str | None:
@@ -176,8 +177,15 @@ async def build_inbox_context(
     session: AsyncSession,
     request,
     staff: dict,
+    *,
+    known: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Full context for /inbox — never includes bot tokens or secrets. The bot has no ``request`` and passes None."""
+    """Full context for /inbox — never includes bot tokens or secrets. The bot has no ``request`` and passes None.
+
+    ``known`` holds what the page has already read for the same viewer (``action_center`` before dismissals and
+    ``pg_limits``), so it is not read a second time.
+    """
+    known = known or {}
     from app.api.panel_tickets_pages import panel_ticket_dashboard_alert
     from app.services.db_safe import rollback_quiet
     from app.services.users import get_all_settings, on
@@ -227,7 +235,9 @@ async def build_inbox_context(
 
     action_center = dict(EMPTY_ACTION)
     action_center_ok = True
-    if has_scope:
+    if known.get("action_center"):
+        action_center = known["action_center"]
+    elif has_scope:
         try:
             from app.services.action_center import build_action_center
 
@@ -259,8 +269,8 @@ async def build_inbox_context(
             from app.services.pg_overview import build_reseller_pg_overview
             from app.services.reseller_capacity_warn import capacity_should_warn
 
-            ov = await build_reseller_pg_overview(staff, session=session)
-            if ov.get("ready"):
+            ov = known["pg_limits"] if "pg_limits" in known else await build_reseller_pg_overview(staff, session=session)
+            if ov and ov.get("ready"):
                 try:
                     thr = float(ui.get("capacity_warn_pct") or 80)
                 except Exception:
@@ -336,15 +346,3 @@ async def sidebar_inbox_count(
 
     _SIDEBAR_CACHE[key] = (now, count)
     return count
-
-
-async def home_inbox_count(session: AsyncSession, request, staff: dict, *, shown: int) -> int:
-    """The bell's count for «همهٔ … مورد» on the home page.
-
-    The home page reads its own items fresh. A cached count smaller than them is out of date, so it is read again
-    rather than shown beside a longer list.
-    """
-    count = await sidebar_inbox_count(session, request, staff)
-    if count >= shown:
-        return count
-    return await sidebar_inbox_count(session, request, staff, force=True)

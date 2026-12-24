@@ -313,10 +313,11 @@
 </h2>
 {%- endmacro %}
 
-{% macro page_title(name, text, tone='brand', help=None) -%}
+{% macro page_title(name, text, tone='brand', help=None, note='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
   <h1>{{ text }}</h1>
+  {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
   {% if help %}
   {% set topic = (guide_topics or {}).get(help) %}
   {% if topic %}
@@ -339,21 +340,20 @@
    Help is the small «؟» right after the title, never a menu item, so a page with no extra actions has no «⋯».
    ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
-   ``note`` is one short line at the far end of a title row (the date on «امروز»).
-   ``capsule=false`` keeps the title row out of the phone header (the dashboard keeps the brand there). #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='') -%}
+   ``note`` is one short word group beside the title (the date on «امروز»).
+   ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true) -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
-<div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}">
+<div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
     <a class="page-back" href="{{ back }}" aria-label="بازگشت به {{ back_label or 'صفحهٔ قبل' }}">{{ icon('back') }}</a>
     {%- endif %}
-    {{ page_title(icon_name, title, tone, help) }}
+    {{ page_title(icon_name, title, tone, help, note) }}
   </div>
-  {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
   {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
   {%- if has_primary or has_more or capsule %}
   <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">

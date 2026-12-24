@@ -79,6 +79,12 @@ class PageHeaderTests(unittest.TestCase):
     def test_the_dashboard_keeps_its_title_out_of_the_capsule(self) -> None:
         self.assertIn('data-page-head="flow"', render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
 
+    def test_a_header_kept_off_phones_is_a_capsule_everywhere_else(self) -> None:
+        html = render("{{ page_header('home', 'امروز', phone=false, note='پنج‌شنبه') }}")
+        self.assertIn('data-page-head="capsule" data-phone-brand', html)
+        self.assertRegex(html, r'(?s)<div class="page-title">.*<h1>امروز</h1>.*پنج‌شنبه.*</div>')
+        self.assertNotIn("data-phone-brand", render("{{ page_header('users', 'کاربران') }}"))
+
     def test_titles_and_back_labels_are_escaped(self) -> None:
         html = render("{{ page_header('users', '<b>x</b>', back='/s', back_label='<u>z</u>') }}")
         self.assertNotIn("<b>x</b>", html)

@@ -53,7 +53,6 @@ class OwnerDashboardTests(unittest.IsolatedAsyncioTestCase):
              patch.object(home_pages, "_safe_pg_health", _slow({"ok": True}, log, "health")), \
              patch.object(home_pages, "_parallel_home_ops", _slow(EMPTY_OPS)), \
              patch.object(home_pages, "_safe_trend", _slow({})), \
-             patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)), \
              patch.object(home_pages, "_staff_wallet_card", AsyncMock(return_value=None)), \
              patch.object(home_pages.pg_link_health, "load_persisted_snapshot", AsyncMock(return_value=None)), \
              patch("app.services.db_safe.recover_session", AsyncMock()):
@@ -85,7 +84,6 @@ class OwnerDashboardTests(unittest.IsolatedAsyncioTestCase):
              patch.object(home_pages, "_safe_trend", AsyncMock(return_value={})), \
              patch.object(home_pages, "_safe_pg_limits", limits), \
              patch.object(home_pages, "SessionLocal", FakeOwnSession), \
-             patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)), \
              patch.object(home_pages, "_staff_wallet_card", AsyncMock(return_value=None)), \
              patch.object(home_pages.pg_link_health, "load_persisted_snapshot", AsyncMock(return_value=None)), \
              patch("app.services.db_safe.recover_session", AsyncMock()):
@@ -107,7 +105,6 @@ class ShopDashboardTests(unittest.IsolatedAsyncioTestCase):
              patch.object(home_pages, "_safe_trend", _slow({})), \
              patch.object(home_pages, "_warn_capacity", AsyncMock()), \
              patch.object(home_pages, "_shop_billing_card", AsyncMock(return_value=None)), \
-             patch.object(home_pages, "_visible_action_center", AsyncMock(side_effect=lambda s, st, ac: ac)), \
              patch("app.services.db_safe.recover_session", AsyncMock()):
             started = time.monotonic()
             template, ctx = await home_pages._shop_home_context({"role": "reseller"}, object(), 42)

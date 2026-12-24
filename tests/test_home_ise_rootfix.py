@@ -254,7 +254,7 @@ class PanelRedirectAndSecretTests(unittest.TestCase):
         reseller = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
         self.assertIn("_home_ops.html", home)
         self.assertIn("_home_ops.html", reseller)
-        self.assertIn("ac.entries", ops)
+        self.assertIn("for item in jobs", ops)
         self.assertIn("home-action-leading", ops)
         self.assertNotIn("for item in ac.items", ops)
         self.assertNotIn("for item in ac.items", home)
