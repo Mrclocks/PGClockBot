@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, act_label, empty_state, search_submit, filter_menu %}
+{% from "macros.html" import person_tag, page_header, act_label, empty_state, search_submit, filter_menu %}
 {% from "_trust.html" import trust_badge %}
 {% block title %}اعتماد مشتریان{% endblock %}
 {% block content %}
@@ -23,22 +23,21 @@
       {'label': levels.trusted, 'href': '/trust?level=trusted' ~ q_suffix, 'active': level == 'trusted', 'count': counts.trusted},
     ]}], 'فیلتر سطح اعتماد') }}
   </form>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr>
-      <th class="col-select"><span class="sr-only">نشان</span></th><th>مشتری</th><th>امتیاز</th><th>سابقه</th><th class="col-status">سطح</th>
+      <th>مشتری</th><th>امتیاز</th><th>سابقه</th><th class="col-status">سطح</th>
       <th class="li-head" scope="col"><span class="li-count">{{ (pager.total or 0) | num }} مشتری</span></th>
     </tr></thead>
     <tbody>
     {% for row in rows %}
       <tr>
-        <td class="col-select"><span class="li-mark" aria-hidden="true">{{ (row.user.full_name or row.user.username or '؟')[:1] }}</span></td>
-        <td class="li-title"><a class="cell-name-link" href="/trust/{{ row.user.id }}" dir="auto">{{ row.user.full_name or row.user.username or row.user.telegram_id }}</a></td>
+        <td class="li-title"><a class="cell-name-link" href="/trust/{{ row.user.id }}" dir="auto">{{ row.user.full_name or row.user.username or row.user.telegram_id }}</a>{{ person_tag((person_tags or {}).get(row.user.id)) }}</td>
         <td class="li-value">{{ row.trust.score | num }}</td>
         <td class="li-sub">{{ row.trust.rejections | num }} رد{% if row.trust.fakes %}، {{ row.trust.fakes | num }} جعلی{% endif %}</td>
-        <td class="cell-tight li-badge">{{ trust_badge(row.trust) }}</td>
+        <td class="cell-tight li-badge">{% if row.trust.is_low %}{{ trust_badge(row.trust) }}{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', colspan=5) }}
+      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', colspan=4) }}
     {% endfor %}
     </tbody>
   </table></div>

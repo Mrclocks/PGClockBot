@@ -56,7 +56,7 @@ class ServiceWordsTests(unittest.TestCase):
 
     def test_states_without_a_number_say_one_word(self) -> None:
         cases = (
-            (service(is_cancelled=True), "لغو شده", "muted"),
+            (service(is_cancelled=True), "لغوشده", "muted"),
             (service(quota_status="limited"), "تمام شده", "danger"),
             (service(quota_status="disabled"), "خاموش", "danger"),
             (service(quota_status="on_hold", ends_in=None), "شروع نشده", "muted"),
@@ -96,8 +96,7 @@ class PersonMarkTests(unittest.TestCase):
     def test_the_worst_mark_leads_and_the_rest_are_counted(self) -> None:
         marks = person_marks(person(is_blocked=True, is_demo=True), tag=color_tag_meta("red"), is_held=True)
         self.assertEqual(marks[0].text, "مسدود")
-        self.assertEqual(row_of(service(), marks=marks).more_marks, "+۳")
-        self.assertEqual(row_of(service(), marks=marks[:1]).more_marks, "")
+        self.assertEqual(len(marks), 4, "the tag behind the name counts the other three")
 
     def test_only_a_low_trust_is_worth_a_word(self) -> None:
         self.assertEqual(person_marks(person(), trust=SimpleNamespace(is_low=False, level="normal")), [])

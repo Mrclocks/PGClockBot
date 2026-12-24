@@ -9,9 +9,8 @@
   {% set order = (waiting_orders or {}).get(p.order_id) %}
   {% set has_receipt = p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:') %}
   {% set matches = (receipt_matches or {}).get(p.id) %}
-  {% set standing = (payer_trust or {}).get(p.user_id) %}
   {% set line %}{{ 'شارژ کیف پول' if p.is_wallet_topup else (order.plan.name if order and order.plan else 'خرید') }} · {{ (waiting_since or {}).get(p.id, '') }}{% if matches %} · هم‌مبلغ با {{ matches | length | fa }} رسید{% endif %}{% endset %}
-  {% call todo_row('wallet' if p.is_wallet_topup else 'receipt', ('شارژ ' if p.is_wallet_topup else 'رسید ') ~ name, line, p.amount | money, 'تومان', tone='green' if p.is_wallet_topup else None) %}
+  {% call todo_row('wallet' if p.is_wallet_topup else 'receipt', ('شارژ ' if p.is_wallet_topup else 'رسید ') ~ name, line, p.amount | money, 'تومان', tone='green' if p.is_wallet_topup else None, words=(person_tags or {}).get(p.user_id)) %}
     <form method="post" action="/payments/{{ p.id }}/approve" data-confirm="{{ p.amount | money }} تومان از {{ name }} تأیید شود؟{% if not p.is_wallet_topup %} سرویس هم تحویل می‌شود.{% endif %}" data-confirm-title="تأیید رسید" data-confirm-label="تأیید">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="back" value="waiting">

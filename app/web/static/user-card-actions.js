@@ -36,8 +36,9 @@
     var menu = row && row.querySelector('.row-actions-menu');
     if (!menu) return [];
     var own = Array.prototype.map.call(body.querySelectorAll('form'), formTarget);
+    var ownLabels = Array.prototype.map.call(body.querySelectorAll('form button'), labelOf);
     return Array.prototype.filter.call(menu.children, function (el) {
-      return isRowAction(el) && own.indexOf(formTarget(el)) === -1;
+      return isRowAction(el) && own.indexOf(formTarget(el)) === -1 && ownLabels.indexOf(labelOf(el)) === -1;
     });
   }
 
@@ -59,6 +60,10 @@
     input.value = returnAddress(window.location.href);
   }
 
+  function labelOf(el) {
+    return el.textContent.replace(/\s+/g, ' ').trim();
+  }
+
   // A copy without ids (they stay unique on the page) and at the card's button size.
   function copyAction(el) {
     var copy = el.cloneNode(true);
@@ -76,7 +81,7 @@
     heading.className = 'card-group-title';
     heading.textContent = title;
     var grid = doc.createElement('div');
-    grid.className = 'user-card-row-actions-grid';
+    grid.className = 'card-rows page-more-rows';
     actions.forEach(function (el) { grid.appendChild(copyAction(el)); });
     section.appendChild(heading);
     section.appendChild(grid);
@@ -98,8 +103,10 @@
     var actions = rowActions(detail.button, body);
     if (!actions.length) return;
     var section = buildSection(document, sectionTitle(detail.button.getAttribute('data-card-context')), actions);
-    var before = body.querySelector('.card-buttons') || body.querySelector('.person-head');
-    if (before) before.after(section);
-    else body.prepend(section);
+    // What can be done stands under what is known, just above the actions on the account itself.
+    var groups = body.querySelectorAll('.card-group');
+    var last = groups[groups.length - 1];
+    if (last && last.querySelector('form')) last.before(section);
+    else (body.querySelector('.user-card') || body).appendChild(section);
   });
 })();

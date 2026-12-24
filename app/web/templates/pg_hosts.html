@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed, nav_tabs %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}هاست‌های پاسارگارد{% endblock %}
 {% block content %}
@@ -24,8 +24,8 @@
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm"{% if can_update or can_delete %} data-bulk-select{% endif %}>
-    <thead><tr>{% if can_update or can_delete %}{{ table_select_head() }}{% endif %}<th class="col-id">شناسه</th><th class="col-name">عنوان</th><th class="col-hide-sm col-address">آدرس</th><th class="col-hide-sm col-id">پورت</th><th class="col-hide-sm col-text">اینباند</th><th class="col-status">وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ hosts | length | num }} هاست</span></th></tr></thead>
+  <table class="table-compact table-list-sm li-tap"{% if can_update or can_delete %} data-bulk-select{% endif %}>
+    <thead><tr>{% if can_update or can_delete %}{{ table_select_head() }}{% endif %}<th class="col-id">شناسه</th><th class="col-name">عنوان</th><th class="col-hide-sm col-address">آدرس</th><th class="col-hide-sm col-id">پورت</th><th class="col-hide-sm col-text">اینباند</th><th class="col-status">وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count" data-select-count>{{ hosts | length | num }} هاست</span>{{ list_select_button() }}</th></tr></thead>
     <tbody>
     {% for h in hosts %}
       {% set addr = h.get('address') %}
@@ -38,8 +38,8 @@
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
         {% if can_update or can_delete %}{% if h.get('id') %}{{ table_select_cell(h.get('id')) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
         <td class="mono"><bdi dir="ltr">{{ h.get('id') or '—' }}</bdi></td>
-        <td class="li-title"><span dir="auto">{{ h.get('remark') or h.get('name') or '—' }}</span> <span class="li-only li-id" dir="ltr">(#{{ h.get('id') or '—' }})</span></td>
-        <td class="mono col-hide-sm li-sub"><bdi dir="ltr">{{ addr_text or '—' }}<span class="li-only">{% if h.get('port') %}:{{ h.get('port') }}{% endif %}</span></bdi><span class="li-only">· <bdi dir="ltr">{{ h.get('inbound_tag') or '—' }}</bdi></span></td>
+        <td class="li-title"><span dir="auto">{{ h.get('remark') or h.get('name') or '—' }}</span></td>
+        <td class="mono col-hide-sm li-sub"><bdi dir="ltr">{{ addr_text }}<span class="li-only">{% if h.get('port') %}:{{ h.get('port') }}{% endif %}</span></bdi><span class="li-only"><bdi dir="ltr">{{ h.get('inbound_tag') }}</bdi></span></td>
         <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ h.get('port') or '—' }}</bdi></td>
         <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ h.get('inbound_tag') or '—' }}</bdi></td>
         <td class="li-badge">{% if h.get('is_disabled') %}<span class="badge neutral">خاموش</span>{% else %}<span class="badge active">روشن</span>{% endif %}</td>

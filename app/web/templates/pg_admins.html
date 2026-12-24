@@ -21,7 +21,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
   <p class="muted">ادمینی یافت نشد یا دسترسی کافی نیست.</p>
   {% else %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     <thead>
       <tr>
         <th class="col-id col-hide-sm">شناسه</th>
@@ -56,17 +56,17 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           {%- endif -%}
         </td>
         <td class="mono muted col-hide-sm li-sub">
-          {#- On phones line two: role and status, then users used. -#}
-          {% if a.get('role') and a.get('role').get('name') %}{{ a.get('role').get('name') }} · {% endif %}
-          {% if a.get('is_sudo') %}دسترسی کامل · {% endif %}
-          {% if a.get('status') %}<bdi dir="auto">{{ a.get('status') | pg_user_status }}</bdi>{% endif %}
-          {% if a.get('note') %}<br class="li-hide"><small class="muted li-hide">{{ a.get('note') }}</small>{% endif %}
-          <span class="li-only">· کاربران <bdi dir="ltr">{{ (usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</bdi></span>
+          {#- On phones line two: the role, a state that is not the usual one, then users used. -#}
+          {% if a.get('role') and a.get('role').get('name') %}<span dir="auto">{{ a.get('role').get('name') }}</span>{% endif %}
+          {% if a.get('is_sudo') %}<span>دسترسی کامل</span>{% endif %}
+          {% if a.get('status') and a.get('status') != 'active' %}<span class="li-tone-warn">{{ a.get('status') | pg_user_status }}</span>{% endif %}
+          {% if a.get('note') %}<small class="muted li-hide">{{ a.get('note') }}</small>{% endif %}
+          {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | replace('.', '٫') | fa }}</bdi> کاربر</span>{% endif %}
         </td>
         <td class="li-wide mono" title="مصرف / سقف کاربران"><bdi dir="ltr">{{ (usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</bdi></td>
         <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}">
           <div class="reseller-quota byte-stack">
-            <span class="reseller-quota-line byte-size">{{ (usage.get('traffic_text') or '—')|string|replace('.', '٫')|fa }}</span>
+            <span class="reseller-quota-line byte-size">{{ (usage.get('traffic_text'))|string|replace('.', '٫')|fa }}</span>
             {% if usage.get('lifetime_text') %}
             <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
             {% endif %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state, act_label, list_find %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label, list_find %}
 {% from "_settings_hub.html" import area_tabs %}
 {% from "_ds.html" import ds_modal, ds_foot %}
 {% from "_gift_code_fields.html" import gift_code_fields %}
@@ -21,7 +21,7 @@
     {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} کد هدیه تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
   ]) }}
   <div class="table-wrap">
-    <table class="table-compact table-list-sm" id="gift-code-list" data-bulk-select>
+    <table class="table-compact table-list-sm li-tap" id="gift-code-list" data-bulk-select>
       <thead>
         <tr>
           {{ table_select_head() }}
@@ -32,22 +32,22 @@
           <th>انقضا</th>
           <th>وضعیت</th>
           <th class="col-actions"></th>
-          <th class="li-head" scope="col"><span class="li-count">{{ (gift_codes or []) | length | num }} کد</span></th>
+          <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ (gift_codes or []) | length | num }} کد</span>{{ list_select_button() }}</th>
         </tr>
       </thead>
       <tbody>
       {% for c in gift_codes or [] %}
         {% set d = (gift_code_details or {}).get(c.id, {}) %}
         <tr data-bulk-ops="toggle" data-state="{{ 'on' if c.is_active else 'off' }}">
-          {{ table_select_cell(c.id, ((c.percent | fa) ~ '٪') if c.kind == 'discount' else '+') }}
+          {{ table_select_cell(c.id) }}
           <td class="li-title"><span class="mono" dir="ltr">{{ c.code }}</span>{% if c.note %}<div class="muted li-hide">{{ c.note }}</div>{% endif %}</td>
           <td class="li-value">{% if c.kind == 'discount' %}{{ c.percent | fa }}٪ تخفیف{% else %}{{ c.amount | money }} تومان{% endif %}</td>
           <td class="li-wide col-hide-sm">{% if c.max_uses is not none %}{{ c.used_count | fa }} از {{ c.max_uses | fa }}{% else %}{{ c.used_count | fa }}{% endif %}</td>
           <td class="li-sub">
             <span>{{ 'تخفیف خرید' if c.kind == 'discount' else 'شارژ کیف پول' }}</span>
-            <span class="li-only">· {% if c.max_uses is not none %}{{ c.used_count | fa }} از {{ c.max_uses | fa }} بار{% else %}{{ c.used_count | fa }} بار مصرف{% endif %}</span>
-            {% if c.kind == 'discount' and c.first_purchase_only %}<span>· فقط خرید اول</span>{% elif c.kind == 'discount' and c.plan_ids %}<span>· {{ d.get('plans_label', '') }}</span>{% endif %}
-            {% if c.note %}<span>· <bdi dir="auto">{{ c.note }}</bdi></span>{% endif %}
+            <span class="li-only">{% if c.max_uses is not none %}{{ c.used_count | fa }} از {{ c.max_uses | fa }} بار{% else %}{{ c.used_count | fa }} بار مصرف{% endif %}</span>
+            {% if c.kind == 'discount' and c.first_purchase_only %}<span>فقط خرید اول</span>{% elif c.kind == 'discount' and c.plan_ids %}<span>{{ d.get('plans_label', '') }}</span>{% endif %}
+            {% if c.note %}<span><bdi dir="auto">{{ c.note }}</bdi></span>{% endif %}
           </td>
           <td class="li-wide"><bdi dir="auto">{{ d.get('expiry_label', 'بدون انقضا') | fa }}</bdi></td>
           <td class="li-badge"><span class="badge {{ 'active' if d.get('state', 'فعال') == 'فعال' else ('neutral' if not c.is_active else 'warn') }}">{{ 'روشن' if d.get('state', 'فعال') == 'فعال' else d.get('state') }}</span></td>

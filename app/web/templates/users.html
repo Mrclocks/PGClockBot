@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, act_label, table_select_head, table_select_cell, list_select_button, table_bulk_bar, modal_title, empty_state, search_submit, nav_tabs, filter_menu %}
+{% from "macros.html" import person_tag, page_header, act_label, table_select_head, table_select_cell, list_select_button, table_bulk_bar, modal_title, empty_state, search_submit, nav_tabs, filter_menu %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
 {% from "_edit_window.html" import edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
@@ -123,10 +123,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       <tr class="users-row" data-uid="{{ u.id }}" id="user-{{ u.id }}"
           data-bulk-ops="{% if manage and not u.is_blocked %}block,{% endif %}{% if manage and u.is_blocked %}unblock,{% endif %}{% if ops and pg_update and row.service_count > 0 %}renew,{% endif %}{% if manage and u.role != 'admin' %}delete{% endif %}">
         {% if bulk_ops %}{{ table_select_cell(u.id, name=u.full_name or u.username or u.telegram_id) }}{% endif %}
-        <td class="col-name li-title">{{ user_card_link(u.id, u.full_name or u.username or u.telegram_id, 'users', title=true) }}</td>
-        {#- One line about the customer: what sets them apart first, then the service that needs attention. #}
+        <td class="col-name li-title">{{ user_card_link(u.id, u.full_name or u.username or u.telegram_id, 'users', title=true) }}{{ person_tag(view.marks) }}</td>
+        {#- One line about the customer: the service that needs attention. #}
         <td class="li-sub">
-          {%- if view.marks %}<span class="li-tone-{{ view.marks[0].tone or 'none' }}">{{ view.marks[0].text }}</span>{% if view.more_marks %}<span>{{ view.more_marks }}</span>{% endif %}{% endif %}
           {%- if view.lead %}<span>{{ view.lead }}</span>{% endif %}
           {%- if line.detail.text %}<span class="li-cut li-tone-{{ line.detail.tone or 'none' }}{% if line.volume.text %} li-narrow{% endif %}">{{ line.detail.text }}</span>{% endif -%}
         </td>

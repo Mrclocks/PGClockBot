@@ -6,22 +6,25 @@
 {{ page_header('users', 'سرویس‌های غیرفعال‌شده', help='held-services', back='/users', back_label='کاربران') }}
 <p class="muted">روزهای مانده حفظ شده. برای روشن کردن، سرویس را در صفحهٔ مشتری باز کنید.</p>
 <div class="card card-flush">
-  <table class="table">
-    <thead><tr><th>سرویس</th><th>وضعیت</th><th class="col-hide-sm">علت</th><th class="col-hide-sm">توسط</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th></tr></thead>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap">
+    <thead><tr><th>سرویس</th><th>وضعیت</th><th>علت</th><th>توسط</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ lines | length | num }} سرویس</span></th></tr></thead>
     <tbody>
     {% for line in lines %}
       <tr>
-        <td><bdi dir="ltr">{{ line.service_name or '—' }}</bdi><small class="muted text-block"><bdi dir="ltr">#{{ line.service_id|num }}</bdi></small></td>
-        <td><span class="badge rejected">{{ line.hold.label }}</span></td>
-        <td class="col-hide-sm"><bdi dir="auto">{{ line.hold.reason }}</bdi></td>
-        <td class="col-hide-sm">{{ line.hold.actor or '—' }}</td>
-        <td class="col-actions"><a class="btn btn-sm btn-ghost" href="/users/{{ line.customer_id }}/edit#user-services">{{ icon('external', 'btn-ico') }}صفحهٔ مشتری</a></td>
+        <td class="li-title"><bdi dir="ltr">{{ line.service_name or ('سرویس ' ~ (line.service_id | fa)) }}</bdi></td>
+        <td class="li-badge">{% if line.hold.status != 'held' %}<span class="badge warn">{{ line.hold.label }}</span>{% endif %}</td>
+        <td class="li-sub"><span dir="auto">{{ line.hold.reason }}</span>{% if line.hold.actor %}<span class="li-only" dir="auto">{{ line.hold.actor }}</span>{% endif %}</td>
+        <td class="li-wide"><span dir="auto">{{ line.hold.actor or '—' }}</span></td>
+        <td class="col-actions"><a class="btn btn-sm btn-ghost li-open" href="/users/{{ line.customer_id }}/edit#user-services">{{ icon('external', 'btn-ico') }}صفحهٔ مشتری</a></td>
       </tr>
     {% else %}
       {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', colspan=5) }}
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% if next_before %}<a class="btn btn-ghost" href="/services/held?before={{ next_before }}">{{ icon('chev', 'btn-ico') }}قدیمی‌ترها</a>{% endif %}
 {% endblock %}

@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.action_reasons import ReasonRequired, reason_from_form
+from app.services.person_tags import tags_for_ids
 from app.services.service_cleanup_manage import AuditEntry, extend_deadline, list_exempt, parse_hold_days, set_exempt
 from app.services.service_cleanup_report import due_row_reasons, reason_summary
 from app.services.shop_scope import resolve_shop_scope_id
@@ -57,6 +58,7 @@ def register_service_cleanup_pages(
                 "staff": staff,
                 "policy": policy,
                 "preview": preview,
+                "person_tags": await tags_for_ids(session, staff, [row.user_id for row in (*preview.rows, *exempt)]),
                 "exempt": exempt,
                 "reasons": reasons,
                 "row_reasons": row_reasons,

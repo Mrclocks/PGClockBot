@@ -273,46 +273,6 @@
 /* Our own reason under a failed delivery: whole, however many lines it takes. */
 .table-list-sm[class] > tbody > tr > td.li-more.li-note { grid-area: 3 / 2 / 4 / -2; margin-block: var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
 
-/* On a wide screen a row has room for what the phone leaves out: up to three facts in the middle, each under its
-   name (table-list.js numbers the cells and copies the names from the head). */
-@media (min-width: 1100px) {
-  .table-list-sm[class*="li-cols-"] > tbody > tr:not(:has(> td[colspan])) {
-    grid-template-areas: none;
-    grid-template-columns: var(--sel-w) minmax(0, 1fr) repeat(var(--li-cols), minmax(0, 8.5rem)) 9.5rem var(--ctl-sm-h);
-  }
-  .li-cols-1 { --li-cols: 1; }
-  .li-cols-2 { --li-cols: 2; }
-  .li-cols-3 { --li-cols: 3; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.col-select { grid-area: 1 / 1 / 3 / 2; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-title { grid-area: 1 / 2; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-sub { grid-area: 2 / 2; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-value { grid-area: 1 / -3; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-badge { grid-area: 2 / -3; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.col-actions { grid-area: 1 / -2 / 3 / -1; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-more { grid-area: 3 / 1 / 4 / -1; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-wide {
-    display: flex;
-    flex-direction: column;
-    grid-row: 1 / 3;
-    gap: var(--space-0);
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    background: none;
-    font-size: var(--fs-3);
-    line-height: 22px;
-    white-space: nowrap;
-  }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-wide::before { content: attr(data-label); color: var(--muted-fg); font-size: var(--fs-2); }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-wide.is-empty { visibility: hidden; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-x1 { grid-column: 3; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-x2 { grid-column: 4; }
-  .table-list-sm[class*="li-cols-"] > tbody > tr > td.li-x3 { grid-column: 5; }
-}
-
 /* A list inside a settings page is a flush card too: no padding of a form's card around it. */
 .ds .settings-card.card-flush { padding: 0; }
 .ds .settings-card.card-flush > [role="status"]:empty { display: none; }
@@ -755,16 +715,11 @@ button.item-open { cursor: pointer; }
 .ds .ds-fold > summary > .edit-section-head { flex: 1 1 auto; gap: var(--space-0); }
 .ds .edit-section-body { display: flex; flex-direction: column; gap: var(--box-gap); padding: var(--space-1) var(--box-pad) var(--box-pad); }
 .ds .edit-section-body > * { margin-block: 0; }
-.ds .user-identity-ids { display: flex; flex-flow: row wrap; gap: var(--space-1); }
 /* A number box shows Persian digits like the lists do. Only the look changes (Vazirmatn's own digit set), so the value
    that scripts read and the form sends stays plain. An id, a port or a reference (data-latin) and a one-time code
    keep latin digits. */
 input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([data-latin], [autocomplete="one-time-code"]) { font-feature-settings: "ss01"; }
 /* Side by side only while both are whole: a chip that does not fit takes a line of its own, never «…» in an id. */
-.ds .user-identity-ids > .user-id-chip { flex: 1 1 auto; min-width: 0; max-width: 100%; }
-.ds .user-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: hidden; border-radius: var(--inner-radius); background: var(--control-bg); }
-.ds .user-facts > .user-edit-wallet-pill { display: flex; flex-flow: column nowrap; align-items: center; justify-content: flex-start; gap: var(--space-0); min-height: 0; padding: var(--space-1_5) var(--space-1); border: 0; border-radius: 0; background: none; box-shadow: none; direction: rtl; text-align: center; }
-.ds .user-facts .user-edit-wallet-amt { text-align: center; font-size: var(--fs-3); }
 
 /* Rows that change places (bot menu, club menu): a plain list in one card, not boxes in boxes. */
 .ds .dnd-cols { display: flex; flex-direction: column; gap: var(--section-gap); }
@@ -784,7 +739,6 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 .var-row + .var-row { border-top: 1px solid var(--border); }
 .var-row > .hub-text { flex: 1 1 0; min-width: 0; }
 .var-row > .var-copy { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds .user-id-chip-label { display: none; }
 .upload-box > .upload-box-title, .upload-box:not(.has-file) > .upload-box-name { display: none; }
 /* The plus stands beside whatever lines the box has (one or two), all centred on the same line. */
 .ds .upload-box, .ds .file-label.upload-box {
@@ -818,23 +772,6 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
   .table-list-sm > tbody > tr > td.li-title { font-size: var(--fs-3); }
   .table-list-sm > tbody > tr > td.li-value { font-size: var(--fs-2); }
   /* Orders and payments: the number leaves the name's line and opens line two, whole, so the name has the full width. */
-  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id) {
-    grid-template-columns: var(--sel-w) auto minmax(0, 1fr) auto var(--ctl-sm-h);
-    grid-template-areas:
-      "sel title title value act"
-      "sel id    sub   badge act"
-      "more more more more more";
-  }
   /* A row with a warning tag («گیرکرده», «دمو», low trust) has no room for it beside the number: it takes a third line. */
-  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id):has(> td.li-sub > .badge) {
-    grid-template-areas:
-      "sel title title value act"
-      "sel id    id    badge act"
-      "sel sub   sub   sub   act";
-  }
-  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id):not(:has(> .col-actions)) { grid-template-columns: var(--sel-w) auto minmax(0, 1fr) auto 0; }
-  .table-list-sm.li-id-below > tbody > tr > td.li-title:has(> .li-id) { display: contents; }
-  .table-list-sm.li-id-below > tbody > tr > td.li-title > :first-child { grid-area: title; justify-self: start; font-size: var(--fs-3); font-weight: 600; }
-  .table-list-sm.li-id-below > tbody > tr > td.li-title > .li-id { grid-area: id; overflow: visible; }
   /* The account's figures: label and value on one line, so a long amount keeps its «تومان» beside it. */
 }

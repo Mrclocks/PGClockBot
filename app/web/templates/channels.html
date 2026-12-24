@@ -20,7 +20,7 @@
 <div class="card card-flush" id="chn-list">
   <div class="card-flush-head"><h2>کانال‌های متصل</h2></div>
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     {% if channels %}
     <thead>
       <tr><th class="col-text">کانال</th><th class="col-status">وضعیت</th><th class="col-hide-sm">دسترسی ربات</th><th class="col-hide-sm">دکمهٔ خودکار</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ channels | length | num }} کانال</span></th></tr>
@@ -29,9 +29,9 @@
     <tbody>
     {% for channel in channels %}
       <tr>
-        <td class="li-title"><a href="{{ page_path }}/{{ channel.id }}"><bdi dir="auto">{{ channel.title or 'کانال بی‌نام' }}</bdi></a>{% if channel.username %} <small class="muted"><bdi dir="ltr">@{{ channel.username }}</bdi></small>{% endif %}</td>
-        <td class="cell-tight col-hide-sm">{% if channel.status == 'active' %}<span class="badge ok">{{ channel_status_labels.get(channel.status) }}</span>{% elif channel.status == 'pending' %}<span class="badge pending">{{ channel_status_labels.get(channel.status) }}</span>{% else %}<span class="badge rejected">{{ channel_status_labels.get(channel.status, channel.status) }}</span>{% endif %}</td>
-        <td class="muted col-hide-sm li-sub">ارسال {{ '✓' if channel.can_post else '✗' }} · ویرایش {{ '✓' if channel.can_edit else '✗' }}</td>
+        <td class="li-title"><a href="{{ page_path }}/{{ channel.id }}"><bdi dir="auto">{{ channel.title or 'کانال بی‌نام' }}</bdi></a></td>
+        <td class="cell-tight li-badge">{% if channel.status == 'active' %}<span class="badge ok">{{ channel_status_labels.get(channel.status) }}</span>{% elif channel.status == 'pending' %}<span class="badge pending">{{ channel_status_labels.get(channel.status) }}</span>{% else %}<span class="badge rejected">{{ channel_status_labels.get(channel.status, channel.status) }}</span>{% endif %}</td>
+        <td class="muted col-hide-sm li-sub">{% if channel.username %}<bdi dir="ltr">@{{ channel.username }}</bdi>{% endif %}{% if not channel.can_post %}<span class="li-tone-warn">بدون اجازهٔ ارسال</span>{% endif %}{% if not channel.can_edit %}<span class="li-tone-warn">بدون اجازهٔ ویرایش</span>{% endif %}</td>
         <td class="li-wide muted col-hide-sm">{{ 'روشن' if channel.auto_enabled else 'خاموش' }}</td>
         <td class="col-actions">
           {% call row_actions() %}
@@ -50,7 +50,7 @@
           </form>
           {% endcall %}
         </td>
-        <td class="li-only-cell li-badge">{% if channel.status == 'active' %}<span class="badge ok">فعال</span>{% elif channel.status == 'pending' %}<span class="badge pending">در انتظار</span>{% else %}<span class="badge rejected">بدون دسترسی</span>{% endif %}</td>
+        <td class="li-only-cell li-badge">{% if channel.status == 'active' %}<span class="badge ok">فعال</span>{% elif channel.status == 'pending' %}<span class="badge pending">منتظر اتصال</span>{% else %}<span class="badge rejected">بدون دسترسی</span>{% endif %}</td>
       </tr>
     {% else %}
       {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
@@ -63,7 +63,7 @@
 <div class="card card-flush" id="chn-history">
   <div class="card-flush-head"><h2>پست‌های اخیر</h2></div>
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     {% if history %}
     <thead>
       <tr><th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">کانال</th><th class="col-text">پست</th><th class="col-status">ورود از دکمه‌ها</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پست</span></th></tr>
@@ -74,7 +74,7 @@
       <tr>
         <td class="mono cell-tight"><bdi dir="ltr">{{ row.post.id }}</bdi></td>
         <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></td>
-        <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}<span class="li-only"> · <bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></span></td>
+        <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '' }}</bdi><span>{{ row.kind_label }}</span><span class="li-only"><bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></span></td>
         <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
         <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<span class="li-hide">{% if row.stats.taps %} · لمس {{ row.stats.taps | num }}{% endif %} · تازه {{ row.stats.new_people | num }} · خریدار {{ row.stats.buyers | num }}</span><small class="muted text-block li-hide">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</small></td>
         <td class="col-actions">

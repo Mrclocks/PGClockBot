@@ -145,16 +145,6 @@
     if (most) table.classList.add('li-cols-' + most);
   }
 
-  function toggleChildren(button) {
-    var box = document.getElementById(button.getAttribute('aria-controls') || '');
-    if (!box) return;
-    var open = button.getAttribute('aria-expanded') !== 'true';
-    button.setAttribute('aria-expanded', open ? 'true' : 'false');
-    box.hidden = !open;
-    var row = button.closest('tr');
-    if (row) row.classList.toggle('is-expanded', open);
-  }
-
   /* After a fragment lands, panel:fragment-loaded tells page scripts which button opened it (ok is false on failure). */
   var LOAD_LIMIT_MS = 20000;
   var loads = new WeakMap();
@@ -184,14 +174,6 @@
     target.removeAttribute('data-loading');
     target.dispatchEvent(new CustomEvent('panel:fragment-loaded', { bubbles: true, detail: { ok: ok, button: button || null } }));
   }
-
-  document.addEventListener('click', function (e) {
-    var expand = e.target.closest('.table-list-sm .li-expand');
-    if (expand) {
-      e.preventDefault();
-      toggleChildren(expand);
-    }
-  });
 
   /* The user card's photo fades in over the initial; a missing one (404) leaves the initial.
      load/error do not bubble, so listen in the capture phase. */

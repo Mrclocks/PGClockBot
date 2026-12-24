@@ -22,7 +22,7 @@ LINES = """() => [...document.querySelectorAll('.table-list-sm > tbody > tr')].m
   const cut = pieces.filter((el) => { const r = el.getBoundingClientRect();
     return !el.closest('.li-cut') && (r.left < edge.left - 1 || r.right > edge.right + 1 || r.bottom > box.bottom + 1); });
   return { text: sub.innerText.replace(/\\s+/g, ' ').trim(), cut: cut.map((el) => el.innerText),
-           title: Math.round(name.height), under: edge.top >= name.bottom, side: !side || side.getBoundingClientRect().left >= box.left };
+           title: Math.round(name.height), state: side && seen(side) ? side.innerText.trim() : '', under: edge.top >= name.bottom, side: !side || side.getBoundingClientRect().left >= box.left };
 }).filter(Boolean)"""
 
 
@@ -50,7 +50,7 @@ class ListLineTests(RoutesHarness):
         for width in (320, 390):
             with self.subTest(width=width):
                 row = next(row for row in await self.rows("/plans", width) if "۹۰ روز" in row["text"])
-                self.assertEqual(row["text"], "۳۰ گیگ · ۹۰ روز خارج از سقف منبع ناقص")
+                self.assertEqual((row["text"], row["state"]), ("۳۰ گیگ · ۹۰ روز", "منبع ناقص"))
                 self.assertEqual((row["cut"], row["title"], row["under"]), ([], 22, True))
 
     async def test_the_volume_of_a_service_is_whole_whatever_its_plan_is_called(self) -> None:
@@ -60,9 +60,9 @@ class ListLineTests(RoutesHarness):
                 self.assertNotIn(LONG_PLAN, row["text"], "the plan's name is on the card")
                 self.assertEqual((row["cut"], row["under"]), ([], True))
 
-    async def test_a_ticket_title_is_one_line_with_a_category(self) -> None:
+    async def test_a_ticket_says_who_and_what_in_two_lines(self) -> None:
         for width in (320, 390):
             with self.subTest(width=width):
                 [row] = await self.rows("/tickets", width)
                 self.assertEqual((row["title"], row["under"]), (22, True))
-                self.assertIn("پشتیبانی فنی و اتصال", row["text"])
+                self.assertEqual((row["text"], row["state"]), ("سرعت شب‌ها کم می‌شود و گاهی کامل قطع است", "باز"))

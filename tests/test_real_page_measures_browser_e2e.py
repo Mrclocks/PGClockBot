@@ -24,11 +24,12 @@ TABLES = """() => [...document.querySelectorAll('.card-flush')].map((card) => {
 MENU_GAP = """() => { const [a, b] = [...document.querySelector('.dnd-cols').children].map((c) => c.getBoundingClientRect());
   return Math.round(b.top - a.bottom); }"""
 ROWS = """() => [...document.querySelectorAll('td.li-title')].map((cell) => {
-  const name = cell.querySelector('[dir=auto]'), id = cell.querySelector('.li-id'), tag = cell.parentElement.querySelector('.li-sub > .badge');
+  const name = cell.querySelector('[dir=auto]'), id = cell.parentElement.querySelector('.li-sub > .li-only'), tag = cell.querySelector('.person-tag');
   const n = name.getBoundingClientRect(), i = id.getBoundingClientRect(), row = cell.parentElement.getBoundingClientRect();
   return { name: name.textContent.trim(), cut: name.scrollWidth > name.clientWidth, below: i.top >= n.bottom - 4,
-           idWhole: i.width > 0 && id.scrollWidth <= id.clientWidth && i.left >= row.left && i.right <= row.right,
-           tagWhole: !tag || tag.scrollWidth <= tag.clientWidth };
+           idWhole: /[۰-۹]/.test(id.textContent) && i.width > 0 && i.left >= row.left && i.right <= row.right,
+           tag: tag ? tag.textContent.trim() : '',
+           tagWhole: !tag || (tag.scrollWidth <= tag.clientWidth && tag.getBoundingClientRect().left >= cell.getBoundingClientRect().left - 1) };
 })"""
 AMOUNTS = """() => [...document.querySelectorAll('.user-card .card-row-value')].filter((el) => el.textContent.includes('تومان')).map((el) => {
   const range = document.createRange(); range.selectNodeContents(el.firstChild);
@@ -119,15 +120,15 @@ class RealPageMeasureTests(RoutesHarness):
         found = await self.measure({"/settings?tab=menu": MENU_GAP}, 390)
         self.assertEqual(list(found.values()), [20])
 
-    async def test_at_320_the_number_is_whole_on_line_two_and_a_short_name_is_whole(self) -> None:
+    async def test_the_number_is_whole_on_line_two_and_a_long_name_gives_way_to_the_tag(self) -> None:
         lists = {"/finance?tab=orders": ROWS, "/finance?tab=payments": ROWS}
-        for rows in (await self.measure(lists, 320)).values():
-            self.assertEqual(len(rows), 2)
-            for row in rows:
-                self.assertEqual((row["below"], row["idWhole"], row["tagWhole"]), (True, True, True))
-                self.assertEqual(row["cut"], row["name"] != SHORT_NAME)
-        for rows in (await self.measure(lists, 390)).values():
-            self.assertFalse(any(row["below"] for row in rows), "only the narrowest phones move the number")
+        for width in (320, 390):
+            for path, rows in (await self.measure(lists, width)).items():
+                with self.subTest(width=width, path=path):
+                    self.assertEqual(sorted(row["tag"] for row in rows), ["", "دمو"])
+                    for row in rows:
+                        self.assertEqual((row["below"], row["idWhole"], row["tagWhole"]), (True, True, True))
+                        self.assertEqual(row["cut"], row["name"] != SHORT_NAME)
 
     async def card_page(self) -> str:
         body = (await self.call(OWNER_SESSION, "GET", "/users/1/card?from=users")).text

@@ -19,7 +19,6 @@
 {% macro incident_row(row, can_resolve) %}
 {% set inc = row.incident %}
 {% set st = row.stats %}
-{% set people_id = 'og-people-' ~ inc.id %}
 <tr>
   <td class="li-title og-config">
     <bdi dir="auto" class="og-config-name">{{ inc.host_name or ('کانفیگ ' ~ inc.pg_host_id) }}</bdi>
@@ -35,7 +34,6 @@
     <small class="muted li-hide"><bdi dir="ltr">{{ inc.last_report_at | datetime }}</bdi>{% if st.bulk_customers %} · {{ st.bulk_customers | num }} «همه»{% endif %}</small>
   </td>
   <td class="li-sub og-tags-cell">
-    {%- if row.reporters %}<button type="button" class="li-only li-expand" aria-expanded="false" aria-controls="{{ people_id }}">افراد{{ btn_icon('chev-down') }}</button>{% endif -%}
     {{ place_tags(st.operators, st.provinces) }}
   </td>
   <td class="cell-tight li-badge">
@@ -55,9 +53,9 @@
     {%- endif %}
   </td>
   {% if row.reporters %}
-  {#- Phones only: who reported, opened from «افراد» on the second line. -#}
-  <td class="li-more">
-    <div class="li-children" id="{{ people_id }}" hidden>
+  {#- Who reported: the incident's card shows them (row-card.js). -#}
+  <td class="li-more" hidden>
+    <div class="li-children" data-card-list="گزارش‌دهندگان">
       {% for person in row.reporters %}
       <div class="li-child">
         <span class="li-title"><bdi dir="auto">{{ person.name }}</bdi></span>
@@ -73,13 +71,13 @@
 {% endmacro %}
 
 {% macro incident_table(rows, can_resolve, empty_text) %}
-<div class="table-wrap"><table class="table-compact table-list-sm og-table">
+<div class="table-wrap"><table class="table-compact table-list-sm li-tap og-table">
   {% if rows %}
   <thead><tr>
     <th>کانفیگ و گزارش‌دهندگان</th><th class="cell-tight">گزارش</th>
     <th>اپراتور و استان</th><th class="col-status">وضعیت</th>
     <th class="col-actions"><span class="sr-only">اقدام</span></th>
-    <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} مورد</span></th>
+    <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} قطعی</span></th>
   </tr></thead>
   {% endif %}
   <tbody>

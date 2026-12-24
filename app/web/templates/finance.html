@@ -1,7 +1,6 @@
 {% extends "base.html" %}
-{% from "_trust.html" import trust_badge %}
 {% from "_icons.html" import icon, label_icon %}
-{% from "macros.html" import ord_status, pay_status, row_actions, page_header, act_label, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state, search_submit, todo_row, page_links %}
+{% from "macros.html" import person_tag, ord_status, pay_status, row_actions, page_header, act_label, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, empty_state, search_submit, todo_row, page_links, row_state %}
 {% from "_stuck_order_actions.html" import stuck_close_actions %}
 {% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
@@ -70,7 +69,7 @@
     {'key': 'cancel', 'label': 'لغو', 'class': 'btn-danger', 'confirm': '{n} سفارش لغو شوند؟', 'confirm_title': 'لغو گروهی', 'confirm_label': 'لغو', 'warn': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-id-below" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-item-list data-sortable data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -83,9 +82,8 @@
         <th class="col-hide-sm" data-sort-type="text">زمان</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ (pager.total if pager and pager.total is not none else orders | length) | num }} سفارش</span>
-          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
-        </th>
+          <span class="li-count" data-select-count>{{ (pager.total if pager and pager.total is not none else orders | length) | num }} سفارش</span>
+          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
@@ -106,35 +104,26 @@
         {% set ns.ops = 'cancel' %}
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops }}">
-        {{ table_select_cell(o.id, uname|string|trim|first) }}
-        <td class="mono" data-sort-value="{{ o.id }}">{{ o.id }}</td>
+        {{ table_select_cell(o.id) }}
+        <td class="mono" data-sort-value="{{ o.id }}">{{ o.id | fa }}</td>
         <td class="li-title" data-sort-value="{{ uname }}">
           {% if o.user and o.user.id %}
-          {{ user_card_link(o.user.id, uname, 'finance', context='سفارش ' ~ (o.id | num)) }}
-          <span class="li-only li-id" dir="ltr">(#{{ o.id }})</span>
-          {% if o.user.is_demo %}<span class="badge neutral li-hide" title="در گزارش‌های مالی محاسبه نمی‌شود">دمو</span>{% endif %}
+          {{ user_card_link(o.user.id, uname, 'finance', context='سفارش ' ~ (o.id | num)) }}{{ person_tag((person_tags or {}).get(o.user_id)) }}
           {% else %}
           <span dir="auto">{{ uname }}</span>
-          <span class="li-only li-id" dir="ltr">(#{{ o.id }})</span>
           {% endif %}
         </td>
         <td class="col-hide-sm li-sub" data-sort-value="{{ pname }}">
-          {#- On phones line two: the tags that matter, then plan · method · time. -#}
-          {% if o.user and o.user.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
-          {% if o.id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
+          {#- On phones line two: which order it is and the plan; the card has the rest. -#}
+          <span class="li-only">سفارش {{ o.id | fa }}</span>
           <span{% if not o.plan %} class="li-hide"{% endif %}>{{ pname }}</span>
           {% set renewed = (order_renewal_services or {}).get(o.id) %}
           {% if renewed %}<small class="muted text-block">تمدید سرویس <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
-          <span class="li-only">{% if o.plan %}· {% endif %}{% if o.payment_method %}{{ method_name(o.payment_method) }} · {% endif %}<bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
         </td>
         <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }} <span class="li-only">تومان</span></td>
         <td class="li-badge" data-sort-value="{{ o.status }}">
-          <span class="badge {% if o.status=='delivered' %}delivered{% elif o.status=='paid' %}paid{% elif o.status in ['pending','awaiting_receipt','awaiting_approval'] %}pending{% elif o.status in ['rejected','cancelled','failed'] %}rejected{% else %}neutral{% endif %}">
-            {{ ord_status(o.status) }}
-          </span>
-          {% if o.id in (stuck_order_ids or []) %}
-          <span class="badge warn badge-inline li-hide" title="پرداخت شده بدون سرویس">گیرکرده</span>
-          {% endif %}
+          {% set tone = 'delivered' if o.status == 'delivered' else 'paid' if o.status == 'paid' else 'pending' if o.status in ['pending', 'awaiting_receipt', 'awaiting_approval'] else 'rejected' if o.status in ['rejected', 'cancelled', 'failed'] else 'neutral' %}
+          {{ row_state(([('warn', 'گیرکرده')] if o.id in (stuck_order_ids or []) else []) + [(tone, ord_status(o.status))]) }}
         </td>
         <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{{ method_name(o.payment_method) if o.payment_method else "—" }}</td>
         <td class="muted col-hide-sm" data-sort-value="{{ o.created_at }}">{{ o.created_at | datetime }}</td>
@@ -246,7 +235,7 @@
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} پرداخت رد شوند؟', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-id-below" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-item-list data-sortable data-bulk-select>
     <thead><tr>
       {{ table_select_head() }}
       <th class="col-id" data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">#</th>
@@ -257,9 +246,8 @@
       <th class="col-hide-sm" data-sort-type="num">سفارش</th>
       <th class="col-actions"></th>
       <th class="li-head" scope="col">
-        <span class="li-count">{{ (pager.total if pager and pager.total is not none else payments | length) | num }} پرداخت</span>
-        <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
-      </th>
+        <span class="li-count" data-select-count>{{ (pager.total if pager and pager.total is not none else payments | length) | num }} پرداخت</span>
+        <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
     </tr></thead>
     <tbody>
     {% for p in payments %}
@@ -269,25 +257,19 @@
       {% set can_void_row = can_void_payment and p.status == 'approved' and p.method in ['card', 'crypto'] %}
       {% set can_retry_void = can_void_payment and p.status == 'voided' and pv and pv.status == 'review' %}
       <tr data-bulk-ops="{% if p.status == 'pending' %}approve,reject{% endif %}">
-        {{ table_select_cell(p.id, uname|string|trim|first) }}
-        <td class="mono" data-sort-value="{{ p.id }}">{{ p.id }}</td>
+        {{ table_select_cell(p.id) }}
+        <td class="mono" data-sort-value="{{ p.id }}">{{ p.id | fa }}</td>
         <td class="li-title" data-sort-value="{{ uname }}">
           {% if payer and payer.id %}
-          {{ user_card_link(payer.id, uname, 'finance', context='پرداخت ' ~ (p.id | num)) }}
-          {% if payer.is_demo %}<span class="badge neutral li-hide" title="در گزارش‌های مالی محاسبه نمی‌شود">دمو</span>{% endif %}
+          {{ user_card_link(payer.id, uname, 'finance', context='پرداخت ' ~ (p.id | num)) }}{{ person_tag((person_tags or {}).get(p.user_id)) }}
           {% else %}
           <span dir="auto">{{ uname }}</span>
           {% endif %}
-          {% set standing = (payer_trust or {}).get(p.user_id) %}
-          <span class="li-only li-id" dir="ltr">(#{{ p.id }})</span>
         </td>
         <td class="li-value" data-sort-value="{{ p.amount }}">{{ p.amount | money }} تومان</td>
         <td class="col-hide-sm li-sub" data-sort-value="{{ 'wallet' if p.is_wallet_topup else 'buy' }}">
-          {#- On phones line two: the tags that matter, then kind · order. -#}
-          {% if payer and payer.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
-          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
+          <span class="li-only">پرداخت {{ p.id | fa }}</span>
           <span>{{ "شارژ کیف" if p.is_wallet_topup else "خرید" }}</span>
-          {% if p.order_id %}<span class="li-only">· سفارش <bdi dir="ltr">#{{ p.order_id }}</bdi></span>{% endif %}
         </td>
         <td class="li-badge" data-sort-value="{{ p.status }}">
           <span class="badge {% if p.status=='pending' %}pending{% elif p.status=='approved' %}approved{% else %}rejected{% endif %}">
@@ -295,7 +277,7 @@
           </span>
           {% if pv and pv.status == 'review' %}<span class="badge pending" title="پنل تأیید نکرد؛ دوباره تلاش کنید">ابطال ناتمام</span>{% endif %}
         </td>
-        <td class="col-hide-sm" data-sort-value="{{ p.order_id or 0 }}">{{ p.order_id or "—" }}</td>
+        <td class="col-hide-sm" data-sort-value="{{ p.order_id or 0 }}">{{ (p.order_id | fa) if p.order_id else "—" }}</td>
         <td class="col-actions">
           {% if p.status == 'pending' or can_void_row or can_retry_void or (p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:')) %}
           {% call row_actions() %}
@@ -336,7 +318,7 @@
             {% endif %}
           {% endcall %}
           {% if p.status == 'pending' and (receipt_matches or {}).get(p.id) %}
-          <small class="muted li-hide text-block receipt-matches">هم‌مبلغ: {% for m in receipt_matches[p.id][:3] %}#{{ m.id }}{% if not loop.last %}، {% endif %}{% endfor %}</small>
+          <small class="muted li-hide text-block receipt-matches">هم‌مبلغ: {% for m in receipt_matches[p.id][:3] %}{{ m.id | fa }}{% if not loop.last %}، {% endif %}{% endfor %}</small>
           {% endif %}
           {% else %}
           <span class="muted li-hide">—</span>
@@ -386,7 +368,7 @@
     {'key': 'dismiss', 'label': 'حذف از لیست', 'class': 'btn-ghost', 'confirm': '{n} سفارش از لیست حذف شود؟ خود سفارش تغییری نمی‌کند.', 'confirm_title': 'حذف از لیست', 'confirm_label': 'حذف از لیست'},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" id="waiting-list" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list" data-sortable data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -396,9 +378,8 @@
         <th data-sort-type="num" data-list-sort-label="بیشترین تلاش" data-list-sort-dir="descending" data-list-sort-order="2">تلاش</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ ((stuck_only_order_ids or []) | length + delivery_failures | length) | num }} سفارش</span>
-          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
-        </th>
+          <span class="li-count" data-select-count>{{ ((stuck_only_order_ids or []) | length + delivery_failures | length) | num }} سفارش</span>
+          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
@@ -409,11 +390,11 @@
       {% set act_label = diag.action_label_fa if diag else 'ادامه تحویل' %}
       {% set uname = (o.user.full_name or o.user.username or o.user_id) if o and o.user else (o.user_id if o else '—') %}
       <tr data-bulk-ops="retry">
-        {{ table_select_cell(oid, uname|string|trim|first) }}
-        <td class="mono" data-sort-value="{{ oid }}">#{{ oid }} <span class="badge warn badge-inline">گیرکرده</span></td>
-        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (oid | num)) }} <span class="li-only li-id" dir="ltr">(#{{ oid }})</span></td>
+        {{ table_select_cell(oid) }}
+        <td class="mono" data-sort-value="{{ oid }}">{{ oid | fa }} <span class="badge warn badge-inline">گیرکرده</span></td>
+        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (oid | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}</td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'stuck' }}">
-          <span class="li-only badge warn">گیرکرده</span>
+          <span class="li-only">سفارش {{ oid | fa }}</span>
           {% set why = (stuck_reasons or {}).get(oid) %}
           <span class="badge warn badge-inline" title="{{ diag.detail_fa if diag else '' }}">{{ why.kind if why else (diag.label_fa if diag else 'تحویل ناقص') }}</span>
           {% set renewed = (renewal_services or {}).get(oid) %}
@@ -444,11 +425,11 @@
       {% set act_label = diag.action_label_fa if diag else 'ادامه تحویل' %}
       {% set uname = (o.user.full_name or o.user.username or o.user_id) if o and o.user else (o.user_id if o else '—') %}
       <tr data-bulk-ops="retry,dismiss">
-        {{ table_select_cell(f.order_id, uname|string|trim|first) }}
-        <td class="mono" data-sort-value="{{ f.order_id }}">#{{ f.order_id }}{% if f.order_id in (stuck_order_ids or []) %} <span class="badge warn badge-inline">گیرکرده</span>{% endif %}</td>
-        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }} <span class="li-only li-id" dir="ltr">(#{{ f.order_id }})</span></td>
+        {{ table_select_cell(f.order_id) }}
+        <td class="mono" data-sort-value="{{ f.order_id }}">{{ f.order_id | fa }}{% if f.order_id in (stuck_order_ids or []) %} <span class="badge warn badge-inline">گیرکرده</span>{% endif %}</td>
+        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}</td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'fail' }}">
-          {% if f.order_id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
+          <span class="li-only">سفارش {{ f.order_id | fa }}</span>
           {% if diag and diag.kind == 'approved_resend' %}
           <span class="badge pending badge-inline" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
           {% elif diag and diag.kind == 'approved_fulfill' %}

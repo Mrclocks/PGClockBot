@@ -40,7 +40,7 @@
     function showCount() {
       if (!count) return;
       var chosen = boxes().filter(function (box) { return box.checked; }).length;
-      count.textContent = isChoosing ? countText(chosen, count.getAttribute("data-select-count") || "مورد") : plainCount;
+      count.textContent = isChoosing ? countText(chosen, count.getAttribute("data-select-count") || (window.panelRowCard && window.panelRowCard.nounOf(plainCount)) || "مورد") : plainCount;
     }
 
     function setChoosing(on) {

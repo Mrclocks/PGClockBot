@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import setting_help, row_actions, page_header, card_title %}
+{% from "macros.html" import person_tag, setting_help, row_actions, page_header, card_title %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% block title %}پاکسازی سرویس‌ها{% endblock %}
 {% block content %}
@@ -90,7 +90,7 @@
   <p class="muted empty-state">سرویسی نزدیک به حذف نیست.</p>
   {% else %}
   <div class="table-wrap">
-    <table class="table-compact table-list-sm" data-sortable>
+    <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
       <thead>
         <tr>
           <th class="col-name" data-sort-type="text" data-list-sort-label="مشتری" data-list-sort-dir="ascending" data-list-sort-order="2">مشتری</th>
@@ -109,11 +109,7 @@
       {% for r in preview.rows %}
         <tr id="cleanup-{{ r.service_id }}">
           <td class="col-name li-title" data-sort-value="{{ r.customer }}">
-            <div class="cell-name">
-              <span class="cell-name-primary">
-                {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}
-              </span>
-            </div>
+            {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}{{ person_tag((person_tags or {}).get(r.user_id)) }}
           </td>
           <td class="col-svc li-sub" data-sort-value="{{ r.username }}"><bdi dir="ltr" class="mono">{{ r.username }}</bdi></td>
           {% set why = row_reasons.get(r.service_id) %}
@@ -184,7 +180,7 @@
   <h2>سرویس‌های معاف از پاکسازی</h2>
   <p class="muted">این سرویس‌ها هیچ‌وقت خودکار حذف نمی‌شوند.</p>
   <div class="table-wrap">
-    <table class="table-compact table-list-sm" data-sortable>
+    <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
       <thead>
         <tr>
           <th class="col-name" data-sort-type="text" data-list-sort-label="مشتری" data-list-sort-dir="ascending" data-list-sort-order="1">مشتری</th>
@@ -200,11 +196,7 @@
       {% for r in exempt %}
         <tr>
           <td class="col-name li-title" data-sort-value="{{ r.customer }}">
-            <div class="cell-name">
-              <span class="cell-name-primary">
-                {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}
-              </span>
-            </div>
+            {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}{{ person_tag((person_tags or {}).get(r.user_id)) }}
           </td>
           <td class="col-svc li-sub" data-sort-value="{{ r.username }}"><bdi dir="ltr" class="mono">{{ r.username }}</bdi></td>
           <td class="col-actions">

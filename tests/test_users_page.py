@@ -275,7 +275,7 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
 
         def status(html: str, uid: int) -> str:
-            return html.split(f'id="user-{uid}"')[1].split('class="li-sub"')[1].split("</td>")[0]
+            return html.split(f'id="user-{uid}"')[1].split('li-title">')[1].split("</td>")[0]
 
         first = await self.open("/users?uid=100")
         self.assertIn("اعتماد پایین", status(first, 100))

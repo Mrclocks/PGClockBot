@@ -1122,3 +1122,5 @@ tests/test_sidebar_pages.py
 tests/test_delivery_failure_reasons.py
 tests/test_link_fault_messages.py
 tests/test_keep_place.py
+# The tag behind a customer's name: a shop's private risk tag and trust never reach another shop.
+tests/test_person_tags.py

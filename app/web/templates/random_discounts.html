@@ -18,7 +18,7 @@
   <div class="card card-flush">
     <div class="card-flush-head"><h2>قانون‌ها</h2></div>
     <div class="table-wrap">
-      <table class="table-compact table-list-sm">
+      <table class="table-compact table-list-sm li-tap">
         <thead><tr>
           <th class="col-text">عنوان</th><th class="col-hide-sm">حالت</th><th>بازهٔ تخفیف</th>
           <th class="col-hide-sm">گام (تومان)</th><th class="col-hide-sm">جلوگیری از تکرار</th>
@@ -29,12 +29,12 @@
         {% for row in discounts %}
           <tr>
             <td class="li-title"><span dir="auto">{{ row.title }}</span></td>
-            <td class="col-hide-sm li-sub">{{ 'خودکار' if row.mode == 'automatic' else 'کد تخفیف' }}<span class="li-only"> · {{ row.window_minutes | num }} دقیقه{% if row.code %} · <bdi dir="ltr">{{ row.code }}</bdi>{% endif %}</span></td>
+            <td class="col-hide-sm li-sub"><span>{{ 'خودکار' if row.mode == 'automatic' else 'کد تخفیف' }}</span><span class="li-only">{{ row.window_minutes | num }} دقیقه{% if row.code %} · <bdi dir="ltr">{{ row.code }}</bdi>{% endif %}</span></td>
             <td class="cell-tight li-value"><bdi dir="ltr">{{ row.minimum | num if row.reduction_kind == 'percent' else row.minimum | money }} – {{ row.maximum | num if row.reduction_kind == 'percent' else row.maximum | money }}</bdi> {{ '٪' if row.reduction_kind == 'percent' else 'تومان' }}</td>
             <td class="li-wide col-hide-sm"><bdi dir="ltr">{{ row.step | money }}</bdi></td>
             <td class="li-wide col-hide-sm">{{ row.window_minutes | num }} دقیقه</td>
             <td class="li-wide col-hide-sm"><bdi dir="ltr">{{ row.code or '—' }}</bdi></td>
-            <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'فعال' if row.is_active else 'متوقف' }}</span></td>
+            <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'روشن' if row.is_active else 'خاموش' }}</span></td>
             <td class="col-actions">
               {% if row.is_active %}
               {% call row_actions() %}

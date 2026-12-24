@@ -33,6 +33,7 @@ from app.services.shop_wallet_adjust import shop_wallet_form_context
 from app.services.demo_users import DEMO_USERS_PERMISSION, set_demo_user
 from app.services.pg_access import staff_user_actions
 from app.services.quick_links import service_renew_links
+from app.services.person_tags import tags_of
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.service_import_assign import may_assign_existing_services
 from app.services.resellers import list_active_reseller_plans
@@ -357,6 +358,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
         ctx = {
             "staff": staff,
             "user": user,
+            "person_tags": (await tags_of(session, staff, [user])).get(int(user.id)),
             "marks": await marks_for_staff(session, staff, user),
             "show_private_marks": True,
             "can_edit_private_marks": await may_edit_private_marks(session, staff, user),

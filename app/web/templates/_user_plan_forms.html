@@ -95,7 +95,7 @@
           <select name="pg_template_id">
             <option value="">انتخاب کنید…</option>
             {% for t in templates %}
-            <option value="{{ t.get('id') }}">#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
+            <option value="{{ t.get('id') }}">{{ t.get('id') | fa }} · {{ t.get('name') or 'بدون نام' }}</option>
             {% endfor %}
           </select>
         </label>
@@ -163,7 +163,7 @@
           <select name="pg_template_id">
             <option value="">انتخاب کنید…</option>
             {% for t in templates %}
-            <option value="{{ t.get('id') }}" {% if trial and trial.pg_template_id == t.get('id') %}selected{% endif %}>#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
+            <option value="{{ t.get('id') }}" {% if trial and trial.pg_template_id == t.get('id') %}selected{% endif %}>{{ t.get('id') | fa }} · {{ t.get('name') or 'بدون نام' }}</option>
             {% endfor %}
           </select>
         </label>

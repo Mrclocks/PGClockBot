@@ -2,7 +2,7 @@
 
 Every list of customers reads the same: the name, one line about the service that needs attention first, and how
 much time that service has left. The normal state is never written; a problem is one coloured word, and what sets a
-person apart (blocked, a risk tag, low trust, a demo account, another role) always leads the second line.
+person apart (blocked, a risk tag, low trust, a demo account, another role) is the one tag behind the name.
 Everything comes from the local database: a figure the panel has not reported is left out, never shown as zero.
 """
 
@@ -31,10 +31,11 @@ NO_SERVICE = "بدون سرویس"
 ENDED = "تمام شده"
 VOLUME_ENDED = "حجم تمام شد"
 SWITCHED_OFF = "خاموش"
-CANCELLED = "لغو شده"
+CANCELLED = "لغوشده"
 NOT_STARTED = "شروع نشده"
 NO_END = "بدون پایان"
 UNKNOWN = "نامعلوم"
+LOW_TRUST = "اعتماد پایین"
 _CUSTOMER_ROLE = "کاربر"
 _TAG_TONES: dict[str, Tone] = {"yellow": "warn", "orange": "warn", "red": "danger"}
 
@@ -75,11 +76,6 @@ class CustomerRow:
         """«۳ سرویس» before the line of a customer who has several."""
         return to_fa_digits(f"{self.service_count} سرویس") if self.service_count > 1 else ""
 
-    @property
-    def more_marks(self) -> str:
-        """«+۱» when more than the one mark the row has room for is set; the card names them all."""
-        return to_fa_digits(f"+{len(self.marks) - 1}") if len(self.marks) > 1 else ""
-
 
 def person_marks(
     user: BotUser, *, tag: ColorTag | None = None, trust: Trust | None = None, is_held: bool = False
@@ -93,7 +89,7 @@ def person_marks(
     if tag is not None and tag.key != DEFAULT_COLOR_TAG:
         marks.append(Word(tag.title_fa, _TAG_TONES.get(tag.key, "warn")))
     if trust is not None and trust.is_low:
-        marks.append(Word("اعتماد پایین", "danger" if trust.level == LEVEL_RISKY else "warn"))
+        marks.append(Word(LOW_TRUST, "danger" if trust.level == LEVEL_RISKY else "warn"))
     role = role_badge(user).label
     if role != _CUSTOMER_ROLE:
         marks.append(Word(role))

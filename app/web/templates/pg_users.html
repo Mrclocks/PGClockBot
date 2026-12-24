@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu %}
+{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu %}
 {% from "_ds.html" import ds_fragment_modal %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
@@ -68,7 +68,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
+  <table class="table-compact table-list-sm li-tap" data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
     <thead>
       <tr>
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{{ table_select_head() }}{% endif %}
@@ -78,7 +78,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <th class="col-hide-sm" {{ server_sort('e', 'زودترین انقضا', 'ascending', 1) }}>انقضا</th>
                 {% if is_admin %}<th class="col-hide-sm" data-sort-type="text">ادمین مالک</th>{% endif %}
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ users | length | num }} کاربر</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ users | length | num }} کاربر</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
@@ -97,13 +97,14 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         {% if can_delete %}{% set ns.ops = ns.ops + 'delete,' %}{% endif %}
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
-        {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid, (u.get('username') or '؟')|first) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
+        {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
         <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}">
           {%- if can_modify and uid -%}
           <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ u.get('username') or uid }}" {{ edit_opener(u, uid, gids) }}>{{ u.get('username') or '—' }}</button>
           {%- else -%}
           <bdi dir="ltr">{{ u.get('username') or '—' }}</bdi>
           {%- endif -%}
+          {{ person_tag((person_tags or {}).get((u.get('username') or '') | lower)) }}
         </td>
         <td class="li-badge" data-sort-value="{{ '0' if disabled else '1' }}">
           {% if disabled %}
@@ -116,18 +117,17 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% endif %}
         </td>
         <td class="mono reseller-quota-cell li-sub" data-sort-value="{{ u.get('used_traffic') if u.get('used_traffic') is not none else '' }}">
-          <span class="li-only">حجم</span>
           <span class="byte-size reseller-quota-line">
           {% if u.get('data_limit') %}
             {{ (u.get('used_traffic') or 0) | bytes_ratio(u.get('data_limit')) }}
           {% elif u.get('used_traffic') is not none %}
             {{ u.get('used_traffic') | bytes }}
-          {% else %}—{% endif %}
+          {% endif %}
           </span>
         </td>
         <td class="mono muted col-hide-sm li-value" data-sort-value="{{ days_left if days_left is not none else 9999 }}">
-          <span class="li-only">{% if days_left is not none %}{{ (days_left) | fa }} روز{% else %}—{% endif %}</span><span class="li-hide">
-          {% if u.get('_expire_text') %}{{ u.get('_expire_text') | fa }}{% elif u.get('expire') %}{{ u.get('expire') | expire }}{% elif u.get('expire_date') %}{{ u.get('expire_date') | expire }}{% else %}—{% endif %}</span>
+          <span class="li-only">{% if days_left is not none %}{% if days_left > 0 %}{{ days_left | fa }} روز{% endif %}{% elif u.get('status') != 'on_hold' %}بدون پایان{% endif %}</span><span class="li-hide">
+          {% if u.get('_expire_text') %}{{ u.get('_expire_text') | fa }}{% elif u.get('expire') %}{{ u.get('expire') | expire }}{% elif u.get('expire_date') %}{{ u.get('expire_date') | expire }}{% endif %}</span>
         </td>
         {% if is_admin %}
         {% set adm = u.get('admin') %}
@@ -290,7 +290,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           <select name="template_id" id="pg-user-template">
             <option value="">— انتخاب —</option>
             {% for t in templates %}
-            <option value="{{ t.get('id') }}">#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
+            <option value="{{ t.get('id') }}">{{ t.get('id') | fa }} · {{ t.get('name') or 'بدون نام' }}</option>
             {% endfor %}
           </select>
         </label>

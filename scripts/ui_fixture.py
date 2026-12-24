@@ -79,7 +79,7 @@ def sample_rows() -> list[object]:
     rows += [
         BotUser(id=10 + n, telegram_id=700000100 + n, username=f"customer{n}", full_name=f"مشتری {n}",
                 role="user", referral_code=f"UICUST{n:02d}", wallet_balance=n * 25_000,
-                reseller_id=2 if n % 3 == 0 else None, created_at=at(-40 + n))
+                reseller_id=2 if n % 3 == 0 else None, is_blocked=n in (2, 7), created_at=at(-40 + n))
         for n in range(1, 9)
     ]
     rows.append(ResellerProfile(id=1, user_id=2, is_active=True, allow_pg_panel_access=False,
@@ -112,6 +112,76 @@ def sample_rows() -> list[object]:
     return rows
 
 
+def list_rows() -> list[object]:
+    """One or two rows for every other list, so that no list is only ever checked empty."""
+    from app.db.models import (
+        BroadcastLog,
+        CashbackRule,
+        ChannelPost,
+        ChargeCode,
+        CustomerTrustEvent,
+        DepositRecord,
+        DiscountRule,
+        Order,
+        OutageIncident,
+        OutageReport,
+        Plan,
+        PointsTransaction,
+        RandomDiscount,
+        ResellerApplication,
+        ResellerPlan,
+        RewardGrant,
+        ServiceHold,
+        ShopChannel,
+        ShopStaffAction,
+        UserService,
+    )
+
+    plan_flags = dict(carry_remaining_quota=False, carry_remaining_volume=False, carry_remaining_time=False,
+                      allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
+    rows: list[object] = [
+        ResellerPlan(id=90, name="نمایندگی برنزی", price=2_000_000, is_active=True),
+        ResellerApplication(id=1, user_id=15, plan_id=90, status="awaiting_approval", created_at=at(-2)),
+        ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
+        Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
+             sort_order=9, **plan_flags),
+        CustomerTrustEvent(user_id=13, kind="reject", delta=-40, title="رسید جعلی", actor="مدیر نمونه", created_at=at(-4)),
+        CustomerTrustEvent(user_id=12, kind="reject", delta=-5, title="تصویر ناخوانا", actor="مدیر نمونه", created_at=at(-3)),
+        OutageIncident(id=1, pg_host_id=1, host_name="آلمان ۱", status="open", opened_at=at(-1), last_report_at=at(-1, 5)),
+        OutageReport(bot_user_id=11, pg_host_id=1, host_name="آلمان ۱", operator="mci", province="thr", created_at=at(-1)),
+        OutageReport(bot_user_id=14, pg_host_id=1, host_name="آلمان ۱", operator="irancell", province="frs", created_at=at(-1, 5)),
+        RandomDiscount(id=1, shop_key=0, title="تخفیف آخر هفته", mode="automatic", reduction_kind="percent", minimum=5,
+                       maximum=20, window_minutes=60, request_key="ui-fixture-random"),
+        CashbackRule(id=1, name="کش‌بک خرید اول", mode="percent", percent_bps=500, events="new", enabled=True),
+        CashbackRule(id=2, name="کش‌بک تمدید", mode="percent", percent_bps=300, events="renew", enabled=False),
+        DiscountRule(id=1, name="تخفیف مشتری قدیمی", mode="percent", percent_bps=1000, audience="all", events="new",
+                     enabled=False),
+        RewardGrant(user_id=12, source="referral_inviter", issue_key="ui-fixture-1", kind="volume", amount=5, status="pending",
+                    available_at=at(-1), expires_at=at(30), created_at=at(-1)),
+        RewardGrant(user_id=14, source="referral_inviter", issue_key="ui-fixture-2", kind="duration", amount=7, status="review",
+                    available_at=at(-3), expires_at=at(30), created_at=at(-3)),
+        DepositRecord(source="manual", amount=350_000, actor="مدیر نمونه", customer_label="خرید حضوری",
+                      tracking_number="140512345", status="used", created_at=at(-2)),
+        DepositRecord(source="manual", amount=150_000, actor="مدیر نمونه", status="review", created_at=at(-1)),
+        ShopStaffAction(actor_kind="owner", actor_label="مدیر نمونه", action="customer_block", target_type="customer",
+                        created_at=at(-1)),
+        ServiceHold(service_id=2, user_id=12, pg_user_id=502, reason="استفادهٔ غیرمجاز", status="held", created_at=at(-2)),
+        BroadcastLog(id=1, text="سرویس‌های آلمان به‌روز شد.", audience="all", status="done", total=40, ok_count=38,
+                     fail_count=2, created_at=at(-6)),
+        ShopChannel(id=1, chat_id=-1001234567890, title="کانال نمونه", username="sample_channel", status="active"),
+        ChannelPost(id=1, channel_id=1, token="uifixture1", text="تخفیف این هفته", status="sent", created_at=at(-5)),
+        PointsTransaction(user_id=11, amount=50, balance_after=50, tx_type="referral", description="دعوت دوست",
+                          idempotency_key="ui-fixture-points", created_at=at(-5)),
+        ChargeCode(id=1, code="WELCOME", kind="wallet", amount=50_000, is_active=True, created_at=at(-8)),
+        ChargeCode(id=2, code="NOROOZ", kind="discount", percent=20, is_active=False, created_at=at(-30)),
+    ]
+    for n, user_id in enumerate((17, 18), start=1):
+        rows.append(Order(id=90 + n, user_id=user_id, plan_id=90, amount=0, status="delivered", created_at=at(-6 - n)))
+        rows.append(UserService(id=90 + n, bot_user_id=user_id, plan_id=90, pg_user_id=590 + n,
+                                pg_username=f"trial_{n}", shop_needs_review=False, created_at=at(-6 - n)))
+    return rows
+
+
 async def seed() -> None:
     from sqlalchemy import text
 
@@ -123,9 +193,16 @@ async def seed() -> None:
         await ensure_default_settings(session)
         session.add_all(sample_rows())
         await session.commit()
+        # Most of these models name their parent by id only: one flush per row keeps the order written above.
+        for row in list_rows():
+            session.add(row)
+            await session.flush()
+        await session.commit()
         # Rows were inserted with fixed ids: move each sequence past them so the app can add more.
         for table in ("bot_users", "reseller_profiles", "plans", "orders", "payments", "user_services", "tickets",
-                      "ticket_messages"):
+                      "ticket_messages", "reseller_plans", "reseller_applications", "cashback_rules", "discount_rules",
+                      "random_discounts", "outage_incidents", "broadcast_logs", "shop_channels", "channel_posts",
+                      "charge_codes"):
             await session.execute(text(
                 f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table}))"
             ))

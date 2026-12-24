@@ -149,7 +149,7 @@
   </ul>
   {% endif %}
   <div class="table-wrap">
-    <table class="table-compact table-list-sm">
+    <table class="table-compact table-list-sm li-tap">
       <thead>
         <tr>
           <th>روش</th>
@@ -163,7 +163,7 @@
       {% for m in methods %}
         <tr>
           <td class="li-title">{{ m.label }}</td>
-          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
+          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
           <td class="mono li-value">{{ m.amount | money }}</td>
           <td class="li-wide finance-method-share">
             <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">

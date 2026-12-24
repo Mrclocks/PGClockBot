@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, page_header, empty_state, filter_menu %}
+{% from "macros.html" import person_tag, row_actions, page_header, empty_state, filter_menu %}
 {% from "_settings_hub.html" import area_tabs %}
 {% from "_ds.html" import ds_switch, ds_toggle_sec %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
@@ -87,7 +87,7 @@
   {% if active_filter == 'review' and rows %}
   <div class="ds-note">{{ btn_icon('info') }}<span>سرویس را در پاسارگارد ببینید: هدیه اضافه شده؟ «اعمال شد» را بزنید، وگرنه «برگرداندن».</span></div>
   {% endif %}
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap" data-item-list>
     <thead><tr>
       <th>مشتری</th><th>هدیه</th><th class="col-hide-sm">منبع</th><th class="col-hide-sm">سرویس</th><th class="col-status">وضعیت</th>
       <th class="col-hide-sm">تاریخ</th>
@@ -98,7 +98,7 @@
     {% for row in rows %}
       {% set g = row.grant %}
       <tr>
-        <td class="li-title">{{ user_card_link(g.user_id, row.customer, 'gifts') }}</td>
+        <td class="li-title">{{ user_card_link(g.user_id, row.customer, 'gifts') }}{{ person_tag((person_tags or {}).get(g.user_id)) }}</td>
         <td class="cell-tight li-value">{{ amount_label(g) }}</td>
         <td class="col-hide-sm li-sub">{{ source_labels.get(g.source, g.source) }}</td>
         <td class="li-wide col-hide-sm"><span dir="auto">{{ row.service or '—' }}</span></td>
@@ -106,7 +106,7 @@
         <td class="li-wide col-hide-sm">{{ g.created_at | date }}</td>
         <td class="col-actions">
           {% if row.needs_decision and g.kind == 'service' %}
-          <span class="muted li-sub">سفارش #{{ g.order_id | num }} در «تحویل‌های ناموفق»</span>
+          <span class="muted li-sub">سفارش {{ g.order_id | num }} در «تحویل‌های ناموفق»</span>
           {% elif row.needs_decision %}
           {% call row_actions() %}
           <form method="post" action="/referral-gifts/{{ g.id }}/resolve" data-confirm="در پنل دیدید که {{ amount_label(g) }} به سرویس اضافه شده است؟ هدیه اعمال‌شده ثبت می‌شود." data-confirm-title="ثبت اعمال هدیه" data-confirm-label="اعمال شد">

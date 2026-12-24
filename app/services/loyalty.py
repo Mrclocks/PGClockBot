@@ -33,7 +33,7 @@ from app.db.models import (
 )
 from app.services.db_safe import rollback_quiet
 from app.services.demo_users import non_demo_customer
-from app.services.formatting import bot_user_panel_label
+from app.services.formatting import customer_name
 from app.services.gift_plans import not_gift_order
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
 from app.services.service_scope import customer_may_use_service
@@ -1732,7 +1732,7 @@ async def overview_metrics(
         top.append(
             {
                 "user_id": int(rid),
-                "label": bot_user_panel_label(u, fallback_id=int(rid)) if u else str(rid),
+                "label": customer_name(u, fallback_id=int(rid)) if u else str(rid),
                 "count": int(cnt),
             }
         )

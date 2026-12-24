@@ -1,42 +1,18 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import num_stepper, children_right_field %}
 {% from "_ds.html" import ds_switch %}
-{% from "_trust.html" import trust_badge %}
+{% from "_card_rows.html" import card_fact %}
 {% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% set wallet_amt = display_wallet if display_wallet is defined else (user.wallet_balance or 0) %}
 {% set points_amt = display_points if display_points is defined else 0 %}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 
-<section class="edit-section edit-section--identity">
-  {% call(part) user_identity(user) %}
-    {%- if part == 'badges' -%}
-    {% if user.is_blocked %}<span class="badge blocked">مسدود</span>{% else %}<span class="badge active">فعال</span>{% endif %}
-    {{ role_tag(user) }}
-    {% if user.is_demo %}<span class="badge neutral">دمو</span>{% endif %}
-    {% set tag = color_tag_meta(marks.tag) if (color_tag_meta is defined and marks is defined) else none %}
-    {% if tag %}<span class="badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
-    {%- elif part == 'after' -%}
-    <div class="user-facts">
-    <div class="user-edit-wallet-pill{% if wallet_amt > 0 %} is-positive{% elif wallet_amt < 0 %} is-negative{% endif %}"
-         dir="ltr">
-      <span class="user-edit-wallet-label muted">کیف پول</span>
-      <strong class="user-edit-wallet-amt"><span dir="ltr">{{ wallet_amt | money }}</span> تومان</strong>
-    </div>
-    <div class="user-edit-wallet-pill" dir="ltr">
-      <span class="user-edit-wallet-label muted">امتیاز</span>
-      <strong class="user-edit-wallet-amt"><span dir="ltr">{{ points_amt | num }}</span></strong>
-    </div>
-    {% if trust %}
-    <div class="user-edit-wallet-pill" dir="ltr">
-      <span class="user-edit-wallet-label muted">اعتماد رسید</span>
-      <strong class="user-edit-wallet-amt user-edit-trust">{{ trust.score | num }} {{ trust_badge(trust) }}</strong>
-    </div>
-    {% endif %}
-    </div>
-    {%- endif -%}
-  {% endcall %}
-</section>
+{% call user_identity(user, person_tags|default(none)) %}
+{{ card_fact('کیف پول', wallet_amt | money, unit='تومان', tone='danger' if wallet_amt < 0 else '') }}
+{{ card_fact('امتیاز', points_amt | num) }}
+{% if trust %}{{ card_fact('اعتماد رسید', (trust.score | num) ~ (('، ' ~ trust.label) if trust.is_low else ''), tone='danger' if trust.is_low else '') }}{% endif %}
+{% endcall %}
 
 {% set manage_user = can_manage_users if can_manage_users is defined else false %}
 {% if can_view_services|default(false) or can_pg_create or can_assign_existing_services|default(false) %}
@@ -62,10 +38,10 @@
       <div class="svc-item-main">
         <div class="svc-item-title">
           <strong>{{ s.service.plan.name if s.service.plan else (s.service.pg_username or 'سرویس') }}</strong>
-          <span class="badge {% if 'فعال' in (s.status_fa or '') %}active{% else %}neutral{% endif %}">{{ s.status_fa }}</span>
+          {% if s.status_fa and s.status_fa != 'فعال' %}<span class="badge neutral">{{ s.status_fa }}</span>{% endif %}
         </div>
         <p class="muted mono svc-item-id">
-          #{{ s.service.id }}{% if s.service.pg_username %} · {{ s.service.pg_username }}{% endif %}
+          {{ s.service.id | fa }}{% if s.service.pg_username %} · {{ s.service.pg_username }}{% endif %}
         </p>
         {% if s.error %}<p class="muted svc-item-err">{{ s.error }}</p>{% endif %}
         {{ service_hold_state(hold) }}
@@ -154,7 +130,7 @@
         {# Added from outside the bot: detaching is the safe default; removing the panel account is a separate, explicit choice. #}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/delete" class="form-stack"
               id="svc-{{ s.service.id }}-detach" hidden
-              data-confirm="سرویس #{{ s.service.id }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} فقط از لیست مشتری جدا شود؟ حساب VPN در پاسارگارد حفظ می‌شود و مشتری دیگر آن را در ربات نمی‌بیند."
+              data-confirm="سرویس {{ s.service.id | fa }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} فقط از لیست مشتری جدا شود؟ حساب VPN در پاسارگارد حفظ می‌شود و مشتری دیگر آن را در ربات نمی‌بیند."
               data-confirm-title="جدا کردن سرویس از مشتری"
               data-confirm-reason="1"
               data-confirm-reason-label="علت حذف سرویس"
@@ -164,7 +140,7 @@
         </form>
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/delete" class="form-stack"
               id="svc-{{ s.service.id }}-delete-pg" hidden
-              data-confirm="سرویس #{{ s.service.id }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} از بیرون ربات اضافه شده است. حساب VPN آن در پاسارگارد هم برای همیشه حذف شود؟ این عمل برگشت‌ناپذیر است."
+              data-confirm="سرویس {{ s.service.id | fa }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} از بیرون ربات اضافه شده است. حساب VPN آن در پاسارگارد هم برای همیشه حذف شود؟ این عمل برگشت‌ناپذیر است."
               data-confirm-title="حذف همراه حساب پاسارگارد"
               data-confirm-danger="1"
               data-confirm-reason="1"
@@ -177,7 +153,7 @@
         {% else %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/delete" class="form-stack"
               id="svc-{{ s.service.id }}-delete" hidden
-              data-confirm="سرویس #{{ s.service.id }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} و کاربر پاسارگارد مرتبط برای همیشه حذف شوند؟ این عمل برگشت‌ناپذیر است."
+              data-confirm="سرویس {{ s.service.id | fa }}{% if s.service.pg_username %} ({{ s.service.pg_username }}){% endif %} و کاربر پاسارگارد مرتبط برای همیشه حذف شوند؟ این عمل برگشت‌ناپذیر است."
               data-confirm-title="تأیید حذف سرویس"
               data-confirm-danger="1"
               data-confirm-reason="1"
@@ -394,7 +370,7 @@
           <span class="muted wallet-tx-reason">{{ tx.reason or '—' }}</span>
         </div>
         <div class="wallet-tx-side">
-          <span class="mono muted">#{{ tx.id }}</span>
+          <span class="mono muted">{{ tx.id | fa }}</span>
           <span><span dir="ltr">{{ (tx.balance_after) | money }}</span> تومان</span>
         </div>
       </li>

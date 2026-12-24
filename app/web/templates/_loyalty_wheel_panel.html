@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon %}
 {# Lucky wheel editor — the club's «چرخ شانس» page #}
-{% from "macros.html" import row_actions, empty_state %}
+{% from "macros.html" import person_tag, row_actions, empty_state %}
 {% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
@@ -68,7 +68,7 @@
 <div class="card card-flush">
   <div class="card-flush-head"><h2>چرخش‌های اخیر</h2></div>
     <div class="table-wrap">
-      <table class="table-compact table-list-sm">
+      <table class="table-compact table-list-sm li-tap" data-item-list>
         <thead>
           <tr>
             <th>شناسه</th>
@@ -82,8 +82,8 @@
         <tbody>
           {% for row in wheel_spins %}
           <tr>
-            <td class="mono">#{{ row.id }}</td>
-            <td class="li-title">{{ user_card_link(row.user_id, row.user_label, 'loyalty') }} <span class="li-only li-id" dir="ltr">(#{{ row.id }})</span></td>
+            <td class="mono">{{ row.id | fa }}</td>
+            <td class="li-title">{{ user_card_link(row.user_id, row.user_label, 'loyalty') }}{{ person_tag((person_tags or {}).get(row.user_id)) }}</td>
             <td class="li-sub"><span dir="auto">{{ row.prize_label_snapshot }}</span> <span class="muted">({{ wheel_prize_type_labels.get(row.prize_type, row.prize_type) }})</span></td>
             <td class="mono li-value">{% if row.used_free_spin %}رایگان{% else %}{{ row.cost_points | num }}{% endif %}</td>
             <td class="li-badge"><span class="badge neutral">{{ row.status }}</span></td>

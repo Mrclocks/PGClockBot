@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, empty_state, act_label, page_links %}
+{% from "macros.html" import person_tag, page_header, empty_state, act_label, page_links %}
 {% from "_ds.html" import ds_modal, ds_foot %}
 {% from "_settings_hub.html" import area_tabs %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
@@ -32,12 +32,12 @@
 <div class="card card-flush">
   <div class="card-flush-head"><h2>برترین معرف‌ها</h2></div>
   <div class="table-wrap loyalty-referrers">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     <thead><tr><th>کاربر</th><th class="col-count">تعداد دعوت</th><th class="li-head" scope="col"><span class="li-count">{{ metrics.top_referrers | length | fa }} نفر</span></th></tr></thead>
     <tbody>
     {% for r in metrics.top_referrers %}
       <tr>
-        <td class="li-title" data-sort-value="{{ r.label }}">{{ user_card_link(r.user_id, r.label, 'loyalty') }}</td>
+        <td class="li-title" data-sort-value="{{ r.label }}">{{ user_card_link(r.user_id, r.label, 'loyalty') }}{{ person_tag((person_tags or {}).get(r.user_id)) }}</td>
         <td class="li-value" data-sort-value="{{ r.count }}">{{ r.count | num }} دعوت</td>
       </tr>
     {% else %}
@@ -54,16 +54,16 @@
   <div class="card card-flush">
     <h2 class="sr-only">تراکنش‌های امتیاز</h2>
     <div class="table-wrap">
-    <table class="table-compact table-list-sm" data-sortable>
+    <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
       <thead><tr><th class="col-id" data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">#</th><th class="col-user" data-sort-type="num">کاربر</th><th class="col-amount" data-sort-type="num" data-list-sort-label="بیشترین مقدار" data-list-sort-dir="descending" data-list-sort-order="2">مقدار</th><th class="col-amount" data-sort-type="num">مانده</th><th class="col-text" data-sort-type="text">شرح</th><th class="col-time" data-sort-type="text">زمان</th><th class="li-head" scope="col"><span class="li-count">تراکنش‌ها</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select></th></tr></thead>
       <tbody>
       {% for t in txs %}
         <tr>
           <td class="mono" data-sort-value="{{ t.id }}">{{ t.id }}</td>
-          <td class="li-title" data-sort-value="{{ t.user_label }}">{{ user_card_link(t.user_id, t.user_label, 'loyalty') }}</td>
+          <td class="li-title" data-sort-value="{{ t.user_label }}">{{ user_card_link(t.user_id, t.user_label, 'loyalty') }}{{ person_tag((person_tags or {}).get(t.user_id)) }}</td>
           <td class="mono li-value li-tone-{{ 'none' if t.amount > 0 else 'danger' }}" data-sort-value="{{ t.amount }}"><bdi dir="ltr">{% if t.amount > 0 %}+{% endif %}{{ t.amount | num }}</bdi></td>
           <td class="mono li-badge" data-sort-value="{{ t.balance_after }}"><span class="li-only">مانده&nbsp;</span>{{ t.balance_after | num }}</td>
-          <td class="li-sub" data-sort-value="{{ t.description }}"><span dir="auto">{{ t.description }}</span> <span class="li-only">· <bdi dir="ltr">{{ t.created_at | datetime }}</bdi></span></td>
+          <td class="li-sub" data-sort-value="{{ t.description }}"><span dir="auto">{{ t.description }}</span> <span class="li-only"><bdi dir="ltr">{{ t.created_at | datetime }}</bdi></span></td>
           <td class="li-wide muted mono" data-sort-value="{{ t.created_at }}">{{ t.created_at | datetime }}</td>
         </tr>
       {% else %}

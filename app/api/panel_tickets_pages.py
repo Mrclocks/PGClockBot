@@ -10,6 +10,8 @@ from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket
+from app.services.formatting import customer_name
+from app.services.person_tags import tags_of
 from app.services.ticket_scope import staff_ticket_in_scope, ticket_shop_clause
 from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.panel_tickets import (
@@ -239,7 +241,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             {
                 "ticket": t,
                 "user_id": int(t.user_id),
-                "user_label": _bot_user_label(tg_users.get(int(t.user_id)), int(t.user_id)),
+                "user_name": customer_name(tg_users.get(int(t.user_id)), fallback_id=int(t.user_id)),
                 "telegram_id": _bot_user_telegram_id(tg_users.get(int(t.user_id))),
             }
             for t in tg_tickets
@@ -250,6 +252,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             "panel_tickets": panel_tickets,
             "tg_tickets": tg_tickets,
             "tg_rows": tg_rows,
+            "person_tags": await tags_of(session, staff, [*tg_users.values(), active_tg_user]),
             "show_tg": show_tg,
             "active_ticket": active_ticket,
             "active_tg_ticket": active_tg_ticket,

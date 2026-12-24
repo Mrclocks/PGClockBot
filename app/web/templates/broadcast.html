@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state, act_label %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
@@ -34,10 +34,10 @@
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm"{% if is_platform %} data-bulk-select{% endif %}>
+  <table class="table-compact table-list-sm li-tap"{% if is_platform %} data-bulk-select{% endif %}>
     {% if history %}
     <thead>
-      <tr>{% if is_platform %}{{ table_select_head() }}{% endif %}<th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">مخاطب</th><th class="col-text">متن</th><th class="col-status">نتیجه</th><th class="col-hide-sm col-user">توسط</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پیام</span></th></tr>
+      <tr>{% if is_platform %}{{ table_select_head() }}{% endif %}<th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">مخاطب</th><th class="col-text">متن</th><th class="col-status">نتیجه</th><th class="col-hide-sm col-user">توسط</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count" data-select-count>{{ history | length | num }} پیام</span>{{ list_select_button() }}</th></tr>
     </thead>
     {% endif %}
     <tbody>
@@ -50,7 +50,7 @@
         <td class="col-hide-sm li-sub">
           {#- On phones line two: audience · time · sender. -#}
           {% if row.retry_of_id %}<span>ارسال دوباره به ناموفق‌های {{ row.retry_of_id | fa }} ·</span> {% endif %}<span dir="auto">{{ (history_labels or {}).get(row.id, row.audience) }}</span>
-          <span class="li-only">· <bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
+          <span class="li-only"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
         </td>
         <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span></td>
         <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide">{% if row.fail_count %} · ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %} · نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block">{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>

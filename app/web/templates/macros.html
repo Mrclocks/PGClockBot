@@ -22,10 +22,11 @@
 {%- endmacro %}
 
 {% macro ord_status(s) -%}
-{%- if s == 'pending' -%}در انتظار
+{%- if s == 'pending' -%}منتظر پرداخت
 {%- elif s == 'awaiting_receipt' -%}منتظر رسید
 {%- elif s == 'awaiting_approval' -%}منتظر تأیید
 {%- elif s == 'paid' -%}پرداخت‌شده
+{%- elif s == 'delivering' -%}در حال تحویل
 {%- elif s == 'delivered' -%}تحویل‌شده
 {%- elif s == 'rejected' -%}ردشده
 {%- elif s == 'cancelled' -%}لغوشده
@@ -64,7 +65,7 @@
 {%- endmacro %}
 
 {% macro pay_status(s) -%}
-{%- if s == 'pending' -%}در انتظار
+{%- if s == 'pending' -%}منتظر تأیید
 {%- elif s == 'approved' -%}تأییدشده
 {%- elif s == 'rejected' -%}ردشده
 {%- elif s == 'voided' -%}ابطال‌شده
@@ -173,10 +174,10 @@
 
 {# One piece of work that waits for a decision: its subject, one muted line, an amount, and what can be done about it
    as buttons under the row (the caller). ``sub`` and ``value`` may be markup. #}
-{% macro todo_row(icon_name, title, sub='', value='', unit='', tone=None) -%}
+{% macro todo_row(icon_name, title, sub='', value='', unit='', tone=None, words=none) -%}
 <article class="todo-row">
   {{ icon_tile(icon_name, tone, class_name='hub-ico') }}
-  <div class="todo-copy"><strong dir="auto" data-find-text>{{ title }}</strong>{% if sub %}<small>{{ sub }}</small>{% endif %}</div>
+  <div class="todo-copy">{% if words %}<span class="todo-name">{% endif %}<strong dir="auto" data-find-text>{{ title }}</strong>{% if words %}{{ person_tag(words) }}</span>{% endif %}{% if sub %}<small>{{ sub }}</small>{% endif %}</div>
   {%- if value %}<div class="todo-value"><b>{{ value }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}</div>{% endif %}
   <div class="todo-acts">{{ caller() }}</div>
 </article>
@@ -256,6 +257,27 @@
     <input type="checkbox" class="table-bulk-check table-select-input" value="{{ row_id }}" aria-label="انتخاب {{ name or 'ردیف' }}"{% if mark %} data-mark="{{ mark }}"{% endif %} />
   </label>
 </td>
+{%- endmacro %}
+
+{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important tag, with the count of the
+   others inside the same capsule. ``words`` comes from services/person_tags.py; an ordinary customer has none. #}
+{% macro person_tag(words) -%}
+{%- if words -%}
+<span class="person-tag{% if words[0].tone in ('warn', 'danger') %} person-tag--{{ words[0].tone }}{% endif %}"{% if words | length > 1 %} title="{{ words | map(attribute='text') | join('، ') }}"{% endif %}>{{ words[0].text }}{% if words | length > 1 %} <bdi>+{{ (words | length - 1) | fa }}</bdi>{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# The state of a row: the word that matters most is written, the others wait for the card. ``words`` are
+   (badge class, text) pairs, the most important first. #}
+{% macro row_state(words) -%}
+<div class="status-tags">{% for tone, text in words %}<span class="badge {{ tone }}{% if not loop.first %} li-hide{% endif %}">{{ text }}</span>{% endfor %}</div>
+{%- endmacro %}
+
+{# Every tag of one person, centred under the name of their card. #}
+{% macro person_tag_line(words) -%}
+{%- if words -%}
+<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
+{%- endif -%}
 {%- endmacro %}
 
 {# «انتخاب» of a tap list (list-select.js): the rows show their circles and «انتخاب همه», this button reads «لغو», and

@@ -148,7 +148,7 @@
     <article class="ov-node" data-node-id="{{ n.get('id') if n.get('id') is not none else 'i' ~ loop.index0 }}">
       <div class="ov-node-name">
         <strong>{{ n.get('name') or '—' }}</strong>
-        {% if n.get('id') is not none %}<span class="muted mono" dir="ltr">#{{ n.get('id') }}</span>{% endif %}
+        {% if n.get('id') is not none %}<span class="muted mono" dir="ltr">{{ n.get('id') | fa }}</span>{% endif %}
         <span class="badge {% if sk == 'ok' %}connected{% elif sk == 'warn' %}connecting{% elif sk == 'err' %}danger{% else %}neutral{% endif %}" data-node-status>{{ n.get('status') or '—' }}</span>
       </div>
       <div class="ov-meter" data-meter="cpu" data-tone="{{ n.get('cpu_tone') or 'neutral' }}">

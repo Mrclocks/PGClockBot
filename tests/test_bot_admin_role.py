@@ -92,6 +92,7 @@ class RoleFormTemplateTests(unittest.TestCase):
         context = {"user": user, "can_manage_users": True, "reseller_plans": [], "csrf_token": "t"}
         if name == "_reseller_edit_body.html":
             context.update(profile=SimpleNamespace(), feature_perms={}, selected_perms=[], color_tags=[])
+        context["person_tags"] = person_marks(user)
         return templates.env.get_template(name).render(**context)
 
     def test_bot_admin_gets_a_note_and_a_settings_link_instead_of_the_role_form(self) -> None:
@@ -100,7 +101,7 @@ class RoleFormTemplateTests(unittest.TestCase):
         self.assertNotIn('action="/users/40/role"', html)
         self.assertNotIn('name="role"', html)
         self.assertIn(f'href="{BOT_ADMIN_SETTINGS_HREF}"', html)
-        self.assertIn(f'<span class="badge role-admin">{BOT_ADMIN_LABEL}</span>', html)
+        self.assertIn(f'<span class="person-tag">{BOT_ADMIN_LABEL}</span>', html)
 
     def test_role_form_offers_no_admin_option(self) -> None:
         with listed_admins(ADMIN_TID):

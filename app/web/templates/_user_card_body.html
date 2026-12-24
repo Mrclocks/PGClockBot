@@ -1,6 +1,7 @@
 {# One customer's card (modal fragment), as the current shop sees them. It is the same card from every page of the
    panel; only the viewer's rights add or remove rows. #}
 {% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import person_tag_line %}
 {% from "_card_rows.html" import card_group, card_fact, card_copy %}
 {% from "_user_card_actions.html" import renew_service, hold_account, block_user, delete_user %}
 {% set u = card.user %}
@@ -11,11 +12,8 @@
     <img class="person-photo{% if has_photo is none %} is-unknown{% endif %}" src="/users/{{ u.id }}/photo" alt="" width="80" height="80" decoding="async" data-user-photo>
     {% endif %}
     <h3 class="person-name"><bdi>{{ u.full_name or u.username or u.telegram_id }}</bdi></h3>
-    <p class="person-state">
-      {%- if not (u.is_blocked or rights.hold) %}<span class="person-active">فعال</span>{% endif %}
-      {%- for mark in marks %}<span class="li-tone-{{ mark.tone or 'none' }}">{{ mark.text }}</span>{% endfor %}
-      {%- if card.joined %}<span>عضو از {{ card.joined | fa }}</span>{% endif -%}
-    </p>
+    {{ person_tag_line(marks) }}
+    {% if card.joined %}<p class="person-state">عضو از {{ card.joined | fa }}</p>{% endif %}
   </header>
 
   {% if edit_target or can_message %}

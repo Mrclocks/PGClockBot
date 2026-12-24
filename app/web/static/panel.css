@@ -2473,7 +2473,7 @@ a.btn.btn-danger {
 .table-list-sm .li-hide { display: none !important; }
 /* A cell the list uses stays visible even where the table hides it for width. */
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-title, .li-value) { display: block !important; }
-.table-list-sm > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
+.table-list-sm:not(.li-tap) > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
 .table-list-sm .li-only { display: inline; }
 .table-list-sm > :is(thead, tbody) > tr > .col-select {
   grid-area: sel;
@@ -2586,7 +2586,6 @@ a.btn.btn-danger {
 .table-list-sm.li-wrap > tbody > tr > td.li-sub > * { max-width: 100%; }
 .table-list-sm.li-wrap .li-sub .li-fold { white-space: normal; }
 .table-list-sm .li-sub .li-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.table-list-sm .li-sub .li-keep { flex: 0 0 auto; }
 
 /* Side column: the value on line one, the status on line two, both at the inline end. */
 .table-list-sm .li-value {
@@ -2606,7 +2605,7 @@ a.btn.btn-danger {
 .table-list-sm .li-tone-danger { color: var(--destructive-fg); }
 
 /* Every chip (tags, status, «N سرویس») is 20px tall with its text and icon centred. */
-.table-list-sm :is(.li-sub, .li-badge) :is(.badge, .li-expand) {
+.table-list-sm :is(.li-sub, .li-badge) .badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2626,15 +2625,6 @@ a.btn.btn-danger {
   white-space: nowrap;
   vertical-align: middle;
 }
-.table-list-sm .li-expand {
-  border-color: var(--edge);
-  background: transparent;
-  color: var(--foreground);
-  font-family: inherit;
-  cursor: pointer;
-}
-.table-list-sm .li-expand svg { width: 12px; height: 12px; transition: transform var(--motion-fast, var(--motion-fast)) ease; }
-.table-list-sm .li-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* The nested list «N سرویس» opens: same columns and line heights as the rows. */
 .table-list-sm > tbody > tr > td.li-more { grid-area: more; overflow: visible; white-space: normal; }
@@ -2670,51 +2660,6 @@ a.btn.btn-danger {
 
 /* Who the person is (_user_identity.html), at the top of the user card and the user and reseller edit modals:
    photo and name with badges, then the @username and the id, each a full-width row that copies on tap. */
-.user-identity { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.user-identity-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.user-identity-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.ds .user-identity-name { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
-.user-identity-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; }
-.user-identity-ids { display: flex; flex-direction: column; gap: var(--space-2); }
-.user-id-chip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  height: var(--ctl-h);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--edge);
-  border-radius: var(--control-radius);
-  background: var(--control-bg);
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--fs-3);
-  cursor: pointer;
-}
-.user-id-chip:hover { background: var(--control-bg-hover); }
-.user-id-chip:focus-visible { outline: 2px solid var(--ring, var(--brand)); outline-offset: 2px; }
-.user-id-chip-label { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
-.user-id-chip-value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; text-align: end; }
-.user-id-chip-ico { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted-fg); }
-.user-id-chip.is-copied { justify-content: center; }
-
-.user-card-photo {
-  position: relative;
-  flex: 0 0 56px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--muted);
-  color: var(--muted-fg);
-  font-size: var(--fs-4);
-  font-weight: 600;
-}
-.user-card-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--motion-fast) ease; }
-.user-card-photo img.is-loaded { opacity: 1; }
 
 .card > .table-wrap {
   border: 1px solid var(--edge);
@@ -6208,7 +6153,7 @@ td.col-address {
 
 /* Kebab: mobile/small-tablet media + overflow-driven .force-kebab */
 @media (max-width: 1100px) {
-  .col-hide-sm { display: none !important; }
+  .col-hide-sm:not(.li-tap :is(.li-sub, .li-badge)) { display: none !important; }
   table,
   .table-compact { min-width: 0 !important; }
   th, td { padding: var(--space-2); font-size: var(--fs-3); }

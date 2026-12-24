@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
+from app.services.person_tags import tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
@@ -439,6 +440,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     if p.order_id is not None and p.order_id not in payments_by_order:
                         payments_by_order[p.order_id] = p
             ctx["orders"] = orders
+            ctx["person_tags"] = await tags_of(session, staff, [order.user for order in orders])
             ctx["order_renewal_services"] = await renewal_service_labels(session, list(orders))
             ctx["payments_by_order"] = payments_by_order
             ctx.update(await _receipt_ctx(session, list(payments_by_order.values())))
@@ -500,6 +502,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 now = datetime.now(timezone.utc)
                 ctx["waiting_since"] = {int(p.id): elapsed_label(p.receipt_at or p.created_at, now) for p in payments}
             ctx["payers"] = payers
+            ctx["person_tags"] = await tags_of(session, staff, payers.values())
             ctx.update(await _receipt_ctx(session, list(payments)))
             ctx["pager"] = pager
             ctx["can_void_payment"] = can_shop(authz, "payment_void") and (
@@ -585,6 +588,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["stuck_paid_orders"] = stuck
                 ctx["stuck_order_ids"] = {int(o.id) for o in stuck}
                 ctx["orders_by_id"] = orders_by_id
+                ctx["person_tags"] = await tags_of(session, staff, [order.user for order in orders_by_id.values()])
                 ctx["stuck_only_order_ids"] = sorted(
                     {int(o.id) for o in stuck} - failure_oids, reverse=True
                 )
