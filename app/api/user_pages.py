@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import secrets
+from collections.abc import Mapping
 from urllib.parse import quote
 
 from fastapi import Depends, Request
@@ -46,8 +47,11 @@ from app.services.user_card import (
     USER_CARD_PERMISSION,
     build_user_card,
     user_card_page,
+    user_card_rights,
 )
-from app.services.user_photo import photo_bot, user_photo
+from app.services.customer_row import person_marks
+from app.services.table_bulk import redirect_bulk, sanitize_return_to
+from app.services.user_photo import cached_photo, photo_bot, user_photo
 from app.services.telegram_target import find_target_user, parse_telegram_target
 
 EXISTING_USER_OPENED = "این کاربر از قبل در ربات هست؛ پروفایلش باز شد."
@@ -72,6 +76,11 @@ def _redirect_user(user_id: int, *, ok: str | None = None, err: str | None = Non
     elif ok:
         qs.append(f"ok={_q(ok)}")
     return RedirectResponse(f"/users?{'&'.join(qs)}", status_code=303)
+
+
+def redirect_to_opener(form: Mapping[str, object], default: str, *, ok: str | None = None, err: str | None = None) -> RedirectResponse:
+    """Back to the list a card's action was sent from, with its filter and page (``return_to``), else ``default``."""
+    return redirect_bulk(sanitize_return_to(str(form.get("return_to") or ""), default=default), ok=ok, err=err)
 
 
 def user_card_actions(staff: dict, user: BotUser, *, shop_scope: int | None, opened_from: str | None) -> dict:
@@ -111,6 +120,8 @@ def _redirect_list_form(
 ):
     from app.services.users_ops import users_list_href
 
+    if form.get("return_to"):
+        return redirect_to_opener(form, USER_CARD_PAGES[DEFAULT_CARD_PAGE], ok=ok, err=err)
     return_page = str(form.get("return_page") or "")
     if return_page in USER_CARD_PAGES and return_page != DEFAULT_CARD_PAGE:
         href = USER_CARD_PAGES[return_page]
@@ -398,7 +409,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
         staff: dict = Depends(require_card),
         session: AsyncSession = Depends(get_db),
     ):
-        """Read-only user card for the users list (modal fragment)."""
+        """One customer's card (modal fragment): the same from every page; only the viewer's rights change it."""
         loaded = await _require_scoped_user(session, staff, user_id, fragment=True)
         if isinstance(loaded, (RedirectResponse, HTMLResponse)):
             return loaded
@@ -414,12 +425,19 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             shop_id=shop_scope,
             show_private_marks=True,
         )
+        trust_row = (await trust_for_staff(session, staff, shop_scope, [loaded.id])).get(int(loaded.id))
+        rights = await user_card_rights(session, staff, loaded)
+        photos = await photo_bot(session, shop_id=shop_scope)
         return render(
             request,
             "_user_card_body.html",
             {
                 "card": card,
-                "trust": (await trust_for_staff(session, staff, shop_scope, [loaded.id])).get(int(loaded.id)),
+                "trust": trust_row,
+                "rights": rights,
+                "marks": person_marks(loaded, tag=card.risk_tag, trust=trust_row, is_held=rights.hold is not None),
+                "has_photo": await cached_photo(photos, bot_user_id=int(loaded.id)) if photos else False,
+                "can_open_orders": can_shop(authz_from_staff(staff), "orders"),
                 **user_card_actions(staff, loaded, shop_scope=shop_scope, opened_from=request.query_params.get("from")),
             },
         )

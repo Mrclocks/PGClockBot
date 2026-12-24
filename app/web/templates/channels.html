@@ -8,8 +8,8 @@
 <div class="ds ds-settings">
 {% call(slot) page_header('telegram', 'کانال‌ها', help='channels', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید', 'پست') }}</button>
-  {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال', 'کانال') }}</button>{% endif %}
+  {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید') }}</button>
+  {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال') }}</button>{% endif %}
   {%- elif slot == 'more' %}
   {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>{% endif %}
   {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>{% endif %}

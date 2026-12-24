@@ -9,7 +9,7 @@
 <div class="ds">
 {% call(slot) page_header('payments', 'اعتماد مشتری', help='trust', back='/trust', back_label='اعتماد مشتریان') %}
   {%- if slot == 'primary' and can_change %}
-  <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', 'امتیاز', icon_name='edit') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', icon_name='edit') }}</button>
   {%- endif %}
 {% endcall %}
 {% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}

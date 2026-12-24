@@ -9,7 +9,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
 {% block content %}
 {% call(slot) page_header('admins', 'ادمین‌ها', 'pg', help='pg-admins', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-pg-admin-create">{{ act_label('ساخت ادمین', 'ادمین') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-pg-admin-create">{{ act_label('ساخت ادمین') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}

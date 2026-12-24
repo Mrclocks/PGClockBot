@@ -8,7 +8,7 @@
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من', help='resellers') %}
   {%- if slot == 'primary' and may_create %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
-          data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+          data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}

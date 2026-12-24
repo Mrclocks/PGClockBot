@@ -114,35 +114,23 @@
   --hdr-top: max(var(--dock-edge), var(--safe-top));
   --sheet-in: 420ms;
   --sheet-out: 260ms;
-  /* The phone menu's glass sits over the menu dim: it brightens what it blurs by as much as the dim darkened it
-     (1 / (1 - dim alpha)), so the glass reads like the undimmed header and bar instead of a grey film. */
-  --sheet-dim-lift: brightness(1);
   --dock-ico: 21px;
   --dock-label-fs: var(--fs-1);
   /* One soft shadow for the header shapes, the bar and their menus: a faint contact line and a light lift. It
      stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
-  /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
-     dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
-     the light theme has white glass with a darker hairline (overridden below). It is mostly its own colour: a solid
-     blue button sliding under the bar must not read as a lit section. */
-  --dock-glass-bg: rgb(40 40 44 / 0.86);
-  /* What the glass looks like over the bare page, as one solid colour: header shapes wear it while they move
-     between pages, so the moment they turn back into live glass (a new page opens at its top, over the bare
-     page) nothing changes. */
-  --dock-glass-solid: #222226;
-  --dock-glass-blur: blur(14px) saturate(1.4);
+  /* Surface of the phone header shapes, the bar and the menu ×: solid, so nothing that slides under them shows
+     through (DESIGN_SYSTEM.md §2). A dark shadow does not show on a dark page, so the dark theme sets them apart with
+     a step lighter than the page, a light edge and a faint top highlight. */
+  --dock-glass-bg: #28282c;
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
      blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
-  /* Shared matte glass — modal sticky chrome + shell topbar/footers/mobile drawer.
-     Keep the mix/blur numbers identical everywhere (see .ui-modal-head). */
-  --modal-frost-bg: rgb(28 28 30 / 0.7);
-  --modal-frost-bg-fallback: #1c1c1e;
-  --modal-frost-blur: blur(34px) saturate(1.8);
+  /* The solid colour of a modal's head and foot and of the phone header's box. */
+  --modal-frost-bg: #1c1c1e;
   --modal-frost-line: transparent;
   /* Control size tiers (see «Control size tiers» at the end of this file). */
   --btn-h: 46px;
@@ -247,16 +235,15 @@
   --btn-main: var(--brand);
   --btn-main-fg: #ffffff;
   --btn-danger: #d70015;
-  /* The matte window: modal, menu and drawer; the boxes and fields on it are see-through too. */
-  --sheet-bg: rgb(28 28 30 / 0.7);
-  --sheet-solid: #1c1c1e;
-  --sheet-bar: rgb(28 28 30 / 0.6);
-  --sheet-box: rgb(255 255 255 / 0.08);
+  /* The window: modal, menu and drawer, solid; only the page behind it is dimmed and blurred. */
+  --sheet-bg: #1c1c1e;
+  --sheet-bar: #1c1c1e;
+  --sheet-box: #2c2c2e;
   --sheet-field: rgb(255 255 255 / 0.09);
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.4);
   --sheet-dim: rgb(0 0 0 / 0.5);
-  --menu-bg: rgb(56 56 62 / 0.8);
+  --menu-bg: #2c2c30;
   --sheet-radius: 36px;
   /* Section colours of the icon tiles. */
   --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0; --tile-gray: #8e8e93;
@@ -827,81 +814,6 @@ html[data-theme="light"] .badge.badge-risk-tag {
   padding: var(--space-hair) var(--space-1);
   line-height: 1.35;
   flex: 0 0 auto;
-}
-/* Users table — service / volume / expiry always-visible separate columns */
-.users-svc-name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  min-width: 0;
-  font-weight: 500;
-  vertical-align: middle;
-}
-.users-svc-name-text {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Alert cue = dot only (no orange cell tint). Select vertically centered in row. */
-.users-svc-select-wrap {
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-.users-svc-select-wrap .ui-select,
-.users-svc-ui.ui-select {
-  margin-top: 0;
-  width: 100%;
-  max-width: 100%;
-}
-.users-svc-select-wrap .users-svc-select {
-  width: 100%;
-  max-width: 100%;
-}
-.ui-select-menu.users-svc-boxed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
-  padding: var(--space-0);
-}
-.ui-select-menu.users-svc-boxed button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  border: 1px solid var(--edge);
-  background: var(--control-bg, var(--bg-elevated, var(--bg-card)));
-  color: var(--muted-fg);
-  border-radius: var(--menu-item-radius);
-  min-height: 36px;
-  padding: var(--space-1);
-  white-space: normal;
-  text-align: right;
-  line-height: 1.35;
-}
-.users-svc-menu-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: inherit;
-}
-.ui-select-toggle .alert-dot {
-  flex: 0 0 auto;
-}
-.ui-select-menu.users-svc-boxed button:hover {
-  background: var(--control-bg-hover, var(--bg-hover));
-  color: var(--foreground);
-  border-color: var(--edge);
-}
-.ui-select-menu.users-svc-boxed button.active {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--foreground);
-  border-color: var(--edge);
-  font-weight: 600;
 }
 /* A customer's name in a table opens the user card. */
 .cell-user-link { color: inherit; text-decoration: none; }
@@ -2573,8 +2485,6 @@ a.btn.btn-danger {
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-title, .li-value) { display: block !important; }
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
 .table-list-sm .li-only { display: inline; }
-/* A piece only the wide table of a .li-columns list shows (panel-look.css). */
-@media (max-width: 1199px) { .table-list-sm > tbody > tr > td .li-desk[class] { display: none; } }
 .table-list-sm > :is(thead, tbody) > tr > .col-select {
   grid-area: sel;
   grid-row: 1 / 3;
@@ -2678,7 +2588,6 @@ a.btn.btn-danger {
   mask-image: linear-gradient(to right, transparent, var(--black) var(--space-2));
 }
 .table-list-sm > tbody > tr > td.li-sub > * { flex: 0 0 auto; }
-.table-list-sm .li-sub .users-svc-name { display: inline-flex; align-items: center; gap: var(--space-0); }
 /* .li-wrap: a piece that does not fit takes a line of its own instead of leaving the row; inside a piece, .li-cut
    gives way so that .li-keep stays whole, and .li-fold may break between its words. */
 .table-list-sm.li-wrap > tbody > tr { grid-template-rows: 22px minmax(22px, auto) auto; }
@@ -2707,7 +2616,7 @@ a.btn.btn-danger {
 .table-list-sm .li-tone-danger { color: var(--destructive-fg); }
 
 /* Every chip (tags, status, «N سرویس») is 20px tall with its text and icon centred. */
-.table-list-sm :is(.li-sub, .li-badge, .li-meta) :is(.badge, .li-expand) {
+.table-list-sm :is(.li-sub, .li-badge) :is(.badge, .li-expand) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2799,8 +2708,6 @@ a.btn.btn-danger {
 .user-id-chip-ico { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted-fg); }
 .user-id-chip.is-copied { justify-content: center; }
 
-/* User card (modal): the identity box, then account facts as label / value lines, then one line per service. */
-.user-card { display: flex; flex-direction: column; gap: var(--space-3); }
 .user-card-photo {
   position: relative;
   flex: 0 0 56px;
@@ -2818,58 +2725,6 @@ a.btn.btn-danger {
 }
 .user-card-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--motion-fast) ease; }
 .user-card-photo img.is-loaded { opacity: 1; }
-.user-card-service {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
-  padding: var(--space-1_5) var(--space-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-}
-.user-card-service + .user-card-service { margin-top: var(--space-1); }
-.user-card-service > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-width: 0; }
-.user-card-service > div:first-child { font-size: var(--fs-3); }
-.user-card-service > div.muted { font-size: var(--fs-2); }
-.user-card-service .li-tone-warn { color: var(--warn-fg); font-weight: 600; }
-.user-card-service .li-tone-danger { color: var(--destructive-fg); font-weight: 600; }
-/* Wallet, points, purchases and membership: a 2×2 grid of label over value, split by thin lines, not four boxes. */
-.ds .edit-section.user-card-stats { padding: 0; overflow: hidden; }
-.user-card-stats dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
-.user-card-stats dl > div { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--space-2) var(--space-3); }
-.user-card-stats dl > div:nth-child(even) { border-inline-start: 1px solid var(--border); }
-.user-card-stats dl > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
-.user-card-stats dt { color: var(--muted-fg); font-size: var(--fs-2); }
-.user-card-stats dd { margin: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
-.user-card-stats dd > :is(.money, .count) { white-space: nowrap; }
-.user-card-stats dd > .count { display: block; }
-.user-card-stats dd small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
-/* Receipt trust: one full-width row that opens the customer's trust history; the level and the arrow at its end. */
-.user-card-stats dl > .user-card-trust {
-  position: relative;
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-.user-card-trust dd:last-child { display: flex; grid-area: 1 / 2 / span 2; align-items: center; gap: var(--space-1_5); }
-.user-card-trust a { color: inherit; text-decoration: none; }
-.user-card-trust a::after { content: ""; position: absolute; inset: 0; }
-.user-card-trust a:focus-visible { outline: none; }
-.user-card-trust a:focus-visible::after { outline: 2px solid var(--ring); outline-offset: -2px; }
-.user-card-trust-chev { width: 16px; height: 16px; color: var(--muted-fg); }
-@media (hover: hover) { .user-card-trust:hover { background: var(--control-bg); } }
-/* Inside a section box the services are plain lines split by dividers, not boxes inside a box. */
-.edit-section > .user-card-service { padding-inline: 0; border: 0; border-radius: 0; }
-.edit-section > .user-card-service + .user-card-service { margin-top: 0; border-top: 1px solid var(--border); }
-.user-card-empty { margin: 0; }
-.user-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.user-card-actions .btn { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
-/* The row's «⋯» actions copied into the card (user-card-actions.js): two to a line when both names fit whole,
-   otherwise one under the other. A form is one cell, so its button lines up with the plain buttons. */
-.user-card-row-actions-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.user-card-row-actions .user-card-row-actions-grid > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
-.user-card-row-actions-grid > form { display: flex; margin: 0; }
-.user-card-row-actions-grid :is(.btn, button) { width: 100%; }
 
 .card > .table-wrap {
   border: 1px solid var(--edge);
@@ -4626,10 +4481,8 @@ form.settings-form > .actions.sticky-actions,
   /* Top unchanged (safe-area only); bottom: half page-title-gap under the 58px content band */
   padding: var(--safe-top) var(--space-2) var(--topbar-pad-bottom);
   border-bottom: 1px solid var(--modal-frost-line);
-  /* Same matte glass as .ui-modal-head / sticky save */
+  /* The colour of .ui-modal-head and the sticky save. */
   background: var(--modal-frost-bg);
-  backdrop-filter: var(--modal-frost-blur);
-  -webkit-backdrop-filter: var(--modal-frost-blur);
   position: fixed;
   top: 0;
   left: 0;
@@ -5245,17 +5098,14 @@ html[data-theme="light"] {
   --op-asiatech: #1e3a8a;
   --op-red: #b91c1c;
   --op-other: var(--scroll-thumb);
-  --modal-frost-bg: rgb(242 242 247 / 0.72);
-  --modal-frost-bg-fallback: #f2f2f7;
+  --modal-frost-bg: #f2f2f7;
 }
-/* Shared matte glass for head + footer (identical look). */
+/* Head and foot of a window share one colour. */
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save {
   z-index: 3;
   box-sizing: border-box;
   background: var(--modal-frost-bg);
-  backdrop-filter: var(--modal-frost-blur);
-  -webkit-backdrop-filter: var(--modal-frost-blur);
 }
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head {
   position: sticky;
@@ -5297,15 +5147,6 @@ html[data-theme="light"] {
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save {
   background: var(--modal-frost-bg);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
-  .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save,
-  .topbar,
-  .bottom-dock-bar,
-  .site-footer {
-    background: var(--modal-frost-bg-fallback);
-  }
 }
 .ui-modal-scroll {
   flex: 1 1 auto;
@@ -6588,10 +6429,8 @@ html[data-theme="light"] {
   --danger: var(--destructive);
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
-  --sheet-dim-lift: brightness(1.22);
-  --dock-glass-bg: rgb(255 255 255 / 0.86);
-  --dock-glass-solid: #fdfdfe;
-  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
+  --dock-glass-bg: #ffffff;
+  /* White on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
      standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
   --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.65);
@@ -6606,15 +6445,14 @@ html[data-theme="light"] {
   --seg-bg: #e5e5ea;
   --seg-on: #ffffff;
   --btn-danger: #d70015;
-  --sheet-bg: rgb(242 242 247 / 0.72);
-  --sheet-solid: #f2f2f7;
-  --sheet-bar: rgb(242 242 247 / 0.6);
-  --sheet-box: rgb(255 255 255 / 0.7);
+  --sheet-bg: #f2f2f7;
+  --sheet-bar: #f2f2f7;
+  --sheet-box: #ffffff;
   --sheet-field: rgb(118 118 128 / 0.1);
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.6);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.12);
   --sheet-dim: rgb(0 0 0 / 0.28);
-  --menu-bg: rgb(255 255 255 / 0.8);
+  --menu-bg: #ffffff;
   --tile-orange: #f08300; --tile-blue: #0071e3; --tile-green: #2fb350; --tile-violet: #6155f5; --tile-red: #ff383c;
   --tile-pink: #cb30e0; --tile-cyan: #00a5cc;
   --wash-1: rgb(24 24 27 / 0.02); --wash-2: rgb(24 24 27 / 0.04); --wash-3: rgb(24 24 27 / 0.06); --wash-4: rgb(24 24 27 / 0.12);

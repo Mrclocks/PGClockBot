@@ -29,6 +29,7 @@ from app.services.bot_admins import (
     is_bot_admin,
     role_badge,
 )
+from app.services.customer_row import person_marks
 from tests.postgres_support import scoped_async_engine
 
 ADMIN_TID = 7001
@@ -109,12 +110,10 @@ class RoleFormTemplateTests(unittest.TestCase):
         self.assertNotIn('<option value="admin"', html)
         self.assertNotIn(BOT_ADMIN_LABEL, html)
 
-    def test_user_card_shows_the_bot_admin_badge(self) -> None:
-        card = SimpleNamespace(user=person(telegram_id=ADMIN_TID, role=Role.USER.value), risk_tag=None)
+    def test_the_customers_row_and_card_name_the_bot_admin(self) -> None:
         with listed_admins(ADMIN_TID):
-            html = templates.env.get_template("_user_card_body.html").render(card=card)
-        self.assertIn(f'<span class="badge role-admin">{BOT_ADMIN_LABEL}</span>', html)
-        self.assertNotIn(">مدیر<", html)
+            marks = [mark.text for mark in person_marks(person(telegram_id=ADMIN_TID, role=Role.USER.value))]
+        self.assertEqual(marks, [BOT_ADMIN_LABEL])
 
 
 class RoleRouteTests(unittest.IsolatedAsyncioTestCase):

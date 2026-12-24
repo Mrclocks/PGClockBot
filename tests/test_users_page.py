@@ -266,7 +266,7 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('href="/users?sort=w"', html)  # back to page one, same order
         self.assertIn("صفحه ۲ از ۲", html)
 
-    async def test_every_trust_level_shows_beside_the_status_from_this_shop_only(self) -> None:
+    async def test_only_a_low_trust_shows_in_the_row_and_from_this_shop_only(self) -> None:
         async with async_sessionmaker(self.harness.engine, expire_on_commit=False)() as session:
             session.add_all([
                 CustomerTrustEvent(user_id=100, shop_id=5, kind="reject", delta=-30, title="t", actor="a"),
@@ -275,13 +275,12 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
 
         def status(html: str, uid: int) -> str:
-            return html.split(f'id="user-{uid}"')[1].split("col-status")[1].split("</td>")[0]
+            return html.split(f'id="user-{uid}"')[1].split('class="li-sub"')[1].split("</td>")[0]
 
         first = await self.open("/users?uid=100")
-        self.assertIn("مشکوک", status(first, 100))
+        self.assertIn("اعتماد پایین", status(first, 100))
         second = await self.open("/users?uid=101")
-        self.assertIn("فعال", status(second, 101))
-        self.assertIn("عادی", status(second, 101))
+        self.assertNotIn("اعتماد", status(second, 101))
 
     async def test_the_trust_level_needs_the_payments_permission(self) -> None:
         from tests.test_update_owner_only import SHOP_SESSION
@@ -292,7 +291,7 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
             )
             await session.commit()
         self.cookie = f"session={self.harness.signer.dumps({**SHOP_SESSION, 'permissions': ['dashboard', 'orders']})}"
-        self.assertNotIn('title="اعتماد رسید"', await self.open("/users"))
+        self.assertNotIn("اعتماد پایین", await self.open("/users"))
 
     async def test_a_tampered_order_or_page_opens_the_default(self) -> None:
         html = await self.open("/users?sort=%3Cb%3E&page=-4")

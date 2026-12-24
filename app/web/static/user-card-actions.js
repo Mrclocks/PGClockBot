@@ -1,4 +1,5 @@
-/* The user card opened from a table row carries that row's «⋯» actions (approve, reject, renew, …).
+/* The user card: its own actions return to the list it was opened over (``return_to``), and
+   a card opened from a table row that still has a «⋯» menu carries that row's actions (approve, reject, …).
    The row's own forms and buttons are copied, so every action keeps its route, permission check and
    confirmation; actions the card already has (edit, message, the card itself) are not repeated.
    A row without other actions leaves the card with its default buttons. */
@@ -24,10 +25,38 @@
     return el.matches(ACTION_SELECTOR) && !opensCardOwnModal(el);
   }
 
-  function rowActions(opener) {
+  // Where a form of the card posts to: the card and the row may both offer the same thing.
+  function formTarget(el) {
+    var form = el.matches('form') ? el : null;
+    return form ? form.getAttribute('action') : null;
+  }
+
+  function rowActions(opener, body) {
     var row = opener && opener.closest('tr');
     var menu = row && row.querySelector('.row-actions-menu');
-    return menu ? Array.prototype.filter.call(menu.children, isRowAction) : [];
+    if (!menu) return [];
+    var own = Array.prototype.map.call(body.querySelectorAll('form'), formTarget);
+    return Array.prototype.filter.call(menu.children, function (el) {
+      return isRowAction(el) && own.indexOf(formTarget(el)) === -1;
+    });
+  }
+
+  // The list's own address with its filter, order and page, without what a past answer left on it.
+  function returnAddress(href) {
+    var url = new URL(href);
+    ['ok', 'err', '_', 'edit', 'uid'].forEach(function (key) { url.searchParams.delete(key); });
+    return url.pathname + url.search;
+  }
+
+  function setReturn(form) {
+    var input = form.querySelector('input[name="return_to"]');
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'return_to';
+      form.appendChild(input);
+    }
+    input.value = returnAddress(window.location.href);
   }
 
   // A copy without ids (they stay unique on the page) and at the card's button size.
@@ -42,22 +71,20 @@
 
   function buildSection(doc, title, actions) {
     var section = doc.createElement('section');
-    section.className = 'edit-section user-card-row-actions';
-    var head = doc.createElement('header');
-    head.className = 'edit-section-head';
-    var heading = doc.createElement('h3');
+    section.className = 'card-group user-card-row-actions';
+    var heading = doc.createElement('h4');
+    heading.className = 'card-group-title';
     heading.textContent = title;
-    head.appendChild(heading);
     var grid = doc.createElement('div');
     grid.className = 'user-card-row-actions-grid';
     actions.forEach(function (el) { grid.appendChild(copyAction(el)); });
-    section.appendChild(head);
+    section.appendChild(heading);
     section.appendChild(grid);
     return section;
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { sectionTitle: sectionTitle, CARD_OWN_MODALS: CARD_OWN_MODALS };
+    module.exports = { sectionTitle: sectionTitle, returnAddress: returnAddress, CARD_OWN_MODALS: CARD_OWN_MODALS };
     return;
   }
 
@@ -65,11 +92,14 @@
     var body = e.target;
     var detail = e.detail || {};
     if (!body || body.id !== 'user-card-body' || !detail.ok) return;
-    var actions = rowActions(detail.button);
+    Array.prototype.forEach.call(body.querySelectorAll('form'), setReturn);
+    var message = document.getElementById('user-msg-form');
+    if (message) setReturn(message);
+    var actions = rowActions(detail.button, body);
     if (!actions.length) return;
     var section = buildSection(document, sectionTitle(detail.button.getAttribute('data-card-context')), actions);
-    var identity = body.querySelector('.edit-section--identity');
-    if (identity) identity.after(section);
+    var before = body.querySelector('.card-buttons') || body.querySelector('.person-head');
+    if (before) before.after(section);
     else body.prepend(section);
   });
 })();

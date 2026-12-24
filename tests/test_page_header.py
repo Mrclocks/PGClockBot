@@ -11,7 +11,7 @@ from jinja2 import Environment, FileSystemLoader
 ENV = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
 ENV.globals["guide_topics"] = {"plans": {"href": "/help/plans/"}}
 IMPORT = '{% from "macros.html" import page_header, act_label %}'
-SPAN = re.compile(r'<span class="(?P<cls>act-long|act-short)"(?P<attrs>[^>]*)>(?P<text>[^<]*)</span>')
+SPAN = re.compile(r'<span class="(?P<cls>act-long)"(?P<attrs>[^>]*)>(?P<text>[^<]*)</span>')
 
 
 def render(body: str) -> str:
@@ -22,15 +22,15 @@ class PageHeaderTests(unittest.TestCase):
     def test_primary_more_and_help_render_once_with_the_menu_toggle(self) -> None:
         html = render(
             "{% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}"
-            "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">{{ act_label('افزودن پلن', 'پلن') }}</button>"
+            "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">{{ act_label('افزودن پلن') }}</button>"
             "{% elif slot == 'more' %}<button class=\"btn btn-ghost\" id=\"cat\">برچسب دسته</button>{% endif %}"
             "{% endcall %}"
         )
         self.assertEqual(html.count('id="add"'), 1)
         self.assertEqual(html.count('id="cat"'), 1)
         self.assertIn('data-page-head="capsule"', html)
-        self.assertIn('aria-controls="page-more"', html)
-        self.assertIn('aria-expanded="false"', html)
+        self.assertIn('data-modal-open="modal-page-more"', html)
+        self.assertEqual(html.count('id="modal-page-more"'), 1)
         # The secondary action sits inside the «⋯» container, the primary one outside it; help sits by the title.
         more = html.split('class="page-more"', 1)[1].split("</div>", 1)[0]
         self.assertIn('id="cat"', more)
@@ -50,7 +50,7 @@ class PageHeaderTests(unittest.TestCase):
 
     def test_help_alone_is_a_small_question_mark_and_no_menu(self) -> None:
         html = render("{{ page_header('plans', 'پلن‌ها', help='plans') }}")
-        self.assertNotIn("data-page-more-toggle", html)
+        self.assertNotIn("modal-page-more", html)
         self.assertIn("page-head-actions--search", html)
         self.assertIn('class="page-help-btn" href="/help/plans/" aria-label="راهنمای پلن‌ها"', html)
 
@@ -61,7 +61,7 @@ class PageHeaderTests(unittest.TestCase):
             "{% endcall %}"
         )
         self.assertIn('id="set"', html)
-        self.assertNotIn("data-page-more-toggle", html)
+        self.assertNotIn("modal-page-more", html)
         self.assertNotIn('id="page-more"', html)
 
     def test_a_list_search_submits_with_the_round_magnifier(self) -> None:
@@ -90,16 +90,30 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("<b>x</b>", html)
         self.assertNotIn("<u>z</u>", html)
 
-    def test_the_short_label_is_hidden_from_screen_readers(self) -> None:
-        html = render("{{ act_label('کاربر جدید', 'کاربر') }}")
-        spans = {match["cls"]: match for match in SPAN.finditer(html)}
-        self.assertEqual(spans["act-long"]["text"], "کاربر جدید")
-        self.assertNotIn("aria-hidden", spans["act-long"]["attrs"])
-        self.assertEqual(spans["act-short"]["text"], "کاربر")
-        self.assertIn('aria-hidden="true"', spans["act-short"]["attrs"])
+    def test_the_words_of_a_round_action_stay_for_screen_readers(self) -> None:
+        html = render("{{ act_label('کاربر جدید') }}")
+        (words,) = SPAN.finditer(html)
+        self.assertEqual(words["text"], "کاربر جدید")
+        self.assertNotIn("aria-hidden", words["attrs"])
+
+    def test_a_phone_header_never_holds_more_than_two_circles(self) -> None:
+        def header(*slots: str) -> str:
+            return render(
+                "{% call(slot) page_header('users', 'مشتری‌ها') %}"
+                + "".join(f"{{% if slot == '{s}' %}}<button class=\"btn\">{s}</button>{{% endif %}}" for s in slots)
+                + "{% endcall %}"
+            )
+
+        search = 'class="page-search-btn"'
+        self.assertIn(search, header("primary"))
+        self.assertIn(search, header("more"))
+        full = header("primary", "more")
+        self.assertNotIn(search, full)
+        menu = full.split('class="page-more"', 1)[1].split("</div>", 1)[0]
+        self.assertIn("data-panel-search-open", menu, "the panel search is a row of «⋯» then")
 
     def test_action_labels_follow_their_own_reading_direction(self) -> None:
-        html = render("{{ act_label('New user', 'User') }}")
+        html = render("{{ act_label('New user') }}")
         for match in SPAN.finditer(html):
             self.assertIn('dir="auto"', match["attrs"])
 

@@ -9,7 +9,7 @@
 <div class="ds ds-settings">
 {% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید', 'پیام') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید') }}</button>
   {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-msg-presets">{{ icon('template', 'more-ico') }}قالب‌های دکمه</button>
   {% if campaigns_page %}<a class="btn btn-ghost" href="{{ campaigns_page }}">{{ icon('megaphone', 'more-ico') }}کمپین‌ها</a>{% endif %}

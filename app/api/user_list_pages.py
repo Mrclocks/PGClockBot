@@ -15,18 +15,42 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.user_pages import redirect_to_opener
 from app.db.models import BotUser, Role
 from app.services.service_hold_access import may_hold_services
-from app.services.account_hold_actions import customer_hold_rows, customer_hold_scope
+from app.services.account_hold_actions import customer_hold_rows
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
+from app.services.color_tags import color_tag_meta
+from app.services.customer_marks import marks_for
+from app.services.customer_row import CustomerRow, customer_row, person_marks
 from app.services.customer_trust import trust_for_staff
 from app.services.list_query import normalize_search_q, parse_record_id
 from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
+from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)
+
+
+async def _customer_rows(
+    session: AsyncSession, staff: dict, rows: list[UserOpsRow], *, scope: int | None
+) -> dict[int, CustomerRow]:
+    """What each row of the page says, by customer id; one query per kind of mark for the whole page."""
+    ids = [int(row.user.id) for row in rows]
+    marks = await marks_for(session, scope, ids)
+    trusts = await trust_for_staff(session, staff, scope, ids)
+    holds = await customer_hold_rows(session, staff, ids)
+    return {
+        int(row.user.id): customer_row(row, marks=person_marks(
+            row.user,
+            tag=color_tag_meta(marks[int(row.user.id)].tag),
+            trust=trusts.get(int(row.user.id)),
+            is_held=int(row.user.id) in holds,
+        ))
+        for row in rows
+    }
 
 
 def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is listed on its own
@@ -49,12 +73,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         from app.api.user_link_search_pages import link_search_redirect
         from app.services.bot_user_admin import customer_service_actions
         from app.services.subscription_lookup import link_token
-        from app.services.color_tags import (
-            color_tag_meta,
-            color_tags_for_ui,
-            normalize_color_filter,
-        )
-        from app.services.customer_marks import marks_for
+        from app.services.color_tags import color_tags_for_ui, normalize_color_filter
         from app.services.users_ops import parse_focus_uid, users_list_href
         from app.services.customer_list import WEB_DEFAULT_SORT
         from app.services.users_page import UsersPageQuery, load_users_page, parse_page, parse_web_sort
@@ -121,16 +140,12 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "q": search_q,
                 "color_filter": color_filter,
                 "color_tags": color_tags_for_ui(),
-                "color_tag_meta": color_tag_meta,
-                "marks_by_uid": await marks_for(session, scope, [int(r.user.id) for r in rows]),
-                "trust_by_uid": await trust_for_staff(session, staff, scope, [int(r.user.id) for r in rows]),
+                "row_by_uid": await _customer_rows(session, staff, rows, scope=scope),
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
                 "can_manage_users": is_explicit_owner_staff(staff),
                 "can_hold_services": may_hold_services(staff),
-                "can_hold_customers": customer_hold_scope(staff) is not None,
-                "customer_holds": await customer_hold_rows(session, staff, [int(r.user.id) for r in rows]),
                 # Shop scope ∧ PasarGuard users.* ACL (same axis as /pg/users).
                 "can_pg_create": bool(pg_acts.get("create")),
                 "can_pg_update": bool(pg_acts.get("update")),
@@ -291,18 +306,18 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         reason = str(form.get("reason") or "").strip()
         user = await session.get(BotUser, user_id)
         if not user:
-            return redirect_msg("/users", err="کاربر یافت نشد")
+            return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
         from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
-            return redirect_msg("/users", err=e.message)
+            return redirect_to_opener(form, "/users", err=e.message)
         if is_protected_admin(user):
-            return redirect_msg("/users", err="مسدود کردن ادمین مجاز نیست")
+            return redirect_to_opener(form, "/users", err="مسدود کردن ادمین مجاز نیست")
         will_block = not user.is_blocked
         if not will_block and await customer_hold_open(session, int(user.id), None):
-            return redirect_msg("/users", err=UNBLOCK_REFUSAL)
+            return redirect_to_opener(form, "/users", err=UNBLOCK_REFUSAL)
         user.is_blocked = will_block
         await session.commit()
         await notify_account_edit(
@@ -312,7 +327,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
             reason=reason or None,
             actor=actor_label_from_staff(staff),
         )
-        return redirect_msg("/users", ok="وضعیت مسدودی تغییر کرد")
+        return redirect_to_opener(form, "/users", ok="وضعیت مسدودی تغییر کرد")
 
     @app.post("/users/{user_id}/delete")
     async def users_delete(
@@ -329,7 +344,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
 
         reason = extract_delete_reason(form)
         if delete_reason_too_short(reason):
-            return redirect_msg("/users", err="علت حذف کاربر الزامی است (حداقل ۳ کاراکتر)")
+            return redirect_to_opener(form, "/users", err="علت حذف کاربر الزامی است (حداقل ۳ کاراکتر)")
 
         actor_id = None
         try:
@@ -349,13 +364,13 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
 
         user = await session.get(BotUser, user_id)
         if not user:
-            return redirect_msg("/users", err="کاربر یافت نشد")
+            return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
         from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
-            return redirect_msg("/users", err=e.message)
+            return redirect_to_opener(form, "/users", err=e.message)
         await notify_account_edit(
             session,
             user=user,
@@ -370,8 +385,8 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 actor_user_id=actor_id,
             )
         except ValueError as e:
-            return redirect_msg("/users", err=str(e))
+            return redirect_to_opener(form, "/users", err=str(e))
         except Exception as e:
-            return redirect_msg("/users", err=friendly_user_delete_error(e))
+            return redirect_to_opener(form, "/users", err=friendly_user_delete_error(e))
         label = info.get("name") or info.get("telegram_id")
-        return redirect_msg("/users", ok=f"کاربر {label} حذف شد")
+        return redirect_to_opener(form, "/users", ok=f"کاربر {label} حذف شد")

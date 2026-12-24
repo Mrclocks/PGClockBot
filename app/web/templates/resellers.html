@@ -9,7 +9,7 @@
 {% block content %}
 {% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-reseller-settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</button>
   <form method="post" action="/resellers/roles/safe"

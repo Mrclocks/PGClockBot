@@ -31,7 +31,7 @@
 <div class="ds">
 {% call(slot) page_header('receipt', 'واریز ' ~ (record.id | fa), help='deposits', back='/deposits', back_label='واریزها') %}
   {%- if slot == 'primary' and can_override and record.status == 'used' %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-release">{{ act_label('آزاد کردن', 'آزاد', icon_name='refresh') }}</button>
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-release">{{ act_label('آزاد کردن', icon_name='refresh') }}</button>
   {%- endif %}
 {% endcall %}
 

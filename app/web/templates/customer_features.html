@@ -7,7 +7,7 @@
 <div class="ds ds-settings">
 {% set back_page = group_page or '/store' %}
 {% call(slot) page_header('megaphone', self.title(), help='broadcast', back=back_page, back_label='پیام گروهی' if group_page else 'فروشگاه') %}
-  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-campaign-new">{{ act_label('کمپین جدید', 'کمپین') }}</button>{% endif %}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-campaign-new">{{ act_label('کمپین جدید') }}</button>{% endif %}
 {% endcall %}
 {% if request.query_params.get('error') %}<div class="flash warn">{{ request.query_params.get('error') }}</div>{% endif %}
 {% set campaign_labels = {'draft': 'پیش‌نویس', 'running': 'در حال ارسال', 'paused': 'متوقف', 'completed': 'تمام شد', 'review': 'نیاز به بررسی'} %}

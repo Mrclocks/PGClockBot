@@ -1,88 +1,69 @@
-"""Quick renew on the users list names the service it renews instead of guessing the most urgent one."""
+"""«تمدید» on the customer card names the service it renews instead of guessing the most urgent one."""
 
 from __future__ import annotations
 
+import html
 import re
-import unittest
-from types import SimpleNamespace
-from unittest.mock import MagicMock
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.db.models import BotUser, Plan, ResellerProfile, UserService
+from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
+
+CUSTOMER, SHOP = 100, 5
 
 
-def _service(sid: int, plan_name: str, *, has_alert: bool = False) -> SimpleNamespace:
-    return SimpleNamespace(
-        id=sid, label=f"svc{sid}", plan_name=plan_name, pg_username=f"svc{sid}", volume_text="10 GB",
-        expire_text="5 روز", expire_tone="ok", days_left=5, has_alert=has_alert,
-    )
+class CardServiceRenewTests(RoutesHarness):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        ends = datetime.now(timezone.utc) + timedelta(days=9)
+        async with async_sessionmaker(self.engine)() as session:
+            session.add_all([
+                BotUser(id=CUSTOMER, telegram_id=9100, referral_code="c100", full_name="مشتری"),
+                Plan(id=1, name="ماهانه", price=1, duration_days=30, data_limit_gb=10),
+                Plan(id=2, name='<img src=x onerror="a()">', price=1, duration_days=90, data_limit_gb=10),
+            ])
+            await session.flush()
+            session.add_all([
+                UserService(id=11, bot_user_id=CUSTOMER, plan_id=1, pg_username="svc11", quota_expire_at=ends),
+                UserService(id=12, bot_user_id=CUSTOMER, plan_id=2, pg_username="svc12", quota_expire_at=ends),
+            ])
+            await session.commit()
 
+    async def forms(self, cookie: dict = OWNER_SESSION) -> list[str]:
+        page = (await self.call(cookie, "GET", f"/users/{CUSTOMER}/card")).text
+        self.page = page
+        return re.findall(rf'<form method="post" action="/users/{CUSTOMER}/quick-renew".*?</form>', page, re.S)
 
-def _row(services: list[SimpleNamespace]) -> SimpleNamespace:
-    user = SimpleNamespace(
-        id=7, telegram_id=107, full_name="مشتری", username="cust", is_blocked=False, is_demo=False, role="user",
-    )
-    return SimpleNamespace(
-        user=user, services=services, service_count=len(services), has_alert=False,
-        volume_text="10 GB", expire_text="5 روز", expire_tone="ok", days_left=5, wallet_balance=0,
-    )
+    @patch("app.services.user_card.customer_service_actions", return_value={"update": True})
+    async def test_each_service_has_its_own_renew_and_names_itself_in_the_question(self, _actions: object) -> None:
+        forms = await self.forms()
+        asked = {
+            re.search(r'name="service_id" value="(\d+)"', form)[1]: html.unescape(re.search(r'data-confirm="([^"]*)"', form)[1])
+            for form in forms
+        }
+        self.assertEqual(sorted(asked), ["11", "12"])
+        self.assertIn("«ماهانه»", asked["11"])
+        self.assertIn("<img src=x", asked["12"])
 
+    async def test_a_plan_name_is_escaped_in_the_card_and_in_the_question(self) -> None:
+        await self.forms()
+        self.assertNotIn("<img src=x", self.page)
+        self.assertIn("&lt;img src=x", self.page)
 
-def _render(rows: list[SimpleNamespace], *, can_pg_update: bool = True) -> str:
-    from app.api.app import templates
-
-    request = MagicMock()
-    request.url.path = "/users"
-    request.query_params = {}
-    ctx = {
-        "request": request,
-        "staff": {"role": "admin", "permissions": ["users"]},
-        "q": "",
-        "flt": "all",
-        "rows": rows,
-        "can_pg_update": can_pg_update,
-        "can_user_ops": True,
-        "filter_href": lambda **_kw: "/users",
-    }
-    return templates.env.get_template("users.html").render(**ctx)
-
-
-def _renew_forms(html: str) -> list[str]:
-    return re.findall(r'<form method="post" action="/users/7/quick-renew".*?</form>', html, re.S)
-
-
-def _service_id(form: str) -> str:
-    match = re.search(r'name="service_id" value="(\d+)"', form)
-    assert match, "renew form sends no service_id"
-    return match.group(1)
-
-
-class UsersServiceRenewTests(unittest.TestCase):
-    def test_each_service_of_a_multi_service_user_has_its_own_renew(self) -> None:
-        html = _render([_row([_service(11, "ماهانه"), _service(12, "سه‌ماهه")])])
-        forms = _renew_forms(html)
-        # One per service in the phone list, plus the row's own form that follows the service picker.
-        self.assertEqual(sorted(_service_id(f) for f in forms), ["11", "11", "12"])
-        per_service = [f for f in forms if "data-users-row-renew" not in f]
-        self.assertEqual(sorted(_service_id(f) for f in per_service), ["11", "12"])
-        self.assertTrue(any("«سه‌ماهه»" in f and _service_id(f) == "12" for f in per_service))
-
-    def test_the_row_renew_starts_on_the_service_the_picker_shows(self) -> None:
-        html = _render([_row([_service(11, "ماهانه"), _service(12, "سه‌ماهه", has_alert=True)])])
-        row_form = next(f for f in _renew_forms(html) if "data-users-row-renew" in f)
-        self.assertEqual(_service_id(row_form), "12")
-        self.assertIn('class="li-hide"', row_form)
-
-    def test_a_single_service_user_renews_that_service(self) -> None:
-        forms = _renew_forms(_render([_row([_service(11, "ماهانه")])]))
-        self.assertEqual([_service_id(f) for f in forms], ["11"])
-
-    def test_no_renew_without_the_panel_update_permission(self) -> None:
-        html = _render([_row([_service(11, "ماهانه"), _service(12, "سه‌ماهه")])], can_pg_update=False)
-        self.assertEqual(_renew_forms(html), [])
-
-    def test_service_names_are_escaped_in_the_question(self) -> None:
-        html = _render([_row([_service(11, '<img src=x onerror="a()">'), _service(12, "سه‌ماهه")])])
-        self.assertNotIn("<img src=x", html)
-        self.assertIn("&lt;img src=x", html)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    async def test_no_renew_without_the_panel_update_permission(self) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            if await session.get(BotUser, SHOP) is None:
+                session.add(BotUser(id=SHOP, telegram_id=9005, referral_code="s5", role="reseller"))
+                await session.flush()
+                session.add(ResellerProfile(user_id=SHOP, web_permissions="dashboard"))
+            customer = await session.get(BotUser, CUSTOMER)
+            customer.reseller_id = SHOP
+            for service_id in (11, 12):
+                (await session.get(UserService, service_id)).shop_id = SHOP
+            await session.commit()
+        forms = await self.forms({**SHOP_SESSION, "permissions": ["dashboard"]})
+        self.assertIn("svc11", self.page)
+        self.assertEqual(forms, [])

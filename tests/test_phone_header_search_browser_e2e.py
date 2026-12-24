@@ -29,7 +29,9 @@ def _walk(html: str, width: int) -> dict:
             page.goto(f"http://127.0.0.1:{server.port}/users")
             found = {"header": page.evaluate(HEADER)}
             field = page.locator(".topbar [data-panel-search-input]")
-            page.get_by_role("button", name="جستجو در پنل").click()
+            # The users page has both «+» and «⋯», so the search is a row of «⋯» there.
+            page.get_by_role("button", name="گزینه‌های بیشتر").click()
+            page.get_by_role("button", name="جستجو در همهٔ پنل").click()
             found["focused"] = field.evaluate("(el) => el === document.activeElement")
             found["hint"] = field.get_attribute("placeholder")
             found["list_hint"] = page.locator(".search-bar input[type=search], .search-bar input[name=q]").first.get_attribute("placeholder")
@@ -38,7 +40,7 @@ def _walk(html: str, width: int) -> dict:
             page.get_by_role("button", name="بستن جستجو").click()
             found["title_back"] = page.locator(".page-head h1").is_visible()
             page.set_viewport_size({"width": 1280, "height": 900})
-            found["desktop"] = page.locator("[data-panel-search-open]").is_visible()
+            found["desktop"] = page.locator("[data-panel-search-open]").first.is_visible()
             browser.close()
             return found
     finally:
@@ -61,7 +63,7 @@ class PhoneHeaderSearchTests(RoutesHarness):
     async def test_the_header_holds_together_on_the_narrowest_phone(self) -> None:
         html = (await self.call(OWNER_SESSION, "GET", "/users")).text
         header = (await asyncio.to_thread(_walk, html, 320))["header"]
-        self.assertGreaterEqual(min(header["buttons"]), 44)
+        self.assertEqual(header["buttons"], [44, 44])
         self.assertLess(header["actions"]["right"], header["title"]["left"])
         self.assertGreaterEqual(header["actions"]["left"], 0)
         self.assertEqual((header["cut"], header["sideways"]), (0, 0))

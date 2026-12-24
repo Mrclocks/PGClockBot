@@ -676,8 +676,6 @@
     border-color: color-mix(in srgb, var(--brand) 55%, transparent);
     background: var(--dock-glass-bg);
     box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
-    backdrop-filter: var(--dock-glass-blur);
-    -webkit-backdrop-filter: var(--dock-glass-blur);
     /* Open below and to the sides, so the results' shadow is not cut into a rectangle at the field's edges. */
     clip-path: inset(0 calc(-1 * var(--space-4)) -100vh calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2));
     transition:

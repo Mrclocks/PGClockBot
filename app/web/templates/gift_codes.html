@@ -9,7 +9,7 @@
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'کد هدیه', help='gift-codes', back='/store', back_label='فروشگاه') %}
-  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-gift-new">{{ act_label('کد جدید', 'کد') }}</button>{% endif -%}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-gift-new">{{ act_label('کد جدید') }}</button>{% endif -%}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/gift-codes'), 'تخفیف‌ها') }}{% endif %}
 

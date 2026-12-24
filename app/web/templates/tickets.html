@@ -10,7 +10,7 @@
 {% else %}
 {% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets') %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید', 'تیکت') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
   {%- elif slot == 'primary' and can_manage_supports %}
   <a class="btn btn-ghost page-act-icon" href="/tickets?supports=1">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- elif slot == 'more' and can_create and can_manage_supports %}

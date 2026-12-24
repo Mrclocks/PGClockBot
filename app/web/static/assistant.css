@@ -45,8 +45,6 @@
   /* The surface of every other window of the panel. */
   background: var(--sheet-bg);
   box-shadow: var(--sheet-edge), var(--sheet-lift);
-  -webkit-backdrop-filter: var(--modal-frost-blur);
-  backdrop-filter: var(--modal-frost-blur);
   color: var(--foreground);
   clip-path: circle(0 at var(--asst-ox) var(--asst-oy));
   visibility: hidden;
@@ -58,7 +56,6 @@
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
 .asst-weak .asst-dim::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.asst-weak .asst-win { background: var(--sheet-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-win :is(h2, p, dl, dd) { margin: 0; }
 .asst-win svg { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 

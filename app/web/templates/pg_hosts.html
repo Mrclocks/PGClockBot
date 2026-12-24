@@ -6,7 +6,7 @@
 {% block content %}
 {% call(slot) page_header('hosts', 'هاست‌ها', 'pg', help='pg-hosts', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-pg-host-create" data-modal-load="/pg/hosts/new" data-modal-load-target="modal-pg-host-create-body">{{ act_label('ساخت هاست', 'هاست') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-pg-host-create" data-modal-load="/pg/hosts/new" data-modal-load-target="modal-pg-host-create-body">{{ act_label('ساخت هاست') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}

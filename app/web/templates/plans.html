@@ -13,9 +13,9 @@
 {% set in_store = plans_tab != 'categories' %}
 {% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها')) %}
   {%- if slot == 'primary' and plans_tab == 'categories' %}
-  <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید', 'دسته') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید') }}</button>
   {%- elif slot == 'primary' %}
-  <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن', 'بسته' if plans_tab == 'packs' else 'پلن') }}</button>
+  <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن') }}</button>
   {%- elif slot == 'more' and plans_tab == 'users' %}
   <a class="btn btn-ghost" href="/plans?tab=categories">{{ icon('tag', 'more-ico') }}همهٔ دسته‌ها</a>
   {%- endif %}

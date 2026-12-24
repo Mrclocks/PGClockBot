@@ -5,7 +5,7 @@
 {% block content %}
 {% call(slot) page_header('groups', 'گروه‌ها', 'pg', help='pg-groups', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-pg-group-create">{{ act_label('ساخت گروه', 'گروه') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-pg-group-create">{{ act_label('ساخت گروه') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}

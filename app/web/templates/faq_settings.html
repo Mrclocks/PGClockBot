@@ -55,7 +55,7 @@
 <div class="ds ds-settings">
 {% call(slot) page_header(settings_area.icon, 'سوالات متداول', help=(page_guide|default({})).id or settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
   {%- if slot == 'primary' and can_add %}
-  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال جدید', 'سوال') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال جدید') }}</button>
   {%- endif %}
 {% endcall %}
 

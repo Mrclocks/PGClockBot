@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
@@ -18,7 +19,7 @@ from app.api.user_pages import register_user_pages
 from app.db.models import Base, BotUser, BotUserShop, CustomerTrustEvent, Order, Plan, ShopWallet, UserService
 from app.services.formatting import format_money, format_number
 from app.services.numbers import to_fa_digits
-from app.services.user_card import build_user_card
+from app.services.user_card import build_user_card, user_card_rights
 from app.services.users_ops import expire_tone
 from tests.postgres_support import scoped_async_engine
 
@@ -26,6 +27,16 @@ ROOT = Path(__file__).resolve().parents[1]
 OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
 SHOP_A, SHOP_B = 10, 20
 HOSTILE_NAME = '<script>alert("x")</script>'
+
+
+FACT = re.compile(
+    r'<span class="card-row-name[^"]*"><span dir="auto">(.*?)</span>.*?<span class="card-row-value[^"]*">(.*?)</span>', re.S
+)
+
+
+def facts(html: str) -> dict[str, str]:
+    """The «name: value» rows of a card, as a reader sees them."""
+    return {name: " ".join(re.sub(r"<[^>]+>", " ", value).split()) for name, value in FACT.findall(html)}
 
 
 def shop_staff(shop_id: int) -> dict[str, Any]:
@@ -98,10 +109,9 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("shop_a_service", response.text)
         self.assertNotIn("platform_service", response.text)
-        self.assertIn(">80<", response.text, "the shop purse, not the platform balance")
-        self.assertIn(">100<", response.text, "only this shop's paid orders count")
-        self.assertNotIn("900", response.text)
-        self.assertNotIn(">140<", response.text, "an order still awaiting approval is not paid")
+        shown = facts(response.text)
+        self.assertEqual(shown["کیف پول"], "80 تومان", "the shop purse, not the platform balance")
+        self.assertEqual(shown["خرید موفق"], "100 تومان", "only this shop's paid orders count")
 
     async def test_another_shop_cannot_open_the_card(self) -> None:
         self.staff = shop_staff(SHOP_B)
@@ -134,15 +144,14 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_latin_name_keeps_the_header_right_to_left(self) -> None:
         self.staff = OWNER.copy()
         response = await self.client.get("/users/1/card")
-        self.assertIn('<h3 class="user-identity-name"><bdi>Platform customer</bdi></h3>', response.text)
-        self.assertNotIn('dir="auto"', response.text)
+        self.assertIn('<h3 class="person-name"><bdi>Platform customer</bdi></h3>', response.text)
 
     async def test_owner_sees_the_platform_purse_and_services(self) -> None:
         self.staff = OWNER.copy()
         response = await self.client.get("/users/1/card")
         self.assertEqual(response.status_code, 200)
         self.assertIn("owner_service", response.text)
-        self.assertIn(">70<", response.text)
+        self.assertEqual(facts(response.text)["کیف پول"], "70 تومان")
 
     async def test_the_risk_tag_needs_the_right_to_read_private_marks(self) -> None:
         user = await self.session.get(BotUser, 11)
@@ -159,12 +168,11 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(card.services[0].expire_tone, "warn")
 
 
-    async def test_the_card_is_section_boxes_with_the_status_once_in_the_header(self) -> None:
+    async def test_the_status_is_said_once_under_the_name(self) -> None:
         response = await self.client.get("/users/11/card")
-        self.assertIn('<section class="edit-section edit-section--identity">', response.text)
-        self.assertEqual(response.text.count('<section class="edit-section'), 3)
         self.assertEqual(response.text.count(">فعال<"), 1)
-        self.assertNotIn("<dt>وضعیت</dt>", response.text)
+        self.assertIn(">فعال<", response.text.split('class="person-state"')[1].split("</p>")[0])
+        self.assertNotIn("وضعیت", facts(response.text))
 
     async def test_owner_opening_a_reseller_from_the_resellers_list_edits_the_reseller(self) -> None:
         self.staff = OWNER.copy()
@@ -197,11 +205,49 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('data-copy="@shop_customer"', response.text)
         self.assertIn('data-copy="9011"', response.text)
 
-    async def test_wallet_points_purchases_and_membership_sit_in_one_box(self) -> None:
+    async def test_wallet_points_and_purchases_are_rows_and_the_membership_date_is_under_the_name(self) -> None:
         response = await self.client.get("/users/11/card")
-        stats = response.text.split('class="edit-section user-card-stats"')[1].split("</section>")[0]
-        for label in ("کیف پول", "امتیاز", "خرید موفق", "عضویت"):
-            self.assertIn(f"<dt>{label}</dt>", stats)
+        self.assertLessEqual({"کیف پول", "امتیاز", "خرید موفق"}, set(facts(response.text)))
+        self.assertIn("عضو از", response.text.split('class="person-state"')[1].split("</p>")[0])
+
+    async def test_a_shop_without_the_customers_right_to_act_gets_no_dangerous_rows(self) -> None:
+        self.staff = {"role": "user", "bot_user_id": 11, "permissions": []}
+        rights = await user_card_rights(self.session, self.staff, await self.session.get(BotUser, 11))
+        self.assertEqual(
+            (rights.can_renew, rights.can_hold, rights.can_block, rights.can_delete), (False, False, False, False)
+        )
+
+    async def test_the_owners_card_carries_the_actions_the_list_had(self) -> None:
+        self.staff = OWNER.copy()
+        page = (await self.client.get("/users/1/card")).text
+        for action in ("/users/1/block", "/users/1/delete", "/users/1/account-hold"):
+            self.assertIn(f'action="{action}"', page)
+        self.assertIn("موجودی کیف پول این کاربر", page, "a purse that would be lost is named before the deletion")
+
+    async def test_a_shops_card_offers_neither_block_nor_delete(self) -> None:
+        page = (await self.client.get("/users/11/card")).text
+        self.assertNotIn("/users/11/block", page)
+        self.assertNotIn("/users/11/delete", page)
+
+    async def test_a_blocked_customer_is_offered_the_way_back_and_not_a_second_block(self) -> None:
+        self.staff = OWNER.copy()
+        user = await self.session.get(BotUser, 1)
+        user.is_blocked = True
+        await self.session.commit()
+        page = (await self.client.get("/users/1/card")).text
+        self.assertIn("رفع مسدودی", page)
+        self.assertNotIn(">فعال<", page)
+
+    async def test_an_answer_returns_to_the_list_the_card_was_opened_over_but_never_to_another_site(self) -> None:
+        self.staff = OWNER.copy()
+        for sent, expected in (("/finance?tab=orders&page=2", "/finance?tab=orders&page=2&err="),
+                               ("//evil.example/x", "/"), ("https://evil.example", "/")):
+            response = await self.client.post(
+                f"/users/{SHOP_A}/message", data={"body": "", "return_to": sent}
+            )
+            self.assertEqual(response.status_code, 303)
+            self.assertTrue(response.headers["location"].startswith(expected), response.headers["location"])
+            self.assertNotIn("evil", response.headers["location"])
 
     async def test_receipt_trust_of_this_shop_shows_in_the_card_and_the_edit_form(self) -> None:
         self.session.add_all([
@@ -212,7 +258,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.staff = {**shop_staff(SHOP_A), "permissions": ["dashboard", "payments"]}
         for address in ("/users/11/card", "/users/11/edit?fragment=1"):
             page = (await self.client.get(address)).text
-            section = page.split("اعتماد رسید")[1][:300]
+            section = page.split("اعتماد رسید")[1][:400]
             self.assertRegex(section, r">\s*40\b", address)
             self.assertIn("مشکوک", section, address)
 
@@ -239,7 +285,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_card_opened_from_another_table_links_to_the_users_edit(self) -> None:
         for page in ("finance", "tickets", "trials", "cleanup", "applications", "loyalty"):
             response = await self.client.get(f"/users/11/card?from={page}")
-            self.assertRegex(response.text, r'<a class="btn" href="/users\?uid=11&amp;edit=11">(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?ویرایش</a>', page)
+            self.assertRegex(response.text, r'<a class="btn btn-ghost" href="/users\?uid=11&amp;edit=11">(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?ویرایش</a>', page)
             self.assertNotIn('data-modal-open="modal-user-edit"', response.text, page)
 
     async def test_an_unknown_card_page_behaves_like_the_users_list(self) -> None:

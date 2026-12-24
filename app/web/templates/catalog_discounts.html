@@ -10,7 +10,7 @@
 {% set announcement_labels = {'running': 'در صف ارسال', 'paused': 'متوقف', 'completed': 'تکمیل‌شده', 'review': 'نیازمند بررسی'} %}
 {% set announcement_tones = {'running': 'info', 'paused': 'warn', 'completed': 'ok', 'review': 'danger'} %}
 {% call(slot) page_header('discounts', 'تخفیف پلن‌ها', help='discounts', back='/store', back_label='فروشگاه') %}
-  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید', 'تخفیف') }}</button>{% endif -%}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید') }}</button>{% endif -%}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/catalog-discounts'), 'تخفیف‌ها') }}{% endif %}
 

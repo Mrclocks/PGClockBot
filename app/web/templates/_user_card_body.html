@@ -1,71 +1,81 @@
+{# One customer's card (modal fragment), as the current shop sees them. It is the same card from every page of the
+   panel; only the viewer's rights add or remove rows. #}
 {% from "_icons.html" import icon as btn_icon %}
-{# User card (modal fragment): one customer's account and services as the current shop sees them. #}
-{% from "_trust.html" import trust_badge %}
-{% from "_user_identity.html" import user_identity, role_tag %}
+{% from "_card_rows.html" import card_group, card_fact, card_copy %}
+{% from "_user_card_actions.html" import renew_service, hold_account, block_user, delete_user %}
 {% set u = card.user %}
 <div class="user-card">
-  <section class="edit-section edit-section--identity">
-    {% call(part) user_identity(u) %}
-      {%- if part == 'badges' -%}
-      {% if u.is_blocked %}<span class="badge blocked">مسدود</span>{% else %}<span class="badge active">فعال</span>{% endif %}
-      {{ role_tag(u) }}
-      {% if u.is_demo %}<span class="badge neutral">دمو</span>{% endif %}
-      {% if card.risk_tag %}<span class="badge badge-risk-tag" style="--tag-color: {{ card.risk_tag.hex }}">{{ card.risk_tag.title_fa }}</span>{% endif %}
-      {%- elif part == 'after' and (edit_target or can_message) -%}
-      <div class="user-card-actions">
-        {% if edit_target == 'reseller' %}
-        <button type="button" class="btn"
-                data-modal-open="modal-reseller-edit"
-                data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
-                data-edit-title="ویرایش نماینده #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
-        {% elif edit_target == 'user' %}
-        <button type="button" class="btn"
-                data-modal-open="modal-user-edit"
-                data-modal-load="/users/{{ u.id }}/edit?fragment=1"
-                data-modal-load-target="user-edit-body"
-                data-edit-url="/users/{{ u.id }}/edit?fragment=1"
-                data-edit-title="ویرایش کاربر #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
-        {% elif edit_target == 'user_link' %}
-        <a class="btn" href="/users?uid={{ u.id }}&amp;edit={{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</a>
-        {% endif %}
-        {% if can_message %}
-        <button type="button" class="btn btn-ghost"
-                data-modal-open="modal-user-message"
-                data-msg-uid="{{ u.id }}"
-                data-msg-name="{{ u.full_name or u.username or u.telegram_id }}">{{ btn_icon('message', 'btn-ico') }}پیام</button>
-        {% endif %}
-      </div>
-      {%- endif -%}
-    {% endcall %}
-  </section>
+  <header class="person-head">
+    {#- Only a real Telegram photo: without one there is no empty place. ``none`` = Telegram was not asked yet. #}
+    {% if has_photo is none or has_photo %}
+    <img class="person-photo{% if has_photo is none %} is-unknown{% endif %}" src="/users/{{ u.id }}/photo" alt="" width="80" height="80" decoding="async" data-user-photo>
+    {% endif %}
+    <h3 class="person-name"><bdi>{{ u.full_name or u.username or u.telegram_id }}</bdi></h3>
+    <p class="person-state">
+      {%- if not (u.is_blocked or rights.hold) %}<span class="person-active">فعال</span>{% endif %}
+      {%- for mark in marks %}<span class="li-tone-{{ mark.tone or 'none' }}">{{ mark.text }}</span>{% endfor %}
+      {%- if card.joined %}<span>عضو از {{ card.joined | fa }}</span>{% endif -%}
+    </p>
+  </header>
 
-  <section class="edit-section user-card-stats" aria-label="خلاصهٔ حساب">
-    <dl>
-      <div><dt>کیف پول</dt><dd><span class="money"><bdi dir="ltr">{{ card.wallet_balance | money }}</bdi> <small>تومان</small></span></dd></div>
-      <div><dt>امتیاز</dt><dd><bdi dir="ltr">{{ card.points_balance | num }}</bdi></dd></div>
-      <div><dt>خرید موفق</dt><dd><span class="money"><bdi dir="ltr">{{ card.paid_total | money }}</bdi> <small>تومان</small></span> <small class="count">{{ card.paid_count | num }} سفارش</small></dd></div>
-      <div><dt>عضویت</dt><dd>{{ card.joined | fa }}</dd></div>
-      {% if trust %}
-      <div class="user-card-trust">
-        <dt>اعتماد رسید</dt>
-        <dd><a href="/trust/{{ u.id }}"><bdi>{{ trust.score | num }}</bdi> <small>از {{ 100 | num }}</small></a></dd>
-        <dd>{{ trust_badge(trust) }}{{ btn_icon('chev', 'user-card-trust-chev') }}</dd>
-      </div>
-      {% endif %}
-    </dl>
-  </section>
+  {% if edit_target or can_message %}
+  <div class="card-buttons">
+    {% if can_message %}
+    <button type="button" class="btn"
+            data-modal-open="modal-user-message"
+            data-msg-uid="{{ u.id }}"
+            data-msg-name="{{ u.full_name or u.username or u.telegram_id }}">{{ btn_icon('message', 'btn-ico') }}پیام</button>
+    {% endif %}
+    {% if edit_target == 'reseller' %}
+    <button type="button" class="btn btn-ghost"
+            data-modal-open="modal-reseller-edit"
+            data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
+            data-edit-title="ویرایش نماینده #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+    {% elif edit_target == 'user' %}
+    <button type="button" class="btn btn-ghost"
+            data-modal-open="modal-user-edit"
+            data-modal-load="/users/{{ u.id }}/edit?fragment=1"
+            data-modal-load-target="user-edit-body"
+            data-edit-url="/users/{{ u.id }}/edit?fragment=1"
+            data-edit-title="ویرایش کاربر #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+    {% elif edit_target == 'user_link' %}
+    <a class="btn btn-ghost" href="/users?uid={{ u.id }}&amp;edit={{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</a>
+    {% endif %}
+  </div>
+  {% endif %}
 
-  <section class="edit-section" aria-labelledby="user-card-services">
-    <header class="edit-section-head"><h3 id="user-card-services">سرویس‌ها ({{ card.services | length | num }})</h3></header>
-    {% for s in card.services %}
-    <div class="user-card-service">
-      <div><strong>{{ s.plan_name or s.label }}</strong><span class="li-tone-{{ s.expire_tone or 'none' }}">{{ s.expire_text | fa }}</span></div>
-      <div class="muted">{% if s.pg_username %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% else %}<span></span>{% endif %}<span>{{ s.volume_text | fa }}</span></div>
-      {% if s.customer_name %}<div class="muted"><span>نام انتخابی مشتری</span><bdi dir="auto">{{ s.customer_name }}</bdi></div>{% endif %}
-    </div>
-    {% else %}
-    <p class="muted user-card-empty">سرویسی در این فروشگاه ندارد.</p>
-    {% endfor %}
-  </section>
+  {#- One card per service, so its own «تمدید» cannot be read as the next one's. #}
+  {% for service in card.services %}
+  {% set line = card.lines[loop.index0] %}
+  {% set shown_name = service.plan_name or service.label %}
+  {% set sub %}{% if line.detail.text and line.detail.text != service.plan_name %}<span class="li-tone-{{ line.detail.tone or 'none' }}">{{ line.detail.text }}</span>{% endif %}{% if service.pg_username %}<bdi dir="ltr">{{ service.pg_username }}</bdi>{% endif %}{% if service.customer_name %}<span>نام انتخابی مشتری: <bdi>{{ service.customer_name }}</bdi></span>{% endif %}{% endset %}
+  {% call card_group('سرویس‌ها' if loop.first and card.services | length > 1 else '') %}
+    {{ card_fact(shown_name, line.amount or line.unit, unit=line.unit if line.amount else '', sub=sub, tone=line.tone, is_subject=true) }}
+    {% if rights.can_renew %}{{ renew_service(u, service, shown_name) }}{% endif %}
+  {% endcall %}
+  {% else %}
+  {% call card_group() %}{{ card_fact('سرویس', 'بدون سرویس', tone='muted') }}{% endcall %}
+  {% endfor %}
 
+  {% call card_group() %}
+    {{ card_fact('کیف پول', card.wallet_balance | money, unit='تومان') }}
+    {{ card_fact('امتیاز', card.points_balance | num) }}
+    {{ card_fact('خرید موفق', card.paid_total | money, unit='تومان', sub=(card.paid_count | num ~ ' سفارش') if card.paid_count else '',
+                 href='/finance?tab=orders&q=' ~ u.telegram_id if can_open_orders and card.paid_count else '') }}
+    {% if trust %}
+    {{ card_fact('اعتماد رسید', trust.score | num, unit='از ' ~ (100 | num), sub=trust.label if trust.level != 'normal' else '',
+                 href='/trust/' ~ u.id, tone='warn' if trust.is_low else '') }}
+    {% endif %}
+  {% endcall %}
+
+  {% call card_group() %}
+    {% if u.username %}{{ card_copy('یوزرنیم', '@' ~ u.username) }}{% endif %}
+    {{ card_copy('آیدی تلگرام', u.telegram_id) }}
+  {% endcall %}
+
+  {% call card_group() %}
+    {% if rights.can_hold %}{{ hold_account(u, rights.hold, rights.is_platform) }}{% endif %}
+    {% if rights.can_block %}{{ block_user(u) }}{% endif %}
+    {% if rights.can_delete %}{{ delete_user(u, card.wallet_balance) }}{% endif %}
+  {% endcall %}
 </div>

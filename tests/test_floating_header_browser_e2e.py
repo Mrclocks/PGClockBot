@@ -1,8 +1,8 @@
-"""REAL browser E2E: the phone header is a row of separate floating glass shapes (DESIGN_SYSTEM.md §7).
+"""REAL browser E2E: the phone header is a row of separate floating shapes (DESIGN_SYSTEM.md §7).
 
 On the dashboard the brand sits in a capsule as wide as its name and the search and action center are two
-circles at the other end; a page with a title shows the back circle, the title capsule and the actions capsule
-instead, without the search. Every shape uses the bottom bar's glass, the header box itself paints nothing, the
+circles at the other end; a page with a title shows the back circle, the title capsule and at most two action
+circles instead. Every shape has the bottom bar's solid surface, the header box itself paints nothing, the
 brand folds into its logo circle while the page scrolls down, and each shape carries the name that lets it turn
 into the next page's shape on the same side.
 
@@ -26,8 +26,6 @@ STATIC = ROOT / "app" / "web" / "static"
 PHONE = {"width": 390, "height": 844}
 DOCK_H = 54
 GAP = 8
-# How much of the glass is its own colour, per theme (--dock-glass-bg).
-GLASS_ALPHA = {"dark": 0.86, "light": 0.86}
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
 
 # The markup page_header() renders for a primary action and «⋯» (macros.html), added to the settings header.
@@ -37,10 +35,8 @@ ACTIONS = """() => {
   head.insertAdjacentHTML('beforeend',
     '<div class="page-head-actions">' +
       '<div class="page-more" id="page-more" data-page-more><button type="button" class="btn btn-ghost">برچسب</button></div>' +
-      '<button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open></button>' +
-      '<button type="button" class="btn">افزودن پلن</button>' +
-      '<button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-expanded="false" ' +
-        'aria-controls="page-more" data-page-more-toggle>⋯</button>' +
+      '<button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر">⋯</button>' +
+      '<button type="button" class="btn">+</button>' +
     '</div>');
 }"""
 BOX = """(sel) => {
@@ -55,8 +51,8 @@ BOX = """(sel) => {
 }"""
 
 
-GLASS_SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head .page-back",
-                ".page-head .page-title", ".page-head-actions", ".bottom-dock-bar"]
+SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head .page-back",
+                ".page-head .page-title", ".page-more-btn", ".bottom-dock-bar"]
 # Brightest minus darkest pixel along a short row near the bottom of each visible shape, in a screenshot.
 SPREAD = """async ([src, sels]) => {
   const img = new Image();
@@ -230,7 +226,7 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertEqual(inbox["right"], search["left"] - GAP)
         self.assertEqual(brand["left"], header["left"])
         self.assertLess(brand["width"], header["width"] / 2, "the brand capsule hugs a short name")
-        # The header box paints nothing: each shape blurs the page itself.
+        # The header box paints nothing: each shape paints itself.
         self.assertEqual(_alpha(header["background"]), 0)
         self.assertEqual(header["blur"], "none")
         self.assertEqual(header["shadow"], "none")
@@ -306,37 +302,26 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertEqual(ring, {"opacity": "1", "border": "0px", "width": f"{DOCK_H}px", "radius": "50%", "clip": "none"})
         self.assertEqual(_alpha(brand["border"]), 0)
 
-    def test_a_page_about_to_be_pictured_wears_solid_glass_equal_to_the_live_glass_over_the_page(self) -> None:
-        # Moving shapes wear the colour the live glass has over the bare page, so nothing changes when the live
-        # glass comes back after a page transition.
+    def test_the_shapes_are_pictured_in_the_colour_they_have_live(self) -> None:
+        # Nothing may change at the start or the end of a page transition.
         def probe(page):
             live = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
             page.evaluate("() => document.documentElement.classList.add('hdr-swapping')")
             page.wait_for_timeout(50)
-            shot = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
-            return live, shot, page.evaluate(BOX, ".topbar-brand"), page.evaluate(BOX, ".bottom-dock-bar")
+            return live, page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
 
         for theme in ("dark", "light"):
-            live, swapping, brand, bar = self._run(probe, theme=theme, motion="no-preference")
-            self.assertEqual(_alpha(brand["background"]), 1, f"{theme}: opaque while pictured")
-            self.assertEqual(brand["blur"], "none", theme)
-            self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
-            # The bottom bar, over the page's content, keeps its live glass: its transition layer carries the blur
-            # (tests/test_header_motion_browser_e2e.py).
-            self.assertAlmostEqual(_alpha(bar["background"]), GLASS_ALPHA[theme], places=2, msg=theme)
-            self.assertNotEqual(bar["blur"], "none", theme)
+            live, swapping = self._run(probe, theme=theme, motion="no-preference")
+            self.assertEqual(live, swapping, theme)
 
-    def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:
+    def test_every_shape_is_as_solid_as_the_bottom_bar_in_both_themes(self) -> None:
+        shapes = (".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".bottom-dock-bar")
         for theme in ("dark", "light"):
-            got = self._run(lambda page: {sel: page.evaluate(BOX, sel) for sel in
-                                          (".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".bottom-dock-bar")},
-                            theme=theme)
-            bar = got[".bottom-dock-bar"]
-            self.assertAlmostEqual(_alpha(bar["background"]), GLASS_ALPHA[theme], places=2, msg=f"{theme}: bar glass")
-            for sel in (".topbar-brand", ".topbar-inbox", ".topbar-search-glass"):
-                self.assertEqual(got[sel]["background"], bar["background"], f"{theme}: {sel} glass")
-                self.assertEqual(got[sel]["blur"], bar["blur"], f"{theme}: {sel} blur")
-                self.assertNotEqual(got[sel]["blur"], "none")
+            got = self._run(lambda page: {sel: page.evaluate(BOX, sel) for sel in shapes}, theme=theme)
+            for sel in shapes:
+                self.assertEqual(_alpha(got[sel]["background"]), 1, f"{theme}: {sel} hides what is under it")
+                self.assertEqual(got[sel]["background"], got[".bottom-dock-bar"]["background"], f"{theme}: {sel}")
+                self.assertEqual(got[sel]["blur"], "none", f"{theme}: {sel}")
 
     def test_a_solid_button_behind_the_bar_does_not_colour_it(self) -> None:
         """How far the channels of one bar pixel stand apart with the default blue right behind the whole bar."""
@@ -350,22 +335,9 @@ class FloatingHeaderTests(unittest.TestCase):
             return page.evaluate(TINT, [shot, ".bottom-dock-bar"])
 
         for theme in ("dark", "light"):
-            self.assertLess(self._run(probe, theme=theme), 45, theme)
+            self.assertLess(self._run(probe, theme=theme), 10, theme)
 
-    def test_reduced_transparency_makes_the_shared_glass_solid(self) -> None:
-        def probe(page):
-            cdp = page.context.new_cdp_session(page)
-            cdp.send("Emulation.setEmulatedMedia",
-                     {"features": [{"name": "prefers-reduced-transparency", "value": "reduce"}]})
-            return page.evaluate(BOX, ".topbar-brand"), page.evaluate(BOX, ".bottom-dock-bar")
-
-        for theme in ("dark", "light"):
-            brand, bar = self._run(probe, theme=theme)
-            self.assertEqual(_alpha(bar["background"]), 1, theme)
-            self.assertEqual(bar["blur"], "none", theme)
-            self.assertEqual(brand["background"], bar["background"], theme)
-
-    def test_a_weak_phone_gets_the_same_shapes_without_blur(self) -> None:
+    def test_a_weak_phone_gets_the_same_shapes(self) -> None:
         def probe(page):
             shapes = (".topbar-brand", ".topbar-inbox", ".bottom-dock-bar")
             normal = {sel: page.evaluate(BOX, sel) for sel in shapes}
@@ -376,9 +348,7 @@ class FloatingHeaderTests(unittest.TestCase):
         for theme in ("dark", "light"):
             normal, lite = self._run(probe, theme=theme)
             for sel, box in lite.items():
-                self.assertEqual(box["blur"], "none", f"{theme}: {sel}")
-                self.assertEqual(_alpha(box["background"]), 1, f"{theme}: {sel}")
-                for side in ("left", "right", "top", "height"):
+                for side in ("background", "left", "right", "top", "height"):
                     self.assertEqual(box[side], normal[sel][side], f"{theme}: {sel} {side}")
 
     def test_a_long_brand_grows_up_to_the_circles_and_is_cut_with_an_ellipsis(self) -> None:
@@ -412,25 +382,19 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertEqual(actions["left"], header["left"])
         self.assertEqual(actions["height"], DOCK_H)
 
-    def test_the_primary_action_is_the_solid_button_and_the_more_menu_still_hangs_from_the_screen(self) -> None:
+    def test_the_actions_of_a_page_are_circles_of_the_same_surface_and_the_rest_wait_behind_more(self) -> None:
         def probe(page):
             page.evaluate(ACTIONS)
-            primary = page.evaluate("() => { const b = document.querySelector('.page-head-actions > .btn');"
-                                    " const cs = getComputedStyle(b); return { bg: cs.backgroundColor,"
-                                    " border: cs.borderTopColor, color: cs.color }; }")
-            tint = page.evaluate("() => { const p = document.createElement('i'); p.style.color = 'var(--btn-main)';"
-                                 " document.body.append(p); return getComputedStyle(p).color; }")
-            page.evaluate("() => document.querySelector('.page-more').classList.add('is-open')")
-            menu = page.evaluate(BOX, ".page-more")
-            return primary, tint, page.evaluate(BOX, ".page-head-actions"), menu, page.evaluate(BOX, ".topbar")
+            return [page.evaluate(BOX, sel) for sel in
+                    (".page-more-btn", ".page-head-actions > .btn", ".page-more", ".page-head .page-title")]
 
-        primary, tint, capsule, menu, header = self._run(probe, dashboard=False)
-        self.assertEqual(primary["bg"], tint)
-        self.assertNotEqual(capsule["blur"], "none", "the capsule carries its own glass")
-        # The menu hangs 8 under the capsule's corner, inside the screen.
-        self.assertEqual(menu["top"], header["top"] + DOCK_H + GAP)
-        self.assertEqual(menu["left"], header["left"])
-        self.assertLessEqual(menu["right"], PHONE["width"])
+        more, primary, rest, title = self._run(probe, dashboard=False)
+        for shape in (more, primary):
+            self.assertEqual((shape["width"], shape["height"], shape["radius"]), (DOCK_H, DOCK_H, "50%"))
+            self.assertEqual(shape["background"], title["background"])
+            self.assertEqual(shape["color"], title["color"])
+        self.assertEqual(more["left"] - primary["right"], GAP, "two shapes, not one capsule")
+        self.assertEqual(rest["display"], "none")
 
     def test_scrolling_folds_the_brand_into_its_logo_circle(self) -> None:
         def probe(page):
@@ -489,7 +453,7 @@ class FloatingHeaderTests(unittest.TestCase):
             self.assertLessEqual(abs(during[sel] - before[sel]), 4, f"{sel} stays above the loading clock")
         self.assertLess(during["#page-probe"], before["#page-probe"] - 60, "the page itself is dimmed")
 
-    def test_the_open_search_is_glass_and_the_other_shapes_step_aside(self) -> None:
+    def test_the_open_search_is_the_same_surface_and_the_other_shapes_step_aside(self) -> None:
         def probe(page):
             page.focus("#panel-search-input-top")
             page.wait_for_timeout(400)
@@ -499,26 +463,24 @@ class FloatingHeaderTests(unittest.TestCase):
         got = self._run(probe)
         field = got[".topbar .topbar-search"]
         self.assertEqual(field["background"], got[".bottom-dock-bar"]["background"])
-        self.assertNotEqual(field["blur"], "none")
         self.assertEqual(got[".topbar-brand"]["visibility"], "hidden")
         self.assertEqual(got[".topbar-inbox"]["visibility"], "hidden")
 
-    def test_every_glass_shape_still_blurs_the_page_while_it_carries_a_transition_name(self) -> None:
-        # A named element stops the glass of anything inside it from blurring the page, so only shapes that hold
-        # their glass themselves may be named. Hard stripes under the header must reach every shape as a blur.
+    def test_nothing_under_a_shape_shows_through_it(self) -> None:
+        # Hard stripes under the header must not reach any shape.
         def spreads(page):
             page.add_style_tag(content='body::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;'
                                        'background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)}')
             page.evaluate(ACTIONS) if page.query_selector('.page-head[data-page-head="capsule"]') else None
             page.wait_for_timeout(100)
             shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
-            return page.evaluate(SPREAD, [shot, GLASS_SHAPES])
+            return page.evaluate(SPREAD, [shot, SHAPES])
 
         for dashboard in (True, False):
             got = self._run(spreads, dashboard=dashboard, motion="no-preference")
             self.assertTrue(got, "shapes were measured")
             for sel, spread in got.items():
-                self.assertLess(spread, 40, f"{sel} shows the stripes through its glass")
+                self.assertLess(spread, 40, f"{sel} shows the stripes under it")
 
     def test_each_side_carries_one_transition_name_on_every_kind_of_page(self) -> None:
         def names(page):

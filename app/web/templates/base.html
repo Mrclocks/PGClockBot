@@ -67,6 +67,7 @@
   <link rel="stylesheet" href="/static/panel-nav-modes.css?v={{ asset_v('panel-nav-modes.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/panel-rows.css?v={{ asset_v('panel-rows.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
   {% block head %}{% endblock %}
@@ -157,7 +158,7 @@
       <div class="side-search" data-panel-search role="search">
         <label class="sr-only" for="panel-search-input">جستجو در پنل</label>
         {{ icon('search', 'nav-ico') }}
-        <input id="panel-search-input" type="search" autocomplete="off" maxlength="60" placeholder="جستجوی صفحه یا تنظیم…"
+        <input id="panel-search-input" type="search" autocomplete="off" maxlength="60" placeholder="جستجو در پنل"
                aria-controls="panel-search-results" aria-expanded="false" aria-keyshortcuts="Control+K /" data-panel-search-input />
         <kbd class="side-search-key" aria-hidden="true">/</kbd>
         <div id="panel-search-results" class="side-search-results" role="listbox" aria-label="نتیجه‌های جستجو" hidden data-panel-search-results></div>
@@ -327,6 +328,7 @@
   <script src="/static/panel.js?v={{ panel_script_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/list-inputs.js?v={{ list_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/table-list.js?v={{ asset_v('table-list.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/list-select.js?v={{ asset_v('list-select.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/fragment-form.js?v={{ asset_v('fragment-form.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/prepaid-share.js?v={{ asset_v('prepaid-share.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/modal-unsaved.js?v={{ asset_v('modal-unsaved.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

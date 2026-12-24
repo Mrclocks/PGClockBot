@@ -747,7 +747,6 @@ function readCsrfToken() {
         || (sel.closest('.actions') && !sel.classList.contains('select-block'))
       );
       wrap.className = 'ui-select' + (useSm ? ' ui-select-sm' : '');
-      if (sel.classList.contains('users-svc-select')) wrap.classList.add('users-svc-ui');
       if (sel.disabled) wrap.classList.add('is-disabled');
 
       /* Build custom UI first, then park the native <select> outside any <label>.
@@ -775,7 +774,7 @@ function readCsrfToken() {
       wrap.appendChild(toggle);
 
       const menu = document.createElement('div');
-      menu.className = 'ui-select-menu' + (sel.classList.contains('users-svc-select') ? ' users-svc-boxed' : '');
+      menu.className = 'ui-select-menu';
       menu.setAttribute('role', 'listbox');
       menu.hidden = true;
       wrap.appendChild(menu);
@@ -852,11 +851,9 @@ function readCsrfToken() {
         });
         syncMirror();
         syncDisabled();
-        syncUsersSvcToggleAlert();
       }
       function rebuildOptions(){
         menu.innerHTML = '';
-        const isUsersSvc = sel.classList.contains('users-svc-select');
         const isColorTag = sel.classList.contains('color-tag-select');
         Array.from(sel.options).forEach(opt => {
           if (opt.disabled && opt.value === '' && !opt.textContent.trim()) return;
@@ -872,18 +869,7 @@ function readCsrfToken() {
             btn.style.color = tagColor;
             btn.style.fontWeight = '600';
           }
-          if (isUsersSvc) {
-            const optLabel = document.createElement('span');
-            optLabel.className = 'users-svc-menu-label';
-            optLabel.textContent = opt.textContent;
-            btn.appendChild(optLabel);
-            if (opt.getAttribute('data-alert') === '1') {
-              const dot = document.createElement('span');
-              dot.className = 'alert-dot';
-              dot.setAttribute('aria-hidden', 'true');
-              btn.appendChild(dot);
-            }
-          } else if (isColorTag && tagColor) {
+          if (isColorTag && tagColor) {
             const optLabel = document.createElement('span');
             optLabel.className = 'color-tag-menu-label';
             optLabel.textContent = opt.textContent;
@@ -920,24 +906,6 @@ function readCsrfToken() {
           menu.appendChild(btn);
         });
         syncLabel();
-      }
-      function syncUsersSvcToggleAlert(){
-        if (!sel.classList.contains('users-svc-select')) return;
-        const opt = sel.options[sel.selectedIndex];
-        const hasAlert = !!(opt && opt.getAttribute('data-alert') === '1');
-        let dot = toggle.querySelector(':scope > .alert-dot');
-        if (hasAlert) {
-          if (!dot) {
-            dot = document.createElement('span');
-            dot.className = 'alert-dot';
-            dot.setAttribute('aria-hidden', 'true');
-            const caretEl = toggle.querySelector('.ui-select-caret');
-            if (caretEl) toggle.insertBefore(dot, caretEl);
-            else toggle.appendChild(dot);
-          }
-        } else if (dot) {
-          dot.remove();
-        }
       }
       rebuildOptions();
       toggle.addEventListener('click', (ev) => {

@@ -345,6 +345,8 @@ tests/test_psp_gateways.py
 tests/test_bot_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
+tests/test_user_list_button_tones.py
+tests/test_users_service_renew.py
 tests/test_user_photo.py
 tests/test_custom_plan_shop_limits.py
 tests/test_custom_plan_cleanup.py

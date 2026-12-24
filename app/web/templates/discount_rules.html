@@ -165,7 +165,7 @@
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'تخفیف خودکار', help='auto-discounts', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون جدید', 'قانون') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون جدید') }}</button>
   {%- endif %}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/discount-rules'), 'تخفیف‌ها') }}{% endif %}
