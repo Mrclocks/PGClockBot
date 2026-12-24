@@ -36,16 +36,6 @@
 {% call(slot) page_header('coins', 'مالی', help='finance') %}
   {%- if slot == 'primary' and has_finance_settings %}
   <a class="btn btn-ghost page-act-icon" href="/finance?tab={{ finance_tab }}&settings=list">{{ act_label('تنظیمات', icon_name='settings') }}</a>
-  {%- elif slot == 'more' and finance_tab in ['payments', 'waiting'] %}
-  {%- if can_receipt_reasons %}
-  <a class="btn btn-ghost" href="/receipt-reasons">{{ icon('receipt', 'more-ico') }}دلیل‌های رد رسید</a>
-  {%- endif %}
-  {%- if can_use_deposits %}
-  <a class="btn btn-ghost" href="/deposits">{{ icon('receipt', 'more-ico') }}واریزها</a>
-  {%- endif %}
-  {%- if can_view_trust %}
-  <a class="btn btn-ghost" href="/trust">{{ icon('shield-check', 'more-ico') }}اعتماد مشتری</a>
-  {%- endif %}
   {%- endif %}
 {% endcall %}
 

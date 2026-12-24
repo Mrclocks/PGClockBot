@@ -199,12 +199,15 @@ class AutomationReviewRouteTests(ReviewCase):
 
 
 class AutomationReviewTemplateTests(ReviewCase):
-    async def test_the_payments_tab_links_to_the_reject_reasons_and_customer_trust(self):
+    async def test_the_reject_reasons_and_customer_trust_are_in_the_finance_settings_only(self):
         allowed = {"can_payments": True, "can_receipt_reasons": True, "can_view_trust": True}
-        html = await self.render(tab="payments", **allowed)
-        for href in ('href="/receipt-reasons"', 'href="/trust"'):
-            self.assertIn(href, html)
-            self.assertNotIn(href, await self.render(tab="payments", can_payments=True))
+        gear = await self.render(tab="payments", open_finance_settings="list", **allowed)
+        page = await self.render(tab="payments", **allowed)
+        self.assertIn('href="/finance?tab=payments&settings=list"', page)
+        for href, name in (("/receipt-reasons", "دلیل‌های رد رسید"), ("/trust", "اعتماد مشتریان")):
+            self.assertRegex(gear, rf'(?s)<a class="hub-row" href="{href}">.*?{name}')
+            self.assertNotIn(f'href="{href}"', page)
+            self.assertNotIn(f'href="{href}"', await self.render(tab="payments", open_finance_settings="list", can_payments=True))
 
     async def render(self, shop_id=2, missing=(), tab="automation", **flags):
         from app.api.app import templates
