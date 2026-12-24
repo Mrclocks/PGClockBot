@@ -32,11 +32,11 @@
       var head = null;
       var shown = 0;
       function closeHead() { if (head) head.hidden = !shown && Boolean(input.value || state); }
-      target.querySelectorAll('tbody > tr, .list-row, .item-row').forEach(function (row) {
+      target.querySelectorAll('tbody > tr, .list-row').forEach(function (row) {
         if (row.classList.contains('plan-cat-head')) { closeHead(); head = row; shown = 0; return; }
         if (row.classList.contains('plan-cat-add')) { closeHead(); head = null; row.hidden = Boolean(input.value || state); return; }
         var title = row.querySelector('.li-title, [data-find-text]');
-        var sub = row.querySelector('.li-sub, .item-copy small');
+        var sub = row.querySelector('.li-sub');
         var on = matches({ text: title ? title.textContent + (sub ? sub.textContent : '') : row.textContent, state: row.getAttribute('data-state') || '' }, input.value, state);
         row.hidden = !on;
         if (on) shown += 1;

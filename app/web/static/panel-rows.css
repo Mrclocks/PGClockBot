@@ -94,7 +94,7 @@
 /* When something last happened, as a value: a word of the calendar, not a figure. */
 .table-list-sm.li-tap .li-when { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* A thing without a value has its state in the value's place. */
-.table-list-sm.li-tap > tbody > tr:not(:has(> td.li-value:not(.is-empty))) > td.li-badge { grid-area: value; align-self: center; }
+.table-list-sm.li-tap > tbody > tr:not(:has(> td.li-value:not(.is-empty))) > td.li-badge { grid-area: value-start / value-start / badge-end / value-end; align-self: center; }
 .main .table-list-sm.li-tap :is(.li-badge, .li-sub, .li-title) .badge, html .item-card.item-card :is(.badge, .og-tag) {
   display: inline;
   height: auto;

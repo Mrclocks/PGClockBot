@@ -78,7 +78,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertEqual(response.status_code, 200)
         self.assertLess(response.text.index("نام متغیر 1"), response.text.index("نام متغیر 2"))
         self.assertIn("قابل تست نیست", response.text)
-        self.assertIn("disabled aria-describedby=", response.text)
+        self.assertEqual(response.text.count("افزودن به تست</button>"), 1, "only the config that can be tested is offered")
 
     async def test_config_picker_does_not_need_host_or_inbound_api_access(self) -> None:
         await self.attach()

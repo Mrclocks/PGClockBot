@@ -1,24 +1,20 @@
 {# A list page of «تنظیمات پشتیبانی»: one row per item; «+» in the header opens the form. #}
-{% from "_ds.html" import ds_modal, ds_foot, item_row %}
-{% from "macros.html" import row_actions, empty_state %}
-<div class="card card-flush">
+{% from "_ds.html" import ds_modal, ds_foot, item_row, item_table %}
+{% from "macros.html" import empty_state %}
   {% if canned_replies %}
-  <div class="item-list">
+{% call item_table(['پاسخ', 'متن', '', ''], (canned_replies | length | fa) ~ ' پاسخ') %}
   {% for r in canned_replies %}
-  {% call item_row('', icon('message'), r.title, r.body|truncate(90)) %}
-    {% call row_actions() %}
+  {% call item_row('', r.title, r.body) %}
     <form method="post" action="/tickets/canned/{{ r.id }}/delete" data-confirm="پاسخ آمادهٔ «{{ r.title }}» حذف شود؟" data-confirm-title="حذف پاسخ آماده" data-confirm-danger="1" data-confirm-label="حذف">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn btn-sm btn-danger">{{ icon('trash', 'btn-ico') }}حذف</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-  </div>
+{% endcall %}
   {% else %}
-  {{ empty_state('هنوز پاسخ آماده‌ای ندارید.', 'message') }}
+  <div class="card">{{ empty_state('هنوز پاسخ آماده‌ای ندارید.', 'message') }}</div>
   {% endif %}
-</div>
 {% call ds_modal('modal-canned-new', 'message', 'پاسخ جدید') %}
 <form method="post" action="/tickets/canned/add" class="form-stack ds-body">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

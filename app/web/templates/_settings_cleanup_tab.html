@@ -1,11 +1,6 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Finance cleanup: status tags + age; auto hourly or run now. Permanent DB delete.
    Expects purge + cleanup_settings_action. #}
-{% set purge_tone = {
-  'pending': 'pending', 'awaiting_receipt': 'pending', 'awaiting_approval': 'pending',
-  'delivered': 'delivered', 'approved': 'approved',
-  'rejected': 'rejected', 'cancelled': 'cancelled', 'voided': 'cancelled',
-} %}
 <div class="settings-domain-stack">
   {% if not purge %}
   <section class="settings-group">
@@ -18,10 +13,10 @@
   <section class="settings-group">
   <h2 class="hub-group-title">وضعیت پاکسازی</h2>
   <div class="card settings-card">
-    <p class="muted update-card-caption">حذف برای همیشه است. اول تغییرها را ذخیره کنید.</p>
+    <p class="muted update-card-caption">حذف برای همیشه است.</p>
     <div class="home-panel-grid">
       <div class="stat">
-        <div class="stat-top"><span>آمادهٔ حذف از پایگاه</span></div>
+        <div class="stat-top"><span>آمادهٔ حذف</span></div>
         <strong>{{ purge.ready.total | num }}</strong>
         <span>{{ purge.ready.orders | num }} سفارش · {{ purge.ready.payments | num }} پرداخت</span>
       </div>
@@ -71,7 +66,7 @@
     {% endif %}
 
     <section class="settings-group">
-    <h2 class="hub-group-title">تگ‌های حذف</h2>
+    <h2 class="hub-group-title">چه چیزهایی حذف شوند</h2>
     <div class="card settings-card">
       <p class="muted update-card-caption">وضعیت‌های روشن برای همیشه حذف می‌شوند. سرویس مشتری دست نمی‌خورد.</p>
       {% for section in purge.sections %}
@@ -81,7 +76,7 @@
         {% set tag = row.tag %}
         <label class="ui-switch-row order-purge-tag">
           <span class="ui-switch-copy">
-            <span class="badge {{ purge_tone.get(tag.status, tag.status) }}">{{ tag.label }}</span>
+            <strong>{{ tag.label }}</strong>
             {% if tag.hint %}<small>{{ tag.hint }}</small>{% endif %}
           </span>
           <span class="ui-switch">

@@ -46,7 +46,7 @@ class RowTests(unittest.TestCase):
         name = "<b>x</b>"
         for source in (
             "{{ row_state([('warn', name), ('active', name)]) }}",
-            "{{ item_row('m', '۱', name, name) }}",
+            "{{ item_row('m', name, name) }}",
             "{{ page_links([{'label': name, 'href': '/x', 'icon': 'inbox', 'value': name}]) }}",
         ):
             with self.subTest(source=source):
@@ -54,16 +54,19 @@ class RowTests(unittest.TestCase):
                 self.assertNotIn(name, html)
                 self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
 
-    def test_a_row_with_a_window_is_a_button_and_one_without_is_not(self) -> None:
-        self.assertIn('<button type="button" data-modal-open="m" class="item-open">', draw("{{ item_row('m', '۱', 'الف') }}"))
-        self.assertNotIn("<button", draw("{{ item_row('', '۱', 'الف') }}"))
+    def test_a_row_offers_its_window_and_its_other_actions_only_when_it_has_them(self) -> None:
+        self.assertIn('data-modal-open="m"', draw("{{ item_row('m', 'الف') }}"))
+        self.assertNotIn("<button", draw("{{ item_row('', 'الف') }}"))
+        both = draw("{% call item_row('m', 'الف') %}<form id='other'></form>{% endcall %}")
+        self.assertLess(both.index('data-modal-open="m"'), both.index("id='other'"))
+        self.assertIn("id='other'", draw("{% call item_row('', 'الف') %}<form id='other'></form>{% endcall %}"))
 
     def test_the_state_is_said_in_words_and_left_out_when_there_is_none(self) -> None:
-        on, off, none = (draw("{{ item_row('m', '۱', 'الف', state=state) }}", state=state) for state in (True, False, None))
+        on, off, none = (draw("{{ item_row('m', 'الف', state=state) }}", state=state) for state in (True, False, None))
         self.assertIn(">روشن</span>", on)
         self.assertIn('data-state="off"', off)
         self.assertIn(">خاموش</span>", off)
-        self.assertNotIn("badge", none)
+        self.assertNotIn('class="badge', none)
         self.assertNotIn("data-state", none)
 
     def test_only_the_word_that_matters_most_is_written_in_the_row(self) -> None:

@@ -145,6 +145,14 @@
     return { el: el, button: button, isDanger: isAskedTwice || button.matches('.btn-danger') };
   }
 
+  /** The parts of a second line stand apart in the row by its own dot (panel-rows.css); the card writes that dot. */
+  function separate(copy) {
+    Array.prototype.filter.call(copy.children, function (part) { return !isEmptyText(part.textContent); }).forEach(function (part, index) {
+      var before = part.previousSibling;
+      if (index && !(before && before.nodeType === 3 && before.textContent.trim())) part.before(' · ');
+    });
+  }
+
   function factOf(cell, head) {
     var label = head ? head.textContent.trim() : '';
     if (label === '#') label = NUMBER_LABEL;
@@ -154,6 +162,7 @@
     if (hasOwnText) copy.querySelectorAll('.li-only').forEach(function (el) { el.remove(); });
     copy.querySelectorAll('.person-tag').forEach(function (el) { el.remove(); });
     if (isEmptyText(copy.textContent)) return null;
+    if (copy.matches('.li-sub')) separate(copy);
     return lineOf(label, copy);
   }
 

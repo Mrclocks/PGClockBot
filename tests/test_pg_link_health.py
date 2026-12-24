@@ -146,12 +146,14 @@ class CardTests(unittest.TestCase):
         self.assertIn('<dt>آخرین پاسخ موفق (تهران)</dt><dd><span dir="ltr">۱۱:۳۰:۰۰</span></dd>', html)
         self.assertNotIn("UTC", html)
 
-    def test_status_badge_sits_in_its_own_header_row(self) -> None:
+    def test_the_usual_state_is_not_written(self) -> None:
         health.reset()
         health.record_success(0.05)
+        self.assertNotIn('class="badge', self._render(health.snapshot()))
+        health.record_failure("timeout")
         html = self._render(health.snapshot())
-        self.assertIn('class="home-periods-head link-health-head"', html)
-        self.assertNotIn('class="stat-top"', html)
+        self.assertIn('<span class="badge warn">ناپایدار</span>', html)
+        self.assertIn('action="/pg-link/reconnect"', html)
 
     def test_empty_card_says_there_is_no_data_yet(self) -> None:
         health.reset()

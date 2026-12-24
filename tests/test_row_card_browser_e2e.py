@@ -84,6 +84,18 @@ class RowCardTests(RoutesHarness):
         self.assertEqual(got["card"]["facts"]["شماره"], "۹")
         self.assertIn("modal-user-card", got["open"])
 
+    async def test_the_parts_of_a_second_line_stay_apart_in_the_card(self) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(Payment(id=7, user_id=2, amount=90_000, method="card", status="pending", is_wallet_topup=True))
+            await session.commit()
+
+        def steps(page: Page) -> dict:
+            page.locator("section[aria-label='آخرین پرداخت‌ها'] tbody tr").first.click()
+            return page.evaluate(CARD)["facts"]
+
+        facts = await asyncio.to_thread(_drive, await self.page("/dashboard"), steps)
+        self.assertIn("پرداخت ۷ · شارژ کیف", facts.values())
+
     async def test_no_two_parts_of_a_row_lie_over_each_other(self) -> None:
         for path in ("/gift-codes", "/finance?tab=orders", "/plans"):
             html = await self.page(path)

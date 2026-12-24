@@ -28,11 +28,12 @@
      data-show-ops="{{ '1' if show_ops else '0' }}"
      data-channel="{{ update_channel }}"
      data-migration-blocked="{{ '1' if migration_blocked else '0' }}">
-  <section class="card settings-card upd-card" aria-labelledby="upd-title">
-    <header class="upd-head">
-      <h2 id="upd-title">نسخهٔ پنل</h2>
+  <section class="settings-group" aria-labelledby="upd-title">
+    <header class="group-head">
+      <h2 class="hub-group-title" id="upd-title">نسخهٔ پنل</h2>
       <button type="button" class="icon-btn upd-busy-hide" id="upd-refresh" aria-label="بررسی دوباره" title="بررسی دوباره">{{ icon('refresh', 'ico') }}</button>
     </header>
+    <div class="card upd-card">
 
     {% if migration_blocked and not show_ops %}
     <div class="flash err" id="upd-migration-flash">{{ preflight.get('message') or preflight.get('label') }}</div>
@@ -106,13 +107,15 @@
 
     <p class="upd-note upd-busy-hide" id="upd-idle-note" {% if not upgrading %}hidden{% endif %}>{{ icon('info', 'ico') }}<span>چند دقیقه طول می‌کشد و پنل یک بار دوباره راه‌اندازی می‌شود.</span></p>
     <p class="upd-note upd-busy-only" id="upd-stay-warn" role="status">{{ icon('info', 'ico') }}<span>تا پایان کار، صفحه را نبندید و تازه نکنید.</span></p>
+    </div>
   </section>
 
-  <section class="card upd-card" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl or not cl.get('has_notes') %}hidden{% endif %}>
-    <header class="upd-head">
-      <h2 id="upd-changelog-title">{{ (cl.get('title') if cl else none) or 'تغییرات نسخه جدید' }}</h2>
+  <section class="settings-group" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl or not cl.get('has_notes') %}hidden{% endif %}>
+    <header class="group-head">
+      <h2 class="hub-group-title" id="upd-changelog-title">{{ (cl.get('title') if cl else none) or 'تغییرات نسخه جدید' }}</h2>
       <small id="upd-changelog-count">{% if cl and cl.get('total') %}{{ cl.get('total') | fa }} تغییر{% endif %}</small>
     </header>
+    <div class="card upd-card">
     <div class="upd-notes" id="upd-changelog-blocks">
       {% if cl and cl.get('has_notes') %}
       {% set blocks = cl.get('blocks') or [] %}
@@ -131,5 +134,6 @@
     </div>
     <button type="button" class="btn btn-ghost upd-go" id="upd-changelog-more" aria-expanded="false"
       {% if not cl or (cl.get('total') or 0) <= note_limit %}hidden{% endif %}>{{ icon('eye', 'btn-ico') }}نمایش همهٔ {{ (cl.get('total') or 0) | fa if cl else '' }} تغییر</button>
+    </div>
   </section>
 </div>

@@ -393,7 +393,6 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .home-head h2, .home-today-title { margin: 0; font-size: var(--title-size); font-weight: 700; color: var(--foreground); }
 .page-head-note { font-size: var(--fs-2); white-space: nowrap; }
-.home-dash > .home-group-title { margin: 0 0 var(--space-1); }
 .home-today { display: block; margin-bottom: var(--section-gap); color: inherit; text-decoration: none; }
 .home-today-sum { display: block; margin-top: var(--space-0); font-size: var(--fs-6); line-height: 1.3; overflow-wrap: anywhere; }
 .home-today-sum i, .kpi strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
@@ -404,7 +403,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 .home-bar.is-today svg { color: var(--brand); }
 .home-bar small { font-size: var(--fs-1); color: var(--muted-fg); }
 
-.home-glance { margin-bottom: var(--section-gap); }
+.home-glance { margin-bottom: 0; }
 .home-create { margin-bottom: var(--section-gap); }
 .home-create > .hub-group-title { margin-bottom: var(--space-1); }
 .home-create-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-1_5); }
@@ -609,21 +608,6 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 .funnel-track { fill: var(--fill); }
 .funnel-fill { fill: var(--brand); }
 
-/* A list that is not a table (item_row): the same row as every list, one tap opens the item's window. */
-.item-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
-.item-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); }
-.item-row[hidden] { display: none; }
-.item-row + .item-row { border-top: 1px solid var(--line); }
-.item-open { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1_5); min-width: 0; padding: var(--space-1_5) 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; }
-button.item-open { cursor: pointer; }
-.item-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-0); min-width: 0; }
-.item-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-copy strong { font-size: var(--fs-row); font-weight: 700; }
-.item-copy small { color: var(--muted-fg); font-size: var(--fs-2); }
-.item-end { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: var(--space-0); }
-.item-end b { font-size: var(--fs-3); font-weight: 600; }
-.item-end .badge { min-height: 0; padding: 0; background: none; font-size: var(--fs-2); }
-
 /* A form's optional part, closed until it is wanted: title, one line that names what is inside, a round chevron. */
 .ds .ds-fold { overflow: hidden; border-radius: var(--box-radius, var(--radius)); background: var(--ds-card-bg, var(--bg-card)); }
 .ds .ds-fold > summary { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1_5) var(--box-pad); cursor: pointer; list-style: none; }
@@ -743,8 +727,11 @@ form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bot
 /* A settings group is a title on the page and a card under it, as every other list is. */
 .settings-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .settings-group > .settings-card { margin: 0; }
+.group-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--lbl-h); padding-inline-end: var(--box-pad); }
+.group-head > .hub-group-title { flex: 1 1 auto; min-width: 0; }
 /* A long text on a settings page: one row that opens it (settings-text-rows.js). */
 .setting-text-row { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: 50px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.setting-item > .setting-text-row { min-height: 0; }
 .setting-text-row > .setting-copy { display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--space-hair); min-width: 0; }
 .setting-text-row strong { font-size: var(--fs-3); font-weight: 600; }
 .setting-text-row small { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }

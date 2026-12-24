@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, act_label, empty_state, page_links %}
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_toggle_sec, ds_modal, ds_foot, item_row %}
+{% from "_ds.html" import ds_toggle_sec, ds_modal, ds_foot, item_row, item_table %}
 {% block title %}کمپین‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -16,12 +16,11 @@
 {% macro campaign_progress(progress) %}{% for status, n in progress.items() if n %}{{ n | fa }} {{ recipient_labels[status] }}{% if not loop.last %} · {% endif %}{% endfor %}{% endmacro %}
 
 {% if campaigns %}
-<p class="li-count todo-count">{{ campaigns | length | fa }} کمپین</p>
-<div class="item-list">
+{% call item_table(['کمپین', 'گیرنده‌ها', '', 'وضعیت'], (campaigns | length | fa) ~ ' کمپین') %}
   {% for row, progress in campaigns %}
-  {{ item_row('modal-campaign-' ~ row.id, icon('megaphone'), campaign_title(row), campaign_progress(progress), '', row.status == 'running', campaign_labels[row.status], id='campaign-' ~ row.id) }}
+  {{ item_row('modal-campaign-' ~ row.id, campaign_title(row), campaign_progress(progress), '', row.status == 'running', campaign_labels[row.status], id='campaign-' ~ row.id, open_label='متن و ارسال') }}
   {% endfor %}
-</div>
+{% endcall %}
 {% for row, progress in campaigns %}
 {% call ds_modal('modal-campaign-' ~ row.id, 'megaphone', campaign_title(row)) %}
 {% set running = row.status == 'running' %}

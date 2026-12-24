@@ -26,7 +26,7 @@
 </div>
 {%- endmacro %}
 
-{# A status list (DESIGN_SYSTEM.md §6-2, «فهرست وضعیت»): the list rows of settings_hub with a status badge at the end.
+{# A status list (DESIGN_SYSTEM.md §6-2, «فهرست وضعیت»): the list rows of settings_hub with the state as a word at the end; the usual state is not written.
    ``groups`` hold ``items`` with label, icon, summary, tone (ok, warn, err, neutral), tone_label, badge_class and an optional href;
    a row with a page to fix it links there, a row with an ``action`` is a button that posts it after the confirm
    dialog (its own ``confirm``, ``confirm_title`` and ``confirm_label``, and hidden ``fields`` posted with it), and any
@@ -39,7 +39,7 @@
     {#- The arrow's place is kept on a row without a page only to line its badge up with a badge beside an arrow;
         in a group with no such row the badge sits at the edge, where the arrows are. #}
     {%- set chev = namespace(keep=false) %}
-    {%- for item in group["items"] %}{% if item.tone_label and (item.href or item.action) %}{% set chev.keep = true %}{% endif %}{% endfor %}
+    {%- for item in group["items"] %}{% if item.tone_label and item.tone != 'ok' and (item.href or item.action) %}{% set chev.keep = true %}{% endif %}{% endfor %}
     <div class="hub-list">
       {%- for item in group["items"] %}
       {%- set tag = 'a' if item.href else ('button' if item.action else 'div') %}
@@ -59,7 +59,7 @@
           <span class="hub-label">{{ item.label }}</span>
           <span class="hub-desc">{{ item.summary }}</span>
         </span>
-        {%- if item.tone_label %}<span class="badge {{ item.badge_class }}">{{ item.tone_label }}</span>{% endif %}
+        {%- if item.tone_label and item.tone != 'ok' %}<span class="badge {{ item.badge_class }}">{{ item.tone_label }}</span>{% endif %}
         {%- if item.href or item.action %}
         <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
         {%- elif chev.keep %}

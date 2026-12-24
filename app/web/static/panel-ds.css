@@ -26,7 +26,7 @@
 .ds [hidden], .ds[hidden] { display: none !important; }
 
 /* Text in every control sits on both centre lines. */
-.ds .btn, .ds a.btn, .ds .icon-btn, .ds .ds-del, .ds .ds-add, .ds .ds-mini, .ds .ds-tag, .ds .badge, .ds .ds-badge,
+.ds .btn, .ds a.btn, .ds .icon-btn, .ds .ds-del, .ds .ds-add, .ds .ds-mini, .ds .ds-tag,
 .ds .ds-meta, .ds .ds-tab-count, .ds .section-tabs a, .ds .section-tabs .tab-btn, .ds .ds-seg button,
 .ds .sales-seg button, .ds .sales-seg a, .ds .ds-chips button, .ds .ui-switch-chip {
   display: inline-flex; align-items: center; justify-content: center; text-align: center;
@@ -216,6 +216,10 @@
 .ds .settings-grid { gap: var(--box-gap); }
 /* A setting on one line (name at the right, value at the left) is a row of its own, like a switch. */
 .ds .settings-grid > .setting-item:has(> .setting-line) { grid-column: 1 / -1; }
+/* Rows of settings are divided like the rows of every other list. */
+.ds .settings-grid > .setting-item:not([hidden]) ~ .setting-item.setting-item:has(> :is(.ui-switch-row, .toggle-row, .setting-line, .setting-text-row)) {
+  margin-top: calc(var(--space-1_5) - var(--box-gap)); padding-top: var(--space-1_5); border-top: 1px solid var(--line);
+}
 /* Beside a field whose label carries a «نامحدود» button, a plain label takes the same height, so both inputs start
    on one line. The rows are shared: labels sit at the bottom of the first, inputs in the second, hints (when the
    grid has any) in a third. */
@@ -388,13 +392,14 @@
 .ds .ui-switch-chip:has(input:checked) .ui-switch-copy strong { font-weight: 600; color: var(--sel-fg); }
 .ds .ds-tag:has(input:focus-visible), .ds .ui-switch-chip:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-/* Status tags and counters. */
-.ds .badge, .ds .ds-badge, .ds .ds-meta {
+/* Counters. */
+.ds .ds-meta {
   min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--space-0);
 }
 .ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
-.ds .ds-badge { background: var(--muted); color: var(--muted-fg); }
-.ds .ds-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn-fg); }
+/* A word beside a name («پر مصرف»، «آزمایشی»): coloured, without a capsule, like every state. */
+.ds .ds-badge { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; white-space: nowrap; }
+.ds .ds-badge[data-tone="warn"] { color: var(--warn-fg); }
 
 /* ===================================================================== 8. Switch rows */
 .ds .ui-switch-row.ds-switch, .ds .setting-item > .ui-switch-row, .ds .setting-item > .toggle-row, .ds .ui-switch-list > .ui-switch-row {
@@ -893,7 +898,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .settings-hub { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .settings-hub + .hub-group { margin-top: var(--sec-gap); }
 .ds .hub-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.ds .hub-group-title { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
+.hub-group-title { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .ds .hub-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
 .ds .hub-row {
   position: relative;
@@ -1052,10 +1057,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
 @media (min-width: 1100px) { .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds.upd .upd-card { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
-.ds.upd .upd-head { display: flex; align-items: center; gap: var(--space-1_5); }
-.ds.upd .upd-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--fs-4); font-weight: 700; }
-.ds.upd .upd-head small { color: var(--muted-fg); font-size: var(--fs-2); }
-.ds.upd .upd-head .icon-btn { border-radius: 50%; }
+/* Both titles are as tall as the round button of the first, so the two cards start on one line. */
+.ds.upd .group-head { min-height: var(--ctl-h); }
 .ds.upd .upd-go { width: 100%; }
 
 .ds .upd-hero {
@@ -1079,8 +1082,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--space-0); }
 .ds .upd-arrow .ico { width: 20px; height: 20px; }
 .ds .upd-status {
-  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-0) var(--space-2);
-  border-radius: var(--control-radius); background: color-mix(in srgb, var(--tone) 14%, transparent);
+  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%;
   color: var(--tone-fg); font-size: var(--fs-2); font-weight: 600; text-align: center;
 }
 .ds .upd-status i {
@@ -1114,15 +1116,12 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-notes { display: flex; flex-direction: column; }
 .ds .upd-notes-ver { margin: var(--space-1_5) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 700; text-align: end; }
 .ds .upd-notes-ver:first-child { margin-top: 0; }
-.ds .upd-note-row { --c: var(--brand-fg); display: flex; gap: var(--space-1_5); align-items: flex-start; padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
+.ds .upd-note-row { --c: var(--brand-fg); display: flex; flex-direction: column; gap: var(--space-hair); padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
 .ds .upd-note-row:first-child, .ds .upd-notes-ver + .upd-note-row { border-top: 0; padding-top: 0; }
 .ds .upd-note-row[data-tone="fix"] { --c: var(--ok-fg); }
 .ds .upd-note-row[data-tone="security"] { --c: var(--warn-fg); }
-.ds .upd-tag {
-  flex: 0 0 auto; min-width: 64px; padding: var(--space-hair) var(--space-1); border-radius: var(--control-radius); text-align: center; white-space: nowrap;
-  background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: var(--fs-1); font-weight: 700; line-height: 1.6;
-}
-.ds .upd-note-row p { flex: 1 1 auto; margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }
+.ds .upd-tag { color: var(--c); font-size: var(--fs-2); font-weight: 600; }
+.ds .upd-note-row p { margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }
 .ds .upd-note-row bdi { color: var(--muted-fg); font-size: var(--fs-1); }
 @media (prefers-reduced-motion: reduce) { .ds .upd-fill { transition: none; } }
 .ds .upd-hero[data-tone="ok"] .upd-status i,
@@ -1144,13 +1143,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* ===================================================================== Outage reports (outage_reports.html)
    Operator and province tags sit side by side: each operator keeps its own colour (--op-* tokens), every
    province takes the panel's brand colour, so the two kinds read apart at a glance. */
-.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-0); }
-.ds .badge.og-tag {
-  border-color: var(--edge);
-  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
-  color: var(--tag-color);
-  white-space: nowrap;
-}
+.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-0) var(--space-1_5); }
+.ds .badge.og-tag { color: var(--tag-color); font-weight: 600; }
 .ds .og-tag-count { opacity: 0.8; }
 .ds .og-province { --tag-color: var(--brand-fg); }
 .ds .og-op-mci { --tag-color: var(--op-mci); }

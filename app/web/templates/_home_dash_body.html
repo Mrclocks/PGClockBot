@@ -51,8 +51,10 @@
   {% include "_home_ops.html" %}
   {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
   {{ create_tiles(create_links|default(())) }}
-  <h2 class="hub-group-title home-group-title">یک نگاه</h2>
-  {{ glance(periods) }}
+  <section class="settings-group">
+    <h2 class="hub-group-title">یک نگاه</h2>
+    {{ glance(periods) }}
+  </section>
 
   {{ status_tiles(tiles) }}
   {% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}

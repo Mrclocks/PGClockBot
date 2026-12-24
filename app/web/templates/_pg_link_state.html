@@ -4,14 +4,14 @@
 {%- endmacro %}
 {% set LINK_LABELS = {'err': 'متوقف', 'warn': 'ناپایدار', 'ok': 'عادی', 'neutral': 'بدون داده'} %}
 
-{# One line on the home page: the state, and the cause while the link is not well. The figures are on «سلامت سیستم». #}
+{# One line on the home page: the state while it is not the usual one, and the cause while the link is not well. The figures are on «سلامت سیستم». #}
 {% macro link_health_line(health, href) -%}
 {% from "_icons.html" import icon, icon_tile %}
 {% set tone = link_tone(health) %}
 {% set causes = health.recent_failures | default([]) | selectattr('count') | map(attribute='label') | list %}
 <section class="hub-group home-link-line" aria-label="سلامت ارتباط با پاسارگارد">
   <div class="ds"><div class="hub-list">
-    <a class="hub-row" href="{{ href }}">{{ icon_tile('connection', {'err': 'red', 'warn': 'orange'}.get(tone), 'hub-ico') }}<span class="hub-text"><span class="hub-label">ارتباط با پاسارگارد</span>{% if tone in ('err', 'warn') and causes %}<small class="muted">{{ causes | join('، ') }}</small>{% endif %}</span><span class="badge {{ {'err': 'error'}.get(tone, tone) }}">{{ LINK_LABELS[tone] }}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+    <a class="hub-row" href="{{ href }}">{{ icon_tile('connection', {'err': 'red', 'warn': 'orange'}.get(tone), 'hub-ico') }}<span class="hub-text"><span class="hub-label">ارتباط با پاسارگارد</span>{% if tone in ('err', 'warn') and causes %}<small class="muted">{{ causes | join('، ') }}</small>{% endif %}</span>{% if tone != 'ok' %}<span class="badge {{ {'err': 'error'}.get(tone, tone) }}">{{ LINK_LABELS[tone] }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
   </div></div>
 </section>
 {%- endmacro %}

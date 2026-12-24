@@ -151,7 +151,12 @@
   <p class="muted ssl-status-line">هنوز گواهی صادر نشده.</p>
   {% endif %}
 
-  <h3 class="ssl-subhead">مسیر فایل‌ها</h3>
+</div>
+</section>
+
+<section class="settings-group">
+<h2 class="hub-group-title">مسیر فایل‌ها</h2>
+<div class="card settings-card">
   <pre class="ssl-pre" dir="ltr">fullchain: {{ st.cert_path }}
 privkey:   {{ st.key_path }}{% if st.letsencrypt_live %}
 letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>

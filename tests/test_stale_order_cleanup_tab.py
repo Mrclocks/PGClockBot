@@ -112,7 +112,7 @@ class CleanupTabRenderTests(unittest.TestCase):
 
     def test_cleanup_tab_is_tags_age_auto_and_run_now(self) -> None:
         html = self._render()
-        self.assertIn("تگ‌های حذف", html)
+        self.assertIn("چه چیزهایی حذف شوند", html)
         self.assertIn("حذف از پایگاه الان", html)
         self.assertIn("/finance/cleanup/purge-run", html)
         self.assertNotIn("cancel-pending-orders", html)

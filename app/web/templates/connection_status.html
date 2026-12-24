@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import page_header, act_label %}
+{% from "macros.html" import page_header, act_label, row_actions, empty_state %}
+{% from "_ds.html" import ds_modal, ds_foot %}
 {% block title %}تست اتصال سرویس{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/connection-status.css?v={{ asset_v('connection-status.css') if asset_v is defined else app_version }}"><link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}">{% endblock %}
 {% block content %}
@@ -17,11 +18,9 @@
 {% if request.query_params.get('saved') == '1' %}<div class="flash ok" role="status"><div class="flash-copy">انجام شد. نتیجه‌های جدید بعد از اجرای تست نمایش داده می‌شوند.</div></div>{% endif %}
 
 <div class="connection-setup">
-  <section class="card" aria-labelledby="test-user-title">
-    <div class="connection-card-head">
-      <h2 id="test-user-title">کاربر تست</h2>
-      <span class="badge {{ 'ok' if page.settings.has_account else 'neutral' }}">{{ 'تنظیم شده' if page.settings.has_account else 'تنظیم نشده' }}</span>
-    </div>
+  <section class="settings-group" aria-labelledby="test-user-title">
+    <h2 class="hub-group-title" id="test-user-title">کاربر تست · {{ 'تنظیم شده' if page.settings.has_account else 'تنظیم نشده' }}</h2>
+    <div class="card">
     <p class="muted">کاربر فعالی که مال هیچ مشتری نیست.</p>
     <form method="post" action="/connection-status/account" class="form-stack"
           data-confirm="ثبت کاربر تست، تست‌های فعلی را متوقف و کانفیگ‌ها را از فهرست کاربران مخفی می‌کند. ادامه می‌دهید؟" data-confirm-title="ثبت کاربر تست" data-confirm-label="ثبت">
@@ -33,13 +32,12 @@
       </label>
       <div class="actions"><button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ثبت کاربر تست</button></div>
     </form>
+    </div>
   </section>
 
-  <section class="card" aria-labelledby="test-runtime-title">
-    <div class="connection-card-head">
-      <h2 id="test-runtime-title">تست خودکار <span class="ds-badge" data-tone="warn">{{ heavy_label }}</span></h2>
-      <span class="badge {{ 'ok' if page.settings.enabled else 'neutral' }}">{{ 'روشن' if page.settings.enabled else 'خاموش' }}</span>
-    </div>
+  <section class="settings-group" aria-labelledby="test-runtime-title">
+    <h2 class="hub-group-title" id="test-runtime-title">تست خودکار · {{ 'روشن' if page.settings.enabled else 'خاموش' }} · {{ heavy_label }}</h2>
+    <div class="card">
     <p class="muted">{{ connection_monitor_cost }}</p>
     <p class="muted">بررسی {{ interval_choices.get(page.timing.interval_seconds, '') }} انجام می‌شود.</p>
     {% if page.stop_reason %}
@@ -61,11 +59,13 @@
       <input type="hidden" name="enabled" value="{{ '0' if page.settings.enabled else '1' }}">
       <div class="actions"><button class="btn {{ 'btn-danger' if page.settings.enabled else '' }}" type="submit"{% if not page.settings.enabled and (not page.settings.has_account or not binary_configured) %} disabled{% endif %}>{{ btn_icon('pause' if page.settings.enabled else 'play', 'btn-ico') }}{{ 'توقف تست‌ها' if page.settings.enabled else 'شروع تست‌ها' }}</button></div>
     </form>
+    </div>
   </section>
 
   {#- Its own card: the test card keeps one action (start / stop), and the interval is saved on its own. #}
-  <section class="card" aria-labelledby="monitor-interval-title">
-    <div class="connection-card-head"><h2 id="monitor-interval-title">فاصلهٔ بررسی</h2></div>
+  <section class="settings-group" aria-labelledby="monitor-interval-title">
+    <h2 class="hub-group-title" id="monitor-interval-title">فاصلهٔ بررسی</h2>
+    <div class="card">
     <form method="post" action="/connection-status/interval" class="form-stack" data-autosave>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="form-field">هر چند وقت یک بار
@@ -78,110 +78,131 @@
       </label>
       <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ فاصله</button></div>
     </form>
+    </div>
   </section>
 </div>
 
-<section class="card" id="host-picker" aria-labelledby="host-picker-title">
-  <div class="connection-card-head">
-    <h2 id="host-picker-title">انتخاب کانفیگ‌های اشتراک</h2>
+<section class="settings-group" id="host-picker" aria-labelledby="host-picker-title">
+  <h2 class="hub-group-title" id="host-picker-title">انتخاب کانفیگ‌های اشتراک</h2>
+  <div class="card">
+    <p class="muted">حداکثر ۱۲ کانفیگ در هر دور. کانفیگ تازه را اول فقط شما می‌بینید.</p>
+    {% if host_error %}<div class="flash warn" role="alert"><div class="flash-copy">{{ host_error }}</div></div>{% endif %}
+    {% if page.settings.has_account %}
+    <div class="actions"><a class="btn btn-ghost" href="/connection-status?hosts=1#host-picker">{{ btn_icon('download', 'btn-ico') }}دریافت کانفیگ‌ها از اشتراک</a></div>
+    {% else %}<p class="muted">ابتدا کاربر تست را ثبت کنید.</p>{% endif %}
   </div>
-  <p class="muted">حداکثر ۱۲ کانفیگ در هر دور. کانفیگ تازه را اول فقط شما می‌بینید.</p>
-  {% if host_error %}<div class="flash warn" role="alert"><div class="flash-copy">{{ host_error }}</div></div>{% endif %}
-  {% if page.settings.has_account %}
-  <div class="actions"><a class="btn btn-ghost" href="/connection-status?hosts=1#host-picker">{{ btn_icon('download', 'btn-ico') }}دریافت کانفیگ‌ها از اشتراک</a></div>
-  {% else %}<small class="muted">ابتدا کاربر تست را ثبت کنید.</small>{% endif %}
   {% if hosts is not none %}
-  <div class="connection-config-summary"><span class="badge neutral">{{ hosts.total_count | num }} کانفیگ</span><span class="muted">به ترتیب اشتراک · جزئیات اتصال بدون نمایش اطلاعات محرمانه</span></div>
-  <ol class="connection-config-list" aria-label="کانفیگ‌های اشتراک" role="list">
-    {% for host in hosts.choices %}<li class="connection-config-row" value="{{ host.position + 1 }}">
-      <span class="connection-config-rank" aria-label="ردیف {{ (host.position + 1) | num }}">{{ (host.position + 1) | num }}</span>
-      <div class="connection-config-body">
-        <h3><bdi dir="auto">{{ host.name }}</bdi></h3>
-        <div class="connection-config-details" dir="ltr" aria-label="پروتکل و نوع اتصال">
-          <span class="badge connection-config-protocol">{{ host.details.protocol }}</span>
-          <span class="badge neutral">{{ host.details.transport }}</span>
-          {% if host.details.security %}<span class="badge neutral">{{ host.details.security }}</span>{% endif %}
-          {% if host.details.port %}<span class="muted connection-config-port">پورت {{ host.details.port }}</span>{% endif %}
-        </div>
-        {% if host.issue %}<p class="muted connection-config-note" id="config-issue-{{ host.position }}">{{ reason_labels.get(host.issue, 'این کانفیگ فعلاً قابل تست نیست.') }}</p>{% else %}<p class="muted connection-config-note">آمادهٔ انتخاب</p>{% endif %}
-      </div>
-      <div class="connection-config-action">{% if host.issue %}<button class="btn btn-ghost btn-sm" type="button" disabled aria-describedby="config-issue-{{ host.position }}">{{ btn_icon('pulse', 'btn-ico') }}قابل تست نیست</button>{% else %}<form method="post" action="/connection-status/configs/{{ host.config_key }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn btn-ghost btn-sm" type="submit" aria-label="افزودن {{ host.name }} به تست">{{ btn_icon('plus', 'btn-ico') }}افزودن به تست</button>
-        </form>{% endif %}</div>
-    </li>{% else %}<li class="muted">کانفیگ دیگری در اشتراک پیدا نشد.</li>{% endfor %}
-  </ol>
+  <div class="card card-flush">
+    <div class="table-wrap"><table class="table-compact table-list-sm li-tap" aria-label="کانفیگ‌های اشتراک">
+      <thead><tr>
+        <th>نام</th><th>پروتکل</th><th>اتصال</th><th class="col-status">وضعیت</th><th class="col-hide-sm">توضیح</th><th class="col-actions"><span class="sr-only">اقدام</span></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ hosts.total_count | num }} کانفیگ به ترتیب اشتراک</span></th>
+      </tr></thead>
+      <tbody>
+      {% for host in hosts.choices %}
+        <tr>
+          <td class="li-title"><bdi dir="auto">{{ host.name }}</bdi></td>
+          <td class="li-value"><span dir="ltr">{{ host.details.protocol }}</span></td>
+          <td class="li-sub"><span dir="ltr">{{ host.details.transport }}</span>{% if host.details.security %}<span dir="ltr">{{ host.details.security }}</span>{% endif %}{% if host.details.port %}<span>پورت {{ host.details.port }}</span>{% endif %}</td>
+          <td class="li-badge">{% if host.issue %}<span class="badge neutral">قابل تست نیست</span>{% endif %}</td>
+          <td class="col-hide-sm">{% if host.issue %}{{ reason_labels.get(host.issue, 'این کانفیگ فعلاً قابل تست نیست.') }}{% endif %}</td>
+          <td class="col-actions">
+            {% if not host.issue %}
+            {% call row_actions() %}
+            <form method="post" action="/connection-status/configs/{{ host.config_key }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit" aria-label="افزودن {{ host.name }} به تست">{{ btn_icon('plus', 'btn-ico') }}افزودن به تست</button>
+            </form>
+            {% endcall %}
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        {{ empty_state('کانفیگ دیگری در اشتراک پیدا نشد.', 'pulse', colspan=7) }}
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
   {% if hosts.next_offset %}<div class="actions"><a class="btn btn-ghost" href="/connection-status?hosts=1&amp;host_after={{ hosts.next_offset }}#host-picker">{{ btn_icon('chev', 'btn-ico') }}کانفیگ‌های بعدی</a></div>{% endif %}
   {% endif %}
 </section>
 
-{% for target in page.targets %}
-<section class="card" aria-labelledby="monitor-target-{{ target.id }}">
-  <div class="connection-card-head">
-    <h2 id="monitor-target-{{ target.id }}">{{ target.public_name or target.config_name or 'کانفیگ قبلی ' ~ (target.id | num) }}</h2>
-    <span class="badge {{ {'healthy': 'ok', 'degraded': 'warn', 'down': 'danger'}.get(target.health.status, 'neutral') }}">{{ status_labels[target.health.status] }}</span>
-  </div>
-  <div class="bot-conn-row connection-stats" role="list">
-    <div class="bot-conn is-neutral" role="listitem"><span class="bot-conn-text"><span class="bot-conn-k">تأخیر واقعی</span><span class="bot-conn-cap muted">{% if target.health.delay_ms is not none %}{{ target.health.delay_ms | num }} میلی‌ثانیه{% else %}—{% endif %}</span></span></div>
-    <div class="bot-conn is-neutral" role="listitem"><span class="bot-conn-text"><span class="bot-conn-k">آخرین تست</span><span class="bot-conn-cap muted">{{ checked_time(target.health.checked_at) }}</span></span></div>
-    <div class="bot-conn is-neutral" role="listitem"><span class="bot-conn-text"><span class="bot-conn-k">مسیرهای بررسی‌شده</span><span class="bot-conn-cap muted">{{ target.health.covered | num }} از {{ target.health.expected | num }}</span></span></div>
-  </div>
-  {% if target.reason %}<small class="muted">{{ reason_labels.get(target.reason, 'نتیجهٔ قابل استفاده هنوز ثبت نشده است.') }}</small>{% endif %}
-  {% if target.manual_pending %}<div class="flash info" role="status"><div class="flash-copy">تست در صف است؛ نتیجه بعد از اجرا نمایش داده می‌شود.</div></div>{% endif %}
-  {% if target.test_enabled %}
-  <form method="post" action="/connection-status/targets/{{ target.id }}" id="target-form-{{ target.id }}" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="form-row">
-      <label class="form-field" for="target-name-{{ target.id }}">نام نمایشی در ربات
-        <input id="target-name-{{ target.id }}" name="public_name" maxlength="64" value="{{ target.public_name }}" placeholder="مثلاً سرور آلمان">
-      </label>
-      <label class="form-field" for="target-order-{{ target.id }}">ترتیب نمایش
-        <input id="target-order-{{ target.id }}" name="display_order" type="number" min="0" max="2147483647" dir="ltr" value="{{ target.display_order }}" required>
-        <small class="muted">عدد کوچک‌تر بالاتر نمایش داده می‌شود.</small>
-      </label>
-      <label class="form-field" for="target-public-{{ target.id }}">چه کسی نتیجه را ببیند؟
-        <select id="target-public-{{ target.id }}" name="is_public"><option value="0"{% if not target.is_public %} selected{% endif %}>فقط ادمین</option><option value="1"{% if target.is_public %} selected{% endif %}>کاربران ربات هم ببینند</option></select>
-        <small class="muted">به نام نمایشی و تست خودکار نیاز دارد.</small>
-      </label>
-    </div>
-  </form>
-  <div class="actions connection-actions">
-    <button class="btn" type="submit" form="target-form-{{ target.id }}">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ کانفیگ</button>
-    <form method="post" action="/connection-status/targets/{{ target.id }}/check">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-ghost" type="submit"{% if not page.settings.enabled or target.manual_pending %} disabled{% endif %}>{{ btn_icon('pulse', 'btn-ico') }}تست الان</button>
-    </form>
-    <form method="post" action="/connection-status/targets/{{ target.id }}/pause" data-confirm="تست این کانفیگ متوقف و نتیجهٔ آن از فهرست کاربران مخفی می‌شود. ادامه می‌دهید؟" data-confirm-title="توقف کانفیگ" data-confirm-danger="1" data-confirm-label="توقف">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-danger" type="submit">{{ btn_icon('pause', 'btn-ico') }}توقف کانفیگ</button>
-    </form>
-    <form method="post" action="/connection-status/targets/{{ target.id }}/delete"
-          data-confirm="این کانفیگ از فهرست تست حذف شود؟ تست و نمایش عمومی آن متوقف می‌شود."
-          data-confirm-title="تأیید حذف کانفیگ"
-          data-confirm-danger="1"
-          data-confirm-label="حذف کانفیگ">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-    </form>
-  </div>
-  {% else %}
-  <div class="actions connection-actions">
-    {% if target.config_key %}<form method="post" action="/connection-status/configs/{{ target.config_key }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-ghost" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ کانفیگ</button>
-    </form>{% else %}<small class="muted">این کانفیگ را دوباره انتخاب کنید.</small>{% endif %}
-    <form method="post" action="/connection-status/targets/{{ target.id }}/delete"
-          data-confirm="این کانفیگ از فهرست تست حذف شود؟"
-          data-confirm-title="تأیید حذف کانفیگ"
-          data-confirm-danger="1"
-          data-confirm-label="حذف کانفیگ">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-    </form>
-  </div>
-  {% endif %}
-</section>
-{% else %}<div class="card"><p class="muted">هنوز کانفیگی انتخاب نشده.</p></div>{% endfor %}
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>کانفیگ‌های تست</h2></div>
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
+    {% if page.targets %}
+    <thead><tr>
+      <th>نام</th><th>تأخیر واقعی</th><th>آخرین تست</th><th class="col-hide-sm">مسیرهای بررسی‌شده</th><th class="col-status">وضعیت</th><th class="col-hide-sm">توضیح</th>
+      <th class="col-actions"><span class="sr-only">اقدام</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ page.targets | length | num }} کانفیگ</span></th>
+    </tr></thead>
+    {% endif %}
+    <tbody>
+    {% for target in page.targets %}
+      <tr>
+        <td class="li-title"><bdi dir="auto">{{ target.public_name or target.config_name or 'کانفیگ قبلی ' ~ (target.id | num) }}</bdi></td>
+        <td class="li-value">{% if target.health.delay_ms is not none %}{{ target.health.delay_ms | num }} میلی‌ثانیه{% endif %}</td>
+        <td class="li-sub"><span>{{ checked_time(target.health.checked_at) }}</span>{% if target.is_public %}<span>کاربران می‌بینند</span>{% endif %}{% if target.manual_pending %}<span>تست در صف</span>{% endif %}</td>
+        <td class="col-hide-sm">{{ target.health.covered | num }} از {{ target.health.expected | num }}</td>
+        <td class="li-badge"><span class="badge {{ {'healthy': 'ok', 'degraded': 'warn', 'down': 'danger'}.get(target.health.status, 'neutral') }}">{{ status_labels[target.health.status] }}</span></td>
+        <td class="col-hide-sm">{% if not target.test_enabled and not target.config_key %}این کانفیگ را دوباره انتخاب کنید.{% elif target.reason %}{{ reason_labels.get(target.reason, 'نتیجهٔ قابل استفاده هنوز ثبت نشده است.') }}{% endif %}</td>
+        <td class="col-actions">
+          {% call row_actions() %}
+          {% if target.test_enabled %}
+          <button type="button" class="btn btn-sm" data-modal-open="modal-target-{{ target.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+          <form method="post" action="/connection-status/targets/{{ target.id }}/check">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit"{% if not page.settings.enabled or target.manual_pending %} disabled{% endif %}>{{ btn_icon('pulse', 'btn-ico') }}تست الان</button>
+          </form>
+          <form method="post" action="/connection-status/targets/{{ target.id }}/pause" data-confirm="تست این کانفیگ متوقف و نتیجهٔ آن از فهرست کاربران مخفی می‌شود. ادامه می‌دهید؟" data-confirm-title="توقف کانفیگ" data-confirm-danger="1" data-confirm-label="توقف">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('pause', 'btn-ico') }}توقف کانفیگ</button>
+          </form>
+          {% elif target.config_key %}
+          <form method="post" action="/connection-status/configs/{{ target.config_key }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ کانفیگ</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/connection-status/targets/{{ target.id }}/delete"
+                data-confirm="این کانفیگ از فهرست تست حذف شود؟{% if target.test_enabled %} تست و نمایش عمومی آن متوقف می‌شود.{% endif %}"
+                data-confirm-title="تأیید حذف کانفیگ"
+                data-confirm-danger="1"
+                data-confirm-label="حذف کانفیگ">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+          </form>
+          {% endcall %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز کانفیگی انتخاب نشده.', 'pulse', colspan=8) }}
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
 {% if page.next_id %}<div class="actions"><a class="btn btn-ghost" href="/connection-status?after={{ page.next_id }}">{{ btn_icon('chev', 'btn-ico') }}نتیجه‌های بعدی</a></div>{% endif %}
 </div>
+
+{% for target in page.targets if target.test_enabled %}
+{% call ds_modal('modal-target-' ~ target.id, 'pulse', 'ویرایش کانفیگ') %}
+<form method="post" action="/connection-status/targets/{{ target.id }}" id="target-form-{{ target.id }}" class="form-stack ds-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <section class="ds-sec"><div class="ds-card">
+    <label class="form-field" for="target-name-{{ target.id }}">نام نمایشی در ربات
+      <input id="target-name-{{ target.id }}" name="public_name" maxlength="64" value="{{ target.public_name }}" placeholder="مثلاً سرور آلمان">
+    </label>
+    <label class="form-field" for="target-order-{{ target.id }}">ترتیب نمایش
+      <input id="target-order-{{ target.id }}" name="display_order" type="number" min="0" max="2147483647" dir="ltr" value="{{ target.display_order }}" required>
+      <small class="muted">عدد کوچک‌تر بالاتر نمایش داده می‌شود.</small>
+    </label>
+    <label class="form-field" for="target-public-{{ target.id }}">چه کسی نتیجه را ببیند؟
+      <select id="target-public-{{ target.id }}" name="is_public"><option value="0"{% if not target.is_public %} selected{% endif %}>فقط ادمین</option><option value="1"{% if target.is_public %} selected{% endif %}>کاربران ربات هم ببینند</option></select>
+      <small class="muted">به نام نمایشی و تست خودکار نیاز دارد.</small>
+    </label>
+  </div></section>
+  {{ ds_foot('ذخیرهٔ کانفیگ') }}
+</form>
+{% endcall %}
+{% endfor %}
 {% endblock %}

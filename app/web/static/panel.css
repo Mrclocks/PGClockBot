@@ -800,12 +800,6 @@ html[data-theme="light"] .badge.badge-risk-tag {
   border-color: var(--edge);
   font-weight: 600;
 }
-.badge.badge-inline {
-  font-size: var(--fs-1);
-  padding: var(--space-hair) var(--space-1);
-  line-height: 1.35;
-  flex: 0 0 auto;
-}
 /* A customer's name in a table opens the user card. */
 .cell-user-link { color: inherit; text-decoration: none; }
 button.cell-user-link { padding: 0; border: 0; border-radius: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
@@ -2604,28 +2598,6 @@ a.btn.btn-danger {
 .table-list-sm > tbody > tr > td.li-badge:not(:has(.badge)) { font-size: var(--fs-2); color: var(--muted-fg); white-space: nowrap; }
 .table-list-sm .li-tone-danger { color: var(--destructive-fg); }
 
-/* Every chip (tags, status, «N سرویس») is 20px tall with its text and icon centred. */
-.table-list-sm :is(.li-sub, .li-badge) .badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-hair);
-  box-sizing: border-box;
-  height: 20px;
-  /* The general .badge min-height (--tag-h, 28) would outgrow this 22px row and be cut by its overflow. */
-  min-height: 0;
-  margin: 0;
-  padding: 0 var(--space-1);
-  border-width: 1px;
-  border-style: solid;
-  border-radius: var(--control-radius);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
 /* The nested list «N سرویس» opens: same columns and line heights as the rows. */
 .table-list-sm > tbody > tr > td.li-more { grid-area: more; overflow: visible; white-space: normal; }
 .table-list-sm .li-children {
@@ -2656,7 +2628,6 @@ a.btn.btn-danger {
 /* A child's own «⋯» (one service of a user) sits under the row's menu button, same size. */
 .table-list-sm .li-child > .row-actions { grid-area: act; align-self: center; justify-self: center; width: 32px; height: 32px; min-height: 32px; overflow: visible; }
 .table-list-sm .li-child .row-actions-toggle--icon { box-sizing: border-box; width: 32px; height: 32px; margin: 0; }
-.table-list-sm .li-child > .li-badge .badge { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 20px; min-height: 0; padding: 0 var(--space-1); font-size: var(--fs-1); font-weight: 600; line-height: 1; }
 
 /* Who the person is (_user_identity.html), at the top of the user card and the user and reseller edit modals:
    photo and name with badges, then the @username and the id, each a full-width row that copies on tap. */
@@ -2825,67 +2796,24 @@ tr:last-child td { border-bottom: 0; }
 td.mono { font-size: inherit; }
 input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 
-/* Unified chip tags — compact, soft, one rhythm for badge / ver / role */
+/* The state of a thing is a word in its colour, never a capsule: a tinted capsule is only for a person (.person-tag). */
 .badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-height: 20px;
-  padding: 0 var(--space-1);
-  border-radius: var(--control-radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-2);
+  gap: var(--space-0);
   color: var(--muted-fg);
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
   font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
+  line-height: 1.4;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
-  vertical-align: middle;
+  vertical-align: baseline;
 }
-.badge {
-  background: var(--wash-2);
-  color: var(--muted-fg);
-  border-color: var(--edge);
-}
-.badge.ok, .badge.active, .badge.approved, .badge.delivered, .badge.answered,
-.badge.connected, .badge.healthy {
-  background: var(--ok-wash);
-  color: var(--ok-text);
-  border-color: var(--edge);
-}
-.badge.warn, .badge.pending, .badge.awaiting, .badge.open,
-.badge.connecting {
-  background: var(--warn-wash);
-  color: var(--warn-text);
-  border-color: var(--edge);
-}
-.badge.danger, .badge.bad, .badge.rejected, .badge.blocked, .badge.cancelled, .badge.failed,
-.badge.error, .badge.unhealthy {
-  background: var(--danger-wash);
-  color: var(--danger-text);
-  border-color: var(--edge);
-}
-.badge.info, .badge.paid,
-.badge.role-reseller {
-  background: var(--info-wash);
-  color: var(--info-fg);
-  border-color: var(--edge);
-}
-.badge.role-admin {
-  background: var(--wash-3);
-  color: var(--foreground);
-  border-color: var(--edge);
-}
-.badge.role-user, .badge.fixed, .badge.neutral {
-  background: var(--wash-2);
-  color: var(--muted-fg);
-  border-color: var(--edge);
-}
+.badge:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy) { color: var(--ok-fg); }
+.badge:is(.warn, .pending, .awaiting, .open, .connecting) { color: var(--warn-fg); }
+.badge:is(.danger, .bad, .rejected, .blocked, .cancelled, .failed, .error, .unhealthy) { color: var(--destructive-fg); }
+.badge:is(.info, .paid, .role-reseller) { color: var(--brand-fg); }
+.badge.role-admin { color: var(--foreground); }
 
 /* Status column: chips sit in a row when there is room, wrap with a real gap. */
 .status-tags {
@@ -2923,6 +2851,8 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   animation: flash-in var(--motion-med) var(--ease-out) both;
 }
 /* Author .flash { display:flex } would otherwise override UA [hidden] on login */
+/* A note inside a card starts where the card's other lines start. */
+.card:not(.card-flush) .flash:not(.is-floating) { margin: 0; padding: 0; }
 .flash[hidden] {
   display: none !important;
 }
@@ -4292,18 +4222,14 @@ form.settings-form > .actions.sticky-actions,
   display: block;
   max-height: 220px;
   overflow: auto;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-family: var(--font);
   font-size: var(--fs-1);
   direction: ltr;
   text-align: left;
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--muted);
   margin: 0;
   max-width: 100%;
-  box-sizing: border-box;
 }
 .ssl-status-line {
   margin: 0;
@@ -6530,56 +6456,6 @@ html[data-theme="light"] .auth-panel:not(.auth-panel--stage) {
 }
 html[data-theme="light"] th { color: var(--foreground); }
 
-/* Badges / tags — readable on light surfaces (same compact chip metrics) */
-html[data-theme="light"] .badge {
-  border-color: var(--edge);
-  background: var(--wash-2);
-  color: var(--muted-fg);
-}
-html[data-theme="light"] .badge.ok,
-html[data-theme="light"] .badge.active,
-html[data-theme="light"] .badge.approved,
-html[data-theme="light"] .badge.delivered,
-html[data-theme="light"] .badge.answered,
-html[data-theme="light"] .badge.connected,
-html[data-theme="light"] .badge.healthy {
-  background: var(--ok-wash);
-  color: var(--ok-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.warn,
-html[data-theme="light"] .badge.pending,
-html[data-theme="light"] .badge.awaiting,
-html[data-theme="light"] .badge.open,
-html[data-theme="light"] .badge.connecting {
-  background: var(--warn-wash);
-  color: var(--warn-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.danger,
-html[data-theme="light"] .badge.bad,
-html[data-theme="light"] .badge.rejected,
-html[data-theme="light"] .badge.blocked,
-html[data-theme="light"] .badge.cancelled,
-html[data-theme="light"] .badge.failed,
-html[data-theme="light"] .badge.error,
-html[data-theme="light"] .badge.unhealthy {
-  background: var(--danger-wash);
-  color: var(--danger-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.info,
-html[data-theme="light"] .badge.paid,
-html[data-theme="light"] .badge.role-reseller {
-  background: var(--info-wash);
-  color: var(--brand-fg);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.role-admin {
-  background: var(--wash-3);
-  color: var(--foreground);
-  border-color: var(--edge);
-}
 html[data-theme="light"] .identity-chip {
   border-color: var(--edge);
   background: var(--wash-2);
@@ -8945,8 +8821,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 }
 
 /* ---- Bot and PasarGuard overviews: server meters, live traffic, users share, nodes ---- */
-.ov-head { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1_5); }
-.ov-head > :first-child { flex: 1 1 auto; min-width: 0; }
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }
 .ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-fg) 22%, transparent); }
 .ov-live.is-stale i { background: var(--muted-fg); box-shadow: none; }
@@ -9029,6 +8903,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-node-traffic > div { display: flex; justify-content: space-between; gap: var(--space-1); }
 .ov-node-traffic dt { color: var(--muted-fg); white-space: nowrap; }
 .ov-node-traffic dd { margin: 0; white-space: nowrap; }
+.ov-node-traffic bdi { font-weight: 600; }
 
 @media (max-width: 820px) {
   .ov-tables { grid-template-columns: 1fr; gap: var(--section-gap); }
@@ -9101,22 +8976,9 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   /* The auto-delete switch and the grace period: one full-width column, like every switch list. */
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin-top: var(--space-1);
   align-items: end;
-}
-.order-purge-tag .ui-switch-copy {
-  align-items: flex-start;
-  gap: var(--space-hair);
-  min-width: 0;
-}
-.order-purge-tag .ui-switch-copy .badge {
-  flex: 0 0 auto;
-  width: fit-content;
-}
-.order-purge-tag .ui-switch-copy small {
-  color: var(--muted-fg);
-  line-height: 1.35;
 }
 @media (max-width: 640px) {
   .order-purge-tags { grid-template-columns: 1fr; }
@@ -9135,44 +8997,21 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   }
 }
 
-/* Connection health card: title at the start, a compact status badge at the end. */
-.link-health-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  flex-wrap: wrap;
-}
-.link-health-head > h2 { margin: 0; }
-.link-health-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 0 0 auto;
-}
-.link-health-actions > .badge {
-  flex: 0 0 auto;
-  width: auto;
-  white-space: nowrap;
-}
-.link-health-reconnect {
-  display: inline-flex;
-  margin: 0;
-}
-/* Summary row: four figures across on wide cards, two by two on phones. */
-.link-health-summary { margin-bottom: var(--space-2); }
-.link-health-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container home-periods (min-width: 640px) {
-  .link-health-figures { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* The link to PasarGuard: what matters first, then one group for each detail. */
+.link-health { container: link-health / inline-size; display: flex; flex-direction: column; gap: var(--section-gap); }
+.link-health > .settings-group > .card, .link-health-grid > .settings-group > .card { margin: 0; }
+.link-health .ov-facts dd { font-size: var(--fs-3); }
+@container link-health (min-width: 640px) {
+  .link-health .ov-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 }
 /* Detail boxes share one row on wide cards and stretch to the same height. */
 .link-health-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-2);
+  gap: var(--section-gap);
   align-items: stretch;
 }
-@container home-periods (min-width: 640px) {
+@container link-health (min-width: 640px) {
   .link-health-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }
 /* Label-and-value rows; the three-column form is a small table (label, median, p95). */
@@ -9189,7 +9028,8 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   padding-block: var(--space-0);
   border-bottom: 1px solid var(--border);
 }
-.link-health-rows > div:last-child { border-bottom: 0; }
+.link-health-rows > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.link-health-rows > div:first-child { padding-top: 0; }
 .link-health-rows-3 > div { grid-template-columns: minmax(0, 1fr) 4.75rem 4.75rem; }
 .link-health-rows dt {
   margin: 0;
@@ -9212,8 +9052,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   color: var(--muted-fg);
 }
 .link-health-foot {
-  margin: auto 0 0;
-  padding-top: var(--space-1);
+  margin: 0;
   font-size: var(--fs-2);
 }
 

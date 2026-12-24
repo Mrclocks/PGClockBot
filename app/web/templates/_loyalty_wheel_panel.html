@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon %}
 {# Lucky wheel editor — the club's «چرخ شانس» page #}
-{% from "macros.html" import person_tag, row_actions, empty_state %}
-{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "macros.html" import person_tag, empty_state %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
@@ -48,19 +48,16 @@
 {% elif pool_size == 0 %}<div class="flash err"><p class="flash-copy">هیچ بخش روشنی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</p></div>{% endif %}
 {% if pool_size > 16 %}<div class="flash warn"><p class="flash-copy">با بیشتر از ۱۶ بخش، مینی‌اپ جایزه‌ها را فهرستی نشان می‌دهد.</p></div>{% endif %}
 {% if live_prizes %}
-<p class="li-count todo-count">{{ live_prizes | length | fa }} بخش</p>
-<div class="item-list">
+{% call item_table(['بخش', 'جزئیات', 'شانس', 'وضعیت'], (live_prizes | length | fa) ~ ' بخش') %}
   {% for prize in live_prizes %}
-  {% call item_row('wheel-prize-' ~ prize.id, positions.get(prize.id, loop.index) | num, prize.label, prize_caption(prize), 'شانس ' ~ chances[prize.id] if prize.id in chances else '', prize.id in chances, '' if prize.id in chances or not prize.enabled else 'سقف پر شده') %}
-    {% call row_actions() %}
+  {% call item_row('wheel-prize-' ~ prize.id, prize.label, 'خانهٔ ' ~ (positions.get(prize.id, loop.index) | num) ~ ' · ' ~ prize_caption(prize), 'شانس ' ~ chances[prize.id] if prize.id in chances else '', prize.id in chances, '' if prize.id in chances or not prize.enabled else 'سقف پر شده') %}
     <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/archive"
           data-confirm="این بخش حذف شود؟ از استخر چرخش خارج می‌شود." data-confirm-title="حذف بخش چرخ" data-confirm-danger="1" data-confirm-label="حذف">
       <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-</div>
+{% endcall %}
 {% else %}
 <div class="card">{{ empty_state('هنوز بخشی روی چرخ نیست.', 'loyalty', action_label='بخش جدید', action_modal='modal-wheel-new') }}</div>
 {% endif %}

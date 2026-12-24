@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Rewards editor — the club's «جوایز» page #}
-{% from "macros.html" import row_actions, empty_state, list_find %}
-{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "macros.html" import empty_state, list_find %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
@@ -9,22 +9,18 @@
 {% set reward_units = {'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪'} %}
 {% set amount_types = reward_units.keys() | list %}
 {% set live_rewards = rewards | rejectattr('archived') | list %}
-{% set reward_icons = {'traffic_gb': 'traffic', 'time_days': 'time', 'wallet_credit': 'wallet', 'discount_percent': 'discounts'} %}
 {% if live_rewards %}
 {% if live_rewards | length > 3 %}{{ list_find('reward-list', 'نام جایزه') }}{% endif %}
-<p class="li-count todo-count">{{ live_rewards | length | fa }} جایزه</p>
-<div class="item-list" id="reward-list">
+{% call item_table(['جایزه', 'نوع', 'هزینه', 'وضعیت'], (live_rewards | length | fa) ~ ' جایزه', 'reward-list') %}
   {% for reward in live_rewards %}
-  {% call item_row('modal-reward-' ~ reward.id, btn_icon(reward_icons.get(reward.reward_type, 'gift')), reward.name, reward_type_labels.get(reward.reward_type, reward.reward_type) ~ (' · ' ~ (reward.redemption_count | num) ~ ' بار گرفته شد' if reward.redemption_count else ''), (reward.points_cost | num) ~ ' امتیاز', reward.enabled) %}
-    {% call row_actions() %}
+  {% call item_row('modal-reward-' ~ reward.id, reward.name, reward_type_labels.get(reward.reward_type, reward.reward_type) ~ (' · ' ~ (reward.redemption_count | num) ~ ' بار گرفته شد' if reward.redemption_count else ''), (reward.points_cost | num) ~ ' امتیاز', reward.enabled) %}
     <form method="post" action="/loyalty/rewards/{{ reward.id }}/archive"
           data-confirm="این جایزه حذف شود؟ از لیست فعال‌ها خارج می‌شود." data-confirm-title="حذف جایزه" data-confirm-danger="1" data-confirm-label="حذف">
       <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-</div>
+{% endcall %}
 {% else %}
 <div class="card">{{ empty_state('هنوز جایزه‌ای نساخته‌اید.', 'gift', action_label='جایزهٔ جدید', action_modal='modal-reward-new') }}</div>
 {% endif %}

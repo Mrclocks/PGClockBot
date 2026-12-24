@@ -318,6 +318,11 @@
 </h2>
 {%- endmacro %}
 
+{# The title of a group of the page: small and grey above its card; what stands at the other end comes from the caller. #}
+{% macro group_head(text) -%}
+<header class="group-head"><h2 class="hub-group-title">{{ text }}</h2>{% if caller is defined %}{{ caller() }}{% endif %}</header>
+{%- endmacro %}
+
 {% macro page_title(name, text, tone='brand', help=None, note='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
