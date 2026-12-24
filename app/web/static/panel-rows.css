@@ -241,6 +241,11 @@
 .card-buttons > .btn { width: 100%; }
 .card-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; }
 .card-group-title { margin: 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
+/* The actions of the row a card was opened from (user-card-actions.js), two in a line while they fit. */
+.user-card-row-actions-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.user-card-row-actions-grid > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
+.user-card-row-actions-grid > form { display: flex; margin: 0; }
+.user-card-row-actions-grid :is(.btn, button) { width: 100%; }
 .card-rows { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--bg-card); }
 .card-rows form { margin: 0; }
 .card-row {

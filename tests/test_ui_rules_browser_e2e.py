@@ -11,7 +11,8 @@ from tests.test_ui_polish_browser_e2e import WEB, _launch, _Pages
 
 LONG = "پلن ویژهٔ سه‌ماههٔ خانوادگی با حجم دویست گیگابایت و اتصال هم‌زمان ده دستگاه برای همهٔ اعضا"
 ROOTS = "".join(f'<link rel="stylesheet" href="/static/{name}">' for name in
-                ("panel.css", "panel-ds.css", "panel-nav-modes.css", "panel-look.css"))
+                ("panel.css", "panel-ds.css", "panel-nav-modes.css", "panel-look.css",
+                 "panel-rows.css"))
 
 
 def _dismiss_button() -> str:
