@@ -84,9 +84,6 @@ class DashboardAndBulkTests(unittest.TestCase):
         self.assertIn("clip:", dismiss_css)
         # No orange edge line on alert rows — circle beside name instead
         self.assertNotIn(".users-row.has-alert > td:first-child", css)
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("cell-name-primary", users)
-        self.assertIn("sel.id", users)
         self.assertIn("nth-last-child(1 of :not(script)", css)
         self.assertIn("place-items: center", css.split(".table-bulk-op-count")[1][:400])
 

@@ -160,10 +160,10 @@ class DeleteBotUserBehaviorTests(unittest.IsolatedAsyncioTestCase):
 
 class DeleteConfirmCopyTests(unittest.TestCase):
     def test_delete_confirm_mentions_bot_recreate(self):
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
+        card = Path("app/web/templates/_user_card_actions.html").read_text(encoding="utf-8")
         edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
         needle = "اگر دوباره به ربات پیام بدهد"
-        self.assertIn(needle, users)
+        self.assertIn(needle, card)
         self.assertIn(needle, edit)
 
 

@@ -633,20 +633,6 @@ html[data-theme="light"] .channel-badge-dev {
   white-space: nowrap;
   font-weight: 500;
 }
-/* Two tags per row; 3rd wraps. Column grows via .col-name min-width. */
-.cell-name-tags {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  justify-content: start;
-  align-items: center;
-  gap: var(--space-0);
-  width: max-content;
-  max-width: 100%;
-}
-.cell-name-tags > .badge {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
 .cell-name-primary > .alert-dot {
   flex: 0 0 auto;
 }

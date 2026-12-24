@@ -53,11 +53,11 @@ class ListLineTests(RoutesHarness):
                 self.assertEqual(row["text"], "۳۰ گیگ · ۹۰ روز خارج از سقف منبع ناقص")
                 self.assertEqual((row["cut"], row["title"], row["under"]), ([], 22, True))
 
-    async def test_the_volume_of_a_service_is_whole_beside_a_long_plan_name(self) -> None:
+    async def test_the_volume_of_a_service_is_whole_whatever_its_plan_is_called(self) -> None:
         for width in (320, 390):
             with self.subTest(width=width):
-                row = next(row for row in await self.rows("/users", width) if LONG_PLAN in row["text"])
-                self.assertIn("· ۳۰ گیگ", row["text"])
+                row = next(row for row in await self.rows("/users", width) if "۳۰ گیگ" in row["text"])
+                self.assertNotIn(LONG_PLAN, row["text"], "the plan's name is on the card")
                 self.assertEqual((row["cut"], row["under"]), ([], True))
 
     async def test_a_ticket_title_is_one_line_with_a_category(self) -> None:

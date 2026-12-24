@@ -111,7 +111,7 @@ class ModalScrollLockTests(unittest.TestCase):
             css,
         )
         self.assertNotIn("padding-inline: calc(var(--space-3) + 14px);", css)
-        # Shared frost tokens + sticky frosted head/footer
+        # Shared solid surface of the sticky head/footer: what scrolls under them does not show through
         self.assertIn("--modal-frost-bg:", css)
         self.assertIn("--modal-save-pad-y: var(--space-2_5);", css)
         shared_sel = (
@@ -121,7 +121,7 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn(shared_sel, css)
         shared_block = css.split(shared_sel, 1)[1].split("}", 1)[0]
         self.assertIn("background: var(--modal-frost-bg);", shared_block)
-        self.assertIn("backdrop-filter: var(--modal-frost-blur);", shared_block)
+        self.assertNotIn("backdrop-filter", shared_block)
         head_sel = (
             '.ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head {'
         )

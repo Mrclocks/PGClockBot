@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DeleteWalletWarnTests(unittest.TestCase):
     def test_users_delete_warns_wallet(self):
-        html = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
+        html = (ROOT / "app/web/templates/_user_card_actions.html").read_text(encoding="utf-8")
         self.assertIn("wallet_balance", html)
         self.assertIn("موجودی کیف پول", html)
         self.assertIn("سفارش‌ها", html)
