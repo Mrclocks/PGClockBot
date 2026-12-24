@@ -14,10 +14,10 @@
     unknown: "معلوم نیست ذخیره شد یا نه؛ صفحه را تازه کنید.",
   };
 
-  /** The saved entries with the values of one field replaced. Files are never sent in the background. */
+  /** The saved entries with the values of one field replaced. */
   function withField(saved, name, values) {
     return saved
-      .filter(function (entry) { return entry[0] !== name && typeof entry[1] === "string"; })
+      .filter(function (entry) { return entry[0] !== name; })
       .concat(values.map(function (value) { return [name, value]; }));
   }
 
@@ -25,25 +25,26 @@
     return entries.filter(function (entry) { return entry[0] === name; }).map(function (entry) { return entry[1]; });
   }
 
-  /** Has anything but the instant fields moved away from what is saved? */
-  function isTyped(saved, now, instantNames) {
-    function key(entries) {
-      return JSON.stringify(entries.filter(function (entry) {
-        return entry[0] !== "csrf_token" && instantNames.indexOf(entry[0]) === -1;
-      }).map(function (entry) { return [entry[0], typeof entry[1] === "string" ? entry[1] : entry[1].name + entry[1].size]; }));
+  /** The names, instant fields aside, whose value has moved away from what is saved. */
+  function typedNames(saved, now, instantNames) {
+    function key(entries, name) {
+      return JSON.stringify(valuesOf(entries, name).map(function (value) { return typeof value === "string" ? value : value.name + value.size; }));
     }
-    return key(saved) !== key(now);
+    var names = saved.concat(now).map(function (entry) { return entry[0]; });
+    return names.filter(function (name, index) {
+      return names.indexOf(name) === index && name !== "csrf_token" && instantNames.indexOf(name) === -1 && key(saved, name) !== key(now, name);
+    });
   }
 
   /** «ok», «err» or null (the server did not say) for the page the save came back with. */
   function answerOf(url, errorText) {
     var params = new URL(url, "http://panel.invalid").searchParams;
-    if (params.has("err") || errorText) return "err";
+    if (params.has("err") || params.has("error") || errorText) return "err";
     return params.has("ok") || params.has("saved") ? "ok" : null;
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { withField: withField, valuesOf: valuesOf, isTyped: isTyped, answerOf: answerOf };
+    module.exports = { withField: withField, valuesOf: valuesOf, typedNames: typedNames, answerOf: answerOf };
     return;
   }
 
@@ -81,6 +82,8 @@
   function isInstant(field) {
     if (!nameOf(field) || field.hasAttribute("data-ui-select-mirror") || field.disabled || field.closest("[data-pay-dest-list], [data-force-channels-list], [data-guides-list]")) return false;
     if (field.matches("[data-save-now]")) return true;
+    // A switch that only answers a question about a typed field goes with that field, by the button.
+    if (field.closest("[data-save-with-button]")) return false;
     return (field.type === "checkbox" && Boolean(field.closest(".ui-switch"))) || field.type === "select-one" || field.type === "radio";
   }
 
@@ -107,12 +110,14 @@
     });
   }
 
-  /** A switch whose «on» accepts a risk asks with the warning that stands under it. */
+  /** A switch whose «on» accepts a risk asks with the warning that stands under it, or with its own (data-ask-on). */
   function agree(field) {
-    var note = field.type === "checkbox" && field.checked && field.closest(".setting-item--risk");
-    var text = note && note.querySelector('[role="note"]');
+    var isOn = field.type === "checkbox" && field.checked;
+    var note = isOn && field.closest(".setting-item--risk");
+    var warning = note && note.querySelector('[role="note"]');
+    var text = isOn && (field.getAttribute("data-ask-on") || (warning && warning.textContent.trim()));
     if (!text || !root.panelConfirm) return Promise.resolve(true);
-    return root.panelConfirm({ title: "روشن شود؟", message: text.textContent.trim(), confirmLabel: "روشن کن", warn: true })
+    return root.panelConfirm({ title: "روشن شود؟", message: text, confirmLabel: "روشن کن", warn: true })
       .then(function (answer) { return Boolean(answer && answer.ok); });
   }
 
@@ -134,7 +139,8 @@
 
   function post(form, entries) {
     var body = new FormData();
-    entries.forEach(function (entry) { if (entry[0] !== "csrf_token") body.append(entry[0], entry[1]); });
+    // Files are never sent in the background.
+    entries.forEach(function (entry) { if (entry[0] !== "csrf_token" && typeof entry[1] === "string") body.append(entry[0], entry[1]); });
     if (root.panelEnsureCsrfField) root.panelEnsureCsrfField(form);
     body.append("csrf_token", (form.elements.csrf_token || {}).value || "");
     var abort = new AbortController();
@@ -153,9 +159,9 @@
   }
 
   function attach(form) {
-    var bar = form.querySelector(".sticky-actions") || form.querySelector(".actions");
+    var bars = Array.from(form.querySelectorAll(form.querySelector(".sticky-actions") ? ".sticky-actions" : ".actions"));
     var fields = Array.prototype.filter.call(form.elements, isInstant);
-    if (!bar) return;
+    if (!bars.length) return;
     var names = fields.map(nameOf);
     var saved = null;
     var queue = Promise.resolve();
@@ -164,7 +170,16 @@
     function now() { return Array.from(new FormData(form).entries()); }
     // Taken at the first touch: a script may still be filling the fields when the page opens.
     function remember() { if (!saved) saved = now(); }
-    function place() { bar.hidden = !(waiting.length || (saved && isTyped(saved, now(), names))); }
+    /** Each button shows while something in its own part of the form waits for it. */
+    function place() {
+      var pending = saved ? waiting.concat(typedNames(saved, now(), names)) : [];
+      bars.forEach(function (bar) {
+        var part = (bars.length > 1 && bar.closest(".ds-sec")) || form;
+        bar.hidden = !Array.prototype.some.call(form.elements, function (field) {
+          return pending.indexOf(nameOf(field)) !== -1 && part.contains(field);
+        });
+      });
+    }
 
     /** ``quiet``: the caller shows a refusal itself, and keeps what was typed. */
     function save(name, values, canUndo, quiet) {
@@ -174,6 +189,7 @@
           if (result.answer === "gone") return result;
           if (result.answer === "ok") {
             saved = withField(saved, name, values);
+            form.dispatchEvent(new CustomEvent("panel:setting-saved", { detail: { name: name, values: values } }));
             toast(canUndo ? TEXT.saved : TEXT.undone, "ok", canUndo && function () { show(form, name, before); save(name, before, false); });
           } else if (quiet) {
             return result;

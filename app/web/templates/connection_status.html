@@ -66,7 +66,7 @@
   {#- Its own card: the test card keeps one action (start / stop), and the interval is saved on its own. #}
   <section class="card" aria-labelledby="monitor-interval-title">
     <div class="connection-card-head"><h2 id="monitor-interval-title">فاصلهٔ بررسی</h2></div>
-    <form method="post" action="/connection-status/interval" class="form-stack">
+    <form method="post" action="/connection-status/interval" class="form-stack" data-autosave>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="form-field">هر چند وقت یک بار
         <select name="seconds" aria-describedby="monitor-interval-help">

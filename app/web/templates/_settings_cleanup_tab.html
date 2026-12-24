@@ -46,7 +46,7 @@
   </div>
   </section>
 
-  <form method="post" action="{{ cleanup_settings_action }}" class="settings-form">
+  <form method="post" action="{{ cleanup_settings_action }}" class="settings-form" data-autosave>
     {% if purge.expiry %}
     <section class="settings-group">
     <h2 class="hub-group-title">لغو خودکار خرید نیمه‌تمام</h2>
@@ -87,6 +87,7 @@
           <span class="ui-switch">
             <input type="checkbox" name="t_{{ tag.token }}" value="1"
                    aria-label="{{ section.title }}: {{ tag.label }}"
+                   {% if purge.auto_on %}data-ask-on="حذف خودکار روشن است؛ «{{ tag.label }}» هم بعد از مهلت برای همیشه حذف می‌شود."{% endif %}
                    {% if row.on %}checked{% endif %} />
             <span class="ui-switch-track" aria-hidden="true"></span>
           </span>
@@ -105,7 +106,7 @@
         <label class="ui-switch-row">
           <span class="ui-switch-copy"><strong>حذف خودکار</strong><small>هر ساعت · حذف دائمی از پایگاه</small></span>
           <span class="ui-switch">
-            <input type="checkbox" name="auto" value="1" {% if purge.auto_on %}checked{% endif %} />
+            <input type="checkbox" name="auto" value="1" data-ask-on="وضعیت‌های روشن، بعد از مهلت برای همیشه از پایگاه داده حذف می‌شوند." {% if purge.auto_on %}checked{% endif %} />
             <span class="ui-switch-track" aria-hidden="true"></span>
           </span>
         </label>

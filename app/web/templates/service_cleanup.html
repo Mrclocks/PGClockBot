@@ -21,7 +21,7 @@
 </div>
 </section>
 
-<form method="post" action="{{ save_action }}" class="settings-form" id="service-cleanup-form">
+<form method="post" action="{{ save_action }}" class="settings-form" id="service-cleanup-form" data-autosave>
   <div class="card settings-card">
     <label class="toggle-row ui-switch-row settings-card-switch">
       <span class="ui-switch-copy">
@@ -29,7 +29,7 @@
         {{ setting_help("بعد از مهلت، سرویس و کاربر پنل آن حذف می‌شود.") }}
       </span>
       <span class="ui-switch">
-        <input type="checkbox" name="time_on" value="1" aria-label="حذف خودکار سرویس منقضی" {% if policy.time_on %}checked{% endif %} />
+        <input type="checkbox" name="time_on" value="1" data-ask-on="سرویس منقضی بعد از مهلت، همراه کاربر پنلش برای همیشه حذف می‌شود." aria-label="حذف خودکار سرویس منقضی" {% if policy.time_on %}checked{% endif %} />
         <span class="ui-switch-track" aria-hidden="true"></span>
       </span>
     </label>
@@ -65,7 +65,7 @@
         {{ setting_help("سرویسی که حجمش تمام شده") }}
       </span>
       <span class="ui-switch">
-        <input type="checkbox" name="volume_on" value="1" aria-label="حذف خودکار سرویس بی‌حجم" {% if policy.volume_on %}checked{% endif %} />
+        <input type="checkbox" name="volume_on" value="1" data-ask-on="سرویس بی‌حجم بعد از مهلت، همراه کاربر پنلش برای همیشه حذف می‌شود." aria-label="حذف خودکار سرویس بی‌حجم" {% if policy.volume_on %}checked{% endif %} />
         <span class="ui-switch-track" aria-hidden="true"></span>
       </span>
     </label>

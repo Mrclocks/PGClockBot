@@ -44,7 +44,7 @@
 <div class="card">{{ empty_state('هنوز کمپینی نساخته‌اید.', 'megaphone', action_label='کمپین جدید', action_modal='modal-campaign-new') }}</div>
 {% endif %}
 
-<form method="post" action="/campaigns/optout-button" class="form-stack ds-page-form" id="optout-button">
+<form method="post" action="/campaigns/optout-button" class="form-stack ds-page-form" id="optout-button" data-autosave>
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 {% call ds_toggle_sec('دکمهٔ «قطع پیام‌های پیشنهادی»', 'زیر هر پیام کمپین. با ‎/marketing هم خاموش می‌شود.', 'optout_enabled', 'optout-enabled', optout.enabled) %}
 <label class="form-field">متن دکمه<input name="optout_label" value="{{ optout.label }}" maxlength="{{ optout_label_limit }}" placeholder="قطع پیام‌های پیشنهادی"></label>

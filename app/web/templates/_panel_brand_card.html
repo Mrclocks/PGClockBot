@@ -5,7 +5,7 @@
 {% set own = brand_values or {} %}
 {% set own_color = own.get('color', '') %}
 {% set fallback_name = 'نام پلتفرم' if shop_mode else 'MrClockBot' %}
-<form method="post" action="{{ brand_form_action }}" enctype="multipart/form-data" class="settings-form" id="panel-brand-form" data-panel-brand-form>
+<form method="post" action="{{ brand_form_action }}" enctype="multipart/form-data" class="settings-form" id="panel-brand-form" data-panel-brand-form data-autosave>
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <section class="settings-group">
   <h2 class="hub-group-title">برند وب‌پنل</h2>

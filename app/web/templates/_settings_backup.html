@@ -39,7 +39,7 @@
 </section>
 
 {% if backup_schedule_groups %}
-<form method="post" action="/settings?tab=backup" class="settings-form" id="backup-schedule-form">
+<form method="post" action="/settings?tab=backup" class="settings-form" id="backup-schedule-form" data-autosave>
   {% for group_name, fields in backup_schedule_groups.items() %}
   <section class="settings-group">
   {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}

@@ -396,7 +396,7 @@
       refreshForm(t);
       // Show-when rules and page scripts hide fields on change, which can leave a field without a partner.
       if (event.type === "change") syncAllPairs(document);
-      if (event.type === "change" && t.matches && t.matches("[data-ds-submit-on-change]") && t.form) {
+      if (event.type === "change" && t.matches && t.matches("[data-ds-submit-on-change]") && t.form && !t.form.matches("[data-autosave]")) {
         t.form.requestSubmit ? t.form.requestSubmit() : t.form.submit();
       }
     };

@@ -35,4 +35,4 @@ def register_campaign_optout_pages(app: FastAPI, *, require_staff: Callable, get
         except ValueError as exc:
             await rollback_quiet(session)
             return redirect(CAMPAIGNS_PATH, str(exc))
-        return redirect(f"{CAMPAIGNS_PATH}#{OPTOUT_SECTION}")
+        return redirect(f"{CAMPAIGNS_PATH}?saved=1#{OPTOUT_SECTION}")

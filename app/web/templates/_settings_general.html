@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "_ds.html" import ds_switch, ico %}
-<form method="post" action="/settings?tab=general" class="settings-form" id="panel-general-form">
+<form method="post" action="/settings?tab=general" class="settings-form" id="panel-general-form" data-autosave>
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <section class="settings-group">
   <h2 class="hub-group-title">وب و عمومی</h2>
@@ -17,7 +17,7 @@
           <input name="CURRENCY" value="{{ env_values.get('CURRENCY','تومان') }}" required autocomplete="off" />
         </label>
       </div>
-      <div class="setting-item full pg-port-warn" data-pg-port-warn data-port-input='[name="WEB_PORT"]' data-port-saved="{{ env_values.get('WEB_PORT','9000') }}" data-url-value="{{ env_values.get('PG_BASE_URL','') }}"{% if request.query_params.get('confirm') != 'same_port' %} hidden{% endif %}>
+      <div class="setting-item full pg-port-warn" data-save-with-button data-pg-port-warn data-port-input='[name="WEB_PORT"]' data-port-saved="{{ env_values.get('WEB_PORT','9000') }}" data-url-value="{{ env_values.get('PG_BASE_URL','') }}"{% if request.query_params.get('confirm') != 'same_port' %} hidden{% endif %}>
         <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>این پورت با پاسارگارد (<span dir="ltr">{{ env_values.get('PG_BASE_URL','') }}</span>) یکی است. روی یک سرور، فقط یکی بالا می‌آید.</span></div>
         {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'پاسارگارد روی سرور دیگری است', id='general-allow-same-port') }}
       </div>

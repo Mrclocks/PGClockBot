@@ -85,7 +85,7 @@
 
 {% call ds_sec('اعلان‌های این ربات', sid='notify-bot-routes') %}
   <p class="ds-note">{{ ico('info') }}<span>رسید و تیکت همیشه از ربات اصلی می‌آید.</span></p>
-  <form method="post" action="/notifications/bot/routes" class="form-stack">
+  <form method="post" action="/notifications/bot/routes" class="form-stack" data-autosave>
     <div class="ui-switch-list">
     {% for item in notify_bot_items|default([]) %}
       {{ ds_switch(item.route, item.title, help=('از ربات اعلان' if item.enabled else 'این هشدار در «هشدارها» خاموش است'), checked=item.routed) }}

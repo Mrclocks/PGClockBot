@@ -5,6 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.db.models import Setting
+from app.services.users import clear_settings_cache
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 from tests.test_users_table_browser_e2e import _drive
 
@@ -119,3 +123,40 @@ class SettingsAutosaveTests(RoutesHarness):
         self.assertEqual((got["moved"], got["back"]), (moved, before))
         self.assertEqual(got["orders"][2:], [",".join(moved), ",".join(before)])
         self.assertFalse(got["bar"])
+
+    async def test_only_the_part_that_was_typed_in_shows_its_button_and_a_section_switch_does_not_reload(self) -> None:
+        def steps(page: Page) -> dict:
+            page.evaluate(SERVER)
+            bars = "() => [...document.querySelectorAll('#settings-form .actions')].filter((bar) => bar.checkVisibility()).length"
+            start = page.evaluate(bars)
+            page.locator("#settings-form .ds-toggle-head .ui-switch").first.click()
+            page.wait_for_selector(".save-toast")
+            sections = page.locator("#settings-form .ds-sec:has(input[inputmode=numeric]:visible)")
+            sections.first.locator("input[inputmode=numeric]:visible").first.fill("7")
+            return {"start": start, "sent": page.evaluate("() => (window.sent || []).length"), "bars": page.evaluate(bars),
+                    "own": sections.first.locator(".actions").is_visible(), "sections": sections.count()}
+
+        async with async_sessionmaker(self.engine)() as session:
+            session.add_all([Setting(key="auto_renew_enabled", value="0"), Setting(key="service_pause_enabled", value="1"),
+                             Setting(key="service_transfer_enabled", value="1")])
+            await session.commit()
+        clear_settings_cache()
+        got = await self.drive(steps, "/settings?tab=service_actions")
+        self.assertEqual((got["start"], got["sent"]), (0, 1), "the switch is sent in the background, the page stays")
+        self.assertGreater(got["sections"], 1)
+        self.assertEqual((got["bars"], got["own"]), (1, True))
+
+    async def test_a_switch_that_starts_deleting_asks_first(self) -> None:
+        def steps(page: Page) -> dict:
+            page.evaluate(SERVER)
+            page.locator(".ui-switch:has([name=time_on])").click()
+            page.wait_for_selector(".ui-modal.open")
+            asked = page.locator(".ui-modal.open").inner_text()
+            before = page.evaluate("() => window.sent.length")
+            page.locator(".ui-modal.open button", has_text="انصراف").click()
+            page.wait_for_function("() => !document.querySelector('[name=time_on]').checked")
+            return {"asked": asked, "before": before, "after": page.evaluate("() => window.sent.length")}
+
+        got = await self.drive(steps, "/service-cleanup")
+        self.assertIn("برای همیشه حذف", got["asked"])
+        self.assertEqual((got["before"], got["after"]), (0, 0))

@@ -22,8 +22,8 @@
 
 {% if tab == 'overview' %}
 <div class="kpi-strip" aria-label="خلاصهٔ باشگاه">
-  {% for label, value in [('کل دعوت‌ها', metrics.total_referrals | num), ('دعوت پذیرفته', metrics.qualified_referrals | num), ('امتیاز داده‌شده', metrics.points_issued | num), ('امتیاز خرج‌شده', metrics.points_redeemed | num), ('شارژ کیف پول', (metrics.wallet_credits_issued | money) ~ ' تومان'), ('جایزهٔ روشن', metrics.active_rewards | num)] %}
-  <div class="kpi"><small>{{ label }}</small><strong>{{ value }}</strong></div>
+  {% for label, value in [('کل دعوت‌ها', metrics.total_referrals | num), ('دعوت پذیرفته', metrics.qualified_referrals | num), ('امتیاز داده‌شده', metrics.points_issued | num), ('امتیاز خرج‌شده', metrics.points_redeemed | num), ('شارژ کیف پول', metrics.wallet_credits_issued | money), ('جایزهٔ روشن', metrics.active_rewards | num)] %}
+  <div class="kpi"><small>{{ label }}</small><strong>{{ value }}{% if loop.index == 5 %} <i>تومان</i>{% endif %}</strong></div>
   {% endfor %}
 </div>
 {% set wheel = wheel_metrics | default({}) %}

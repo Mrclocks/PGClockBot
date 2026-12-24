@@ -13,7 +13,7 @@
 {% endif %}
 {% include "_miniapp_main_app_guide.html" %}
 
-<form method="post" action="{{ miniapp_brand_action }}" class="settings-form" id="miniapp-brand-form">
+<form method="post" action="{{ miniapp_brand_action }}" class="settings-form" id="miniapp-brand-form" data-autosave>
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <section class="settings-group">
   <h2 class="hub-group-title">ظاهر مینی‌اپ</h2>

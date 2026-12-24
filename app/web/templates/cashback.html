@@ -109,7 +109,7 @@
 {% endcall %}
 
 
-<form method="post" action="/cashback/settings" class="form-stack ds-page-form">
+<form method="post" action="/cashback/settings" class="form-stack ds-page-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_toggle_sec('کش‌بک', 'بخشی از خرید به کیف پول مشتری برمی‌گردد.', 'enabled', 'cb-enabled', settings.enabled) %}
     <div class="ds-grid-2">
