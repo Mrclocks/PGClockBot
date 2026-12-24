@@ -125,13 +125,14 @@
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
   /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
      dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
-     the light theme has white glass with a darker hairline (overridden below). */
-  --dock-glass-bg: rgb(74 74 82 / 0.28);
+     the light theme has white glass with a darker hairline (overridden below). It is mostly its own colour: a solid
+     blue button sliding under the bar must not read as a lit section. */
+  --dock-glass-bg: rgb(40 40 44 / 0.86);
   /* What the glass looks like over the bare page, as one solid colour: header shapes wear it while they move
      between pages, so the moment they turn back into live glass (a new page opens at its top, over the bare
      page) nothing changes. */
-  --dock-glass-solid: #151517;
-  --dock-glass-blur: blur(14px) saturate(1.9);
+  --dock-glass-solid: #222226;
+  --dock-glass-blur: blur(14px) saturate(1.4);
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
@@ -6556,8 +6557,8 @@ html[data-theme="light"] {
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
   --sheet-dim-lift: brightness(1.22);
-  --dock-glass-bg: rgb(255 255 255 / 0.36);
-  --dock-glass-solid: #f9f9fb;
+  --dock-glass-bg: rgb(255 255 255 / 0.86);
+  --dock-glass-solid: #fdfdfe;
   /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
      standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);

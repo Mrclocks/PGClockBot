@@ -27,7 +27,7 @@ PHONE = {"width": 390, "height": 844}
 DOCK_H = 54
 GAP = 8
 # How much of the glass is its own colour, per theme (--dock-glass-bg).
-GLASS_ALPHA = {"dark": 0.28, "light": 0.36}
+GLASS_ALPHA = {"dark": 0.86, "light": 0.86}
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
 
 # The markup page_header() renders for a primary action and «⋯» (macros.html), added to the settings header.
@@ -98,6 +98,22 @@ BRIGHTEST = """async ([src, sel]) => {
   let hi = 0;
   for (let i = 0; i < data.length; i += 4) hi = Math.max(hi, Math.min(data[i], data[i + 1], data[i + 2]));
   return hi;
+}"""
+
+
+# The distance between the strongest and the weakest colour channel at the top middle of a shape, in a screenshot.
+TINT = """async ([src, sel]) => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const r = document.querySelector(sel).getBoundingClientRect();
+  const [red, green, blue] = ctx.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + 4), 1, 1).data;
+  return Math.max(red, green, blue) - Math.min(red, green, blue);
 }"""
 
 
@@ -321,6 +337,20 @@ class FloatingHeaderTests(unittest.TestCase):
                 self.assertEqual(got[sel]["background"], bar["background"], f"{theme}: {sel} glass")
                 self.assertEqual(got[sel]["blur"], bar["blur"], f"{theme}: {sel} blur")
                 self.assertNotEqual(got[sel]["blur"], "none")
+
+    def test_a_solid_button_behind_the_bar_does_not_colour_it(self) -> None:
+        """How far the channels of one bar pixel stand apart with the default blue right behind the whole bar."""
+        def probe(page):
+            page.evaluate("""() => {
+              const slab = document.createElement('div');
+              slab.style.cssText = 'position:fixed;inset:auto 0 0 0;height:140px;background:#0071e3;z-index:1';
+              document.body.append(slab);
+            }""")
+            shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
+            return page.evaluate(TINT, [shot, ".bottom-dock-bar"])
+
+        for theme in ("dark", "light"):
+            self.assertLess(self._run(probe, theme=theme), 45, theme)
 
     def test_reduced_transparency_makes_the_shared_glass_solid(self) -> None:
         def probe(page):
