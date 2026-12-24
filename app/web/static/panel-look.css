@@ -350,7 +350,7 @@
     white-space: nowrap;
   }
   /* The sort mark follows the column's name. */
-  .table-list-sm.li-columns > thead > tr > th[data-sort-type]::after { position: static; flex: 0 0 auto; margin-inline-start: 2px; transform: none; }
+  .table-list-sm.li-columns > thead > tr > th[data-sort-type]::after { position: static; flex: 0 0 auto; margin-inline-start: var(--space-hair); transform: none; }
   .table-list-sm.li-columns > thead > tr > th[aria-sort]:not(.li-head) { color: var(--foreground); }
   .table-list-sm.li-columns > tbody > tr > td:is(.li-title, .li-sub, .li-value, .li-badge, .col-vol, .col-wallet, .col-select, .col-actions) { grid-row: 1; align-self: center; }
   .table-list-sm.li-columns > tbody > tr > td:is(.col-vol, .col-wallet) {
@@ -927,7 +927,7 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 @media (max-width: 359px) {
   .home-action-btns { flex-wrap: wrap; }
   .home-action-btns > .btn:first-child:not(:only-child) { flex-basis: 100%; }
-  .bottom-dock-item { flex: 1 1 auto; min-width: 0; padding-inline: 2px; }
+  .bottom-dock-item { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-hair); }
   .bottom-dock-label { overflow: visible; }
   .table-list-sm:has(tbody :is([data-mark], .li-mark)) { --sel-w: 34px; }
   .li-mark { width: 34px; height: 34px; }

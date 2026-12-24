@@ -41,6 +41,11 @@ IMPORTANT = re.compile(r"!\s*important")
 TOKEN_DEF = re.compile(r"(?<![\w-])(--[\w-]+)\s*:([^;}]*)")
 # A gap is a spacing token or zero; a raw length here is how two pages end up with different spacing.
 RAW_GAP = re.compile(r"(?<![\w-])(?:row-|column-)?gap\s*:\s*([^;}]*)")
+# Padding and margin follow the same scale. Under 4px is an optical nudge, em belongs to its text, and calc() states its reason.
+RAW_SPACE = re.compile(r"(?<![\w-])(?:padding|margin)(?:-[a-z]+)*\s*:\s*([^;}]*)")
+SPACE_LENGTH = re.compile(r"(?<![\w.])-?(\d*\.?\d+)(px|rem)\b")
+FUNCTION_CALL = re.compile(r"[\w-]*\([^()]*\)")
+SMALLEST_SPACE = {"px": 4.0, "rem": 0.25}
 LAYOUT_MOTION = re.compile(
     r"\btransition(?:-property)?\s*:[^;}]*?(?<![\w-])(width|height|max-height|min-height|top|right|bottom|left|margin(?:-[a-z]+)?|padding(?:-[a-z]+)?|inset)\b"
 )
@@ -48,7 +53,8 @@ SVG_TAG = re.compile(r'<svg\b(?=[^>]*viewBox="0 0 (?:24 24|16 16)")')
 ICON_SET = "app/web/templates/_icons.html"
 
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
-STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour"})
+STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour",
+                          "raw-font-size", "raw-radius", "raw-gap", "raw-space"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -56,12 +62,13 @@ RULE_HELP = {
     "inline-style": "no style=\"…\" in templates; use panel-ds.css classes and tokens (§1, AGENTS.md §9)",
     "raw-colour": "no literal colours in component CSS; use a token such as var(--sel-fg) (§4)",
     "raw-font-size": "text sizes come from the type scale var(--fs-1…5) or var(--control-fs) (§2)",
-    "raw-radius": "corner radii come from var(--r-sm), var(--inner-radius), var(--radius) or var(--control-radius) (§2)",
+    "raw-radius": "corner radii come from var(--r-tile), var(--r-sm), var(--inner-radius), var(--radius) or var(--control-radius) (§2)",
     "important": "no new !important; raise specificity or fix the cascade instead (§9)",
     "token-loop": "a custom property that refers to itself is invalid and makes every use of it fall back to nothing (§1)",
     "bom": "no byte order mark in a template: inside the page it prints an invisible character that takes a line (§1)",
     "inline-svg": "icons come from icon() in _icons.html, not hand-written <svg> in templates (§2)",
     "raw-gap": "gaps come from the spacing tokens (var(--space-*), var(--section-gap)) or 0 (§1)",
+    "raw-space": "padding and margin come from the spacing tokens; an icon's own room is written as calc() (§1)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
@@ -189,7 +196,19 @@ def css_findings(source: str) -> list[Finding]:
             for match in RADIUS.finditer(code)
             if any(float(length.group(1)) > 0 for length in LENGTH.finditer(match.group(1)))
         )
+        findings.extend(
+            Finding("raw-space", number, match.group(0)[:60])
+            for match in RAW_SPACE.finditer(code)
+            if any(float(size) >= SMALLEST_SPACE[unit] for size, unit in SPACE_LENGTH.findall(_without_calls(match.group(1))))
+        )
     return findings
+
+
+def _without_calls(value: str) -> str:
+    """The value without var(), calc() and the like, nested ones included."""
+    while FUNCTION_CALL.search(value):
+        value = FUNCTION_CALL.sub("", value)
+    return value
 
 
 def is_template(path: str) -> bool:

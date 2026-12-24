@@ -12,7 +12,7 @@
   --num-w: 96px;                 /* number box in a list row (amount); 72 on phones */
   --money-w: 160px;              /* price box in a list row */
   --lbl-h: var(--tag-h);         /* 28: status tags, counters */
-  --track-pad: 3px;              /* pad 3 + item 40 + 3 = 46 */
+  --unit-w: 56px;                /* room for the unit written inside a box */
   --box-radius: var(--radius);
   --inner-radius: 22px;
   --line: var(--border);
@@ -87,7 +87,7 @@
 .ui-modal.ds .modal-title .page-title-ico { display: none; }
 .ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
 .ui-modal.ds .ds-head-row:not(:has(> .icon-btn)) > .modal-title { padding-inline-start: 0; }
-.ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: var(--space-hair); min-width: 0; }
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-modal.ds .ui-modal-head .icon-btn { margin: 0; }
 
@@ -113,7 +113,7 @@
 .ui-modal.ds .ds-foot-btns, .ui-modal.ds .ui-modal-sticky-save > .actions {
   display: flex; flex-wrap: wrap; gap: var(--space-1); width: 100%; margin: 0;
 }
-.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; min-width: max-content; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-row); }
+.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; min-width: max-content; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-3); }
 /* A dialog pairs the action (two shares) with «انصراف» (one share). */
 .ui-modal.ds .ds-foot-btns > .btn:first-child:not(:only-child) { flex-grow: 2; }
 .ui-modal.ds .ds-foot-warn {
@@ -244,9 +244,9 @@
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it
    never drifts towards the unit. */
-.ds .ds-unit input { width: 100%; padding-left: 56px; padding-right: var(--space-1_5); }
+.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-1_5); }
 .ds .ds-unit-label {
-  position: absolute; inset-block: 0; left: var(--space-2); display: flex; align-items: center; padding-top: 2px;
+  position: absolute; inset-block: 0; left: var(--space-2); display: flex; align-items: center; padding-top: var(--space-hair);
   font-size: var(--fs-2); font-weight: 400; line-height: 1; color: var(--muted-fg); pointer-events: none;
 }
 /* A number box without a unit (count, sort order, numeric id) shows its number in the middle, in forms and in list
@@ -268,7 +268,7 @@
 }
 .ds .ds-mini[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--edge); color: var(--sel-fg); }
 .ds .ds-link-btn {
-  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: var(--lbl-h);
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--lbl-h);
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -278,7 +278,7 @@
   background: color-mix(in srgb, var(--foreground) 5%, transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
-  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: 5px; border-radius: var(--r-sm);
+  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: calc((26px - 16px) / 2); border-radius: var(--r-sm);
   background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .ds .ds-note[hidden] { display: none; }
@@ -307,7 +307,7 @@
 .ds .section-tabs::-webkit-scrollbar, .ds .ds-seg::-webkit-scrollbar, .ds .sales-seg::-webkit-scrollbar { display: none; }
 .ds .section-tabs:not(.settings-subtabs) a, .ds .section-tabs:not(.settings-subtabs) .tab-btn,
 .ds .ds-seg button, .ds .sales-seg button, .ds .sales-seg a {
-  flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--space-2); margin: 0; gap: 6px;
+  flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--space-2); margin: 0; gap: var(--space-1);
   border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground);
   font: inherit; font-size: var(--fs-3); font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: none;
 }
@@ -322,7 +322,7 @@
 .ds .sales-seg { width: auto; display: inline-flex; }
 .ds .sales-seg button, .ds .sales-seg a { flex: 0 0 auto; padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .ds .ds-tab-count {
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--control-radius); font-size: var(--fs-1);
+  min-width: 20px; height: 20px; padding: 0 var(--space-0); border-radius: var(--control-radius); font-size: var(--fs-1);
   background: var(--bg-card); color: var(--muted-fg); border: 1px solid var(--edge);
 }
 /* Rows of tabs: 16 below every row; a topic row and its page chips sit 8 apart. */
@@ -361,7 +361,7 @@
 /* Multi-select tags (groups, inbounds) and tag toggles. */
 .ds .ds-tags, .ds .ui-switch-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds .ds-tag, .ds .ui-switch-chip {
-  position: relative; gap: 6px; min-height: var(--cmp-h); padding: 0 var(--space-1_5); margin: 0;
+  position: relative; gap: var(--space-1); min-height: var(--cmp-h); padding: 0 var(--space-1_5); margin: 0;
   border-radius: var(--control-radius); border: 1px solid var(--edge); background: color-mix(in srgb, var(--foreground) 6%, transparent); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
 }
 .ds .form-field > small.ds-need, .ds .ds-need { color: var(--danger-text); font-size: var(--fs-2); }
@@ -485,7 +485,7 @@
 .ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
 .ds .ds-add {
-  gap: 6px; min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
+  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
   font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .pay-dest-add-row {
@@ -498,7 +498,7 @@
 .ds .ds-dot-select { justify-self: stretch; min-width: 0; }
 .ds .ds-dot-select .ui-select { width: 100%; min-width: 0; margin: 0; }
 .ds .ds-dot-select .ui-select-toggle {
-  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--space-1) !important; gap: 6px;
+  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--space-1) !important; gap: var(--space-1);
   border-radius: var(--control-radius); justify-content: center; font-size: var(--fs-2);
 }
 .ds .ds-dot-select .ui-select-caret { display: none; }
@@ -517,9 +517,9 @@
   .ds { --num-w: 72px; }
   /* A phone row still fits a seven-digit typed price: a slimmer colour chip and less side padding (inputs keep
      16px text on phones so iOS does not zoom on focus). */
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: 6px; padding-inline: var(--space-1); }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: 6px; }
-  .ds .ds-dot-select .ui-select-toggle { padding: 0 6px !important; }
+  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: var(--space-0); padding-inline: var(--space-1); }
+  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
+  .ds .ds-dot-select .ui-select-toggle { padding: 0 var(--space-1) !important; }
 }
 @media (max-width: 379px) {
   .ds { --num-w: 64px; }
@@ -577,7 +577,7 @@
 }
 :is(.side, .topbar) .side-search-results[hidden] { display: none; }
 :is(.side, .topbar) .side-search-hit {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--btn-h);
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-hair); min-height: var(--btn-h);
   padding: var(--space-1) var(--space-1_5); border-radius: var(--inner-radius); color: var(--foreground); text-decoration: none;
 }
 :is(.side, .topbar) .side-search-hit + .side-search-hit::before {
@@ -1070,7 +1070,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--space-0); }
 .ds .upd-arrow .ico { width: 20px; height: 20px; }
 .ds .upd-status {
-  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: 6px 14px;
+  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-0) var(--space-2);
   border-radius: var(--control-radius); background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: var(--tone-fg); font-size: var(--fs-2); font-weight: 600; text-align: center;
 }
@@ -1097,7 +1097,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   display: flex; gap: var(--space-1_5); margin: 0; padding: var(--space-1_5); border-radius: var(--inner-radius);
   background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.8;
 }
-.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; }
+.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: var(--space-hair); }
 /* While an update runs only its progress and the stay-on-page note show. */
 .ds.upd[data-show-ops="1"] .upd-busy-hide,
 .ds.upd[data-show-ops="0"] .upd-busy-only { display: none; }
@@ -1110,7 +1110,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-note-row[data-tone="fix"] { --c: var(--ok-fg); }
 .ds .upd-note-row[data-tone="security"] { --c: var(--warn-fg); }
 .ds .upd-tag {
-  flex: 0 0 auto; min-width: 64px; padding: 3px 10px; border-radius: var(--control-radius); text-align: center; white-space: nowrap;
+  flex: 0 0 auto; min-width: 64px; padding: var(--space-hair) var(--space-1); border-radius: var(--control-radius); text-align: center; white-space: nowrap;
   background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: var(--fs-1); font-weight: 700; line-height: 1.6;
 }
 .ds .upd-note-row p { flex: 1 1 auto; margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }

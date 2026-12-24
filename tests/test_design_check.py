@@ -122,6 +122,12 @@ class StylesheetRuleTests(unittest.TestCase):
     def test_scale_definitions_may_hold_literal_sizes(self) -> None:
         self.assertEqual(css_findings(":root {\n  --fs-1: 11px;\n  --radius: 20px;\n}"), [])
 
+    def test_literal_padding_and_margin_are_found(self) -> None:
+        css = (".a { padding: 6px 14px; }\n.b { margin-top: 0.75rem; }\n.c { margin: 0 -16px; }\n"
+               ".d { padding: 0 var(--space-2); margin: 0 auto; }\n.e { padding-left: calc(var(--space-2) + 14px); }\n"
+               ".f { margin-top: 1px; }\n.g { padding: calc((28px - var(--ico-sm)) / 2) 0; }\n.h { scroll-padding: 90px; }")
+        self.assertEqual([(f.rule, f.line) for f in css_findings(css)], [("raw-space", 1), ("raw-space", 2), ("raw-space", 3)])
+
     def test_literal_radii_are_found_but_zero_and_percent_are_not(self) -> None:
         css = ".a { border-radius: 12px; }\n.b { border-top-left-radius: 0; }\n.c { border-radius: 50%; }\n.d { border-radius: var(--radius); }"
         self.assertEqual(rules(css_findings(css)), ["raw-radius"])
