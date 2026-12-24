@@ -367,7 +367,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, reseller_id=rid, period=report_period
             )
             ctx["report_period"] = report_period
-            ctx["trend"] = await sales_trend_or_empty(session, reseller_id=rid)
+            ctx["trend"] = await sales_trend_or_empty(
+                session, reseller_id=rid, days=30 if ctx["report"]["period"] == "month" else 7
+            )
             ctx["charts"] = await finance_charts(session, reseller_id=rid)
             ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 

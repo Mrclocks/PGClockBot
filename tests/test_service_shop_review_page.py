@@ -39,7 +39,7 @@ class ServiceShopReviewPageTests(RoutesHarness):
     async def test_the_owner_sees_the_waiting_service_and_its_name_is_escaped(self):
         response = await self.request(OWNER_SESSION, "GET", "/service-shop-review")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(f"#{REVIEW_SVC}", response.text)
+        self.assertIn(f"/service-shop-review/{REVIEW_SVC}/assign", response.text)
         self.assertNotIn(HOSTILE_NAME, response.text)
         self.assertIn("&lt;script&gt;", response.text)
 

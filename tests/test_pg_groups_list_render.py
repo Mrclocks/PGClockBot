@@ -35,11 +35,12 @@ def test_inbound_tags_are_joined_not_printed_as_a_python_list(template_env: Envi
     assert "[&#39;vless-ws&#39;" not in html
 
 
-def test_a_group_without_tags_shows_a_dash_and_hostile_tags_stay_escaped(template_env: Environment) -> None:
+def test_a_group_without_tags_leaves_the_line_out_and_hostile_tags_stay_escaped(template_env: Environment) -> None:
     html = render_groups(template_env, [
         {"id": 1, "name": "empty", "inbound_tags": []},
         {"id": 2, "name": "bad", "inbound_tags": ["<script>x</script>"]},
     ])
-    assert '<bdi dir="ltr">—</bdi>' in html
+    assert '<bdi dir="ltr"></bdi>' in html
+    assert '<bdi dir="ltr">—</bdi>' not in html
     assert "<script>x</script>" not in html
     assert "&lt;script&gt;x&lt;/script&gt;" in html

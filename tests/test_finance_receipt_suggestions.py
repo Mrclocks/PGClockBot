@@ -37,5 +37,5 @@ class ReceiptSuggestionFailureTests(RoutesHarness):
         with patch("app.services.receipt_matching.suggest_receipt_matches", failing_suggestion):
             response = await self.client.get("/finance?tab=payments", headers={"cookie": cookie})
         self.assertEqual(response.status_code, 200)
-        self.assertIn("#71", response.text)
-        self.assertIn("#72", response.text)
+        self.assertIn("پرداخت ۷۱", response.text)
+        self.assertIn("پرداخت ۷۲", response.text)

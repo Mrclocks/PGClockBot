@@ -15,24 +15,15 @@
 {{ my_account_tabs(tab) }}
 
 {% set balance = owner.wallet_balance or 0 %}
-{% set ico_wallet %}{{ icon('wallet') }}{% endset %}
-{% set ico_credit %}{{ icon('money') }}{% endset %}
-{% macro stat(label, value, ico) %}
-<div class="stat">
-  <div class="stat-top"><span class="stat-ico" aria-hidden="true">{{ ico }}</span><span>{{ label }}</span></div>
-  <strong><bdi dir="ltr">{{ value | money }}</bdi></strong>
-</div>
+{% macro stat(label, value) %}
+<div class="kpi"><small>{{ label }}</small><strong><span dir="ltr">{{ value | money }}</span> <i>تومان</i></strong></div>
 {% endmacro %}
 {% macro stats() %}
-<div class="home-panels">
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-grid">{{ caller() }}</div>
-  </section>
-</div>
+<div class="kpi-strip">{{ caller() }}</div>
 {% endmacro %}
 
 {% if tab == 'wallet' %}
-  {% call stats() %}{{ stat('موجودی کیف پول', balance, ico_wallet) }}{% if credit and credit.usage.limit %}{{ stat('اعتبار قابل استفاده', credit.usage.available, ico_credit) }}{% endif %}{% endcall %}
+  {% call stats() %}{{ stat('موجودی کیف پول', balance) }}{% if credit and credit.usage.limit %}{{ stat('اعتبار قابل استفاده', credit.usage.available) }}{% endif %}{% endcall %}
   {% if topup %}
   <div class="card" id="topup-instructions">
     {% if topup.atlas_total %}
@@ -120,10 +111,10 @@
   {% if credit and credit.status in ('overdue', 'blocked') %}<div class="flash err" role="alert">صورت‌حساب عقب‌افتاده دارید؛ با شارژ کیف پول محدودیت‌ها برداشته می‌شود.</div>{% endif %}
   {% if credit and credit.usage.limit %}
   {% call stats() %}
-    {{ stat('سقف اعتبار', credit.usage.limit, ico_credit) }}
-    {{ stat('اعتبار استفاده‌شده', credit.usage.used, ico_credit) }}
-    {{ stat('اعتبار قابل استفاده', credit.usage.available, ico_credit) }}
-    {{ stat('موجودی کیف پول', balance, ico_wallet) }}
+    {{ stat('سقف اعتبار', credit.usage.limit) }}
+    {{ stat('اعتبار استفاده‌شده', credit.usage.used) }}
+    {{ stat('اعتبار قابل استفاده', credit.usage.available) }}
+    {{ stat('موجودی کیف پول', balance) }}
   {% endcall %}
   {% else %}
   <div class="card"><p class="muted">اعتباری برای شما تعریف نشده است.</p></div>
@@ -147,7 +138,7 @@
   </div>
 
 {% elif tab == 'charges' %}
-  {% call stats() %}{{ stat('موجودی کیف پول', balance, ico_wallet) }}{% endcall %}
+  {% call stats() %}{{ stat('موجودی کیف پول', balance) }}{% endcall %}
   <div class="card card-flush">
     <div class="card-flush-head"><h2>هزینه‌های PAYG</h2></div>
     <div class="table-wrap"><table class="table-compact table-list-sm li-tap">

@@ -1,5 +1,5 @@
-{% from "_icons.html" import icon %}
-{% from "_home_widgets.html" import delta %}
+{% from "macros.html" import card_title %}
+{% from "_home_widgets.html" import delta, figure_list, period_tabs %}
 {# Finance reports tab — expects: report (build_finance_report), report_period #}
 {% set report = report or {} %}
 {% set active = report.active or {} %}
@@ -7,15 +7,8 @@
 {% set period = report_period or report.period or 'week' %}
 {% set methods = report.payment_methods or [] %}
 
-<section class="ov-section" aria-labelledby="finance-sales-title">
-  <header class="ov-section-head">
-    <h2 class="ov-section-title" id="finance-sales-title">فروش</h2>
-    <nav class="sales-seg" aria-label="بازهٔ زمانی">
-      {% for key, label in (('day', 'امروز'), ('week', '۷ روز'), ('month', '۳۰ روز')) %}
-      <a href="/finance?tab=reports&amp;period={{ key }}"{% if key == period %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
-  </header>
+{{ period_tabs('/finance?tab=reports&amp;' | safe, period, {'day': 'امروز', 'week': '۷ روز', 'month': '۳۰ روز'}) }}
+<section class="ov-section" aria-label="فروش">
   <div class="kpi-strip">
     <div class="kpi">
       <small>درآمد</small>
@@ -38,14 +31,15 @@
   </div>
 </section>
 
+{% set chart_days = 30 if period == 'month' else 7 %}
 {% include "_home_sales_chart.html" %}
 {% include "_finance_charts.html" %}
 
 {% set stay = report.retention %}
 {% if stay %}
-<section class="ov-section" aria-labelledby="finance-retention-title">
+<section class="ds ov-section" aria-labelledby="finance-retention-title">
   <header class="ov-section-head">
-    <h2 class="ov-section-title" id="finance-retention-title">ماندگاری مشتری · ۳۰ روز</h2>
+    <h2 class="hub-group-title" id="finance-retention-title">ماندگاری مشتری · ۳۰ روز</h2>
   </header>
   <div class="kpi-strip">
     <div class="kpi">
@@ -72,99 +66,45 @@
 </section>
 {% endif %}
 
-<div class="home-panels finance-report-panels">
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-head">
-      <div class="home-panel-title">
-        {{ icon('users', 'home-panel-ico') }}
-        <h2 class="home-panel-h">کاربران</h2>
-      </div>
-      <p class="muted home-panel-sub">موجودی فروشگاه · کاربر جدید در بازه</p>
-    </div>
-    <div class="home-panel-grid">
-      <div class="stat">
-        <div class="stat-top"><span>کاربران کل</span></div>
-        <strong>{{ ops.total_users | num }}</strong>
-      </div>
-      <div class="stat">
-        <div class="stat-top"><span>کاربر اضافه‌شده</span></div>
-        <strong>{{ active.new_users | num }}</strong>
-      </div>
-      <a class="stat" href="/users?filter=blocked">
-        <div class="stat-top"><span>مسدود</span></div>
-        <strong>{{ ops.blocked_users | num }}</strong>
-      </a>
-      <a class="stat" href="/users?filter=no_service">
-        <div class="stat-top"><span>بدون سرویس</span></div>
-        <strong>{{ ops.no_service_users | num }}</strong>
-      </a>
-    </div>
-  </section>
-
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-head">
-      <div class="home-panel-title">
-        {{ icon('inbox', 'home-panel-ico') }}
-        <h2 class="home-panel-h">عملیات</h2>
-      </div>
-      <p class="muted home-panel-sub">اقدام فوری · لینک به صف‌های مرتبط</p>
-    </div>
-    <div class="home-panel-grid">
-      <a class="stat" href="/finance?tab=waiting">
-        <div class="stat-top"><span>رسید معلق</span></div>
-        <strong>{{ ops.pending_receipts | num }}</strong>
-      </a>
-      <a class="stat" href="/tickets">
-        <div class="stat-top"><span>تیکت باز</span></div>
-        <strong>{{ ops.open_tickets | num }}</strong>
-      </a>
-      <a class="stat" href="/finance?tab=delivery">
-        <div class="stat-top"><span>تحویل ناموفق</span></div>
-        <strong>{{ ops.delivery_failures | num }}</strong>
-      </a>
-      <a class="stat" href="/users?filter=expiring">
-        <div class="stat-top"><span>نزدیک انقضا</span></div>
-        <strong>{{ ops.expiring_services | num }}</strong>
-      </a>
-      <a class="stat" href="/users?filter=low_volume">
-        <div class="stat-top"><span>حجم کم</span></div>
-        <strong>{{ ops.low_volume_services | num }}</strong>
-      </a>
-    </div>
-  </section>
-</div>
+{#- What waits for a decision (receipts, tickets, deliveries) is counted under «منتظر» and on the first page, not here. #}
+{{ figure_list('مشتری‌ها', [
+  {'icon': 'users', 'label': 'همهٔ مشتری‌ها', 'value': ops.total_users | num, 'href': '/users'},
+  {'icon': 'time', 'label': 'نزدیک پایان', 'value': ops.expiring_services | num, 'href': '/users?filter=expiring'},
+  {'icon': 'volume-low', 'label': 'حجم کم', 'value': ops.low_volume_services | num, 'href': '/users?filter=low_volume'},
+  {'icon': 'time-off', 'label': 'بدون سرویس', 'value': ops.no_service_users | num, 'href': '/users?filter=no_service'},
+  {'icon': 'ban', 'label': 'مسدود', 'value': ops.blocked_users | num, 'href': '/users?filter=blocked'},
+]) }}
 
 {% if methods %}
-<section class="card finance-report-methods" aria-label="روش پرداخت">
-  <header class="home-periods-head">
-    <h2>روش پرداخت — {{ report.period_label or '' }}</h2>
-    <p class="muted">فقط فروش موفق در بازه</p>
+<section class="card" aria-label="سهم روش‌های پرداخت">
+  <header class="home-sales-head">
+    {{ card_title('payments', 'روش پرداخت') }}
+    <span class="muted sales-range">{{ report.period_label or '' }}</span>
   </header>
   {% if method_segments %}
   <div class="fin-share" role="img" aria-label="سهم روش‌های پرداخت از فروش: {% for seg in method_segments %}{{ seg.label }} {{ (seg.share_pct) | fa }}٪{% if not loop.last %}، {% endif %}{% endfor %}">
     {% for seg in method_segments %}<span class="fin-share-seg" data-tone="{{ seg.tone }}" style="--p: {{ seg.share_pct }}" title="{{ seg.label }}: {{ (seg.share_pct) | fa }}٪"></span>{% endfor %}
   </div>
-  <ul class="fin-legend">
-    {% for seg in method_segments %}<li><i class="fin-dot" data-tone="{{ seg.tone }}"></i>{{ seg.label }} <span dir="ltr">{{ seg.share_pct | fa }}٪</span></li>{% endfor %}
-  </ul>
   {% endif %}
+</section>
+<section class="card card-flush" aria-label="روش پرداخت">
   <div class="table-wrap">
-    <table class="table-compact table-list-sm li-tap">
+    <table class="table-compact table-list-sm li-tap" data-item-list>
       <thead>
         <tr>
           <th>روش</th>
           <th data-sort-type="num">تعداد</th>
           <th data-sort-type="num">مبلغ</th>
           <th class="finance-method-share">سهم از فروش</th>
-          <th class="li-head" scope="col"><span class="li-count">روش‌های پرداخت</span></th>
+          <th class="li-head" scope="col"><span class="li-count">{{ methods | length | num }} روش</span></th>
         </tr>
       </thead>
       <tbody>
       {% for m in methods %}
         <tr>
-          <td class="li-title">{{ m.label }}</td>
+          <td class="li-title">{% for seg in method_segments or [] if seg.label == m.label %}<i class="fin-dot" data-tone="{{ seg.tone }}" aria-hidden="true"></i>{% endfor %}{{ m.label }}</td>
           <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
-          <td class="mono li-value">{{ m.amount | money }}</td>
+          <td class="mono li-value">{{ m.amount | money }} تومان</td>
           <td class="li-wide finance-method-share">
             <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">
               <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct | fa }}٪</small></div>

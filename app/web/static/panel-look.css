@@ -727,3 +727,12 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
   /* A row with a warning tag («گیرکرده», «دمو», low trust) has no room for it beside the number: it takes a third line. */
   /* The account's figures: label and value on one line, so a long amount keeps its «تومان» beside it. */
 }
+
+/* The period choice of a report page: every option takes the same share of the strip. */
+.ds .report-period { margin-bottom: var(--section-gap); }
+.ds .report-period a { flex: 1 1 0; }
+.figure-list > .hub-group-title { margin-bottom: var(--space-1); }
+.figure-list { margin-bottom: var(--section-gap); }
+.li-title > .fin-dot { flex: 0 0 auto; display: inline-block; margin-inline-end: var(--space-1); }
+.sales-range { font-size: var(--fs-2); }
+.home-sales-card .home-sales-head { justify-content: space-between; }

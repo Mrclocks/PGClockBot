@@ -9,6 +9,28 @@
 {%- else -%}<span class="kpi-d flat">بدون تغییر {{ suffix }}</span>{%- endif -%}
 {%- endmacro %}
 
+{# The one period choice of a report page: every number and chart under it follows (DESIGN_SYSTEM.md §6-6). #}
+{% macro period_tabs(base, period, labels) -%}
+<nav class="sales-seg ds-seg report-period" aria-label="بازهٔ زمانی">
+  {%- for key, label in labels.items() %}
+  <a href="{{ base }}period={{ key }}"{% if key == period %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}
+
+{# rows: list of {icon, label, value, note?, href?}: standing figures as one list, each opening the list it counts. #}
+{% macro figure_list(title, rows) -%}
+<section class="ds figure-list">
+  <h2 class="hub-group-title">{{ title }}</h2>
+  <div class="hub-list">
+    {%- for r in rows %}
+    {%- set tag = 'a' if r.href else 'div' %}
+    <{{ tag }} class="hub-row"{% if r.href %} href="{{ r.href }}"{% endif %}>{{ icon_tile(r.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ r.label }}</span>{% if r.note %}<small class="muted">{{ r.note }}</small>{% endif %}</span><span class="hub-value">{{ r.value }}</span>{% if r.href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
+    {%- endfor %}
+  </div>
+</section>
+{%- endmacro %}
+
 {# Today's sales with the last seven days as bars; the whole card opens the finance report for staff who have it. #}
 {% macro sales_card(periods, trend, href=none) -%}
 {% set day = (periods or {}).day or {} %}

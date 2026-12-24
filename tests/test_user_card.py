@@ -168,11 +168,15 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(card.services[0].expire_tone, "warn")
 
 
-    async def test_the_status_is_said_once_under_the_name(self) -> None:
-        response = await self.client.get("/users/11/card")
-        self.assertEqual(response.text.count(">فعال<"), 1)
-        self.assertIn(">فعال<", response.text.split('class="person-state"')[1].split("</p>")[0])
-        self.assertNotIn("وضعیت", facts(response.text))
+    async def test_only_a_status_that_is_not_normal_is_said_and_once(self) -> None:
+        normal = await self.client.get("/users/11/card")
+        self.assertNotIn(">فعال<", normal.text)
+        user = await self.session.get(BotUser, 11)
+        user.is_blocked = True
+        await self.session.commit()
+        blocked = await self.client.get("/users/11/card")
+        self.assertEqual(blocked.text.count(">مسدود<"), 1)
+        self.assertNotIn("وضعیت", facts(blocked.text))
 
     async def test_owner_opening_a_reseller_from_the_resellers_list_edits_the_reseller(self) -> None:
         self.staff = OWNER.copy()

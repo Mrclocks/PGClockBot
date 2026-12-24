@@ -4,11 +4,8 @@
 {% block title %}نمایندگان مصرفی{% endblock %}
 {% set credit_labels = {'frozen': 'منجمد', 'overdue': 'سررسید گذشته', 'blocked': 'مسدود'} %}
 {% set credit_tones = {'frozen': 'info', 'overdue': 'warn', 'blocked': 'danger'} %}
-{% macro stat(label, value, ico) %}
-<div class="stat">
-  <div class="stat-top"><span class="stat-ico" aria-hidden="true">{{ ico }}</span><span>{{ label }}</span></div>
-  <strong><bdi dir="ltr">{{ value | money }}</bdi></strong>
-</div>
+{% macro stat(label, value) %}
+<div class="kpi"><small>{{ label }}</small><strong><span dir="ltr">{{ value | money }}</span> <i>تومان</i></strong></div>
 {% endmacro %}
 {% block content %}
 {% call(slot) page_header('payg', 'نمایندگان مصرفی', help='payg', back='/finance?tab=reports', back_label='گزارش مالی') %}
@@ -18,19 +15,12 @@
   {%- endif %}
 {% endcall %}
 
-{% set ico_debt %}{{ icon('money') }}{% endset %}
-{% set ico_payg %}{{ icon('payg') }}{% endset %}
-{% set ico_gift %}{{ icon('gift') }}{% endset %}
 {% set ns = namespace(debt=0, charges=0, cashback=0) %}
 {% for r in rows %}{% set ns.debt = ns.debt + r.debt %}{% set ns.charges = ns.charges + r.month_charges %}{% set ns.cashback = ns.cashback + r.month_cashback %}{% endfor %}
-<div class="home-panels">
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-grid">
-      {{ stat('بدهی نمایندگان', ns.debt, ico_debt) }}
-      {{ stat('هزینهٔ این ماه', ns.charges, ico_payg) }}
-      {{ stat('کش‌بک این ماه', ns.cashback, ico_gift) }}
-    </div>
-  </section>
+<div class="kpi-strip">
+  {{ stat('بدهی نمایندگان', ns.debt) }}
+  {{ stat('هزینهٔ این ماه', ns.charges) }}
+  {{ stat('کش‌بک این ماه', ns.cashback) }}
 </div>
 
 <div class="card card-flush">
