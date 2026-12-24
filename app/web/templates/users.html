@@ -135,7 +135,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact users-ops-table table-list-sm li-columns" data-sortable{% if manage or ops %} data-bulk-select{% endif %}>
+  <table class="table-compact users-ops-table table-list-sm li-columns li-wrap" data-sortable{% if manage or ops %} data-bulk-select{% endif %}>
     <thead>
       <tr>
         {% if manage or ops %}{{ table_select_head() }}{% endif %}
@@ -186,7 +186,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% elif row.service_count == 1 %}
           <span class="users-svc-name" title="{{ row.services[0].label }}">
             <span class="users-svc-name-text li-desk">{{ row.services[0].plan_name or row.services[0].label }}</span>
-            <span class="li-only">{{ row.services[0].plan_name or row.services[0].label }} · {{ row.services[0].volume_text | fa }}</span>
+            <span class="li-only li-cut">{{ row.services[0].plan_name or row.services[0].label }}</span>
+            <span class="li-only li-keep">· {{ row.services[0].volume_text | fa }}</span>
             {% if row.services[0].has_alert %}<span class="alert-dot" title="اعلان سرویس" aria-label="اعلان سرویس"></span>{% endif %}
           </span>
           {% else %}

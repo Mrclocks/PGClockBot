@@ -48,7 +48,7 @@
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
+  <table class="table-compact table-list-sm li-wrap" data-bulk-select>
     <thead>
       <tr>{{ table_select_head() }}<th>نام</th><th>قیمت</th><th class="col-hide-sm">مدت</th><th>حجم</th><th class="col-hide-sm">منبع پاسارگارد</th><th>وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ plans | length | num }} پلن</span></th></tr>
     </thead>
@@ -1295,11 +1295,11 @@
         <td class="li-value">{{ p.price | money }} تومان</td>
         <td class="col-hide-sm">{% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</td>
         <td class="li-sub">
-          {#- On phones line two: the warnings, then volume · duration (the category is the group the row sits in). -#}
+          {#- On phones line two: volume · duration, then the warnings (the category is the group the row sits in). -#}
+          <span class="li-fold">{% if p.data_limit_gb is not none %}{{ p.data_limit_gb | gb }}{% else %}نامحدود{% endif -%}
+            <span class="li-only">&nbsp;· {% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</span></span>
           {% if plan_limit_issues and plan_limit_issues.get(p.id) %}<span class="li-only badge warn">خارج از سقف</span>{% endif %}
           {% if tpl_missing or pg_empty %}<span class="li-only badge warn">منبع ناقص</span>{% endif %}
-          <span>{% if p.data_limit_gb is not none %}{{ p.data_limit_gb | gb }}{% else %}نامحدود{% endif %}</span>
-          <span class="li-only">· {% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</span>
         </td>
         <td class="li-wide mono col-hide-sm">
           {% if p.pg_template_id %}

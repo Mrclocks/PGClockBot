@@ -2658,6 +2658,15 @@ a.btn.btn-danger {
 }
 .table-list-sm > tbody > tr > td.li-sub > * { flex: 0 0 auto; }
 .table-list-sm .li-sub .users-svc-name { display: inline-flex; align-items: center; gap: var(--space-0); }
+/* .li-wrap: a piece that does not fit takes a line of its own instead of leaving the row; inside a piece, .li-cut
+   gives way so that .li-keep stays whole, and .li-fold may break between its words. */
+.table-list-sm.li-wrap > tbody > tr { grid-template-rows: 22px minmax(22px, auto) auto; }
+.table-list-sm.li-wrap > tbody > tr > td.li-badge { align-self: start; }
+.table-list-sm.li-wrap > tbody > tr > td.li-sub { flex-wrap: wrap; height: auto; min-height: 22px; overflow: visible; }
+.table-list-sm.li-wrap > tbody > tr > td.li-sub > * { max-width: 100%; }
+.table-list-sm.li-wrap .li-sub .li-fold { white-space: normal; }
+.table-list-sm .li-sub .li-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.table-list-sm .li-sub .li-keep { flex: 0 0 auto; }
 
 /* Side column: the value on line one, the status on line two, both at the inline end. */
 .table-list-sm .li-value {
