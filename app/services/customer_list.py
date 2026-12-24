@@ -27,6 +27,8 @@ SORT_WALLET = "w"
 SORT_EXPIRY = "e"
 SORT_NAME = "a"
 SORT_URGENT = "u"
+SORT_SERVICES = "s"
+SORT_VOLUME = "v"
 DEFAULT_SORT = SORT_NEWEST
 WEB_DEFAULT_SORT = SORT_URGENT
 
@@ -44,10 +46,17 @@ SORT_OPTIONS: tuple[SortOption, ...] = (
     SortOption(SORT_EXPIRY, "زودترین انقضا"),
     SortOption(SORT_NAME, "نام"),
 )
-# The web panel also offers its long-standing default: the customers who need attention first.
-WEB_SORT_OPTIONS: tuple[SortOption, ...] = (SortOption(SORT_URGENT, "فوری‌ترین"), *SORT_OPTIONS)
+# The web panel also offers its long-standing default, the customers who need attention first, and the other columns
+# of its table.
+WEB_SORT_OPTIONS: tuple[SortOption, ...] = (
+    SortOption(SORT_URGENT, "فوری‌ترین"),
+    *SORT_OPTIONS,
+    SortOption(SORT_SERVICES, "بیشترین سرویس"),
+    SortOption(SORT_VOLUME, "کمترین حجم"),
+)
 FILTER_KEYS: tuple[str, ...] = ("expiring", "low_volume", "no_service", "blocked", "alerts")
 _DAY_SECONDS = 86400
+_GB = 1024**3
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +112,29 @@ def _next_expiry(shop_id: int | None, now: datetime):
         .select_from(UserService)
         .outerjoin(Plan, Plan.id == UserService.plan_id)
         .where(shop_services_clause(shop_id), UserService.is_cancelled.is_(False), expiry >= now)
+        .group_by(UserService.bot_user_id)
+        .subquery()
+    )
+
+
+def _service_volume() -> ColumnElement[Any]:
+    """A service's volume in bytes as the users list shows it; NULL when it has no limit or no known one."""
+    planned = case((Plan.data_limit_gb > 0, Plan.data_limit_gb * _GB), else_=None)
+    synced = case((UserService.quota_data_limit_bytes > 0, UserService.quota_data_limit_bytes), else_=None)
+    return case((UserService.quota_synced_at.is_not(None), synced), else_=planned)
+
+
+def _service_totals(shop_id: int | None):
+    """Per customer, how many services of this shop they have and the smallest volume among them."""
+    return (
+        select(
+            UserService.bot_user_id.label("user_id"),
+            func.count().label("services"),
+            func.min(_service_volume()).label("smallest_volume"),
+        )
+        .select_from(UserService)
+        .outerjoin(Plan, Plan.id == UserService.plan_id)
+        .where(shop_services_clause(shop_id))
         .group_by(UserService.bot_user_id)
         .subquery()
     )
@@ -179,6 +211,11 @@ def _ordered(query, sort: str, shop_id: int | None, now: datetime, stats):
         upcoming = _next_expiry(shop_id, now)
         query = query.outerjoin(upcoming, upcoming.c.user_id == BotUser.id)
         return query.order_by(upcoming.c.next_expiry.asc().nulls_last(), newest)
+    if sort in (SORT_SERVICES, SORT_VOLUME):
+        totals = _service_totals(shop_id)
+        query = query.outerjoin(totals, totals.c.user_id == BotUser.id)
+        column = totals.c.services.desc() if sort == SORT_SERVICES else totals.c.smallest_volume.asc()
+        return query.order_by(column.nulls_last(), newest)
     if sort == SORT_NAME:
         name = _name_key()
         # Customers without any name come last, not first.

@@ -137,6 +137,23 @@
         >{{ icon('eye-off', 'btn-ico') }}پنهان کن</button>
 {%- endmacro %}
 
+{# The one or two states of a list that call for action, with how many rows each has: a link that shows only those
+   rows, and all rows again when it is on. A state no row is in is left out. ``items``: {label, icon, count, count_text, href, active}. #}
+{% macro attention_chips(items, label) -%}
+{%- set shown = namespace(any=false) -%}
+{%- for item in items if item.count or item.active %}{% set shown.any = true %}{% endfor -%}
+{%- if shown.any %}
+<nav class="attention-chips" aria-label="{{ label }}">
+  {%- for item in items if item.count or item.active %}
+  <a class="attention-chip{% if item.active %} is-active{% endif %}" href="{{ item.href }}"{% if item.active %} aria-current="true"{% endif %}>
+    {{- icon(item.icon, 'btn-ico') }}{{ item.label }} <b>{{ item.count_text }}</b>
+    {%- if item.active %}{{ icon('close', 'btn-ico') }}<span class="sr-only">، نمایش همه</span>{% endif -%}
+  </a>
+  {%- endfor %}
+</nav>
+{%- endif %}
+{%- endmacro %}
+
 {# The one filter control of a list: a capsule with the filter in effect, opening the panel's popup menu. ``groups`` is a
    list of ``{title, options}``; the first option of a group is its «همه». An option is ``{label, href, active, count}``.
    The page keeps its filters as links, so it also works without a script (DESIGN_SYSTEM.md §۵). #}

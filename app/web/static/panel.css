@@ -2551,6 +2551,8 @@ a.btn.btn-danger {
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-title, .li-value) { display: block !important; }
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
 .table-list-sm .li-only { display: inline; }
+/* A piece only the wide table of a .li-columns list shows (panel-look.css). */
+@media (max-width: 1199px) { .table-list-sm > tbody > tr > td .li-desk[class] { display: none; } }
 .table-list-sm > :is(thead, tbody) > tr > .col-select {
   grid-area: sel;
   grid-row: 1 / 3;
@@ -2674,7 +2676,7 @@ a.btn.btn-danger {
 .table-list-sm .li-tone-danger { color: var(--destructive-fg); }
 
 /* Every chip (tags, status, «N سرویس») is 20px tall with its text and icon centred. */
-.table-list-sm :is(.li-sub, .li-badge) :is(.badge, .li-expand) {
+.table-list-sm :is(.li-sub, .li-badge, .li-meta) :is(.badge, .li-expand) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
