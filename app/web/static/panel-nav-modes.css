@@ -402,7 +402,7 @@
     .page-head[data-page-head="capsule"] { gap: var(--space-0); }
     .page-head[data-page-head="capsule"] > .page-head-actions { gap: var(--space-0); }
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-search-btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn { width: 44px; height: 44px; }
+    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn { width: var(--btn-h); height: var(--btn-h); }
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
     .page-head[data-page-head="capsule"] .page-title { padding-inline: var(--space-1_5); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }

@@ -16,7 +16,7 @@
   /* Solid success fill: a switch that is on, a credited amount. */
   --ok-solid: #30b854;
   /* Placeholder / example text inside inputs — muted in both themes */
-  --placeholder: #a5a5ab;
+  --placeholder: #aeaeb2;
   --border: #38383a;
   --input: #38383a;
   --ring: #5cb8ff;
@@ -2369,7 +2369,6 @@ a.btn.btn-danger {
 .page-back:active { transform: scale(0.96); }
 .page-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* act_label(): desktop shows the full label only. */
-.act-short,
 .btn > .act-ico { display: none; }
 .page-act-icon > .act-ico { display: inline-block; }
 /* A frequent action that is not «create» (e.g. finance settings): icon and label on desktop, a round icon button

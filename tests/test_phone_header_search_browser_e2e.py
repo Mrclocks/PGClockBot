@@ -63,7 +63,7 @@ class PhoneHeaderSearchTests(RoutesHarness):
     async def test_the_header_holds_together_on_the_narrowest_phone(self) -> None:
         html = (await self.call(OWNER_SESSION, "GET", "/users")).text
         header = (await asyncio.to_thread(_walk, html, 320))["header"]
-        self.assertEqual(header["buttons"], [44, 44])
+        self.assertEqual(header["buttons"], [46, 46])
         self.assertLess(header["actions"]["right"], header["title"]["left"])
         self.assertGreaterEqual(header["actions"]["left"], 0)
         self.assertEqual((header["cut"], header["sideways"]), (0, 0))
