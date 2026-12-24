@@ -23,7 +23,7 @@
       <div class="color-tag-picker" role="radiogroup" aria-label="رنگ برند مینی‌اپ">
         <label class="color-tag-option" style="--tag-color: #0088ff">
           <input type="radio" name="miniapp_accent_color" value="" data-accent="#0088ff" {% if not accent %}checked{% endif %} />
-          <span class="accent-dot" aria-hidden="true"></span><span class="color-tag-label">پیش‌فرض (آبی iOS)</span>
+          <span class="accent-dot" aria-hidden="true"></span><span class="color-tag-label">پیش‌فرض</span>
         </label>
         {% for hex, title in presets %}
         <label class="color-tag-option" style="--tag-color: {{ hex }}">
@@ -34,8 +34,7 @@
       </div>
       <div class="miniapp-accent-preview" style="--preview: {{ preview }}" data-accent-preview aria-hidden="true">
         <span class="miniapp-preview-hero"><small>موجودی کیف پول</small><strong>۲۴۵٬۰۰۰ تومان</strong></span>
-        <span class="miniapp-preview-btn">خرید سرویس</span>
-        <span class="miniapp-preview-tile"></span>
+        <span class="miniapp-preview-btn">{{ btn_icon('plus', 'btn-ico') }}شارژ</span>
       </div>
     </fieldset>
     <div class="settings-grid">

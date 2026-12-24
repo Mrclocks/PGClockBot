@@ -298,6 +298,41 @@
   .ui-modal.ds .ui-modal-panel, .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] { background: var(--sheet-solid); }
 }
 
+/* Lists, «⋯» menus and the calendar are one kind of sheet: the same matte glass, shadow and flat rows of one height,
+   a full finger tall on a touch screen. */
+:root { --menu-row-h: 40px; --menu-shadow: 0 12px 32px rgb(0 0 0 / 0.4); }
+html[data-theme="light"] { --menu-shadow: 0 12px 32px rgb(24 24 27 / 0.16); }
+@media (pointer: coarse) { :root { --menu-row-h: 44px; } }
+html[data-theme] body > :is(.ui-select-menu, .row-actions-menu).is-ported {
+  gap: 0;
+  border: 0;
+  background: var(--menu-bg);
+  -webkit-backdrop-filter: var(--modal-frost-blur);
+  backdrop-filter: var(--modal-frost-blur);
+  box-shadow: var(--menu-shadow);
+}
+.ui-select-menu.is-ported > button { flex: 0 0 auto; min-height: var(--menu-row-h); padding-inline: var(--space-1_5); white-space: nowrap; }
+.row-actions-menu.is-ported :is(.btn, a.btn, button.btn):not(.ui-select *) {
+  height: var(--menu-row-h);
+  min-height: var(--menu-row-h);
+  border: 0;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+}
+.row-actions-menu.is-ported .btn:is(:focus-visible, :active) { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) { .row-actions-menu.is-ported .btn:hover { background: var(--fill); } }
+
+/* An open menu grows from the corner of its button; menu-place.js says which side it opened to. */
+:is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop {
+  overscroll-behavior: contain;
+  transform-origin: 50% 0;
+  animation: menu-in var(--motion-fast) var(--ease-out);
+}
+:is(.ui-select-menu, .row-actions-menu).is-ported[data-drop-up], .date-pop[data-drop-up] { transform-origin: 50% 100%; }
+@keyframes menu-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop { animation: none; } }
+html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop { animation: none; }
+
 /* ===================================================================== 8. Folding while the page scrolls down
    The header shapes and the bar shrink a little together (header-motion.js sets the class) and grow back together.
    Only transform moves, so a weak phone keeps its frame rate. */
@@ -315,6 +350,7 @@
    header-motion.js marks a device with little memory or few processor cores, and one whose owner asked for less
    transparency. It gets the same layout in solid colours: no blur, no endless motion, no sliding shapes. */
 html.lite {
+  --menu-bg: var(--sheet-solid);
   --dock-glass-blur: none;
   --modal-frost-blur: none;
   --dock-glass-bg: var(--dock-glass-solid);
@@ -325,6 +361,7 @@ html.lite {
 /* The same without scripts, for someone who asked their device for less transparency. */
 @media (prefers-reduced-transparency: reduce) {
   html[data-theme] {
+    --menu-bg: var(--sheet-solid);
     --dock-glass-blur: none;
     --modal-frost-blur: none;
     --dock-glass-bg: var(--dock-glass-solid);
@@ -338,7 +375,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
 
 /* ===================================================================== 10. «امروز»: the first page
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */
-.home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--ctl-sm-h); }
+.home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .home-head h2, .home-today-title { margin: 0; font-size: var(--title-size); font-weight: 700; color: var(--foreground); }
 .page-head-note { margin-inline-start: auto; font-size: var(--fs-2); white-space: nowrap; }
 .home-dash > .home-group-title { margin: 0 0 var(--space-1); }
@@ -667,6 +704,11 @@ button.item-open { cursor: pointer; }
 .ds .dnd-list { display: flex; flex-direction: column; gap: 0; min-height: var(--row-h); padding: 0; border: 0; background: none; }
 .ds .dnd-item { min-height: var(--row-h); padding: 0; border: 0; border-radius: 0; background: none; }
 .ds .dnd-item + .dnd-item { border-top: 1px solid var(--border); }
+/* Half of the room a row keeps around its 46px buttons, so the card ends 16 below the last one. */
+.ds .dnd-list { margin-bottom: calc((var(--ctl-h) - var(--row-h)) / 2); }
+.ds .pool-empty { display: grid; place-items: center; min-height: var(--row-h); padding-block: 0; }
+/* Under a title the message is a line of the card, not a card of its own. */
+.ds :is(h2, h3) ~ .empty-state { padding-block: 0; }
 
 /* «متغیرهای پیام»: the name of a variable, an example, and the variable itself as a capsule that copies. */
 .var-row { display: flex; align-items: center; gap: var(--g3); min-height: var(--row-h); }
@@ -675,6 +717,12 @@ button.item-open { cursor: pointer; }
 .var-row > .var-copy { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .user-id-chip-label { display: none; }
 .upload-box > .upload-box-title, .upload-box:not(.has-file) > .upload-box-name { display: none; }
+/* The plus stands beside whatever lines the box has (one or two), all centred on the same line. */
+.ds .upload-box, .ds .file-label.upload-box {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; margin: 0;
+  padding-inline-start: calc(var(--space-2) + 32px + var(--g3));
+}
+.upload-box > .upload-box-plus { position: absolute; top: calc(50% - 16px); inset-inline-start: var(--space-2); }
 
 /* ===================================================================== 13. The narrowest phones (320)
    The bar gives each area the room its own name needs, and a row's name takes a second line before it is cut. */

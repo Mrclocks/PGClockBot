@@ -297,7 +297,7 @@
     const show = hasTabbar();
     els.nav.hidden = !show;
     doc.body.classList.toggle("no-tabbar", !show);
-    const nav = show ? state.me.nav || [] : [];
+    const nav = (show && state.me && state.me.nav) || [];
     const active = navTab(state.view);
     const key = JSON.stringify(nav);
     if (key === state.nav.key && active === state.nav.active) return;

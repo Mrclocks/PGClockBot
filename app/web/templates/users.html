@@ -102,20 +102,20 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   </form>
   {% if manage and ops and pg_update %}
   {{ table_bulk_bar('/users/bulk-action', [
-    {'key': 'block', 'label': 'مسدود', 'class': 'btn-warn', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
+    {'key': 'block', 'label': 'مسدود', 'class': 'btn-ghost', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
     {'key': 'unblock', 'label': 'رفع مسدودی', 'confirm': 'مسدودیت {n} کاربر برداشته شود؟', 'confirm_title': 'رفع مسدودی گروهی', 'confirm_label': 'رفع مسدودی', 'reason': true, 'reason_label': 'علت رفع مسدودی'},
     {'key': 'renew', 'label': 'تمدید', 'confirm': 'سرویس رو به پایان {n} کاربر تمدید شود؟ مصرف صفر می‌شود.', 'confirm_title': 'تمدید گروهی', 'confirm_label': 'تمدید', 'reason': true, 'reason_label': 'علت تمدید'},
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} کاربر و همهٔ اطلاعاتشان برای همیشه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true, 'reason': true, 'reason_label': 'علت حذف'},
   ]) }}
   {% elif manage and ops %}
   {{ table_bulk_bar('/users/bulk-action', [
-    {'key': 'block', 'label': 'مسدود', 'class': 'btn-warn', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
+    {'key': 'block', 'label': 'مسدود', 'class': 'btn-ghost', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
     {'key': 'unblock', 'label': 'رفع مسدودی', 'confirm': 'مسدودیت {n} کاربر برداشته شود؟', 'confirm_title': 'رفع مسدودی گروهی', 'confirm_label': 'رفع مسدودی', 'reason': true, 'reason_label': 'علت رفع مسدودی'},
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} کاربر و همهٔ اطلاعاتشان برای همیشه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true, 'reason': true, 'reason_label': 'علت حذف'},
   ]) }}
   {% elif manage %}
   {{ table_bulk_bar('/users/bulk-action', [
-    {'key': 'block', 'label': 'مسدود', 'class': 'btn-warn', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
+    {'key': 'block', 'label': 'مسدود', 'class': 'btn-ghost', 'confirm': '{n} کاربر مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true, 'reason': true, 'reason_label': 'علت مسدودسازی'},
     {'key': 'unblock', 'label': 'رفع مسدودی', 'confirm': 'مسدودیت {n} کاربر برداشته شود؟', 'confirm_title': 'رفع مسدودی گروهی', 'confirm_label': 'رفع مسدودی', 'reason': true, 'reason_label': 'علت رفع مسدودی'},
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} کاربر و همهٔ اطلاعاتشان برای همیشه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true, 'reason': true, 'reason_label': 'علت حذف'},
   ]) }}
@@ -260,7 +260,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
                   data-confirm-title="{% if u.is_blocked %}رفع مسدودی{% else %}تأیید مسدودسازی{% endif %}"
                   {% if not u.is_blocked %}data-confirm-warn="1"{% endif %}
                   data-confirm-label="{% if u.is_blocked %}رفع مسدودی{% else %}مسدود کردن{% endif %}">
-              <button class="btn btn-sm {% if not u.is_blocked %}btn-warn{% endif %}" type="submit">{{ icon('unlock' if u.is_blocked else 'ban', 'btn-ico') }}
+              <button class="btn btn-sm" type="submit">{{ icon('unlock' if u.is_blocked else 'ban', 'btn-ico') }}
                 {% if u.is_blocked %}رفع مسدودی{% else %}مسدود{% endif %}
               </button>
             </form>

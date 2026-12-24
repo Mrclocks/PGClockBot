@@ -205,19 +205,21 @@
   });
 
   /* .has-more on a second line that runs past its edge and is not scrolled to the end. */
-  function markOverflow(cell) {
-    var hidden = cell.scrollWidth - cell.clientWidth - Math.abs(cell.scrollLeft);
-    cell.classList.toggle('has-more', hidden > 1);
+  function markOverflow(cells) {
+    // Every width is read before the first class is written, so a long list is laid out once.
+    var more = cells.map(function (cell) { return cell.scrollWidth - cell.clientWidth - Math.abs(cell.scrollLeft) > 1; });
+    cells.forEach(function (cell, i) { cell.classList.toggle('has-more', more[i]); });
   }
 
   function watchOverflow(table) {
-    var cells = table.querySelectorAll('td.li-sub');
+    var cells = Array.from(table.querySelectorAll('td.li-sub'));
+    if (!cells.length) return;
+    markOverflow(cells);
     cells.forEach(function (cell) {
-      markOverflow(cell);
-      cell.addEventListener('scroll', function () { markOverflow(cell); }, { passive: true });
+      cell.addEventListener('scroll', function () { markOverflow([cell]); }, { passive: true });
     });
     if (typeof ResizeObserver !== 'undefined') {
-      var ro = new ResizeObserver(function () { cells.forEach(markOverflow); });
+      var ro = new ResizeObserver(function () { markOverflow(cells); });
       ro.observe(table);
     }
   }

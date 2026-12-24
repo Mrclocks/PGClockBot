@@ -635,8 +635,8 @@
   /* Fixed notices at the bottom (upload progress) sit above the bar instead of covering it. */
   html:has(.bottom-dock) .upload-toast { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); }
 
-  /* The page's end keeps 16 above the bar. */
-  html:has(.bottom-dock) .site-footer { --foot-room: calc(var(--dock-bottom) + var(--dock-h) + var(--space-2)); }
+  /* The footer keeps the same 20 above the bar as below the page's last box. */
+  html:has(.bottom-dock) .site-footer { --foot-room: calc(var(--dock-bottom) + var(--dock-h) + var(--space-2_5)); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .bottom-dock-bar { background: var(--modal-frost-bg-fallback); }

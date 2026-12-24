@@ -194,7 +194,13 @@
   --safe-top: env(safe-area-inset-top, 0px);
   /* Extra top breathing room on mobile topbar (safe-area alone feels tight) */
   --safe-top-extra: 0px;
+  /* Height of a switch, and so of the shortest row that holds one. */
+  --sw-h: 28px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* iOS 26 draws the page under Safari's see-through toolbar and under the keyboard, below the end of a fixed box,
+     and lifts fixed boxes while the keyboard is up. A dim behind a window therefore runs on below its own box by
+     half a screen, or the bare page would show in that strip. */
+  --edge-bleed: 50vh;
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   /* ONE bottom inset for .site-footer + .side-foot (never double-stack on parents) */
@@ -650,11 +656,12 @@ html[data-theme="light"] .channel-badge-dev {
 .color-tag-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-0);
+  gap: var(--space-1);
   margin-top: var(--space-1);
 }
 .color-tag-option {
   position: relative;
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--space-0);
@@ -678,11 +685,7 @@ html[data-theme="light"] .channel-badge-dev {
 .color-tag-option.is-selected,
 .color-tag-option:has(input:checked) {
   background: color-mix(in srgb, var(--tag-color, var(--brand)) 22%, transparent);
-}
-.color-tag-option.is-selected .color-tag-label,
-.color-tag-option:has(input:checked) .color-tag-label {
-  color: var(--tag-color, var(--text, inherit));
-  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--tag-color, var(--brand));
 }
 .badge.badge-risk-tag {
   font-size: var(--fs-1);
@@ -694,12 +697,12 @@ html[data-theme="light"] .channel-badge-dev {
   background: color-mix(in srgb, var(--tag-color, #64748b) 16%, transparent);
   color: var(--tag-color, var(--ok-text));
 }
-/* No swatch circle: the tag colour lives on the text and the border of each option. */
+/* The name keeps the hue of its colour, moved toward the page's text colour so yellow reads on light and blue on dark. */
 .color-tag-label {
   font-size: var(--fs-2);
   line-height: 1.2;
   font-weight: 600;
-  color: var(--tag-color, var(--text, inherit));
+  color: color-mix(in srgb, var(--tag-color, var(--foreground)) 50%, var(--foreground));
 }
 .color-tag-select-wrap {
   display: inline-flex;
@@ -783,13 +786,6 @@ html[data-theme="light"] .channel-badge-dev {
 html[data-theme="light"] .color-tag-option.is-selected,
 html[data-theme="light"] .color-tag-option:has(input:checked) {
   background: color-mix(in srgb, var(--tag-color, #22c55e) 14%, #fff);
-  border-color: color-mix(in srgb, var(--tag-color, #22c55e) 48%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tag-color, #22c55e) 28%, transparent);
-}
-html[data-theme="light"] .color-tag-option.is-selected .color-tag-label,
-html[data-theme="light"] .color-tag-option:has(input:checked) .color-tag-label {
-  /* Darken tag hex so yellow/orange stay readable on white. */
-  color: color-mix(in srgb, var(--tag-color, #22c55e) 72%, #000);
 }
 html[data-theme="light"] .color-tag-select-wrap.is-tagged {
   background: color-mix(in srgb, var(--tag-color, #22c55e) 18%, #fff);
@@ -1710,6 +1706,7 @@ select option { background: #18181b; color: var(--foreground); font-weight: 400;
   max-height: min(280px, 50vh);
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-1);
   border-radius: var(--menu-radius);
   border: 1px solid var(--edge);
@@ -1732,9 +1729,6 @@ select option { background: #18181b; color: var(--foreground); font-weight: 400;
 .ui-select.drop-up .ui-select-menu:not(.is-fixed-pos):not(.is-ported) {
   top: auto;
   bottom: calc(100% + var(--space-1));
-  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
-}
-body > .ui-select-menu.is-ported[data-drop-up="1"] {
   box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
 }
 .ui-select-menu[hidden] { display: none !important; }
@@ -1908,10 +1902,13 @@ textarea[aria-invalid="true"] {
 }
 .template-variable-token {
   appearance: none;
-  min-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tag-h);
   max-width: 100%;
   margin: 0;
-  padding: 3px 10px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--control-radius);
   background: var(--fill);
@@ -3589,7 +3586,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   flex: 0 0 auto;
   box-sizing: border-box;
   margin-top: auto;
-  padding: var(--space-3) 0 var(--foot-room, var(--bottom-inset));
+  padding: var(--space-2_5) 0 var(--foot-room, calc(var(--space-2_5) + var(--safe-bottom)));
   color: var(--muted-fg);
   font-size: var(--fs-1);
   line-height: 1.4;
@@ -4524,6 +4521,8 @@ form.settings-form > .actions.sticky-actions,
   display: grid;
   gap: 0;
 }
+.update-steps > li:first-child { padding-top: 0; }
+.update-steps > li:last-child { padding-bottom: 0; }
 .update-steps li {
   display: flex;
   align-items: center;
@@ -5145,7 +5144,8 @@ form.settings-form > .actions.sticky-actions,
 .ui-modal.open { display: flex; }
 .ui-modal-backdrop {
   position: absolute;
-  inset: 0;
+  /* Past the screen's end: see --edge-bleed. */
+  inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
   -webkit-backdrop-filter: blur(9px);
   backdrop-filter: blur(9px);
@@ -6650,7 +6650,6 @@ html[data-theme="light"] .ui-modal-scroll {
 html[data-theme="light"] .ui-modal-scroll::-webkit-scrollbar-thumb {
   background: #d4d4d8;
 }
-html[data-theme="light"] .btn-warn { color: var(--warn-text) !important; }
 
 html[data-theme="light"] .icon-btn,
 html[data-theme="light"] .icon-btn.icon-move,
@@ -8548,7 +8547,7 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
 .guides-media-box {
   border: 1px solid var(--edge);
   border-radius: var(--menu-item-radius);
-  padding: var(--space-2);
+  padding: 0;
   margin: 0;
   display: grid;
   gap: var(--space-2);
@@ -8568,6 +8567,8 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
   border-top: 1px solid var(--border);
   padding-top: var(--space-2);
 }
+.guides-media-box > :is(p, .upload-box) { margin: 0; }
+.guides-media-box > legend { margin-bottom: var(--space-1); }
 .guides-media-list {
   list-style: none;
   margin: 0;
@@ -8873,48 +8874,8 @@ tbody tr.is-bulk-selected:hover {
   /* Vazirmatn Persian digits sit optically low in small circles */
   transform: translateY(-0.5px);
   box-sizing: border-box;
-  border: 1px solid var(--edge);
-}
-/* Tonal pills — mirror each bulk button variant (not one shared gray disk) */
-.table-bulk-op.btn-ghost .table-bulk-op-count {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--edge);
-  color: var(--muted-fg);
-}
-.table-bulk-op.btn-ok .table-bulk-op-count {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: var(--edge);
-  color: var(--ok-fg);
-}
-.table-bulk-op.btn-warn .table-bulk-op-count {
-  background: rgba(234, 179, 8, 0.22);
-  border-color: var(--edge);
-  color: var(--warn-fg);
-}
-.table-bulk-op.btn-danger .table-bulk-op-count {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: var(--edge);
-  color: var(--destructive-fg);
-}
-html[data-theme="light"] .table-bulk-op.btn-ghost .table-bulk-op-count {
-  background: rgba(24, 24, 27, 0.05);
-  border-color: var(--edge);
-  color: var(--muted-fg);
-}
-html[data-theme="light"] .table-bulk-op.btn-ok .table-bulk-op-count {
-  background: rgba(22, 163, 74, 0.14);
-  border-color: var(--edge);
-  color: var(--ok-text);
-}
-html[data-theme="light"] .table-bulk-op.btn-warn .table-bulk-op-count {
-  background: rgba(234, 179, 8, 0.18);
-  border-color: var(--edge);
-  color: var(--warn-text);
-}
-html[data-theme="light"] .table-bulk-op.btn-danger .table-bulk-op-count {
-  background: rgba(220, 38, 38, 0.12);
-  border-color: var(--edge);
-  color: var(--danger-text);
+  /* The count takes its button's own text colour, so it reads on a solid, a red and a neutral body alike. */
+  background: color-mix(in srgb, currentColor 16%, transparent);
 }
 
 /* Capsule numeric stepper — outer pill, circular ± inside, centered value */
@@ -9240,7 +9201,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
   .sales-plot { height: 176px; margin-right: 0; }
   .sc-ytick { display: none; }
 }
-.sales-plot-wrap { padding-bottom: 34px; }
+.sales-plot-wrap { padding-bottom: 28px; } /* the day names under the plot: 10 of air and one line */
 .home-sales-card.is-empty .sales-plot-wrap { padding-bottom: 0; }
 
 /* «بازگردانی همه به پیش‌فرض»: the icon matches the size of the other settings icons. */
@@ -9291,8 +9252,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
 .sales-seg a.on { background: var(--muted); color: var(--foreground); }
 .sales-seg a:focus-visible { outline: 2px solid var(--ring, #71717a); outline-offset: 1px; }
 
-.ov-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
-.ov-facts > div { padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--inner-radius); }
+.ov-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .ov-facts dt { color: var(--muted-fg); font-size: var(--fs-1); }
 .ov-facts dd { margin: 2px 0 0; font-size: var(--fs-4); font-weight: 600; }
 .ov-share + .ov-legend + .ov-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -9300,7 +9260,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
 .ov-tables > .card { margin-bottom: 0; }
 
 .ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.ov-rate { padding: 12px 14px; border: 1px solid var(--edge); border-radius: var(--inner-radius); }
 .ov-rate small { display: block; color: var(--muted-fg); font-size: var(--fs-2); }
 .ov-rate strong { display: block; margin-top: 4px; font-size: var(--fs-5); line-height: 1.3; text-align: start; }
 .ov-rate strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
@@ -9332,15 +9291,13 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
 .ov-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .ov-legend li > i { width: 8px; height: 8px; border-radius: 50%; background: var(--seg); }
 
-.ov-node-list { display: grid; gap: 10px; }
+.ov-node-list { display: grid; gap: var(--space-2); }
+.ov-node + .ov-node { padding-top: var(--space-2); border-top: 1px solid var(--border); }
 .ov-node {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
   align-items: center;
   gap: var(--space-2);
-  padding: 12px 14px;
-  border: 1px solid var(--edge);
-  border-radius: var(--inner-radius);
 }
 .ov-node-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .ov-node-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9361,7 +9318,7 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
 
 /* ---------- Mini App settings: brand colour pills and a live preview ---------- */
 .miniapp-accent {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   padding: 0;
   border: 0;
   display: flex;
@@ -9381,38 +9338,29 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
   background: var(--tag-color);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--tag-color) 28%, transparent);
 }
+/* The wallet card of the Mini App in the chosen colour. */
 .miniapp-accent-preview {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-1_5);
-  padding: var(--space-1_5);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-}
-.miniapp-preview-hero {
-  display: flex;
-  flex-direction: column;
-  min-width: 150px;
   padding: var(--space-1_5) var(--space-2);
   border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--preview) 45%, #000);
-  color: #fff;
+  background: var(--fill);
 }
-.miniapp-preview-hero small { opacity: 0.85; }
+.miniapp-preview-hero { display: grid; min-width: 0; }
+.miniapp-preview-hero small { color: var(--muted-fg); }
 .miniapp-preview-btn {
-  padding: var(--space-1) var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  min-height: var(--tag-h);
+  padding: 0 var(--space-2);
   border-radius: var(--control-radius);
   background: var(--preview);
-  color: var(--preview-ink, #1c1007);
-  font-weight: 700;
-}
-.miniapp-preview-tile {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--inner-radius);
-  background: var(--preview);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--preview) 22%, transparent);
+  color: var(--btn-main-fg);
+  font-size: var(--fs-2);
+  font-weight: 600;
 }
 
 /* Cleanup tab: clear status tags, age, auto or run-now */

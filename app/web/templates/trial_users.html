@@ -33,7 +33,7 @@
   {% if can_message %}{% set _ = bulk_ops.append({'key': 'message', 'label': 'پیام', 'confirm': 'پیام برای {n} کاربر فرستاده شود؟', 'confirm_title': 'پیام به کاربران تست', 'confirm_label': 'ارسال', 'reason': true, 'reason_label': 'متن پیام'}) %}{% endif %}
   {% if can_retrial %}{% set _ = bulk_ops.append({'key': 'retrial', 'label': 'تست دوباره', 'confirm': '{n} کاربر دوباره تست بگیرند؟', 'confirm_title': 'اجازهٔ تست دوباره', 'confirm_label': 'اجازه بده'}) %}{% endif %}
   {% if can_block %}
-  {% set _ = bulk_ops.append({'key': 'block', 'label': 'مسدود', 'class': 'btn-warn', 'confirm': '{n} کاربر در کل سیستم مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true}) %}
+  {% set _ = bulk_ops.append({'key': 'block', 'label': 'مسدود', 'class': 'btn-ghost', 'confirm': '{n} کاربر در کل سیستم مسدود شوند؟ پیام برای کاربر ارسال می‌شود.', 'confirm_title': 'مسدودسازی گروهی', 'confirm_label': 'مسدود کردن', 'warn': true}) %}
   {% set _ = bulk_ops.append({'key': 'unblock', 'label': 'رفع مسدودی', 'confirm': 'مسدودیت {n} کاربر برداشته شود؟', 'confirm_title': 'رفع مسدودی گروهی', 'confirm_label': 'رفع مسدودی'}) %}
   {% endif %}
   {% if bulk_ops %}{{ table_bulk_bar('/trial-users/bulk-action', bulk_ops) }}{% endif %}
@@ -133,7 +133,7 @@
               <input type="hidden" name="action" value="{{ 'unblock' if row.is_blocked else 'block' }}" />
               <input type="hidden" name="ids" value="{{ row.user_id }}" />
               <input type="hidden" name="return_to" value="{{ return_to }}" />
-              <button class="btn btn-sm {% if not row.is_blocked %}btn-warn{% endif %}" type="submit">{{ btn_icon('unlock' if row.is_blocked else 'ban', 'btn-ico') }}{% if row.is_blocked %}رفع مسدودی{% else %}مسدود{% endif %}</button>
+              <button class="btn btn-sm" type="submit">{{ btn_icon('unlock' if row.is_blocked else 'ban', 'btn-ico') }}{% if row.is_blocked %}رفع مسدودی{% else %}مسدود{% endif %}</button>
             </form>
             {% endif %}
           {% endcall %}

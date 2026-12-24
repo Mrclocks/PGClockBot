@@ -70,7 +70,7 @@
   {{ table_bulk_bar('/finance/orders/bulk-action', [
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} سفارش تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} سفارش رد شوند؟', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
-    {'key': 'cancel', 'label': 'لغو', 'confirm': '{n} سفارش لغو شوند؟', 'confirm_title': 'لغو گروهی', 'confirm_label': 'لغو', 'warn': true},
+    {'key': 'cancel', 'label': 'لغو', 'class': 'btn-danger', 'confirm': '{n} سفارش لغو شوند؟', 'confirm_title': 'لغو گروهی', 'confirm_label': 'لغو', 'warn': true},
   ]) }}
   <div class="table-wrap">
   <table class="table-compact table-list-sm" data-sortable data-bulk-select>

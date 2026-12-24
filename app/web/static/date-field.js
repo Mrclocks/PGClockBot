@@ -58,15 +58,7 @@
   }
 
   function place() {
-    const at = open.button.getBoundingClientRect();
-    const box = open.box;
-    const gap = 8;
-    const width = box.offsetWidth;
-    const height = box.offsetHeight;
-    const below = at.bottom + gap + height <= window.innerHeight - gap;
-    const left = Math.min(Math.max(gap, at.right - width), window.innerWidth - width - gap);
-    box.style.setProperty('left', `${left}px`);
-    box.style.setProperty('top', `${below ? at.bottom + gap : Math.max(gap, at.top - gap - height)}px`);
+    window.panelMenus.place(open.box, open.button, { align: 'right' });
   }
 
   function pick(iso) {
@@ -92,7 +84,13 @@
       b.className = 'icon-btn';
       b.setAttribute('aria-label', name);
       b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
-      b.addEventListener('click', () => { move(by); draw(); });
+      b.addEventListener('click', () => {
+        move(by);
+        draw();
+        /* The buttons were drawn again: keep the keyboard on the one that was pressed. */
+        open.box.querySelector(`[data-step="${by}"]`).focus();
+      });
+      b.dataset.step = by;
       return b;
     };
     const title = document.createElement('strong');
@@ -141,6 +139,7 @@
     open = { button, input, box, view: toJalali(start) };
     button.setAttribute('aria-expanded', 'true');
     draw(input.value || today());
+    open.at = button.getBoundingClientRect();
   }
 
   function enhanceDate(input) {
@@ -195,8 +194,8 @@
   document.addEventListener('pointerdown', (event) => {
     if (open && !open.box.contains(event.target) && !open.button.contains(event.target)) close();
   }, true);
-  document.addEventListener('scroll', (event) => { if (open && !open.box.contains(event.target)) close(); }, { capture: true, passive: true });
-  window.addEventListener('resize', () => close());
+  document.addEventListener('scroll', (event) => { if (open && !open.box.contains(event.target) && window.panelMenus.hasMoved(open.at, open.button.getBoundingClientRect())) close(); }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { if (open) place(); });
   document.addEventListener('keydown', (event) => {
     if (!open) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }

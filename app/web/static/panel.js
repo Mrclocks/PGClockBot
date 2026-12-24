@@ -557,6 +557,8 @@ function readCsrfToken() {
 
     /* Mobile row action menus (three-dot) — ported overlay, corner-aligned, inward */
     const rowMenuHomes = new WeakMap();
+    /* Where the open menu's button was: once it has moved, the page is scrolling and the menu closes. */
+    let openMenuAt = null;
     function restoreRowMenu(menu){
       if (!menu) return;
       const home = rowMenuHomes.get(menu);
@@ -566,8 +568,9 @@ function readCsrfToken() {
       menu.removeAttribute('aria-hidden');
       [
         'top', 'left', 'right', 'bottom', 'maxHeight', 'height', 'overflow',
-        'visibility', 'position', 'width', 'minWidth', 'zIndex',
+        'overflowY', 'visibility', 'position', 'width', 'minWidth', 'zIndex',
       ].forEach((p) => { menu.style[p] = ''; });
+      menu.removeAttribute('data-drop-up');
       if (home && home.parent) {
         if (home.next && home.next.parentNode === home.parent) {
           home.parent.insertBefore(menu, home.next);
@@ -606,6 +609,11 @@ function readCsrfToken() {
         rowMenuHomes.set(menu, { parent: menu.parentNode, next: menu.nextSibling });
       }
       menu.dataset.owner = wrap.dataset.raId;
+      if (menu.parentNode === document.body) {
+        /* Already open: only follow the button. Taking it out and in again would restart its motion. */
+        window.panelMenus.place(menu, anchor, { align: 'left' });
+        return;
+      }
       /* Hide until final coords are set — avoids 0,0 flash and in-cell ghost paint.
          Keep `hidden` until after body-port + is-ported so in-cell never paints chrome. */
       menu.style.visibility = 'hidden';
@@ -624,65 +632,16 @@ function readCsrfToken() {
       });
       menu.style.setProperty('z-index', String(raZ), 'important');
 
-      const gap = 8; /* --space-1 */
-      const pad = 8;
-      const rect = anchor.getBoundingClientRect();
-      /* Full natural height — never scroll / clamp with max-height */
-      menu.style.top = '0px';
-      menu.style.left = '0px';
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-      menu.style.maxHeight = 'none';
-      menu.style.height = 'auto';
-      menu.style.overflow = 'visible';
-      /* The menu is as wide as its longest item (CSS width: max-content, 128px floor). */
-      const mw = menu.offsetWidth || 128;
-      const mh = menu.offsetHeight || 120;
-      /* getBoundingClientRect = visual viewport; position:fixed = layout viewport.
-         Convert with visualViewport.offset* so the menu stays glued to the toggle
-         when the soft keyboard resizes/shifts the visual viewport. */
-      const vv = window.visualViewport;
-      const vvH = (vv && vv.height) || window.innerHeight;
-      const vvW = (vv && vv.width) || window.innerWidth;
-      const offTop = (vv && typeof vv.offsetTop === 'number') ? vv.offsetTop : 0;
-      const offLeft = (vv && typeof vv.offsetLeft === 'number') ? vv.offsetLeft : 0;
-
-      const spaceBelow = Math.max(0, vvH - rect.bottom - gap - pad);
-      const spaceAbove = Math.max(0, rect.top - gap - pad);
-      let openDown;
-      if (spaceBelow >= mh) openDown = true;
-      else if (spaceAbove >= mh) openDown = false;
-      else openDown = spaceBelow >= spaceAbove;
-
-      /* Horizontal: prefer toggle's inline-end; keep within visual width */
-      let leftVis = rect.left;
-      if (leftVis + mw > vvW - pad) leftVis = rect.right - mw;
-      if (leftVis < pad) leftVis = pad;
-      if (leftVis + mw > vvW - pad) leftVis = Math.max(pad, vvW - pad - mw);
-
-      let topVis;
-      if (openDown) {
-        topVis = rect.bottom + gap;
-      } else {
-        topVis = rect.top - gap - mh;
-      }
-      /* Stay attached to the toggle — never pin to the screen edge away from it */
-
-      menu.style.top = Math.round(topVis + offTop) + 'px';
-      menu.style.left = Math.round(leftVis + offLeft) + 'px';
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-      menu.style.maxHeight = 'none';
-      menu.style.overflow = 'visible';
+      window.panelMenus.place(menu, anchor, { align: 'left' });
       menu.style.visibility = '';
+      openMenuAt = anchor.getBoundingClientRect();
     }
 
     /* Custom selects — replace native OS pickers with panel-styled menus.
        Menu is ported to document.body (like kebab) so modal overflow/transform
-       cannot pin it flush to the toggle. Gap + smart up/down stay in JS. */
+       cannot pin it flush to the toggle. Where it goes: menu-place.js. */
     const uiSelectMenuHomes = new WeakMap();
-    const UI_SELECT_GAP = 8; /* --space-1 — small air between toggle and menu */
-    const UI_SELECT_PAD = 8;
+    const UI_SELECT_MAX = 280; /* about seven options, then the list scrolls */
 
     function restoreUiSelectMenu(menu){
       if (!menu) return;
@@ -690,9 +649,10 @@ function readCsrfToken() {
       menu.classList.remove('is-fixed-pos', 'is-ported');
       [
         'position', 'inset', 'inset-inline', 'inset-inline-start', 'inset-inline-end',
-        'top', 'left', 'right', 'bottom', 'width', 'min-width', 'max-height', 'z-index',
+        'top', 'left', 'right', 'bottom', 'width', 'min-width', 'max-width', 'max-height', 'z-index',
         'overflow', 'overflow-x', 'overflow-y', '-webkit-overflow-scrolling',
       ].forEach((p) => menu.style.removeProperty(p));
+      menu.removeAttribute('data-drop-up');
       if (home && home.parent) {
         if (home.next && home.next.parentNode === home.parent) {
           home.parent.insertBefore(menu, home.next);
@@ -708,19 +668,7 @@ function readCsrfToken() {
       let menu = wrap.querySelector('.ui-select-menu') || wrap._portedMenu;
       if (!toggle || !menu || menu.hidden) return;
 
-      const gap = UI_SELECT_GAP;
-      const pad = UI_SELECT_PAD;
       const rect = toggle.getBoundingClientRect();
-      /* getBoundingClientRect is visual-viewport-relative; position:fixed is
-         layout-viewport-relative. Add visualViewport.offset* so the menu stays
-         glued to the toggle when the soft keyboard is open. Shrink height to
-         fit — never jump the menu to the top/bottom of the screen. */
-      const vv = window.visualViewport;
-      const vvW = (vv && vv.width) || window.innerWidth || document.documentElement.clientWidth;
-      const vvH = (vv && vv.height) || window.innerHeight || document.documentElement.clientHeight;
-      const offTop = (vv && typeof vv.offsetTop === 'number') ? vv.offsetTop : 0;
-      const offLeft = (vv && typeof vv.offsetLeft === 'number') ? vv.offsetLeft : 0;
-
       if (!wrap.dataset.uiSelectId) {
         wrap.dataset.uiSelectId = 'us-' + Math.random().toString(36).slice(2, 9);
       }
@@ -736,8 +684,6 @@ function readCsrfToken() {
 
       const set = (prop, val) => menu.style.setProperty(prop, val, 'important');
       set('position', 'fixed');
-      set('right', 'auto');
-      set('bottom', 'auto');
       set('inset-inline', 'auto');
       set('inset-inline-start', 'auto');
       set('inset-inline-end', 'auto');
@@ -745,56 +691,17 @@ function readCsrfToken() {
       set('z-index', '5000');
       set('overflow-x', 'hidden');
       set('overflow-y', 'auto');
-      set('-webkit-overflow-scrolling', 'touch');
 
-      /* Compact toggles (e.g. a colour dot) ask for a wider menu than themselves. */
+      /* As wide as its longest option, never narrower than 128 (compact toggles may ask for more) and never wider
+         than the screen. */
       const minHost = wrap.closest('[data-menu-min-width]');
-      const minW = minHost ? Number(minHost.getAttribute('data-menu-min-width')) || 0 : 0;
-      let width = Math.max(rect.width, 120, minW);
-      let leftVis = rect.left;
-      const maxW = Math.max(120, vvW - pad * 2);
-      if (width > maxW) width = maxW;
-      if (leftVis < pad) leftVis = pad;
-      if (leftVis + width > vvW - pad) leftVis = Math.max(pad, vvW - pad - width);
-      if (rect.width >= minW && rect.width <= maxW && rect.left >= pad - 0.5 && rect.right <= vvW - pad + 0.5) {
-        leftVis = rect.left;
-        width = rect.width;
-      }
-      set('left', Math.round(leftVis + offLeft) + 'px');
-      set('width', Math.round(width) + 'px');
-
-      const roomBelow = Math.max(0, vvH - rect.bottom - gap - pad);
-      const roomAbove = Math.max(0, rect.top - gap - pad);
-      set('max-height', Math.min(280, Math.max(48, Math.max(roomBelow, roomAbove, 48))) + 'px');
-      let mh = menu.offsetHeight || 120;
-
-      let openUp;
-      if (wrap.closest('.ticket-status-form, .ticket-status-actions')) {
-        openUp = true;
-      } else if (roomBelow >= mh) {
-        openUp = false;
-      } else if (roomAbove >= mh) {
-        openUp = true;
-      } else {
-        openUp = roomAbove > roomBelow;
-      }
-      wrap.classList.toggle('drop-up', openUp);
-      if (openUp) menu.setAttribute('data-drop-up', '1');
-      else menu.removeAttribute('data-drop-up');
-
-      if (openUp) {
-        const maxH = Math.min(280, Math.max(48, roomAbove));
-        set('max-height', maxH + 'px');
-        mh = menu.offsetHeight || Math.min(mh, maxH);
-        /* Anchor to toggle bottom-edge going up — do not clamp away from field */
-        set('top', Math.round(rect.top - gap - mh + offTop) + 'px');
-        set('bottom', 'auto');
-      } else {
-        const maxH = Math.min(280, Math.max(48, roomBelow));
-        set('max-height', maxH + 'px');
-        set('top', Math.round(rect.bottom + gap + offTop) + 'px');
-        set('bottom', 'auto');
-      }
+      const minW = Math.max(128, (minHost && Number(minHost.getAttribute('data-menu-min-width'))) || 0);
+      set('max-width', 'calc(100vw - 16px)');
+      set('width', 'max-content');
+      set('min-width', minW + 'px');
+      const box = window.panelMenus.place(menu, toggle, { align: 'right', limit: UI_SELECT_MAX });
+      wrap.classList.toggle('drop-up', box.up);
+      openMenuAt = rect;
     }
 
     function clearUiSelectMenuPos(wrap){
@@ -1004,6 +911,7 @@ function readCsrfToken() {
             sel.dispatchEvent(new Event('change', { bubbles: true }));
             syncLabel();
             closeUiSelects();
+            toggle.focus({ preventScroll: true });
           });
           menu.appendChild(btn);
         });
@@ -1044,7 +952,9 @@ function readCsrfToken() {
           toggle.setAttribute('aria-expanded', 'true');
           menu.hidden = false;
           placeUiSelectMenu(wrap);
-          requestAnimationFrame(() => placeUiSelectMenu(wrap));
+          /* A long list opens at the chosen option, not at its start. */
+          const chosen = menu.querySelector('button.active');
+          if (chosen) menu.scrollTop = chosen.offsetTop - (menu.clientHeight - chosen.offsetHeight) / 2;
         }
       });
       /* Stop label-associated native activation (desktop + mobile) */
@@ -1084,9 +994,14 @@ function readCsrfToken() {
       scope.querySelectorAll('select').forEach(enhanceSelect);
     }
     /* Reposition open menus when the soft keyboard resizes the visual viewport */
+    let menusFrame = 0;
     function repositionOpenUiMenus(){
-      document.querySelectorAll('.ui-select.open').forEach((wrap) => placeUiSelectMenu(wrap));
-      document.querySelectorAll('.row-actions.open').forEach((wrap) => placeRowMenu(wrap));
+      if (menusFrame) return;
+      menusFrame = requestAnimationFrame(() => {
+        menusFrame = 0;
+        document.querySelectorAll('.ui-select.open').forEach((wrap) => placeUiSelectMenu(wrap));
+        document.querySelectorAll('.row-actions.open').forEach((wrap) => placeRowMenu(wrap));
+      });
     }
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', repositionOpenUiMenus);
@@ -1128,32 +1043,57 @@ function readCsrfToken() {
         e.stopPropagation();
       }
     }, true);
+    /* The keyboard walks an open menu: arrows, Home and End move, Escape closes and goes back to the button, Tab
+       closes. An arrow on a closed list opens it. */
+    function openMenu(){
+      const list = document.querySelector('.ui-select.open');
+      if (list) return { menu: list._portedMenu, button: list.querySelector('.ui-select-toggle') };
+      const row = document.querySelector('.row-actions.open');
+      if (!row) return null;
+      const button = [...row.querySelectorAll('.row-actions-toggle')].find((b) => b.offsetParent);
+      return { menu: document.querySelector('.row-actions-menu.is-ported'), button };
+    }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeUiSelects();
-    });
-    /* Soft keyboard fires window resize — reposition instead of closing so the
-       menu stays glued to the field inside modals. */
-    window.addEventListener('resize', () => {
-      if (document.querySelector('.ui-select.open, .row-actions.open')) {
-        repositionOpenUiMenus();
+      const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+      let at = openMenu();
+      if (!at) {
+        const button = arrow && e.target.closest && e.target.closest('.ui-select-toggle, .row-actions-toggle');
+        if (!button || button.disabled) return;
+        button.click();
+        at = openMenu();
+      }
+      if (!at || !at.menu) return;
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        closeUiSelects();
+        closeRowActions();
+        if (at.button) at.button.focus({ preventScroll: true });
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); }
         return;
       }
-      closeUiSelects();
-    });
+      if (!arrow && e.key !== 'Home' && e.key !== 'End') return;
+      if (e.target.matches && e.target.matches('input, textarea')) return;
+      const items = [...at.menu.querySelectorAll('button, a.btn')].filter((b) => !b.disabled && b.offsetParent);
+      if (!items.length) return;
+      e.preventDefault();
+      const now = items.indexOf(document.activeElement);
+      const chosen = Math.max(0, items.findIndex((b) => b.classList.contains('active')));
+      let next = now < 0 ? chosen : (now + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      if (e.key === 'Home') next = 0;
+      if (e.key === 'End') next = items.length - 1;
+      items[next].focus();
+    }, true);
+    /* The keyboard and a turned phone resize the window: the menu stays with its button. */
+    window.addEventListener('resize', repositionOpenUiMenus);
+    /* A page or a window that scrolls under an open menu closes it: a menu that follows from script trails the
+       finger by a frame. Its own scroll, and the last pixels of a scroll it was opened in, do not count. */
     window.addEventListener('scroll', (e) => {
-      const openSel = document.querySelector('.ui-select.open');
-      const openRow = document.querySelector('.row-actions.open');
-      if (!openSel && !openRow) return;
+      const at = openMenuAt && openMenu();
+      if (!at || !at.button) return;
       if (e.target && e.target.closest && e.target.closest('.ui-select-menu, .row-actions-menu')) return;
-      const host = openSel || openRow;
-      const modal = host && host.closest('.ui-modal, .modal, dialog, [role="dialog"]');
-      if (modal && e.target && (e.target === modal || modal.contains(e.target))) {
-        repositionOpenUiMenus();
-        return;
-      }
+      if (!window.panelMenus.hasMoved(openMenuAt, at.button.getBoundingClientRect())) return;
       closeUiSelects();
       closeRowActions();
-    }, true);
+    }, { capture: true, passive: true });
 
     document.addEventListener('click', (e) => {
       const toggle = e.target.closest('.row-actions-toggle');
@@ -1171,7 +1111,6 @@ function readCsrfToken() {
           });
           /* Port immediately so fixed menu is not trapped by .table-wrap overflow */
           placeRowMenu(wrap);
-          requestAnimationFrame(() => placeRowMenu(wrap));
         }
         return;
       }
@@ -1185,16 +1124,6 @@ function readCsrfToken() {
         closeUiSelects();
       }
     });
-    window.addEventListener('resize', closeRowActions);
-    window.addEventListener('scroll', (e) => {
-      if (!document.querySelector('.row-actions.open')) return;
-      /* ignore scrolls inside the open menu or a nested select popup */
-      if (e.target && e.target.closest && (
-        e.target.closest('.row-actions-menu') || e.target.closest('.ui-select-menu')
-      )) return;
-      closeRowActions();
-    }, true);
-
     /* Lightweight modals — always render on document.body above sidebar */
     const modalHomes = new WeakMap();
     let modalScrollLockDepth = 0;
@@ -1319,7 +1248,15 @@ function readCsrfToken() {
       return modal.contains(scroller);
     }
 
+    /* One gesture asks for the same place many times; reading styles on every move would hold the scroll back. */
+    let scrollerOf = { start: null, node: null };
     function findScrollableAncestor(start, modal){
+      if (scrollerOf.start !== start || !scrollerOf.node || !scrollerOf.node.isConnected) {
+        scrollerOf = { start, node: scrollableAncestor(start, modal) };
+      }
+      return scrollerOf.node;
+    }
+    function scrollableAncestor(start, modal){
       let node = start;
       while (node && node !== modal && node !== document.body) {
         if (node.nodeType === 1) {
@@ -1373,6 +1310,7 @@ function readCsrfToken() {
       const onTouchStart = (e) => {
         if (!e.touches || !e.touches.length) return;
         touchStartY = e.touches[0].clientY;
+        scrollerOf.start = null;
       };
       modalTouchGuard = (e) => {
         if (!document.body.classList.contains('modal-open')) return;

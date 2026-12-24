@@ -142,15 +142,19 @@
 {# The icon a button's label names, for a label that arrives as data (a shared modal footer, an empty state, a
    bulk action). The first word found wins; ``fallback`` draws when the label names none. #}
 {% set LABEL_ICONS = [
-  ('حذف', 'trash'), ('ذخیره', 'save'), ('ارسال', 'send'), ('کپی', 'copy'), ('تلاش دوباره', 'refresh'),
+  ('رفع مسدودی', 'unlock'), ('ابطال ساب', 'key'), ('ریست', 'refresh'), ('مجدد', 'refresh'), ('دوباره', 'refresh'),
+  ('همگام', 'refresh'), ('برگرداندن', 'refresh'), ('تغییر وضعیت', 'power'), ('پیام', 'message'), ('اجرای', 'play'),
+  ('ادامه', 'play'), ('دادن دسترسی', 'key'),
+  ('حذف', 'trash'), ('ذخیره', 'save'), ('ارسال', 'send'), ('کپی', 'copy'),
   ('تمدید', 'refresh'), ('افزودن', 'plus'), ('ساخت', 'plus'), ('جدید', 'plus'), ('ویرایش', 'edit'),
   ('تأیید', 'check'), ('اعمال', 'check'), ('بازگشت', 'back'), ('ورود', 'login'), ('مسدود', 'ban'),
   ('خاموش', 'power'), ('روشن', 'power'), ('فعال', 'power'), ('لغو', 'close'), ('انصراف', 'close'),
-  ('بستن', 'close'), ('رد رسید', 'close'), ('پرداخت', 'card'), ('مشاهده', 'eye'), ('تنظیمات', 'gear'), ('خانه', 'home')
+  ('بستن', 'close'), ('رد رسید', 'close'), ('رد درخواست', 'close'), ('ابطال', 'close'), ('پرداخت', 'card'), ('مشاهده', 'eye'), ('تنظیمات', 'gear'), ('خانه', 'home')
 ] %}
 
 {% macro label_icon(label, class_name='btn-ico', fallback='check') -%}
-{%- set ns = namespace(name=fallback, found=false) -%}
+{#- «رد» alone is a whole word here: inside other words («برگرداندن») it means nothing. -#}
+{%- set ns = namespace(name='close' if label == 'رد' else fallback, found=label == 'رد') -%}
 {%- for word, name in LABEL_ICONS -%}
 {%- if not ns.found and word in (label|string) %}{% set ns.name = name %}{% set ns.found = true %}{% endif -%}
 {%- endfor -%}

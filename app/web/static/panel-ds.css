@@ -191,6 +191,8 @@
   .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) {
     display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
   }
+  /* No field of the grid has a hint: no third row, whose gap would show as empty room under the last fields. */
+  .ds .ds-grid-2:not(:has(> .form-field > small)) > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) { grid-row: span 2; }
   .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) { align-items: end; }
   .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) > small { align-self: start; }
 }
@@ -205,6 +207,18 @@
 .ds .edit-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
+/* A setting on one line (name at the right, value at the left) is a row of its own, like a switch. */
+.ds .settings-grid > .setting-item:has(> .setting-line) { grid-column: 1 / -1; }
+/* Beside a field whose label carries a «نامحدود» button, a plain label takes the same height, so both inputs start
+   on one line. The rows are shared: labels sit at the bottom of the first, inputs in the second, hints (when the
+   grid has any) in a third. */
+@media (min-width: 821px) {
+  .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row) > .form-field:not(#ds-pair) {
+    display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: var(--g2); align-items: end;
+  }
+  .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row):has(> .form-field:not([hidden]) > small) > .form-field:not(#ds-pair) { grid-row: span 3; }
+  .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row) > .form-field > small { align-self: start; }
+}
 .ds .ds-body, .ds .settings-form, .ds .settings-main { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .ds-body > *, .ds .settings-form > *, .ds .settings-main > * { margin-block: 0; }
 /* Boxes inside a box (list rows, contacts): one level, same 16 inside. */
@@ -284,7 +298,7 @@
 }
 .ds .plan-color-field { display: flex; flex-direction: column; gap: var(--g2); margin: 0; }
 .ds .plan-color-field .plan-color-hint { margin: 0; }
-.ds .btn-color-label { font-size: var(--fs-3); font-weight: 500; }
+.ds .btn-color-label { font-size: var(--fs-3); font-weight: 500; line-height: 1.25; }
 
 /* ===================================================================== 6. Tracks: one rule for every tab strip and switch */
 .ds .section-tabs:not(.settings-subtabs), .ds .ds-seg, .ds .sales-seg {
@@ -380,8 +394,12 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds .ui-switch-row.ds-switch, .ds .setting-item > .ui-switch-row, .ds .setting-item > .toggle-row, .ds .ui-switch-list > .ui-switch-row {
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   background: transparent !important; box-shadow: none !important;
-  min-height: var(--ctl-h); align-items: center !important; gap: var(--g3);
+  min-height: var(--sw-h); align-items: center !important; gap: var(--g3);
 }
+/* The row is as tall as its switch, so a card has the same air above its first line and below its last. A finger
+   still gets a full control: the row answers 8 above and below itself. */
+.ds .setting-item > :is(.ui-switch-row, .toggle-row) { position: relative; }
+.ds .setting-item > :is(.ui-switch-row, .toggle-row)::before { content: ""; position: absolute; inset: calc(-1 * var(--g2)) 0; }
 .ds .ui-switch-copy { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
 /* Risk switch: the switch, then its danger note, 12 apart inside one settings cell. */
 .ds .setting-item--risk:not([hidden]) { display: flex; flex-direction: column; gap: var(--g3); }
@@ -389,6 +407,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds .ui-switch-copy small { font-size: var(--fs-2); line-height: 1.6; }
 /* Consecutive switches: one divided list, 12 above and below every divider; none at the ends. */
 .ds .ds-rows, .ds .ui-switch-list { display: flex; flex-direction: column; gap: 0; margin: 0; }
+.ds .ds-rows > p { margin: 0; }
 .ds .ds-rows > .ui-switch-row, .ds .ui-switch-list > .ui-switch-row { padding: var(--g3) 0 !important; }
 .ds .ds-rows > .ui-switch-row:first-child, .ds .ui-switch-list > .ui-switch-row:first-child { padding-top: 0 !important; }
 .ds .ds-rows > .ui-switch-row:last-child, .ds .ui-switch-list > .ui-switch-row:last-child { padding-bottom: 0 !important; }
@@ -785,6 +804,13 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   background: transparent !important; box-shadow: none !important;
 }
+.ds :is(.ds-card, .settings-card, .edit-section, .pay-dest-row, .ui-modal-scroll) :is(.ui-switch-row:not(.ui-switch-chip, .ds-acc *), .toggle-row) { min-height: var(--sw-h); }
+/* An empty line of text, an empty holder or a list whose every switch is hidden leaves no gap of its own. */
+.ds .ds-rows:not(:has(> :not([hidden], input[type="hidden"]))) { display: none; }
+.ds :is(.ds-card, .settings-card, .edit-section, .form-stack) > :is(p, div):empty { display: none; }
+.ds-page-stack:not(:has(> *)) { display: none; }
+/* A box ends with its content: the last thing in it never adds a margin to the box's own padding. */
+.ds :is(.ds-card, .settings-card, .edit-section, .pay-dest-row) > :last-child { margin-bottom: 0; }
 /* …but a list of switches keeps its rows: 12 above and below each, and a line between them.
    A hidden input between or before the rows changes neither the line nor the top edge of the list. */
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) { padding: var(--g3) 0 !important; }
@@ -793,7 +819,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):last-child { padding-bottom: 0 !important; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) + .ui-switch-row,
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) ~ input[type="hidden"] + .ui-switch-row { border-top: 1px solid var(--line) !important; }
-.ds .support-enabled { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--ctl-h); font-size: var(--fs-3); font-weight: 500; }
+.ds .support-enabled { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--sw-h); font-size: var(--fs-3); font-weight: 500; }
 .ds .ui-switch-section { display: flex; flex-direction: column; gap: var(--g2); }
 .ds .pay-dest-fields { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
 .ds .pay-dest-fields > label:not(.support-enabled), .ds .pay-dest-fields > .form-field {
@@ -1019,7 +1045,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
 @media (min-width: 1100px) { .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds.upd .upd-card { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
-.ds.upd .upd-head { display: flex; align-items: center; gap: var(--g3); min-height: var(--ctl-h); }
+.ds.upd .upd-head { display: flex; align-items: center; gap: var(--g3); }
 .ds.upd .upd-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--fs-4); font-weight: 700; }
 .ds.upd .upd-head small { color: var(--muted-fg); font-size: var(--fs-2); }
 .ds.upd .upd-head .icon-btn { border-radius: 50%; }

@@ -17,7 +17,6 @@
   /* A solid red button; its words are white, as on every solid. */
   --danger-solid: #ff4245;
   --on-solid: #ffffff;
-  --ink-dark: #1c1007;
   --switch-on: #30d158;
 
   --bg: var(--background);
@@ -26,8 +25,8 @@
   --card-2: var(--surface-2);
   --muted-fg: var(--hint);
   --accent: var(--brand-custom, var(--brand));
-  /* Text on a solid accent; app.js picks dark ink or white for a custom colour by contrast. */
-  --accent-fg: var(--accent-ink, var(--on-solid));
+  /* Text on a solid accent is always light, in both themes and with every brand colour. */
+  --accent-fg: var(--on-solid);
   --accent-soft: rgba(0, 145, 255, 0.18);
   --accent-line: rgba(0, 145, 255, 0.45);
   --link: var(--brand-fg);

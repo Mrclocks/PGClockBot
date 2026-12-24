@@ -7,12 +7,20 @@
   inset: 0;
   z-index: 56;
   display: none;
+  visibility: hidden;
+  transition: visibility 0s linear var(--sheet-out);
+}
+/* The fixed box itself stays unpainted: Safari 26 takes the colour of its bottom toolbar from a painted fixed box at
+   the screen's edge (panel.css, mobile geometry, rule E). The dim runs on below it (--edge-bleed). */
+.asst-dim::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
   -webkit-backdrop-filter: blur(9px);
   backdrop-filter: blur(9px);
   opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--sheet-out) var(--ease-in), visibility 0s linear var(--sheet-out);
+  transition: opacity var(--sheet-out) var(--ease-in);
 }
 .asst-win {
   /* The button's centre, seen from the window: 8 between them, then half the button. */
@@ -49,7 +57,7 @@
   visibility: visible;
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
-.asst-weak .asst-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-dim::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-weak .asst-win { background: var(--sheet-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-win :is(h2, p, dl, dd) { margin: 0; }
 .asst-win svg { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -136,7 +144,8 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
 
 @media (max-width: 900px) {
   .asst-dim { display: block; }
-  .asst-open .asst-dim { opacity: 1; visibility: visible; transition: opacity var(--sheet-in) var(--ease-out), visibility 0s linear 0s; }
+  .asst-open .asst-dim { visibility: visible; transition: none; }
+  .asst-open .asst-dim::before { opacity: 1; transition: opacity var(--sheet-in) var(--ease-out); }
   .asst-win {
     --asst-ox: calc(100% - var(--asst-size) / 2);
     inset-inline: var(--asst-inline);
@@ -150,6 +159,6 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
   body.kbd-up .asst-win { bottom: calc(var(--asst-kb, 0px) + var(--space-1)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .asst-win, .asst-open .asst-win, .asst-dim, .asst-open .asst-dim { transition: none; }
+  .asst-win, .asst-open .asst-win, .asst-dim, .asst-dim::before, .asst-open .asst-dim::before { transition: none; }
   .asst-typing::before { animation: none; }
 }
