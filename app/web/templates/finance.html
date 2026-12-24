@@ -7,14 +7,18 @@
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_switch, ico %}
 {% block title %}
-{%- if finance_tab == 'reports' -%}گزارش مالی
+{%- if open_finance_settings -%}تنظیمات مالی
+{%- elif finance_tab == 'reports' -%}گزارش مالی
 {%- elif finance_tab == 'waiting' -%}رسیدهای منتظر
+{%- elif finance_tab == 'orders' -%}سفارش‌ها
 {%- elif finance_tab == 'payments' -%}پرداخت‌ها
 {%- elif finance_tab == 'delivery' -%}تحویل ناموفق
 {%- elif finance_tab == 'cancellations' -%}درخواست لغو
 {%- else -%}مالی
 {%- endif -%}
 {% endblock %}
+{# How an order was paid, by name. #}
+{% macro method_name(method) %}{{ {'card': 'کارت به کارت', 'wallet': 'کیف پول', 'psp': 'درگاه آنلاین', 'bbc': 'بزن به کارت', 'cardpay': 'CardPay', 'gateway': 'درگاه لینک', 'crypto': 'رمزارز', 'stars': 'استارز'}.get(method, method) }}{% endmacro %}
 {# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
 {% macro receipt_opener(pay, class_name='btn-sm') %}
 {% set photos = (receipt_photos or {}).get(pay.id, 1) %}
@@ -89,7 +93,7 @@
         <th class="col-hide-sm" data-sort-type="text">زمان</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ orders | length | num }} سفارش</span>
+          <span class="li-count">{{ (pager.total if pager and pager.total is not none else orders | length) | num }} سفارش</span>
           <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
         </th>
       </tr>
@@ -128,10 +132,10 @@
           {#- On phones line two: the tags that matter, then plan · method · time. -#}
           {% if o.user and o.user.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
           {% if o.id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
-          <span>{{ pname }}</span>
+          <span{% if not o.plan %} class="li-hide"{% endif %}>{{ pname }}</span>
           {% set renewed = (order_renewal_services or {}).get(o.id) %}
           {% if renewed %}<small class="muted text-block">تمدید سرویس <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
-          <span class="li-only">· {% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='cardpay' %}CardPay{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %} · <bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
+          <span class="li-only">{% if o.plan %}· {% endif %}{% if o.payment_method %}{{ method_name(o.payment_method) }} · {% endif %}<bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
         </td>
         <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }} <span class="li-only">تومان</span></td>
         <td class="li-badge" data-sort-value="{{ o.status }}">
@@ -142,7 +146,7 @@
           <span class="badge warn badge-inline li-hide" title="پرداخت شده بدون سرویس">گیرکرده</span>
           {% endif %}
         </td>
-        <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='cardpay' %}CardPay{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %}</td>
+        <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{{ method_name(o.payment_method) if o.payment_method else "—" }}</td>
         <td class="muted col-hide-sm" data-sort-value="{{ o.created_at }}">{{ o.created_at | datetime }}</td>
         <td class="col-actions">
           {% set has_receipt = pay and pay.receipt_file_id and not (pay.receipt_file_id|string).startswith('stars:') %}
@@ -263,7 +267,7 @@
       <th class="col-hide-sm" data-sort-type="num">سفارش</th>
       <th class="col-actions"></th>
       <th class="li-head" scope="col">
-        <span class="li-count">{{ payments | length | num }} پرداخت</span>
+        <span class="li-count">{{ (pager.total if pager and pager.total is not none else payments | length) | num }} پرداخت</span>
         <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
       </th>
     </tr></thead>
