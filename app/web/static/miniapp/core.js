@@ -371,18 +371,20 @@
   /** Flash «کپی شد» on the button, then restore its own label. */
   function markCopied(btn) {
     if (!btn) return;
-    if (!btn.dataset.copyIdle) btn.dataset.copyIdle = (btn.textContent || "").trim() || "کپی لینک";
-    btn.textContent = "کپی شد";
+    // Only the words change: the button's icon is its own node and stays.
+    const words = Array.from(btn.childNodes || []).find((node) => node.nodeType === 3 && node.textContent.trim()) || btn;
+    if (!btn.dataset.copyIdle) btn.dataset.copyIdle = (words.textContent || "").trim() || "کپی لینک";
+    words.textContent = "کپی شد";
     btn.classList.add("is-copied");
     if (btn._copyTimer) root.clearTimeout(btn._copyTimer);
     btn._copyTimer = root.setTimeout(() => {
-      btn.textContent = btn.dataset.copyIdle;
+      words.textContent = btn.dataset.copyIdle;
       btn.classList.remove("is-copied");
     }, 1400);
   }
 
   // The panel's page colour in each theme (miniapp.css --background).
-  const PAGE_COLOR = Object.freeze({ dark: "#09090b", light: "#fafafa" });
+  const PAGE_COLOR = Object.freeze({ dark: "#000000", light: "#f2f2f7" });
 
   /** Telegram's header, overscroll and bottom bar in the page colour, so no grey band frames the app. */
   function paintTelegramChrome(tg, color) {

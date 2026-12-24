@@ -222,6 +222,9 @@
 
   const inflight = new Map();
 
+  // Which screen is showing a loading picture for a request an earlier screen started.
+  const waiting = new Map();
+
   /** Load a shared resource once (callers share one request); re-render the view when it settles. */
   function ensure(name) {
     const current = state.resources[name];
@@ -240,7 +243,9 @@
       if (inflight.get(name) !== request) return result;
       inflight.delete(name);
       state.resources[name] = result;
-      if (seq === state.viewSeq) renderView();
+      const shown = waiting.get(name);
+      waiting.delete(name);
+      if (seq === state.viewSeq || shown === state.viewSeq) renderView();
       return result;
     })();
     inflight.set(name, request);
@@ -258,6 +263,8 @@
       ensure(name);
       return { status: "loading" };
     }
+    // The request was started by the screen before this one: this screen is drawn again when it lands.
+    if (r.status === "loading") waiting.set(name, state.viewSeq);
     return r;
   }
 
@@ -674,14 +681,14 @@
     if (!s || (s.status === "loading" && !s.items.length)) return R.loadingHtml(3);
     if (s.status === "error" && !s.items.length) return R.errorHtml(s.error, "retry");
     const add = s.canImport && !s.q
-      ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 20)}افزودن سرویس قبلی</button>` : "";
+      ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 18)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
         ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
         : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
-      ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
+      ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${R.icon("more", 18)}${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
       : "";
     const err = s.status === "error" ? R.errorHtml(s.error) : "";
     return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}${s.q ? "" : buyButtonHtml()}`;
@@ -1000,7 +1007,7 @@
       + (topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "")
       + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
       + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
-          ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">تراکنش‌های بیشتر</button>' : ""}</section>`;
+          ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">' + R.icon("more", 18) + 'تراکنش‌های بیشتر</button>' : ""}</section>`;
   }
 
   // Keyset-paged lists: the state key, the route, its cursor parameter and the answer's fields.
@@ -1404,7 +1411,7 @@
       state.renewPreview = { serviceId: id, planId, terms: preview.terms, price: preview.price, requestKey: preview.request_key };
       setSheetBody(seq, R.renewPreviewHtml(preview, id, planId));
     } catch (err) {
-      setSheetBody(seq, R.errorHtml(err.message) + `<button type="button" class="btn ghost block" data-action="renew" data-id="${id}">انتخاب پلن</button>`);
+      setSheetBody(seq, R.errorHtml(err.message) + `<button type="button" class="btn ghost block" data-action="renew" data-id="${id}">${R.icon("refresh", 18)}انتخاب پلن</button>`);
     }
   }
 
@@ -1476,7 +1483,7 @@
       setSheetBody(
         seq,
         R.errorHtml(err.message)
-          + `<button type="button" class="btn ghost block" data-action="addons" data-id="${id}" data-kind="${pack.kind}">انتخاب بسته</button>`,
+          + `<button type="button" class="btn ghost block" data-action="addons" data-id="${id}" data-kind="${pack.kind}">${R.icon("swap", 18)}انتخاب بسته</button>`,
       );
     }
   }
@@ -1702,7 +1709,9 @@
     const button = form.querySelector("button[type=submit]");
     await guarded("automation:" + id, button, async () => {
       const enabled = !!form.elements.enabled.checked;
-      const choiceId = Number(form.elements.choice_id.value) || null;
+      // A single radio is the field itself, chosen or not; several are a list whose value is the chosen one.
+      const picked = form.elements.choice_id;
+      const choiceId = picked && !(picked.type === "radio" && !picked.checked) ? Number(picked.value) || null : null;
       if (enabled && !choiceId) {
         core.toast("پلن یا بسته را انتخاب کنید", "err");
         return;

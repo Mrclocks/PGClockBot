@@ -5,9 +5,7 @@
   <div class="card settings-card">
     <h2>مینی‌اپ برای مشتریان</h2>
     {% if miniapp_available %}
-    <p class="muted update-card-caption">
-      با روشن شدن، دکمهٔ «Open» کنار کادر پیام ربات شما مینی‌اپ فروشگاه خودتان را باز می‌کند. مشتریان فقط سرویس‌ها، پلن‌ها، کیف پول و آموزش‌های همین فروشگاه را می‌بینند و با کیف پول همین فروشگاه خرید، تمدید و افزایش حجم یا زمان انجام می‌دهند. شارژ کیف پول، کد تخفیف، پشتیبانی و باشگاه فعلاً از خود ربات انجام می‌شود.
-    </p>
+    <p class="muted update-card-caption">مشتری با دکمهٔ «Open» در ربات شما، سرویس‌ها و خرید همین فروشگاه را می‌بیند.</p>
     <div class="setting-item full">
       <label class="toggle-row ui-switch-row">
         <span class="ui-switch-copy">
@@ -24,7 +22,7 @@
       <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره</button>
     </div>
     {% else %}
-    <p class="muted">{{ miniapp_blocker|default("مینی‌اپ برای فروشگاه شما فعال نشده است. برای فعال شدن با مدیریت هماهنگ کنید.", true) }}</p>
+    <p class="muted">{{ miniapp_blocker|default("برای فعال شدن با مدیریت هماهنگ کنید.", true) }}</p>
     {% endif %}
   </div>
 </form>

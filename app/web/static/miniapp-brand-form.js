@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const DEFAULT_ACCENT = "#f97316";
+  const DEFAULT_ACCENT = "#0088ff";
   const INK_DARK = "#1c1007";
 
   function luminance(hex) {
