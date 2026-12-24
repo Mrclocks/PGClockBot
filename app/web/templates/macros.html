@@ -337,8 +337,12 @@
     {{ page_title(icon_name, title, tone, help) }}
   </div>
   {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
-  {%- if has_primary or has_more %}
-  <div class="page-head-actions">
+  {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
+  {%- if has_primary or has_more or capsule %}
+  <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
+    {%- if capsule %}
+    <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
+    {%- endif %}
     {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}

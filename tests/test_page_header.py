@@ -38,15 +38,20 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("/help/plans/", more)
         self.assertIn('class="page-help-btn" href="/help/plans/"', html.split("</h1>", 1)[1])
 
-    def test_a_page_without_actions_or_help_has_no_menu(self) -> None:
+    def test_a_page_without_actions_has_only_the_panel_search(self) -> None:
         html = render("{{ page_header('users', 'گزارش کارکنان') }}")
         self.assertNotIn("page-more", html)
-        self.assertNotIn("page-head-actions", html)
+        actions = html.split('class="page-head-actions page-head-actions--search"', 1)[1]
+        self.assertEqual(actions.count("<button"), 1)
+        self.assertIn('aria-label="جستجو در پنل" data-panel-search-open', actions)
+
+    def test_the_dashboard_title_leaves_the_search_to_the_dashboard_header(self) -> None:
+        self.assertNotIn("data-panel-search-open", render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
 
     def test_help_alone_is_a_small_question_mark_and_no_menu(self) -> None:
         html = render("{{ page_header('plans', 'پلن‌ها', help='plans') }}")
         self.assertNotIn("data-page-more-toggle", html)
-        self.assertNotIn("page-head-actions", html)
+        self.assertIn("page-head-actions--search", html)
         self.assertIn('class="page-help-btn" href="/help/plans/" aria-label="راهنمای پلن‌ها"', html)
 
     def test_a_primary_action_alone_has_no_menu(self) -> None:

@@ -188,6 +188,15 @@
     }
   }
 
+  /** The magnifier of a page's own header opens the phone header's field, which lies closed under that header. */
+  function installOpeners(doc) {
+    const input = doc.querySelector(".topbar [data-panel-search-input]");
+    const opener = input && doc.querySelector("[data-panel-search-open]");
+    if (!opener) return;
+    opener.setAttribute("aria-controls", input.id);
+    opener.addEventListener("click", () => input.focus());
+  }
+
   const api = { nextIndex, isSafeHref, normalizeQuery, renderHits, isSearchHotkey };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
@@ -195,5 +204,6 @@
     root.PanelSearch = api;
     document.querySelectorAll("[data-panel-search]").forEach(bind);
     installHotkey(document);
+    installOpeners(document);
   }
 })(typeof window !== "undefined" ? window : globalThis);

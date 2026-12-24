@@ -33,9 +33,11 @@ LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و س
 # The markup page_header() renders for a primary action and «⋯» (macros.html), added to the settings header.
 ACTIONS = """() => {
   const head = document.querySelector('.page-head');
+  head.querySelector('.page-head-actions')?.remove();
   head.insertAdjacentHTML('beforeend',
     '<div class="page-head-actions">' +
       '<div class="page-more" id="page-more" data-page-more><button type="button" class="btn btn-ghost">برچسب</button></div>' +
+      '<button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open></button>' +
       '<button type="button" class="btn">افزودن پلن</button>' +
       '<button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-expanded="false" ' +
         'aria-controls="page-more" data-page-more-toggle>⋯</button>' +
@@ -362,7 +364,7 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertGreater(name["scroll"], name["client"])
         self.assertEqual(name["overflow"], "ellipsis")
 
-    def test_a_page_with_a_title_has_no_search_and_its_shapes_float_apart(self) -> None:
+    def test_a_page_with_a_title_keeps_its_search_folded_and_its_shapes_float_apart(self) -> None:
         def probe(page):
             page.evaluate(ACTIONS)
             return {sel: page.evaluate(BOX, sel) for sel in
@@ -370,8 +372,9 @@ class FloatingHeaderTests(unittest.TestCase):
                      ".page-head .page-back", ".page-head .page-title", ".page-head-actions")}
 
         got = self._run(probe, dashboard=False)
-        for sel in (".topbar-search", ".topbar-search-glass", ".topbar-brand", ".topbar-inbox"):
+        for sel in (".topbar-search-glass", ".topbar-brand", ".topbar-inbox"):
             self.assertEqual(got[sel]["display"], "none", f"{sel} is the dashboard's")
+        self.assertEqual(got[".topbar-search"]["left"], got[".topbar"]["left"])
         header, back, title, actions = got[".topbar"], got[".page-head .page-back"], got[".page-head .page-title"], got[".page-head-actions"]
         self.assertEqual((back["right"], back["width"], back["height"]), (header["right"], DOCK_H, DOCK_H))
         self.assertEqual(title["right"], back["left"] - GAP)

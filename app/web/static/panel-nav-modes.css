@@ -240,8 +240,8 @@
 /* —— The page header in the phone header (DESIGN_SYSTEM.md §7). page_header() renders once; on phones it lies in the
    header's box (fixed, above it) instead of in the page, as the same separate glass shapes: the back circle and
    the title capsule from the right edge, and the actions capsule («⋯» and the primary action) at the left edge.
-   Search is the dashboard's: a page with a title has none, so the title starts at the edge. The brand and the
-   action center give way while a page header is there. Without :has() (old browsers) and on phones turned
+   The panel search is one more round button in the actions capsule: it opens the same field over the whole header. The
+   brand and the action center give way while a page header is there. Without :has() (old browsers) and on phones turned
    sideways the title row simply stays in the page and the dashboard header stays. —— */
 @supports selector(:has(*)) {
   @media (max-width: 900px) and (min-height: 501px) {
@@ -253,9 +253,19 @@
       right: var(--dock-inline);
       margin: 0;
     }
-    /* The action center and the search go with the brand: a page title takes the header instead. */
-    .shell:has(.page-head[data-page-head="capsule"]) :is(.topbar-brand, .topbar-inbox, .topbar-search, .topbar-search-glass),
+    /* The action center goes with the brand: a page title takes the header instead. */
+    .shell:has(.page-head[data-page-head="capsule"]) :is(.topbar-brand, .topbar-inbox, .topbar-search-glass),
     .shell:has(.page-head[data-page-head="capsule"]) .topbar::before { display: none; }
+    /* The closed search field waits unseen under the page's own shapes, folded at the end where its button is. */
+    .shell:has(.page-head[data-page-head="capsule"]) .topbar .topbar-search:not(:focus-within):has(input:placeholder-shown) {
+      opacity: 0;
+      pointer-events: none;
+      view-transition-name: none;
+      clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2));
+    }
+    /* Open, it has the header to itself. */
+    .shell:has(.topbar-search:focus-within) .page-head[data-page-head="capsule"],
+    .shell:has(.topbar-search input:not(:placeholder-shown)) .page-head[data-page-head="capsule"] { opacity: 0; visibility: hidden; }
   }
   /* The shapes themselves are the same on every width: on a phone they float in the header, on a desktop they stay at
      the top of the page while it scrolls under them. */
@@ -402,6 +412,7 @@
       -webkit-tap-highlight-color: transparent;
       transition: transform var(--motion-fast) var(--ease-standard);
     }
+    .page-search-btn { display: none; }
     .page-more-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
     .page-more-btn:active { transform: scale(0.96); }
     .page-more-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -482,14 +493,52 @@
     .page-head[data-page-head="capsule"] .page-more > a.btn:active,
     .page-head[data-page-head="capsule"] .page-more > form > .btn:active { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
   }
+  @media (max-width: 900px) and (min-height: 501px) {
+    .page-search-btn {
+      display: grid;
+      place-items: center;
+      width: var(--dock-inner);
+      height: var(--dock-inner);
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--foreground);
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform var(--motion-fast) var(--ease-standard);
+    }
+    .page-search-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .page-search-btn:active { transform: scale(0.96); }
+    .page-search-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  }
+  /* Room for the whole title on a phone: a page with buttons of its own leaves «؟» to the footer's same link, and a
+     title that still does not fit takes a second line before it is ever cut. */
+  @media (max-width: 430px) and (min-height: 501px) {
+    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-help-btn { display: none; }
+    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-title { padding-inline-end: var(--space-2); }
+    .page-head[data-page-head="capsule"] h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; }
+  }
   @media (max-width: 359px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
     /* The narrowest phones keep the whole title: one type step down and 4px gaps before it is ever cut. */
-    .page-head[data-page-head="capsule"] .page-title { gap: var(--space-0); padding-inline: var(--space-1_5); }
+    .page-head[data-page-head="capsule"] .page-title,
+    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-title { gap: var(--space-0); padding-inline: var(--space-1_5); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }
     .page-head[data-page-head="capsule"] .page-help-btn { margin-inline-start: 0; }
+    /* Three buttons beside a title: they come down to the 44 touch width and the gaps to 4, so the title stays whole. */
+    .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-search-btn ~ .btn ~ .page-more-btn) { gap: var(--space-0); }
+    .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-search-btn ~ .btn ~ .page-more-btn) .page-head-main { gap: var(--space-0); }
+    .shell .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search) > .page-search-btn ~ .btn ~ .page-more-btn) .page-title { padding-inline: var(--space-1); }
+    .page-head[data-page-head="capsule"] > .page-head-actions:has(> .page-search-btn ~ .btn ~ .page-more-btn) { gap: 0; }
+    .page-head[data-page-head="capsule"] > .page-head-actions:has(> .page-search-btn ~ .btn ~ .page-more-btn) > :is(.page-search-btn, .page-more-btn) { width: 44px; }
     .page-head[data-page-head="capsule"] .btn > .act-short { display: none; }
     .page-head[data-page-head="capsule"] > .page-head-actions > .btn:has(> .act-short) { width: var(--dock-inner); padding: 0; justify-content: center; }
+  }
+  /* Where the sidebar or the dashboard header has the search, a header without actions has no actions capsule. */
+  @media (min-width: 901px), (max-height: 500px) {
+    .page-head[data-page-head="capsule"] > .page-head-actions--search { display: none; }
   }
   @media (min-width: 901px) {
     .page-head[data-page-head="capsule"] { position: sticky; top: 0; }
