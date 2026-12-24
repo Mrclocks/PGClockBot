@@ -29,6 +29,12 @@ STATE = f"""() => {{ const field = document.querySelector('{SWITCH}');
 
 
 class SettingsAutosaveTests(RoutesHarness):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        # Settings are cached for a few seconds, so another test's values could draw this page.
+        clear_settings_cache()
+        self.addCleanup(clear_settings_cache)
+
     async def drive(self, steps: object, path: str = PATH) -> dict:
         response = await self.call(OWNER_SESSION, "GET", path)
         self.assertEqual(response.status_code, 200)

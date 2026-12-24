@@ -84,18 +84,19 @@ class ReplyBackShopStepTests(unittest.IsolatedAsyncioTestCase):
 
 
 class MenuReorderShopMovableTests(unittest.TestCase):
-    def test_settings_menu_allows_shop_drag_and_move(self):
-        html = (ROOT / "app/web/templates/_settings_menu.html").read_text(encoding="utf-8")
-        self.assertIn("draggable", html)
-        self.assertIn("btn-up", html)
-        self.assertIn("قابل جابه‌جایی", html)
-        # Must not claim shop is frozen in place
-        self.assertNotIn("ثابت — قابل حذف نیست", html)
+    def test_a_button_that_must_stay_can_still_be_moved(self):
+        from app.api.app import templates
 
-    def test_shop_settings_menu_same_contract(self):
-        html = (ROOT / "app/web/templates/shop_settings.html").read_text(encoding="utf-8")
-        self.assertIn("draggable", html)
-        self.assertIn("قابل جابه‌جایی", html)
+        board = templates.env.from_string(
+            '{% from "_order_board.html" import order_board %}'
+            '{{ order_board("order", "buy", [{"key": "buy", "label": "خرید", "required": True}], [], "دیده می‌شود", "پنهان", "خالی") }}'
+        ).render()
+        row = board.split('<li class="dnd-item" data-key="buy"', 1)[1].split("</li>", 1)[0]
+        self.assertIn('data-required="1"', row)
+        self.assertIn("btn-up", row)
+        self.assertIn("btn-down", row)
+        self.assertIn("قابل جابه‌جایی", row)
+        self.assertNotIn("btn-remove", row)
 
 
 if __name__ == "__main__":

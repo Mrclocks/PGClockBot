@@ -356,7 +356,7 @@ class CleanupTabTemplateTests(PurgeDbHarness):
         settings_form = html.split('action="/finance/cleanup/save"', 1)[1].split("</form>", 1)[0]
         self.assertEqual(settings_form.count('name="t_'), 10)
         self.assertIn("هنوز پرداخت شروع نشده", settings_form)
-        self.assertIn('name="auto" value="1" checked', settings_form)
+        self.assertRegex(settings_form, r'<input type="checkbox" name="auto" value="1"[^>]* checked')
         self.assertIn('name="days"', settings_form)
         self.assertNotIn("t_order:paid", html)
         self.assertNotIn("t_order:delivering", html)
