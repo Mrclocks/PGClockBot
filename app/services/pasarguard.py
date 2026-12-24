@@ -4,6 +4,7 @@ import base64
 import binascii
 import logging
 import json
+import re
 from collections.abc import Awaitable, Callable
 import asyncio
 import secrets
@@ -1852,19 +1853,31 @@ def public_pg_sub_origin() -> str:
     return urlunparse((parsed.scheme, parsed.netloc, "", "", "", "")).rstrip("/")
 
 
+# ``sub.example.com/…`` or ``sub.example.com:8443/…``: a link whose panel domain was saved without a scheme.
+_SCHEMELESS_LINK = re.compile(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::\d{1,5})?/")
+
+
 def _subscription_link_parts(subscription_url: str | None) -> tuple[str, str] | None:
+    """Path prefix and token of a subscription link, or None when it is not one.
+
+    PasarGuard puts an admin's subscription domain in front of the path exactly as it was typed, so
+    a domain ending in ``/`` gives ``https://host//sub/token`` and one without a scheme gives
+    ``host/sub/token``. Both are read like the normal link.
+    """
     from urllib.parse import unquote, urlsplit
 
     if not subscription_url:
         return None
     raw = subscription_url.strip()
+    if _SCHEMELESS_LINK.match(raw):
+        raw = f"https://{raw}"
     try:
         parsed = urlsplit(raw)
     except ValueError:
         return None
     if parsed.scheme not in {"", "http", "https"} or (not parsed.scheme and not raw.startswith("/")):
         return None
-    path = parsed.path.rstrip("/")
+    path = re.sub(r"/{2,}", "/", parsed.path).rstrip("/")
     if path.rsplit("/", 1)[-1] in {"info", "usage", "raw", "apps"}:
         path = path.rsplit("/", 1)[0]
     prefix, _, raw_token = path.rpartition("/")

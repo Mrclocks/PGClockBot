@@ -528,6 +528,47 @@ def test_panel_settings_template_keeps_password_out_of_html():
     assert SETTINGS_DOMAIN_REDIRECTS.get("pasarguard") == "/settings?tab=bot"
 
 
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://sub.example.com//sub/head.sig_-1",
+        "https://sub.example.com///sub//head.sig_-1/",
+        "sub.example.com/sub/head.sig_-1",
+        "sub.example.com:8443/sub/head.sig_-1",
+        "sub.example.com//sub/head.sig_-1",
+    ],
+)
+def test_service_info_is_read_when_the_admin_domain_was_typed_loosely(svc, link):
+    svc.subscription_url = link
+    pg = PasarGuardClient.__new__(PasarGuardClient)
+    pg.settings = SimpleNamespace(pg_subscription_path="/configured")
+    pg.base_url = "https://pg.example:8443/dashboard"
+    pg.request = AsyncMock(return_value=payload())
+    out = asyncio.run(fetch_live_service_info(svc, client_factory=lambda: pg))
+    assert "error_code" not in out
+    assert out["status"] == "active"
+    # The panel is dialled at its own address; the link only gives the path and the token.
+    assert pg.request.await_args.args == ("GET", "https://pg.example:8443/sub/head.sig_-1/info")
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "javascript:alert(1)/sub/token",
+        "vless://id@sub.example.com/sub/token",
+        "file:///sub/token",
+        "sub/token",
+        "sub.example.com/token",
+        "https://sub.example.com//token",
+        "sub.example.com/../sub/token",
+        "user@sub.example.com/sub/token",
+    ],
+)
+def test_text_that_is_not_a_subscription_link_has_no_token(link):
+    assert extract_sub_token(link) is None
+    assert subscription_path_from_url(link) is None
+
+
 def test_actual_path_overrides_other_configured_path():
     pg = PasarGuardClient.__new__(PasarGuardClient)
     pg.settings = SimpleNamespace(pg_subscription_path="/configured")
