@@ -112,7 +112,7 @@ class PgOverviewSurfaceTests(unittest.TestCase):
         tile = css.split(".pg-node-tile {\n", 1)[1].split("}", 1)[0]
         period = css.split(".home-period {\n", 1)[1].split("}", 1)[0]
         self.assertIn("background: rgba(255, 255, 255, 0.03);", tile)
-        self.assertIn("border: 1px solid var(--border);", tile)
+        self.assertIn("border: 1px solid var(--edge);", tile)
         self.assertIn("background: rgba(255, 255, 255, 0.03);", period)
         light = css.split('html[data-theme="light"] .pg-node-tile {\n', 1)[1].split("}", 1)[0]
         light_period = css.split('html[data-theme="light"] .home-period {\n', 1)[1].split("}", 1)[0]

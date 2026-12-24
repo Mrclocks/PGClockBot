@@ -13,28 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LoginAtmosphereTests(unittest.TestCase):
-    def test_login_reuses_status_atmosphere_without_top_accent(self):
+    def test_login_is_one_plain_card_without_decoration(self):
         html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("auth-wrap--atmo", html)
-        self.assertIn("auth-atmosphere", html)
-        self.assertIn("auth-orb-a", html)
-        self.assertIn("auth-form--card", html)
-        self.assertNotIn("panel-status-card-accent", html)
-        self.assertNotIn("auth-card-accent", html)
-        self.assertIn(".auth-wrap--atmo", css)
-        self.assertIn(".auth-form--card", css)
-        self.assertIn("auth-autofill-mark", css)
-
-    def test_setup_matches_login_atmosphere(self):
-        html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("auth-wrap--atmo", html)
-        self.assertIn("auth-atmosphere", html)
         self.assertIn("auth-panel--stage", html)
         self.assertIn("auth-form--card", html)
-        self.assertNotIn('class="auth-wrap"', html)
-        self.assertIn("auth-panel:not(.auth-panel--stage)", css)
+        for gone in ("auth-orb", "auth-atmosphere"):
+            self.assertNotIn(gone, html)
+            self.assertNotIn(gone, css)
+        self.assertIn("auth-autofill-mark", css)
+
+    def test_setup_matches_the_login_card(self):
+        html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
+        self.assertIn("auth-panel--stage", html)
+        self.assertIn("auth-form--card", html)
+        self.assertNotIn("auth-atmosphere", html)
 
     def test_autofill_auto_submit_script(self):
         html = (ROOT / "app/web/templates/login.html").read_text(encoding="utf-8")

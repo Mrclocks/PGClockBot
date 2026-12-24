@@ -1,9 +1,8 @@
-"""REAL browser E2E: a button inside a coloured notice is the notice's colour, text and edge alike.
+"""REAL browser E2E: a button looks the same inside a notice as anywhere else (DESIGN_SYSTEM.md, هشدارها).
 
-A main-action button is drawn in the panel brand colour on a light fill. Inside a yellow warning the fill
-blended into the notice, so the button looked yellow while its text stayed brand orange. The notice now
-hands its colour to its buttons; red and ghost buttons keep their own colour, and buttons outside a
-notice keep the brand colour (also with another brand preset).
+A notice is a card whose icon alone carries the severity. Its buttons used to take the notice's colour, so the same
+action was yellow in one place and brand-coloured in another; now a main, neutral or red button is one colour everywhere,
+with any brand colour.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from tests.test_delete_reason_browser_e2e import _launch
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "app" / "web" / "static"
-SHEETS = ("panel.css", "panel-ds.css")
+SHEETS = ("panel.css", "panel-ds.css", "panel-look.css")
 PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="{theme}"{brand}><head><meta charset="utf-8" />{links}</head>
 <body><main class="main ds" id="main">
 <div class="flash warn" id="warn"><a class="btn btn-sm" id="warn-btn" href="#">مشاهده</a>
@@ -25,6 +24,7 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="{theme}"{brand}><
 <div class="flash err" id="err"><a class="btn btn-sm" id="err-btn" href="#">تنظیم</a></div>
 <div class="flash ok" id="ok"><a class="btn btn-sm" id="ok-btn" href="#">ادامه</a></div>
 <a class="btn" id="plain" href="#">ذخیره</a><button class="btn btn-danger" id="plain-danger">حذف</button>
+<button class="btn btn-ghost" id="plain-ghost">بستن</button><a class="btn btn-ok" id="plain-ok" href="#">تأیید</a>
 </main></body></html>"""
 
 PROBE = """() => {
@@ -34,14 +34,12 @@ PROBE = """() => {
   const out = {};
   document.querySelectorAll('[id]').forEach((el) => {
     const cs = getComputedStyle(el);
-    // Border colours are drawn opaque here so only the hue is compared, not the 72% mix.
-    const solid = (c) => rgb(c.replace(/\\/\\s*[\\d.]+\\s*\\)$/, ')').replace(/,\\s*[\\d.]+\\)$/, ')'));
-    out[el.id] = { text: rgb(cs.color), edge: solid(cs.borderTopColor) };
+    out[el.id] = { text: rgb(cs.color), fill: cs.backgroundColor };
   });
-  out.vars = { warn: rgb(getComputedStyle(document.documentElement).getPropertyValue('--warn')),
-    danger: rgb(getComputedStyle(document.documentElement).getPropertyValue('--destructive')),
-    ok: rgb(getComputedStyle(document.documentElement).getPropertyValue('--ok')),
-    brand: rgb(getComputedStyle(document.documentElement).getPropertyValue('--brand')) };
+  const main = document.createElement('i');
+  main.style.color = 'var(--btn-main)';
+  document.body.append(main);
+  out.main = getComputedStyle(main).color;
   return out;
 }"""
 
@@ -66,31 +64,26 @@ class NoticeButtonToneTests(unittest.TestCase):
                 finally:
                     browser.close()
 
-    def assert_toned(self, colours: dict, button: str, notice: str, tone: str) -> None:
-        self.assertEqual(colours[button]["text"], colours[notice]["text"], f"{button}: text follows the notice")
-        self.assertEqual(colours[button]["edge"], colours["vars"][tone], f"{button}: edge follows the notice")
+    def test_every_button_keeps_its_colour_inside_every_notice(self) -> None:
+        pairs = {"warn-btn": "plain", "warn-ok": "plain-ok", "warn-danger": "plain-danger", "warn-ghost": "plain-ghost",
+                 "err-btn": "plain", "ok-btn": "plain"}
+        for theme, brand in (("dark", ""), ("light", ""), ("dark", "purple")):
+            colours = self._colours(theme, brand)
+            for inside, outside in pairs.items():
+                with self.subTest(theme=theme, brand=brand, button=inside):
+                    self.assertEqual(colours[inside], colours[outside])
 
-    def test_buttons_in_a_yellow_warning_are_yellow_text_and_edge(self) -> None:
-        for theme in ("dark", "light"):
-            colours = self._colours(theme)
-            for button in ("warn-btn", "warn-ok", "warn-warn"):
-                self.assert_toned(colours, button, "warn", "warn")
+    def test_the_main_button_wears_the_brand_and_the_red_one_does_not(self) -> None:
+        for theme, brand in (("dark", ""), ("light", ""), ("dark", "purple")):
+            with self.subTest(theme=theme, brand=brand):
+                colours = self._colours(theme, brand)
+                self.assertEqual(colours["plain"]["fill"], colours["main"])
+                self.assertNotEqual(colours["plain-danger"]["fill"], colours["main"])
 
-    def test_red_and_green_notices_colour_their_buttons_too(self) -> None:
-        colours = self._colours("dark")
-        self.assert_toned(colours, "err-btn", "err", "danger")
-        self.assert_toned(colours, "ok-btn", "ok", "ok")
-
-    def test_red_and_ghost_buttons_keep_their_own_colour_inside_a_notice(self) -> None:
-        colours = self._colours("dark")
-        self.assertEqual(colours["warn-danger"]["text"], colours["plain-danger"]["text"])
-        self.assertNotEqual(colours["warn-ghost"]["text"], colours["warn"]["text"])
-
-    def test_buttons_outside_a_notice_keep_the_brand_colour(self) -> None:
-        for brand in ("", "purple"):
-            colours = self._colours("dark", brand)
-            self.assertEqual(colours["plain"]["edge"], colours["vars"]["brand"], brand or "orange")
-            self.assertNotEqual(colours["plain"]["text"], colours["warn"]["text"])
+    def test_the_three_notices_share_one_box(self) -> None:
+        colours = self._colours("light")
+        self.assertEqual(colours["warn"], colours["err"])
+        self.assertEqual(colours["warn"], colours["ok"])
 
 
 if __name__ == "__main__":

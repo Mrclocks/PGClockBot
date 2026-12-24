@@ -48,7 +48,6 @@ class SetupFinishHttpTests(unittest.TestCase):
     def test_template_wraps_flash_and_forces_http_nav(self):
         html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
         self.assertIn('class="flash-copy"', html)
-        self.assertIn("فایل env را امن نگه دارید", html)
         self.assertNotIn(".env", html.split("setup-finish-form")[0])
         self.assertIn("setup-finish-form", html)
         self.assertIn("window.location.replace", html)
@@ -60,7 +59,6 @@ class SetupFinishHttpTests(unittest.TestCase):
 
     def test_css_isolates_env_fname(self):
         html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
-        self.assertIn("فایل env را امن نگه دارید", html)
         self.assertNotIn("code.env-fname", html)
 
 

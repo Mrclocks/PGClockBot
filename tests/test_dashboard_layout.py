@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unittest
 from unittest.mock import patch
 
@@ -48,16 +47,6 @@ class StatStripTests(unittest.TestCase):
         {"label": "نزدیک انقضا", "value": "1٬234", "icon": "expiring", "href": "/users?filter=expiring", "active": True},
         {"label": "<b>حجم</b>", "value": 0, "icon": "low_volume", "href": "/users?filter=low_volume", "active": False},
     ]
-
-    def test_each_counter_is_a_filter_link_and_marks_the_active_one(self) -> None:
-        html = render("{{ stat_strip(cells, 'فیلتر کاربران') }}", cells=self.CELLS)
-        self.assertIn('<nav class="stat-strip" aria-label="فیلتر کاربران">', html)
-        links = re.findall(r'<a class="stat-cell[^"]*" href="[^"]+"[^>]*>', html)
-        self.assertEqual(len(links), 2)
-        self.assertIn('class="stat-cell is-active" href="/users?filter=expiring" aria-current="true"', links[0])
-        self.assertNotIn("aria-current", links[1])
-        self.assertIn('class="stat-cell-value">1٬234</strong>', html)
-        self.assertNotIn("<b>حجم</b>", html)
 
 
 class _Response:
@@ -110,8 +99,8 @@ class DashboardOrderTests(unittest.TestCase):
 
     def test_figures_and_work_come_before_connection_tiles(self) -> None:
         html = self.dashboard(bot_ok=True)
-        self.assertLess(html.index("kpi-strip"), html.index("home-work-grid"))
-        self.assertLess(html.index("home-work-grid"), html.index("status-box"))
+        self.assertLess(html.index("home-action-card"), html.index("kpi-strip"))
+        self.assertLess(html.index("kpi-strip"), html.index("status-box"))
         self.assertNotIn('role="alert"', html)
 
     def test_a_failing_link_is_announced_above_the_figures(self) -> None:

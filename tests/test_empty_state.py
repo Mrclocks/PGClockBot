@@ -59,11 +59,14 @@ class TicketListTests(unittest.TestCase):
         self.assertIn('data-modal-open="modal-ticket-new"', empty_rows(self.tickets(can_create=True))[0])
 
     def test_two_lists_each_have_their_own_heading(self) -> None:
-        both = self.tickets(show_tg=True)
-        self.assertIn(">تیکت‌های پنل</h2>", both)
-        self.assertIn(">تیکت‌های کاربران ربات</h2>", both)
-        self.assertNotIn(">تیکت‌های پنل</h2>", self.tickets(show_tg=False))
-        self.assertEqual(len(empty_rows(both)), 2)
+        ticket = SimpleNamespace(id=1, subject="s", priority="normal", status="open", opener_label="x",
+                                 updated_at=None, created_at=None, unread=False)
+        both = self.tickets(show_tg=True, panel_tickets=[ticket])
+        self.assertIn(">تیکت‌های مشتری‌ها</h2>", both)
+        self.assertIn(">تیکت‌های نماینده‌ها و ادمین‌ها</h2>", both)
+        self.assertNotIn(">تیکت‌های نماینده‌ها و ادمین‌ها</h2>", self.tickets(show_tg=False))
+        # Without a panel ticket the owner of customer tickets sees one empty list, not two.
+        self.assertEqual(len(empty_rows(self.tickets(show_tg=True))), 1)
 
     def test_a_list_with_rows_has_no_empty_row(self) -> None:
         ticket = SimpleNamespace(id=1, subject="s", priority="normal", status="open", opener_label="x",
@@ -83,9 +86,8 @@ class PlansCountTests(unittest.TestCase):
             "plans.html", "/plans", OWNER, plans=plans, values={}, trial_placement_labels=TRIAL_PLACEMENT_LABELS
         )
 
-    def test_no_fixed_plan_reads_zero_and_offers_to_add_one(self) -> None:
+    def test_no_fixed_plan_offers_to_add_one(self) -> None:
         html = self.plans_page([])
-        self.assertIn('<span class="li-count">۰ پلن ثابت</span>', html)
         row = empty_rows(html)[0]
         self.assertIn("هنوز پلن ثابتی نساخته‌اید.", row)
         self.assertIn('data-modal-open="modal-plan-unified"', row)

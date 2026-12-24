@@ -206,7 +206,7 @@ class VariablesPageTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_only_variables_stay_hidden_from_a_shop(self):
         owner = await self._get(OWNER)
         shop = await self._get(SHOP_WITH_RIGHT)
-        self.assertGreater(owner.text.count("msg-vars-token-box"), shop.text.count("msg-vars-token-box"))
+        self.assertGreater(owner.text.count("var-copy"), shop.text.count("var-copy"))
 
 
 if __name__ == "__main__":

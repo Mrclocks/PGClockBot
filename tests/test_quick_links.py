@@ -67,7 +67,7 @@ class PageAccessTests(unittest.TestCase):
         self.assertIsNone(quick_links_page(None))
 
     def test_settings_list_describes_the_links_and_shows_them_first(self) -> None:
-        self.assertIn("تمدید", TAB_DESCRIPTIONS["links"])
+        self.assertIn("لینک", TAB_DESCRIPTIONS["links"])
         self.assertNotIn("کانال", TAB_DESCRIPTIONS["links"])
         customer = next(tabs for key, _label, tabs in _CUSTOMER_GROUP_LAYOUT if key == "customer")
         self.assertEqual(customer[0], "links")

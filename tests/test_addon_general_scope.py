@@ -258,9 +258,11 @@ class PlansPageTests(unittest.TestCase):
         }
         return render(request, "plans.html", ctx).body.decode("utf-8")
 
-    def test_both_pack_forms_default_to_general(self):
+    def test_the_pack_form_defaults_to_general(self):
+        # One form serves both kinds of pack; its first option is the general scope.
         html = self._html()
-        self.assertEqual(html.count("عمومی (همه‌ی دسته‌ها)"), 2)
+        self.assertEqual(html.count("عمومی (همه‌ی دسته‌ها)"), 1)
+        self.assertRegex(html, r'<select name="category_id"[^>]*>\s*<option value="">عمومی')
 
     def test_pack_tables_label_the_scope(self):
         # The packs have their own tab; the categories tab before it names the packs too.

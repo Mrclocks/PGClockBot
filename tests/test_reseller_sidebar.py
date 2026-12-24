@@ -2,22 +2,16 @@
 
 from __future__ import annotations
 
-import re
 import unittest
-from types import SimpleNamespace
 
-from app.api.app import templates
+from app.services.nav_areas import panel_nav
 
 
-def sidebar(**ctx) -> dict[str, list[str]]:
+def sidebar(*, staff: dict, identity: dict, is_owner: bool = False) -> dict[str, list[str]]:
     """Item labels per sidebar section, in order."""
-    request = SimpleNamespace(query_params={}, url=SimpleNamespace(path="/home"), state=SimpleNamespace())
-    html = templates.env.get_template("base.html").render(request=request, path="/home", app_version="t", **ctx)
-    sections = {}
-    for section_id, name in (("nav-panel-system", "web"), ("nav-panel-shop", "bot")):
-        part = html.split(f'id="{section_id}"')[1].split('<div class="nav-section')[0].split("</nav>")[0]
-        sections[name] = re.findall(r'class="nav-item[^"]*"[^>]*>\s*<svg[^>]*>.*?</svg>\s*<span>([^<]+)</span>', part, re.S)
-    return sections
+    sections = panel_nav(staff, identity, is_owner=is_owner, path="/home").sections
+    names = {"system": "web", "shop": "bot"}
+    return {names[s.key]: [item.label for item in s.items] for s in sections if s.key in names}
 
 
 RESELLER = {"role": "reseller", "permissions": ["dashboard", "shop_settings"]}

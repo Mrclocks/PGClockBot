@@ -180,10 +180,10 @@ class RoleAccessTests(RolePageCase):
             self.assertIn("err", await self.post(path, {"name": "x", "reason": "cleanup"}))
         self.assertEqual(self.panel.writes, [])
 
-    async def test_the_owner_finds_the_page_in_the_menu_which_marks_it_as_open(self) -> None:
-        self.assertIn(f'"{ROLES}"', (await self.get_page("/pg/admins")).text)
-        self.assertEqual(self.open_items((await self.get_page(ROLES)).text), {ROLES})
+    async def test_the_owner_finds_the_page_in_the_structure_list_and_leads_back_to_it(self) -> None:
+        self.assertIn(f'href="{ROLES}"', (await self.get_page("/pg/structure")).text)
         page = (await self.get_page(ROLES)).text
+        self.assertIn('class="page-back" href="/pg/structure"', page)
         self.assertIn(EDIT, page)
         self.assertNotIn(f"{ROLES}/1/", page)
         self.assertNotIn(f"{ROLES}/3/delete", page)

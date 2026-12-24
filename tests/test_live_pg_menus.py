@@ -88,15 +88,20 @@ class SurfaceContractTests(unittest.TestCase):
 
         self.assertNotIn("pg", sidebar("admin"))
         self.assertEqual(labels(sidebar("admin", pg=frozenset({"pg_nodes"}))["pg"]), ["نودها"])
-        macros = (ROOT / "app/web/templates/macros.html").read_text(encoding="utf-8")
-        self.assertNotIn("admin or 'pg_nodes'", macros)
-        self.assertIn("'pg_nodes' in perms", macros)
-        self.assertNotIn("staff.role == 'admin'", macros[macros.find("macro pg_tabs") :])
+        from app.services.nav_areas import panel_nav
+
+        def tabs(**staff):
+            view = panel_nav({"role": "admin", "permissions": [], **staff}, None, is_owner=False, path="/pg/nodes")
+            return [tab.href for tab in view.pg_tabs]
+
+        self.assertEqual(tabs(pg_permissions=[]), [])
+        self.assertNotIn("/pg/nodes", tabs(pg_permissions=["pg_users"]))
+        self.assertIn("/pg/nodes", tabs(pg_permissions=["pg_users", "pg_nodes"]))
 
     def test_dashboard_hides_node_conn_without_permission(self):
         home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
         self.assertIn("show_pg_nodes", home)
-        tiles = home[home.find("status_tiles(tiles)") - 1500 : home.find("status_tiles(tiles)")]
+        tiles = home[home.find("status_tiles(tiles)") - 3500 : home.find("status_tiles(tiles)")]
         self.assertIn("show_pg_nodes", tiles)
         self.assertIn("'/pg/nodes'", tiles)
 

@@ -188,9 +188,10 @@ class PrizeListTemplateTests(unittest.TestCase):
 
     def test_each_prize_is_one_row_with_a_caption_and_an_edit_control(self) -> None:
         html, _tree = self.render(self.prizes())
-        self.assertEqual(html.count('class="ds-acc wheel-prize"'), 2)
-        self.assertEqual(html.count("wheel-prize-edit-text\">ویرایش<"), 2)
-        self.assertIn("ترافیک (گیگ) · ۱۰ گیگابایت · وزن ۳۰ · برد ۳<", html)
+        for prize_id in (7, 8):
+            self.assertEqual(html.count(f'data-modal-open="wheel-prize-{prize_id}"'), 1)
+            self.assertEqual(html.count(f'id="wheel-prize-{prize_id}"'), 1)
+        self.assertIn("ترافیک (گیگ) · ۱۰ گیگابایت · وزن ۳۰ · برد ۳", html)
         self.assertIn("شانس ۷۵٪", html)
 
     def test_the_position_menu_offers_one_to_n_and_selects_the_current_one(self) -> None:

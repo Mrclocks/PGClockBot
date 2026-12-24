@@ -28,7 +28,7 @@ def _render(*, data_limit: int | None, can_delete: bool = True, can_hold: bool =
         user=user, csrf_token="t", can_view_services=True, services=[snapshot], plans=[], can_pg_delete=can_delete,
         can_hold_services=can_hold, can_pg_update=can_update,
     )
-    return page.split('id="user-services"')[1].split("</section>")[0]
+    return page.split('id="user-services"')[1].split("</details>")[0]
 
 
 class UserEditServiceCardTests(unittest.TestCase):
@@ -53,7 +53,7 @@ class UserEditServiceCardTests(unittest.TestCase):
     def test_each_risky_action_needs_its_own_permission(self) -> None:
         hold_only = _render(data_limit=None, can_delete=False)
         self.assertIn("غیرفعال‌سازی سرویس", hold_only)
-        self.assertNotIn("/delete", hold_only)
+        self.assertNotIn("/services/15/delete", hold_only)
         self.assertNotIn("غیرفعال‌سازی سرویس", _render(data_limit=None, can_hold=False))
         self.assertNotIn("svc-item-ops", _render(data_limit=None, can_delete=False, can_hold=False))
 

@@ -84,7 +84,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("pg_quota_gauge", cards)
         self.assertIn("pg-quota-top", cards)
         gauges = Path("app/web/templates/_pg_quota_gauges.html").read_text(encoding="utf-8")
-        self.assertIn("باقی‌مانده {{ meter.remain_text }}", gauges)
+        self.assertIn("باقی‌مانده {{ meter.remain_text | fa }}", gauges)
         self.assertIn("ratio_text", Path("app/services/pg_overview.py").read_text(encoding="utf-8"))
 
     def test_dashboard_status_is_badge_not_box(self):
@@ -114,7 +114,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(("تنظیمات سیستم", "/settings?tab=system"), owner_sidebar()["system"])
         for role in ("reseller", "pg_staff", "principal"):
             account = sidebar(role, perms=("dashboard",))["system"]
-            self.assertIn(("داشبورد", "/home"), account, role)
+            self.assertIn(("امروز", "/home"), account, role)
             self.assertIn(("حساب و امنیت", "/security"), account, role)
         self.assertIn(("نمای کلی فروشگاه", "/dashboard"), owner_sidebar()["shop"])
 

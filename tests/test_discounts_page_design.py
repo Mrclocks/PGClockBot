@@ -51,7 +51,7 @@ class DiscountsPageDesignTests(unittest.TestCase):
         html = _render()
         self.assertIn('class="page-title"', html)
         self.assertIn("page-title-ico", html)
-        self.assertRegex(html, r"<h1>تخفیف‌ها</h1>")
+        self.assertRegex(html, r"<h1>تخفیف پلن‌ها</h1>")
 
     def test_notify_option_is_a_switch_not_a_bare_checkbox(self) -> None:
         html = _render()
@@ -78,7 +78,7 @@ class DiscountsPageDesignTests(unittest.TestCase):
         self.assertIn("دائمی", html)
 
     def test_empty_history_shows_empty_state(self) -> None:
-        self.assertIn("هنوز تغییری در قیمت ثبت نشده است.", _render(discounts=[]))
+        self.assertIn("هنوز تخفیفی نساخته‌اید.", _render(discounts=[]))
 
 
 if __name__ == "__main__":

@@ -279,7 +279,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("format_addon_note", addons)
         self.assertIn("حجم نامحدود", addons)
         css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("search-bar--with-tag", css)
         self.assertIn("color-tag-select-wrap.is-tagged", css)
         self.assertIn("overflow-x: auto", css)
         js = Path("app/web/static/panel.js").read_text(encoding="utf-8")

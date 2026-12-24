@@ -280,12 +280,10 @@ class PrincipalPageSourceContracts(unittest.TestCase):
         every_href = [h for nav in (shop, *owner_sidebar().values()) for _, h in nav]
         self.assertNotIn("/principals", every_href)
 
-    def test_identity_chrome_labels_in_footer(self) -> None:
-        base = (ROOT / "app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("مالک", base)
-        self.assertIn("نقش پاسارگارد:", base)
-        self.assertIn("role-tag-owner", base)
-        self.assertIn("role-tag-principal", base)
+    def test_identity_chrome_labels_on_the_settings_list(self) -> None:
+        page = (ROOT / "app/web/templates/panel_settings.html").read_text(encoding="utf-8")
+        self.assertIn("ident.label", page)
+        self.assertIn("نقش پاسارگارد:", page)
 
     def test_home_pages_use_presentation_router(self) -> None:
         src = (ROOT / "app/api/home_pages.py").read_text(encoding="utf-8")

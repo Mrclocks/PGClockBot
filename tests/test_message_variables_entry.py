@@ -95,10 +95,9 @@ class MessageVariablesEntryTests(unittest.TestCase):
             self.assertIn(f'href="{base}" aria-label="بازگشت به', head)
             self.assertNotIn(other, head)
 
-    def test_settings_sidebar_item_stays_active_on_the_variables_page(self):
+    def test_the_settings_area_stays_active_on_the_variables_page(self):
         html = _page("message_variables.html", "/message-variables", OWNER, groups=[], settings_base="/settings")
-        item = _sidebar(html).split('href="/settings"', 1)[1].split("</a>", 1)[0]
-        self.assertIn("active", item)
+        self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', _sidebar(html))
 
 
 if __name__ == "__main__":

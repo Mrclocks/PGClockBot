@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlansAddonCategoryUiTests(unittest.TestCase):
-    def test_add_plan_category_sits_right_under_the_plan_name(self):
-        # Rendered form: the category is chosen right after the name (the first thing the bot groups plans by),
-        # before the price, and only once.
+    def test_the_plan_window_asks_for_its_category_once_with_the_basics(self):
+        # Rendered form: name, amount, price and category are the open part of the window; the category is asked once
+        # and never hides in one of the folded parts.
         from app.api.app import templates
         from app.db.models import PlanCategory
         from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
@@ -25,7 +25,7 @@ class PlansAddonCategoryUiTests(unittest.TestCase):
         )
         fixed = html.split('id="panel-user-fixed"', 1)[1].split('id="panel-user-trial"', 1)[0]
         name, category, price = (fixed.find(f'name="{field}"') for field in ("name", "category_id", "price"))
-        self.assertTrue(0 <= name < category < price)
+        self.assertTrue(0 <= name < price < category < fixed.index("نمایش در ربات"))
         self.assertEqual(fixed.count('name="category_id"'), 1)
         self.assertIn('data-value="1" data-tone="success"', fixed)
 

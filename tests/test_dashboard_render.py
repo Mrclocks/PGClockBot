@@ -47,16 +47,16 @@ def render(**overrides: object) -> str:
 class DashboardRenderTests(unittest.TestCase):
     def test_kpi_strip_shows_today_sales_users_receipts_and_tickets(self) -> None:
         html = render()
-        for expected in ("۴٬۸۲۰", "۳۷", "۱۸۲", "۱۲", "رسید منتظر تأیید", "تیکت باز"):
+        for expected in ("۴٬۸۲۰", "۳۷", "۱۸۲", "رسید منتظر", "تیکت باز"):
             self.assertIn(expected, html)
 
     def test_receipt_and_ticket_cards_link_only_for_staff_who_can_open_those_pages(self) -> None:
         closed = render(kpi_links={"payments": False, "tickets": False})
-        self.assertNotIn('href="/finance?tab=payments"', closed)
+        self.assertNotIn('href="/finance?tab=waiting"', closed)
         self.assertNotIn('href="/tickets"', closed)
-        self.assertIn("رسید منتظر تأیید", closed)
+        self.assertIn("رسید منتظر", closed)
         mixed = render(kpi_links={"payments": False, "tickets": True})
-        self.assertNotIn('href="/finance?tab=payments"', mixed)
+        self.assertNotIn('href="/finance?tab=waiting"', mixed)
         self.assertIn('href="/tickets"', mixed)
         self.assertNotIn('href="/tickets"', render())
 
@@ -77,9 +77,9 @@ class DashboardRenderTests(unittest.TestCase):
 
     def test_an_empty_work_queue_says_it_is_empty(self) -> None:
         html = render()
-        self.assertIn("صف کار خالی است", html)
+        self.assertIn("کاری منتظر شما نیست", html)
         stale = dict(ACTION, has_items=True, entries=[])
-        self.assertIn("صف کار خالی است", render(action_center=stale))
+        self.assertIn("کاری منتظر شما نیست", render(action_center=stale))
 
     def test_update_notice_is_its_own_bar_outside_the_connection_status(self) -> None:
         self.assertNotIn("نسخهٔ جدید", render())

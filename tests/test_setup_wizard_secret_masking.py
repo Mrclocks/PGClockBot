@@ -81,7 +81,7 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
 
     def test_placeholder_shown_when_secret_already_saved(self):
         html = self._render(has_bot_token=True, has_pg_password=True)
-        self.assertIn("قبلاً ذخیره شده", html)
+        self.assertIn("ذخیره شده؛ خالی بگذارید تا همان بماند.", html)
         # required attribute must be dropped so the browser allows blank resubmit
         bot_token_tag = html[html.index('name="bot_token"') : html.index('name="bot_token"') + 200]
         self.assertNotIn("required", bot_token_tag)
@@ -90,7 +90,7 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
         html = self._render(has_bot_token=False, has_pg_password=False)
         bot_token_tag = html[html.index('name="bot_token"') : html.index('name="bot_token"') + 200]
         self.assertIn("required", bot_token_tag)
-        self.assertNotIn("قبلاً ذخیره شده", html)
+        self.assertNotIn("ذخیره شده؛ خالی بگذارید تا همان بماند.", html)
 
     def test_password_not_required_when_api_key_already_saved(self):
         html = self._render(
@@ -98,7 +98,7 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
         )
         pwd_tag = html[html.index('name="pg_password"') : html.index('name="pg_password"') + 180]
         self.assertNotIn("required", pwd_tag)
-        self.assertIn("کلید API ذخیره‌شده", html)
+        self.assertIn('<span class="badge approved">ذخیره شده</span>', html)
 
     def test_saved_api_key_preselects_the_api_key_method(self):
         html = self._render(has_bot_token=True, has_pg_password=False, has_pg_api_key=True, pg_auth_method="api_key")

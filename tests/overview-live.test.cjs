@@ -7,6 +7,8 @@ assert.equal(live.fmtPct(41.6), '۴۲٪');
 assert.equal(live.fmtPct(140), '۱۰۰٪');
 assert.equal(live.fmtPct(null), '—');
 assert.equal(live.fmtPct(NaN), '—');
+assert.equal(live.faText('17.4'), '۱۷٫۴');
+assert.equal(live.faText(''), '—');
 assert.equal(live.clampPct(-5), 0);
 
 assert.equal(live.memHint({ memory_ratio_text: '2 / 4 GB' }), '۲ / ۴ GB');

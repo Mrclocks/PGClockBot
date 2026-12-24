@@ -506,6 +506,9 @@ tests/test_admin_pg_inbounds_bot.py
 tests/test_admin_pg_hosts_bot.py
 # Web panel sidebar: every entry follows the visibility rule of its route.
 tests/test_panel_nav.py
+# «فروشگاه», «تنظیمات» and the settings pages of an area: only what the viewer's permissions open.
+tests/test_store_page.py
+tests/test_area_settings_pages.py
 tests/test_panel_search.py
 tests/test_panel_search_js.py
 tests/test_addon_pack_batches.py
@@ -587,7 +590,7 @@ tests/test_magic_links_bot_token.py
 tests/test_mobile_bar.py
 tests/test_settings_hub.py
 tests/test_marketing_list.py
-tests/test_settings_modal_list.py
+tests/test_area_settings_pages.py
 tests/test_empty_state.py
 tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py

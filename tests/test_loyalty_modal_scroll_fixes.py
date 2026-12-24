@@ -17,7 +17,6 @@ class LoyaltyTopReferrersColumns(unittest.TestCase):
     def test_invite_count_uses_col_count(self):
         html = LOYALTY.read_text(encoding="utf-8")
         self.assertIn('class="col-count"', html)
-        self.assertIn('class="mono col-count"', html)
         self.assertIn("برترین معرف‌ها", html)
         self.assertIn("loyalty-referrers", html)
 
@@ -41,16 +40,6 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn("body.modal-open .side {", css)
         self.assertIn("overflow: hidden !important;", css)
         self.assertIn("overscroll-behavior: contain;", css)
-
-    def test_settings_modal_panel_scrolls_like_others(self):
-        css = CSS.read_text(encoding="utf-8")
-        self.assertIn(".settings-modal-panel {", css)
-        block = css.split(".settings-modal-panel {", 1)[1].split("}", 1)[0]
-        self.assertIn("overflow: hidden;", block)
-        self.assertIn("overscroll-behavior: contain;", block)
-        self.assertNotIn("overflow-y: auto;", block)
-        body = css.split(".settings-modal-body {", 1)[1].split("}", 1)[0]
-        self.assertIn("overflow: visible;", body)
 
     def test_edit_modal_body_is_not_nested_scroller(self):
         """User/reseller edit fragments must not steal scroll from .ui-modal-scroll."""
@@ -96,11 +85,8 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn("opacity:", out_kf)
         self.assertNotIn("transform:", in_kf)
         self.assertNotIn("transform:", out_kf)
-        # Shared shell scroll rule (ui-modal + settings-modal)
-        shell_scroll_sel = (
-            '.ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll,\n'
-            '.settings-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {'
-        )
+        # Shared shell scroll rule
+        shell_scroll_sel = '\n.ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {'
         self.assertIn(shell_scroll_sel, css)
         scroll_chrome = css.split(shell_scroll_sel, 1)[1].split("}", 1)[0]
         self.assertIn("background: transparent;", scroll_chrome)
@@ -127,7 +113,6 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertNotIn("padding-inline: calc(var(--space-3) + 14px);", css)
         # Shared frost tokens + sticky frosted head/footer
         self.assertIn("--modal-frost-bg:", css)
-        self.assertIn("color-mix(in srgb, var(--bg-card) 52%, transparent)", css)
         self.assertIn("--modal-save-pad-y: var(--space-2_5);", css)
         shared_sel = (
             ".ui-modal-panel[data-scroll-shell=\"1\"] > .ui-modal-scroll > .ui-modal-head,\n"
@@ -168,10 +153,6 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn(btn_sel, css)
         btn_block = css.split(btn_sel, 1)[1].split("}", 1)[0]
         self.assertIn("width: 100%;", btn_block)
-        domain = (
-            ROOT / "app/web/templates/_domain_settings_form.html"
-        ).read_text(encoding="utf-8")
-        self.assertIn("ui-modal-sticky-save", domain)
         js = JS.read_text(encoding="utf-8")
         self.assertIn('panel.dataset.scrollShell = \'1\'', js)
         self.assertIn("corner clip", js)

@@ -11,7 +11,7 @@ from app.services import panel_nav
 
 TEMPLATES = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
 IMPORTS = (
-    '{% from "_icons.html" import icon %}{% from "macros.html" import page_ico, card_title, action_center_icon %}'
+    '{% from "_icons.html" import icon %}{% from "macros.html" import page_ico, card_title %}'
     '{% from "_nav_icons.html" import nav_icon %}{% from "_ds.html" import ico %}'
 )
 
@@ -93,8 +93,6 @@ class IconSetTests(unittest.TestCase):
             ("page_ico('settings')", "nav_icon('gear')"),
             ("card_title('orders', 'x')", "nav_icon('cart')"),
             ("card_title('nodes', 'x')", "nav_icon('nodes')"),
-            ("action_center_icon('tickets')", "nav_icon('ticket')"),
-            ("action_center_icon('pending')", "nav_icon('card')"),
             ("page_ico('payments')", "nav_icon('card')"),
             ("page_ico('activity')", "nav_icon('pulse')"),
             ("ico('users')", "page_ico('users')"),

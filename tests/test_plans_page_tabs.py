@@ -21,22 +21,25 @@ def panel_tag(html: str, name: str) -> str | None:
     return match.group(0) if match else None
 
 
+def strip(html: str) -> list[tuple[str, str]]:
+    nav = re.search(r'<nav class="section-tabs plans-kinds".*?</nav>', html, re.S).group(0)
+    return re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', nav)
+
+
 class PlansPageTabsTests(unittest.TestCase):
     def test_owner_sees_the_tabs_right_after_the_header_with_users_first(self):
         html = render(admin=True)
-        self.assertLess(html.index('class="page-head"'), html.index("data-plans-tabs"))
-        self.assertLess(html.index("data-plans-tabs"), html.index('data-plans-panel="users"'))
-        self.assertLess(html.index("پلن کاربر"), html.index("پلن نماینده"))
+        self.assertEqual(strip(html), [("/plans", "پلن‌ها"), ("/plans?tab=resellers", "پلن نماینده"), ("/plans?tab=packs", "حجم و زمان")])
+        self.assertLess(html.index('data-page-head='), html.index("plans-kinds"))
+        self.assertLess(html.index("plans-kinds"), html.index('data-plans-panel="users"'))
         self.assertIn("hidden", panel_tag(html, "resellers"))
         self.assertNotIn("hidden", panel_tag(html, "users"))
-        self.assertIn('href="/plans?tab=resellers"', html)
 
     def test_the_resellers_tab_is_chosen_by_the_link_without_javascript(self):
         html = render(admin=True, tab="resellers")
         self.assertIn("hidden", panel_tag(html, "users"))
         self.assertNotIn("hidden", panel_tag(html, "resellers"))
-        active = re.findall(r'data-plans-tab="(\w+)" class="active"', html)
-        self.assertEqual(active, ["resellers"])
+        self.assertIn('<a href="/plans?tab=resellers" class="active" aria-current="page">', html)
 
     def test_each_kind_of_plan_lives_only_in_its_own_panel(self):
         html = render(admin=True)
@@ -48,7 +51,7 @@ class PlansPageTabsTests(unittest.TestCase):
     def test_a_shop_gets_no_reseller_tab_and_no_reseller_panel(self):
         for tab in (None, "resellers"):
             html = render(admin=False, tab=tab)
-            self.assertEqual(re.findall(r'data-plans-tab="(\w+)"', html), ["users", "categories", "packs"])
+            self.assertEqual([href for href, _label in strip(html)], ["/plans", "/plans?tab=packs"])
             self.assertIsNone(panel_tag(html, "resellers"))
             self.assertNotIn("hidden", panel_tag(html, "users"))
             self.assertNotIn('id="reseller-plans"', html)

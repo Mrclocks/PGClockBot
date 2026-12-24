@@ -28,7 +28,6 @@ class TemplateUpdateWindowTests(RoutesHarness):
                 with self.subTest(path=path):
                     self.assertEqual((await self.page(path)).status_code, 200)
 
-    async def test_the_tools_menu_still_reaches_the_sidebar(self) -> None:
+    async def test_the_tools_page_keeps_its_place_in_the_menu(self) -> None:
         page = (await self.page("/tools")).text
-        self.assertIn('href="/tools"', page)
-        self.assertIn('aria-current="page"', page)
+        self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', page)

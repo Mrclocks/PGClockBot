@@ -108,11 +108,10 @@ class CleanupTabRenderTests(unittest.TestCase):
             "app_version": "t",
         }
         ctx.update(overrides)
-        return templates.env.get_template("_modal_finance_settings.html").render(**ctx)
+        return templates.env.get_template("_finance_settings.html").render(**ctx)
 
     def test_cleanup_tab_is_tags_age_auto_and_run_now(self) -> None:
         html = self._render()
-        self.assertIn('data-modal-list-open="cleanup"', html)
         self.assertIn("تگ‌های حذف", html)
         self.assertIn("حذف از پایگاه الان", html)
         self.assertIn("/finance/cleanup/purge-run", html)
@@ -124,7 +123,7 @@ class CleanupTabRenderTests(unittest.TestCase):
             soft_cancel_retired_notice=True,
             soft_cancel_retired_ack_action="/finance/cleanup/ack-retired",
         )
-        self.assertIn("لغو خودکار سفارش‌های معلق خاموش شد", html)
+        self.assertIn("لغو خودکار خاموش است", html)
         self.assertIn("/finance/cleanup/ack-retired", html)
         self.assertIn("متوجه شدم", html)
 
@@ -132,12 +131,13 @@ class CleanupTabRenderTests(unittest.TestCase):
         from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS
 
         html = self._render(
+            open_finance_settings="list",
             can_billing_settings=True,
             billing_tab_groups=TAB_SETTING_GROUPS["billing"],
             billing_groups={n: SETTING_GROUPS[n] for n in TAB_SETTING_GROUPS["billing"]},
             billing_settings_action="/settings?tab=billing",
         )
-        tabs = [html.index(f'data-modal-list-open="{name}"') for name in ("payment", "billing", "cleanup")]
+        tabs = [html.index(f'settings={name}"') for name in ("payment", "billing", "cleanup")]
         self.assertEqual(tabs, sorted(tabs))
 
 

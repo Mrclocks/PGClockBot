@@ -432,6 +432,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redirected.status_code, 303)
         self.assertIn("/finance?tab=cancellations", redirected.headers.get("location", ""))
 
+        from app.services.web_numbers import WEB_NUMBER_FILTERS
         from app.services.cancellation_snapshot import facts_by_request
         from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
 
@@ -440,6 +441,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
             loader=FileSystemLoader(str(Path(__file__).resolve().parents[1] / "app/web/templates")),
             autoescape=select_autoescape(),
         )
+        templates.filters.update(WEB_NUMBER_FILTERS)
         html = templates.get_template("_finance_cancellations.html").render(
             cancel_requests=rows,
             cancel_facts=facts_by_request(row for row, _username in rows),
@@ -449,7 +451,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
             cancel_flash_err=None,
             csrf_token="test",
         )
-        self.assertIn("اعلان ربات: نیازمند بررسی", html)
+        self.assertIn("<dt>پیام به مشتری</dt><dd>نامشخص</dd>", html)
         self.assertIn("&lt;b&gt;", html)
 
     async def dispatch_notice(self, notice: CancellationNotice) -> NoticeOutcome:

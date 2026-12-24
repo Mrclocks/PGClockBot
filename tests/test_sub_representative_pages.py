@@ -257,7 +257,7 @@ class OwnerTests(PagesCase):
             telegram_id = (await session.get(BotUser, self.foreign.shop_id)).telegram_id
         with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
             page = await self.call(None, "GET", "/resellers")
-        self.assertEqual(page.text.count('<span class="badge warn">غیرفعال</span>'), 1)
+        self.assertEqual(page.text.count('<span class="badge neutral">غیرفعال</span>'), 1)
         self.assertNotIn(f">{telegram_id}<", page.text)
         self.assertIn("بدون تلگرام", page.text)
 

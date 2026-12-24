@@ -50,22 +50,22 @@ class DomainSettingsRedirectTests(unittest.TestCase):
         self.assertFalse({"/orders", "/payments"} & {href for _, href in shop})
 
 
-class DomainModalTemplateTests(unittest.TestCase):
-    def test_finance_page_modal(self):
+class DomainSettingsTemplateTests(unittest.TestCase):
+    def test_finance_settings_are_a_page(self):
         html = (TEMPLATES / "finance.html").read_text(encoding="utf-8")
         tabs = (TEMPLATES / "_finance_tabs.html").read_text(encoding="utf-8")
-        self.assertIn('data-modal-open="modal-finance-settings"', html)
+        self.assertIn("&settings=list", html)
         # Page tabs live in the shared partial used by finance and PAYG report.
         self.assertIn("finance_tabs(", html)
         self.assertIn("section-tabs", tabs)
-        self.assertIn("_modal_finance_settings.html", html)
-        self.assertTrue((TEMPLATES / "_modal_finance_settings.html").is_file())
+        self.assertIn("_finance_settings.html", html)
+        self.assertNotIn("modal-finance-settings", html)
 
-    def test_tickets_supports_modal(self):
+    def test_support_settings_are_a_page(self):
         html = (TEMPLATES / "tickets.html").read_text(encoding="utf-8")
-        self.assertIn("پشتیبان‌ها", html)
-        self.assertIn('data-modal-open="modal-supports-settings"', html)
-        self.assertIn("_modal_supports_settings.html", html)
+        self.assertIn('href="/tickets?supports=1"', html)
+        self.assertIn("_support_settings.html", html)
+        self.assertNotIn("modal-supports-settings", html)
 
     def test_search_bars_have_no_title_label(self):
         for name in ("users.html", "finance.html", "resellers.html", "pg_users.html"):
@@ -106,26 +106,7 @@ class DomainModalTemplateTests(unittest.TestCase):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn("data-modal-close-strip", js)
         self.assertIn("data-modal-strip-keys", js)
-        self.assertIn("settings-modal-panel", css)
         self.assertIn(".section-tabs .tab-btn", css)
-        self.assertIn("settings-modal-flash", css)
-
-    def test_domain_modals_soft_close_and_inline_flash(self):
-        for name in (
-            "_modal_finance_settings.html",
-            "_modal_supports_settings.html",
-        ):
-            html = (TEMPLATES / name).read_text(encoding="utf-8")
-            self.assertIn("data-modal-strip-keys", html)
-            self.assertIn("data-modal-close-strip", html)
-            self.assertIn("settings-modal-flash", html)
-            self.assertNotIn("data-modal-close-nav", html)
-            # Keys must not live on the close-strip of the modal root
-            # (that made tab clicks soft-close the dialog).
-            self.assertNotRegex(
-                html,
-                r'class="ui-modal[^"]*"[^>]*data-modal-close-strip="',
-            )
 
 
 class PaymentSettingsModalUxTests(unittest.TestCase):
@@ -194,20 +175,17 @@ class PaymentSettingsModalUxTests(unittest.TestCase):
         self.assertIn('data-pay-settings-for="pay_card_enabled"', html_on)
         self.assertNotIn('data-pay-settings-for="pay_card_enabled" hidden', html_on)
 
-    def test_long_setting_help_collapses_behind_details(self):
+    def test_setting_help_is_one_short_visible_line(self):
         macros = (TEMPLATES / "macros.html").read_text(encoding="utf-8")
         field = (TEMPLATES / "_settings_field.html").read_text(encoding="utf-8")
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn("{% macro setting_help(", macros)
-        self.assertIn("setting-help-summary", macros)
-        self.assertIn("راهنما", macros)
+        self.assertNotIn("setting-help-summary", macros)
         self.assertIn('from "macros.html" import setting_help', field)
         self.assertIn("{{ setting_help(help) }}", field)
-        self.assertIn(".setting-help {", css)
         from app.services.users import SETTING_GROUPS
 
-        bbc = next(f for f in SETTING_GROUPS["بزن به کارت"] if f[0] == "pay_bbc_enabled")
-        self.assertGreater(len(bbc[3]), 70)
+        # Longer explanations belong to the guide (docs/DESIGN_SYSTEM.md §7-5).
+        long = {f[0]: f[3] for fields in SETTING_GROUPS.values() for f in fields if len(f) > 3 and len(str(f[3])) > 90}
+        self.assertEqual(long, {})
 
 
 class DomainSettingGroupsTests(unittest.TestCase):

@@ -9,7 +9,6 @@ from tests.test_tools_area import ToolsAreaHarness
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
 
 HUB_ROW = re.compile(r'<a class="hub-row" href="([^"]+)"')
-MENU_ROW = re.compile(r'<a class="settings-nav-item" href="([^"]+)"')
 CUSTOMER_PAGES = ["links", "limits", "delivery", "customer_services", "customer_alerts"]
 
 
@@ -45,8 +44,9 @@ class CustomerAreaListTests(ToolsAreaHarness):
         listing = await self.get(SHOP_SESSION, "/shop-settings?tab=customer")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(HUB_ROW.findall(listing.text), area_rows("/shop-settings"))
-        self.assertIn('href="/shop-settings?tab=customer"', listing.text)
-        self.assertNotIn('href="/settings?tab=customer"', listing.text)
+        rows = HUB_ROW.findall((await self.get(SHOP_SESSION, "/panel-settings")).text)
+        self.assertIn("/shop-settings?tab=customer", rows)
+        self.assertNotIn("/settings?tab=customer", rows)
 
     async def test_a_shop_without_the_settings_right_neither_sees_nor_opens_it(self) -> None:
         await self.grant_shop("dashboard", "orders")
@@ -62,23 +62,22 @@ class CustomerAreaListTests(ToolsAreaHarness):
 
 
 class CustomerAreaPageTests(ToolsAreaHarness):
-    async def test_a_customer_page_leads_back_to_its_list_and_its_menu_stays_in_the_area(self) -> None:
+    async def test_a_customer_page_leads_back_to_its_list(self) -> None:
         for base, session in (("/settings", OWNER_SESSION), ("/shop-settings", SHOP_SESSION)):
             with self.subTest(base=base):
                 await self.grant_shop("dashboard", "shop_settings")
                 page = await self.get(session, f"{base}?tab=limits")
                 self.assertEqual(page.status_code, 200)
                 self.assertIn(f'<a class="page-back" href="{base}?tab=customer"', page.text)
-                self.assertEqual(MENU_ROW.findall(page.text), area_rows(base))
                 self.assertIn("<title>مشتری و سرویس", page.text)
 
-    async def test_a_bot_page_keeps_the_bot_area_menu(self) -> None:
+    async def test_a_bot_page_leads_back_to_the_bot_list(self) -> None:
         page = await self.get(OWNER_SESSION, "/settings?tab=messages")
         self.assertIn('<a class="page-back" href="/settings"', page.text)
-        menu = MENU_ROW.findall(page.text)
-        self.assertIn("/settings?tab=messages", menu)
+        rows = HUB_ROW.findall((await self.get(OWNER_SESSION, "/settings")).text)
+        self.assertIn("/settings?tab=messages", rows)
         for href in hrefs("/settings", CUSTOMER_PAGES):
-            self.assertNotIn(href, menu)
+            self.assertNotIn(href, rows)
 
     async def test_a_merged_page_keeps_its_sections_inside_the_area(self) -> None:
         page = await self.get(OWNER_SESSION, "/settings?tab=qr")
@@ -86,12 +85,10 @@ class CustomerAreaPageTests(ToolsAreaHarness):
         for key in ("naming", "qr", "guides"):
             self.assertIn(f'href="/settings?tab={key}"', page.text)
 
-    async def test_the_sidebar_lights_the_customer_entry_on_its_pages_only(self) -> None:
-        entry = re.compile(r'<a href="/settings\?tab=customer" class="nav-item[^"]*"[^>]*>')
-        customer = entry.search((await self.get(OWNER_SESSION, "/settings?tab=links")).text)
-        self.assertIn('aria-current="page"', customer.group(0))
-        bot = entry.search((await self.get(OWNER_SESSION, "/settings?tab=messages")).text)
-        self.assertNotIn('aria-current="page"', bot.group(0))
+    async def test_the_settings_list_opens_the_area_and_stays_lit_on_its_pages(self) -> None:
+        self.assertIn("/settings?tab=customer", HUB_ROW.findall((await self.get(OWNER_SESSION, "/panel-settings")).text))
+        page = (await self.get(OWNER_SESSION, "/settings?tab=links")).text
+        self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', page)
 
     async def test_the_panel_search_names_the_new_area(self) -> None:
         found = (await self.get(OWNER_SESSION, "/panel-search?q=لینک‌های سریع")).json()["results"]

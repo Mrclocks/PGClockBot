@@ -127,7 +127,7 @@ class LoyaltyRewardFormTests(unittest.TestCase):
 
     def test_hints_sit_under_the_box_like_every_other_form(self) -> None:
         form = _form_of(self.render([]), "/loyalty/rewards/create")
-        for name in ("sort_order", "points_cost", "reward_value"):
+        for name in ("sort_order", "description", "expires_days"):
             children = _field(_named(form, name)[0]).children
             control_at = next(i for i, n in enumerate(children) if n.tag in ("input", "select", "textarea")
                               or "ds-unit" in n.classes())

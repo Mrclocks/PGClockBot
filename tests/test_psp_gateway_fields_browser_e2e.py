@@ -153,7 +153,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertEqual(len(notes[3]), 2)
         self.assertIn("blu_live_", notes[3][0])
         self.assertEqual(len(notes[4]), 1)
-        self.assertIn("تومان", notes[4][0])
+        self.assertIn("پین", notes[4][0])
         self.assertEqual(len(notes[5]), 1)
         self.assertIn("ag_live_", notes[5][0])
         self.assertEqual(len(notes[6]), 1)

@@ -232,12 +232,12 @@ class ChannelPagePremiumEmojiTests(ChannelPageCase):
             post_id = await session.scalar(select(ChannelPost.id))
         html = (await self.call(SHOP_STAFF, "GET", f"/shop-channels/posts/{post_id}")).text
         self.assertIn("ارسال با فوروارد", html)
-        self.assertIn("دکمه‌ها زیرش نیامدند", html)
+        self.assertIn("پست رفت ولی دکمه ندارد", html)
 
     async def test_the_compose_form_points_to_forwarding_for_premium_emoji(self) -> None:
         await self.channel(shop_key=SHOP)
         html = (await self.call(SHOP_STAFF, "GET", "/shop-channels")).text
-        self.assertIn("ارسال با فوروارد", html)
+        self.assertIn("پست را از خود ربات فوروارد کنید", html)
         self.assertNotIn("&lt;tg-emoji", html)
 
 

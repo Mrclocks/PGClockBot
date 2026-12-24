@@ -125,7 +125,7 @@ class PageTests(OutagePageCase):
         self.assertNotIn("<script>x</script>", own.text)
         other = await self.call(OTHER_STAFF, "GET", OUTAGE_PAGE)
         self.assertNotIn("&lt;script&gt;", other.text)
-        self.assertIn("الان قطعی بازی گزارش نشده است", other.text)
+        self.assertIn("مشتری‌ها قطعی گزارش نکرده‌اند.", other.text)
 
     async def test_settings_are_saved_to_the_staff_shop_only(self) -> None:
         response = await self.call(SHOP_STAFF, "POST", OUTAGE_PAGE + "/settings", data=SETTINGS)
@@ -141,23 +141,20 @@ class PageTests(OutagePageCase):
         self.assertEqual(rows["outage_operators"], "irancell,mci")
         self.assertNotIn(WINDOW_KEY, other)
 
-    async def test_invalid_settings_reopen_the_modal_with_the_reason(self) -> None:
+    async def test_invalid_settings_return_to_the_form_with_the_reason(self) -> None:
         response = await self.call(SHOP_STAFF, "POST", OUTAGE_PAGE + "/settings", data={**SETTINGS, "operators": []})
         self.assertEqual(response.status_code, 400)
         self.assertIn("دست‌کم یک اپراتور", response.text)
-        self.assertIn('class="ui-modal ds open"', response.text)
+        self.assertIn('action="/outage-reports/settings"', response.text)
 
-    async def test_page_shows_the_support_tab_strip_only_with_both_tabs(self) -> None:
-        both = (await self.call(SHOP_STAFF, "GET", OUTAGE_PAGE)).text
-        self.assertIn('aria-label="پشتیبانی"', both)
-        self.assertIn('href="/tickets"', both)
-        self.assertIn('href="/outage-reports" aria-current="page"', both)
-        self.assertNotIn("settings-nav-item", both)
+    async def test_page_leads_back_to_support(self) -> None:
+        page = (await self.call(SHOP_STAFF, "GET", OUTAGE_PAGE)).text
+        self.assertIn('<a class="page-back" href="/tickets" aria-label="بازگشت به پشتیبانی">', page)
 
     async def test_view_only_staff_cannot_change_settings(self) -> None:
         response = await self.call(VIEW_ONLY, "POST", OUTAGE_PAGE + "/settings", data=SETTINGS)
         self.assertEqual(response.status_code, 403)
-        opener = 'data-modal-open="modal-outage-settings"'
+        opener = 'href="/outage-reports?settings=1"'
         self.assertNotIn(opener, (await self.call(VIEW_ONLY, "GET", OUTAGE_PAGE)).text)
         self.assertIn(opener, (await self.call(SHOP_STAFF, "GET", OUTAGE_PAGE)).text)
 

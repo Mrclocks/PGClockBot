@@ -29,32 +29,24 @@ def _render_list_page(template_name: str, path: str, **extra: object) -> str:
     return templates.env.get_template(template_name).render(**ctx)
 
 
-def _search_form(html: str) -> str:
-    match = re.search(
-        r'<form[^>]*class="search-bar search-bar--with-tag".*?</form>', html, re.S
-    )
-    assert match, "search form with the tag filter is missing"
+def _tag_menu(html: str) -> str:
+    """The filter menu of the list, opened from the one filter button beside the search box."""
+    match = re.search(r'<nav class="row-actions-menu filter-menu-list".*?</nav>', html, re.S)
+    assert match, "filter menu is missing"
     return match.group(0)
 
 
 class ColorTagFilterDropdownTests(unittest.TestCase):
-    def test_resellers_uses_dropdown_in_search_row(self):
+    def test_resellers_offer_the_tag_in_the_filter_menu(self):
         html = _render_list_page("resellers.html", "/resellers")
-        form = _search_form(html)
-        self.assertIn("data-color-tag-nav", form)
-        self.assertIn("color-tag-select", form)
-        self.assertIn("قرمز", form)
+        self.assertIn('href="/resellers?color=red"', _tag_menu(html))
+        self.assertIn("قرمز", _tag_menu(html))
         self.assertNotIn("color-tag-filters", html)
-        # Full-height search row control — not the compact select-sm tier.
-        self.assertNotIn("select-sm", form)
 
-    def test_users_uses_dropdown_not_pills(self):
+    def test_users_offer_the_tag_in_the_filter_menu(self):
         html = _render_list_page("users.html", "/users", flt="all")
-        form = _search_form(html)
-        self.assertIn("data-color-tag-nav", form)
-        self.assertIn("قرمز", form)
+        self.assertIn("قرمز", _tag_menu(html))
         self.assertNotIn("color-tag-filters", html)
-        self.assertNotIn("select-sm", form)
 
     def test_tag_filter_hidden_without_tags(self):
         html = _render_list_page("users.html", "/users", flt="all", color_tags=[])
@@ -84,7 +76,7 @@ class ColorTagFilterDropdownTests(unittest.TestCase):
             "color-tag-select",
             js.split("forceFullHeight", 1)[1].split("useSm", 1)[0],
         )
-        self.assertIn("search-bar.search-bar--with-tag", css)
+        self.assertIn(".search-bar > .color-tag-select-wrap .ui-select-toggle", (ROOT / "app/web/static/panel-look.css").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

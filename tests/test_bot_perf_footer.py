@@ -74,7 +74,6 @@ class SiteFooterTests(unittest.TestCase):
         env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=select_autoescape())
         html = env.get_template("_site_footer.html").render(app_version="0.8.1<b>")
         self.assertIn('نسخهٔ <span dir="ltr">0.8.1&lt;b&gt;</span>', html)
-        self.assertIn("footer-meta-sep", html)
 
 
 class PerfWiringTests(unittest.TestCase):

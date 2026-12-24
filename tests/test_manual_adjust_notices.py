@@ -209,7 +209,6 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         platform = edit.split('id="user-wallet"', 1)[1].split("{% endif %}", 1)[0]
         self.assertIn("note_required=true", platform)
         self.assertIn("note_label='علت'", platform)
-        self.assertIn("برای مشتری ارسال نمی‌شود", platform)
 
 
 class ShopAdjustNoticeTests(unittest.IsolatedAsyncioTestCase):

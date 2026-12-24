@@ -148,10 +148,9 @@ class PhoneListTests(unittest.TestCase):
         html = _pages(filled=True)["cashback"]
         self.assertNotIn("<b>rule</b>", html)
 
-    def test_the_payg_report_keeps_the_finance_tabs_with_its_tab_active(self) -> None:
+    def test_the_payg_report_leads_back_to_the_finance_report(self) -> None:
         html = _pages(filled=True)["report"]
-        self.assertIn('href="/finance?tab=reports"', html)
-        self.assertRegex(html, r'class="active" href="/finance/payg" aria-current="page"')
+        self.assertIn('<a class="page-back" href="/finance?tab=reports"', html)
 
 
 class ResellerCreditCardTests(unittest.TestCase):

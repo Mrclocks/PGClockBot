@@ -29,7 +29,7 @@ class NameColumnTagGridTests(unittest.TestCase):
         tags = css.split(".cell-name-tags {", 1)[1].split("}", 1)[0]
         self.assertIn("grid-template-columns: repeat(2, max-content)", tags)
         self.assertIn("display: grid", tags)
-        col = css.split(".users-ops-table .col-name {", 1)[1].split("}", 1)[0]
+        col = css.split("td.col-name {", 1)[1].split("}", 1)[0]
         self.assertIn("min-width: 11.5rem", col)
         users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
         self.assertIn("cell-name-tags", users)

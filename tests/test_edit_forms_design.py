@@ -70,10 +70,19 @@ class PlanEditFormTests(unittest.TestCase):
         self.assertIn('data-ds-unlimited="#edit-plan-gb" data-ds-empty-is-unlimited', html)
         self.assertNotIn("خالی = نامحدود", html)
 
-    def test_sections_follow_the_create_form(self) -> None:
+    def test_everyday_fields_come_first_and_the_rest_is_folded(self) -> None:
         html = render("plan_edit.html", plan=plan())
-        titles = re.findall(r'<h3 class="ds-sec-title">([^<]+)</h3>', html)
-        self.assertEqual(titles, ["مشخصات", "مدت و حجم", "اتصال پاسارگارد", "فروش حجم و زمان اضافه", "نمایش در ربات"])
+        folds = re.findall(r'<span class="ds-fold-copy"><strong>([^<]+)</strong>', html)
+        self.assertEqual(folds, ["نمایش در ربات", "ساخت سرویس", "تمدید و ظرفیت اضافه", "نام سرویس"])
+        everyday = html.split('class="ds-sec ds-fold', 1)[0]
+        for field in ("name", "price", "duration_days", "data_limit_gb"):
+            self.assertIn(f'name="{field}"', everyday)
+
+    def test_the_volume_is_shown_whole_and_never_rounded(self) -> None:
+        for stored, shown in ((30.0, "30"), (0.5, "0.5"), (1234567.5, "1234567.5"), (None, "")):
+            with self.subTest(stored=stored):
+                html = render("plan_edit.html", plan=plan(data_limit_gb=stored))
+                self.assertRegex(html, rf'name="data_limit_gb"[^>]* value="{shown}"')
 
     def test_plan_name_is_escaped(self) -> None:
         html = render("plan_edit.html", plan=plan(name="<b>x</b>"))
@@ -100,7 +109,7 @@ class ResellerPlanEditFormTests(unittest.TestCase):
 
     def test_subscription_only_sections_are_marked_for_the_kind_switch(self) -> None:
         html = render("reseller_plan_edit.html", plan=plan())
-        self.assertEqual(len(re.findall(r"<section[^>]*data-edit-subscription-only", html)), 3)
+        self.assertEqual(len(re.findall(r"<details[^>]*data-edit-subscription-only", html)), 3)
 
 
 class ResellerEditBodyTests(unittest.TestCase):

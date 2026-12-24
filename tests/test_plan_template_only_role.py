@@ -121,7 +121,7 @@ class PlansPageTemplateOnlyTests(unittest.TestCase):
         html = self._html(template_only=True, blocked=[])
         self.assertNotIn('<option value="custom"', html)
         self.assertNotIn(PG_MODE_CHOICE, html)
-        self.assertIn("فقط ساخت سرویس با قالب", html)
+        self.assertIn("نقش شما فقط ساخت با قالب را اجازه می‌دهد", html)
 
     def test_other_roles_keep_both_modes(self):
         html = self._html(template_only=False, blocked=[])

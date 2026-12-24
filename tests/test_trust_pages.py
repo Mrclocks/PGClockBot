@@ -128,6 +128,6 @@ class TrustPageTests(PostgresTestCase):
         async with self.Session() as session:
             session.add(CustomerTrustEvent(user_id=BUYER, shop_id=OTHER, kind="fake", delta=-40, title="t", actor="a"))
             await session.commit()
-        notice = "فروشگاه‌های دیگر هم"
+        notice = "رسید جعلی از او ثبت کرده‌اند"
         self.assertIn(notice, (await self.call(OWNER, "GET", f"{PAGE}/{BUYER}")).text)
         self.assertNotIn(notice, (await self.call(MANAGER, "GET", f"{PAGE}/{BUYER}")).text)
