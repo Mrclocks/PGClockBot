@@ -99,6 +99,7 @@ function readCsrfToken() {
       /* Real mutation is about to leave the page (fetch → assign/reload). Arm
          here — not on the earlier data-confirm submit that only opens the modal. */
       armPanelNavClock();
+      if (window.panelPlace) window.panelPlace.remember(form);
       var action = form.getAttribute('action') || form.action || window.location.href;
       var method = (form.getAttribute('method') || form.method || 'post').toLowerCase();
       if (method !== 'get') method = 'post';
@@ -1422,6 +1423,9 @@ function readCsrfToken() {
       el.classList.add('is-front');
     }
     window.bringModalToFront = bringModalToFront;
+    function bringModalUnder(el, top){
+      el.style.zIndex = String((parseInt(top.style.zIndex, 10) || 4020) - 10);
+    }
     /* Forms that swap their visible panel (plan modal) re-pin the matching save bar. */
     window.pinModalStickySave = pinModalStickySave;
     window.topOpenModal = topOpenModal;
@@ -1440,9 +1444,10 @@ function readCsrfToken() {
         if (ae && el.contains(ae) && typeof ae.blur === 'function') ae.blur();
       } catch (_) {}
       el.hidden = true;
-      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled');
+      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled', 'is-step', 'is-back');
       try { el.style.zIndex = ''; } catch (_) {}
       restoreModalHome(el);
+      if (!isReplacingModal && !document.querySelector('.ui-modal.open') && window.panelWindows) window.panelWindows.revealWaiting();
       /* After closing a stacked confirm, re-mark the remaining top modal. */
       const still = topOpenModal();
       if (still) still.classList.add('is-front');
@@ -1459,7 +1464,7 @@ function readCsrfToken() {
           u.searchParams.delete('modal');
           u.searchParams.delete('uid');
           const next = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
-          window.history.replaceState({}, '', next);
+          window.history.replaceState(window.history.state, '', next);
         } catch (e) {}
       }
       if (wasOpen) unlockPageScroll();
@@ -1469,6 +1474,8 @@ function readCsrfToken() {
       }
     }
 
+    /* A window taking the place of another: the one that waits under both stays waiting. */
+    let isReplacingModal = false;
     function closeModal(el, opts){
       if (!el) return;
       const instant = !!(opts && opts.instant) || prefersReducedMotion();
@@ -1482,6 +1489,11 @@ function readCsrfToken() {
         return;
       }
       el.classList.add('is-closing');
+      /* The window under it is already back while this one fades out. */
+      if (el.classList.contains('is-step') && window.panelWindows) {
+        const under = window.panelWindows.revealWaiting();
+        if (under) bringModalUnder(under, el);
+      }
       let done = false;
       const finish = () => {
         if (done) return;
@@ -1523,7 +1535,7 @@ function readCsrfToken() {
         const u = new URL(window.location.href);
         (keys || []).forEach((k) => u.searchParams.delete(k));
         const next = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
-        window.history.replaceState({}, '', next);
+        window.history.replaceState(window.history.state, '', next);
       } catch (e) {}
     }
     function closeModalSoft(el){
@@ -1552,9 +1564,14 @@ function readCsrfToken() {
       /* opts.stack: open on top without dismissing the caller (confirm over edit). */
       const stack = !!opts.stack;
       if (!stack) {
+        /* Opened from inside another window: that one waits (window-stack.js). Any other open window is replaced. */
+        const host = window.panelWindows ? window.panelWindows.hostOf(el, opts.from) : null;
+        isReplacingModal = true;
         document.querySelectorAll('.ui-modal.open').forEach((m) => {
-          if (m !== el) closeModal(m, { instant: true });
+          if (m !== el && m !== host) closeModal(m, { instant: true });
         });
+        isReplacingModal = false;
+        if (host) window.panelWindows.hold(host, el);
       } else {
         el.classList.add('is-stack');
       }
@@ -1573,6 +1590,7 @@ function readCsrfToken() {
       lockPageScroll();
       /* Ensure every select in this modal is custom (covers late DOM / fragments) */
       enhanceAllSelects(el);
+      if (window.panelWindows) window.panelWindows.opened(el, opts.from);
       /* Never autofocus inputs/buttons — mobile keyboards must only open on user tap. */
     }
     window.openModal = openModal;
@@ -1626,7 +1644,7 @@ function readCsrfToken() {
         const loadTitle = openBtn.getAttribute('data-edit-title') || openBtn.getAttribute('data-modal-load-title');
         try { closeRowActions(); } catch (_) {}
         try { closeUiSelects(); } catch (_) {}
-        openModal(modalId);
+        openModal(modalId, { from: openBtn });
         if (loadUrl) {
           document.dispatchEvent(new CustomEvent('panel:modal-load', {
             detail: { id: modalId, url: loadUrl, target: loadTarget, title: loadTitle, button: openBtn },
@@ -2810,13 +2828,13 @@ function readCsrfToken() {
         });
       }
 
-      function openDismiss(alertKey, entityId) {
+      function openDismiss(alertKey, entityId, opener) {
         keyInput.value = alertKey || '';
         if (entityInput) entityInput.value = entityId || '';
         if (returnInput) returnInput.value = window.location.pathname + window.location.search;
         radios.forEach((r) => { r.checked = r.getAttribute('data-inbox-mode') === '24h'; });
         syncSelected();
-        if (typeof openModal === 'function') openModal('modal-inbox-dismiss');
+        if (typeof openModal === 'function') openModal('modal-inbox-dismiss', { from: opener });
         else {
           modal.hidden = false;
           modal.classList.add('open');
@@ -2846,12 +2864,7 @@ function readCsrfToken() {
         const btn = e.target.closest('[data-inbox-dismiss]');
         if (!btn) return;
         e.preventDefault();
-        openDismiss(btn.getAttribute('data-inbox-dismiss'), btn.getAttribute('data-inbox-entity') || '');
-        /* From the header's action-center modal the dismiss dialog takes its place, like any modal opened
-           from a fragment modal. */
-        const host = btn.closest('.ui-modal');
-        const hostClose = host && host !== modal ? host.querySelector('[data-modal-close]') : null;
-        if (hostClose) setTimeout(() => { hostClose.click(); }, 0);
+        openDismiss(btn.getAttribute('data-inbox-dismiss'), btn.getAttribute('data-inbox-entity') || '', btn);
       });
 
       const resetForm = document.getElementById('form-inbox-dismiss-reset');

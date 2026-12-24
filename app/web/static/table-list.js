@@ -156,19 +156,32 @@
   }
 
   /* After a fragment lands, panel:fragment-loaded tells page scripts which button opened it (ok is false on failure). */
+  var LOAD_LIMIT_MS = 20000;
+  var loads = new WeakMap();
   async function loadFragment(url, target, button) {
+    // Only the last load of a window may fill it: a slow first answer must not cover the second.
+    var turn = (loads.get(target) || 0) + 1;
+    loads.set(target, turn);
+    target.setAttribute('data-loading', '');
+    var limit = new AbortController();
+    var timer = setTimeout(function () { limit.abort(); }, LOAD_LIMIT_MS);
     target.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
     var ok = false;
     try {
-      var resp = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+      var resp = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: limit.signal });
       var html = await resp.text();
+      if (loads.get(target) !== turn) return;
       ok = resp.ok;
       target.innerHTML = resp.ok || resp.status === 403 || resp.status === 404
         ? html
         : '<div class="flash err">بارگذاری ناموفق بود.</div>';
     } catch (e) {
+      if (loads.get(target) !== turn) return;
       target.innerHTML = '<div class="flash err">بارگذاری ناموفق بود.</div>';
+    } finally {
+      clearTimeout(timer);
     }
+    target.removeAttribute('data-loading');
     target.dispatchEvent(new CustomEvent('panel:fragment-loaded', { bubbles: true, detail: { ok: ok, button: button || null } }));
   }
 
@@ -177,14 +190,6 @@
     if (expand) {
       e.preventDefault();
       toggleChildren(expand);
-      return;
-    }
-    /* Opening another modal from inside a fragment modal (the card's «ویرایش») replaces it. */
-    var opener = e.target.closest('[data-modal-open]');
-    var host = opener && opener.closest('.ui-modal');
-    if (host && host.querySelector('[data-load-fragment]')) {
-      var close = host.querySelector('[data-modal-close]');
-      if (close) setTimeout(function () { close.click(); }, 0);
     }
   });
 

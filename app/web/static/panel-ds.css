@@ -91,6 +91,12 @@
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-modal.ds .ui-modal-head .icon-btn { margin: 0; }
 
+/* A window opened from another one (window-stack.js): «برگشت» at the start in place of ×; the one before it waits. */
+.ui-modal.ds .window-back { display: none; }
+.ui-modal.ds.is-step .window-back { display: inline-flex; }
+.ui-modal.ds.is-step .ui-modal-head .icon-btn:not(.window-back):is([data-modal-close], [data-modal-close-strip], [data-modal-close-nav]) { display: none; }
+.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
+
 /* Body: sections 24 apart, the first 16 below the header. */
 .ui-modal.ds .ds-body, .ui-modal.ds .ui-modal-scroll > form, .ui-modal.ds .ds-stack {
   display: flex; flex-direction: column; gap: var(--sec-gap); padding: var(--space-2) 0 0; margin: 0;
@@ -140,6 +146,9 @@
 .ui-modal.ds.open.is-closing .ui-modal-panel { animation: ds-slide-down var(--motion-fast) cubic-bezier(0.4, 0, 1, 1) forwards; }
 /* Settled (panel.js): the slide has ended, so the panel drops it and no longer sits on a moved layer (iOS caret). */
 .ui-modal.ds.open.is-settled:not(.is-closing) .ui-modal-panel { animation: none; }
+/* The page is already dimmed between two windows: only the panel moves. */
+.ui-modal.ds.open:is(.is-step, .is-back):not(.is-closing) .ui-modal-backdrop { animation: none; opacity: 1; }
+.ui-modal.ds.open.is-step.is-closing .ui-modal-backdrop { animation: none; opacity: 0; }
 @media (max-width: 640px) {
   /* A phone sheet slides in whole, without fading. */
   .ui-modal.ds:not(.ds-dialog) { --ds-slide: calc(100% + var(--space-2)); --ds-slide-opacity: 1; }
@@ -1206,3 +1215,11 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
 .ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
 .ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }
+
+/* The answer to an action when the page came back scrolled or under a window (window-place.js): above everything. */
+.flash.is-floating {
+  position: fixed; z-index: 5000; inset-inline: var(--space-2); top: calc(var(--space-2) + var(--safe-top));
+  width: fit-content; max-width: min(420px, calc(100% - 2 * var(--space-2))); margin: 0 auto; padding: var(--space-1_5) var(--space-2);
+  box-sizing: border-box; border-radius: var(--radius); background: var(--sheet-bg); box-shadow: var(--menu-shadow);
+}
+.flash.is-floating .flash-close { width: var(--cmp-h); height: var(--cmp-h); min-height: var(--cmp-h); padding: 0; margin-inline-start: auto; flex: 0 0 auto; }

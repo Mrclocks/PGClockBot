@@ -178,7 +178,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.staff = OWNER.copy()
         response = await self.client.get(f"/users/{SHOP_A}/card?from=resellers")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(f'data-edit-url="/resellers/{SHOP_A}/edit?fragment=1"', response.text)
+        self.assertIn(f'data-modal-load="/resellers/{SHOP_A}/edit?fragment=1"', response.text)
         self.assertNotIn('data-modal-open="modal-user-edit"', response.text)
 
     async def test_the_same_reseller_from_the_users_list_edits_the_customer(self) -> None:
@@ -282,11 +282,12 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.headers["location"].startswith("/resellers?err="))
 
-    async def test_a_card_opened_from_another_table_links_to_the_users_edit(self) -> None:
+    async def test_a_card_opened_from_another_table_edits_the_customer_on_that_page(self) -> None:
         for page in ("finance", "tickets", "trials", "cleanup", "applications", "loyalty"):
             response = await self.client.get(f"/users/11/card?from={page}")
-            self.assertRegex(response.text, r'<a class="btn btn-ghost" href="/users\?uid=11&amp;edit=11">(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?ویرایش</a>', page)
-            self.assertNotIn('data-modal-open="modal-user-edit"', response.text, page)
+            self.assertIn('data-modal-open="modal-user-edit"', response.text, page)
+            self.assertIn('data-modal-load="/users/11/edit?fragment=1"', response.text, page)
+            self.assertNotIn('href="/users', response.text, page)
 
     async def test_an_unknown_card_page_behaves_like_the_users_list(self) -> None:
         response = await self.client.get("/users/11/card?from=https://evil.example")

@@ -49,13 +49,8 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn("overflow: visible;", body)
         self.assertNotIn("overflow-x: hidden;", body)
         self.assertNotIn("overflow-y: auto;", body)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn('id="user-edit-body"', users)
-        self.assertIn("edit-modal-body", users)
-        resellers = (ROOT / "app/web/templates/resellers.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("edit-modal-body", resellers)
+        window = (ROOT / "app/web/templates/_edit_window.html").read_text(encoding="utf-8")
+        self.assertIn("edit-modal-body", window)
 
     def test_js_lock_helpers_exist(self):
         js = JS.read_text(encoding="utf-8")

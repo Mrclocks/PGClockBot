@@ -40,6 +40,7 @@
       button.setAttribute("aria-label", open ? "بستن دستیار" : "باز کردن دستیار هوشمند");
       showBusy();
       if (!open) { button.focus({ preventScroll: true }); return; }
+      if (root.panelWindows) root.panelWindows.opened();
       toEnd();
       // On a phone focus would raise the keyboard over a window nobody has read yet.
       if (!root.matchMedia(PHONE).matches) input.focus({ preventScroll: true });
@@ -165,6 +166,7 @@
       view.addEventListener("resize", place);
       view.addEventListener("scroll", place);
     }
+    if (root.panelWindows) root.panelWindows.addLayer({ isOpen, close: () => setOpen(false) });
     void win.offsetWidth; // the closed state is laid out first, so the first opening moves too
     setOpen(true);
   }

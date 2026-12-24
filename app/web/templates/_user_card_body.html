@@ -29,17 +29,13 @@
     {% if edit_target == 'reseller' %}
     <button type="button" class="btn btn-ghost"
             data-modal-open="modal-reseller-edit"
-            data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
-            data-edit-title="ویرایش نماینده #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+            data-modal-load="/resellers/{{ u.id }}/edit?fragment=1"
+            data-modal-load-target="reseller-edit-body">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
     {% elif edit_target == 'user' %}
     <button type="button" class="btn btn-ghost"
             data-modal-open="modal-user-edit"
             data-modal-load="/users/{{ u.id }}/edit?fragment=1"
-            data-modal-load-target="user-edit-body"
-            data-edit-url="/users/{{ u.id }}/edit?fragment=1"
-            data-edit-title="ویرایش کاربر #{{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
-    {% elif edit_target == 'user_link' %}
-    <a class="btn btn-ghost" href="/users?uid={{ u.id }}&amp;edit={{ u.id }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</a>
+            data-modal-load-target="user-edit-body">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
     {% endif %}
   </div>
   {% endif %}

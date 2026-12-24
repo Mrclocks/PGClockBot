@@ -87,8 +87,7 @@ def user_card_actions(staff: dict, user: BotUser, *, shop_scope: int | None, ope
     """Which actions the user card offers, and where «ویرایش» leads.
 
     - Resellers list: the platform owner edits a reseller in that page's reseller edit modal.
-    - Users list: the customer edit modal of that page.
-    - Any other table (payments, tickets, …): a link to the users list with the customer's edit modal open.
+    - Any other table (users, payments, tickets, …): the customer edit window, opened over the card on the same page.
     Customer edit is offered to anyone working in a shop; each change inside it checks its own permission.
     ``opened_from`` only ever selects one of the known pages.
     """
@@ -96,10 +95,8 @@ def user_card_actions(staff: dict, user: BotUser, *, shop_scope: int | None, ope
     in_shop = is_explicit_owner_staff(staff) or shop_scope is not None
     if page == "resellers":
         edit = "reseller" if user.role == "reseller" and is_explicit_owner_staff(staff) else None
-    elif page == DEFAULT_CARD_PAGE:
-        edit = "user" if in_shop else None
     else:
-        edit = "user_link" if in_shop else None
+        edit = "user" if in_shop else None
     return {"edit_target": edit, "can_message": not user.is_blocked}
 
 

@@ -570,7 +570,7 @@
     <p class="muted">نمایندگی و ادمین پاسارگارد حذف می‌شود. دلیل برایش فرستاده می‌شود.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <form method="post" action="/resellers/{{ user.id }}/delete" class="form-stack"
+  <form method="post" action="/resellers/{{ user.id }}/delete" data-window-gone class="form-stack"
         data-confirm="نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود."
         data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
         data-confirm-danger="1"
@@ -597,7 +597,7 @@
     </div>
   </div>
   {% endif %}
-  <form method="post" action="/resellers/{{ user.id }}/delete-user" class="form-stack"
+  <form method="post" action="/resellers/{{ user.id }}/delete-user" data-window-gone class="form-stack"
         data-confirm="{% if (user.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ user.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر کامل به‌همراه نمایندگی، ادمین پاسارگارد، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
         data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
         data-confirm-danger="1"

@@ -20,7 +20,7 @@
     // Only a photo the customer sent can be fake, not a gateway's own record.
     fakeField.hidden = !button.getAttribute('data-void-photo');
     if (window.openModal) {
-      window.openModal('modal-payment-void');
+      window.openModal('modal-payment-void', { from: button });
     } else {
       modal.hidden = false;
       modal.classList.add('open');

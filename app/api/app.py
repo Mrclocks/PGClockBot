@@ -50,6 +50,7 @@ from app.api.notify_bot_pages import register_notify_bot_pages
 from app.api.order_purge_pages import register_order_purge_pages
 from app.api.order_review_pages import register_order_review_pages
 from app.api.panel_brand_pages import register_panel_brand_pages
+from app.api.keep_place import KeepPlaceMiddleware
 from app.api.panel_connection import PanelConnectionMiddleware, finish_panel_authentication
 from app.api.panel_search_pages import register_panel_search_pages
 from app.api.payg_charge_pages import register_payg_charge_pages
@@ -1894,6 +1895,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from starlette.middleware.gzip import GZipMiddleware
 
     app.add_middleware(PanelConnectionMiddleware)
+    app.add_middleware(KeepPlaceMiddleware)
     # Level 6, not the default 9: measured on panel.css (367 KB) 7 ms instead of 14 ms of CPU per
     # response for 71.0 KB instead of 70.3 KB; panel.js 4 ms instead of 12.5 ms for the same size.
     app.add_middleware(GZipMiddleware, minimum_size=400, compresslevel=6)

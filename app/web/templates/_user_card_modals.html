@@ -6,11 +6,12 @@
      plain text without the right; ``title`` for the bold name cell of a list (cell-name-text). When the row has a
      «⋯» menu, user-card-actions.js copies its actions into the card under «اقدام‌های {context}» (e.g. «پرداخت #۱۲»).
    - user_card_button(user_id, label, page): the same card behind a row-menu or toolbar button.
-   - user_card_modals(return_page=page): the card and the message form, once per page. ``page`` is a key of
+   - user_card_modals(return_page=page): the card, the edit window and the message form, once per page. ``page`` is a key of
      USER_CARD_PAGES (app/services/user_card.py); the routes only ever match it against that list. #}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import modal_title %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
+{% from "_edit_window.html" import edit_window %}
 {% macro user_card_link(user_id, name, page, title=false, context=none) -%}
 {%- if user_id and staff is defined and can_open_user_card is defined and can_open_user_card(staff) -%}
 <button type="button" class="{{ 'cell-name-text cell-name-link' if title else 'cell-user-link' }}"
@@ -35,7 +36,7 @@
 
 {% macro user_card_modals(return_page='', return_filter=none, return_q=none, with_message=true) %}
 {% if staff is defined and can_open_user_card is defined and can_open_user_card(staff) %}
-<div class="ui-modal ds" id="modal-user-card" hidden>
+<div class="ui-modal ds" id="modal-user-card" hidden data-window-card>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="user-card-title">
     <div class="ui-modal-head ds-head">
@@ -74,6 +75,9 @@
   </div>
 </div>
 {% endif %}
+{{ edit_window('user', 'users', 'ویرایش کاربر') }}
+<script src="/static/edit-window.js?v={{ asset_v('edit-window.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+<script src="/static/service-import-assign.js?v={{ asset_v('service-import-assign.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 <script src="/static/user-card-actions.js?v={{ asset_v('user-card-actions.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 <script src="/static/message-buttons.js?v={{ asset_v('message-buttons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 <script src="/static/user-message.js?v={{ asset_v('user-message.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
