@@ -357,7 +357,7 @@ class WebUserCardPointsTests(AdminPointsAdjustHarness):
         from app.db.models import BotUser
         from app.services.formatting import format_money, format_number
         from app.services.numbers import to_fa_digits
-        from app.services.user_card import build_user_card
+        from app.services.user_card import UserCardRights, build_user_card
 
         async with self.Session() as session:
             user = await session.get(BotUser, 10)
@@ -370,7 +370,7 @@ class WebUserCardPointsTests(AdminPointsAdjustHarness):
         env.filters["num"] = format_number
         env.filters["fa"] = to_fa_digits
         html = env.get_template("_user_card_body.html").render(
-            card=card, can_edit=False, can_message=False
+            card=card, can_message=False, rights=UserCardRights()
         )
         self.assertIn("امتیاز", html)
         self.assertIn("50", html)

@@ -670,15 +670,15 @@ class HoldBotTests(HoldHarness):
 
 
 class HoldRowActionTests(unittest.TestCase):
-    """The row «⋯» forms that the user card copies: disable, enable, or nothing to lift."""
+    """The hold action on the customer's card: disable, enable, or nothing to lift."""
 
     def _render(self, hold: object) -> str:
         from app.api.app import templates
         from app.services.account_hold_actions import ShopHoldRow
 
         row = None if hold is None else ShopHoldRow(*hold)
-        macro = templates.env.get_template("_account_hold_actions.html").module.customer_hold_actions
-        return str(macro(7, row, platform=False))
+        macro = templates.env.get_template("_user_card_actions.html").module.hold_account
+        return str(macro(BotUser(id=7), row, is_platform=False))
 
     def test_no_hold_offers_disable_with_a_reason(self) -> None:
         html = self._render(None)

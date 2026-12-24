@@ -172,7 +172,7 @@
 /* The search field holds its magnifier; filters follow it as capsules of the same height. */
 .search-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .search-bar > .search-bar-field { flex: 1 1 120px; min-width: 0; margin: 0; }
-.search-bar > .search-bar-field input { padding-inline: calc(var(--btn-h) - var(--space-0)) var(--space-2); background: var(--bg-card); }
+.search-bar > .search-bar-field input { text-overflow: ellipsis; padding-inline: calc(var(--btn-h) - var(--space-0)) var(--space-2); background: var(--bg-card); }
 .search-bar > .search-submit { order: -1; z-index: 1; width: var(--btn-h); margin-inline-end: calc(-1 * var(--btn-h) - var(--space-1)); border: 0; background: none; box-shadow: none; color: var(--muted-fg); }
 .search-bar > :is(.color-tag-select-wrap, .search-filter) { flex: 0 1 auto; margin: 0; }
 .search-bar > .color-tag-select-wrap .ui-select-toggle { background: var(--bg-card); }
