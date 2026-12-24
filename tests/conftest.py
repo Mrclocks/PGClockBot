@@ -50,6 +50,18 @@ else:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_return_limits() -> None:
+    """Start every test with an unused allowance of bank returns.
+
+    The limit counts calls per address and settlement for a minute, in the process. Every payment test uses
+    settlement 1 from the same address, so tests that land on one worker used up each other's allowance.
+    """
+    limits = sys.modules.get("app.services.return_limits")
+    if limits is not None:
+        limits._calls.clear()
+
+
+@pytest.fixture(autouse=True)
 def _postgres_database_scope() -> Iterator[None]:
     """Drop the databases a test created through the scoped_* helpers when it ends."""
     if postgres_support is None:
