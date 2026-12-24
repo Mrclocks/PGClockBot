@@ -768,16 +768,16 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 /* Work that waits for a decision («منتظر»): one card, one row per item, its buttons on a line of their own. */
 .todo-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
 .todo-count { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
-.todo-row { display: grid; grid-template-columns: var(--tile-h) minmax(0, 1fr) auto; align-items: center; gap: var(--g3); padding: var(--g4) 0; }
+.todo-row { display: grid; grid-template-columns: var(--tile-h) minmax(0, 1fr) auto; align-items: center; gap: var(--space-1_5); padding: var(--space-2) 0; }
 .todo-row[hidden] { display: none; }
 .todo-row + .todo-row { border-top: 1px solid var(--line); }
-.todo-copy, .todo-value { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.todo-copy, .todo-value { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .todo-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .todo-copy strong { font-size: var(--fs-row); font-weight: 600; }
 .todo-copy small, .todo-value small { color: var(--muted-fg); font-size: var(--fs-2); }
 .todo-value { flex-direction: row; align-items: baseline; white-space: nowrap; }
 .todo-value b { font-size: var(--fs-row); font-weight: 600; }
-.todo-acts { display: flex; grid-column: 1 / -1; align-items: center; gap: var(--g2); }
+.todo-acts { display: flex; grid-column: 1 / -1; align-items: center; gap: var(--space-1); }
 .todo-acts:not(:has(*)) { display: none; }
 .todo-acts > form { display: flex; flex: 1 1 0; margin: 0; }
 .todo-acts > .btn, .todo-acts > form > .btn { flex: 1 1 0; }
@@ -795,7 +795,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 }
 /* Facts in a window: the name on the right, its value on the left. */
 .fact-list { display: flex; flex-direction: column; margin: 0; padding: 0 var(--box-pad); border-radius: var(--box-r); background: var(--fill); }
-.fact-list > div { display: flex; justify-content: space-between; gap: var(--g4); padding: var(--g3) 0; }
+.fact-list > div { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1_5) 0; }
 .fact-list > div + div { border-top: 1px solid var(--line); }
 .fact-list dt { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
 .fact-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: var(--fs-3); text-align: end; }
@@ -803,10 +803,10 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 .waiting-tools > .filter-menu:only-child { margin-inline-start: auto; }
 
 /* «رفتار کاربر»: each step's count beside a bar as long as its share of the first step. */
-.funnel { display: flex; flex-direction: column; gap: var(--g2); }
-.funnel-steps { display: flex; flex-direction: column; gap: var(--g4); margin: var(--g4) 0 0; padding: 0; list-style: none; }
-.funnel-steps li { display: flex; flex-direction: column; gap: var(--g2); }
-.funnel-line { display: flex; justify-content: space-between; gap: var(--g3); font-size: var(--fs-3); }
+.funnel { display: flex; flex-direction: column; gap: var(--space-1); }
+.funnel-steps { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.funnel-steps li { display: flex; flex-direction: column; gap: var(--space-1); }
+.funnel-line { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3); }
 .funnel-line b { font-weight: 600; }
 .funnel-bar { display: block; width: 100%; height: 8px; border-radius: var(--control-radius); overflow: hidden; }
 .funnel-track { fill: var(--fill); }
@@ -814,24 +814,24 @@ html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transiti
 
 /* A list that is not a table (item_row): the same row as every list, one tap opens the item's window. */
 .item-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
-.item-row { display: flex; align-items: center; gap: var(--g3); min-height: var(--row-h); }
+.item-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); }
 .item-row[hidden] { display: none; }
 .item-row + .item-row { border-top: 1px solid var(--line); }
-.item-open { display: flex; flex: 1 1 auto; align-items: center; gap: var(--g3); min-width: 0; padding: var(--g3) 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; }
+.item-open { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1_5); min-width: 0; padding: var(--space-1_5) 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; }
 button.item-open { cursor: pointer; }
-.item-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--g1); min-width: 0; }
+.item-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .item-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-copy strong { font-size: var(--fs-row); font-weight: 700; }
 .item-copy small { color: var(--muted-fg); font-size: var(--fs-2); }
-.item-end { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: var(--g1); }
+.item-end { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: var(--space-0); }
 .item-end b { font-size: var(--fs-3); font-weight: 600; }
 .item-end .badge { min-height: 0; padding: 0; background: none; font-size: var(--fs-2); }
 
 /* A form's optional part, closed until it is wanted: title, one line that names what is inside, a round chevron. */
 .ds .ds-fold { overflow: hidden; border-radius: var(--box-radius, var(--radius)); background: var(--ds-card-bg, var(--bg-card)); }
-.ds .ds-fold > summary { display: flex; align-items: center; gap: var(--g3); min-height: var(--row-h); padding: var(--g3) var(--box-pad); cursor: pointer; list-style: none; }
+.ds .ds-fold > summary { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1_5) var(--box-pad); cursor: pointer; list-style: none; }
 .ds .ds-fold > summary::-webkit-details-marker { display: none; }
-.ds-fold-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds-fold-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds-fold-copy strong { font-size: var(--fs-3); font-weight: 600; }
 .ds-fold-copy small { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); text-overflow: ellipsis; white-space: nowrap; }
 .ds-fold-chev { display: grid; flex: 0 0 var(--cmp-h); place-items: center; height: var(--cmp-h); border-radius: 50%; background: var(--fill); }
@@ -841,38 +841,38 @@ button.item-open { cursor: pointer; }
 
 /* A card of short values: the name at the right, its field at the left of the same line (نام و انتخاب‌ها زیر هم می‌مانند). */
 .ds .ds-lines .ds-grid-2 { display: contents; }
-.ds .ds-lines .form-field:has(> .ds-unit):not(#ds-pair) { display: flex; flex-flow: row wrap; align-items: center; gap: var(--g2); }
+.ds .ds-lines .form-field:has(> .ds-unit):not(#ds-pair) { display: flex; flex-flow: row wrap; align-items: center; gap: var(--space-1); }
 .ds .ds-lines .form-field:has(> .ds-unit):not(#ds-pair) > :is(.ds-label-text, .ds-label-row) { flex: 1 1 0; }
 .ds .ds-lines .form-field:not(#ds-pair) > .ds-unit { flex: 0 0 150px; margin-inline-start: auto; }
 .ds .ds-lines .form-field:has(> .ds-unit):not(#ds-pair) > small { flex: 1 0 100%; }
-.plan-kind-bar { display: flex; flex-direction: column; gap: var(--g2); padding: var(--g4) 0 0; }
+.plan-kind-bar { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0 0; }
 .plan-kind-bar [hidden] { display: none; }
 .plan-kind-hint { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
 .ds :is(.ds-chips button, .ds-mini, .ds-tag):not([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) { background: var(--control-bg, var(--fill)); }
 .ui-modal.ds .ds-fold-chev { background: var(--sheet-field); }
 
 /* A setting whose value is a number or a short choice: its name and one line of help, the value at the end of the row. */
-.ds .setting-item > .setting-line:not(#ds-pair) { display: flex; flex-flow: row nowrap; align-items: center; gap: var(--g3); }
+.ds .setting-item > .setting-line:not(#ds-pair) { display: flex; flex-flow: row nowrap; align-items: center; gap: var(--space-1_5); }
 .ds .setting-line > .setting-copy { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .setting-line > input { flex: 0 0 120px; width: 120px; text-align: center; }
 .ds .setting-line > :is(select, .select-wrap, .ui-select) { flex: 0 0 auto; width: auto; max-width: 55%; }
-.ds .setting-pair { display: grid; grid-template-columns: 72px auto; flex: 0 0 auto; gap: var(--g2); }
+.ds .setting-pair { display: grid; grid-template-columns: 72px auto; flex: 0 0 auto; gap: var(--space-1); }
 .ds .setting-pair > input { text-align: center; }
 /* A box inside a card is one step down, so its fields take the card's own colour and stay visible. */
 .ds .pay-dest-row { --control-bg: var(--card); }
 
 /* Many folds of one kind (a menu each, a method each) are one card of rows. */
-.ds .fold-group { display: flex; flex-direction: column; gap: var(--g2); }
+.ds .fold-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .fold-list { overflow: hidden; border-radius: var(--box-radius, var(--radius)); background: var(--ds-card-bg, var(--bg-card)); }
 .ds .fold-list > .ds-fold { margin: 0; border-radius: 0; background: none; }
 .ds .fold-list > .ds-fold + .ds-fold { border-top: 1px solid var(--border); }
 
 /* The edit page of a person: closed rows by group, each opening to its own form. */
 .ds .edit-section.ds-fold { display: block; padding: 0; }
-.ds .ds-fold > summary > .edit-section-head { flex: 1 1 auto; gap: var(--g1); }
-.ds .edit-section-body { display: flex; flex-direction: column; gap: var(--box-gap); padding: var(--g2) var(--box-pad) var(--box-pad); }
+.ds .ds-fold > summary > .edit-section-head { flex: 1 1 auto; gap: var(--space-0); }
+.ds .edit-section-body { display: flex; flex-direction: column; gap: var(--box-gap); padding: var(--space-1) var(--box-pad) var(--box-pad); }
 .ds .edit-section-body > * { margin-block: 0; }
-.ds .user-identity-ids { display: flex; flex-flow: row wrap; gap: var(--g2); }
+.ds .user-identity-ids { display: flex; flex-flow: row wrap; gap: var(--space-1); }
 /* A number box shows Persian digits like the lists do. Only the look changes (Vazirmatn's own digit set), so the value
    that scripts read and the form sends stays plain. An id, a port or a reference (data-latin) and a one-time code
    keep latin digits. */
@@ -880,13 +880,13 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 /* Side by side only while both are whole: a chip that does not fit takes a line of its own, never «…» in an id. */
 .ds .user-identity-ids > .user-id-chip { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .ds .user-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: hidden; border-radius: var(--inner-radius); background: var(--control-bg); }
-.ds .user-facts > .user-edit-wallet-pill { display: flex; flex-flow: column nowrap; align-items: center; justify-content: flex-start; gap: var(--g1); min-height: 0; padding: var(--g3) var(--g2); border: 0; border-radius: 0; background: none; box-shadow: none; direction: rtl; text-align: center; }
+.ds .user-facts > .user-edit-wallet-pill { display: flex; flex-flow: column nowrap; align-items: center; justify-content: flex-start; gap: var(--space-0); min-height: 0; padding: var(--space-1_5) var(--space-1); border: 0; border-radius: 0; background: none; box-shadow: none; direction: rtl; text-align: center; }
 .ds .user-facts .user-edit-wallet-amt { text-align: center; font-size: var(--fs-3); }
 
 /* Rows that change places (bot menu, club menu): a plain list in one card, not boxes in boxes. */
 .ds .dnd-cols { display: flex; flex-direction: column; gap: var(--section-gap); }
 .ds .settings-card .dnd-card { padding: 0; background: none; }
-.ds .dnd-card > h4 { margin: 0 0 var(--g1); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
+.ds .dnd-card > h4 { margin: 0 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .ds .dnd-list { display: flex; flex-direction: column; gap: 0; min-height: var(--row-h); padding: 0; border: 0; background: none; }
 .ds .dnd-item { min-height: var(--row-h); padding: 0; border: 0; border-radius: 0; background: none; }
 .ds .dnd-item + .dnd-item { border-top: 1px solid var(--border); }
@@ -897,7 +897,7 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 .ds :is(h2, h3) ~ .empty-state { padding-block: 0; }
 
 /* «متغیرهای پیام»: the name of a variable, an example, and the variable itself as a capsule that copies. */
-.var-row { display: flex; align-items: center; gap: var(--g3); min-height: var(--row-h); }
+.var-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); }
 .var-row + .var-row { border-top: 1px solid var(--border); }
 .var-row > .hub-text { flex: 1 1 0; min-width: 0; }
 .var-row > .var-copy { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -906,7 +906,7 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 /* The plus stands beside whatever lines the box has (one or two), all centred on the same line. */
 .ds .upload-box, .ds .file-label.upload-box {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; margin: 0;
-  padding-inline-start: calc(var(--space-2) + 32px + var(--g3));
+  padding-inline-start: calc(var(--space-2) + 32px + var(--space-1_5));
 }
 .upload-box > .upload-box-plus { position: absolute; top: calc(50% - 16px); inset-inline-start: var(--space-2); }
 

@@ -69,7 +69,7 @@ class TemplateRuleTests(unittest.TestCase):
 
     def test_a_raw_gap_is_found_and_a_token_gap_is_not(self) -> None:
         self.assertEqual(rules(css_findings(".grid { gap: 12px; }")), ["raw-gap"])
-        self.assertEqual(rules(css_findings(".grid { row-gap: 10px; column-gap: var(--g4); }")), ["raw-gap"])
+        self.assertEqual(rules(css_findings(".grid { row-gap: 10px; column-gap: var(--space-2); }")), ["raw-gap"])
         self.assertEqual(css_findings(".grid { gap: var(--section-gap); }"), [])
         self.assertEqual(css_findings(".grid { gap: var(--space-1, 0.25rem) 0; }"), [])
 

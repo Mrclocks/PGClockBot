@@ -60,7 +60,7 @@ RULE_HELP = {
     "token-loop": "a custom property that refers to itself is invalid and makes every use of it fall back to nothing (§1)",
     "bom": "no byte order mark in a template: inside the page it prints an invisible character that takes a line (§1)",
     "inline-svg": "icons come from icon() in _icons.html, not hand-written <svg> in templates (§2)",
-    "raw-gap": "gaps come from the spacing tokens (var(--space-*), var(--g*), var(--section-gap)) or 0 (§1)",
+    "raw-gap": "gaps come from the spacing tokens (var(--space-*), var(--section-gap)) or 0 (§1)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
