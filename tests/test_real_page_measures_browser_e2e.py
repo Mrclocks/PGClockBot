@@ -38,6 +38,10 @@ AMOUNTS = """() => [...document.querySelectorAll('.user-card-stats dd')].filter(
 })"""
 
 
+OVERVIEW_FIT = """() => [...document.querySelectorAll('.ov-table .table-wrap')].map((wrap) => {
+  const box = wrap.getBoundingClientRect(), last = wrap.querySelector('tbody tr').lastElementChild.getBoundingClientRect();
+  return { over: wrap.scrollWidth - wrap.clientWidth, lastColumnInside: last.left >= box.left - 1 && last.width > 0 };
+})"""
 IDS = """() => [...document.querySelectorAll('.user-id-chip-value')].map((el) => {
   const chip = el.closest('.user-id-chip').getBoundingClientRect(), box = el.getBoundingClientRect();
   return { text: el.textContent.trim(), whole: el.scrollWidth <= el.clientWidth,
@@ -98,6 +102,16 @@ class RealPageMeasureTests(RoutesHarness):
                 for table in tables:
                     self.assertEqual((table["start"], table["end"]), (16, 16))
                     self.assertGreaterEqual(table["lowest"], 60)
+
+    async def test_at_320_every_overview_column_is_inside_its_card(self) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(Payment(id=9103, user_id=1, amount=12_850_000, method="card", status="pending", is_wallet_topup=True))
+            await session.commit()
+        jobs = [JobUsageRow("a", "پیگیری پرداخت «بزن به کارت»", 3, 1210, 2000, 4, 2, True)]
+        for width in (320, 390):
+            with self.subTest(width=width), patch("app.api.bot_overview_pages.job_usage_rows", return_value=jobs):
+                tables = (await self.measure({"/dashboard": OVERVIEW_FIT}, width))["/dashboard"]
+                self.assertEqual(tables, [{"over": 0, "lastColumnInside": True}] * 3)
 
     async def test_the_two_menu_cards_are_20_apart(self) -> None:
         found = await self.measure({"/settings?tab=menu": MENU_GAP}, 390)

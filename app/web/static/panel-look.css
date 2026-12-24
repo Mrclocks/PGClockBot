@@ -911,6 +911,12 @@ button.item-open { cursor: pointer; }
 .card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :first-child { padding-inline-start: var(--card-pad); }
 .card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :last-child { padding-inline-end: var(--card-pad); }
 .ov-table > .table-wrap > table > tbody > tr > td { height: var(--row-h); }
+/* Every column fits the card: a name or a kind takes a second line before a column is lost. */
+.ov-table > .table-wrap > table > tbody > tr > :is(td:first-child:not(.col-id), .col-type, .col-count) { white-space: normal; }
+.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :first-child:not(.col-id) { width: 60%; }
+@media (max-width: 359px) {
+  .ov-table > .table-wrap > table > :is(thead, tbody) > tr > :is(th, td) { padding-inline: var(--space-0); }
+}
 
 /* ===================================================================== 13. The narrowest phones (320)
    The bar gives each area the room its own name needs. */
