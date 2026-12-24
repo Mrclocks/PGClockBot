@@ -2,11 +2,14 @@
 (function (root) {
   "use strict";
 
+  // «٬» between thousands, as everywhere in the panel (DESIGN_SYSTEM.md §2); the page's normalizer takes it out again.
+  const SEPARATOR = "٬";
+
   function groupMoneyDigits(value) {
     const text = String(value == null ? "" : value);
     const match = /^([+-]?)(\d+)(\.\d*)?$/.exec(text);
     if (!match) return text;
-    return match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (match[3] || "");
+    return match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, SEPARATOR) + (match[3] || "");
   }
 
   function formatMoneyInput(input, normalize) {
@@ -20,7 +23,7 @@
       let seen = 0;
       let index = 0;
       while (index < next.length && seen < length) {
-        if (next[index] !== ",") seen++;
+        if (next[index] !== SEPARATOR) seen++;
         index++;
       }
       return index;

@@ -201,12 +201,12 @@
               <span class="ds-unit"><input type="text" data-field="manual" value="{{ row.rule.manual }}" maxlength="19" inputmode="decimal" dir="ltr" autocomplete="off" /><span class="ds-unit-label">تومان</span></span>
             </label>
             <label class="form-field">حاشیه
-              <span class="ds-unit"><input type="text" data-field="margin" value="{{ row.rule.margin }}" maxlength="9" inputmode="decimal" placeholder="0" dir="ltr" autocomplete="off" /><span class="ds-unit-label">٪</span></span>
+              <span class="ds-unit"><input type="text" data-field="margin" value="{{ row.rule.margin }}" maxlength="9" inputmode="decimal" placeholder="۰" dir="ltr" autocomplete="off" /><span class="ds-unit-label">٪</span></span>
             </label>
           </div>
           <div class="ds-grid-2">
             <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>تقسیم‌کننده
-              <input type="text" data-field="divisor" value="{{ row.rule.divisor }}" maxlength="14" inputmode="decimal" placeholder="1" dir="ltr" autocomplete="off" />
+              <input type="text" data-field="divisor" value="{{ row.rule.divisor }}" maxlength="14" inputmode="decimal" placeholder="۱" dir="ltr" autocomplete="off" />
             </label>
             <label class="form-field">رقم اعشار
               <select data-field="decimals">

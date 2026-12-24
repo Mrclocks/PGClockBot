@@ -49,7 +49,7 @@
             {% if c.kind == 'discount' and c.first_purchase_only %}<span>· فقط خرید اول</span>{% elif c.kind == 'discount' and c.plan_ids %}<span>· {{ d.get('plans_label', '') }}</span>{% endif %}
             {% if c.note %}<span>· <bdi dir="auto">{{ c.note }}</bdi></span>{% endif %}
           </td>
-          <td class="li-wide"><bdi dir="auto">{{ d.get('expiry_label', 'بدون انقضا') }}</bdi></td>
+          <td class="li-wide"><bdi dir="auto">{{ d.get('expiry_label', 'بدون انقضا') | fa }}</bdi></td>
           <td class="li-badge"><span class="badge {{ 'active' if d.get('state', 'فعال') == 'فعال' else ('neutral' if not c.is_active else 'warn') }}">{{ 'روشن' if d.get('state', 'فعال') == 'فعال' else d.get('state') }}</span></td>
           <td class="col-actions">
             {% call row_actions() %}

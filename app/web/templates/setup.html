@@ -172,7 +172,7 @@
       </div>
 
       <label>پورت وب‌پنل (WEB_PORT)
-        <input name="web_port" value="{{ values.WEB_PORT or '9000' }}" required dir="ltr" inputmode="numeric" />
+        <input name="web_port" data-latin value="{{ values.WEB_PORT or '9000' }}" required dir="ltr" inputmode="numeric" />
         <small class="muted">معمولاً ۹۰۰۰. <b>نباید با پورت پاسارگارد یکی باشد</b> و باید در فایروال باز باشد.</small>
       </label>
       <div class="setup-port-warn" id="setup-port-warn" data-pg-port-warn data-port-input='[name="web_port"]' data-url-input='[name="pg_base_url"]'{% if not port_conflict %} hidden{% endif %}>

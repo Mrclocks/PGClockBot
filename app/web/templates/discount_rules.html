@@ -46,7 +46,7 @@
   </div>
   <div class="ds-grid-2">
     <label class="form-field" data-ds-show-when="#{{ mode_id }}:percent"{% if mode == 'fixed' %} hidden{% endif %}>درصد
-      <span class="ds-unit"><input name="percent" type="number" min="0" max="90" step="0.01" inputmode="decimal" dir="ltr" placeholder="10" value="{{ views[r.id].percent if r and mode != 'fixed' else '' }}" /><span class="ds-unit-label">٪</span></span>
+      <span class="ds-unit"><input name="percent" type="number" min="0" max="90" step="0.01" inputmode="decimal" dir="ltr" placeholder="۱۰" value="{{ views[r.id].percent if r and mode != 'fixed' else '' }}" /><span class="ds-unit-label">٪</span></span>
     </label>
     <label class="form-field" data-ds-show-when="#{{ mode_id }}:fixed"{% if mode != 'fixed' %} hidden{% endif %}>مبلغ ثابت
       <span class="ds-unit"><input name="fixed_amount" type="number" data-money min="0" inputmode="numeric" dir="ltr" value="{{ r.fixed_amount if r and mode == 'fixed' else '' }}" /><span class="ds-unit-label">تومان</span></span>

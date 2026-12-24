@@ -81,8 +81,8 @@
 <form method="post" action="/loyalty/adjust" class="form-stack ds-body">
   <input type="hidden" name="nonce" value="{{ owner_points_nonce }}" />
   <div class="ds-card">
-  <label class="form-field">شمارهٔ کاربر<input name="user_id" type="number" min="1" required dir="ltr" /><small class="muted">در صفحهٔ کاربر، بالای مشخصات.</small></label>
-  <label class="form-field">تغییر امتیاز<input name="delta" type="number" required dir="ltr" placeholder="مثلاً 50 یا -20" /></label>
+  <label class="form-field">شمارهٔ کاربر<input name="user_id" data-latin type="number" min="1" required dir="ltr" /><small class="muted">در صفحهٔ کاربر، بالای مشخصات.</small></label>
+  <label class="form-field">تغییر امتیاز<input name="delta" type="number" required dir="ltr" placeholder="مثلاً ۵۰ یا -۲۰" /></label>
   <label class="form-field">علت<textarea name="reason" rows="2" required maxlength="255"></textarea></label>
   </div>
   {{ ds_foot('ثبت تغییر') }}
@@ -95,7 +95,7 @@
       data-confirm-title="تأیید تغییر امتیاز" data-confirm-label="اعمال">
   <input type="hidden" name="nonce" value="{{ shop_points_nonce }}" />
   <div class="ds-card">
-  <label class="form-field">شمارهٔ کاربر<input name="user_id" type="number" min="1" required dir="ltr" /></label>
+  <label class="form-field">شمارهٔ کاربر<input name="user_id" data-latin type="number" min="1" required dir="ltr" /></label>
   <label class="form-field">امتیاز<input name="points" type="number" min="1" max="{{ shop_points_max }}" required dir="ltr" /><small class="muted">هر بار تا {{ shop_points_max | num }} و روزانه تا {{ shop_points_daily | num }}</small></label>
   <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" /></label>
   </div>

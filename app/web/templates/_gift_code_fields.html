@@ -22,11 +22,11 @@
   </label>
   <div class="form-field" data-gift-kind="wallet">
     <span class="ds-label-text">مبلغ شارژ</span>
-    <span class="ds-unit"><input name="amount" type="number" data-money min="1" max="50000000" step="1" value="{{ c.amount if c and kind == 'wallet' else '' }}" data-gift-required placeholder="50,000" inputmode="numeric" dir="ltr" aria-label="مبلغ شارژ (تومان)" /><span class="ds-unit-label">تومان</span></span>
+    <span class="ds-unit"><input name="amount" type="number" data-money min="1" max="50000000" step="1" value="{{ c.amount if c and kind == 'wallet' else '' }}" data-gift-required placeholder="۵۰٬۰۰۰" inputmode="numeric" dir="ltr" aria-label="مبلغ شارژ (تومان)" /><span class="ds-unit-label">تومان</span></span>
   </div>
   <div class="form-field" data-gift-kind="discount" {% if kind != 'discount' %}hidden{% endif %}>
     <span class="ds-label-text">درصد تخفیف</span>
-    <span class="ds-unit"><input name="percent" type="number" min="1" max="100" value="{{ c.percent if c and kind == 'discount' else '' }}" data-gift-required placeholder="20" inputmode="numeric" dir="ltr" aria-label="درصد تخفیف" /><span class="ds-unit-label">درصد</span></span>
+    <span class="ds-unit"><input name="percent" type="number" min="1" max="100" value="{{ c.percent if c and kind == 'discount' else '' }}" data-gift-required placeholder="۲۰" inputmode="numeric" dir="ltr" aria-label="درصد تخفیف" /><span class="ds-unit-label">درصد</span></span>
   </div>
   <div class="form-field" data-gift-kind="discount" {% if kind != 'discount' %}hidden{% endif %}>
     {{ unlimited_label('سقف تخفیف', '#' ~ uid ~ '-max-discount', 50000) }}

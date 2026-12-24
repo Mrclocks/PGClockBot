@@ -70,7 +70,7 @@
           {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((pg_limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
         </div>
       <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
-        <span class="ds-unit"><input name="price" type="number" data-money min="0" required placeholder="150,000" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
+        <span class="ds-unit"><input name="price" type="number" data-money min="0" required placeholder="۱۵۰٬۰۰۰" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
       </label>
       {{ plan_category_field(plan_categories, plan_category_tones or {}, style_options=category_style_options or []) }}
     {% endcall %}
@@ -316,10 +316,10 @@
         <input name="name" id="unified-addon-name" required maxlength="128" placeholder="مثلاً ۱۰ گیگ اضافه" data-ds-label="نام بسته" />
       </label>
         <label class="form-field"><span class="ds-label-text">مقدار <span class="ds-req" aria-hidden="true">*</span></span>
-          <span class="ds-unit"><input name="amount" id="unified-addon-amount" type="number" min="0.1" step="0.1" required placeholder="10" inputmode="decimal" dir="ltr" data-ds-label="مقدار" /><span class="ds-unit-label" id="unified-addon-unit">گیگ</span></span>
+          <span class="ds-unit"><input name="amount" id="unified-addon-amount" type="number" min="0.1" step="0.1" required placeholder="۱۰" inputmode="decimal" dir="ltr" data-ds-label="مقدار" /><span class="ds-unit-label" id="unified-addon-unit">گیگ</span></span>
         </label>
         <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
-          <span class="ds-unit"><input name="price" id="unified-addon-price" type="number" data-money min="0" required placeholder="50,000" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
+          <span class="ds-unit"><input name="price" id="unified-addon-price" type="number" data-money min="0" required placeholder="۵۰٬۰۰۰" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
         </label>
       <label class="form-field">برای سرویس‌های
         <select name="category_id" id="unified-addon-category" data-plan-category-select data-category-audience="users">

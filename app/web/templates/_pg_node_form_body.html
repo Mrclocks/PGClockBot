@@ -12,10 +12,10 @@
     </label>
     <div class="ds-grid-2">
       <label class="form-field">پورت نود
-        <input name="port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
+        <input name="port" data-latin type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
       </label>
       <label class="form-field">پورت API
-        <input name="api_port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.api_port }}" />
+        <input name="api_port" data-latin type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.api_port }}" />
       </label>
     </div>
   {% endcall %}
@@ -34,7 +34,7 @@
     </label>
     {% else %}
     <label class="form-field">شناسهٔ هسته
-      <input name="core_config_id" type="number" min="1"{% if not editing %} required{% endif %} dir="ltr" inputmode="numeric" value="{{ values.core_config_id }}" />
+      <input name="core_config_id" data-latin type="number" min="1"{% if not editing %} required{% endif %} dir="ltr" inputmode="numeric" value="{{ values.core_config_id }}" />
       <small class="muted">فهرست هسته‌ها نیامد؛ شناسه را دستی بنویسید.</small>
     </label>
     {% endif %}

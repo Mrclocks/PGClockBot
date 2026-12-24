@@ -261,16 +261,16 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       <div id="pg-user-mode-custom" class="form-stack"{% if default_mode != 'custom' %} hidden{% endif %}>
         <div class="form-row">
           <label class="form-field">حجم (گیگابایت)
-            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً 50" inputmode="decimal" />
+            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" />
             <small class="muted">۰ یا خالی = نامحدود</small>
           </label>
           <label class="form-field">مدت (روز)
-            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً 30" inputmode="numeric" />
+            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
             <small class="muted">از الان محاسبه می‌شود — خالی = بدون انقضا</small>
           </label>
         </div>
         <label class="form-field">سقف دستگاه (HWID)
-          <input name="hwid_limit" type="number" min="0" max="100" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
+          <input name="hwid_limit" type="number" min="0" max="100" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />
           <small class="muted">خالی: پیش‌فرض پنل · ۰: بدون محدودیت</small>
         </label>
         {% if groups %}
@@ -341,18 +341,18 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       </label>
       <div class="form-row">
         <label class="form-field">حجم (گیگابایت)
-          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً 50" inputmode="decimal" />
+          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" />
           <input type="hidden" name="data_limit_gb_was" id="pg-edit-gb-was" />
           <small class="muted">۰ یا خالی = نامحدود</small>
         </label>
         <label class="form-field">مدت (روز)
-          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً 30" inputmode="numeric" />
+          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
           <input type="hidden" name="duration_days_was" id="pg-edit-days-was" />
           <small class="muted" id="pg-edit-days-help">از الان حساب می‌شود. خالی یا ۰: بدون انقضا</small>
         </label>
       </div>
       <label class="form-field">سقف دستگاه (HWID)
-        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
+        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />
         <small class="muted">خالی: پیش‌فرض پنل · ۰: بدون محدودیت</small>
       </label>
       <label class="form-field">یادداشت

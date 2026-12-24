@@ -18,7 +18,7 @@
     {{ list_input('address', 'آدرس‌ها', value=values.addresses | join(','), required=true, id='pg-host-address', placeholder='1.2.3.4') }}
     <div class="ds-grid-2">
       <label class="form-field">پورت
-        <input name="port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
+        <input name="port" data-latin type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
         <small class="muted">خالی: پورت اینباند</small>
       </label>
       <label class="form-field">اولویت

@@ -464,7 +464,7 @@
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
-        <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts }}</td>
+        <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts | num }}</td>
         <td class="col-actions">
           {% call row_actions() %}
             <form method="post" action="/orders/{{ f.order_id }}/retry-delivery"
