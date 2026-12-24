@@ -1,0 +1,71 @@
+name: UI audit
+
+# Opens every page and window of the panel in a real browser and measures it against docs/DESIGN_SYSTEM.md:
+# labels, gaps, heights, corners, text sizes, contrast and sideways scroll, in light and dark. No branch filter,
+# so a pull request stacked on another branch is measured too. Run locally with: scripts/ui_audit.sh
+
+on:
+  pull_request:
+    paths:
+      - "app/web/**"
+      - "app/api/**"
+      - "scripts/ui_audit*"
+      - "scripts/ui_fixture.py"
+      - "scripts/ui_fake_panel.py"
+      - ".github/workflows/ui-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [320, 390, 820, 1280]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      UI_PG_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install the panel's packages
+        run: pip install -r requirements.txt
+
+      # Outside the checkout, and the same pinned browser as the browser tests (full-tests.yml).
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
+
+      - name: Measure every page and window at ${{ matrix.width }}px
+        run: bash scripts/ui_audit.sh --widths ${{ matrix.width }}

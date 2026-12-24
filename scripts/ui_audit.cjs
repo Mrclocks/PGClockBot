@@ -1,98 +1,155 @@
 #!/usr/bin/env node
-/* Panel UI audit (DESIGN_SYSTEM.md §11): opens every page, its tabs and settings sections, and every modal a button
-   opens, then reports layout defects that the design rules forbid:
-     TOUCH / TOUCH-H  two boxes touching (gap under 6px)
-     GAP / PAD        box-to-box gap or box padding that is not 16
-     OFFCENTRE        a single-line control whose text is off its vertical centre
-     LATIN-HIGH       a Latin label in a capsule that is not cap-trimmed (sits ~2px high in Vazirmatn)
-     PAIR             side-by-side fields whose labels line up but whose boxes do not
-     ROWH             controls in one row with different heights
-     OVERFLOW         text spilling out of a control
-   Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...' [--width 390] [--no-modals]
-   Exits 1 when it finds anything. Run it at 390, 768 and 1440 before a pull request that changes the UI. */
 'use strict';
+/* Panel UI audit (DESIGN_SYSTEM.md §11): opens every page, its tabs and settings sections, and every window a control
+   opens (the ones inside «⋯» menus and the ones filled from the server too, such as a user's card), at each width, and
+   reports what the design rules forbid. scripts/ui_audit_page.cjs holds the measurements:
+     SCROLL horizontal scroll · LABEL a button label spilling or on two lines · CENTRE label off the middle
+     HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side
+     CONTRAST text under 4.5, in light and dark · WINDOW a control that opened nothing
+   Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...'
+            [--widths 320,390,820,1280] [--themes light,dark] [--jobs 4] [--pages /users,/plans] [--motion reduce|no-preference]
+            [--json out.json]
+   scripts/ui_audit.sh starts a throwaway panel with sample data and runs this against it.
+   It only opens things: no form is submitted. Exits 1 on a finding, 2 when it could not look. */
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+const { measureLayout, measureContrast } = require('./ui_audit_page.cjs');
+
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']);
   return acc; }, []));
-const { chromium } = require('playwright');
 const BASE = (args.base || 'http://127.0.0.1:9000').replace(/\/$/, '');
-const SEED = ['/home','/dashboard','/users','/users/12/edit','/plans','/plans/1/edit','/resellers/plans','/finance','/finance/payg','/orders','/payments','/tickets','/inbox','/notifications','/resellers','/resellers/11/edit','/resellers/applications','/principals','/marketing','/broadcast','/shop-broadcast','/campaigns','/cashback','/catalog-discounts','/random-discounts','/gift-codes','/loyalty','/funnel','/service-cleanup','/service-cancellations','/service-import/requests','/service-shop-review','/staff-actions','/trial-users','/pg','/pg/admins','/pg/groups','/pg/hosts','/pg/inbounds','/pg/nodes','/pg/templates','/pg/users','/connection-status','/settings','/shop-settings','/security','/update','/help','/message-variables','/menu-layout','/my-subscription','/payg/charges/review',
- '/finance?settings=billing','/finance?settings=cleanup','/finance?settings=payment','/loyalty?settings=club','/loyalty?settings=referral','/loyalty?settings=rewards','/loyalty?settings=rules','/loyalty?settings=tiers','/loyalty?settings=wheel'];
-const width = +(args.width || 1440), withModals = !args['no-modals'];
-const results = [];
-async function scan(p, where) {
-  const found = await p.evaluate(() => {
-    const out = [];
-    const vis = e => { const r=e.getBoundingClientRect(); const s=getComputedStyle(e); return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none' && +s.opacity>0.05; };
-    const name = e => { const t=(e.getAttribute('aria-label')||e.textContent||'').trim().replace(/\s+/g,' ').slice(0,22); return `${e.tagName.toLowerCase()}.${(e.className.baseVal??e.className).toString().split(' ').filter(Boolean).slice(0,2).join('.')}«${t}»`; };
-    // modal open? limit scope
-    const modal=[...document.querySelectorAll('.ui-modal')].find(m=>!m.hidden && (m.classList.contains('open')||getComputedStyle(m).display!=='none') && vis(m));
-    const root = modal || document.querySelector('#main') || document.body;
-    // (a) touching boxes
-    const boxes=[...root.querySelectorAll('*')].filter(e=>{ if(!vis(e)) return false; const s=getComputedStyle(e); const r=e.getBoundingClientRect(); return parseFloat(s.borderTopWidth)>0 && parseFloat(s.borderBottomWidth)>0 && parseFloat(s.borderTopLeftRadius)>=8 && r.height>48 && r.width>140 && s.position!=='fixed' && s.position!=='absolute'; });
-    for (const a of boxes) { const ra=a.getBoundingClientRect();
-      for (const b of boxes) { if (a===b || a.contains(b) || b.contains(a)) continue; const rb=b.getBoundingClientRect();
-        const gap=rb.top-ra.bottom; const ov=Math.min(ra.right,rb.right)-Math.max(ra.left,rb.left);
-        if (gap>=-1 && gap<6 && ov>0.5*Math.min(ra.width,rb.width)) out.push(`TOUCH ${gap.toFixed(0)}px ${name(a)} ↕ ${name(b)}`);
-        const hgap=rb.left-ra.right; const vov=Math.min(ra.bottom,rb.bottom)-Math.max(ra.top,rb.top);
-        if (hgap>=-1 && hgap<6 && vov>0.5*Math.min(ra.height,rb.height)) out.push(`TOUCH-H ${hgap.toFixed(0)}px ${name(a)} ↔ ${name(b)}`);
-      } }
-    // (b) text centring in single-line controls
-    const ctl=[...root.querySelectorAll('button, .btn, a.btn, .badge, .ds-badge, .ds-tag, .ds-mini, .chip, [class*="-chip"], [class*="chip-"], .section-tabs a, .ui-select-toggle, label.ds-check, .ds-choice label, .ds-pill, .pill, [class*="pill"], [role="tab"], .list-editor-row, .icon-btn, .ui-switch-chip, .sales-seg > *, .color-tag-option, .wallet-mode-btn')].filter(vis);
-    for (const e of ctl) { const r=e.getBoundingClientRect(); if (r.height<18 || r.height>72) continue;
-      const tw=document.createTreeWalker(e, NodeFilter.SHOW_TEXT); const rects=[]; let n;
-      while ((n=tw.nextNode())) { if (!n.textContent.trim()) continue; const pe=n.parentElement; if (!vis(pe)) continue; const pr=pe.getBoundingClientRect(); const ps=getComputedStyle(pe); if (pr.width<=2 || ps.clipPath.includes('inset(50%') || (ps.textBoxTrim && ps.textBoxTrim!=='none')) continue; const rg=document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.height>0) rects.push(q); }
-      if (!rects.length) continue; const top=Math.min(...rects.map(q=>q.top)), bot=Math.max(...rects.map(q=>q.bottom));
-      const lh=parseFloat(getComputedStyle(e).fontSize)*1.9; if (bot-top>lh) continue; // multi-line
-      const s=getComputedStyle(e); const ct=r.top+parseFloat(s.borderTopWidth), cb=r.bottom-parseFloat(s.borderBottomWidth);
-      const d=((top+bot)/2)-((ct+cb)/2); if (Math.abs(d)>1.6) out.push(`OFFCENTRE ${d.toFixed(1)}px ${name(e)} h=${r.height.toFixed(0)}`);
-      // Latin-only label in a capsule: the font puts it ~2px high unless it is cap-trimmed
-      const tw2=document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let m; while ((m=tw2.nextNode())) { const t=m.textContent.trim(); if (!t || !/[A-Za-z]/.test(t) || /[\u0600-\u06FF]/.test(t)) continue; const pe=m.parentElement; if (!vis(pe)) continue; const tb=getComputedStyle(pe).textBoxTrim; if ((!tb || tb==='none') && r.height<=60) { out.push(`LATIN-HIGH ${name(e)} «${t.slice(0,16)}»`); break; } } }
-    // (c) field pairs
-    const ctrlOf=l=>l.querySelector(':scope > input:not([type=hidden]):not([type=checkbox]):not([type=radio]), :scope > select:not([hidden]), :scope > .ui-select, :scope > textarea, :scope > .pw-field, :scope > .num-stepper, :scope > div > input:not([type=hidden])');
-    const labels=[...root.querySelectorAll('label, .form-field')].filter(l=>vis(l)&&ctrlOf(l)&&vis(ctrlOf(l)));
-    for (const a of labels) for (const c of labels) { if (a===c) continue; const ra=a.getBoundingClientRect(), rc=c.getBoundingClientRect();
-      if (Math.abs(ra.top-rc.top)>1 || !(ra.right<=rc.left)) continue; const d=Math.round(ctrlOf(a).getBoundingClientRect().top-ctrlOf(c).getBoundingClientRect().top);
-      if (Math.abs(d)>1) out.push(`PAIR ${d}px ${name(a)} vs ${name(c)}`); }
+const WIDTHS = (args.widths || '320,390,820,1280').split(',').map(Number);
+const THEMES = (args.themes || 'light,dark').split(',');
+const JOBS = Number(args.jobs || 4);
+const START = ['/home', '/dashboard', '/users', '/resellers', '/tickets', '/finance', '/orders', '/payments', '/plans',
+  '/marketing', '/settings', '/pg', '/connection-status', '/security', '/update', '/help'];
+const SKIP = /logout|export|csv|download|delete|remove|purge|reset|restart|\/run|setup|\/media\//i;
+const MAX_PAGES = 400;
 
-    // (d) controls side by side in one row must share a height
-    const isCtl = e => e.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]), select, .ui-select, .btn, a.btn, .icon-btn, .num-stepper, .pw-field, .list-editor-toggle');
-    for (const row of root.querySelectorAll('*')) { if (!vis(row)) continue; const st=getComputedStyle(row); if (!/flex|grid/.test(st.display)) continue;
-      const kids=[...row.children].filter(k=>vis(k)).map(k=> isCtl(k)? k : (k.matches('label, .form-field') ? null : (k.querySelector(':scope > .btn, :scope > input')||null))).filter(Boolean).filter(isCtl);
-      if (kids.length<2) continue; const rs=kids.map(k=>k.getBoundingClientRect());
-      for (let i=1;i<rs.length;i++) { const a=rs[0], b=rs[i]; const sameRow=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top) > 0.5*Math.min(a.height,b.height); if (!sameRow) continue;
-        if (Math.abs(a.height-b.height)>2) { out.push(`ROWH ${Math.round(a.height)}/${Math.round(b.height)} ${name(kids[0])} + ${name(kids[i])}`); break; } } }
-    // (e) text spilling out of a control
-    for (const e of root.querySelectorAll('.btn, a.btn, .badge, .ds-tag, .ui-switch-chip, .list-editor-chip, .section-tabs a')) { if (!vis(e)) continue; const s2=getComputedStyle(e); if (s2.overflow==='hidden' || s2.textOverflow==='ellipsis') continue;
-      if (e.scrollWidth > e.clientWidth + 2) out.push(`OVERFLOW ${e.scrollWidth}>${e.clientWidth} ${name(e)}`); }
-    // (f) box padding and box-to-box gap: 16 (DESIGN_SYSTEM.md §1)
-    const cards=[...root.querySelectorAll('.card, .settings-card, .ds-card, .edit-section, .stat, .home-panel')].filter(c=>vis(c) && !c.closest('.ui-modal-head'));
-    for (const c of cards) { const s3=getComputedStyle(c); if (parseFloat(s3.borderTopWidth)===0) continue; if (c.matches('[class*="flush"], details')) continue;
-      const pads=[s3.paddingTop,s3.paddingRight,s3.paddingBottom,s3.paddingLeft].map(parseFloat); if (pads.some(v=>Math.abs(v-16)>0.5)) out.push(`PAD ${pads.join('/')} ${name(c)}`); }
-    for (const a of cards) { const ra=a.getBoundingClientRect(); if (parseFloat(getComputedStyle(a).borderTopWidth)===0) continue;
-      let best=null; for (const b of cards) { if (a===b||a.contains(b)||b.contains(a)) continue; const rb=b.getBoundingClientRect(); const ov=Math.min(ra.right,rb.right)-Math.max(ra.left,rb.left); const g=rb.top-ra.bottom; if (ov>0.5*Math.min(ra.width,rb.width) && g>=-1 && g<60 && (!best||g<best[0])) best=[g,b]; }
-      if (best && Math.abs(best[0]-16)>1 && a.parentElement===best[1].parentElement) out.push(`GAP ${best[0].toFixed(0)} ${name(a)} ↕ ${name(best[1])}`); }
-    return [...new Set(out)];
-  });
-  for (const f of found) results.push(`${where} | ${f}`);
+/** A row's own page or window looks the same for every row: only the first of each kind is opened. */
+const kind = (url) => url.replace(/\d+/g, 'N');
+
+/** Signs in with the form's own request, without following it: the panel may answer with its public address. */
+async function signIn(browser) {
+  const context = await browser.newContext();
+  const form = await (await context.request.get(BASE + '/login')).text();
+  const token = (form.match(/name="csrf_token"[^>]*value="([^"]*)"/) || [])[1] || '';
+  const reply = await context.request.post(BASE + '/login', { maxRedirects: 0, headers: { origin: BASE },
+    form: { csrf_token: token, username: args.user || 'admin', password: args.pass || '' } });
+  if (reply.status() !== 303 || /\/login/.test(reply.headers().location || '')) throw new Error(`sign-in answered ${reply.status()}`);
+  const state = await context.storageState();
+  await context.close();
+  return state;
 }
-(async()=>{ const b=await chromium.launch(); const mob=width<900;
- const ctx=await b.newContext({viewport:{width, height:mob?844:1000}, isMobile:mob, hasTouch:mob}); const p=await ctx.newPage();
- await p.goto(BASE+'/login'); await p.fill('input[name=username]', args.user || 'admin'); await p.fill('input[name=password]', args.pass || ''); await p.press('input[name=password]','Enter'); await p.waitForTimeout(1500);
- const queue=[...SEED], seen=new Set();
- while (queue.length) { const u=queue.shift(); if (seen.has(u)) continue; seen.add(u);
-   const resp=await p.goto(BASE+u).catch(()=>null); if (!resp || resp.status()>=400) continue; await p.waitForTimeout(450);
-   const here=new URL(p.url()); if (here.pathname==='/login') continue;
-   // sub-views: same-path links with a query (tabs, settings sections)
-   const subs=await p.evaluate(()=>[...document.querySelectorAll('#main a[href]')].map(a=>a.getAttribute('href')).filter(h=>h && /^\/[^#]*\?/.test(h) && !/export|csv|download|delete|logout/.test(h)));
-   for (const s of subs) { const su=new URL(s, BASE); if (su.pathname===here.pathname && !seen.has(su.pathname+su.search) && seen.size<260) queue.push(su.pathname+su.search); }
-   await scan(p, u);
-   if (withModals) { const openers=await p.$$('[data-modal-open]'); const done=new Set();
-     for (const o of openers) { try { const id=await o.getAttribute('data-modal-open'); if (done.has(id) || !(await o.isVisible())) continue; done.add(id);
-       await o.click({timeout:1500}); await p.waitForTimeout(450); await scan(p, `${u} #${id}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
-       await p.evaluate(()=>document.querySelectorAll('.ui-modal.open').forEach(m=>m.classList.remove('open'))); } catch(e){} } }
- }
- for (const r of results) console.log(r);
- console.log(`ui-audit ${width}px: ${seen.size} pages, ${results.length} findings`);
- process.exitCode = results.length ? 1 : 0;
- await b.close(); })();
+
+/** Every page the start list links to, one of each kind, with its tabs and settings sections. */
+async function findPages(browser, state) {
+  if (args.pages) return args.pages.split(',');
+  const context = await browser.newContext({ storageState: state });
+  const queue = [...START], seen = new Set(), pages = [];
+  while (queue.length && pages.length < MAX_PAGES) {
+    const url = queue.shift();
+    if (seen.has(kind(url))) continue;
+    seen.add(kind(url));
+    const reply = await context.request.get(BASE + url).catch(() => null);
+    if (!reply || !reply.ok() || !/text\/html/.test(reply.headers()['content-type'] || '') || /\/login/.test(reply.url())) continue;
+    pages.push(url);
+    for (const [, raw] of (await reply.text()).matchAll(/<a\b[^>]*\bhref="(\/[^"#]*)"/g)) {
+      const href = raw.replace(/&amp;/g, '&');
+      const sameView = /[?&](page|sort|q|cursor|return|next|limit|per_page|flt|filter|status|days|period|from|to)=/.test(href);
+      if (!SKIP.test(href) && !sameView && !seen.has(kind(href))) queue.push(href);
+    }
+  }
+  await context.close();
+  return pages;
+}
+
+async function measure(page, where, width, report) {
+  const add = (theme, list) => { for (const { rule, text } of list) report.push({ width, theme, where, rule, text }); };
+  add('', await page.evaluate(measureLayout));
+  for (const theme of THEMES) {
+    await page.evaluate((name) => { document.documentElement.dataset.theme = name; }, theme);
+    add(theme, await page.evaluate(measureContrast));
+  }
+  await page.evaluate((name) => { document.documentElement.dataset.theme = name; }, THEMES[0]);
+}
+
+/** Opens each window of the page by its own control and measures it. */
+async function openWindows(page, url, width, shared, report) {
+  const openers = await page.evaluate(() => [...document.querySelectorAll('[data-modal-open]')].map((el, index) => {
+    el.dataset.auditOpener = index;
+    return { index, id: el.dataset.modalOpen, from: el.dataset.modalLoad || el.getAttribute('href') || '' };
+  }));
+  for (const { index, id, from } of openers) {
+    const key = `${width} ${kind(url.split('?')[0])} #${id} ${kind(from)}`;
+    if (shared.windows.has(key)) continue;
+    shared.windows.add(key);
+    // A real click event on the control itself, so one inside a closed «⋯» menu opens its window too.
+    await page.evaluate((i) => document.querySelector(`[data-audit-opener="${i}"]`)?.click(), index);
+    const opened = await page.waitForFunction((name) => {
+      const box = document.getElementById(name);
+      return box && box.classList.contains('open') && !box.querySelector('[aria-busy="true"], .skeleton, .is-loading');
+    }, id, { timeout: 4000 }).catch(() => null);
+    if (!opened) report.push({ width, theme: '', where: url, rule: 'WINDOW', text: `#${id} did not open` });
+    else {
+      shared.opened += 1;
+      await page.waitForTimeout(60);
+      await measure(page, `${url} #${id}`, width, report);
+    }
+    await page.keyboard.press('Escape');
+    const stuck = await page.waitForFunction(() => !document.querySelector('.ui-modal.open'), null, { timeout: 700 }).then(() => false, () => true);
+    if (stuck || page.url() !== shared.address(url)) {
+      await page.goto(BASE + url);
+      await page.evaluate(() => [...document.querySelectorAll('[data-modal-open]')].forEach((el, i) => { el.dataset.auditOpener = i; }));
+    }
+  }
+}
+
+async function visit(page, url, width, shared, report) {
+  const reply = await page.goto(BASE + url).catch(() => null);
+  if (!reply || reply.status() >= 400) { report.push({ width, theme: '', where: url, rule: 'WINDOW', text: `page answered ${reply ? reply.status() : 'nothing'}` }); return; }
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() => !document.querySelector('#main [aria-busy="true"], #main .skeleton'), null, { timeout: 3000 }).catch(() => null);
+  await measure(page, url, width, report);
+  await openWindows(page, url, width, shared, report);
+}
+
+async function main() {
+  const started = Date.now(), browser = await chromium.launch(), report = [];
+  const state = await signIn(browser), pages = await findPages(browser, state);
+  const work = WIDTHS.flatMap((width) => pages.map((url) => ({ width, url })));
+  const shared = { windows: new Set(), opened: 0, address: (url) => BASE + url };
+  await Promise.all(Array.from({ length: JOBS }, async () => {
+    let page = null, at = 0;
+    for (let job = work.shift(); job; job = work.shift()) {
+      if (at !== job.width) {
+        if (page) await page.context().close();
+        const phone = job.width < 900;
+        const context = await browser.newContext({ storageState: state, viewport: { width: job.width, height: phone ? 844 : 1000 },
+          isMobile: phone, hasTouch: phone, reducedMotion: args.motion || 'reduce', colorScheme: 'light', locale: 'fa-IR', timezoneId: 'Asia/Tehran' });
+        page = await context.newPage(); at = job.width;
+        page.on('dialog', (dialog) => dialog.dismiss());
+      }
+      await visit(page, job.url, job.width, shared, report).catch((error) => report.push({ width: job.width, theme: '', where: job.url, rule: 'WINDOW', text: `could not measure: ${error.message.split('\n')[0]}` }));
+    }
+    if (page) await page.context().close();
+  }));
+  await browser.close();
+  const lines = new Map(); // one line per rule and element kind, with the first place it was seen
+  for (const { width, theme, where, rule, text } of report) {
+    const key = `${rule} | ${text.replace(/«[^»]*»?/g, '').replace(/-?\d+(\.\d+)?px/, '')}`;
+    if (!lines.has(key)) lines.set(key, { at: new Set(), text, where, count: 0 });
+    const line = lines.get(key);
+    line.count += 1; line.at.add(`${width}${theme && ' ' + theme}`);
+  }
+  for (const [key, { at, text, where, count }] of [...lines].sort()) console.log(`${key.split(' | ')[0]} | ${text} | ${where} | ${[...at].join(', ')} | ${count}x`);
+  if (args.json) fs.writeFileSync(args.json, JSON.stringify(report, null, 1));
+  console.log(`ui-audit: ${pages.length} pages and ${shared.opened} opened windows at ${WIDTHS.join(', ')}px, ${lines.size} findings, ${Math.round((Date.now() - started) / 1000)}s`);
+  // A panel whose windows no longer open, or a list that found no page, must not pass as clean.
+  const looked = pages.length && (args.pages || shared.opened);
+  if (!looked) console.error('ui-audit could not run: no page or window was opened');
+  process.exitCode = !looked ? 2 : lines.size ? 1 : 0;
+}
+
+main().catch((error) => { console.error(`ui-audit could not run: ${error.message.split('\n')[0]}`); process.exitCode = 2; });
