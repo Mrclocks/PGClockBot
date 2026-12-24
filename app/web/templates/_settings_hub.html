@@ -6,8 +6,8 @@
 {% macro settings_hub(sections, tone='brand') -%}
 <div class="settings-hub settings-hub--{{ tone }}">
   {%- for section in sections %}
-  <section class="hub-group" aria-labelledby="hub-group-{{ loop.index }}">
-    <h2 class="hub-group-title" id="hub-group-{{ loop.index }}">{{ section.label }}</h2>
+  <section class="hub-group" {% if sections | length > 1 %}aria-labelledby="hub-group-{{ loop.index }}"{% else %}aria-label="{{ section.label }}"{% endif %}>
+    {%- if sections | length > 1 %}<h2 class="hub-group-title" id="hub-group-{{ loop.index }}">{{ section.label }}</h2>{% endif %}
     <div class="hub-list">
       {%- for row in section.rows %}
       <a class="hub-row" href="{{ row.href }}">
@@ -34,8 +34,8 @@
 {% macro status_hub(groups, tone='brand') -%}
 <div class="settings-hub settings-hub--{{ tone }} status-hub">
   {%- for group in groups %}
-  <section class="hub-group" aria-labelledby="status-group-{{ loop.index }}">
-    <h2 class="hub-group-title" id="status-group-{{ loop.index }}">{{ group.label }}</h2>
+  <section class="hub-group" {% if groups | length > 1 %}aria-labelledby="status-group-{{ loop.index }}"{% else %}aria-label="{{ group.label }}"{% endif %}>
+    {%- if groups | length > 1 %}<h2 class="hub-group-title" id="status-group-{{ loop.index }}">{{ group.label }}</h2>{% endif %}
     {#- The arrow's place is kept on a row without a page only to line its badge up with a badge beside an arrow;
         in a group with no such row the badge sits at the edge, where the arrows are. #}
     {%- set chev = namespace(keep=false) %}
