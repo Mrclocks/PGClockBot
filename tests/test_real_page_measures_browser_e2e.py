@@ -30,11 +30,11 @@ ROWS = """() => [...document.querySelectorAll('td.li-title')].map((cell) => {
            idWhole: i.width > 0 && id.scrollWidth <= id.clientWidth && i.left >= row.left && i.right <= row.right,
            tagWhole: !tag || tag.scrollWidth <= tag.clientWidth };
 })"""
-AMOUNTS = """() => [...document.querySelectorAll('.user-card-stats dd')].filter((dd) => dd.textContent.includes('تومان')).map((dd) => {
-  const amount = dd.querySelector('bdi').getBoundingClientRect(), text = dd.querySelector('small').firstChild, range = document.createRange();
-  range.setStart(text, text.data.indexOf('تومان')); range.setEnd(text, text.data.indexOf('تومان') + 5);
-  const unit = range.getBoundingClientRect(), box = dd.closest('dl > div').getBoundingClientRect();
-  return { sameLine: Math.abs(amount.top + amount.bottom - unit.top - unit.bottom) < 8, inside: unit.left >= box.left && amount.right <= box.right };
+AMOUNTS = """() => [...document.querySelectorAll('.user-card .card-row-value')].filter((el) => el.textContent.includes('تومان')).map((el) => {
+  const range = document.createRange(); range.selectNodeContents(el.firstChild);
+  const amount = range.getBoundingClientRect(), unit = el.querySelector('small').getBoundingClientRect();
+  const row = el.closest('.card-row').getBoundingClientRect();
+  return { sameLine: Math.abs(amount.top + amount.bottom - unit.top - unit.bottom) < 8, inside: unit.left >= row.left && amount.right <= row.right };
 })"""
 
 
@@ -42,10 +42,12 @@ OVERVIEW_FIT = """() => [...document.querySelectorAll('.ov-table .table-wrap')].
   const box = wrap.getBoundingClientRect(), last = wrap.querySelector('tbody tr').lastElementChild.getBoundingClientRect();
   return { over: wrap.scrollWidth - wrap.clientWidth, lastColumnInside: last.left >= box.left - 1 && last.width > 0 };
 })"""
-IDS = """() => [...document.querySelectorAll('.user-id-chip-value')].map((el) => {
-  const chip = el.closest('.user-id-chip').getBoundingClientRect(), box = el.getBoundingClientRect();
-  return { text: el.textContent.trim(), whole: el.scrollWidth <= el.clientWidth,
-           inside: box.left >= chip.left && box.right <= chip.right && box.bottom <= chip.bottom };
+IDS = """() => [...document.querySelectorAll('.user-card [data-copy] .card-row-value')].map((el) => {
+  const row = el.closest('.card-row').getBoundingClientRect(), box = el.getBoundingClientRect();
+  const name = el.closest('.card-row').querySelector('.card-row-name').getBoundingClientRect();
+  // A label broken inside its word would be two lines high.
+  return { text: el.textContent.trim(), whole: el.scrollWidth <= el.clientWidth && box.right <= name.left && name.height < 30,
+           inside: box.left >= row.left && box.right <= row.right && box.bottom <= row.bottom };
 })"""
 
 
@@ -129,7 +131,7 @@ class RealPageMeasureTests(RoutesHarness):
 
     async def card_page(self) -> str:
         body = (await self.call(OWNER_SESSION, "GET", "/users/1/card?from=users")).text
-        styles = "".join(f'<link rel="stylesheet" href="/static/{name}.css">' for name in ("panel", "panel-ds", "panel-look"))
+        styles = "".join(f'<link rel="stylesheet" href="/static/{name}.css">' for name in ("panel", "panel-ds", "panel-look", "panel-rows"))
         # The window leaves the card 304 of a 320px phone, 16 inside it.
         return (f'<!doctype html><html lang="fa" dir="rtl" data-theme="light"><meta charset="utf-8">{styles}'
                 f'<body><div class="ui-modal-panel ds">{body}</div></body></html>')
