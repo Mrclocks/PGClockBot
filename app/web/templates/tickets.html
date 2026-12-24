@@ -50,12 +50,13 @@
           {{ table_select_cell(t.id, (row.user_label or '؟')|trim|first) }}
           <td class="mono">{{ t.id }}</td>
           <td class="li-sub">
-            {#- On phones line two: who asked (with Telegram id) and when. -#}
+            {#- On phones line two: who asked (with Telegram id), the category and when. -#}
             {{ user_card_link(row.user_id, row.user_label, 'tickets', context='تیکت ' ~ (t.id | num)) }}
+            {% if t.category_id and category_titles.get(t.category_id) %}<span class="li-only" dir="auto">· {{ category_titles[t.category_id] }}</span>{% endif %}
             <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></span>
           </td>
           <td class="li-title"><span dir="auto">{{ t.subject }}</span>
-            {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral">{{ category_titles[t.category_id] }}</span>{% endif %}</td>
+            {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral li-hide">{{ category_titles[t.category_id] }}</span>{% endif %}</td>
           <td class="li-badge">
             <span class="badge {% if t.status=='open' %}open{% elif t.status=='closed' %}neutral{% else %}answered{% endif %}">
               {{ tkt_status(t.status) }}

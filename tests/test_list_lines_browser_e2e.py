@@ -1,4 +1,4 @@
-"""The second line of a list row on a phone: what the shop compares by is whole."""
+"""The second line of a list row on a phone: what the shop compares by is whole, and a title stays one line."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Plan, UserService
+from app.db.models import BotUser, Plan, Ticket, TicketCategory, UserService
 from tests.test_real_page_measures_browser_e2e import _measure
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
@@ -34,9 +34,11 @@ class ListLineTests(RoutesHarness):
             # A plan with no template and no groups has no source in the panel: «منبع ناقص».
             session.add(Plan(id=1, name=LONG_PLAN, price=12_850_000, data_limit_gb=30, duration_days=90))
             session.add(BotUser(id=2, telegram_id=7000000002, referral_code="a", full_name="سارا", is_demo=True))
+            session.add(TicketCategory(id=1, title="پشتیبانی فنی و اتصال"))
             await session.flush()
             session.add(UserService(bot_user_id=2, plan_id=1, pg_username="s2", quota_synced_at=now,
                                     quota_data_limit_bytes=30 * 1024**3, quota_expire_at=now + timedelta(days=2)))
+            session.add(Ticket(user_id=2, subject="سرعت شب‌ها کم می‌شود و گاهی کامل قطع است", status="open", category_id=1))
             await session.commit()
 
     async def rows(self, path: str, width: int) -> list[dict]:
@@ -57,3 +59,10 @@ class ListLineTests(RoutesHarness):
                 row = next(row for row in await self.rows("/users", width) if LONG_PLAN in row["text"])
                 self.assertIn("· ۳۰ گیگ", row["text"])
                 self.assertEqual((row["cut"], row["under"]), ([], True))
+
+    async def test_a_ticket_title_is_one_line_with_a_category(self) -> None:
+        for width in (320, 390):
+            with self.subTest(width=width):
+                [row] = await self.rows("/tickets", width)
+                self.assertEqual((row["title"], row["under"]), (22, True))
+                self.assertIn("پشتیبانی فنی و اتصال", row["text"])
