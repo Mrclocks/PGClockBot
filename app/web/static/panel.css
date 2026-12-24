@@ -694,7 +694,7 @@ html[data-theme="light"] .channel-badge-dev {
   font-weight: 600;
   border: 1px solid var(--edge);
   background: color-mix(in srgb, var(--tag-color, #64748b) 16%, transparent);
-  color: var(--tag-color, var(--ok-text));
+  color: color-mix(in srgb, var(--tag-color, var(--ok)) 50%, var(--foreground));
 }
 /* The name keeps the hue of its colour, moved toward the page's text colour so yellow reads on light and blue on dark. */
 .color-tag-label {
@@ -2846,7 +2846,7 @@ a.btn.btn-danger {
 /* The row's «⋯» actions copied into the card (user-card-actions.js): two to a line when both names fit whole,
    otherwise one under the other. A form is one cell, so its button lines up with the plain buttons. */
 .user-card-row-actions-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.user-card-row-actions-grid > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
+.user-card-row-actions .user-card-row-actions-grid > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
 .user-card-row-actions-grid > form { display: flex; margin: 0; }
 .user-card-row-actions-grid :is(.btn, button) { width: 100%; }
 
@@ -5571,9 +5571,10 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 .wallet-mode-btn--credit { --mode-color: var(--ok); }
 .wallet-mode-btn--debit { --mode-color: var(--destructive); }
 /* Label and icon share the mode colour; no separate dot. */
+.wallet-mode-btn .wallet-mode-label { white-space: nowrap; }
 .wallet-mode-btn .wallet-mode-label,
 .wallet-mode-btn .btn-ico {
-  color: color-mix(in srgb, var(--mode-color) 78%, var(--foreground));
+  color: color-mix(in srgb, var(--mode-color) 50%, var(--foreground));
 }
 .wallet-mode-btn:hover {
   background: color-mix(in srgb, var(--mode-color) 18%, var(--bg-elevated, var(--control-bg)));
@@ -8555,7 +8556,7 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
 .guides-links,
 .guides-media-box {
   border: 1px solid var(--edge);
-  border-radius: var(--menu-item-radius);
+  border-radius: var(--inner-radius);
   padding: 0;
   margin: 0;
   display: grid;

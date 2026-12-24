@@ -117,9 +117,9 @@
   border-top: 0;
 }
 .ui-modal.ds .ds-foot-btns, .ui-modal.ds .ui-modal-sticky-save > .actions {
-  display: flex; gap: var(--g2); width: 100%; margin: 0;
+  display: flex; flex-wrap: wrap; gap: var(--g2); width: 100%; margin: 0;
 }
-.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-row); }
+.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; min-width: max-content; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-row); }
 /* A dialog pairs the action (two shares) with «انصراف» (one share). */
 .ui-modal.ds .ds-foot-btns > .btn:first-child:not(:only-child) { flex-grow: 2; }
 .ui-modal.ds .ds-foot-warn {
@@ -548,8 +548,9 @@
 
 /* ===================================================================== 13. Narrow screens */
 @media (max-width: 374px) {
-  .ds { --box-pad: var(--g3); }
   .ui-modal.ds .ds-head-row { gap: var(--g2); }
+  /* Two or three buttons in one line keep their whole label by giving up side padding. */
+  .ds :is(.wallet-mode-btn, .svc-item-links > .btn, .todo-acts .btn:not(.todo-receipt)) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
   .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: 1fr; }
   .ds .ds-chips { --ds-chip-cols: 3; }
