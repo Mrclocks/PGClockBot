@@ -197,9 +197,10 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("force-kebab", js)
         self.assertIn("is-ported", js)
         self.assertIn("rowMenuHomes", js)
-        # Flip up when full height does not fit below; never clamp with scroll maxHeight
-        self.assertIn("spaceAbove >= mh", js)
-        self.assertIn("maxHeight = 'none'", js)
+        # Which side it opens to is one shared rule for every menu (its own node test: menu_place): natural height, above
+        # when there is no room below, and a scroll only when it fits on neither side.
+        self.assertIn("window.panelMenus.place(menu, anchor", js)
+        self.assertIn("window.panelMenus.place(menu, toggle", js)
         self.assertNotIn("Math.min(mh, 140)", js)
 
     def test_update_warns_stay_on_page(self):
@@ -251,8 +252,8 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         css = CSS.read_text(encoding="utf-8")
         body = re.search(r"(?ms)^\.site-footer\s*\{([^}]+)\}", css).group(1)
         self.assertIn("margin-top: auto", body)
-        # The last line stays clear of the phone bar.
-        self.assertIn("var(--foot-room, var(--bottom-inset))", body)
+        # The same air above and below; on a phone the room below also clears the bar.
+        self.assertIn("padding: var(--space-2_5) 0 var(--foot-room, calc(var(--space-2_5) + var(--safe-bottom)))", body)
         for boxed in ("background:", "border:", "backdrop-filter:"):
             self.assertNotIn(boxed, body)
 
@@ -276,7 +277,9 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
 
     def test_block_and_update_buttons(self):
         users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("btn-warn", users)
+        # Blocking is a neutral item of the menu; only deleting is red (DESIGN_SYSTEM.md, «منوی بازشو»).
+        self.assertNotIn("btn-warn", users)
+        self.assertIn("btn-danger", users)
         upd = (ROOT / "app/web/templates/_settings_update.html").read_text(encoding="utf-8")
         self.assertIn('id="upd-start"', upd)
 
