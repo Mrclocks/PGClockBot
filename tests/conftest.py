@@ -39,6 +39,10 @@ _silence_opentelemetry_logs()
 if os.environ.get("TEST_DATABASE_URL", "").strip():
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"].strip()
 
+# Without a key the app writes a new one to .env. Parallel workers of a fresh checkout did that at the same moment,
+# each replacing the key another had already signed its sessions with. A key a developer or CI sets is kept.
+os.environ.setdefault("WEB_SECRET", "one-key-for-every-worker-of-this-test-run")
+
 try:
     from tests import postgres_support  # must follow the DATABASE_URL override
 except ModuleNotFoundError:
