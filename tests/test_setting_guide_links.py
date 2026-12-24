@@ -44,10 +44,10 @@ class SettingGuideLinkTests(unittest.TestCase):
         self.assertIn("aria-label=", link)
         self.assertNotIn("setting-help-summary", block)
 
-    def test_other_switches_keep_their_folded_help(self) -> None:
+    def test_other_switches_show_their_help_as_one_line(self) -> None:
         block = _switch_help(self._settings_page(), "pay_bbc_enabled")
         self.assertEqual(_guide_links(block), [])
-        self.assertIn("setting-help-summary", block)
+        self.assertIn('<small class="muted">', block)
 
     def test_the_settings_modal_section_header_links_to_the_guide_too(self) -> None:
         html = _page(

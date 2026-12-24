@@ -1,128 +1,33 @@
-<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#09090b" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="راهنمای PGClockBot" />
-  <title>{{ title }} · راهنمای PGClockBot</title>
-  <meta name="description" content="{{ summary }}" />
-  <link rel="stylesheet" href="{{ root }}fonts.css" />
-  <link rel="stylesheet" href="{{ root }}guide.css" />
-  <link rel="icon" href="{{ root }}logo-64.png" type="image/png" />
-</head>
-<body>
-  <div class="guide-shell" id="guide-shell">
-    <div class="guide-atmosphere" aria-hidden="true">
-      <span class="guide-orb guide-orb-a"></span>
-      <span class="guide-orb guide-orb-b"></span>
-      <span class="guide-grid"></span>
+{% extends "_layout.html" %}
+{% block main %}
+<article class="guide-article">
+  <header class="guide-head">
+    <div class="guide-head-row">
+      <span class="guide-tile guide-tile--{{ page_tone }}" aria-hidden="true">{{ icon_svg }}</span>
+      <span class="guide-kicker">{{ page_group }}</span>
     </div>
-
-    <header class="guide-topbar">
-      <a class="guide-brand" href="{{ root }}index.html">
-        <span class="guide-brand-mark" aria-hidden="true">PG</span>
-        <span class="guide-brand-text">
-          <span class="guide-brand-name">راهنمای PGClockBot</span>
-          <span class="guide-brand-sub">آموزش وب‌پنل و ربات</span>
-        </span>
-      </a>
-      <div class="guide-topbar-actions">
-        <a class="guide-panel-link" href="/home">بازگشت به پنل</a>
-        <button type="button" class="guide-icon-btn guide-menu-btn" id="guide-menu-toggle" aria-label="باز کردن فهرست" aria-expanded="false" aria-controls="guide-sidebar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <div class="guide-scrim" id="guide-scrim" hidden></div>
-
-    <div class="guide-layout">
-      <aside class="guide-sidebar" id="guide-sidebar" aria-label="فهرست راهنما">
-        <div class="guide-sidebar-head">
-          <span class="guide-sidebar-title">فهرست راهنما</span>
-          <button type="button" class="guide-icon-btn" id="guide-side-close" aria-label="بستن فهرست">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-        </div>
-
-        <div class="guide-search">
-          <label class="guide-search-label" for="guide-search-input">جستجو</label>
-          <input type="search" id="guide-search-input" placeholder="مثلاً رسید، پلن، نود…" autocomplete="off" aria-label="جستجو در راهنما" />
-          <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
-        </div>
-
-        <nav class="guide-nav" aria-label="بخش‌ها">
-          {% for group in nav_groups %}
-          <div class="guide-nav-group{% if group.tone %} guide-nav-group--{{ group.tone }}{% endif %}">
-            <div class="guide-nav-group-title">
-              {{ group.icon_svg }}
-              <span>{{ group.title }}</span>
-            </div>
-            {% for item in group.topics %}
-            <a class="guide-nav-link{% if item.id == page_id %} is-active{% endif %}" href="{{ root }}{{ item.slug }}/index.html">
-              <span class="guide-nav-icon" aria-hidden="true">{{ item.icon_svg }}</span>
-              <span class="guide-nav-text">{{ item.title }}</span>
-            </a>
-            {% endfor %}
-          </div>
-          {% endfor %}
-        </nav>
-      </aside>
-
-      <main class="guide-main">
-        <article class="guide-article">
-          <nav class="guide-breadcrumb" aria-label="مسیر">
-            <a href="{{ root }}index.html">راهنما</a>
-            <span class="guide-crumb-sep" aria-hidden="true">/</span>
-            <span>{{ title }}</span>
-          </nav>
-
-          <header class="guide-hero{% if page_tone %} guide-hero--{{ page_tone }}{% endif %}">
-            <div class="guide-hero-icon" aria-hidden="true">{{ icon_svg }}</div>
-            <p class="guide-kicker">آموزش گام‌به‌گام</p>
-            <h1 class="guide-title">{{ title }}</h1>
-            {% if summary %}<p class="guide-lead">{{ summary }}</p>{% endif %}
-            <div class="guide-meta">
-              {% if panel_path %}
-              <span class="guide-chip">در پنل: <a href="{{ panel_href }}" data-panel-path="{{ panel_path }}">{{ panel_path }}</a></span>
-              {% endif %}
-              {% if roles_label %}
-              <span class="guide-chip">مخاطب: {{ roles_label }}</span>
-              {% endif %}
-            </div>
-          </header>
-
-          <div class="guide-content">
-            {{ body_html | safe }}
-          </div>
-
-          <nav class="guide-pager" aria-label="صفحه قبل و بعد">
-            {% if prev %}
-            <a class="guide-pager-btn guide-pager-prev" href="{{ root }}{{ prev.slug }}/index.html">
-              <span class="guide-pager-dir">قبلی</span>
-              <span class="guide-pager-title">{{ prev.title }}</span>
-            </a>
-            {% else %}
-            <span class="guide-pager-btn guide-pager-prev is-empty" aria-hidden="true"></span>
-            {% endif %}
-            {% if next %}
-            <a class="guide-pager-btn guide-pager-next" href="{{ root }}{{ next.slug }}/index.html">
-              <span class="guide-pager-dir">بعدی</span>
-              <span class="guide-pager-title">{{ next.title }}</span>
-            </a>
-            {% else %}
-            <span class="guide-pager-btn guide-pager-next is-empty" aria-hidden="true"></span>
-            {% endif %}
-          </nav>
-        </article>
-      </main>
-    </div>
+    <h1 class="guide-title">{{ title }}</h1>
+    <p class="guide-lead">{{ summary }}</p>
+    {% if panel_path and panel_path != '/help/' %}
+    <a class="guide-btn" href="{{ panel_href }}" data-panel-path="{{ panel_path }}">{{ icon('external') }}<span>باز کردن در پنل</span></a>
+    {% endif %}
+  </header>
+  {% if sections | length > 1 %}
+  <nav class="guide-toc" aria-label="بخش‌های این صفحه">
+    {% for section in sections %}<a class="guide-chip" href="#{{ section.id }}">{{ section.title }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  <div class="guide-content">
+    {{ body_html | safe }}
   </div>
-  <script src="{{ root }}guide.js" defer></script>
-</body>
-</html>
+  <p class="guide-roles">این صفحه برای: {{ roles_label }}</p>
+  <nav class="guide-pager" aria-label="صفحه قبل و بعد">
+    {% if prev %}
+    <a class="guide-pager-btn" href="{{ root }}{{ prev.slug }}/index.html"><span>قبلی</span><strong>{{ prev.title }}</strong></a>
+    {% endif %}
+    {% if next %}
+    <a class="guide-pager-btn guide-pager-next" href="{{ root }}{{ next.slug }}/index.html"><span>بعدی</span><strong>{{ next.title }}</strong></a>
+    {% endif %}
+  </nav>
+</article>
+{% endblock %}

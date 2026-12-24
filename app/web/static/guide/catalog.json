@@ -1,205 +1,415 @@
 {
   "start": {
-    "title": "شروع سریع",
-    "summary": "نصب، ویزارد اولیه و اولین ورود به وب‌پنل را قدم‌به‌قدم یاد بگیرید.",
+    "title": "راه‌اندازی از صفر",
+    "summary": "از نصب روی سرور تا اولین فروش، قدم‌به‌قدم.",
     "slug": "start",
-    "panel": "/"
+    "panel": "/home"
+  },
+  "menu": {
+    "title": "هر چیز کجاست",
+    "summary": "پنج بخش پنل و جای هر صفحه.",
+    "slug": "menu",
+    "panel": "/home"
   },
   "roles": {
-    "title": "نقش‌ها و دسترسی‌ها",
-    "summary": "مالک، نماینده، ادمین پاسارگارد و نمایندهٔ زیرمجموعه چه چیزی می‌بینند.",
+    "title": "چه کسی چه می‌بیند",
+    "summary": "فرق مالک، نماینده، زیرنماینده و ادمین پاسارگارد.",
     "slug": "roles",
     "panel": "/home"
   },
   "home": {
-    "title": "داشبورد",
-    "summary": "نمای کلی وضعیت سرور، هشدارهای مهم و میانبرهای روزمره از صفحهٔ داشبورد.",
+    "title": "امروز",
+    "summary": "کارهای منتظر شما، فروش امروز و ساختن سریع در یک صفحه.",
     "slug": "home",
     "panel": "/home"
   },
   "inbox": {
     "title": "مرکز اقدام",
-    "summary": "رسیدهای منتظر، تیکت‌ها و هشدارهای انقضا/حجم را از یک جا ببینید و جمع کنید.",
+    "summary": "فهرست کامل کارهایی که منتظر شماست.",
     "slug": "inbox",
     "panel": "/inbox"
   },
-  "settings-panel": {
-    "title": "تنظیمات سیستم",
-    "summary": "اتصال ربات و پاسارگارد، بکاپ، امنیت ورود، PWA، دامنه‌ها و آپدیت — تنظیمات خودِ پنل، نه ربات فروشگاه.",
-    "slug": "settings-panel",
-    "panel": "/settings?tab=backup"
-  },
-  "bot-dashboard": {
-    "title": "نمای کلی فروشگاه",
-    "summary": "آمار فروشگاه، سفارش‌ها و سلامت ربات تلگرام را یک‌جا ببینید.",
-    "slug": "bot-dashboard",
-    "panel": "/dashboard"
-  },
   "users": {
-    "title": "کاربران ربات",
-    "summary": "مشتریان تلگرام، موجودی کیف پول، سرویس‌ها و فیلترهای انقضا/حجم کم.",
+    "title": "کاربران",
+    "summary": "پیدا کردن مشتری، سرویس‌ها، کیف پول، پیام و تمدید.",
     "slug": "users",
     "panel": "/users"
   },
-  "finance": {
-    "title": "مالی",
-    "summary": "سفارش‌ها، رسید کارت‌به‌کارت، درگاه و تأیید/رد پرداخت‌ها.",
-    "slug": "finance",
-    "panel": "/finance"
-  },
-  "payment-gateways": {
-    "title": "درگاه‌های پرداخت",
-    "summary": "راه‌اندازی درگاه آنلاین هر فروشگاه: کلیدها، وب‌هوک، واحد مبلغ و تأیید خودکار پرداخت.",
-    "slug": "payment-gateways",
-    "panel": "/settings?tab=payment"
-  },
-  "plans": {
-    "title": "پلن‌ها",
-    "summary": "ساخت و ویرایش پلن فروش، اتصال به قالب پاسارگارد و بسته‌های حجم و زمان.",
-    "slug": "plans",
-    "panel": "/plans"
-  },
-  "tickets": {
-    "title": "پشتیبانی",
-    "summary": "تیکت‌های کاربران ربات و گفتگوی داخلی نماینده با مالک.",
-    "slug": "tickets",
-    "panel": "/tickets"
-  },
-  "broadcast": {
-    "title": "پیام گروهی",
-    "summary": "ارسال پیام همگانی به کاربران ربات با فیلتر مخاطب.",
-    "slug": "broadcast",
-    "panel": "/broadcast"
-  },
-  "loyalty": {
-    "title": "باشگاه مشتریان",
-    "summary": "امتیاز، سطح، پاداش و گردونه — و بخش بازاریابی (تخفیف‌ها، کد هدیه، کمپین) که کنار آن است.",
-    "slug": "loyalty",
-    "panel": "/loyalty"
-  },
-  "message-variables": {
-    "title": "متغیرهای پیام",
-    "summary": "جایگزین‌هایی مثل {name} و {amount} که در متن‌های ربات پر می‌شوند.",
-    "slug": "message-variables",
-    "panel": "/message-variables"
-  },
-  "settings-bot": {
-    "title": "تنظیمات ربات",
-    "summary": "ظاهر، متن‌ها و دکمه‌ها، فروش و تحویل سرویس، و هشدارهای ربات تلگرام؛ برای نماینده «تنظیمات فروشگاه».",
-    "slug": "settings-bot",
-    "panel": "/settings"
-  },
-  "resellers": {
-    "title": "نمایندگان",
-    "summary": "ساخت نماینده، پلن نمایندگی، دسترسی وب و ربات شخصی نماینده.",
-    "slug": "resellers",
-    "panel": "/resellers"
-  },
-  "reseller-applications": {
-    "title": "درخواست‌های نمایندگی",
-    "summary": "بررسی و تأیید درخواست‌هایی که کاربر از داخل ربات فرستاده است.",
-    "slug": "reseller-applications",
-    "panel": "/resellers/applications"
-  },
-  "funnel": {
-    "title": "رفتار کاربر",
-    "summary": "مسیر کاربر از ورود تا خرید را ببینید و نقاط ریزش را پیدا کنید.",
-    "slug": "funnel",
-    "panel": "/funnel"
-  },
-  "shop-isolation": {
-    "title": "جداسازی فروشگاه‌ها",
-    "summary": "هر فروشگاه ایزوله است: سرویس، تیکت، پرداخت و امتیاز هر ربات فقط در همان ربات دیده می‌شود.",
-    "slug": "shop-isolation",
-    "panel": "/service-shop-review"
-  },
-  "discounts": {
-    "title": "تخفیف‌ها",
-    "summary": "تخفیف زمان‌دار یا کاهش دائمی قیمت برای همهٔ پلن‌ها، یک پلن یا یک دسته.",
-    "slug": "discounts",
-    "panel": "/catalog-discounts"
-  },
-  "gift-codes": {
-    "title": "کد هدیه",
-    "summary": "کد شارژ کیف پول یا تخفیف درصدی با سقف مصرف و تاریخ انقضا برای مشتریان فروشگاه.",
-    "slug": "gift-codes",
-    "panel": "/gift-codes"
+  "held-services": {
+    "title": "سرویس‌های غیرفعال‌شده",
+    "summary": "سرویس‌هایی که شما با نوشتن علت خاموش کرده‌اید.",
+    "slug": "held-services",
+    "panel": "/services/held"
   },
   "service-import": {
     "title": "افزودن سرویس قبلی",
-    "summary": "اتصال سرویس موجود مشتری با لینک اشتراک، فوری یا با تأیید ادمین.",
+    "summary": "وصل کردن سرویسی که مشتری از قبل دارد.",
     "slug": "service-import",
+    "panel": "/settings?tab=service_import"
+  },
+  "tickets": {
+    "title": "پشتیبانی",
+    "summary": "جواب دادن به تیکت مشتری و تنظیم پشتیبان‌ها.",
+    "slug": "tickets",
+    "panel": "/tickets"
+  },
+  "outage-reports": {
+    "title": "گزارش قطعی",
+    "summary": "مشتری‌ها می‌گویند کدام کانفیگ، با کدام اینترنت و در کدام استان وصل نمی‌شود.",
+    "slug": "outage-reports",
+    "panel": "/outage-reports"
+  },
+  "finance": {
+    "title": "مالی",
+    "summary": "رسیدها، سفارش‌ها، تحویل‌های ناموفق و گزارش فروش.",
+    "slug": "finance",
+    "panel": "/finance"
+  },
+  "delivery-failed": {
+    "title": "پول داد، سرویس نگرفت",
+    "summary": "تحویل ناموفق را پیدا و درست کنید.",
+    "slug": "delivery-failed",
+    "panel": "/finance?tab=delivery"
+  },
+  "deposits": {
+    "title": "واریزها و فروش دستی",
+    "summary": "ثبت فروش بیرون از ربات و جلوگیری از رسید تکراری.",
+    "slug": "deposits",
+    "panel": "/deposits"
+  },
+  "trust": {
+    "title": "رد رسید و اعتماد مشتری",
+    "summary": "دلیل‌های آمادهٔ رد رسید و امتیازی که مشتری بدحساب را نشان می‌دهد.",
+    "slug": "trust",
+    "panel": "/trust"
+  },
+  "store": {
+    "title": "فروشگاه",
+    "summary": "هر چیزی که می‌فروشید و هر کاری که فروش را بیشتر می‌کند.",
+    "slug": "store",
+    "panel": "/store"
+  },
+  "plans": {
+    "title": "پلن‌ها",
+    "summary": "ساختن پلن، دسته، بستهٔ حجم و زمان، تست، دلخواه و فروش عمده.",
+    "slug": "plans",
+    "panel": "/plans"
+  },
+  "trial-users": {
+    "title": "کاربران تست",
+    "summary": "چه کسانی تست گرفته‌اند و کدامشان خرید کرده‌اند.",
+    "slug": "trial-users",
+    "panel": "/trial-users"
+  },
+  "broadcast": {
+    "title": "پیام گروهی",
+    "summary": "پیام به گروهی از کاربران، با عکس، دکمه و زمان‌بندی.",
+    "slug": "broadcast",
+    "panel": "/broadcast"
+  },
+  "channels": {
+    "title": "کانال‌ها",
+    "summary": "پست با دکمهٔ خرید در کانال، از داخل پنل.",
+    "slug": "channels",
+    "panel": "/channels"
+  },
+  "discounts": {
+    "title": "تخفیف‌ها",
+    "summary": "تخفیف زمان‌دار یا کاهش دائمی قیمت.",
+    "slug": "discounts",
+    "panel": "/catalog-discounts"
+  },
+  "auto-discounts": {
+    "title": "تخفیف خودکار",
+    "summary": "تخفیف بدون کد، برای اولین خرید، مشتری قدیمی یا برگشتی.",
+    "slug": "auto-discounts",
+    "panel": "/discount-rules"
+  },
+  "random-discounts": {
+    "title": "تخفیف تصادفی",
+    "summary": "کمی تفاوت در مبلغ هر سفارش تا رسیدها با هم قاطی نشوند.",
+    "slug": "random-discounts",
+    "panel": "/random-discounts"
+  },
+  "gift-codes": {
+    "title": "کد هدیه",
+    "summary": "کد شارژ کیف پول یا کد تخفیف درصدی.",
+    "slug": "gift-codes",
+    "panel": "/gift-codes"
+  },
+  "loyalty": {
+    "title": "باشگاه مشتریان",
+    "summary": "امتیاز خرید، جایزه، سطح و چرخ شانس.",
+    "slug": "loyalty",
+    "panel": "/loyalty"
+  },
+  "referral": {
+    "title": "دعوت دوستان",
+    "summary": "پاداش کسی که دوستش را می‌آورد و هدیهٔ هر دو طرف.",
+    "slug": "referral",
+    "panel": "/loyalty?tab=referral"
+  },
+  "cashback": {
+    "title": "کش‌بک",
+    "summary": "بخشی از خرید به کیف پول مشتری برمی‌گردد.",
+    "slug": "cashback",
+    "panel": "/cashback"
+  },
+  "funnel": {
+    "title": "رفتار کاربر",
+    "summary": "مشتری در کدام قدم خرید را رها می‌کند.",
+    "slug": "funnel",
+    "panel": "/funnel"
+  },
+  "resellers": {
+    "title": "نمایندگان",
+    "summary": "ساختن نماینده، پلنش، دسترسی‌هایش و ربات خودش.",
+    "slug": "resellers",
+    "panel": "/resellers"
+  },
+  "reseller-plans": {
+    "title": "پلن نماینده",
+    "summary": "اشتراک ثابت، پرداخت به اندازهٔ مصرف و بستهٔ اضافه برای نماینده‌ها.",
+    "slug": "reseller-plans",
+    "panel": "/plans?tab=resellers"
+  },
+  "payg": {
+    "title": "پرداخت به اندازهٔ مصرف (PAYG)",
+    "summary": "نماینده کیف پولش را شارژ می‌کند و هزینهٔ مصرف از آن کم می‌شود.",
+    "slug": "payg",
+    "panel": "/finance/payg"
+  },
+  "reseller-applications": {
+    "title": "درخواست‌های نمایندگی",
+    "summary": "تأیید یا رد کسی که از ربات درخواست داده است.",
+    "slug": "reseller-applications",
+    "panel": "/resellers/applications"
+  },
+  "shop-isolation": {
+    "title": "جدا بودن فروشگاه‌ها",
+    "summary": "هر ربات فقط مشتری و سرویس خودش را می‌بیند.",
+    "slug": "shop-isolation",
+    "panel": "/service-shop-review"
+  },
+  "for-resellers": {
+    "title": "اگر نماینده هستید",
+    "summary": "فروشگاه خودتان را راه بیندازید و اشتراکتان را تمدید کنید.",
+    "slug": "for-resellers",
+    "panel": "/home"
+  },
+  "settings-bot": {
+    "title": "تنظیمات ربات",
+    "summary": "نام، خوش‌آمد، منو، متن‌ها، رنگ‌ها و هشدارهای ربات.",
+    "slug": "settings-bot",
     "panel": "/settings"
+  },
+  "bot-menu": {
+    "title": "منو، دکمه‌ها و رنگ‌ها",
+    "summary": "ترتیب دکمه‌های ربات، نوشته و رنگ هر کدام.",
+    "slug": "bot-menu",
+    "panel": "/settings?tab=menu"
+  },
+  "message-variables": {
+    "title": "متن‌ها و متغیرها",
+    "summary": "عوض کردن متن پیام‌ها و پر شدن خودکار نام و مبلغ.",
+    "slug": "message-variables",
+    "panel": "/message-variables"
+  },
+  "telegram-alerts": {
+    "title": "هشدارها در تلگرام",
+    "summary": "کدام خبرها به تلگرام شما بیاید.",
+    "slug": "telegram-alerts",
+    "panel": "/settings?tab=notifications"
+  },
+  "miniapp": {
+    "title": "مینی‌اپ",
+    "summary": "فروشگاه داخل خود تلگرام، با رنگ دلخواه شما.",
+    "slug": "miniapp",
+    "panel": "/settings?tab=miniapp"
+  },
+  "payment-gateways": {
+    "title": "روش‌های پرداخت",
+    "summary": "کارت به کارت، درگاه آنلاین، رمزارز، کیف پول و استارز.",
+    "slug": "payment-gateways",
+    "panel": "/finance?settings=payment"
+  },
+  "customer-rules": {
+    "title": "ورود، قوانین و تقلب",
+    "summary": "کانال اجباری، ورود با تأیید، قوانین و جلوگیری از رسید جعلی.",
+    "slug": "customer-rules",
+    "panel": "/settings?tab=limits"
+  },
+  "customer-services": {
+    "title": "کارهایی که مشتری خودش می‌کند",
+    "summary": "تمدید خودکار، توقف موقت، انتقال، رزرو، تغییر لینک، اضطراری و لغو.",
+    "slug": "customer-services",
+    "panel": "/settings?tab=service_actions"
+  },
+  "customer-alerts": {
+    "title": "اعلان‌های مشتری",
+    "summary": "یادآوری پایان حجم و زمان و خبرهای سرویس به مشتری.",
+    "slug": "customer-alerts",
+    "panel": "/settings?tab=customer_alerts"
+  },
+  "delivery": {
+    "title": "تحویل و آموزش اتصال",
+    "summary": "نام سرویس، QR اشتراک و آموزش وصل شدن.",
+    "slug": "delivery",
+    "panel": "/settings?tab=delivery"
+  },
+  "faq": {
+    "title": "سوالات متداول و لینک‌های سریع",
+    "summary": "جواب آماده برای سؤال پرتکرار و لینک مستقیم به هر بخش ربات.",
+    "slug": "faq",
+    "panel": "/faq"
+  },
+  "settings-panel": {
+    "title": "تنظیمات",
+    "summary": "فهرست همهٔ تنظیمات و جای هر کدام.",
+    "slug": "settings-panel",
+    "panel": "/panel-settings"
+  },
+  "bot-connection": {
+    "title": "اتصال ربات و پاسارگارد",
+    "summary": "توکن ربات، ادمین‌ها و ورود به پاسارگارد.",
+    "slug": "bot-connection",
+    "panel": "/settings?tab=bot"
+  },
+  "backup": {
+    "title": "بکاپ و ریستور",
+    "summary": "نگه داشتن اطلاعات و برگرداندن آن.",
+    "slug": "backup",
+    "panel": "/settings?tab=backup"
+  },
+  "update": {
+    "title": "آپدیت",
+    "summary": "گرفتن نسخهٔ تازه بدون از دست رفتن اطلاعات.",
+    "slug": "update",
+    "panel": "/settings?tab=update"
+  },
+  "domains": {
+    "title": "دامنه و HTTPS",
+    "summary": "نشانی امن پنل و مینی‌اپ.",
+    "slug": "domains",
+    "panel": "/settings?tab=ssl"
+  },
+  "appearance": {
+    "title": "ظاهر و برند پنل",
+    "summary": "نام، لوگو، رنگ، نوار گوشی و نصب پنل مثل اپ.",
+    "slug": "appearance",
+    "panel": "/settings?tab=pwa"
+  },
+  "security": {
+    "title": "رمز و امنیت",
+    "summary": "رمز پنل، ورود دومرحله‌ای و دستگاه‌های واردشده.",
+    "slug": "security",
+    "panel": "/security"
+  },
+  "assistant": {
+    "title": "دستیار هوشمند",
+    "summary": "پرسیدن از پنل به‌جای گشتن.",
+    "slug": "assistant",
+    "panel": "/settings/assistant"
+  },
+  "proxy": {
+    "title": "پروکسی خروجی",
+    "summary": "وقتی سرور به تلگرام، پاسارگارد یا درگاه نمی‌رسد.",
+    "slug": "proxy",
+    "panel": "/settings/proxy"
+  },
+  "tools": {
+    "title": "ابزار و پاکسازی",
+    "summary": "سلامت سیستم، نگهداری سرور و پاک کردن چیزهای مانده.",
+    "slug": "tools",
+    "panel": "/tools"
+  },
+  "service-cleanup": {
+    "title": "پاکسازی سرویس‌ها",
+    "summary": "سرویس تمام‌شده‌ای که تمدید نشده، بعد از مهلت خودش حذف می‌شود.",
+    "slug": "service-cleanup",
+    "panel": "/service-cleanup"
+  },
+  "staff-actions": {
+    "title": "گزارش کارکنان",
+    "summary": "چه کسی، کی، چه کاری کرده است.",
+    "slug": "staff-actions",
+    "panel": "/staff-actions"
+  },
+  "bot-dashboard": {
+    "title": "نمای کلی فروشگاه",
+    "summary": "فروش، کاربران و وضعیت سرور ربات در یک نگاه.",
+    "slug": "bot-dashboard",
+    "panel": "/dashboard"
   },
   "connection-status": {
     "title": "تست اتصال سرویس",
-    "summary": "تست خودکار کانفیگ‌ها از سمت سرور و نمایش وضعیت آن‌ها به ادمین و مشتریان.",
+    "summary": "ربات خودش کانفیگ‌ها را آزمایش می‌کند و سالم بودنشان را نشان می‌دهد.",
     "slug": "connection-status",
     "panel": "/connection-status"
   },
-  "telegram-alerts": {
-    "title": "هشدارهای پنل در تلگرام",
-    "summary": "اعلان نسخهٔ جدید، پر شدن ظرفیت و تحویل ناموفق؛ هر کدام جدا قابل خاموش‌کردن است.",
-    "slug": "telegram-alerts",
-    "panel": "/settings"
-  },
   "pg-overview": {
-    "title": "نمای کلی پاسارگارد",
-    "summary": "وضعیت اتصال به پنل پاسارگارد و میانبر بخش‌های زیرمجموعه.",
+    "title": "پاسارگارد",
+    "summary": "سلامت سرور و راه رسیدن به کاربران، نودها و ساختار.",
     "slug": "pg-overview",
     "panel": "/pg"
   },
   "pg-users": {
     "title": "کاربران پاسارگارد",
-    "summary": "مدیریت یوزرهای VPN روی پاسارگارد از داخل وب‌پنل ربات.",
+    "summary": "حجم، انقضا، دستگاه و لینک هر حساب روی سرور.",
     "slug": "pg-users",
     "panel": "/pg/users"
   },
-  "pg-admins": {
-    "title": "ادمین پاسارگارد",
-    "summary": "ساخت ادمین فرعی، اعطای وب‌پنل و تبدیل به نماینده فروشگاه.",
-    "slug": "pg-admins",
-    "panel": "/pg/admins"
-  },
   "pg-nodes": {
     "title": "نودها",
-    "summary": "مشاهده و مدیریت نودهای پاسارگارد و وضعیت سلامت آن‌ها.",
+    "summary": "وصل بودن سرورهای خروجی و اتصال دوباره.",
     "slug": "pg-nodes",
     "panel": "/pg/nodes"
   },
   "pg-groups": {
     "title": "گروه‌ها",
-    "summary": "گروه‌های اینباند پاسارگارد برای اتصال پلن‌ها و محدودیت دسترسی.",
+    "summary": "کدام اینباندها برای کاربر باز باشد.",
     "slug": "pg-groups",
     "panel": "/pg/groups"
   },
-  "pg-inbounds": {
-    "title": "اینباندها",
-    "summary": "فهرست اینباندها و ارتباطشان با گروه‌ها و قالب‌ها.",
-    "slug": "pg-inbounds",
-    "panel": "/pg/inbounds"
-  },
   "pg-hosts": {
     "title": "هاست‌ها",
-    "summary": "هاست‌های نمایشی اشتراک و تنظیمات مرتبط در پاسارگارد.",
+    "summary": "نشانی‌ای که در کانفیگ مشتری دیده می‌شود.",
     "slug": "pg-hosts",
     "panel": "/pg/hosts"
   },
   "pg-templates": {
     "title": "قالب‌های کاربر",
-    "summary": "قالب‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.",
+    "summary": "الگوی آمادهٔ حجم، مدت و گروه.",
     "slug": "pg-templates",
     "panel": "/pg/templates"
   },
+  "pg-inbounds": {
+    "title": "اینباندها",
+    "summary": "فهرست ورودی‌های هستهٔ پاسارگارد؛ فقط برای دیدن.",
+    "slug": "pg-inbounds",
+    "panel": "/pg/inbounds"
+  },
+  "pg-admins": {
+    "title": "ادمین‌های پاسارگارد",
+    "summary": "چه کسی وارد پاسارگارد شود و با چه سقفی.",
+    "slug": "pg-admins",
+    "panel": "/pg/admins"
+  },
+  "pg-roles": {
+    "title": "نقش ادمین‌ها",
+    "summary": "هر نقش چه کارهایی می‌تواند بکند.",
+    "slug": "pg-roles",
+    "panel": "/pg/roles"
+  },
   "troubleshooting": {
-    "title": "عیب‌یابی سریع",
-    "summary": "ربات جواب نمی‌دهد، لاگین وب، پورت ۹۰۰۰، پاسارگارد و خطاهای رایج دیگر.",
+    "title": "ربات یا پنل کار نمی‌کند",
+    "summary": "از کجا شروع کنم؛ به ترتیب.",
     "slug": "troubleshooting",
-    "panel": "/home"
+    "panel": "/tools/health"
   },
   "deploy-docs": {
-    "title": "انتشار راهنما روی دامنه خودتان",
-    "summary": "چطور خروجی راهنما را روی سرور و دامنه شخصی بالا بیاورید.",
+    "title": "راهنما روی دامنهٔ خودتان",
+    "summary": "همین راهنما را روی یک سایت جدا بگذارید.",
     "slug": "deploy-docs",
     "panel": "/help/"
   }

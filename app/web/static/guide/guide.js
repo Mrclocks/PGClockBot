@@ -1,57 +1,6 @@
 (function () {
   'use strict';
 
-  var shell = document.getElementById('guide-shell') || document.body;
-  var toggle = document.getElementById('guide-menu-toggle');
-  var closeBtn = document.getElementById('guide-side-close');
-  var scrim = document.getElementById('guide-scrim');
-  var sidebar = document.getElementById('guide-sidebar');
-
-  function setNav(open) {
-    open = !!open;
-    shell.classList.toggle('nav-open', open);
-    if (scrim) {
-      if (open) scrim.removeAttribute('hidden');
-      else scrim.setAttribute('hidden', '');
-    }
-    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    document.documentElement.style.overflow = open ? 'hidden' : '';
-    document.body.style.overflow = open ? 'hidden' : '';
-  }
-
-  if (toggle) {
-    toggle.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      setNav(!shell.classList.contains('nav-open'));
-    });
-  }
-  if (closeBtn) {
-    closeBtn.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      setNav(false);
-    });
-  }
-  if (scrim) {
-    scrim.addEventListener('click', function (e) {
-      e.preventDefault();
-      setNav(false);
-    });
-  }
-  /* Clicks inside the drawer must not fall through to the scrim/main layer */
-  if (sidebar) {
-    sidebar.addEventListener('click', function (e) {
-      e.stopPropagation();
-    });
-  }
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') setNav(false);
-  });
-  window.addEventListener('resize', function () {
-    if (window.matchMedia('(min-width: 961px)').matches) setNav(false);
-  });
-
   document.querySelectorAll('[data-panel-path]').forEach(function (el) {
     var path = el.getAttribute('data-panel-path') || '';
     if (!path) return;
@@ -63,9 +12,10 @@
         e.preventDefault();
         try {
           navigator.clipboard.writeText(path);
-          var old = el.textContent;
-          el.textContent = 'کپی شد: ' + path;
-          setTimeout(function () { el.textContent = old; }, 1600);
+          var label = el.querySelector('span') || el;
+          var old = label.textContent;
+          label.textContent = 'مسیر کپی شد';
+          setTimeout(function () { label.textContent = old; }, 1600);
         } catch (err) {
           window.prompt('مسیر صفحه در وب‌پنل:', path);
         }
@@ -89,26 +39,35 @@
     return guideRoot + href.replace(/^\.\//, '');
   }
 
-  /* Wrap bare tables like panel `.table-wrap` — whole table scrolls together */
-  document.querySelectorAll('.guide-content table').forEach(function (table) {
-    var parent = table.parentElement;
-    if (
-      parent &&
-      (parent.classList.contains('guide-table-wrap') ||
-        parent.classList.contains('guide-table-scroll'))
-    ) {
-      parent.classList.add('guide-table-wrap');
-      parent.classList.remove('guide-table-scroll');
-      return;
-    }
-    var wrap = document.createElement('div');
-    wrap.className = 'guide-table-wrap';
-    wrap.setAttribute('role', 'region');
-    wrap.setAttribute('aria-label', 'جدول');
-    wrap.tabIndex = 0;
-    table.parentNode.insertBefore(wrap, table);
-    wrap.appendChild(table);
-  });
+  /* On its own domain the guide has no panel to go back to */
+  var home = document.querySelector('[data-panel-home]');
+  if (home && location.pathname.indexOf('/help') !== 0 && location.pathname.indexOf('/static/guide') !== 0) home.remove();
+
+  /* A copy button above every command */
+  if (navigator.clipboard) {
+    document.querySelectorAll('.guide-content pre').forEach(function (pre) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'guide-copy';
+      btn.textContent = 'کپی';
+      btn.addEventListener('click', function () {
+        navigator.clipboard.writeText(pre.textContent).then(function () {
+          btn.textContent = 'کپی شد';
+          setTimeout(function () { btn.textContent = 'کپی'; }, 1600);
+        });
+      });
+      pre.insertAdjacentElement('afterend', btn);
+    });
+  }
+
+  /* A link to a question opens its answer */
+  function openTarget() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  }
+  window.addEventListener('hashchange', openTarget);
+  openTarget();
 
   var input = document.getElementById('guide-search-input');
   var panel = document.getElementById('guide-search-panel');
@@ -129,7 +88,8 @@
       .toLowerCase()
       .replace(/ي/g, 'ی')
       .replace(/ك/g, 'ک')
-      .replace(/[\u064B-\u065F]/g, '')
+      .replace(/[\u064B-\u065F\u0654]/g, '')
+      .replace(/\u200c/g, ' ')
       .trim();
   }
 
@@ -156,12 +116,17 @@
     return s;
   }
 
+  function setOpen(open) {
+    panel.classList.toggle('is-open', open);
+    input.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   var active = -1;
   function render(hits) {
     panel.innerHTML = '';
     if (!hits.length) {
       panel.innerHTML = '<div class="guide-search-empty">نتیجه‌ای پیدا نشد. کلمه ساده‌تری مثل «رسید» یا «پلن» را امتحان کنید.</div>';
-      panel.classList.add('is-open');
+      setOpen(true);
       return;
     }
     hits.slice(0, 8).forEach(function (h, i) {
@@ -174,14 +139,14 @@
       a.querySelector('span').textContent = h.summary || '';
       panel.appendChild(a);
     });
-    panel.classList.add('is-open');
+    setOpen(true);
   }
 
   function runSearch() {
     var q = input.value.trim();
     active = -1;
     if (!q) {
-      panel.classList.remove('is-open');
+      setOpen(false);
       panel.innerHTML = '';
       return;
     }
@@ -203,7 +168,7 @@
   input.addEventListener('keydown', function (e) {
     var hits = panel.querySelectorAll('.guide-search-hit');
     if (e.key === 'Escape') {
-      panel.classList.remove('is-open');
+      setOpen(false);
       input.blur();
       return;
     }
@@ -216,12 +181,12 @@
       e.preventDefault();
       active = Math.max(0, active - 1);
       hits.forEach(function (h, i) { h.classList.toggle('is-active', i === active); });
-    } else if (e.key === 'Enter' && active >= 0 && hits[active]) {
+    } else if (e.key === 'Enter') {
       e.preventDefault();
-      location.href = hits[active].href;
+      location.href = hits[Math.max(0, active)].href;
     }
   });
   document.addEventListener('click', function (e) {
-    if (!e.target.closest('.guide-search')) panel.classList.remove('is-open');
+    if (!e.target.closest('.guide-search')) setOpen(false);
   });
 })();
