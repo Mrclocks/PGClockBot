@@ -17,6 +17,7 @@ from app.db.models import (
     Payment,
     PaymentStatus,
 )
+from app.services.delivery_failure_reasons import loggable_error
 from app.services.delivery_recovery_policy import (
     DELIVERING_STALE_AFTER,
     DELIVERY_IN_PROGRESS,
@@ -50,6 +51,8 @@ async def record_delivery_failure(
     ).scalar_one_or_none()
     msg = (error or "")[:2000]
     now = datetime.now(timezone.utc)
+    # The page shows a fixed reason, so this line is where the detail can be read.
+    logger.warning("delivery failed order=%s payment=%s: %s", order.id, payment_id, loggable_error(msg))
     if existing:
         existing.error = msg
         existing.attempts = int(existing.attempts or 0) + 1

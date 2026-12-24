@@ -9,13 +9,13 @@
   --surface-2: #2c2c2e;
   --line: #38383a;
   --hint: #aeaeb2;
-  --brand: #0091ff;
+  --brand: #0071e3;
   --brand-fg: #5cb8ff;
   --ok: #4ade80;
   --warn: #ffb340;
   --danger-base: #ff6961;
   /* A solid red button; its words are white, as on every solid. */
-  --danger-solid: #ff4245;
+  --danger-solid: #d70015;
   --on-solid: #ffffff;
   --switch-on: #30d158;
 
@@ -27,8 +27,8 @@
   --accent: var(--brand-custom, var(--brand));
   /* Text on a solid accent is always light, in both themes and with every brand colour. */
   --accent-fg: var(--on-solid);
-  --accent-soft: rgba(0, 145, 255, 0.18);
-  --accent-line: rgba(0, 145, 255, 0.45);
+  --accent-soft: rgba(0, 113, 227, 0.18);
+  --accent-line: rgba(0, 113, 227, 0.45);
   --link: var(--brand-fg);
   --danger: var(--danger-base);
   --border: var(--line);
@@ -39,7 +39,7 @@
   --danger-soft: rgba(255, 66, 69, 0.18);
   /* A chosen part of a strip: neutral, as in the panel. A chosen plan or amount: the accent. */
   --pill-bg: rgba(255, 255, 255, 0.14);
-  --sel-bg: rgba(0, 145, 255, 0.16);
+  --sel-bg: rgba(0, 113, 227, 0.16);
   --sel-line: var(--accent);
   --box-bg: var(--surface-2);
   /* A neutral button, on the page and inside a card. */
@@ -122,12 +122,12 @@
   --surface-2: #f0f0f3;
   --line: #e5e5ea;
   --hint: #6c6c70;
-  --brand: #0088ff;
+  --brand: #0071e3;
   --brand-fg: #1757c4;
   --ok: #1a7f37;
   --warn: #9a5b00;
   --danger-base: #c9252d;
-  --danger-solid: #e5202a;
+  --danger-solid: #d70015;
   --switch-on: #34c759;
   --track: #d1d1d6;
   --check-line: color-mix(in srgb, var(--fg) 30%, transparent);
@@ -136,9 +136,9 @@
   --warn-soft: rgba(255, 149, 0, 0.16);
   --danger-soft: rgba(255, 56, 60, 0.12);
   --pill-bg: rgba(0, 0, 0, 0.09);
-  --accent-soft: rgba(0, 136, 255, 0.12);
-  --accent-line: rgba(0, 136, 255, 0.4);
-  --sel-bg: rgba(0, 136, 255, 0.1);
+  --accent-soft: rgba(0, 113, 227, 0.12);
+  --accent-line: rgba(0, 113, 227, 0.4);
+  --sel-bg: rgba(0, 113, 227, 0.1);
   --glass-bg: rgba(255, 255, 255, 0.66);
   --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
@@ -480,7 +480,7 @@ svg { flex-shrink: 0; }
 
 /* ---------- buttons ----------
    One capsule for every button, as in the panel: a solid fill, no border, its icon before its words. The main action
-   is the accent, .ghost the neutral fill, .is-danger red (لغو، رد، انصراف); .is-warn and .is-copied their tone's shade. */
+   is the accent, .ghost the neutral fill, .is-danger red (لغو، رد); .is-warn and .is-copied their tone's shade. */
 .btn {
   --btn-bg: var(--accent);
   --btn-fg: var(--accent-fg);
@@ -749,6 +749,8 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
   color: var(--fg); text-align: start; cursor: pointer;
 }
 .card .plan-option, .sheet .plan-option { background: var(--box-bg); }
+/* Second lines on the accent's wash are a step darker than on a plain card, so they stay readable on it. */
+:is(.plan-option.is-selected, .method-option:has(input:checked), .bubble.is-staff) { --muted-fg: color-mix(in srgb, var(--fg) 74%, transparent); }
 :is(.view, .card, .sheet) .plan-option.is-selected { box-shadow: inset 0 0 0 1.5px var(--sel-line); background: var(--sel-bg); }
 .plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .plan-meta strong { font-size: var(--fs-3); font-weight: 700; }

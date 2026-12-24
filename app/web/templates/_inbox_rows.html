@@ -14,7 +14,7 @@
       </a>
       {% if entry.dismiss_key %}
       <button type="button" class="inbox-row-dismiss" data-inbox-dismiss="{{ entry.dismiss_key }}"
-              {% if entry.entity_id %}data-inbox-entity="{{ entry.entity_id }}" {% endif %}aria-label="حذف اعلان: {{ entry.title | fa }}">
+              {% if entry.entity_id %}data-inbox-entity="{{ entry.entity_id }}" {% endif %}aria-label="پنهان کن: {{ entry.title | fa }}">
         {{ icon('close') }}
       </button>
       {% endif %}

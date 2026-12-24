@@ -6,7 +6,7 @@
 {% set presets = miniapp_accent_presets %}
 {% set saved = (values.get('miniapp_accent_color', '') or '')|lower %}
 {% set accent = saved if saved in presets|map('first')|list else '' %}
-{% set preview = accent or '#0088ff' %}
+{% set preview = accent or '#0071e3' %}
 
 {% if shop_mode %}
   {% include "_shop_miniapp_switch.html" %}
@@ -21,8 +21,8 @@
     <fieldset class="miniapp-accent" data-miniapp-accent>
       <legend>رنگ برند</legend>
       <div class="color-tag-picker" role="radiogroup" aria-label="رنگ برند مینی‌اپ">
-        <label class="color-tag-option" style="--tag-color: #0088ff">
-          <input type="radio" name="miniapp_accent_color" value="" data-accent="#0088ff" {% if not accent %}checked{% endif %} />
+        <label class="color-tag-option" style="--tag-color: #0071e3">
+          <input type="radio" name="miniapp_accent_color" value="" data-accent="#0071e3" {% if not accent %}checked{% endif %} />
           <span class="accent-dot" aria-hidden="true"></span><span class="color-tag-label">پیش‌فرض</span>
         </label>
         {% for hex, title in presets %}

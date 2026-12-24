@@ -21,8 +21,8 @@
     <button type="button" class="btn btn-danger" data-receipt-reject-open="/payments/{{ p.id }}/reject"
             data-reject-label="{{ name }}، {{ p.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
     {% endif %}
+    {% if has_receipt %}{{ receipt_opener(p, 'todo-receipt') }}{% endif %}
     {% call row_actions() %}
-      {% if has_receipt %}{{ receipt_opener(p) }}{% endif %}
       {% if p.method == 'card' and p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
       <a class="btn btn-ghost btn-sm" href="/deposits/payment/{{ p.id }}">{{ icon('search', 'btn-ico') }}بررسی واریز</a>
       {% endif %}

@@ -1111,3 +1111,9 @@ tests/test_assistant_pages.py
 tests/test_assistant_bot.py
 tests/test_assistant_window.py
 tests/test_plan_children_right.py
+
+# «منتظر» in «مالی»: only this shop's receipts, orders and wallet top-ups alike, counted by the home page's rule.
+tests/test_finance_waiting_receipts.py
+# Failed deliveries and connection checks: no raw provider or database text, token or internal address on a page or in a log.
+tests/test_delivery_failure_reasons.py
+tests/test_link_fault_messages.py

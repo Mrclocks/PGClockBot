@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
 from app.services.authz import authz_from_staff, can_shop
+from app.services.bot_link import SHARED_TOKEN, no_token_status, shop_bot_status
 from app.services.dashboard_trend import empty_trend, own_account_summary, sales_trend
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.host_gauges import gauges_json, local_host_gauges
@@ -20,7 +21,7 @@ from app.services.identity_chrome import hierarchy_identity
 from app.services.inbox_entries import inbox_entries
 from app.services.jalali_date import today_label
 from app.services.nav_areas import HubRow, create_links, panel_nav
-from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
+from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, home_inbox_count, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
@@ -291,6 +292,12 @@ async def _safe_settings(session: AsyncSession, *, reseller_id: int | None) -> d
     return ui if isinstance(ui, dict) else {}
 
 
+async def _with_inbox_count(session: AsyncSession, request, staff: dict, ctx: dict) -> dict:
+    """The page's context with the bell's count, so «همهٔ … مورد» and the bell say one number."""
+    shown = len((ctx.get("action_center") or {}).get("entries") or [])
+    return {**ctx, "inbox_count": await home_inbox_count(session, request, staff, shown=shown)}
+
+
 async def _visible_action_center(session: AsyncSession, staff: dict, action_center: dict) -> dict:
     """The action center without the items this staff member dismissed."""
     try:
@@ -447,14 +454,10 @@ async def _shop_bot_probe(profile) -> dict:
     bot_token = ((reveal_bot_token(profile.bot_token) if profile else None) or "").strip()
     main_token = (get_settings().bot_token or "").strip()
     if not bot_token or (main_token and bot_token == main_token):
-        return {
-            "ok": False,
-            "error": "توکن تنظیم نشده" if not bot_token else "توکن نامعتبر",
-            "username": None,
-            "name": None,
-        }
+        return no_token_status() if not bot_token else {**no_token_status(), "error": SHARED_TOKEN}
     unchecked_bot = {"ok": None, "error": None, "username": None, "name": None, "unchecked": True}
-    return await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
+    status = await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
+    return shop_bot_status(status)
 
 
 async def _shop_billing_card(session: AsyncSession, profile, rid: int) -> dict | None:
@@ -734,6 +737,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
         ctx = dict(ctx)
         _header_links(ctx, staff)
         ctx["widgets_deferred"] = False
+        ctx = await _with_inbox_count(session, request, staff, ctx)
         return render(request, template, _flash_from_query(request, ctx))
 
     @app.get("/home/body", response_class=HTMLResponse)
@@ -758,6 +762,8 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
             logger.exception("home_dashboard body build failed; serving degraded shell")
             await rollback_quiet(session)
             result = _degraded_home_shell(staff)
+        if not isinstance(result, RedirectResponse):
+            result = (result[0], await _with_inbox_count(session, request, staff, result[1]))
         mark(request, "page_data")
         return await _render_home_result(request, result, as_body_fragment=True)
 

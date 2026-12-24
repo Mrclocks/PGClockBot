@@ -44,9 +44,8 @@
 .ds .btn-sm, .ds a.btn-sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--g3); font-size: var(--fs-2); }
 .ds .icon-btn { width: var(--ctl-h); height: var(--ctl-h); min-height: var(--ctl-h); padding: 0; flex: 0 0 auto; }
 .ds .icon-btn .ico { width: 18px; height: 18px; }
-/* The last step of a delete: solid red. «انصراف» beside it is the light red body. */
+/* The last step of a delete: solid red. «انصراف» beside it is the neutral body. */
 .ui-modal.ds.ds-dialog .ds-foot-btns > .btn-danger:not(.btn-ghost) { background: var(--btn-danger); color: var(--btn-main-fg) !important; }
-.ui-modal.ds .ds-foot-btns > .btn-ghost[data-modal-close] { background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--destructive-fg) !important; }
 
 /* ===================================================================== 3. Modal shell */
 .ui-modal.ds .ui-modal-panel {
@@ -155,6 +154,11 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-modal.ds.open .ui-modal-panel, .ui-modal.ds.open .ui-modal-backdrop { animation: none !important; }
 }
+/* The backdrop starts at 0 and its animation brings it in: without one it is simply there, and gone on closing. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-modal.open:not(.is-closing) .ui-modal-backdrop { opacity: 1; }
+  .ui-modal.open.is-closing { visibility: hidden; }
+}
 
 /* ===================================================================== 4. Sections and boxes */
 .ds .ds-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--lbl-h); margin: 0 0 var(--g2); }
@@ -242,7 +246,7 @@
 .ds .ui-select-toggle { height: var(--ctl-h); min-height: var(--ctl-h); box-sizing: border-box; }
 .ds textarea { margin: 0; }
 .ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--lbl-h); }
-.ds .ds-req { color: var(--destructive); font-weight: 700; }
+.ds .ds-req { color: var(--destructive-fg); font-weight: 700; }
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it
    never drifts towards the unit. */
@@ -387,8 +391,7 @@
 }
 .ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
 .ds .ds-badge { background: var(--muted); color: var(--muted-fg); }
-.ds .ds-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 16%, transparent); color: #b45309; }
-html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
+.ds .ds-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn-fg); }
 
 /* ===================================================================== 8. Switch rows */
 .ds .ui-switch-row.ds-switch, .ds .setting-item > .ui-switch-row, .ds .setting-item > .toggle-row, .ds .ui-switch-list > .ui-switch-row {
@@ -427,8 +430,8 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds .ds-acc-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .ds-chev { width: 18px; height: 18px; fill: none; stroke: var(--muted-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--motion-fast); flex: 0 0 auto; }
 .ds .ds-acc[open] .ds-chev { transform: rotate(-90deg); }
-.ds .ds-acc.is-risk summary { color: var(--destructive); }
-.ds .ds-acc.is-risk .ds-meta { background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive); }
+.ds .ds-acc.is-risk summary { color: var(--destructive-fg); }
+.ds .ds-acc.is-risk .ds-meta { background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive-fg); }
 /* «تنظیمات بیشتر» as the last row of a padded card: edge to edge and flush with the card's bottom, so its
    title stands in the middle between the line and the card's edge. Its fields keep the card's padding. */
 .ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child { margin-inline: calc(-1 * var(--box-pad)); margin-block: 0 calc(-1 * var(--box-pad)); }
@@ -485,7 +488,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   color: var(--destructive-fg); cursor: pointer; justify-self: center;
 }
 .ds .ds-del svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .ds-del:hover { color: var(--destructive); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
+.ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
 .ds .ds-add {
   gap: 6px; min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
@@ -808,7 +811,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 /* An empty line of text, an empty holder or a list whose every switch is hidden leaves no gap of its own. */
 .ds .ds-rows:not(:has(> :not([hidden], input[type="hidden"]))) { display: none; }
 .ds :is(.ds-card, .settings-card, .edit-section, .form-stack) > :is(p, div):empty { display: none; }
-.ds-page-stack:not(:has(> *)) { display: none; }
+#main .ds-page-stack:not(:has(> *)) { display: none; }
 /* A box ends with its content: the last thing in it never adds a margin to the box's own padding. */
 .ds :is(.ds-card, .settings-card, .edit-section, .pay-dest-row) > :last-child { margin-bottom: 0; }
 /* …but a list of switches keeps its rows: 12 above and below each, and a line between them.
@@ -1129,7 +1132,9 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Canned replies: two titles per row on a phone, a row of their own in the settings list. */
 .ds .canned-chips { --ds-chip-cols: 2; }
 /* Reasons of the «رد رسید» dialog: a shop writes its own titles, so each chip is cut with an ellipsis. */
-.ds .reject-chips { --ds-chip-cols: 2; }
+/* Two to a line when both reasons fit whole, otherwise one; only a reason longer than the line ends with «…». */
+.ds .reject-chips { display: flex; flex-wrap: wrap; }
+.ds .reject-chips > button { flex: 1 1 auto; max-width: 100%; }
 .ds .reject-chips button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ===================================================================== Outage reports (outage_reports.html)

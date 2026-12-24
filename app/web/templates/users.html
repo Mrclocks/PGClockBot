@@ -260,7 +260,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
                   data-confirm-title="{% if u.is_blocked %}رفع مسدودی{% else %}تأیید مسدودسازی{% endif %}"
                   {% if not u.is_blocked %}data-confirm-warn="1"{% endif %}
                   data-confirm-label="{% if u.is_blocked %}رفع مسدودی{% else %}مسدود کردن{% endif %}">
-              <button class="btn btn-sm" type="submit">{{ icon('unlock' if u.is_blocked else 'ban', 'btn-ico') }}
+              <button class="btn btn-sm {{ 'btn-ghost' if u.is_blocked else 'btn-danger' }}" type="submit">{{ icon('unlock' if u.is_blocked else 'ban', 'btn-ico') }}
                 {% if u.is_blocked %}رفع مسدودی{% else %}مسدود{% endif %}
               </button>
             </form>

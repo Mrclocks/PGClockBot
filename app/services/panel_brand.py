@@ -82,7 +82,7 @@ PRESETS: tuple[BrandPreset, ...] = (
     BrandPreset("teal", "فیروزه‌ای", "#14b8a6", "#2dd4bf", "#0d9488", "#0f766e"),
 )
 DEFAULT_COLOR_LABEL = "پیش‌فرض"
-DEFAULT_COLOR_HEX = "#0088ff"
+DEFAULT_COLOR_HEX = "#0071e3"
 PRESET_KEYS = frozenset(preset.key for preset in PRESETS)
 
 

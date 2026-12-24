@@ -10,6 +10,8 @@ from typing import Any
 from aiogram import Bot
 from aiogram.types import BufferedInputFile, InputProfilePhotoStatic
 
+from app.services.bot_link import TOKEN_MISSING, bot_api_fault
+from app.services.link_errors import SHOP_TELEGRAM_ERRORS, TELEGRAM_ERRORS, LinkFault
 from app.services.users import set_settings_bulk
 from app.services.outbound_proxy import telegram_session
 
@@ -56,10 +58,10 @@ def validate_appearance_form(
     return None
 
 
-async def fetch_appearance(token: str, *, local_photo: str = "") -> BotAppearance:
+async def fetch_appearance(token: str, *, local_photo: str = "", for_shop: bool = False) -> BotAppearance:
     token = (token or "").strip()
     if not token:
-        return BotAppearance(error="توکن ربات تنظیم نشده", photo_url=local_photo)
+        return BotAppearance(error=TOKEN_MISSING, photo_url=local_photo)
 
     bot = Bot(token=token, session=telegram_session())
     try:
@@ -77,8 +79,9 @@ async def fetch_appearance(token: str, *, local_photo: str = "") -> BotAppearanc
             ok=True,
         )
     except Exception as exc:
-        log.warning("fetch_appearance failed: %s", exc)
-        return BotAppearance(error="ربات به تلگرام وصل نشد. توکن و اینترنت سرور را بررسی کنید.", photo_url=local_photo)
+        log.warning("fetch_appearance failed: %s", type(exc).__name__)
+        fault = bot_api_fault(exc) or LinkFault.UNKNOWN
+        return BotAppearance(error=(SHOP_TELEGRAM_ERRORS if for_shop else TELEGRAM_ERRORS)[fault], photo_url=local_photo)
     finally:
         await bot.session.close()
 
@@ -198,7 +201,7 @@ async def load_appearance_context(
 
     values = await get_all_settings(session, reseller_id=reseller_id)
     local_photo = (values.get("bot_tg_photo") or "").strip()
-    fetched = await fetch_appearance(token, local_photo=local_photo)
+    fetched = await fetch_appearance(token, local_photo=local_photo, for_shop=reseller_id is not None)
     if fetched.ok:
         form = appearance_to_form_dict(fetched, local_photo=local_photo)
         # Prefer Telegram values; keep local photo for panel preview

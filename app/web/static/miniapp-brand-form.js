@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const DEFAULT_ACCENT = "#0088ff";
+  const DEFAULT_ACCENT = "#0071e3";
 
   /** The colour the form would save, for the preview. */
   function chosenColour(root) {

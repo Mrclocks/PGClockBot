@@ -24,6 +24,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.custom_plans import exclude_custom_order_plans
+from app.services.link_errors import pasarguard_error_text
 from app.services.numbers import parse_float
 from app.services.pasarguard import as_list, get_pg, is_pg_permission_denied
 from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
@@ -35,6 +36,7 @@ from app.services.pg_read import (
     staff_pg_read_client,
     trust_pg_list_scope,
 )
+from app.services.redact import redact
 from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
 
 log = logging.getLogger(__name__)
@@ -397,13 +399,10 @@ def staff_can_create_pg_template(staff: dict | None) -> bool:
     return staff_pg_action(staff, "templates", "create")
 
 
-PG_UNREACHABLE_MESSAGE = "اتصال به پاسارگارد برقرار نشد"
-
-
 async def _fetch_plan_catalog(
     fetch: Callable[[], Awaitable[Any]], key: str
-) -> tuple[list[dict] | None, bool]:
-    """Run one catalog read; return ``(rows or None on failure, panel_unreachable)``.
+) -> tuple[list[dict] | None, str | None]:
+    """Run one catalog read; return ``(rows or None on failure, why the panel did not answer)``.
 
     A refusal for this role (403/404/405) only hides that list. Any other
     failure (rejected credentials, outage) is reported as a connection problem
@@ -412,12 +411,12 @@ async def _fetch_plan_catalog(
     try:
         data = await fetch()
     except Exception as exc:
-        log.warning("load_pg_plan_options %s unavailable: %s", key, exc)
-        return None, not is_pg_permission_denied(exc)
-    return as_list(data, key), False
+        log.warning("load_pg_plan_options %s unavailable: %s", key, redact(exc))
+        return None, None if is_pg_permission_denied(exc) else pasarguard_error_text(exc)
+    return as_list(data, key), None
 
 
-async def _load_plan_templates(pg: Any) -> tuple[list[dict], bool]:
+async def _load_plan_templates(pg: Any) -> tuple[list[dict], str | None]:
     """Full template rows when the role may read them, else the simple list.
 
     A role with only ``templates.read_simple`` gets 403 on the full list;
@@ -425,10 +424,10 @@ async def _load_plan_templates(pg: Any) -> tuple[list[dict], bool]:
     """
     full, full_down = await _fetch_plan_catalog(pg.get_user_templates, "templates")
     if full:
-        return full, False
+        return full, None
     simple, simple_down = await _fetch_plan_catalog(pg.get_user_templates_simple, "templates")
     if simple is not None:
-        return simple, False
+        return simple, None
     return full or [], full_down or simple_down
 
 
@@ -456,16 +455,15 @@ async def load_pg_plan_options(
         try:
             await pg.ensure_token()
         except Exception as e:
-            log.warning("load_pg_plan_options token failed: %s", e)
-            return [], [], PG_UNREACHABLE_MESSAGE
+            log.warning("load_pg_plan_options token failed: %s", redact(e))
+            return [], [], pasarguard_error_text(e)
         templates, templates_down = await _load_plan_templates(pg)
         groups, groups_down = await _fetch_plan_catalog(pg.get_groups_simple, "groups")
-        if templates_down or groups_down:
-            pg_error = PG_UNREACHABLE_MESSAGE
+        pg_error = templates_down or groups_down
     except Exception as e:
         # Never surface raw PG/HTTP exception text to the panel (info leak).
-        log.warning("load_pg_plan_options failed: %s", e)
-        pg_error = PG_UNREACHABLE_MESSAGE
+        log.warning("load_pg_plan_options failed: %s", redact(e))
+        pg_error = pasarguard_error_text(e)
     templates = templates or []
     groups = groups or []
     trust = trust_pg_list_scope(staff) if staff else True

@@ -28,6 +28,7 @@ from app.services.resellers import (
 )
 from app.api.guide_media_pages import SHOP_BASE, guides_media_view
 from app.services.authz import shop_feature_allowed
+from app.services.bot_link import settings_bot_status, shop_bot_status, shop_token_error
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.entry_approval_config import GROUP_TITLE as ENTRY_APPROVAL_GROUP, PERMISSION as ENTRY_APPROVAL_PERM
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
@@ -75,7 +76,6 @@ from app.services.users import (
     should_keep_secret_value,
 )
 from app.services.outbound_proxy import telegram_session
-from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 
 
@@ -159,28 +159,6 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     }
                 )
         return {"items": items, "pool": pool, "order_csv": ",".join(order)}
-
-    async def _bot_token_status(token: str) -> dict:
-        token = (token or "").strip()
-        if not token:
-            return {"ok": False, "error": "توکن تنظیم نشده"}
-        try:
-            async with route_http_client(ProxyRoute.TELEGRAM, timeout=8.0) as client:
-                resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
-                data = resp.json()
-            if data.get("ok") and isinstance(data.get("result"), dict):
-                me = data["result"]
-                return {
-                    "ok": True,
-                    "username": me.get("username"),
-                    "id": me.get("id"),
-                    "name": me.get("first_name"),
-                }
-            return {"ok": False, "error": data.get("description") or "توکن نامعتبر"}
-        except Exception as exc:
-            # The request URL carries the token, so only the error type is logged.
-            logging.getLogger(__name__).warning("Telegram getMe failed: %s", type(exc).__name__)
-            return {"ok": False, "error": "عدم اتصال به تلگرام"}
 
     def _rid(staff: dict) -> int | None:
         """Server-side shop tenant only (session → shop_owner_id). Never form/query."""
@@ -323,7 +301,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             ctx["style_options"] = STYLE_OPTIONS
         elif tab == "bot":
             token = (reveal_bot_token(profile.bot_token) if profile else "") or ""
-            ctx["bot_status"] = await _bot_token_status(token)
+            ctx["bot_status"] = shop_bot_status(await settings_bot_status(token))
             ctx["bot_token_masked"] = ("••••" + token[-6:]) if len(token) > 8 else ("••••" if token else "")
             ctx["bot_username"] = (profile.bot_username if profile else "") or ""
         elif tab == "brand":
@@ -439,9 +417,10 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                     "/shop-settings?tab=bot&err=" + quote(str(e)),
                     status_code=303,
                 )
-            except Exception:
+            except Exception as exc:
+                logging.getLogger(__name__).warning("shop bot token was not saved: %s", type(exc).__name__)
                 return RedirectResponse(
-                    "/shop-settings?tab=bot&err=" + quote("توکن ربات نامعتبر است"),
+                    "/shop-settings?tab=bot&err=" + quote(shop_token_error(exc)),
                     status_code=303,
                 )
             return RedirectResponse("/shop-settings?tab=bot&saved=1", status_code=303)

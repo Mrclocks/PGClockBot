@@ -16,9 +16,9 @@
 {%- endif -%}
 {% endblock %}
 {# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
-{% macro receipt_opener(pay) %}
+{% macro receipt_opener(pay, class_name='btn-sm') %}
 {% set photos = (receipt_photos or {}).get(pay.id, 1) %}
-<button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ photos }}" data-receipt-text="{{ (receipt_texts or {}).get(pay.id, []) | join('\n\n') }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if photos > 1 %} ({{ photos | num }}){% endif %}</button>
+<button type="button" class="btn btn-ghost {{ class_name }}" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ photos }}" data-receipt-text="{{ (receipt_texts or {}).get(pay.id, []) | join('\n\n') }}">{{ icon('eye', 'btn-ico') }}<span>مشاهده رسید{% if photos > 1 %} ({{ photos | num }}){% endif %}</span></button>
 {% endmacro %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
@@ -282,13 +282,13 @@
           <span dir="auto">{{ uname }}</span>
           {% endif %}
           {% set standing = (payer_trust or {}).get(p.user_id) %}
-          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
           <span class="li-only li-id" dir="ltr">(#{{ p.id }})</span>
         </td>
         <td class="li-value" data-sort-value="{{ p.amount }}">{{ p.amount | money }} تومان</td>
         <td class="col-hide-sm li-sub" data-sort-value="{{ 'wallet' if p.is_wallet_topup else 'buy' }}">
           {#- On phones line two: the tags that matter, then kind · order. -#}
           {% if payer and payer.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
+          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
           <span>{{ "شارژ کیف" if p.is_wallet_topup else "خرید" }}</span>
           {% if p.order_id %}<span class="li-only">· سفارش <bdi dir="ltr">#{{ p.order_id }}</bdi></span>{% endif %}
         </td>
@@ -380,6 +380,9 @@
 </div>
 
 {% elif finance_tab == 'delivery' and can_orders %}
+{% if stuck_only_order_ids or delivery_failures %}
+<div class="ds-note">{{ ico('info') }}<span>«ادامه تحویل» سرویس را می‌سازد یا تمدید می‌کند. «ارسال مجدد پیام» فقط پیام را دوباره می‌فرستد. «حذف از لیست» فقط همین ردیف را برمی‌دارد و سفارش عوض نمی‌شود.</span></div>
+{% endif %}
 <div class="card card-flush">
   {{ table_bulk_bar('/finance/delivery/bulk-action', [
     {'key': 'retry', 'label': 'اجرای اکشن تشخیص', 'class': 'btn-ok', 'confirm': 'برای {n} سفارش انجام شود؟', 'confirm_title': 'اجرای گروهی', 'confirm_label': 'اجرا'},
@@ -393,7 +396,6 @@
         <th data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">سفارش</th>
         <th data-sort-type="text">کاربر</th>
         <th data-sort-type="text">تشخیص</th>
-        <th class="col-hide-sm" data-sort-type="text">خطا</th>
         <th data-sort-type="num" data-list-sort-label="بیشترین تلاش" data-list-sort-dir="descending" data-list-sort-order="2">تلاش</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
@@ -423,7 +425,6 @@
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
-        <td class="li-wide col-hide-sm muted" data-sort-value="stuck">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</td>
         <td class="mono li-value" data-sort-value="0"></td>
         <td class="col-actions">
           {% call row_actions() %}
@@ -436,6 +437,7 @@
             {{ stuck_close_actions(oid, (stuck_reasons or {}).get(oid)) }}
           {% endcall %}
         </td>
+        <td class="li-more li-note">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</td>
       </tr>
     {% endfor %}
     {% for f in delivery_failures %}
@@ -465,7 +467,6 @@
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
-        <td class="li-wide col-hide-sm muted" data-sort-value="{{ f.error or '' }}">{{ (f.error or '—')[:120] }}</td>
         <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts }}</td>
         <td class="col-actions">
           {% call row_actions() %}
@@ -486,6 +487,8 @@
             {% endif %}
           {% endcall %}
         </td>
+        {#- A sentence of ours (delivery_failure_reasons.py); the stored error may name the panel or the database. -#}
+        <td class="li-more li-note">{{ (failure_reasons or {}).get(f.id) or 'علت مشخص نیست' }}</td>
       </tr>
     {% else %}
       {% if not (stuck_only_order_ids or []) %}

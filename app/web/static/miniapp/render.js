@@ -724,7 +724,7 @@
       <p class="sm">${esc(planMetaText(plan))}</p>
       <div class="btn-col">
         <button type="button" class="btn block" data-action="confirm-buy" data-id="${pid}">${icon("check", 18)}${esc(confirmLabel)}</button>
-        <button type="button" class="btn block is-danger" data-action="close-sheet">${icon("close", 18)}انصراف</button>
+        <button type="button" class="btn block ghost" data-action="close-sheet">${icon("close", 18)}انصراف</button>
       </div>`;
   }
 
@@ -739,7 +739,7 @@
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
         <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
-        <button type="button" class="btn block is-danger" data-action="checkout-cancel">${icon("close", 18)}حذف کد و انصراف</button>
+        <button type="button" class="btn block ghost" data-action="checkout-cancel">${icon("close", 18)}حذف کد و انصراف</button>
       </div>
     </section>`;
   }

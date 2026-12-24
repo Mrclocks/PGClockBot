@@ -891,7 +891,11 @@ function readCsrfToken() {
             btn.appendChild(optLabel);
             btn.classList.add('color-tag-menu-option');
           } else {
-            btn.textContent = opt.textContent;
+            const optLabel = document.createElement('span');
+            optLabel.className = 'ui-select-option-label';
+            optLabel.textContent = opt.textContent;
+            btn.appendChild(optLabel);
+            btn.title = opt.textContent.trim();
           }
           if (opt.disabled) btn.disabled = true;
           if (opt.value === sel.value) {

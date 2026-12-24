@@ -336,3 +336,15 @@ async def sidebar_inbox_count(
 
     _SIDEBAR_CACHE[key] = (now, count)
     return count
+
+
+async def home_inbox_count(session: AsyncSession, request, staff: dict, *, shown: int) -> int:
+    """The bell's count for «همهٔ … مورد» on the home page.
+
+    The home page reads its own items fresh. A cached count smaller than them is out of date, so it is read again
+    rather than shown beside a longer list.
+    """
+    count = await sidebar_inbox_count(session, request, staff)
+    if count >= shown:
+        return count
+    return await sidebar_inbox_count(session, request, staff, force=True)

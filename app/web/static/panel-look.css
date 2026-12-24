@@ -196,6 +196,22 @@
 .table-list-sm .table-select-all-input:checked + .table-select-all-text { background: var(--seg-on); }
 .table-list-sm .table-select-all-input:focus-visible + .table-select-all-text { outline: 2px solid var(--ring); outline-offset: 2px; }
 .table-list-sm .li-title { font-size: var(--fs-row); }
+/* A row's name is one line at every width and ends with «…»; the number beside it is never cut, because two rows of
+   the same customer are told apart by it. */
+.table-list-sm > tbody > tr > td.li-title:has(> .li-id) { display: flex; align-items: center; gap: var(--space-0); }
+.table-list-sm > tbody > tr > td.li-title:has(> .li-id) > * { flex: 0 0 auto; }
+.table-list-sm > tbody > tr > td.li-title:has(> .li-id) > :first-child { flex: 0 1 auto; }
+.table-list-sm > tbody > tr > td.li-title > :is(.cell-name-link, [dir="auto"]):first-child {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+/* Our own reason under a failed delivery: whole, however many lines it takes. */
+.table-list-sm[class] > tbody > tr > td.li-more.li-note { grid-area: 3 / 2 / 4 / -2; margin-block: var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
 
 /* On a wide screen a row has room for what the phone leaves out: up to three facts in the middle, each under its
    name (table-list.js numbers the cells and copies the names from the head). */
@@ -398,7 +414,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
 .home-deck .home-action-copy strong { font-size: var(--fs-row); font-weight: 700; }
 .home-deck .home-action-copy .muted { font-size: var(--fs-2); }
 .home-action-btns { display: flex; gap: var(--space-1); }
-.home-action-btns > .btn { flex: 1 1 0; min-width: 0; min-height: var(--btn-h); padding-inline: var(--space-1); font-size: var(--fs-3); }
+.home-action-btns > .btn { flex: 1 1 0; min-width: max-content; min-height: var(--btn-h); padding-inline: var(--space-1); font-size: var(--fs-3); }
 .home-deck-dots { display: flex; justify-content: center; gap: var(--space-0); margin-top: var(--space-1_5); }
 .home-deck-dots > i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background var(--motion-fast) ease; }
 .home-deck-dots > i.on { background: var(--muted-fg); }
@@ -434,10 +450,12 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
   text-decoration: none;
 }
 
-.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-1_5); margin-bottom: var(--section-gap); }
-.kpi { display: block; min-width: 0; padding: var(--space-2) var(--space-1_5); border-radius: var(--inner-radius); background: var(--bg-card); color: inherit; text-align: center; text-decoration: none; }
-.kpi small, .kpi-d { display: block; font-size: var(--fs-2); color: var(--muted-fg); }
-.kpi strong { display: block; margin-block: var(--space-0); font-size: var(--fs-5); line-height: 1.3; overflow-wrap: anywhere; }
+/* Equal figures on one line. A figure is never narrower than its amount and unit on one line, so a long amount moves
+   to a line of its own instead of leaving «تومان» under the number; its note takes the width that is left. */
+.kpi-strip { display: flex; flex-wrap: wrap; gap: var(--space-1_5); margin-bottom: var(--section-gap); }
+.kpi { display: block; flex: 1 1 96px; box-sizing: border-box; min-width: max-content; padding: var(--space-2) var(--space-1_5); border-radius: var(--inner-radius); background: var(--bg-card); color: inherit; text-align: center; text-decoration: none; }
+.kpi small, .kpi-d { display: block; width: 0; min-width: 100%; font-size: var(--fs-2); color: var(--muted-fg); }
+.kpi strong { display: block; margin-block: var(--space-0); font-size: var(--fs-5); line-height: 1.3; white-space: nowrap; }
 .kpi-d.up { color: var(--ok-text); }
 .kpi-d.down { color: var(--danger-text); }
 .home-today > .kpi-d { font-size: var(--fs-2); }
@@ -490,7 +508,10 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
 .home-panel-grid > .stat small { margin: 0; text-align: center; font-size: var(--fs-2); }
 :is(a.stat, .stat-cell):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* Four figures make two pairs on a phone, never three and one. */
-@media (max-width: 640px) { :is(.kpi-strip, .stat-strip, .home-panel-grid):has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  :is(.stat-strip, .home-panel-grid):has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-strip:has(> :nth-child(4):last-child) > .kpi { flex-basis: calc(50% - var(--space-1_5)); }
+}
 
 /* ===================================================================== 12. Date field (date-field.js) */
 .date-field-native { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
@@ -592,7 +613,7 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
 
 /* Work that waits for a decision («منتظر»): one card, one row per item, its buttons on a line of their own. */
 .todo-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
-.todo-count { margin: 0; }
+.todo-count { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
 .todo-row { display: grid; grid-template-columns: var(--tile-h) minmax(0, 1fr) auto; align-items: center; gap: var(--g3); padding: var(--g4) 0; }
 .todo-row[hidden] { display: none; }
 .todo-row + .todo-row { border-top: 1px solid var(--line); }
@@ -600,13 +621,19 @@ html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
 .todo-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .todo-copy strong { font-size: var(--fs-row); font-weight: 600; }
 .todo-copy small, .todo-value small { color: var(--muted-fg); font-size: var(--fs-2); }
-.todo-value { align-items: flex-end; }
+.todo-value { flex-direction: row; align-items: baseline; white-space: nowrap; }
 .todo-value b { font-size: var(--fs-row); font-weight: 600; }
 .todo-acts { display: flex; grid-column: 1 / -1; align-items: center; gap: var(--g2); }
 .todo-acts:not(:has(*)) { display: none; }
 .todo-acts > form { display: flex; flex: 1 1 0; margin: 0; }
 .todo-acts > .btn, .todo-acts > form > .btn { flex: 1 1 0; }
 .todo-acts > .row-actions { flex: 0 0 auto; }
+/* Seeing the receipt is part of deciding, so it is beside the two buttons: an eye on a phone, with its name where
+   the line has room. */
+@media (max-width: 759px) {
+  .todo-acts > .todo-receipt { flex: 0 0 var(--btn-h); width: var(--btn-h); padding: 0; justify-content: center; }
+  .todo-receipt > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (min-width: 760px) {
   .todo-row { grid-template-columns: var(--tile-h) minmax(0, 1fr) auto auto; }
   .todo-acts { grid-column: auto; }
@@ -724,15 +751,22 @@ button.item-open { cursor: pointer; }
 }
 .upload-box > .upload-box-plus { position: absolute; top: calc(50% - 16px); inset-inline-start: var(--space-2); }
 
+/* The two short tables of the shop overview are real tables: their first and last cells start and end where a list
+   row does, and a row is as tall as one. */
+.ov-tables .table-compact > :is(thead, tbody) > tr > :first-child { padding-inline-start: var(--card-pad); }
+.ov-tables .table-compact > :is(thead, tbody) > tr > :last-child { padding-inline-end: var(--card-pad); }
+.ov-tables .table-compact > tbody > tr > td { height: var(--row-h); }
+
 /* ===================================================================== 13. The narrowest phones (320)
-   The bar gives each area the room its own name needs, and a row's name takes a second line before it is cut. */
+   The bar gives each area the room its own name needs. */
 @media (max-width: 359px) {
+  .home-action-btns { flex-wrap: wrap; }
+  .home-action-btns > .btn:first-child:not(:only-child) { flex-basis: 100%; }
   .bottom-dock-item { flex: 1 1 auto; min-width: 0; padding-inline: 2px; }
   .bottom-dock-label { overflow: visible; }
   .table-list-sm:has(tbody :is([data-mark], .li-mark)) { --sel-w: 34px; }
   .li-mark { width: 34px; height: 34px; }
-  .table-list-sm > tbody > tr:not(:has(> td[colspan])) { grid-template-rows: minmax(22px, auto) 22px auto; column-gap: var(--space-1); }
-  .table-list-sm > tbody > tr > td.li-title { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; font-size: var(--fs-3); }
-  .table-list-sm > tbody > tr > td.li-title :is(.cell-name, .cell-name-primary, .cell-name-text) { white-space: normal; flex-wrap: wrap; }
+  .table-list-sm > tbody > tr:not(:has(> td[colspan])) { column-gap: var(--space-1); }
+  .table-list-sm > tbody > tr > td.li-title { font-size: var(--fs-3); }
   .table-list-sm > tbody > tr > td.li-value { font-size: var(--fs-2); }
 }

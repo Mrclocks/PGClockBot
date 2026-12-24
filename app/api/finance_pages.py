@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,14 +17,16 @@ from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
-from app.db.models import BotUser, Order, Payment, PaymentStatus, Plan
+from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label
 from app.services.dashboard_trend import sales_trend_or_empty
+from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
+from app.services.finance_payment_list import count_of, payment_list_query
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -264,6 +266,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "stuck_only_order_ids": [],
             "orders_by_id": {},
             "delivery_diag_by_order": {},
+            "failure_reasons": {},
             "stuck_reasons": {},
             "delivery_payments_by_order": {},
             "pager": None,
@@ -464,62 +467,14 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
             needle = search_q.casefold() if search_q else ""
 
-            if is_platform_admin(staff):
-                # Platform scope only — never list reseller-tenant wallet topups/orders.
-                scope = or_(
-                    and_(
-                        Payment.is_wallet_topup.is_(True),
-                        Payment.wallet_shop_id.is_(None),
-                    ),
-                    and_(
-                        Payment.is_wallet_topup.is_(False),
-                        Order.reseller_id.is_(None),
-                    ),
-                )
-                count_q = (
-                    select(func.count())
-                    .select_from(Payment)
-                    .outerjoin(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(scope)
-                )
-                list_q = (
-                    select(Payment)
-                    .outerjoin(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(scope)
-                )
-            else:
-                rid = shop_owner_id(staff)
-                if not rid:
-                    ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
-                    return render(request, "finance.html", ctx)
-                scope_filters = (
-                    Order.reseller_id == rid,
-                    Payment.is_wallet_topup.is_(False),
-                )
-                count_q = (
-                    select(func.count())
-                    .select_from(Payment)
-                    .join(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(*scope_filters)
-                )
-                list_q = (
-                    select(Payment)
-                    .join(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(*scope_filters)
-                )
-
-            if tab == WAITING:
-                waiting = Payment.status == PaymentStatus.PENDING.value
-                count_q = count_q.where(waiting)
-                list_q = list_q.where(waiting)
+            shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if shop_id is None and not is_platform_admin(staff):
+                ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
+                return render(request, "finance.html", ctx)
+            list_q = payment_list_query(shop_id, waiting=tab == WAITING)
             if search_q:
-                clause = _payment_search_clause(search_pat, needle)
-                count_q = count_q.where(clause)
-                list_q = list_q.where(clause)
+                list_q = list_q.where(_payment_search_clause(search_pat, needle))
+            count_q = count_of(list_q)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -529,7 +484,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             payments = list(
                 (
                     await session.execute(
-                        list_q.order_by(Payment.id.desc())
+                        list_q
                         .offset(list_offset(page, page_size))
                         .limit(page_size)
                     )
@@ -649,6 +604,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 )
                 ctx["delivery_diag_by_order"] = diag_by_order
                 ctx["delivery_payments_by_order"] = payments_by_order
+                ctx["failure_reasons"] = failure_reasons(failures)
                 ctx["stuck_reasons"] = await describe_stuck_orders(session, stuck)
                 ctx["renewal_services"] = await renewal_service_labels(session, list(orders_by_id.values()))
             except Exception:
@@ -661,6 +617,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["orders_by_id"] = {}
                 ctx["delivery_diag_by_order"] = {}
                 ctx["delivery_payments_by_order"] = {}
+                ctx["failure_reasons"] = {}
                 ctx["stuck_reasons"] = {}
 
         elif tab == "cancellations" and can_orders:

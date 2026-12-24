@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.services import pg_link_health
+from app.services.link_errors import PASARGUARD_ERRORS, fault_of_kind
 from app.services.pasarguard import PasarGuardError, get_pg, reset_pg
 from app.services.pg_read_resilience import PgReadUnavailable, web_read_budget
 from app.services.security_policy import UnsafePgUrlError
@@ -58,8 +59,7 @@ def flash_for_result(result: ReconnectResult) -> tuple[str, str]:
     if result.ok:
         latency = int(result.latency_ms or 0)
         return "ok", SUCCESS_MESSAGE_TEMPLATE.format(latency=latency)
-    label = pg_link_health.KIND_LABELS.get(result.failure_kind or "", None)
-    return "err", label or pg_link_health.KIND_LABELS["dropped"]
+    return "err", PASARGUARD_ERRORS[fault_of_kind(result.failure_kind)]
 
 
 def _failure_kind_from_exc(exc: BaseException) -> str:

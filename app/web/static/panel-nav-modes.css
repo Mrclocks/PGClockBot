@@ -13,7 +13,7 @@
     border: 1px solid var(--edge);
     border-radius: var(--menu-item-radius);
     color: var(--muted-fg);
-    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 var(--fs-1)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     direction: ltr;
     pointer-events: none;
   }
@@ -205,7 +205,7 @@
     height: 18px;
     padding: 0 var(--space-0);
     border-radius: var(--control-radius);
-    background: var(--destructive);
+    background: var(--btn-danger);
     color: var(--count-badge-fg);
     box-shadow: 0 0 0 2px var(--bg-card);
     font-size: var(--fs-1);

@@ -6,11 +6,12 @@
 {% set WORK_ICONS = {'pending': ('receipt', 'orange'), 'delivery': ('alert', 'red'), 'tickets': ('ticket', 'pink'),
                      'expiring': ('time', 'orange'), 'low_volume': ('traffic', 'cyan'), 'shop_review': ('shop', 'violet')} %}
 
-<section class="card home-action-card" aria-label="منتظر شما" data-home-deck>
+<section class="card home-action-card" aria-label="منتظر شما" data-home-deck{% if not widgets_deferred %} data-inbox-count="{{ inbox_badge_count | default(0) | int }}"{% endif %}>
+  {#- The button leads to the list the header bell opens, so it shows the bell's own count (inbox_badge_count). -#}
   <div class="home-head">
     <h2>منتظر شما</h2>
     {%- if ac.has_items and ac.entries %}
-    <a class="btn btn-sm btn-ghost" href="/inbox">{{ icon('inbox', 'btn-ico') }}همهٔ {{ ac.entries | length | num }} مورد</a>
+    <a class="btn btn-sm btn-ghost" href="/inbox">{{ icon('inbox', 'btn-ico') }}{% if inbox_badge_count | default(0) %}همهٔ {{ inbox_badge_count | num }} مورد{% else %}همهٔ موارد{% endif %}</a>
     {%- endif %}
   </div>
   {% if ac.has_items and ac.entries %}

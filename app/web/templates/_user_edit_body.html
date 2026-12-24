@@ -525,7 +525,7 @@
   <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
         data-confirm="مسدودی این مشتری در فروشگاه شما برداشته شود؟" data-confirm-title="رفع مسدودی" data-confirm-label="رفع مسدودی">
     <input type="hidden" name="action" value="unblock" />
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('unlock', 'btn-ico') }}رفع مسدودی</button></div>
+    <div class="actions"><button class="btn btn-ghost" type="submit">{{ btn_icon('unlock', 'btn-ico') }}رفع مسدودی</button></div>
   </form>
   {% else %}
   <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
