@@ -5,8 +5,8 @@
 {% block title %}سرویس‌های اضطراری{% endblock %}
 {% block content %}
 {{ page_header('coins', 'مالی', help='customer-services') }}
-{{ finance_tabs('emergency', finance_access) }}
-{{ waiting_tools('emergency', finance_access, 'waiting-list') }}
+{{ finance_tabs('emergency', finance_access, waiting=work_counts.finance) }}
+{{ waiting_tools('emergency', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 {% if rows %}

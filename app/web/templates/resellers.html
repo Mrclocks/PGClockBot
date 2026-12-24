@@ -20,7 +20,7 @@
   </form>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 
 {{ page_links([{'label': 'درخواست‌های نمایندگی', 'href': '/resellers/applications', 'icon': 'applications', 'value': ((waiting_applications | fa) ~ ' منتظر') if waiting_applications | default(0) else ''}]) }}
 

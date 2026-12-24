@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket
 from app.services.ticket_scope import staff_ticket_in_scope, ticket_shop_clause
+from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.panel_tickets import (
     PRIORITY_BADGE,
     PRIORITY_LABELS,
@@ -221,6 +222,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         tickets_unread = unread_from_tickets(panel_tickets, staff)
         request.state.panel_tickets_unread = tickets_unread
+        await refresh_work_counts(session, request, staff)
 
         ok_key = (request.query_params.get("ok") or "").strip()
         flash_ok = _OK_FLASH.get(ok_key, ok_key or None)

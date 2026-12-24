@@ -1,14 +1,16 @@
-"""Short-lived in-process cache for sidebar unread / cancel dots and the inbox badge count."""
+"""Short-lived in-process cache for sidebar unread, waiting work and the inbox badge count."""
 
 from __future__ import annotations
 
 import time
 from typing import Any
 
+from app.services.nav_work_counts import NO_WORK, WorkCounts
+
 _TTL_SEC = 20.0
 _MAX = 256
-# (monotonic_ts, tickets_unread, inbox_count, cancel_alert)
-_STORE: dict[str, tuple[float, int, int, bool]] = {}
+# (monotonic_ts, tickets_unread, inbox_count, cancel_alert, waiting work)
+_STORE: dict[str, tuple[float, int, int, bool, WorkCounts]] = {}
 
 
 def sidebar_cache_key(staff: dict[str, Any] | None) -> str:
@@ -30,15 +32,21 @@ def peek_sidebar_counts(key: str) -> tuple[int, int, bool] | None:
     hit = _STORE.get(key)
     if not hit:
         return None
-    ts, unread, inbox_count, cancel_alert = hit
+    ts, unread, inbox_count, cancel_alert, _work = hit
     if time.monotonic() - ts > _TTL_SEC:
         _STORE.pop(key, None)
         return None
     return int(unread), int(inbox_count), bool(cancel_alert)
 
 
+def peek_work_counts(key: str) -> WorkCounts:
+    """The waiting work stored with the counts of ``peek_sidebar_counts``."""
+    hit = _STORE.get(key)
+    return hit[4] if hit else NO_WORK
+
+
 def store_sidebar_counts(
-    key: str, unread: int, inbox_count: int, cancel_alert: bool = False
+    key: str, unread: int, inbox_count: int, cancel_alert: bool = False, *, work: WorkCounts = NO_WORK
 ) -> None:
     if len(_STORE) >= _MAX:
         oldest = min(_STORE, key=lambda k: _STORE[k][0])
@@ -48,6 +56,7 @@ def store_sidebar_counts(
         int(unread or 0),
         max(0, int(inbox_count or 0)),
         bool(cancel_alert),
+        work,
     )
 
 

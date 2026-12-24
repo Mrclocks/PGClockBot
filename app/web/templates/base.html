@@ -86,10 +86,19 @@
      panel app and, for the moment between an update writing these files and the restart, in the running process:
      then the sidebar falls back to the plain list of pages and there is no phone bar. #}
   {% set nav_view = nav if nav is defined and nav else none %}
+  {# How much work waits under an entry (app/services/nav_work_counts.py): a number, never a zero. A flag without a
+     number of its own is a dot. #}
+  {% set nav_work = nav_counts if nav_counts is defined and nav_counts else {} %}
   {%- macro nav_dots_of(flags) -%}
+  {%- set counted = flags | select('in', nav_work) | list -%}
+  {%- set ns = namespace(waiting=0) -%}
+  {%- for flag in counted %}{% set ns.waiting = ns.waiting + nav_work[flag] %}{% endfor -%}
+  {%- if ns.waiting %}<b class="nav-count"><span aria-hidden="true">{% if ns.waiting > 99 %}{{ 99 | num }}+{% else %}{{ ns.waiting | num }}{% endif %}</span><span class="sr-only">{{ ns.waiting | num }} کار منتظر</span></b>
+  {%- elif not counted -%}
   {%- for flag in flags if nav_dots[flag] -%}
   {%- if loop.first %}<i class="nav-dot" aria-label="{{ nav_dot_labels[flag] if nav_dot_labels is defined else 'تازه' }}"></i>{% endif -%}
   {%- endfor -%}
+  {%- endif -%}
   {%- endmacro %}
   <div class="shell">
     {# Phone header: logo, brand and version, the action center and the panel search. Shown on «امروز» only; every other page has its own title there. #}

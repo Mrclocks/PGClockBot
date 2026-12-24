@@ -88,6 +88,8 @@ from app.api.user_list_pages import register_user_list_pages
 from app.api.web_login import LoginFinisher, register_login_step_pages
 from app.config import DATA_DIR, get_settings
 from app.db.session import SessionLocal
+from app.services.nav_work_counts import NO_WORK
+from app.services.panel_sidebar_counts import attach_sidebar_counts
 from app.services.bot_admins import (
     BOT_ADMIN_SETTINGS_HREF,
     is_bot_admin,
@@ -401,6 +403,9 @@ def render(request: Request, name: str, context: dict | None = None, status_code
         ctx["inbox_alert"] = ctx["inbox_badge_count"] > 0
     if "cancel_alert" not in ctx:
         ctx["cancel_alert"] = bool(getattr(request.state, "panel_cancel_alert", False))
+    if "work_counts" not in ctx:
+        ctx["work_counts"] = getattr(request.state, "panel_work_counts", NO_WORK)
+        ctx["nav_counts"] = ctx["work_counts"].by_flag(unread_tickets=ctx["tickets_unread"])
     # Keep env global fresh too — macros import without ``with context``.
     topics = _load_guide_topics()
     templates.env.globals["guide_topics"] = topics
@@ -844,56 +849,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 user, principal, visible_principal_ids=visible
             )
         user = await attach_family_rights(session, user)
-        # Skip unread COUNT on mutations / JSON polls that never render the sidebar.
-        try:
-            from app.services.panel_tickets import should_skip_unread_count, sidebar_unread_count
-
-            if should_skip_unread_count(request.url.path, request.method):
-                request.state.panel_tickets_unread = 0
-                request.state.panel_inbox_count = 0
-                request.state.panel_cancel_alert = False
-            else:
-                from app.services.panel_sidebar_cache import (
-                    peek_sidebar_counts,
-                    sidebar_cache_key,
-                    store_sidebar_counts,
-                )
-
-                cache_key = sidebar_cache_key(user)
-                cached = peek_sidebar_counts(cache_key)
-                if cached is not None:
-                    request.state.panel_tickets_unread = cached[0]
-                    request.state.panel_inbox_count = cached[1]
-                    request.state.panel_cancel_alert = cached[2]
-                else:
-                    unread = await sidebar_unread_count(session, user)
-                    from app.services.panel_inbox import sidebar_inbox_count
-
-                    inbox_count = await sidebar_inbox_count(session, request, user)
-                    cancel_alert = False
-                    try:
-                        from app.services.authz import authz_from_staff, can_shop
-                        from app.services.service_cancellations import has_pending_cancellations
-                        from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
-
-                        if can_shop(authz_from_staff(user), "orders"):
-                            scope = resolve_shop_scope_id(user)
-                            cancel_alert = await has_pending_cancellations(session, scope)
-                    except ShopScopeError:
-                        cancel_alert = False
-                    except Exception:
-                        cancel_alert = False
-                    store_sidebar_counts(cache_key, unread, inbox_count, cancel_alert)
-                    request.state.panel_tickets_unread = unread
-                    request.state.panel_inbox_count = inbox_count
-                    request.state.panel_cancel_alert = cancel_alert
-        except Exception:
-            from app.services.db_safe import rollback_quiet
-
-            await rollback_quiet(session)
-            request.state.panel_tickets_unread = 0
-            request.state.panel_inbox_count = 0
-            request.state.panel_cancel_alert = False
+        await attach_sidebar_counts(session, request, user)
         from app.services.db_safe import recover_session
 
         await recover_session(session)

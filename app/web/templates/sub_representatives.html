@@ -11,7 +11,7 @@
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 
 {% if not may_create %}
 <div class="flash warn">اجازهٔ ساخت نمایندهٔ تازه ندارید.</div>

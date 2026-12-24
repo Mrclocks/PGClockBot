@@ -3,25 +3,26 @@
    decision share the «منتظر» tab; the filter capsule under the strip moves between them. #}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import filter_menu %}
-{% macro _tab(current, key, href, label, dot='') -%}
+{% macro _tab(current, key, href, label, dot='', count=0) -%}
 <a class="{% if current==key %}active{% endif %}{% if dot %} finance-tab-cancel{% endif %}" href="{{ href }}"{% if current==key %} aria-current="page"{% endif %}>
-  {%- if dot %}<span class="nav-item-label"><span>{{ label }}</span><i class="nav-dot" aria-label="{{ dot }}"></i></span>{% else %}{{ label }}{% endif -%}
+  {%- if count %}<span class="nav-item-label"><span>{{ label }}</span><b class="nav-count">{{ count | num }}</b></span>
+  {%- elif dot %}<span class="nav-item-label"><span>{{ label }}</span><i class="nav-dot" aria-label="{{ dot }}"></i></span>{% else %}{{ label }}{% endif -%}
 </a>
 {%- endmacro %}
 
-{% macro finance_tabs(finance_tab, access, cancel_alert=false) -%}
+{% macro finance_tabs(finance_tab, access, cancel_alert=false, waiting=0) -%}
 {%- set in_action = finance_tab in access.action_tabs() | map(attribute='key') | list -%}
 {%- set shown = 'waiting' if in_action else ('reports' if finance_tab == 'payg' else finance_tab) -%}
 <nav class="section-tabs" aria-label="مالی">
-  {% for page in access.pages() %}{{ _tab(shown, page.key, page.href, page.label, 'درخواست لغو در انتظار' if cancel_alert and page.key == 'waiting' else '') }}{% endfor %}
+  {% for page in access.pages() %}{{ _tab(shown, page.key, page.href, page.label, 'درخواست لغو در انتظار' if cancel_alert and page.key == 'waiting' else '', waiting if page.key == 'waiting' else 0) }}{% endfor %}
 </nav>
 {%- endmacro %}
 
 {# The tools row of a page under «منتظر»: a search in the rows on the page and the capsule that names the open kind of
    work. ``target`` is the id of the element that holds the rows (list-find.js); without it there is no search. #}
-{% macro waiting_tools(finance_tab, access, target='', placeholder='نام یا شماره') -%}
+{% macro waiting_tools(finance_tab, access, target='', placeholder='نام یا شماره', counts=none) -%}
 {%- set ns = namespace(options=[]) -%}
-{%- for tab in access.action_tabs() %}{% set ns.options = ns.options + [{'label': tab.label, 'href': tab.href, 'active': tab.key == finance_tab}] %}{% endfor -%}
+{%- for tab in access.action_tabs() %}{% set ns.options = ns.options + [{'label': tab.label, 'href': tab.href, 'active': tab.key == finance_tab, 'count': (counts[tab.key] or none) if counts and counts[tab.key] is defined else none}] %}{% endfor -%}
 <div class="search-bar waiting-tools"{% if target %} data-list-find="{{ target }}" role="search"{% endif %}>
   {%- if target %}
   <label class="search-bar-field"><input type="search" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" autocomplete="off" /></label>

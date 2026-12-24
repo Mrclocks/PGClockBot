@@ -46,6 +46,29 @@
 .area-item:active { transform: scale(0.98); }
 .area-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .area-item .area-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How much work waits: the same red number on the sidebar, the phone bar, the tabs and the bell. */
+.nav-count {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-0);
+  border-radius: var(--control-radius);
+  background: var(--btn-danger);
+  color: var(--count-badge-fg);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+/* A strip that carries a number still shows every tab on a phone: the tabs share the width instead of scrolling. */
+@media (max-width: 430px) {
+  .main.ds .section-tabs:has(.nav-count) a { padding-inline: var(--space-1); }
+}
+@media (max-width: 359px) {
+  .main.ds .section-tabs:has(.nav-count) a { padding-inline: var(--space-0); }
+}
 /* The area's pages open under it; the grey pill marks one thing, so an area whose page is lit gives it up. */
 .area-group { position: relative; }
 .area-item.has-page { background: none; }

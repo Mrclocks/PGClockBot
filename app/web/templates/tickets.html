@@ -17,7 +17,7 @@
   <a class="btn btn-ghost" href="/tickets?supports=1">{{ icon('settings', 'more-ico') }}تنظیمات پشتیبانی</a>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 {{ support_links(support_tabs, open_incidents | default(0)) }}
 
 {# The customers' tickets are the page; the few tickets between the panel's own people follow, only when there are any. #}

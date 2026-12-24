@@ -399,13 +399,14 @@
 
 {# The strip above the pages of one area (app/services/nav_areas.py): ``nav.customer_tabs`` or ``nav.pg_tabs``.
    Nothing when the viewer has one page there. #}
-{% macro nav_tabs(tabs, label, dots={}) -%}
+{% macro nav_tabs(tabs, label, dots={}, counts={}) -%}
 {%- if tabs %}
 <nav class="section-tabs area-tabs" aria-label="{{ label }}">
   {%- for tab in tabs %}
   {%- set has_dot = tab.dots | select('in', dots) | list %}
   <a class="{% if tab.active %}active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}
-    {%- if has_dot %}<i class="nav-dot" aria-label="تازه"></i>{% endif %}</a>
+    {%- set ns = namespace(waiting=0) %}{% for flag in tab.dots if flag in counts %}{% set ns.waiting = ns.waiting + counts[flag] %}{% endfor %}
+    {%- if ns.waiting %} <b class="nav-count">{{ ns.waiting | num }}</b>{% elif has_dot %}<i class="nav-dot" aria-label="تازه"></i>{% endif %}</a>
   {%- endfor %}
 </nav>
 {%- endif %}

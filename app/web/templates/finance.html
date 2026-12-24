@@ -45,10 +45,10 @@
   {%- endif %}
 {% endcall %}
 
-{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert) }}
+{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, waiting=work_counts.finance) }}
 
 {% if finance_tab in finance_access.action_tabs() | map(attribute='key') | list %}
-{{ waiting_tools(finance_tab, finance_access, 'waiting-list') }}
+{{ waiting_tools(finance_tab, finance_access, 'waiting-list', counts=work_counts) }}
 {% endif %}
 
 {% if finance_tab == 'reports' and (can_orders or can_payments) %}

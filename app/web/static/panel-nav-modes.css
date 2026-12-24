@@ -614,6 +614,11 @@
     top: var(--space-0);
     inset-inline-start: calc(50% + var(--space-1));
   }
+  .bottom-dock-item .nav-count {
+    position: absolute;
+    top: 0;
+    inset-inline-start: calc(50% + var(--space-1));
+  }
   .bottom-dock-item:active { transform: scale(0.96); }
   .bottom-dock-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 

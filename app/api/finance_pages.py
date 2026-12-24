@@ -37,6 +37,7 @@ from app.services.list_query import (
     parse_list_page,
 )
 from app.services import customer_trust as trust
+from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
 from app.services.receipt_texts import texts_of_payments
@@ -205,6 +206,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             # The customer-behaviour panel moved to the marketing section.
             return RedirectResponse("/funnel", status_code=303)
         tab = resolve_finance_tab(tab, orders=can_orders, payments=can_payments)
+        await refresh_work_counts(session, request, staff)
 
         report_period = (request.query_params.get("period") or "week").strip().lower()
         if report_period not in {"day", "week", "month"}:

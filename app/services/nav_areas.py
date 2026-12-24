@@ -12,9 +12,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from app.services.finance_tabs import finance_tab_access, open_finance_page
+from app.services.finance_tabs import WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
-from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
+from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
 from app.services.settings_hub import HubRow, HubSection
 from app.services.store_state import sells_to_resellers
 
@@ -418,7 +418,10 @@ def _finance_area_pages(area: NavArea, staff: Mapping[str, Any], *, path: str, t
         return ()
     access = finance_tab_access(dict(staff))
     shown = open_finance_page(path, tab, access)
-    return tuple(BarItem(page.label, page.href, "", page.key == shown) for page in access.pages())
+    return tuple(
+        BarItem(page.label, page.href, "", page.key == shown, (DOT_CANCEL,) if page.key == WAITING_TAB else ())
+        for page in access.pages()
+    )
 
 
 def _store_area_pages(
