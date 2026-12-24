@@ -1,5 +1,5 @@
-{% from "_icons.html" import icon %}
-{# Dashboard building blocks shared by the owner and shop home: KPI strip, status tiles, account card. #}
+{% from "_icons.html" import icon, icon_tile %}
+{# Home building blocks shared by the owner and the shops: today's sales, counters, status tiles, account card. #}
 
 {% macro delta(pct, suffix, none_text) -%}
 {%- if pct is none -%}<span class="kpi-d flat">{{ none_text }}</span>
@@ -8,25 +8,57 @@
 {%- else -%}<span class="kpi-d flat">بدون تغییر {{ suffix }}</span>{%- endif -%}
 {%- endmacro %}
 
+{# Today's sales with the last seven days as bars; the whole card opens the finance report for staff who have it. #}
+{% macro sales_card(periods, trend, href=none) -%}
+{% set day = (periods or {}).day or {} %}
+{% set sales = trend or {} %}
+{% set days = sales.days or [] %}
+{% set top = days | map(attribute='revenue') | max if days else 0 %}
+{% set tag = 'a' if href else 'section' %}
+<{{ tag }} class="card home-today"{% if href %} href="{{ href }}"{% endif %} aria-label="فروش امروز">
+  <span class="home-head"><span class="home-today-title">فروش امروز</span>{% if href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</span>
+  <strong class="home-today-sum"><span dir="ltr">{{ (sales.today if sales.today is defined else day.revenue or 0) | money }}</span> <i>تومان</i></strong>
+  {{ delta(sales.today_change_pct, 'نسبت به دیروز', 'دیروز فروشی نبود') if sales.today_change_pct is defined else '' }}
+  {%- if days %}
+  <span class="home-bars" role="img" aria-label="فروش هفت روز گذشته">
+    {%- for d in days %}
+    <span class="home-bar{% if loop.last %} is-today{% endif %}" title="{{ d.weekday }}: {{ d.revenue | money }} تومان">
+      <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="10" y="{{ 100 - ([(d.revenue * 100 / top) | int, 8] | max if top else 8) }}" height="100"/></svg>
+      <small>{{ d.weekday[:1] }}</small>
+    </span>
+    {%- endfor %}
+  </span>
+  {%- endif %}
+</{{ tag }}>
+{%- endmacro %}
+
 {# links: {payments, tickets} — a card links to its page only for staff who may open it. #}
-{% macro kpi_strip(periods, ac, trend, links) -%}
+{% macro kpi_strip(periods, ac, links) -%}
 {% set day = (periods or {}).day or {} %}
 {% set week = (periods or {}).week or {} %}
-{% set sales = trend or {} %}
-<div class="kpi-strip" aria-label="شاخص‌های امروز">
+<div class="kpi-strip" aria-label="یک نگاه">
   <div class="kpi">
-    <small>فروش امروز</small>
-    <strong><span dir="ltr">{{ (sales.today if sales.today is defined else day.revenue or 0) | money }}</span> <i>تومان</i></strong>
-    {{ delta(sales.today_change_pct, 'نسبت به دیروز', 'دیروز فروشی نبود') if sales.today_change_pct is defined else '' }}
-  </div>
-  <div class="kpi">
-    <small>کاربران جدید</small>
+    <small>کاربر جدید</small>
     <strong>{{ (day.new_users or 0) | num }}</strong>
-    <span class="kpi-d flat">۷ روز اخیر: {{ (week.new_users or 0) | num }}</span>
+    <span class="kpi-d flat">هفتهٔ اخیر: {{ (week.new_users or 0) | num }}</span>
   </div>
-  {{ kpi_count('رسید منتظر تأیید', (ac or {}).pending, 'تأیید یا رد پرداخت‌ها', '/finance?tab=payments' if (links or {}).payments else none) }}
-  {{ kpi_count('تیکت باز', (ac or {}).tickets, 'پشتیبانی کاربران', '/tickets' if (links or {}).tickets else none) }}
+  {{ kpi_count('رسید منتظر', (ac or {}).pending, 'تأیید یا رد', '/finance?tab=waiting' if (links or {}).payments else none) }}
+  {{ kpi_count('تیکت باز', (ac or {}).tickets, 'پشتیبانی', '/tickets' if (links or {}).tickets else none) }}
 </div>
+{%- endmacro %}
+
+{# One-tap tiles for making something new (nav_areas.create_links). #}
+{% macro create_tiles(links) -%}
+{%- if links %}
+<section class="home-create" aria-labelledby="home-create-title">
+  <h2 class="hub-group-title" id="home-create-title">ساختن</h2>
+  <div class="home-create-row">
+    {%- for row in links %}
+    <a class="home-create-item" href="{{ row.href }}">{{ icon_tile(row.icon) }}<span>{{ row.label }}</span></a>
+    {%- endfor %}
+  </div>
+</section>
+{%- endif %}
 {%- endmacro %}
 
 {% macro kpi_count(label, count, hint, href) -%}
@@ -47,7 +79,7 @@
     {% for t in tiles %}
     {% set tag = 'a' if t.href else 'div' %}
     <{{ tag }} class="st" role="listitem" data-state="{{ t.state }}"{% if t.href %} href="{{ t.href }}"{% endif %}{% if t.id %} id="{{ t.id }}"{% endif %}>
-      {{ icon(TILE_ICONS.get(t.icon, t.icon), 'st-ico') }}
+      {{ icon_tile(TILE_ICONS.get(t.icon, t.icon)) }}
       <b>{{ t.name }}</b>
       <span>{{ t.detail }}</span>
     </{{ tag }}>
@@ -77,7 +109,7 @@
 {% macro update_notice(update) -%}
 {% if update and update.update_available %}
 <a class="st home-update-note" data-state="warn" href="/settings?tab=update">
-  {{ icon('inbox', 'st-ico') }}
+  {{ icon_tile('refresh') }}
   <b>نسخهٔ جدید</b>
   <span>نسخه <span dir="ltr">{{ update.remote_version }}</span> آمادهٔ نصب است</span>
   <em class="home-update-go">مشاهده و نصب</em>
@@ -86,20 +118,13 @@
 {%- endmacro %}
 
 {% macro account_card(me) -%}
-{% from "macros.html" import card_title %}
-<section class="card home-account-card" aria-label="حساب من">
-  {{ card_title('account', 'حساب من') }}
-  <p class="home-account-balance"><strong><span dir="ltr">{{ me.balance | money }}</span></strong> <i>تومان</i></p>
-  <p class="muted">کیف پول همین حساب</p>
-  <div class="home-account-facts">
-    <div><small>سرویس فعال</small><b>{{ (me.services or 0) | num }}</b></div>
-    <div><small>نزدیک‌ترین انقضا</small><b>{% if me.nearest_expiry_days is none %}—{% else %}{{ me.nearest_expiry_days | num }} روز{% endif %}</b></div>
-  </div>
-  {% if me.user_id %}
-  <div class="home-account-actions">
-    <a class="btn btn-sm" href="/users/{{ me.user_id | int }}/edit#user-wallet">{{ icon('wallet', 'btn-ico') }}شارژ</a>
-    <a class="btn btn-sm btn-ghost" href="/users/{{ me.user_id | int }}/edit#user-services">{{ icon('server', 'btn-ico') }}سرویس‌های من</a>
-  </div>
-  {% endif %}
+{%- if me.user_id %}
+<section class="hub-group home-account" aria-labelledby="home-account-title">
+  <h2 class="hub-group-title" id="home-account-title">حساب من</h2>
+  <div class="ds"><div class="hub-list">
+    <a class="hub-row" href="/users/{{ me.user_id | int }}/edit#user-wallet">{{ icon_tile('wallet', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کیف پول</span></span><span class="hub-value">{{ me.balance | money }} تومان</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+    <a class="hub-row" href="/users/{{ me.user_id | int }}/edit#user-services">{{ icon_tile('server', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">سرویس‌های من</span></span><span class="hub-value">{% if me.services %}{{ me.services | num }} فعال{% if me.nearest_expiry_days is not none %} · {{ me.nearest_expiry_days | num }} روز مانده{% endif %}{% else %}ندارم{% endif %}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+  </div></div>
 </section>
+{%- endif %}
 {%- endmacro %}

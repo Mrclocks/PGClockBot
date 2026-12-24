@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
-{# Shared settings groups inside a domain modal panel.
+{# The settings groups of one page, as a form.
    Expects: settings_form_action, tab_groups, groups, values
 #}
 {# Sections that start with an on/off switch: the switch stays visible, the rest of the
@@ -49,7 +49,7 @@
     {% endfor %}
     </div>
     {% else %}
-    <h2>{{ group_name }}</h2>
+    {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
     <div class="settings-grid">
     {% for field in fields %}
       {% include "_settings_field.html" %}
@@ -58,7 +58,7 @@
     {% endif %}
   </div>
   {% endfor %}
-  <div class="actions sticky-actions ui-modal-sticky-save">
+  <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
   </div>
 </form>

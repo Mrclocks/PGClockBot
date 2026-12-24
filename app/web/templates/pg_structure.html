@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, nav_tabs %}
+{% from "_settings_hub.html" import settings_hub %}
+{% block title %}ساختار پاسارگارد{% endblock %}
+{% block content %}
+<div class="ds ds-list-page">
+{{ page_header('nodes', 'پاسارگارد', 'pg', help='pg-overview', back='/panel-settings' if nav.pg_under_settings else None, back_label='تنظیمات') }}
+{{ nav_tabs(nav.pg_tabs, 'پاسارگارد') }}
+{{ settings_hub(hub) }}
+</div>
+{% endblock %}

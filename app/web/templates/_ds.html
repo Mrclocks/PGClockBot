@@ -8,11 +8,18 @@
 {%- endmacro %}
 
 {# Section: small grey title outside, dashboard-style card inside. #}
-{% macro ds_sec(title, sid='', side='', flush=false, extra_class='') -%}
+{% macro ds_sec(title, sid='', side='', flush=false, extra_class='', fold='', attrs='') -%}
+{% if fold %}
+<details class="ds-sec ds-fold{% if extra_class %} {{ extra_class }}{% endif %}"{% if sid %} id="{{ sid }}"{% endif %}{% if attrs %} {{ attrs }}{% endif %}>
+  <summary><span class="ds-fold-copy"><strong>{{ title }}</strong><small>{{ fold }}</small></span><span class="ds-fold-chev" aria-hidden="true">{{ icon_svg('chev-down') }}</span></summary>
+  <div class="ds-card{% if flush %} ds-card-flush{% endif %}">{{ caller() }}</div>
+</details>
+{% else %}
 <section class="ds-sec{% if extra_class %} {{ extra_class }}{% endif %}"{% if sid %} id="{{ sid }}"{% endif %}>
-  <div class="ds-sec-head"><h3 class="ds-sec-title">{{ title }}</h3>{% if side %}{{ side }}{% endif %}</div>
+  {% if title %}<div class="ds-sec-head"><h3 class="ds-sec-title">{{ title }}</h3>{% if side %}{{ side }}{% endif %}</div>{% endif %}
   <div class="ds-card{% if flush %} ds-card-flush{% endif %}">{{ caller() }}</div>
 </section>
+{% endif %}
 {%- endmacro %}
 
 {# show_when: "#field:value,value" shows the row only for those values (panel-ds.js). #}
@@ -60,7 +67,7 @@
 <details class="ds-acc{% if g.risky %} is-risk{% endif %}" data-ds-group{% if open_first and loop.first %} open{% endif %}>
   <summary>{% if g.risky %}{{ ico('shield') }}{% endif %}<span class="ds-acc-title">{{ g.title }}</span>
     <span class="ds-meta" data-ds-group-count></span>{{ icon_svg('chev', 'ds-chev') }}</summary>
-  {% if g.risky %}<p class="ds-acc-note">هر کدام فقط برای نمایندهٔ مورد اعتماد روشن شود.</p>{% endif %}
+  {% if g.risky %}<p class="ds-acc-note">فقط برای نمایندهٔ مورد اعتماد روشن کنید.</p>{% endif %}
   <div class="ds-acc-rows">
     {% for p in g.perms %}
     {% set on = (p.key in checked_keys) if checked_keys is not none else p.default %}
@@ -94,6 +101,33 @@
     <button type="submit" class="{{ primary_class }}"{% if primary_id %} id="{{ primary_id }}"{% endif %}>{{ label_icon(label) }}{{ label }}</button>
     {% if cancel %}<button type="button" class="btn btn-ghost" data-modal-close>{{ icon_svg('close', 'btn-ico') }}انصراف</button>{% endif %}
   </div>
+</div>
+{%- endmacro %}
+
+{# The window an item is created or edited in: a list page holds only its list, and «+ …» or a row opens the form here
+   (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). The caller is a form.form-stack.ds-body that ends with ds_foot. #}
+{% macro ds_modal(id, icon, title, wide=false, tone='brand') -%}
+<div class="ui-modal ds" id="{{ id }}" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel{% if wide %} ui-modal-panel-lg{% endif %}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-title">
+    {{ ds_modal_head(icon, title, id ~ '-title', tone=tone) }}
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}
+
+{# One item of a list that is not a table: a tap on the row opens its window (ds_modal), «⋯» holds what else can be
+   done (the caller, optional). Without a ``modal`` the row only shows. ``mark`` is one or two characters or an icon; ``state`` is True, False or None. #}
+{% macro item_row(modal, mark, title, sub='', value='', state=none, state_text='', id='') -%}
+<div class="item-row"{% if id %} id="{{ id }}"{% endif %}{% if state is not none %} data-state="{{ 'on' if state else 'off' }}"{% endif %}>
+  <{% if modal %}button type="button" data-modal-open="{{ modal }}"{% else %}div{% endif %} class="item-open">
+    <span class="li-mark" aria-hidden="true">{{ mark }}</span>
+    <span class="item-copy"><strong dir="auto" data-find-text>{{ title }}</strong>{% if sub %}<small>{{ sub }}</small>{% endif %}</span>
+    <span class="item-end">{% if value %}<b>{{ value }}</b>{% endif %}
+      {%- if state_text %}<span class="badge {{ 'active' if state else 'neutral' }}">{{ state_text }}</span>
+      {%- elif state is not none %}<span class="badge {{ 'active' if state else 'neutral' }}">{{ 'روشن' if state else 'خاموش' }}</span>{% endif %}</span>
+  </{{ 'button' if modal else 'div' }}>
+  {%- if caller is defined %}{{ caller() }}{% endif %}
 </div>
 {%- endmacro %}
 

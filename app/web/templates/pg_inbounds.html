@@ -1,11 +1,14 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_header, empty_state %}
+{% from "macros.html" import page_header, empty_state, load_failed, nav_tabs %}
 {% block title %}اینباندهای پاسارگارد{% endblock %}
 {% block content %}
-{{ page_header('inbounds', 'اینباندها', 'pg', help='pg-inbounds') }}
+{{ page_header('inbounds', 'اینباندها', 'pg', help='pg-inbounds', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) }}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
-  <h2>لیست اینباندها</h2>
-  {% if not inbounds %}
+  <h2 class="sr-only">لیست اینباندها</h2>
+  {% if load_err is defined and load_err %}
+  {{ load_failed(load_err, '/pg/inbounds') }}
+  {% elif not inbounds %}
   {{ empty_state('اینباندی نیست.', 'inbounds') }}
   {% else %}
   <div class="table-wrap">
@@ -19,8 +22,8 @@
       <tr>
         <td class="li-title"><bdi dir="ltr">{{ inbound.tag }}</bdi></td>
         <td class="mono col-hide-sm li-sub"><bdi dir="ltr">{{ inbound.protocol or '—' }}</bdi><span class="li-only">{% if inbound.network %} · <bdi dir="ltr">{{ inbound.network }}</bdi>{% endif %}{% if inbound.security %} · <bdi dir="ltr">{{ inbound.security }}</bdi>{% endif %}</span></td>
-        <td class="mono col-hide-sm"><bdi dir="ltr">{{ inbound.network or '—' }}</bdi></td>
-        <td class="mono col-hide-sm"><bdi dir="ltr">{{ inbound.security or '—' }}{% if inbound.fingerprint %} ({{ inbound.fingerprint }}){% endif %}</bdi></td>
+        <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ inbound.network or '—' }}</bdi></td>
+        <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ inbound.security or '—' }}{% if inbound.fingerprint %} ({{ inbound.fingerprint }}){% endif %}</bdi></td>
       </tr>
     {% endfor %}
     </tbody>

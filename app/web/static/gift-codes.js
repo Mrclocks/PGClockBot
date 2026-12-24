@@ -1,4 +1,4 @@
-/* Gift-code forms: show the fields of the chosen kind and toggle the inline editors. */
+/* Gift-code forms: show the fields of the chosen kind. */
 (function () {
   'use strict';
 
@@ -31,18 +31,5 @@
     }
   }
 
-  function bindEditToggle(button) {
-    button.addEventListener('click', function () {
-      const row = document.getElementById(button.dataset.giftEdit);
-      if (!row) return;
-      row.hidden = !row.hidden;
-      if (!row.hidden) row.scrollIntoView({ block: 'start' });
-      document
-        .querySelectorAll('[data-gift-edit="' + button.dataset.giftEdit + '"]')
-        .forEach(function (toggle) { toggle.setAttribute('aria-expanded', String(!row.hidden)); });
-    });
-  }
-
   document.querySelectorAll('.gift-code-form').forEach(bindForm);
-  document.querySelectorAll('[data-gift-edit]').forEach(bindEditToggle);
 })();

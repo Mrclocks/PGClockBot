@@ -14,7 +14,7 @@
 {%- endmacro %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('key', 'اطلاعات ورود نماینده', back='/resellers', back_label='نمایندگان من') }}
+{{ page_header('key', 'اطلاعات ورود نماینده', help='resellers', back='/resellers', back_label='نمایندگان من') }}
 <div class="ds-page-stack">
   {% if note %}<div class="flash warn">{{ note }}</div>{% endif %}
   {% call ds_sec('ورود') %}
@@ -23,14 +23,14 @@
       {{ copy_row('rep-user', 'نام کاربری', username) }}
       {{ copy_row('rep-pass', 'رمز', password) }}
       {% if pg_url %}{{ copy_row('rep-pg', 'آدرس پاسارگارد (با همین نام کاربری و رمز)', pg_url) }}{% endif %}
-      <div class="ds-note" data-tone="danger" role="note">{{ ico('shield') }}<span>رمز فقط همین یک بار نشان داده می‌شود. آن را کپی کنید و فقط برای خود نماینده بفرستید.</span></div>
+      <div class="ds-note" data-tone="danger" role="note">{{ ico('shield') }}<span>رمز فقط همین یک بار دیده می‌شود. کپی کنید و فقط برای نماینده بفرستید.</span></div>
     </div>
   {% endcall %}
   {% if telegram_url %}
   {% call ds_sec('اتصال تلگرام') %}
     <div class="form-stack magic-links-stack">
       {{ copy_row('rep-tg', 'لینک اتصال در ربات اصلی', telegram_url) }}
-      <small class="muted">نماینده این لینک را تا {{ link_minutes | fa }} دقیقهٔ دیگر با حساب تلگرام خودش باز کند. هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود.</small>
+      <small class="muted">نماینده تا {{ link_minutes | fa }} دقیقه با تلگرام خودش بازش کند. لینک را به کس دیگری ندهید.</small>
     </div>
   {% endcall %}
   {% endif %}

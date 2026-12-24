@@ -53,21 +53,23 @@
   {% endif %}
   {% elif kind == 'select' %}
   {% set select_val = val if val else (options[0][0] if options else '') %}
-  <label>{{ label }}
+  {# A short value sits on the line of its name; a long one takes the row below. #}
+  {% set one_line = (options | map(attribute=1) | map('length') | list + [0]) | max <= 18 %}
+  <label{% if one_line %} class="setting-line"{% endif %}>{% if one_line %}<span class="setting-copy">{{ label }}{{ setting_help(help) }}</span>{% else %}{{ label }}{% endif %}
     <select name="s_{{ key }}" {% if key == 'menu_layout' %}id="menu_layout_select"{% endif %}>
       {% for opt_val, opt_label in options %}
       <option value="{{ opt_val }}" {% if select_val == opt_val %}selected{% endif %}>{{ opt_label }}</option>
       {% endfor %}
     </select>
-    {{ setting_help(help) }}
+    {% if not one_line %}{{ setting_help(help) }}{% endif %}
   </label>
   {% elif kind == 'threshold' %}
   {# A number and the unit it is measured in (options[0] = unit key, options[1] = unit choices); only that unit is compared. #}
   {% set unit_key = options[0] %}
   {% set unit_val = values.get(unit_key, '') or options[1][0][0] %}
-  <div class="form-field">
-    <span>{{ label }}</span>
-    <div class="ds-grid-2">
+  <div class="form-field setting-line">
+    <span class="setting-copy">{{ label }}{{ setting_help(help) }}</span>
+    <div class="setting-pair">
       <input name="s_{{ key }}" type="number" value="{{ val }}" dir="ltr" min="1" step="1" inputmode="numeric" aria-label="{{ label }}" />
       <select name="s_{{ unit_key }}" aria-label="{{ label }} — واحد">
         {% for opt_val, opt_label in options[1] %}
@@ -75,7 +77,6 @@
         {% endfor %}
       </select>
     </div>
-    {{ setting_help(help) }}
   </div>
   {% elif kind == 'btn_color' %}
   {# Same tone-aware select as رنگبندی دکمه‌ها / plan color fields #}
@@ -222,7 +223,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="ds-note" role="note">{{ icon('info') }}<span>هنوز آدرس ولتی ثبت نشده. بعد از افزودن و ذخیرهٔ آدرس ولت، ارز آن اینجا می‌آید.</span></div>
+    <div class="ds-note" role="note">{{ icon('info') }}<span>هنوز آدرس ولتی ثبت نشده.</span></div>
     {% endif %}
   </div>
   <script src="/static/crypto-rates.js?v={{ asset_v('crypto-rates.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
@@ -230,19 +231,19 @@
   {{ list_input('s_' ~ key, label, val, kind='money' if key == 'wallet_topup_presets' else 'text', help=help, placeholder={'wallet_topup_presets': '50000', 'service_import_paths': '/sub', 'service_import_admins': 'admin'}.get(key, '')) }}
   {% elif kind == 'textarea' %}
   <label>{{ label }}
-    <textarea name="s_{{ key }}" rows="5">{{ val }}</textarea>
+    <textarea name="s_{{ key }}" rows="3">{{ val }}</textarea>
     {{ setting_help(help) }}
   </label>
   {% elif kind == 'number' %}
-  <label>{{ label }}
+  <label class="setting-line"><span class="setting-copy">{{ label }}{{ setting_help(help) }}</span>
     <input
       name="s_{{ key }}"
       type="number"
       {% if key in ['referral_bonus', 'stars_toman_per_star', 'billing_price_per_gb', 'billing_low_balance'] %}data-money{% endif %}
       value="{{ val }}"
       dir="ltr"
+      inputmode="numeric"
     />
-    {{ setting_help(help) }}
   </label>
   {% elif kind == 'number_unlimited' %}
   {# «نامحدود» button as in the plan and gift-code forms: it empties the field, and an empty field saves as no limit.

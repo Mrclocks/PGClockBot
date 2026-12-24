@@ -1,19 +1,20 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نمایندگان من{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', 'نمایندگان من', help='resellers') %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من', help='resellers') %}
   {%- if slot == 'primary' and may_create %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
 
 {% if not may_create %}
-<div class="flash warn">اجازهٔ ساخت نمایندهٔ تازه برای شما روشن نیست؛ نمایندگان فعلی را می‌توانید مدیریت کنید.</div>
+<div class="flash warn">اجازهٔ ساخت نمایندهٔ تازه ندارید.</div>
 {% endif %}
 
 {% if package %}
@@ -22,7 +23,7 @@
   <ul class="bc-lines">
     <li><span class="bc-line-copy"><strong>کل بستهٔ شما</strong></span>
       <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
-    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'هزینهٔ این حجم از کیف پول شما پرداخت شده است' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
+    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'از کیف پول شما پرداخت شده' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
     {% if package.total.gb %}
     <li><span class="bc-line-copy"><strong>سقف خود شما</strong></span>

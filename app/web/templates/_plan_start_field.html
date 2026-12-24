@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 {# When a group plan's service period starts: two choices on a hidden select, and the longest wait as a
    dependent field. The whole block follows the plan's PasarGuard mode: a template plan takes its start from
    the template, so the block is hidden for it. Hidden fields still post, so a choice survives switching back.
@@ -19,14 +20,14 @@
     <button type="button" role="radio" data-value="purchase">{{ now_label }}</button>
     <button type="button" role="radio" data-value="first_connect">از اولین اتصال</button>
   </div>
-  <small class="muted">از اولین اتصال: سرویس «در انتظار اتصال» ساخته می‌شود و مدت آن از اولین اتصال مشتری شمرده می‌شود.</small>
+  <small class="muted">مدت از اولین اتصال مشتری شمرده می‌شود.</small>
 </div>
 <div class="form-field" data-ds-show-when="#{{ select_id }}:first_connect"{% if not on_first_connect %} hidden{% endif %}>
   <span class="ds-label-row"><span class="ds-label-text">حداکثر انتظار برای اتصال</span>
     {% if timeout_max is none %}<button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#{{ wait_id }}" data-ds-empty-is-unlimited data-ds-default="{{ [[30, wait_min] | max, wait_max] | min }}">بدون سقف</button>{% endif %}</span>
   <span class="ds-unit" data-unlimited-label="بدون سقف"><input name="first_connect_wait_days" id="{{ wait_id }}" type="number" min="{{ wait_min }}" max="{{ wait_max }}" step="1" value="{{ wait_days if wait_days is not none else '' }}" inputmode="numeric" dir="ltr" aria-label="حداکثر انتظار (روز)" /><span class="ds-unit-label">روز</span></span>
-  <small class="muted">پس از این مهلت، پاسارگارد طبق تنظیم «on-hold timeout» خودش سرویس را شروع، غیرفعال یا حذف می‌کند.</small>
-  <div class="ds-note">مهم: در پاسارگارد، بخش Status هر هاستی که مشتری از آن وصل می‌شود باید «On Hold» را هم داشته باشد. وگرنه لینک اشتراکِ سرویس در انتظار هیچ کانفیگی ندارد، مشتری نمی‌تواند وصل شود و زمان سرویس هیچ‌وقت شروع نمی‌شود.</div>
+  <small class="muted">بعد از این مهلت، پاسارگارد تصمیم می‌گیرد.</small>
+  <div class="ds-note">{{ icon('info') }}<span>در پاسارگارد، در «Status» هاست‌ها «On Hold» را هم بزنید؛ وگرنه مشتری وصل نمی‌شود.</span></div>
   {% if timeout_min or timeout_max %}<small class="muted">بازهٔ نقش شما: {{ wait_min | fa }} تا {{ wait_max | fa }} روز</small>{% endif %}
 </div>
 {%- endmacro %}

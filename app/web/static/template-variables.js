@@ -115,6 +115,15 @@
     }
   }
 
+  // The capsules under the field already list its variables, so the help line does not repeat them.
+  function dropListedNames(control) {
+    const field = control.closest('.setting-item, .form-field, label');
+    const help = field && field.querySelector('small.muted');
+    if (!help || !/متغیر(ها)?: \{/.test(help.textContent)) return;
+    help.textContent = help.textContent.replace(/\s*متغیر(ها)?: [^.؛]*[.؛]?/, '').trim();
+    help.hidden = !help.textContent;
+  }
+
   function bind(control) {
     const key = fieldKey(control);
     if (!key) return;
@@ -136,6 +145,7 @@
       control.setAttribute('aria-describedby', descriptions.join(' '));
       state = { key: key, feedback: feedback, tokens: tokens, error: error, ownsInvalid: false };
       fields.set(control, state);
+      dropListedNames(control);
     }
     if (control.nextElementSibling !== state.feedback) control.after(state.feedback);
     render(control, state);

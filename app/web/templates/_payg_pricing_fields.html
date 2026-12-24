@@ -17,11 +17,10 @@
     <button type="button" role="radio" data-value="user">کاربر</button>
     <button type="button" role="radio" data-value="user_traffic">کاربر + حجم</button>
   </div>
-  <small class="muted">حجم: نرخ هر گیگ · کاربر: قیمت هر کاربر · هر دو: جمع آن دو</small>
 </div>
 <div class="ds-rows">
-  {{ ds_switch('payg_charge_upfront', 'کسر هزینهٔ حجم هنگام ساخت کاربر', 'روشن: حجمی که روی کاربر زده می‌شود همان لحظه از کیف پول نماینده کم می‌شود · خاموش: بر اساس مصرف', plan.payg_charge_upfront if plan else true, id=prefix ~ '-payg-upfront', show_when='#' ~ basis_id ~ ':traffic,user_traffic', hidden=(basis == 'user')) }}
-  {{ ds_switch('payg_user_price_per_30d', 'قیمت کاربر به ازای هر ۳۰ روز', 'روشن: کاربر ۹۰ روزه سه برابر · خاموش: یک قیمت برای هر کاربر', plan.payg_user_price_per_30d if plan else false, id=prefix ~ '-payg-per30', show_when='#' ~ basis_id ~ ':user,user_traffic', hidden=(basis == 'traffic')) }}
+  {{ ds_switch('payg_charge_upfront', 'کسر هزینهٔ حجم هنگام ساخت کاربر', 'خاموش: بر اساس مصرف', plan.payg_charge_upfront if plan else true, id=prefix ~ '-payg-upfront', show_when='#' ~ basis_id ~ ':traffic,user_traffic', hidden=(basis == 'user')) }}
+  {{ ds_switch('payg_user_price_per_30d', 'قیمت کاربر به ازای هر ۳۰ روز', 'روشن: ۹۰ روزه سه برابر ۳۰ روزه', plan.payg_user_price_per_30d if plan else false, id=prefix ~ '-payg-per30', show_when='#' ~ basis_id ~ ':user,user_traffic', hidden=(basis == 'traffic')) }}
 </div>
 <div class="ds-grid-2">
   <label class="form-field" data-ds-show-when="#{{ basis_id }}:user,user_traffic"{% if basis == 'traffic' %} hidden{% endif %}>قیمت هر کاربر
@@ -29,7 +28,7 @@
   </label>
   <label class="form-field">قیمت کاربر نامحدود
     <span class="ds-unit"><input name="payg_unlimited_price" type="number" data-money min="0" value="{{ plan.payg_unlimited_price if plan and plan.payg_unlimited_price is not none else '' }}" inputmode="numeric" dir="ltr" placeholder="ممنوع" /><span class="ds-unit-label">تومان</span></span>
-    <small class="muted">خالی بماند تا ساخت کاربر نامحدود ممنوع باشد</small>
+    <small class="muted">خالی یعنی ممنوع</small>
   </label>
 </div>
 {%- endmacro %}

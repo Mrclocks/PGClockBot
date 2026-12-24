@@ -1,23 +1,84 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state %}
-{% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_hint, user_card_modals with context %}
-{% from "_support_tabs.html" import support_tabs as support_tab_strip %}
+{% from "macros.html" import tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state, nav_tabs, list_find, filter_menu %}
+{% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
+{% from "_support_tabs.html" import support_links %}
 {% block title %}پشتیبانی{% endblock %}
 {% block content %}
-{% call(slot) page_header('tickets', 'پشتیبانی', help='tickets') %}
+{% if open_supports_modal %}
+{% include "_support_settings.html" %}
+{% else %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets') %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید', 'تیکت') }}</button>
   {%- elif slot == 'primary' and can_manage_supports %}
-  <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-supports-settings">{{ act_label('پشتیبان‌ها', icon_name='users') }}</button>
+  <a class="btn btn-ghost page-act-icon" href="/tickets?supports=1">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- elif slot == 'more' and can_create and can_manage_supports %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-supports-settings">{{ icon('user', 'more-ico') }}پشتیبان‌ها</button>
+  <a class="btn btn-ghost" href="/tickets?supports=1">{{ icon('settings', 'more-ico') }}تنظیمات پشتیبانی</a>
   {%- endif %}
 {% endcall %}
-{{ support_tab_strip(support_tabs, 'tickets') }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
+{{ support_links(support_tabs, open_incidents | default(0)) }}
 
-{# Two lists on one page each carry their own heading (DESIGN_SYSTEM.md §6-3). #}
-{% if show_tg %}<h2 class="section-title">تیکت‌های پنل</h2>{% endif %}
+{# The customers' tickets are the page; the few tickets between the panel's own people follow, only when there are any. #}
+{% if show_tg %}
+<section class="ticket-tg-section">
+  <h2 class="sr-only">تیکت‌های مشتری‌ها</h2>
+  <div class="card card-flush">
+    <div class="search-bar" data-list-find="ticket-list" role="search">
+      <label class="search-bar-field"><input type="search" placeholder="موضوع یا نام" aria-label="موضوع یا نام" autocomplete="off" /></label>
+      <span class="search-submit" aria-hidden="true">{{ icon('search') }}</span>
+      {% if ticket_categories %}
+      {% set ns = namespace(options=[{'label': 'همه', 'href': '/tickets', 'active': not category_filter}]) %}
+      {% for c in ticket_categories %}{% set ns.options = ns.options + [{'label': c.title, 'href': '/tickets?cat=' ~ c.id, 'active': category_filter == c.id|string}] %}{% endfor %}
+      {{ filter_menu([{'title': 'دسته', 'options': ns.options}], 'دستهٔ تیکت') }}
+      {% endif %}
+    </div>
+    {{ table_bulk_bar('/tickets/bot/bulk-action', [
+      {'key': 'close', 'label': 'بستن', 'confirm': '{n} تیکت بسته شوند؟', 'confirm_title': 'بستن گروهی', 'confirm_label': 'بستن', 'warn': true},
+    ]) }}
+    <div class="table-wrap">
+    <table class="table-list-sm" id="ticket-list" data-bulk-select>
+      <thead><tr>
+        {{ table_select_head() }}
+        <th class="col-id">#</th><th class="col-user">کاربر</th><th class="col-subject">موضوع</th><th class="col-status">وضعیت</th><th class="col-time">زمان</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ tg_rows | length | num }} تیکت</span></th></tr></thead>
+      <tbody>
+      {% for row in tg_rows %}
+        {% set t = row.ticket %}
+        <tr data-bulk-ops="{% if t.status != 'closed' %}close{% endif %}">
+          {{ table_select_cell(t.id, (row.user_label or '؟')|trim|first) }}
+          <td class="mono">{{ t.id }}</td>
+          <td class="li-sub">
+            {#- On phones line two: who asked (with Telegram id) and when. -#}
+            {{ user_card_link(row.user_id, row.user_label, 'tickets', context='تیکت ' ~ (t.id | num)) }}
+            <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></span>
+          </td>
+          <td class="li-title"><span dir="auto">{{ t.subject }}</span>
+            {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral">{{ category_titles[t.category_id] }}</span>{% endif %}</td>
+          <td class="li-badge">
+            <span class="badge {% if t.status=='open' %}open{% elif t.status=='closed' %}neutral{% else %}answered{% endif %}">
+              {{ tkt_status(t.status) }}
+            </span>
+          </td>
+          <td class="li-wide muted mono"><bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></td>
+          <td class="col-actions">
+            <a class="btn btn-sm btn-ghost li-hide" href="/tickets?tg={{ t.id }}">{{ icon('eye', 'btn-ico') }}مشاهده</a>
+            <a class="li-only li-open" href="/tickets?tg={{ t.id }}" aria-label="مشاهده تیکت #{{ t.id }}">{{ icon('chev', 'ico') }}</a>
+          </td>
+        </tr>
+      {% else %}
+        {{ empty_state('تیکتی نیست.', 'ticket', colspan=7) }}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if panel_tickets or not show_tg %}
+{% if show_tg %}<h2 class="hub-group-title">تیکت‌های نماینده‌ها و ادمین‌ها</h2>{% endif %}
 <div class="card card-flush">
   {{ table_bulk_bar('/tickets/panel/bulk-action', [
     {'key': 'close', 'label': 'بستن', 'confirm': '{n} تیکت پنلی بسته شوند؟', 'confirm_title': 'بستن گروهی', 'confirm_label': 'بستن', 'warn': true},
@@ -41,7 +102,7 @@
     {% for t in panel_tickets %}
       <tr class="{% if (t.answered_unread and not is_owner) or (t.owner_unread and is_owner) %}is-unread{% endif %}"
           data-bulk-ops="{% if t.status != 'closed' %}close{% endif %}">
-        {{ table_select_cell(t.id) }}
+        {{ table_select_cell(t.id, (t.opener_label or t.subject or '؟')|trim|first) }}
         <td class="mono">{{ t.id }}</td>
         {% if is_owner %}
         <td>
@@ -55,7 +116,7 @@
         {% endif %}
         <td class="li-title">
           <span dir="auto">{{ t.subject }}</span>
-          <span class="li-only li-id" dir="ltr">(#{{ t.id }})</span>
+         
           {% if t.answered_unread and not is_owner %}
           <span class="badge answered li-hide">پاسخ جدید</span>
           {% elif t.owner_unread and is_owner %}
@@ -73,74 +134,21 @@
         <td class="li-badge">
           <span class="badge {{ status_badge.get(t.status, 'neutral') }}">{{ panel_tkt_status(t.status) }}</span>
         </td>
-        <td class="muted mono"><bdi dir="ltr">{{ t.updated_at | datetime }}</bdi></td>
+        <td class="li-wide muted mono"><bdi dir="ltr">{{ t.updated_at | datetime }}</bdi></td>
         <td class="col-actions">
           <a class="btn btn-sm btn-ghost li-hide" href="/tickets?view={{ t.id }}">{{ icon('eye', 'btn-ico') }}مشاهده</a>
           <a class="li-only li-open" href="/tickets?view={{ t.id }}" aria-label="مشاهده تیکت #{{ t.id }}">{{ icon('chev', 'ico') }}</a>
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز تیکت پنلی ثبت نشده است.', 'ticket', colspan=(8 if is_owner else 7), action_label=('تیکت جدید' if can_create else None), action_modal='modal-ticket-new') }}
+      {{ empty_state('هنوز تیکتی نفرستاده‌اید.', 'ticket', colspan=(8 if is_owner else 7), action_label=('تیکت جدید' if can_create else None), action_modal='modal-ticket-new') }}
     {% endfor %}
     </tbody>
   </table>
   </div>
 </div>
-
-{% if show_tg %}
-<section class="ticket-tg-section">
-  <h2 class="section-title">تیکت‌های کاربران ربات</h2>
-  <p class="muted page-sub">پشتیبانی کاربران تلگرام — پاسخ از همین‌جا مثل تلگرام برای کاربر ارسال می‌شود</p>
-  {% if ticket_categories %}
-  <nav class="section-tabs" aria-label="دستهٔ تیکت">
-    <a href="/tickets"{% if not category_filter %} class="active"{% endif %}>همه</a>
-    {% for c in ticket_categories %}<a href="/tickets?cat={{ c.id }}"{% if category_filter == c.id|string %} class="active"{% endif %}>{{ c.title }}</a>{% endfor %}
-  </nav>
-  {% endif %}
-  <div class="card card-flush">
-    {{ table_bulk_bar('/tickets/bot/bulk-action', [
-      {'key': 'close', 'label': 'بستن', 'confirm': '{n} تیکت بسته شوند؟', 'confirm_title': 'بستن گروهی', 'confirm_label': 'بستن', 'warn': true},
-    ]) }}
-    {{ user_card_hint() }}
-    <div class="table-wrap">
-    <table class="table-list-sm" data-bulk-select>
-      <thead><tr>
-        {{ table_select_head() }}
-        <th class="col-id">#</th><th class="col-user">کاربر</th><th class="col-subject">موضوع</th><th class="col-status">وضعیت</th><th class="col-time">زمان</th><th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ tg_rows | length | num }} تیکت</span></th></tr></thead>
-      <tbody>
-      {% for row in tg_rows %}
-        {% set t = row.ticket %}
-        <tr data-bulk-ops="{% if t.status != 'closed' %}close{% endif %}">
-          {{ table_select_cell(t.id) }}
-          <td class="mono">{{ t.id }}</td>
-          <td class="li-sub">
-            {#- On phones line two: who asked (with Telegram id) and when. -#}
-            {{ user_card_link(row.user_id, row.user_label, 'tickets', context='تیکت ' ~ (t.id | num)) }}
-            <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></span>
-          </td>
-          <td class="li-title"><span dir="auto">{{ t.subject }}</span> <span class="li-only li-id" dir="ltr">(#{{ t.id }})</span>
-            {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral">{{ category_titles[t.category_id] }}</span>{% endif %}</td>
-          <td class="li-badge">
-            <span class="badge {% if t.status=='open' %}open{% elif t.status=='closed' %}neutral{% else %}answered{% endif %}">
-              {{ tkt_status(t.status) }}
-            </span>
-          </td>
-          <td class="muted mono"><bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></td>
-          <td class="col-actions">
-            <a class="btn btn-sm btn-ghost li-hide" href="/tickets?tg={{ t.id }}">{{ icon('eye', 'btn-ico') }}مشاهده</a>
-            <a class="li-only li-open" href="/tickets?tg={{ t.id }}" aria-label="مشاهده تیکت #{{ t.id }}">{{ icon('chev', 'ico') }}</a>
-          </td>
-        </tr>
-      {% else %}
-        {{ empty_state('تیکت کاربری نیست', 'ticket', colspan=7) }}
-      {% endfor %}
-      </tbody>
-    </table>
-    </div>
-  </div>
-</section>
 {% endif %}
+
 
 {% if can_create %}
 <div class="ui-modal ds{% if open_new %} open{% endif %}" id="modal-ticket-new" {% if not open_new %}hidden{% endif %}>
@@ -325,13 +333,13 @@
       {% endif %}
       <label class="form-field">پاسخ (ارسال به تلگرام کاربر)
         <textarea name="body" rows="3" placeholder="متن پاسخ…" aria-describedby="tg-reply-format">{{ canned_prefill }}</textarea>
-        <small class="muted" id="tg-reply-format"><span dir="ltr">**پررنگ**</span>، <span dir="ltr">__کج__</span>، <span dir="ltr">`کد`</span> و <span dir="ltr">[متن](https://…)</span> در تلگرام قالب‌بندی می‌شوند.</small>
+        <small class="muted" id="tg-reply-format">پررنگ: <bdi dir="ltr">**متن**</bdi> · لینک: <bdi dir="ltr">[متن](https://…)</bdi></small>
       </label>
       <label class="file-label upload-box">عکس یا فایل (اختیاری)
         <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,image/jpeg,image/png,image/webp,application/pdf,text/plain" />
         <span class="upload-box-plus" aria-hidden="true">+</span>
         <span class="upload-box-title">انتخاب فایل</span>
-        <span class="upload-box-hint muted">عکس (JPG، PNG، WEBP)، PDF یا متن — تا ۱۰ مگابایت؛ همراه پاسخ به تلگرام کاربر می‌رود</span>
+        <span class="upload-box-hint muted">عکس، PDF یا متن تا ۱۰ مگابایت</span>
         <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
         <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
       </label>
@@ -366,8 +374,7 @@
 </div>
 {% endif %}
 
-{% if can_manage_supports %}
-  {% include "_modal_supports_settings.html" %}
-{% endif %}
 {{ user_card_modals(return_page='tickets') }}
+<script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% endif %}
 {% endblock %}

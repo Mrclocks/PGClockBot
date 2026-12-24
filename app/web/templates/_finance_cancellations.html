@@ -1,72 +1,93 @@
+{# «منتظر» › درخواست لغو: one row per request; the decision and its form open in the request's own window. #}
 {% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import todo_row %}
+{% from "_ds.html" import ds_modal, ds_foot, ico as ds_ico %}
 {% set notice_labels = {
   'pending': 'در صف ارسال',
   'sending': 'در حال ارسال',
-  'sent': 'ارسال‌شده',
-  'skipped': 'ارسال نشده',
-  'review': 'نیازمند بررسی'
+  'sent': 'رسید',
+  'skipped': 'نرسید',
+  'review': 'نامشخص'
 } %}
 {% if cancel_flash_err %}
 <div class="flash warn">{{ cancel_flash_err }}</div>
 {% endif %}
-<p class="muted update-card-caption">
-  مبلغ را اپراتور به تومان تعیین می‌کند؛ مبلغ پیشنهادی از تنظیمات «لغو سرویس» در زمان ثبت درخواست حساب شده است. اعتبار پس از تأیید غیرفعال‌شدن سرویس، به کیف پول مشتری در همین فروشگاه واریز می‌شود. نتیجهٔ نامشخص تا تلاش مجدد محفوظ می‌ماند.
-</p>
 {% if cancel_requests %}
+<p class="li-count todo-count">{{ cancel_requests | length | fa }} درخواست</p>
+<div class="todo-list" id="waiting-list">
 {% for row, username in cancel_requests %}
-<div class="card settings-card">
-  <h2>درخواست #{{ row.id }} — <span dir="ltr">{{ username }}</span></h2>
-  <p class="muted">اعلان ربات: {{ notice_labels.get(row.notification_status, 'ارسال نشده') }}</p>
-  {% if row.notification_status == 'review' %}
-  <p class="muted">نتیجهٔ ارسال اعلان قطعی نیست؛ پیام خودکار دوباره ارسال نمی‌شود. درخواست را از همین صفحه بررسی کنید.</p>
-  {% endif %}
-  <p>{{ cancel_labels[row.status] }}</p>
-  <p class="text-pre-wrap">علت: {{ row.reason }}</p>
-  {% for fact in (cancel_facts.get(row.id, []) if cancel_facts is defined else []) %}
-  <p class="muted">{{ fact.label }}: {% if fact.verbatim %}<code dir="ltr">{{ fact.value }}</code>{% else %}{{ fact.value }}{% endif %}</p>
-  {% endfor %}
-  {% if row.operator_note %}
-  <p class="text-pre-wrap">توضیح اپراتور: {{ row.operator_note }}</p>
-  {% endif %}
-  {% if row.status == 'approved' %}
-  <p>اعتبار برگشتی: <span dir="ltr">{{ row.refund_amount | money }}</span> تومان{% if row.processed_by == 'auto' %} — تأیید خودکار طبق تنظیمات لغو{% endif %}</p>
-  {% elif row.suggested_refund is not none and row.refund_amount is none %}
-  <p>مبلغ پیشنهادی: <span dir="ltr">{{ row.suggested_refund | money }}</span> تومان{% if row.remaining_percent is not none and row.paid_amount is not none %}
-    <span class="muted">({{ row.remaining_percent | fa }}٪ باقی‌مانده از <span dir="ltr">{{ row.paid_amount | money }}</span> تومان پرداختی)</span>{% endif %}</p>
-  {% endif %}
-  {% if can_approve_cancel and row.status in ['pending', 'review', 'processing'] %}
-  <form method="post" action="/service-cancellations/{{ row.id }}/approve" class="form-stack"
-        data-confirm="سرویس غیرفعال شود و مبلغ تعیین‌شده به کیف پول همین فروشگاه برگردد؟">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="form-field">اعتبار برگشتی (تومان)
-      <input name="amount" type="number" data-money min="0" max="2147483647" required
-             value="{{ row.refund_amount if row.refund_amount is not none else (row.suggested_refund if row.suggested_refund is not none else '') }}"
-             {% if row.refund_amount is not none %}readonly{% endif %}>
-    </label>
-    <label class="form-field">توضیح برای مشتری
-      <textarea name="note" maxlength="1000">{{ row.operator_note }}</textarea>
-    </label>
-    <button class="btn" type="submit">{{ btn_icon('chev', 'btn-ico') }}
-      {% if row.status == 'pending' %}تأیید لغو و اعتبار{% else %}بررسی پنل و ادامهٔ تأیید{% endif %}
-    </button>
-  </form>
-  {% endif %}
-  {% if row.status == 'pending' %}
-  <form method="post" action="/service-cancellations/{{ row.id }}/reject" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="form-field">علت رد
-      <textarea name="note" maxlength="1000" required></textarea>
-    </label>
-    <button class="btn btn-danger" type="submit">{{ btn_icon('close', 'btn-ico') }}رد درخواست</button>
-  </form>
-  {% endif %}
-</div>
+  {% set open_row = row.status in ['pending', 'review', 'processing'] %}
+  {% set amount = row.refund_amount if row.refund_amount is not none else row.suggested_refund %}
+  {% call todo_row('ban', username, cancel_labels[row.status] ~ (' · ' ~ row.reason if row.reason else ''), (amount | money) if amount is not none else '', 'تومان', tone='orange' if open_row else None) %}
+    {% if can_approve_cancel and open_row %}
+    <button type="button" class="btn" data-modal-open="cancel-approve-{{ row.id }}">{{ btn_icon('check', 'btn-ico') }}{{ 'تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید' }}</button>
+    {% endif %}
+    {% if row.status == 'pending' %}
+    <button type="button" class="btn btn-danger" data-modal-open="cancel-reject-{{ row.id }}">{{ btn_icon('close', 'btn-ico') }}رد</button>
+    {% endif %}
+    <button type="button" class="btn btn-ghost" data-modal-open="cancel-info-{{ row.id }}">{{ btn_icon('eye', 'btn-ico') }}جزئیات</button>
+  {% endcall %}
 {% endfor %}
-{% if cancel_next_before %}
-<a class="btn" href="/finance?tab=cancellations&amp;before={{ cancel_next_before }}">{{ btn_icon('chev', 'btn-ico') }}درخواست‌های قدیمی‌تر</a>
-{% endif %}
-{% else %}
-<div class="card settings-card">
-  <p class="muted">درخواستی موجود نیست.</p>
 </div>
+{% if cancel_next_before %}
+<a class="btn btn-ghost" href="/finance?tab=cancellations&amp;before={{ cancel_next_before }}">{{ btn_icon('chev', 'btn-ico') }}قدیمی‌ترها</a>
+{% endif %}
+
+{% for row, username in cancel_requests %}
+{% call ds_modal('cancel-info-' ~ row.id, 'ban', 'درخواست ' ~ (row.id | fa)) %}
+<div class="ds-body">
+  <div class="ds-card">
+  <dl class="fact-list">
+    <div><dt>سرویس</dt><dd dir="ltr">{{ username }}</dd></div>
+    <div><dt>وضعیت</dt><dd>{{ cancel_labels[row.status] }}{% if row.processed_by == 'auto' %} (خودکار){% endif %}</dd></div>
+    <div><dt>علت مشتری</dt><dd class="text-pre-wrap" dir="auto">{{ row.reason }}</dd></div>
+    {% for fact in (cancel_facts.get(row.id, []) if cancel_facts is defined else []) %}
+    <div><dt>{{ fact.label }}</dt><dd>{% if fact.verbatim %}<code dir="ltr">{{ fact.value }}</code>{% else %}{{ fact.value }}{% endif %}</dd></div>
+    {% endfor %}
+    {% if row.status == 'approved' and row.refund_amount is not none %}
+    <div><dt>اعتبار برگشتی</dt><dd>{{ row.refund_amount | money }} تومان</dd></div>
+    {% elif row.suggested_refund is not none and row.refund_amount is none %}
+    <div><dt>مبلغ پیشنهادی</dt><dd>{{ row.suggested_refund | money }} تومان{% if row.remaining_percent is not none and row.paid_amount is not none %} <small class="muted">({{ row.remaining_percent | fa }}٪ از {{ row.paid_amount | money }})</small>{% endif %}</dd></div>
+    {% endif %}
+    {% if row.operator_note %}<div><dt>توضیح شما</dt><dd class="text-pre-wrap" dir="auto">{{ row.operator_note }}</dd></div>{% endif %}
+    <div><dt>پیام به مشتری</dt><dd>{{ notice_labels.get(row.notification_status, 'نرسید') }}</dd></div>
+  </dl>
+  </div>
+</div>
+{% endcall %}
+{% if can_approve_cancel and row.status in ['pending', 'review', 'processing'] %}
+{% call ds_modal('cancel-approve-' ~ row.id, 'ban', 'تأیید لغو') %}
+<form method="post" action="/service-cancellations/{{ row.id }}/approve" class="form-stack ds-body"
+      data-confirm="سرویس غیرفعال شود و مبلغ تعیین‌شده به کیف پول همین فروشگاه برگردد؟">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="ds-card">
+  <label class="form-field">مبلغ برگشتی به کیف پول
+    <span class="ds-unit"><input name="amount" type="number" data-money min="0" max="2147483647" required
+           value="{{ row.refund_amount if row.refund_amount is not none else (row.suggested_refund if row.suggested_refund is not none else '') }}"
+           {% if row.refund_amount is not none %}readonly{% endif %}><span class="ds-unit-label">تومان</span></span>
+  </label>
+  <label class="form-field">توضیح برای مشتری
+    <textarea name="note" maxlength="1000" placeholder="اختیاری">{{ row.operator_note }}</textarea>
+  </label>
+  </div>
+  {{ ds_foot('تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید') }}
+</form>
+{% endcall %}
+{% endif %}
+{% if row.status == 'pending' %}
+{% call ds_modal('cancel-reject-' ~ row.id, 'ban', 'رد درخواست') %}
+<form method="post" action="/service-cancellations/{{ row.id }}/reject" class="form-stack ds-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="ds-card">
+  <label class="form-field">علت رد
+    <textarea name="note" maxlength="1000" required placeholder="برای مشتری فرستاده می‌شود"></textarea>
+  </label>
+  </div>
+  {{ ds_foot('رد درخواست', primary_class='btn btn-danger') }}
+</form>
+{% endcall %}
+{% endif %}
+{% endfor %}
+{% else %}
+<div class="card">{{ empty_state('درخواست لغوی نیست.', 'ban') }}</div>
 {% endif %}

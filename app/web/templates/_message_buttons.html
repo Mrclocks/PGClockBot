@@ -9,7 +9,7 @@
 <details class="msg-btn ds-acc" data-msg-btn-row open>
   <summary>
     <span class="msg-btn-dot" data-msg-btn-dot data-tone="default" aria-hidden="true"></span>
-    <span class="ds-acc-title" data-msg-btn-title dir="auto">دکمهٔ تازه</span>
+    <span class="ds-acc-title" data-msg-btn-title dir="auto">دکمهٔ جدید</span>
     <span class="ds-meta" data-msg-btn-kind>کارش را انتخاب کنید</span>
     {{ icon_svg('chev', 'ds-chev') }}
   </summary>
@@ -43,7 +43,7 @@
         <option value="">— یک پلن انتخاب کنید —</option>
         {% for plan_id, name in plans or [] %}<option value="{{ plan_id }}">{{ name }}</option>{% endfor %}
       </select>
-      <small class="muted">مشتری با لمس دکمه مستقیم به خرید همین پلن می‌رود.</small>
+      <small class="muted">دکمه مشتری را به خرید همین پلن می‌برد.</small>
     </label>
     <div class="form-field">
       <span>رنگ</span>
@@ -119,15 +119,15 @@
           {% endfor %}
         </ul>
         {% else %}
-        <p class="muted msg-preset-empty">هنوز قالبی ساخته نشده. یک دسته دکمه را یک بار بسازید و زیر هر پیام انتخابش کنید.</p>
+        <p class="muted msg-preset-empty">هنوز قالبی نساخته‌اید.</p>
         {% endif %}
       {% endcall %}
       <form method="post" action="/message-buttons/presets" class="form-stack" id="msg-preset-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {% call ds_sec('قالب تازه') %}
+        {% call ds_sec('قالب جدید') %}
           <label class="form-field">نام قالب
             <input type="text" name="name" required maxlength="40" dir="auto" />
-            <small class="muted">با همین نام، قالب قبلی جایگزین می‌شود؛ حداکثر {{ limit }} قالب.</small>
+            <small class="muted">نام تکراری، قالب قبلی را عوض می‌کند. حداکثر {{ limit }} قالب.</small>
           </label>
           <div class="form-field">
             <span>دکمه‌ها</span>

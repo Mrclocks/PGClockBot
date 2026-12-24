@@ -23,7 +23,7 @@
       <input name="name" required maxlength="{{ f.NAME_MAX }}" autocomplete="off" dir="auto" value="{{ role.get('name') or '' }}" />
     </label>
     {% if editing %}
-    <div class="ds-note">{{ ico('info') }}<span>تغییر نقش بلافاصله برای همهٔ ادمین‌هایی که این نقش را دارند اعمال می‌شود.</span></div>
+    <div class="ds-note">{{ ico('info') }}<span>همهٔ ادمین‌های این نقش فوراً تغییر می‌کنند.</span></div>
     {% endif %}
   {% endcall %}
   {% call ds_sec('دسترسی‌ها', flush=true) %}

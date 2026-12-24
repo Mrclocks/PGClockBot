@@ -41,11 +41,11 @@
 </div>
 <ul class="ov-legend">
   {% for s in view.segments %}
-  <li data-seg="{{ s.key }}"><i aria-hidden="true"></i>{{ s.label }} <b>{{ s.count | num }}</b> <span class="muted" dir="ltr">{{ s.pct }}%</span></li>
+  <li data-seg="{{ s.key }}"><i aria-hidden="true"></i>{{ s.label }} <b>{{ s.count | num }}</b> <span class="muted" >{{ s.pct|string|replace('.', '٫')|fa }}٪</span></li>
   {% endfor %}
 </ul>
 {% else %}
-<p class="muted ov-empty">{{ 'کاربری ثبت نشده.' if view.counts_known else 'تعداد کاربران معلوم نیست؛ پاسارگارد پاسخ نداد.' }}</p>
+<p class="muted ov-empty">{{ 'کاربری ثبت نشده.' if view.counts_known else 'پاسارگارد پاسخ نداد.' }}</p>
 {% endif %}
 {%- endmacro %}
 
@@ -83,11 +83,11 @@
   <div class="ov-rates">
     <div class="ov-rate" data-dir="up">
       <small>آپلود</small>
-      <strong dir="ltr"><span data-live-up-num>{{ live.rate_up_num or '—' }}</span> <i data-live-up-unit>{{ live.rate_up_unit or '' }}</i></strong>
+      <strong dir="ltr"><span data-live-up-num>{{ (live.rate_up_num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-up-unit>{{ live.rate_up_unit or '' }}</i></strong>
     </div>
     <div class="ov-rate" data-dir="down">
       <small>دانلود</small>
-      <strong dir="ltr"><span data-live-down-num>{{ live.rate_down_num or '—' }}</span> <i data-live-down-unit>{{ live.rate_down_unit or '' }}</i></strong>
+      <strong dir="ltr"><span data-live-down-num>{{ (live.rate_down_num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-down-unit>{{ live.rate_down_unit or '' }}</i></strong>
     </div>
   </div>
   <div class="ov-chart" data-live-chart>
@@ -152,16 +152,16 @@
         <span class="badge {% if sk == 'ok' %}connected{% elif sk == 'warn' %}connecting{% elif sk == 'err' %}danger{% else %}neutral{% endif %}" data-node-status>{{ n.get('status') or '—' }}</span>
       </div>
       <div class="ov-meter" data-meter="cpu" data-tone="{{ n.get('cpu_tone') or 'neutral' }}">
-        <div class="ov-meter-top"><small>پردازنده</small><strong dir="ltr" data-meter-val>{{ n.get('cpu_text') or '—' }}</strong></div>
+        <div class="ov-meter-top"><small>پردازنده</small><strong dir="ltr" data-meter-val>{{ (n.get('cpu_text') or '—')|string|replace('.', '٫')|fa }}</strong></div>
         <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ cpu_p }}"></i></div>
       </div>
       <div class="ov-meter" data-meter="mem" data-tone="{{ n.get('mem_tone') or 'neutral' }}">
-        <div class="ov-meter-top"><small>حافظه</small><strong dir="ltr" data-meter-val>{{ n.get('mem_text') or '—' }}</strong></div>
+        <div class="ov-meter-top"><small>حافظه</small><strong dir="ltr" data-meter-val>{{ (n.get('mem_text') or '—')|string|replace('.', '٫')|fa }}</strong></div>
         <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ mem_p }}"></i></div>
       </div>
       <dl class="ov-node-traffic">
-        <div><dt>ترافیک امروز</dt><dd dir="ltr"><span data-node-f="traffic_up">{{ tup.get('num') or '—' }} {{ tup.get('unit') or '' }}</span> ↑ · <span data-node-f="traffic_down">{{ tdn.get('num') or '—' }} {{ tdn.get('unit') or '' }}</span> ↓</dd></div>
-        <div><dt>نرخ زنده</dt><dd dir="ltr"><span data-node-f="rate_up_parts">{{ rup.get('num') or '—' }} {{ rup.get('unit') or '' }}</span> ↑ · <span data-node-f="rate_down_parts">{{ rdn.get('num') or '—' }} {{ rdn.get('unit') or '' }}</span> ↓</dd></div>
+        <div><dt>ترافیک امروز</dt><dd dir="ltr"><span data-node-f="traffic_up">{{ (tup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tup.get('unit') or '' }}</span> ↑ · <span data-node-f="traffic_down">{{ (tdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tdn.get('unit') or '' }}</span> ↓</dd></div>
+        <div><dt>نرخ زنده</dt><dd dir="ltr"><span data-node-f="rate_up_parts">{{ (rup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rup.get('unit') or '' }}</span> ↑ · <span data-node-f="rate_down_parts">{{ (rdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rdn.get('unit') or '' }}</span> ↓</dd></div>
       </dl>
     </article>
     {% endfor %}

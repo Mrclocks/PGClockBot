@@ -2,11 +2,11 @@
 {% from "macros.html" import page_header %}
 {% block title %}کدهای بازیابی{% endblock %}
 {% block content %}
-{{ page_header('panel-settings', 'کدهای بازیابی', 'neutral', back='/security', back_label='حساب و امنیت') }}
+{{ page_header('panel-settings', 'کدهای بازیابی', 'neutral', help='security', back='/security', back_label='حساب و امنیت') }}
 <div class="flash ok" role="status">ورود دومرحله‌ای روشن شد.</div>
 <div class="card">
   <h2>این کدها را همین حالا نگه دارید</h2>
-  <p class="muted">اگر گوشی در دسترس نبود، هر کد یک بار به‌جای کد برنامه کار می‌کند. این کدها دوباره نشان داده نمی‌شوند.</p>
+  <p class="muted">هر کد یک بار به‌جای گوشی کار می‌کند. دوباره نشان داده نمی‌شود.</p>
   <ul class="muted-list" dir="ltr">
     {% for code in recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}
   </ul>

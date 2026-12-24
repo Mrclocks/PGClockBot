@@ -1,50 +1,48 @@
+{# «منتظر» › تمدید خودکار: automatic purchases whose result is not known; freeing one opens its own window. #}
 {% from "_icons.html" import icon as btn_icon %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch %}
 {% if automation_flash_err %}
 <div class="flash warn">{{ automation_flash_err }}</div>
 {% endif %}
-<p class="muted update-card-caption">
-  خرید خودکاری که ممکن است از کیف پول کسر شده ولی کامل نشده باشد، برای احتیاط متوقف می‌شود و دوباره خرید نمی‌کند. پس از تعیین تکلیف سفارش، آن را از اینجا آزاد کنید. سفارش تحویل‌شده را سامانه خودش تکمیل می‌کند.
-</p>
 {% if automation_missing_bots %}
-<div class="flash warn">
-  این فروشگاه‌ها خرید خودکار فعال دارند ولی ربات ندارند، پس اجرا و اعلان آن‌ها انجام نمی‌شود:
-  {% for shop_id in automation_missing_bots %}<span dir="ltr">#{{ shop_id }}</span>{% if not loop.last %}، {% endif %}{% endfor %}
-</div>
+<div class="flash warn"><p class="flash-copy">خرید خودکار این فروشگاه‌ها انجام نمی‌شود، چون ربات ندارند:
+  {% for shop_id in automation_missing_bots %}<span dir="ltr">#{{ shop_id }}</span>{% if not loop.last %}، {% endif %}{% endfor %}</p></div>
 {% endif %}
 {% if automation_items %}
+<p class="li-count todo-count">{{ automation_items | length | fa }} مورد · اول سفارش را ببینید، بعد آزاد کنید.</p>
+<div class="todo-list" id="waiting-list">
 {% for item in automation_items %}
-<div class="card settings-card">
-  <h2>سرویس <span dir="ltr">{{ item.username }}</span> — {{ item.customer }}</h2>
-  <p class="muted">
-    {% if item.action %}{{ automation_actions.get(item.action, item.action) }}{% else %}عمل نامشخص{% endif %}
-    {% if item.order_id %} · سفارش <bdi dir="ltr">#{{ item.order_id }}</bdi>{% if item.order_status %} ({{ item.order_status | order_status }}){% else %} (پیدا نشد){% endif %}{% endif %}
-    {% if item.amount is not none %} · <span dir="ltr">{{ item.amount | money }}</span> تومان{% endif %}
-  </p>
-  <p>{{ automation_labels[item.state] }}</p>
-  {% if item.state == 'clearable' %}
-  <form method="post" action="/service-automation/{{ item.service_id }}/clear" class="form-stack"
-        data-confirm="این سرویس آزاد شود؟ خرید خودکار بعدی طبق تنظیمات مشتری ادامه پیدا می‌کند." data-confirm-title="آزادسازی خرید خودکار" data-confirm-label="آزاد شود">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    {% if item.wallet_debited %}
-    <label class="form-field">
-      <span><input type="checkbox" name="money_settled" value="1" required> مبلغ کسرشده از کیف مشتری برگردانده شده است</span>
-    </label>
+  {% set line %}{{ item.username }} · {% if item.action %}{{ automation_actions.get(item.action, item.action) }}{% else %}عمل نامشخص{% endif %}{% if item.order_id %} · سفارش {{ item.order_id | fa }}{% if item.order_status %} ({{ item.order_status | order_status }}){% else %} (پیدا نشد){% endif %}{% endif %} · {{ automation_labels[item.state] }}{% endset %}
+  {% call todo_row('time', item.customer, line, (item.amount | money) if item.amount is not none else '', 'تومان', tone='orange') %}
+    {% if item.state == 'clearable' %}
+    <button type="button" class="btn" data-modal-open="automation-clear-{{ item.service_id }}">{{ btn_icon('unlock', 'btn-ico') }}آزادسازی</button>
+    {% elif item.state == 'wait_order' and item.order_id %}
+    <a class="btn btn-ghost" href="/finance?tab=delivery">{{ btn_icon('external', 'btn-ico') }}تحویل ناموفق</a>
     {% endif %}
-    <label class="form-field">
-      <span><input type="checkbox" name="disable_automation" value="1"> خرید خودکار این سرویس خاموش شود</span>
-    </label>
-    <button class="btn" type="submit">{{ btn_icon('unlock', 'btn-ico') }}آزادسازی</button>
-  </form>
-  {% elif item.state == 'wait_order' and item.order_id %}
-  <a class="btn btn-ghost" href="/finance?tab=delivery">{{ btn_icon('external', 'btn-ico') }}رفتن به تحویل ناموفق</a>
-  {% endif %}
-</div>
+  {% endcall %}
 {% endfor %}
-{% if automation_next %}
-<a class="btn" href="/finance?tab=automation&amp;after={{ automation_next }}">{{ btn_icon('chev', 'btn-ico') }}موارد بعدی</a>
-{% endif %}
-{% else %}
-<div class="card settings-card">
-  <p class="muted">خرید خودکار متوقف‌شده‌ای نیست.</p>
 </div>
+{% if automation_next %}
+<a class="btn btn-ghost" href="/finance?tab=automation&amp;after={{ automation_next }}">{{ btn_icon('chev', 'btn-ico') }}موارد بعدی</a>
+{% endif %}
+{% for item in automation_items if item.state == 'clearable' %}
+{% call ds_modal('automation-clear-' ~ item.service_id, 'unlock', 'آزادسازی خرید خودکار') %}
+<form method="post" action="/service-automation/{{ item.service_id }}/clear" class="form-stack ds-body"
+      data-confirm="این سرویس آزاد شود؟ خرید خودکار بعدی طبق تنظیمات مشتری ادامه پیدا می‌کند." data-confirm-title="آزادسازی خرید خودکار" data-confirm-label="آزادسازی">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="ds-card">
+  <div class="ds-rows">
+    {% if item.wallet_debited %}
+    <label class="ui-switch-row ds-switch"><span class="ui-switch-copy"><strong>پول مشتری برگشت خورده است</strong><small>بدون این تأیید آزاد نمی‌شود.</small></span>
+      <span class="ui-switch"><input type="checkbox" name="money_settled" value="1" required /><span class="ui-switch-track" aria-hidden="true"></span></span></label>
+    {% endif %}
+    {{ ds_switch('disable_automation', 'خاموش کردن خرید خودکار این سرویس') }}
+  </div>
+  </div>
+  {{ ds_foot('آزادسازی') }}
+</form>
+{% endcall %}
+{% endfor %}
+{% else %}
+<div class="card">{{ empty_state('خرید خودکار متوقف‌شده‌ای نیست.', 'time') }}</div>
 {% endif %}

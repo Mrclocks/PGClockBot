@@ -5,7 +5,7 @@
 {% block title %}افزودن مدل{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('spark', 'افزودن مدل', back='/settings/assistant', back_label='دستیار هوشمند') }}
+{{ page_header('spark', 'افزودن مدل', help='assistant', back='/settings/assistant', back_label='دستیار هوشمند') }}
 <form method="post" action="/settings/assistant/models" class="form-stack ds-page-form" autocomplete="off" data-assistant-model>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('سرویس', extra_class='ds-sec-first') %}
@@ -18,11 +18,11 @@
     </label>
     <label class="form-field" data-ds-show-when="#assistant-provider:{{ custom }}" hidden>آدرس سرویس
       <input name="base_url" dir="ltr" maxlength="255" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://api.example.com/v1">
-      <small class="muted">هر سرویسی که با قالب OpenAI سازگار باشد؛ فقط نشانی عمومی https.</small>
+      <small class="muted">هر سرویس سازگار با OpenAI</small>
     </label>
     <label class="form-field">کلید API
       <input name="api_key" type="password" dir="ltr" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-      <small class="muted">رمزنگاری می‌شود و دیگر نمایش داده نمی‌شود. هزینه مستقیم با سرویس‌دهنده حساب می‌شود.</small>
+      <small class="muted">رمزنگاری می‌شود. هزینه را سرویس‌دهنده حساب می‌کند.</small>
     </label>
   {% endcall %}
   {% call ds_sec('مدل') %}
@@ -33,9 +33,9 @@
     <label class="form-field" data-assistant-typed>نام مدل
       <input name="model_name" dir="ltr" maxlength="128" autocapitalize="off" spellcheck="false" required>
     </label>
-    <p class="muted" data-assistant-count>فهرست را بگیرید و انتخاب کنید، یا نام مدل را بنویسید.</p>
+    <p class="muted" data-assistant-count>از فهرست انتخاب کنید یا نام مدل را بنویسید.</p>
   {% endcall %}
-  <div class="ds-note">با ذخیره، مدل با ۱۲ درخواست کوتاه فارسی تست می‌شود: فهم فارسی، انتخاب کار درست و پرسیدن وقتی درخواست مبهم است. هیچ دادهٔ فروشگاه در تست فرستاده نمی‌شود. تست معمولاً کمتر از یک دقیقه طول می‌کشد.</div>
+  <div class="ds-note">{{ btn_icon('info') }}<span>با ذخیره، مدل کمتر از یک دقیقه امتحان می‌شود. اطلاعات فروشگاه فرستاده نمی‌شود.</span></div>
   <div class="flash err" role="alert" data-assistant-error hidden></div>
   <div class="actions"><button class="btn" type="submit" data-assistant-save>{{ btn_icon('save', 'btn-ico') }}تست و ذخیره</button></div>
 </form>

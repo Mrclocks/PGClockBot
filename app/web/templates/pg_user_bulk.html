@@ -15,7 +15,7 @@
 </div>
 {%- endmacro %}
 {% block content %}
-{{ page_header('users', 'عملیات گروهی کاربران', 'pg', back='/pg/users', back_label='کاربران پاسارگارد') }}
+{{ page_header('users', 'عملیات گروهی کاربران', 'pg', help='pg-users', back='/pg/users', back_label='کاربران پاسارگارد') }}
 
 {% if job %}
 <div class="card ds" data-bulk-status="/pg/users/bulk/status">
@@ -28,7 +28,7 @@
         <div class="upd-progline" aria-live="polite"><b id="bulk-step" data-bulk-label>{{ progress.label }}</b><span data-bulk-percent>{{ progress.percent | fa }}٪</span></div>
       </div>
     </div>
-    <p class="ds-note">{{ ico('info') }}<span>{{ job.summary | fa }}. می‌توانید این صفحه را ببندید؛ کار در پس‌زمینه ادامه دارد.</span></p>
+    <p class="ds-note">{{ ico('info') }}<span>{{ job.summary | fa }}. می‌توانید صفحه را ببندید؛ کار ادامه دارد.</span></p>
     <form method="post" action="/pg/users/bulk/{{ job.id }}/stop" data-confirm="بقیهٔ کاربران تغییر نمی‌کنند و تغییرهای انجام‌شده برنمی‌گردند." data-confirm-title="توقف عملیات" data-confirm-danger="1" data-confirm-label="توقف">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="btn btn-danger btn-block">توقف عملیات</button>
@@ -45,12 +45,7 @@
       <div class="upd-versions"><div class="upd-ver"><small>کاربر با این شرط‌ها</small><strong>{{ draft.total | num }}</strong></div></div>
       <p class="upd-meta">{{ draft.summary | fa }}</p>
     </div>
-    <p class="ds-note">{{ ico('info') }}<span>
-      {%- if draft.kind == 'expire' %}کاربرهای بدون تاریخ انقضا، در انتظار اتصال و سرویس‌های متوقف‌شده تغییر نمی‌کنند.{% if reduces %} کاربری که زمانش تمام شود همان لحظه منقضی می‌شود.{% endif %}
-      {%- elif draft.kind == 'data_limit' %}کاربرهای با حجم نامحدود و سرویس‌های متوقف‌شده تغییر نمی‌کنند.{% if reduces %} کاربری که حجمش به همین اندازه یا کمتر است هم تغییر نمی‌کند.{% endif %}
-      {%- elif reduces %}کاربری که گروه دیگری نداشته باشد، بعد از این کار به هیچ سروری وصل نمی‌شود.
-      {%- else %}کاربرهایی که همین حالا در این گروه‌ها هستند تغییر نمی‌کنند.{% endif -%}
-    </span></p>
+    <p class="ds-note">{{ ico('info') }}<span> {%- if draft.kind == 'expire' %}کاربر بدون انقضا، در انتظار اتصال و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری که زمانش تمام شود همان لحظه منقضی می‌شود.{% endif %} {%- elif draft.kind == 'data_limit' %}کاربر نامحدود و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری با حجم کمتر از این هم تغییر نمی‌کند.{% endif %} {%- elif reduces %}کاربر بدون گروه دیگر، به هیچ سروری وصل نمی‌شود. {%- else %}اعضای فعلی این گروه‌ها تغییر نمی‌کنند.{% endif -%} </span></p>
     <form method="post" action="/pg/users/bulk/{{ draft.id }}/start" data-confirm="{{ draft.summary | fa }} — برای {{ draft.total | num }} کاربر اجرا شود؟ این کار برگشت خودکار ندارد." data-confirm-title="اجرای عملیات گروهی" data-confirm-label="اجرا" data-confirm-warn data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="reason">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="reason" value="" />
       <button type="submit" class="btn btn-block">اجرا برای {{ draft.total | num }} کاربر</button>
@@ -110,8 +105,7 @@
       {% endfor %}
     </ul>
     {% if uncertain_ids %}
-    <p class="ds-note">{{ ico('info') }}<span>پاسخ پاسارگارد برای این کاربرها گم شد؛ مقدارشان را دستی ببینید:
-      {% for uid in uncertain_ids %}<a class="ds-link-btn" href="/pg/users?q={{ uid }}"><bdi dir="ltr">#{{ uid | fa }}</bdi></a>{% if not loop.last %} · {% endif %}{% endfor %}</span></p>
+    <p class="ds-note">{{ ico('info') }}<span>پاسخ این کاربرها نیامد؛ خودتان ببینید: {% for uid in uncertain_ids %}<a class="ds-link-btn" href="/pg/users?q={{ uid }}"><bdi dir="ltr">#{{ uid | fa }}</bdi></a>{% if not loop.last %} · {% endif %}{% endfor %}</span></p>
     {% endif %}
     {% else %}
     {{ empty_state('هنوز عملیات گروهی اجرا نشده است.', 'users') }}

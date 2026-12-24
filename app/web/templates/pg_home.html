@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import page_header, act_label %}
+{% from "macros.html" import page_header, act_label, nav_tabs %}
 {% block title %}نمای کلی پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'نمای کلی پاسارگارد', 'pg', help='pg-overview') %}
+{% call(slot) page_header('overview', 'پاسارگارد', 'pg', help='pg-overview', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and pg_external_url %}
   <a class="btn btn-ghost page-act-icon" href="{{ pg_external_url }}" target="_blank" rel="noopener">{{ act_label('ورود به پاسارگارد', icon_name='external') }}</a>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 
 {% if ticket_alert %}
 <div class="flash warn home-update-banner">
@@ -25,11 +26,10 @@
   <div class="home-update-copy">
     {% if not staff_remediation.username_aligned %}
     <strong>نام کاربری وب با پاسارگارد هماهنگ نیست</strong>
-    <span class="muted">ورود وب کار می‌کند، ولی تغییر رمز تا هم‌ترازسازی توسط ادمین اصلی ممکن نیست.
-      از ادمین اصلی بخواهید در «ادمین‌ها» دسترسی ادمین فرعی را ویرایش و هم‌ترازسازی را تأیید کند.</span>
+    <span class="muted">رمز را فعلاً نمی‌توانید عوض کنید؛ به ادمین اصلی بگویید «هم‌ترازسازی» را تأیید کند.</span>
     {% elif not staff_remediation.credentials_ready %}
     <strong>اعتبارنامه پاسارگارد ذخیره نشده</strong>
-    <span class="muted">تا وقتی رمز ذخیره نشود، بعضی بخش‌های داده محدود می‌مانند. رمز را از «امنیت» تغییر دهید یا از ادمین اصلی بخواهید آن را در «ادمین‌ها» تنظیم کند.</span>
+    <span class="muted">بعضی بخش‌ها محدودند. رمز را از «امنیت» عوض کنید.</span>
     {% else %}
     <strong>نیاز به تکمیل دسترسی پاسارگارد</strong>
     <span class="muted">برای دسترسی کامل به منوهای داده، ذخیره رمز پاسارگارد لازم است.</span>

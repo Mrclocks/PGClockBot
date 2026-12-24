@@ -1,0 +1,44 @@
+{# «منتظر» › رسیدها: every receipt that waits for a yes or a no, with both buttons under its row. The same routes,
+   dialogs and permissions as the payments list; ``back`` only brings the person here again. #}
+{% if payments %}
+<p class="li-count todo-count">{{ (pager.total if pager and pager.total is not none else payments | length) | fa }} رسید</p>
+<div class="todo-list" id="waiting-list">
+  {% for p in payments %}
+  {% set payer = (payers or {}).get(p.user_id) %}
+  {% set name = (payer.full_name or payer.username or p.user_id) if payer else p.user_id %}
+  {% set order = (waiting_orders or {}).get(p.order_id) %}
+  {% set has_receipt = p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:') %}
+  {% set matches = (receipt_matches or {}).get(p.id) %}
+  {% set standing = (payer_trust or {}).get(p.user_id) %}
+  {% set line %}{{ 'شارژ کیف پول' if p.is_wallet_topup else (order.plan.name if order and order.plan else 'خرید') }} · {{ (waiting_since or {}).get(p.id, '') }}{% if matches %} · هم‌مبلغ با {{ matches | length | fa }} رسید{% endif %}{% endset %}
+  {% call todo_row('wallet' if p.is_wallet_topup else 'receipt', ('شارژ ' if p.is_wallet_topup else 'رسید ') ~ name, line, p.amount | money, 'تومان', tone='green' if p.is_wallet_topup else None) %}
+    <form method="post" action="/payments/{{ p.id }}/approve" data-confirm="{{ p.amount | money }} تومان از {{ name }} تأیید شود؟{% if not p.is_wallet_topup %} سرویس هم تحویل می‌شود.{% endif %}" data-confirm-title="تأیید رسید" data-confirm-label="تأیید">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="waiting">
+      <button class="btn" type="submit">{{ icon('check', 'btn-ico') }}تأیید</button>
+    </form>
+    {% if reject_reasons %}
+    <button type="button" class="btn btn-danger" data-receipt-reject-open="/payments/{{ p.id }}/reject"
+            data-reject-label="{{ name }}، {{ p.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
+    {% endif %}
+    {% call row_actions() %}
+      {% if has_receipt %}{{ receipt_opener(p) }}{% endif %}
+      {% if p.method == 'card' and p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
+      <a class="btn btn-ghost btn-sm" href="/deposits/payment/{{ p.id }}">{{ icon('search', 'btn-ico') }}بررسی واریز</a>
+      {% endif %}
+      {% if payer and payer.id %}{{ user_card_button(payer.id, name, 'finance') }}{% endif %}
+    {% endcall %}
+  {% endcall %}
+  {% endfor %}
+</div>
+{% if pager and (pager.has_prev or pager.has_next) %}
+<nav class="list-pager" aria-label="صفحه‌بندی رسیدها">
+  <div class="list-pager-actions">
+    {% if pager.has_prev %}<a class="btn btn-ghost btn-sm" href="/finance?tab=waiting&amp;page={{ pager.prev_page }}">{{ icon('back', 'btn-ico') }}قبلی</a>{% endif %}
+    {% if pager.has_next %}<a class="btn btn-ghost btn-sm" href="/finance?tab=waiting&amp;page={{ pager.next_page }}">{{ icon('chev', 'btn-ico') }}بعدی</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% else %}
+<div class="card">{{ empty_state('رسیدی منتظر تأیید نیست.', 'receipt') }}</div>
+{% endif %}

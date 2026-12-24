@@ -2,7 +2,6 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state %}
 {% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
-{% from "_settings_hub.html" import settings_menu %}
 {% from "_message_buttons.html" import message_preview, button_list, preset_chips %}
 
 {# Add / edit form of one question. ``key`` is the item id or 'new'; ``d`` the values to show (the stored
@@ -13,23 +12,23 @@
 <div class="ui-modal ds{% if is_open %} open{% endif %}" id="{{ mid }}"{% if not is_open %} hidden{% endif %}>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ mid }}-title">
-    {{ ds_modal_head('chat', 'سوال تازه' if key == 'new' else 'ویرایش سوال', mid ~ '-title') }}
+    {{ ds_modal_head('chat', 'سوال جدید' if key == 'new' else 'ویرایش سوال', mid ~ '-title') }}
     <form method="post" action="{{ '/faq' if key == 'new' else '/faq/' ~ key }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
       {% call ds_sec('سوال و جواب', extra_class='ds-sec-first') %}
         <label class="form-field">سوال
           <input name="question" required maxlength="120" value="{{ d.question if d else '' }}" placeholder="مثلاً: لینک اشتراک وصل نمی‌شود؟" />
-          <small class="muted">همین متن روی دکمه می‌آید؛ روی دکمه تا ۶۴ نویسه دیده می‌شود.</small>
+          <small class="muted">روی دکمه تا ۶۴ حرف دیده می‌شود.</small>
         </label>
         <label class="form-field">جواب
           <textarea name="answer" id="{{ mid }}-answer" required maxlength="3500" rows="7">{{ d.answer if d else '' }}</textarea>
-          <small class="muted">بولد با <bdi dir="ltr"><code>&lt;b&gt;…&lt;/b&gt;</code></bdi> و لینک با <bdi dir="ltr"><code>&lt;a href="https://…"&gt;…&lt;/a&gt;</code></bdi>. جوابی که در ربات بنویسید، بولد و اموجی پریمیوم را هم نگه می‌دارد.</small>
+          <small class="muted"><bdi dir="ltr"><code>&lt;b&gt;…&lt;/b&gt;</code></bdi> پررنگ، <bdi dir="ltr"><code>&lt;a href="https://…"&gt;…&lt;/a&gt;</code></bdi> لینک</small>
         </label>
-        {{ message_preview('#' ~ mid ~ '-answer', id=mid ~ '-preview', empty='جواب اینجا همان‌طور که مشتری می‌بیند دیده می‌شود.') }}
+        {{ message_preview('#' ~ mid ~ '-answer', id=mid ~ '-preview', empty='جواب اینجا دیده می‌شود.') }}
       {% endcall %}
       {% call ds_sec('دکمه‌های زیر جواب') %}
-        <p class="ds-desc">مثل پیام گروهی: تا {{ button_max | num }} دکمه زیر جواب، برای باز کردن بخشی از ربات، خرید یک پلن یا یک لینک. زیر آن‌ها همیشه «جوابم را نگرفتم» و «بازگشت» هست.</p>
+        <p class="ds-desc">تا {{ button_max | num }} دکمه زیر جواب</p>
         {{ preset_chips(button_presets) }}
         {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#' ~ mid ~ '-preview', initial=rows) }}
       {% endcall %}
@@ -38,12 +37,11 @@
         {% set plan_button_style = cur %}
         {% set plan_color_compact = true %}
         <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}
-          <small class="muted">«پیش‌فرض سوال‌ها» رنگی است که در «رنگ دکمه‌ها» برای همهٔ سوال‌ها گذاشته‌اید.</small>
         </div>
-        <small class="muted">{% if d and d.icon_custom_emoji_id %}این سوال اموجی پریمیوم دارد و با ذخیره از اینجا می‌ماند. {% endif %}اموجی پریمیوم دکمه فقط از ربات گذاشته می‌شود: تنظیمات ← پشتیبان‌ها ← سوالات متداول، و اموجی را همراه متن سوال بفرستید.</small>
+        <small class="muted">{% if d and d.icon_custom_emoji_id %}اموجی پریمیوم این سوال می‌ماند. {% endif %}اموجی پریمیوم را از خود ربات بگذارید.</small>
       {% endcall %}
       {% call ds_sec('نمایش') %}
-        <div class="ds-rows">{{ ds_switch('is_active', 'نمایش به مشتری', 'خاموش: سوال می‌ماند ولی در ربات دیده نمی‌شود.', d.is_active if d else true, id=mid ~ '-active') }}</div>
+        <div class="ds-rows">{{ ds_switch('is_active', 'نمایش به مشتری', 'خاموش: در ربات دیده نمی‌شود', d.is_active if d else true, id=mid ~ '-active') }}</div>
       {% endcall %}
       {{ ds_foot('افزودن سوال' if key == 'new' else 'ذخیرهٔ سوال') }}
     </form>
@@ -55,26 +53,22 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header(settings_area.icon, 'سوالات متداول', help=settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
+{% call(slot) page_header(settings_area.icon, 'سوالات متداول', help=(page_guide|default({})).id or settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
   {%- if slot == 'primary' and can_add %}
-  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال تازه', 'سوال') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال جدید', 'سوال') }}</button>
   {%- endif %}
 {% endcall %}
-{% if tab_nav %}{{ settings_menu(settings_nav(tab_nav, settings_base, 'faq', area_icon=settings_area.icon)) }}{% endif %}
-
-<p class="muted page-intro">هر سوال یک دکمه زیر «پشتیبانی» ربات است. مشتری با زدن دکمه جواب را می‌بیند و اگر جوابش را نگرفت، با «جوابم را نگرفتم» تیکتی با همان سوال باز می‌کند.</p>
 
 {% if has_legacy %}
 <form method="post" action="/faq/import" class="card" data-confirm="متن فعلی «سوالات متداول» به سوال‌های جدا تبدیل شود؟ هر بند که با ❓ شروع شده یک سوال می‌شود؛ متن قبلی دست نمی‌خورد." data-confirm-title="تبدیل متن قبلی" data-confirm-label="تبدیل شود">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <div class="ds-note">{{ ico('info') }}<span>تا وقتی سوالی نسازید، ربات همان متن قبلی «سوالات متداول» را یکجا نشان می‌دهد. می‌توانید آن را با یک کلیک به سوال‌های جدا تبدیل کنید.</span></div>
+  <div class="ds-note">{{ ico('info') }}<span>ربات هنوز متن قبلی را نشان می‌دهد. می‌توانید آن را به سوال‌های جدا تبدیل کنید.</span></div>
   <div class="actions"><button type="submit" class="btn btn-ghost">{{ btn_icon('download', 'btn-ico') }}تبدیل متن قبلی به سوال‌ها</button></div>
 </form>
 {% endif %}
 
 <div class="card card-flush">
-  <div class="card-flush-head"><h2>سوال‌ها</h2></div>
-  {% if items %}<p class="muted card-flush-note">{{ total_views | num }} بار باز شده · {{ total_tickets | num }} بار «جوابم را نگرفتم» · حداکثر {{ max_items | num }} سوال</p>{% endif %}
+  <h2 class="sr-only">سوال‌ها</h2>
   <div class="table-wrap"><table class="table-compact table-list-sm">
     {% if items %}
     <thead><tr>
@@ -116,7 +110,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز سوالی نساخته‌اید؛ اولین سوال، دکمهٔ «سوالات متداول» را زیر پشتیبانی ربات نشان می‌دهد.', 'chat', colspan=4, action_label='سوال تازه', action_modal='modal-faq-new') }}
+      {{ empty_state('هنوز سوالی نساخته‌اید.', 'chat', colspan=4, action_label='سوال جدید', action_modal='modal-faq-new') }}
     {% endfor %}
     </tbody>
   </table></div>

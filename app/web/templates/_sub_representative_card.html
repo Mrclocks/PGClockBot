@@ -22,7 +22,7 @@
   <form method="post" action="{{ base }}/share" class="form-stack" id="sub-rep-share-form"{{ prepaid_attrs(offer, wallet) }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     {% call ds_sec('حجم و کاربر') %}
-      {% if child.earlier_note %}<div class="ds-note">{{ child.earlier_note }}</div>{% endif %}
+      {% if child.earlier_note %}<div class="ds-note">{{ icon('info') }}<span>{{ child.earlier_note }}</span></div>{% endif %}
       <div class="ds-grid-2">
         <label class="form-field">حجم
           <span class="ds-unit"><input name="gb" type="number" required min="{{ (child.share.gb if offer else 0) or 1 }}" inputmode="numeric" dir="ltr" value="{{ child.share.gb or '' }}" /><span class="ds-unit-label">گیگ</span></span>
@@ -42,18 +42,18 @@
   <form method="post" action="{{ base }}/groups" class="form-stack" id="sub-rep-groups-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     {% call ds_sec('گروه‌ها') %}
-      {% if groups.reaches_more %}<div class="ds-note">این نماینده به گروهی بیرون از گروه‌های بالادست هم دسترسی دارد؛ با ذخیره، فقط همین‌ها برایش می‌ماند.</div>{% endif %}
+      {% if groups.reaches_more %}<div class="ds-note">{{ icon('info') }}<span>با ذخیره، فقط گروه‌های انتخاب‌شده برایش می‌ماند.</span></div>{% endif %}
       {{ group_tags(groups) }}
-      <small class="muted">سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند.</small>
+      <small class="muted">سرویس‌های قبلی در گروه خودشان می‌مانند.</small>
       <button type="submit" class="btn btn-ghost">ذخیرهٔ گروه‌ها</button>
     {% endcall %}
   </form>
   {% elif groups_error and not room_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
   {% call ds_sec('کارهای دیگر') %}
     <div class="actions">
-      {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}
+      {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'سهم مصرف‌نشدهٔ این نماینده برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}
       {% if child.is_on %}
-      {{ action('login', 'رمز تازه', 'key', 'ساخت رمز تازه', 'رمز فعلی از کار می‌افتد و رمز تازه یک بار نشان داده می‌شود. ادامه می‌دهید؟') }}
+      {{ action('login', 'رمز تازه', 'key', 'ساخت رمز تازه', 'رمز تازه ساخته شود؟ رمز فعلی از کار می‌افتد.') }}
       {{ action('disable', 'غیرفعال کردن', 'lock', 'غیرفعال کردن نماینده', child.turn_off_effect, danger=true) }}
       {% else %}
       {{ action('enable', 'فعال کردن', 'check', 'فعال کردن نماینده', 'فروش و ورود این نماینده دوباره باز شود؟') }}

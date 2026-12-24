@@ -1,19 +1,18 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, act_label %}
-{% from "_settings_hub.html" import settings_menu, status_hub %}
+{% from "_settings_hub.html" import status_hub %}
 {% from "_ds.html" import ds_modal_head, ico, restart_progress %}
 {% block title %}نگهداری سرور{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('sliders', 'نگهداری سرور', back='/tools', back_label='ابزار و پاکسازی') %}
+{% call(slot) page_header('sliders', 'نگهداری سرور', help='tools', back='/tools', back_label='ابزار و پاکسازی') %}
   {%- if slot == 'primary' %}
   <a class="btn btn-ghost page-act-icon" href="/tools/maintenance">{{ act_label('تازه‌سازی', icon_name='refresh') }}</a>
   {%- endif %}
 {% endcall %}
-{% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/tools/maintenance')) }}{% endif %}
 {%- if restarting_from %}
-{{ restart_progress(restarting_from, 'پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.') }}
+{{ restart_progress(restarting_from, 'پنل دوباره راه‌اندازی می‌شود؛ صفحه خودش تازه می‌شود.') }}
 <script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {%- endif %}
 {{ status_hub(groups) }}
@@ -40,7 +39,7 @@
           </div>
         </div>
       </div>
-      <p class="ds-note" data-repair-note>{{ ico('info') }}<span>تا پایان کار صفحه را نبندید؛ بکاپ و نصب دوباره چند دقیقه طول می‌کشد و پنل در پایان یک بار دوباره راه‌اندازی می‌شود.</span></p>
+      <p class="ds-note" data-repair-note>{{ ico('info') }}<span>صفحه را نبندید؛ چند دقیقه طول می‌کشد.</span></p>
     </div>
   </div>
 </div>

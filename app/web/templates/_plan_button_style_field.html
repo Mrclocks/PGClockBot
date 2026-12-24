@@ -29,12 +29,6 @@
       {% endfor %}
     </select>
   </div>
-  <p class="muted update-card-caption plan-color-hint">
-    {% if plan_color_hint is defined and plan_color_hint %}
-    {{ plan_color_hint }}
-    {% else %}
-    «ارث از دسته» یعنی رنگ دکمه دسته (و اگر دسته نداشت، رنگ نوع پلن در تنظیمات رنگبندی)؛ هر پلن می‌تواند رنگ جدا داشته باشد.
-    {% endif %}
-  </p>
+  <p class="muted update-card-caption plan-color-hint">{% if plan_color_hint is defined and plan_color_hint %}{{ plan_color_hint }}{% else %}«ارث از دسته» یعنی همان رنگ دسته.{% endif %}</p>
 </div>
 {% endif %}

@@ -10,7 +10,7 @@
 {% set category_ids = category_views | map(attribute='place') | join(',') %}
 {% set link_template = view.link.template_id is not none or pg_template_only %}
 {% set selected_groups = (view.link.group_ids or '').split(',') %}
-{% call ds_sec('جای پلن در ربات', sid=p ~ '-sec-place') %}
+{% call ds_sec('', sid=p ~ '-sec-place') %}
   <div class="form-field plan-cat-field">
     <span class="ds-label-text" id="{{ p }}-place-label">کجا دیده شود</span>
     <select name="place" id="{{ p }}-place" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
@@ -33,7 +33,7 @@
       {% endif %}
       {% endfor %}
     </div>
-    <small class="muted">«منوی اصلی» کنار دکمهٔ دسته‌ها در ربات می‌آید. با انتخاب یک دسته، دکمهٔ «پلن دلخواه» فقط داخل همان دسته است و سرویس‌هایش با پلن‌ها و بسته‌های همان دسته تمدید و شارژ می‌شوند.{% if editing %} با عوض کردن جا، پلن و سفارش‌های دلخواه قبلی‌اش به جای تازه می‌روند.{% endif %}</small>
+    <small class="muted">جای دکمه در ربات{% if editing %} با عوض کردن جا، سفارش‌های قبلی هم جابه‌جا می‌شوند.{% endif %}</small>
   </div>
   {% if category_ids %}
   <div class="form-field" data-ds-show-when="#{{ p }}-place:{{ category_ids }}"{% if place == 'shop' %} hidden{% endif %}>
@@ -48,8 +48,7 @@
   {% endif %}
 {% endcall %}
 
-{% call ds_sec('قیمت', sid=p ~ '-sec-price') %}
-  <p class="ds-desc">مشتری حجم و روز دلخواه می‌چیند؛ قیمت از روی هر گیگ و هر روز حساب می‌شود.</p>
+{% call ds_sec('قیمت', sid=p ~ '-sec-price', extra_class='ds-lines') %}
   <div class="ds-grid-2">
     <label class="form-field"><span class="ds-label-text">قیمت هر گیگ <span class="ds-req" aria-hidden="true">*</span></span>
       <span class="ds-unit"><input name="custom_plan_price_per_gb" type="number" data-money min="0" required value="{{ view.terms.price_per_gb }}" inputmode="numeric" dir="ltr" data-ds-label="قیمت هر گیگ" /><span class="ds-unit-label">تومان</span></span>
@@ -60,7 +59,7 @@
   </div>
 {% endcall %}
 
-{% call ds_sec('محدودهٔ انتخاب مشتری', sid=p ~ '-sec-range') %}
+{% call ds_sec('محدودهٔ انتخاب مشتری', sid=p ~ '-sec-range', extra_class='ds-lines') %}
   <div class="ds-grid-2">
     {% for name, label, unit, value in [
       ('custom_plan_min_gb', 'حداقل حجم', 'گیگ', view.terms.min_gb),
@@ -76,14 +75,13 @@
   </div>
 {% endcall %}
 
-{% call ds_sec('اتصال پاسارگارد', sid=p ~ '-sec-pg') %}
-  <p class="ds-desc">سرویس‌های این پلن دلخواه با همین گروه‌ها یا قالب ساخته می‌شوند.</p>
+{% call ds_sec('ساخت سرویس', sid=p ~ '-sec-pg', fold='گروه یا قالب پاسارگارد') %}
   <select name="mode" id="{{ p }}-mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
     {% if not pg_template_only %}<option value="custom"{% if not link_template %} selected{% endif %}>custom</option>{% endif %}
     <option value="template"{% if link_template %} selected{% endif %}>template</option>
   </select>
   {% if pg_template_only %}
-  <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند.</small>
+  <small class="muted">نقش شما فقط ساخت با قالب را اجازه می‌دهد.</small>
   {% else %}
   <div class="sales-seg ds-seg" role="radiogroup" aria-label="روش ساخت در پاسارگارد" data-ds-choice data-ds-target="#{{ p }}-mode">
     <button type="button" role="radio" data-value="custom">گروه اینباند</button>
@@ -94,9 +92,9 @@
     <span class="ds-label-text">گروه‌ها</span>
     <div class="ds-tags">
       {% for g in groups %}
-      <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if g.get('id')|string in selected_groups %} checked{% endif %} />{{ ico('check') }}{{ g.get('name') or g.get('id') }}</label>
+      <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if g.get('id')|string in selected_groups %} checked{% endif %} />{{ ico('check') }}<bdi>{{ g.get('name') or g.get('id') }}</bdi></label>
       {% else %}
-      <span class="muted">گروهی نیست — از منوی پاسارگارد → گروه‌ها بسازید.</span>
+      <span class="muted">گروهی نیست؛ از پاسارگارد ← گروه‌ها بسازید.</span>
       {% endfor %}
     </div>
   </div>
@@ -110,14 +108,12 @@
   </label>
 {% endcall %}
 
-{% call ds_sec('نمایش در ربات', sid=p ~ '-sec-bot') %}
-  <p class="ds-desc">رنگ دکمه و نام‌گذاری سرویس برای همهٔ پلن‌های دلخواه فروشگاه یکی است.</p>
+{% call ds_sec('نمایش و نام سرویس', sid=p ~ '-sec-bot', fold='برای همهٔ پلن‌های دلخواه مشترک است') %}
   {% set button_style_name = 'custom_plan_button_style' %}
   {% set raw_custom_style = values.get('custom_plan_button_style') %}
   {% set plan_button_style = raw_custom_style if raw_custom_style in ['primary', 'success', 'danger'] else 'inherit' %}
   {% set plan_color_compact = true %}
   <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
-  <div class="ds-divider"></div>
   {% set naming_prefix = values.get('custom_plan_username_prefix','') %}{% set naming_suffix = values.get('custom_plan_username_suffix','') %}{% set naming_pattern = values.get('custom_plan_username_pattern','') %}
   {% set naming_prefix_name = 'custom_plan_username_prefix' %}{% set naming_suffix_name = 'custom_plan_username_suffix' %}{% set naming_pattern_name = 'custom_plan_username_pattern' %}
   {% set naming_preview_id = p ~ '-naming-sample' %}

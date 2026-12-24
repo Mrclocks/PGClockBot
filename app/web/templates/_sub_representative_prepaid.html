@@ -9,6 +9,6 @@
 <input type="hidden" name="expected_amount" value="0" />
 <div class="ds-note" data-prepaid-note>{{ icon('wallet') }}<span data-prepaid-text aria-live="polite">قیمت هر گیگ {{ offer.price_per_gb | num }} تومان · موجودی قابل خرج {{ [offer.spendable, 0] | max | num }} تومان</span></div>
 {% elif offer %}
-<div class="ds-note">پلن شما قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ حجم این نماینده را نمی‌شود بیشتر کرد.</div>
+<div class="ds-note">{{ icon('info') }}<span>با پلن شما، حجم این نماینده را نمی‌شود بیشتر کرد.</span></div>
 {% endif %}
 {%- endmacro %}

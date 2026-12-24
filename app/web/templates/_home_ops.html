@@ -1,41 +1,48 @@
-{% from "_icons.html" import icon %}
-{# Shared home block: the work waiting for the viewer, beside their own account card when they have one. How sales
-   went is «نمای کلی فروشگاه» and the finance report, not here.
-   Expects: action_center (optional), wallet_card (optional)
-#}
-{% from "macros.html" import action_center_icon, inbox_dismiss_btn, card_title %}
-{% from "_home_widgets.html" import account_card %}
+{# Shared home block «منتظر شما»: the work waiting for the viewer as one card at a time (swipe or «بعدی»; home-deck.js).
+   Expects: action_center (optional) #}
+{% from "_icons.html" import icon, icon_tile %}
+{% from "macros.html" import inbox_dismiss_btn %}
 {% set ac = action_center or {} %}
-{% set has_account = wallet_card is defined and wallet_card %}
+{% set WORK_ICONS = {'pending': ('receipt', 'orange'), 'delivery': ('alert', 'red'), 'tickets': ('ticket', 'pink'),
+                     'expiring': ('time', 'orange'), 'low_volume': ('traffic', 'cyan'), 'shop_review': ('shop', 'violet')} %}
 
-<div class="home-work-grid{% if has_account %} has-account{% endif %}">
-<section class="card home-action-card" aria-label="صف کار">
-  {{ card_title('queue', 'صف کار') }}
+<section class="card home-action-card" aria-label="منتظر شما" data-home-deck>
+  <div class="home-head">
+    <h2>منتظر شما</h2>
+    {%- if ac.has_items and ac.entries %}
+    <a class="btn btn-sm btn-ghost" href="/inbox">{{ icon('inbox', 'btn-ico') }}همهٔ {{ ac.entries | length | num }} مورد</a>
+    {%- endif %}
+  </div>
   {% if ac.has_items and ac.entries %}
-  <div class="home-action-list">
+  <div class="home-deck" data-deck-track tabindex="0" role="group" aria-label="کارهای منتظر">
     {% for item in ac.entries %}
-    <div class="home-action-item tone-{{ item.tone or 'neutral' }}">
-      <a class="home-action-item-link" href="{{ item.href }}">
-        <span class="home-action-leading">
-          {{ action_center_icon(item.key) }}
-          <span class="home-action-copy">
-            <strong>{{ item.title }}</strong>
-            <span class="muted">{{ item.detail }}</span>
-          </span>
+    {% set look = WORK_ICONS.get(item.key, ('inbox', 'gray')) %}
+    <article class="home-action-item tone-{{ item.tone or 'neutral' }}" data-deck-card>
+      <div class="home-action-leading">
+        {{ icon_tile(look[0], look[1]) }}
+        <span class="home-action-copy">
+        <strong>{{ item.title }}</strong>
+        <span class="muted">{{ item.detail }}</span>
         </span>
-        <span class="btn btn-sm btn-ghost">برو</span>
-      </a>
-      {{ inbox_dismiss_btn('ac:' ~ item.key) }}
-    </div>
+      </div>
+      <div class="home-action-btns">
+        <a class="btn" href="{{ item.href }}">{{ icon('check', 'btn-ico') }}رسیدگی</a>
+        {{ inbox_dismiss_btn('ac:' ~ item.key) }}
+        {%- if ac.entries | length > 1 %}
+        <button type="button" class="btn btn-ghost" data-deck-next>{{ icon('next', 'btn-ico') }}بعدی</button>
+        {%- endif %}
+      </div>
+    </article>
     {% endfor %}
   </div>
+  {%- if ac.entries | length > 1 %}
+  <div class="home-deck-dots" data-deck-dots aria-hidden="true">{% for item in ac.entries %}<i{% if loop.first %} class="on"{% endif %}></i>{% endfor %}</div>
+  {%- endif %}
   {% else %}
   <div class="home-action-empty" role="status">
-    {{ icon('check-circle', 'home-action-empty-ico') }}
-    <strong>صف کار خالی است</strong>
-    <span class="muted">الان کاری منتظر شما نیست؛ رسید، خطا یا سرویس رو به انقضا که بیاید، اینجا نشان داده می‌شود.</span>
+    {{ icon_tile('check-circle') }}
+    <strong>کاری منتظر شما نیست</strong>
+    <span class="muted">رسید یا تیکت تازه همین‌جا می‌آید.</span>
   </div>
   {% endif %}
 </section>
-{% if has_account %}{{ account_card(wallet_card) }}{% endif %}
-</div>

@@ -20,7 +20,7 @@
     <button type="button" role="radio" data-value="limit">تعداد مشخص</button>
     {% if allow_unlimited %}<button type="button" role="radio" data-value="unlimited">نامحدود</button>{% endif %}
   </div>
-  <small class="muted">{{ hint or 'پیش‌فرض پنل: سقف قالب، نقش یا تنظیمات پاسارگارد. تعداد مشخص و نامحدود در ساخت و هر تمدید روی سرویس نوشته می‌شود.' }}</small>
+  <small class="muted">{{ hint or 'پیش‌فرض: سقف قالب یا نقش در پاسارگارد' }}</small>
 </div>
 <label class="form-field" data-ds-show-when="#{{ select_id }}:limit"{% if policy != 'limit' %} hidden{% endif %}>
   <span class="ds-label-text">تعداد دستگاه</span>

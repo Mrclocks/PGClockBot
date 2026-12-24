@@ -92,7 +92,7 @@
         <button type="button" role="radio" data-channel="{{ ch.id }}"{% if ch.id == update_channel %} class="on" aria-checked="true"{% else %} aria-checked="false"{% endif %}{% if running or awaiting %} disabled{% endif %}>{{ ch.label }}</button>
         {% endfor %}
       </div>
-      <small class="upd-hint" id="upd-channel-hint">پایدار برای سرورهای فروش؛ توسعه تغییرات را زودتر می‌گیرد ولی ممکن است ناپایدار باشد.</small>
+      <small class="upd-hint" id="upd-channel-hint">توسعه زودتر به‌روز می‌شود ولی ممکن است ناپایدار باشد.</small>
     </div>
 
     <button type="button" class="btn upd-go" id="upd-start"
@@ -104,8 +104,8 @@
       {% else %}نصب <bdi dir="ltr">v{{ update_info.remote_version }}</bdi>{% endif %}
     </button>
 
-    <p class="upd-note upd-busy-hide" id="upd-idle-note" {% if not upgrading %}hidden{% endif %}>{{ icon('info', 'ico') }}<span>نصب چند دقیقه طول می‌کشد؛ پیش از آن از فایل تنظیمات پشتیبان گرفته می‌شود و پنل در پایان یک بار دوباره راه‌اندازی می‌شود.</span></p>
-    <p class="upd-note upd-busy-only" id="upd-stay-warn" role="status">{{ icon('info', 'ico') }}<span>تا پایان عملیات از این صفحه خارج نشوید و رفرش نکنید؛ ممکن است چند دقیقه طول بکشد.</span></p>
+    <p class="upd-note upd-busy-hide" id="upd-idle-note" {% if not upgrading %}hidden{% endif %}>{{ icon('info', 'ico') }}<span>چند دقیقه طول می‌کشد و پنل یک بار دوباره راه‌اندازی می‌شود.</span></p>
+    <p class="upd-note upd-busy-only" id="upd-stay-warn" role="status">{{ icon('info', 'ico') }}<span>تا پایان کار، صفحه را نبندید و تازه نکنید.</span></p>
   </section>
 
   <section class="card upd-card" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl or not cl.get('has_notes') %}hidden{% endif %}>

@@ -18,10 +18,9 @@
         <option value="{{ role.id }}"{% if role.id == target.role_id %} selected{% endif %}>{{ role.name }}</option>
         {% endfor %}
       </select>
-      <small class="muted">فقط نقش‌هایی که از حساب متصل پنل بالاتر نیستند</small>
     </label>
     <div class="ds-rows">
-      {{ ds_switch('enabled', 'فعال', 'با خاموش شدن، این ادمین دیگر وارد پاسارگارد نمی‌شود', checked=target.is_enabled) }}
+      {{ ds_switch('enabled', 'فعال', 'خاموش: ورود به پاسارگارد بسته می‌شود', checked=target.is_enabled) }}
     </div>
   {% endcall %}
   {% call ds_sec('سقف حجم') %}
@@ -31,10 +30,10 @@
     {% if target.password_editable %}
     <label class="form-field">رمز تازه
       <input name="password" type="password" autocomplete="new-password" dir="ltr" />
-      <small class="muted">خالی: رمز عوض نمی‌شود. حداقل ۱۲ نویسه با دو رقم، دو حرف بزرگ، دو حرف کوچک و یک نماد</small>
+      <small class="muted">خالی: رمز عوض نمی‌شود. حداقل ۱۲ نویسه با عدد، حرف بزرگ و کوچک و نماد.</small>
     </label>
     {% else %}
-    <div class="ds-note">{{ icon('info') }}<span>رمز این ادمین همان رمز ورودش به وب‌پنل است و از «ویرایش دسترسی ادمین فرعی» عوض می‌شود.</span></div>
+    <div class="ds-note">{{ icon('info') }}<span>رمز این ادمین از «ویرایش دسترسی ادمین فرعی» عوض می‌شود.</span></div>
     {% endif %}
     <label class="form-field">یادداشت
       <textarea name="note" rows="2" maxlength="500">{{ target.note }}</textarea>
@@ -43,5 +42,5 @@
   {{ ds_foot('ذخیره') }}
 </form>
 {% else %}
-<div class="ds-note">{{ icon('info') }}<span>حساب متصل پنل فقط می‌تواند مصرف این ادمین را ریست کند.</span></div>
+<div class="ds-note">{{ icon('info') }}<span>فقط می‌توانید مصرف این ادمین را صفر کنید.</span></div>
 {% endif %}

@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state %}
-{% from "_settings_hub.html" import settings_menu %}
 {% from "_ds.html" import ds_switch, ds_sec, ds_toggle_sec, ds_modal_head, ds_foot %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
-{% set event_labels = {'new': 'تازه', 'renew': 'تمدید', 'addon': 'اضافه', 'topup': 'شارژ کیف پول'} %}
+{% set event_labels = {'new': 'خرید جدید', 'renew': 'تمدید', 'addon': 'اضافه', 'topup': 'شارژ کیف پول'} %}
 
 {# Rule form body; key makes the ids unique when several rule modals share the page. #}
 {% macro rule_fields(r, key) %}
@@ -35,11 +34,11 @@
         <span class="ds-unit-label" data-ds-show-when="#{{ mode_id }}:volume"{% if mode != 'volume' %} hidden{% endif %}>گیگابایت</span>
         <span class="ds-unit-label" data-ds-show-when="#{{ mode_id }}:duration"{% if mode != 'duration' %} hidden{% endif %}>روز</span>
       </span>
-      <small class="muted" data-ds-show-when="#{{ mode_id }}:volume"{% if mode != 'volume' %} hidden{% endif %}>مشتری هدیه را روی سرویس دلخواهش اعمال می‌کند{% if limits %} · تا {{ limits['volume'] | num }} گیگابایت{% endif %}</small>
-      <small class="muted" data-ds-show-when="#{{ mode_id }}:duration"{% if mode != 'duration' %} hidden{% endif %}>مشتری هدیه را روی سرویس دلخواهش اعمال می‌کند{% if limits %} · تا {{ limits['duration'] | num }} روز{% endif %}</small>
+      <small class="muted" data-ds-show-when="#{{ mode_id }}:volume"{% if mode != 'volume' %} hidden{% endif %}>{% if limits %}تا {{ limits['volume'] | num }} گیگ؛ {% endif %}مشتری سرویسش را انتخاب می‌کند</small>
+      <small class="muted" data-ds-show-when="#{{ mode_id }}:duration"{% if mode != 'duration' %} hidden{% endif %}>{% if limits %}تا {{ limits['duration'] | num }} روز؛ {% endif %}مشتری سرویسش را انتخاب می‌کند</small>
     </label>
     {{ gift_plan_field('gift_plan_id', gift_plans | default([]), selected=(r.gift_amount if r and mode == 'service' and r.gift_amount else none),
-                       hint='مشتری یک سرویس تازه از این پلن می‌گیرد و هزینهٔ ساخت مثل یک فروش از فروشگاه کسر می‌شود',
+                       hint='هزینه‌اش مثل یک فروش کم می‌شود.',
                        show_when='#' ~ mode_id ~ ':service', hidden=(mode != 'service')) }}
     <label class="form-field" data-ds-show-when="#{{ mode_id }}:percent"{% if mode != 'percent' %} hidden{% endif %}>درصد
       <span class="ds-unit"><input name="percent" type="number" min="0" max="100" step="0.01" inputmode="decimal" dir="ltr" placeholder="10" value="{{ ((r.percent_bps / 100) | round(2)) if r and mode == 'percent' else '' }}" /><span class="ds-unit-label">٪</span></span>
@@ -70,13 +69,13 @@
     </label>
   </div>
 {% endcall %}
-<div class="ds-note" data-ds-show-when="#{{ mode_id }}:volume,duration,service"{% if mode not in gift_modes %} hidden{% endif %}>قانون حجم، روز یا سرویس هدیه جدا از قانون‌های مبلغی حساب می‌شود و هر خرید حداکثر یک هدیه می‌گیرد؛ بودجهٔ ماهانهٔ مبلغی شامل آن نیست و هزینهٔ آن هنگام اعمال، مثل حجم اضافه یا ساخت سرویس حساب می‌شود.</div>
+<div class="ds-note" data-ds-show-when="#{{ mode_id }}:volume,duration,service"{% if mode not in gift_modes %} hidden{% endif %}>{{ btn_icon('info') }}<span>هر خرید حداکثر یک هدیه می‌گیرد. بودجهٔ ماهانه شامل هدیه‌ها نیست.</span></div>
 {% call ds_sec('خریدها') %}
   <div class="ds-rows">
-    {{ ds_switch('event_new', 'خرید تازه', '', ('new' in events) if r else true) }}
+    {{ ds_switch('event_new', 'خرید جدید', '', ('new' in events) if r else true) }}
     {{ ds_switch('event_renew', 'تمدید', '', ('renew' in events) if r else true) }}
     {{ ds_switch('event_addon', 'حجم یا زمان اضافه', '', ('addon' in events) if r else true) }}
-    {{ ds_switch('event_topup', 'شارژ کیف پول', 'برای پاداش پلکانی شارژ، چند قانون با «حداقل مبلغ» متفاوت بسازید؛ در حالت «بهترین قانون» بزرگ‌ترین پاداش اعمال می‌شود', ('topup' in events) if r else false, show_when='#' ~ mode_id ~ ':percent,fixed', hidden=(mode in gift_modes)) }}
+    {{ ds_switch('event_topup', 'شارژ کیف پول', 'برای پاداش پله‌ای، چند قانون با مبلغ متفاوت بسازید', ('topup' in events) if r else false, show_when='#' ~ mode_id ~ ':percent,fixed', hidden=(mode in gift_modes)) }}
     {{ ds_switch('first_purchase_only', 'فقط اولین خرید مشتری', '', r.first_purchase_only if r else false) }}
     {{ ds_switch('allow_with_discount', 'همراه با کد تخفیف هم بدهد', 'مبنای محاسبه مبلغ بعد از تخفیف است', r.allow_with_discount if r else true) }}
   </div>
@@ -92,7 +91,7 @@
     <form method="post" action="{{ '/cashback/rules/' ~ r.id if r else '/cashback/rules' }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ rule_fields(r, key) }}
-      {% if r %}<div class="ds-note">تغییر فقط روی خریدهای بعدی اثر دارد؛ کش‌بک‌های داده‌شده عوض نمی‌شوند.</div>{% endif %}
+      {% if r %}<div class="ds-note">{{ btn_icon('info') }}<span>فقط برای خریدهای بعدی</span></div>{% endif %}
       {{ ds_foot('ذخیرهٔ قانون' if r else 'ساخت قانون') }}
     </form>
   </div>
@@ -103,17 +102,16 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('gift', 'کش‌بک', back='/marketing', back_label='بازاریابی') %}
+{% call(slot) page_header('gift', 'کش‌بک', help='cashback', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-cb-rule-new">{{ act_label('قانون تازه', 'قانون') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-cb-rule-new">{{ act_label('قانون جدید', 'قانون') }}</button>
   {%- endif %}
 {% endcall %}
-{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/cashback')) }}{% endif %}
 
 
 <form method="post" action="/cashback/settings" class="form-stack ds-page-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% call ds_toggle_sec('کش‌بک', 'بخشی از مبلغ خرید بعد از تحویل به کیف پول مشتری در همین فروشگاه برمی‌گردد.', 'enabled', 'cb-enabled', settings.enabled) %}
+  {% call ds_toggle_sec('کش‌بک', 'بخشی از خرید به کیف پول مشتری برمی‌گردد.', 'enabled', 'cb-enabled', settings.enabled) %}
     <div class="ds-grid-2">
       <label class="form-field">ترکیب قانون‌ها
         <select name="combine">
@@ -123,7 +121,7 @@
       </label>
       <label class="form-field">دورهٔ انتظار
         <span class="ds-unit"><input name="hold_hours" type="number" min="0" max="2160" inputmode="numeric" dir="ltr" value="{{ settings.hold_hours }}" /><span class="ds-unit-label">ساعت</span></span>
-        <small class="muted">تا این مدت بعد از تحویل، کش‌بک یا هدیه قابل استفاده نیست</small>
+        <small class="muted">بعد از این مدت آزاد می‌شود</small>
       </label>
       <label class="form-field">
         بودجهٔ ماهانه
@@ -132,7 +130,7 @@
       </label>
       <label class="form-field">مهلت استفاده از هدیه
         <span class="ds-unit"><input name="gift_expire_days" type="number" min="1" max="365" inputmode="numeric" dir="ltr" value="{{ settings.gift_expire_days }}" /><span class="ds-unit-label">روز</span></span>
-        <small class="muted">برای قانون‌های حجم، روز و سرویس هدیه؛ هدیهٔ استفاده‌نشده بعد از آن منقضی می‌شود</small>
+        <small class="muted">هدیهٔ استفاده‌نشده بعد از آن باطل می‌شود</small>
       </label>
     </div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تنظیمات</button></div>
@@ -152,8 +150,8 @@
       {% set purchases %}{% for e in (r.events or '').split(',') %}{{ event_labels.get(e, e) }}{% if not loop.last %}، {% endif %}{% endfor %}{% if r.first_purchase_only %} · فقط اولین خرید{% endif %}{% endset %}
       <tr>
         <td class="li-title"><span dir="auto">{{ r.name }}</span></td>
-        <td class="cell-tight li-value">{% if r.mode == 'volume' %}{{ r.gift_amount | num }} گیگابایت هدیه{% elif r.mode == 'duration' %}{{ r.gift_amount | num }} روز هدیه{% elif r.mode == 'service' %}سرویس هدیه{% else %}<bdi dir="ltr">{% if r.mode == 'fixed' %}{{ r.fixed_amount | money }}{% else %}{{ (r.percent_bps / 100) | round(2) }}%{% endif %}</bdi>{% endif %}</td>
-        <td class="col-hide-sm">{{ (r.max_per_order | money) if r.max_per_order is not none else '—' }}</td>
+        <td class="cell-tight li-value">{% if r.mode == 'volume' %}{{ r.gift_amount | num }} گیگابایت هدیه{% elif r.mode == 'duration' %}{{ r.gift_amount | num }} روز هدیه{% elif r.mode == 'service' %}سرویس هدیه{% else %}<bdi dir="ltr">{% if r.mode == 'fixed' %}{{ r.fixed_amount | money }}{% else %}{{ (r.percent_bps / 100) | num }}٪{% endif %}</bdi>{% endif %}</td>
+        <td class="li-wide col-hide-sm">{{ (r.max_per_order | money) if r.max_per_order is not none else '—' }}</td>
         <td class="col-hide-sm li-sub">{{ purchases }}</td>
         <td class="cell-tight li-badge"><span class="badge {{ 'ok' if r.enabled else 'neutral' }}">{{ 'روشن' if r.enabled else 'خاموش' }}</span></td>
         <td class="col-actions">
@@ -172,7 +170,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز قانونی ساخته نشده است.', 'gift', colspan=6, action_label='قانون تازه', action_modal='modal-cb-rule-new') }}
+      {{ empty_state('هنوز قانونی ساخته نشده است.', 'gift', colspan=6, action_label='قانون جدید', action_modal='modal-cb-rule-new') }}
     {% endfor %}
     </tbody>
   </table></div>

@@ -3,7 +3,7 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>پاک‌سازی خودکار صفحهٔ ربات</strong>
-      <small class="muted">با باز شدن هر منوی تازه، منوهای قبلی و دکمه‌هایی که کاربر از کیبورد زده پاک می‌شوند تا صفحه شلوغ نشود. پیام‌های تحویل سرویس، لینک و کانفیگ، رسید پرداخت، پاسخ تیکت و اطلاعیه‌ها هیچ‌وقت پاک نمی‌شوند. تلگرام فقط پیام‌های کمتر از ۴۸ ساعت را پاک می‌کند.</small>
+      <small class="muted">با باز شدن منوی تازه، منوی قبلی پاک می‌شود. لینک، رسید و پاسخ تیکت می‌ماند.</small>
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="chat_cleanup_enabled" value="1" form="menu-form" {% if values.get('chat_cleanup_enabled', '1') in ['1','true','yes','on'] %}checked{% endif %} />
@@ -15,7 +15,7 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>کیبورد همیشه باز</strong>
-      <small class="muted">بعد از تایپ و بستن کیبورد گوشی، منوی ربات خودش دوباره ظاهر می‌شود و لازم نیست آیکون چهارمربع را بزنید. روی چند نسخهٔ اندروید ممکن است دکمهٔ برگشت گوشی از گفتگو خارج نشود؛ بعد از روشن کردن روی یک گوشی اندروید امتحان کنید. تغییر با «شروع مجدد» یا بازگشت به منوی اصلی اعمال می‌شود.</small>
+      <small class="muted">بعد از بستن کیبورد گوشی، منوی ربات دوباره می‌آید.</small>
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="menu_keyboard_persistent" value="1" form="menu-form" {% if values.get('menu_keyboard_persistent', '0') in ['1','true','yes','on'] %}checked{% endif %} />
@@ -27,7 +27,7 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>نمایش دکمه شروع مجدد</strong>
-      <small class="muted">روشن = زیر کیبورد اصلی ربات برای همه یک ردیف «شروع مجدد» نمایش داده می‌شود که منو را از نو می‌سازد. متن دکمه در تب «متن دکمه‌ها» تنظیم می‌شود. تغییر با «شروع مجدد» یا /start اعمال می‌شود.</small>
+      <small class="muted">دکمهٔ «شروع مجدد» زیر کیبورد ربات می‌آید.</small>
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="show_restart_button" value="1" form="menu-form" {% if values.get('show_restart_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
@@ -39,7 +39,7 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>دکمهٔ حذف زیر پیام‌های ماندگار</strong>
-      <small class="muted">پیام‌هایی که با /start و «منوی اصلی» پاک نمی‌شوند (تحویل سرویس، لینک و کانفیگ، نتیجهٔ پرداخت) یک دکمهٔ قرمز «🗑 حذف پیام» می‌گیرند تا کاربر هر وقت خواست خودش پاکشان کند. کارت‌های بررسی رسید که هنوز تصمیم ندارند این دکمه را نمی‌گیرند.</small>
+      <small class="muted">مشتری می‌تواند لینک و پیام پرداخت را خودش پاک کند.</small>
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="record_delete_button" value="1" form="menu-form" {% if values.get('record_delete_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
@@ -51,7 +51,7 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>حذف خودکار رسیدهای بررسی‌شده</strong>
-      <small class="muted">روشن = وقتی رسیدی تأیید یا رد شد، کارت آن از چت همهٔ مدیرانی که دریافتش کرده‌اند پاک می‌شود. خاموش = کارت با نتیجهٔ بررسی و یک دکمهٔ «🗑 حذف پیام» می‌ماند. رسید همیشه در بخش پرداخت‌های وب‌پنل باقی است. تلگرام فقط پیام‌های کمتر از ۴۸ ساعت را پاک می‌کند.</small>
+      <small class="muted">بعد از تأیید یا رد، کارت رسید از چت مدیران پاک می‌شود. رسید در پنل می‌ماند.</small>
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="reviewed_receipt_cleanup" value="1" form="menu-form" {% if values.get('reviewed_receipt_cleanup', '0') in ['1','true','yes','on'] %}checked{% endif %} />

@@ -6,6 +6,7 @@
     {{ ds_modal_head('payments', 'رد رسید', 'receipt-reject-title') }}
     <form method="post" id="receipt-reject-form" class="form-stack ds-body" action="">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if finance_tab == 'waiting' %}<input type="hidden" name="back" value="waiting">{% endif %}
       {% call ds_sec('دلیل رد', extra_class='ds-sec-first') %}
         <p class="ds-desc" data-reject-summary></p>
         <select name="reason" id="receipt-reject-reason" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
@@ -17,7 +18,7 @@
         <div class="ds-chips reject-chips" role="radiogroup" aria-labelledby="receipt-reject-title" data-ds-choice data-ds-target="#receipt-reject-reason">
           {% for r in reject_reasons %}<button type="button" role="radio" data-value="{{ r.ref }}" title="{{ r.title }}"><span dir="auto">{{ r.title }}</span></button>{% endfor %}
         </div>
-        <div class="ds-note" data-tone="danger" role="note" data-reject-serious hidden>{{ ico('info') }}<span>این دلیل در سابقهٔ مشتری می‌ماند. فقط وقتی انتخابش کنید که مطمئن هستید.</span></div>
+        <div class="ds-note" data-tone="danger" role="note" data-reject-serious hidden>{{ ico('info') }}<span>این دلیل در سابقهٔ مشتری می‌ماند.</span></div>
         <div class="form-field" data-reject-preview hidden>
           <span class="ds-label-text">پیام مشتری</span>
           <p class="ds-desc" dir="auto" data-reject-text aria-live="polite"></p>

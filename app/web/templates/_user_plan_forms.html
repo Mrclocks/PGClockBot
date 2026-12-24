@@ -7,16 +7,16 @@
 {% from "_device_limit_field.html" import device_limit_field %}
 {% from "_plan_start_field.html" import plan_start_field %}
 
-{% macro group_tags(selected=(), panel_groups=false) -%}
-<div class="ds-tags">
+{% macro group_tags(selected=(), panel_groups=false, required=false) -%}
+<div class="ds-tags"{% if required and groups and not panel_groups %} data-ds-require-one data-ds-label="گروه‌های پاسارگارد"{% endif %}>
   {% for g in groups %}
   {% set gid = g.get('id')|string %}
-  <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if gid in selected %} checked{% endif %} />{{ ico('check') }}{{ g.get('name') or g.get('id') }}</label>
+  <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if gid in selected %} checked{% endif %} />{{ ico('check') }}<bdi>{{ g.get('name') or g.get('id') }}</bdi></label>
   {% else %}
   {% if panel_groups %}
-  <span class="muted">نقش پاسارگارد شما گروهی نشان نمی‌دهد؛ گروه‌هایی که مدیر پنل به حساب شما داده خودکار روی کاربر می‌نشیند.</span>
+  <span class="muted">گروه‌هایی که مدیر به شما داده، خودکار گذاشته می‌شود.</span>
   {% else %}
-  <span class="muted">گروهی نیست — از منوی پاسارگارد → گروه‌ها بسازید.</span>
+  <span class="muted">گروهی نیست؛ از پاسارگارد ← گروه‌ها بسازید.</span>
   {% endif %}
   {% endfor %}
 </div>
@@ -30,7 +30,7 @@
   <option value="template"{% if use_template or template_only %} selected{% endif %}>template</option>
 </select>
 {% if template_only %}
-<small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند.</small>
+<small class="muted">نقش شما فقط ساخت با قالب را اجازه می‌دهد.</small>
 {% else %}
 <div class="sales-seg ds-seg" role="radiogroup" aria-label="روش ساخت در پاسارگارد" data-ds-choice data-ds-target="#{{ select_id }}">
   <button type="button" role="radio" data-value="custom">{{ groups_label }}</button>
@@ -53,47 +53,39 @@
 {# —— User fixed —— #}
 <div id="panel-user-fixed" class="plan-panel">
   <form method="post" action="/plans" class="form-stack ds-body" id="user-plan-form" data-ds-form>
-    {% call ds_sec('مشخصات', sid='up-sec-basic') %}
+    {% call ds_sec('', sid='up-sec-basic', extra_class='ds-lines') %}
       <label class="form-field"><span class="ds-label-text">نام پلن <span class="ds-req" aria-hidden="true">*</span></span>
-        <input name="name" required placeholder="مثلاً ویژه ۴۰ گیگ" data-ds-label="نام پلن" />
+        <input name="name" required placeholder="یک‌ماهه ۵۰ گیگ" data-ds-label="نام پلن" />
       </label>
-      {{ plan_category_field(plan_categories, plan_category_tones or {}, style_options=category_style_options or []) }}
-      <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
-        <span class="ds-unit"><input name="price" type="number" data-money min="0" required placeholder="150,000" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
-      </label>
-      <button type="button" class="ds-link-btn" data-ds-reveal="#user-plan-desc">{{ ico('plus') }}افزودن توضیح کوتاه</button>
-      <label class="form-field" id="user-plan-desc" hidden>توضیح کوتاه
-        <input name="description" placeholder="نمایش در ربات" />
-      </label>
-    {% endcall %}
-
-    {% call ds_sec('مدت و حجم', sid='up-sec-quota') %}
-      <div class="ds-grid-2">
-        <div class="form-field">
-          <span class="ds-label-row"><span class="ds-label-text">مدت</span>
-            <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#user-plan-days" data-ds-empty-is-unlimited data-ds-default="30">نامحدود</button></span>
-          <span class="ds-unit" data-unlimited-label="نامحدود"><input name="duration_days" id="user-plan-days" type="number" min="0" value="30" inputmode="numeric" dir="ltr" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
-          {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((pg_limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
-        </div>
         <div class="form-field">
           <span class="ds-label-row"><span class="ds-label-text">حجم</span>
             <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#user-plan-gb" data-ds-empty-is-unlimited data-ds-default="50">نامحدود</button></span>
           <span class="ds-unit" data-unlimited-label="نامحدود"><input name="data_limit_gb" id="user-plan-gb" type="number" step="0.1" min="0" value="50" inputmode="decimal" dir="ltr" aria-label="حجم (گیگ)" /><span class="ds-unit-label">گیگ</span></span>
           {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
         </div>
-      </div>
-      {{ device_limit_field('user-plan', snap=pg_limit_snapshot) }}
-      {{ plan_start_field('user-plan', 'plan-mode', snap=pg_limit_snapshot) }}
-      <div class="ds-rows">
-        {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', true) }}
-        {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', true) }}
-      </div>
+        <div class="form-field">
+          <span class="ds-label-row"><span class="ds-label-text">مدت</span>
+            <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#user-plan-days" data-ds-empty-is-unlimited data-ds-default="30">نامحدود</button></span>
+          <span class="ds-unit" data-unlimited-label="نامحدود"><input name="duration_days" id="user-plan-days" type="number" min="0" value="30" inputmode="numeric" dir="ltr" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
+          {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((pg_limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
+        </div>
+      <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
+        <span class="ds-unit"><input name="price" type="number" data-money min="0" required placeholder="150,000" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
+      </label>
+      {{ plan_category_field(plan_categories, plan_category_tones or {}, style_options=category_style_options or []) }}
     {% endcall %}
-
-    {% call ds_sec('اتصال پاسارگارد', sid='up-sec-pg') %}
+    {% call ds_sec('نمایش در ربات', sid='up-sec-bot', fold='توضیح کوتاه، رنگ دکمه') %}
+      <label class="form-field">توضیح کوتاه
+        <input name="description" placeholder="زیر نام پلن در ربات دیده می‌شود" />
+      </label>
+      {% set plan_button_style = 'inherit' %}
+      {% set plan_color_compact = true %}
+      <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}<small class="muted">«ارث از دسته»: رنگ دکمهٔ دسته</small></div>
+    {% endcall %}
+    {% call ds_sec('ساخت سرویس', sid='up-sec-pg', fold='گروه یا قالب پاسارگارد، شروع زمان، سقف دستگاه') %}
       {{ pg_mode('plan-mode', 'mode', false, template_only=pg_template_only) }}
       <div id="mode-custom" class="form-stack">
-        <div class="form-field"><span class="ds-label-text">گروه‌ها</span>{{ group_tags(panel_groups=pg_panel_groups) }}<small class="muted">{% if pg_panel_groups %}گروه‌های پیش‌فرض پنل{% else %}حداقل یک گروه{% endif %}</small></div>
+        <div class="form-field"><span class="ds-label-text">گروه‌ها</span>{{ group_tags(panel_groups=pg_panel_groups, required=true) }}{% if pg_panel_groups %}<small class="muted">گروه‌های پیش‌فرض پنل</small>{% endif %}</div>
         {% if can_create_template is not defined or can_create_template %}
         <div class="ds-rows">{{ ds_switch('also_create_template', 'قالب مشابه هم در پاسارگارد ساخته شود') }}</div>
         {% endif %}
@@ -108,18 +100,15 @@
           </select>
         </label>
       </div>
-      <div class="ds-divider"></div>
-      {% set naming_prefix = '' %}{% set naming_suffix = '' %}{% set naming_pattern = '' %}
-      {% set naming_prefix_name = 'pg_username_prefix' %}{% set naming_suffix_name = 'pg_username_suffix' %}{% set naming_pattern_name = 'pg_username_pattern' %}
-      {% set naming_preview_id = 'create-naming-sample' %}
-      {% set global_prefix = values.get('pg_username_prefix','clk') %}{% set global_suffix = values.get('pg_username_suffix','') %}{% set global_pattern = values.get('pg_username_pattern','{prefix}_{random}{suffix}') %}
-      {% include "_plan_naming_fields.html" %}
+      {{ plan_start_field('user-plan', 'plan-mode', snap=pg_limit_snapshot) }}
+      {{ device_limit_field('user-plan', snap=pg_limit_snapshot) }}
     {% endcall %}
-
-    <section class="ds-sec" id="user-buy-extra-block">
-      <div class="ds-sec-head"><h3 class="ds-sec-title">فروش حجم و زمان اضافه</h3></div>
-      <div class="ds-card">
-        {{ ds_switch('allow_buy_extra', 'کاربر بتواند حجم و زمان اضافه بخرد', 'بسته‌های همین پلن در ربات و مینی‌اپ دیده می‌شوند', false, id='user-allow-buy-extra') }}
+    {% call ds_sec('تمدید و ظرفیت اضافه', sid='user-buy-extra-block', fold='حجم و روز مانده، فروش حجم و زمان اضافه') %}
+      <div class="ds-rows">
+        {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'خاموش: فقط حجم همین پلن', true) }}
+        {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
+      </div>
+        {{ ds_switch('allow_buy_extra', 'کاربر بتواند حجم و زمان اضافه بخرد', 'در ربات و مینی‌اپ دیده می‌شود', false, id='user-allow-buy-extra') }}
         <div class="ds-grid-2" id="user-extra-prices" hidden>
           <label class="form-field">قیمت هر گیگ
             <span class="ds-unit"><input name="extra_gb_price" id="user-extra-gb-price" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -132,24 +121,23 @@
         {% set packs_hidden = true %}
         {% set pack_style_options = pack_style_options if pack_style_options is defined else plan_style_options %}
         {% include "_user_plan_addon_packs_editor.html" %}
-      </div>
-    </section>
-
-    {% call ds_sec('نمایش در ربات', sid='up-sec-bot') %}
-      {% set plan_button_style = 'inherit' %}
-      {% set plan_color_compact = true %}
-      <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}<small class="muted">«ارث از دسته»: رنگ دکمهٔ دسته</small></div>
     {% endcall %}
-    {{ foot('user-plan-form', 'ذخیره پلن') }}
+    {% call ds_sec('نام سرویس', sid='up-sec-name', fold='پیشوند، پسوند و الگوی نام') %}
+      {% set naming_prefix = '' %}{% set naming_suffix = '' %}{% set naming_pattern = '' %}
+      {% set naming_prefix_name = 'pg_username_prefix' %}{% set naming_suffix_name = 'pg_username_suffix' %}{% set naming_pattern_name = 'pg_username_pattern' %}
+      {% set naming_preview_id = 'create-naming-sample' %}
+      {% set global_prefix = values.get('pg_username_prefix','clk') %}{% set global_suffix = values.get('pg_username_suffix','') %}{% set global_pattern = values.get('pg_username_pattern','{prefix}_{random}{suffix}') %}
+      {% include "_plan_naming_fields.html" %}
+    {% endcall %}
+    {{ foot('user-plan-form', 'ساخت پلن') }}
   </form>
 </div>
 
 {# —— User trial —— #}
 <div id="panel-user-trial" class="plan-panel" hidden>
   <form method="post" action="/plans/trial" class="form-stack ds-body" id="trial-plan-form" data-ds-form>
-    {% call ds_sec('پلن تست', sid='utp-sec-basic') %}
-      <p class="ds-desc">حجم، مدت و اتصال پاسارگارد برای تست — از فروشگاه فقط یک‌بار به هر کاربر نشان داده می‌شود.</p>
-      <div class="ds-rows">{{ ds_switch('trial_enabled', 'نمایش پلن تست در فروشگاه', checked=trial_on, id='trial-enabled') }}</div>
+    {% call ds_sec('', sid='utp-sec-basic', extra_class='ds-lines') %}
+      <div class="ds-rows">{{ ds_switch('trial_enabled', 'پلن تست', 'هر کاربر فقط یک بار می‌گیرد.', checked=trial_on, id='trial-enabled') }}</div>
       <label class="form-field"><span class="ds-label-text">نام <span class="ds-req" aria-hidden="true">*</span></span>
         <input name="name" value="{{ trial.name if trial else 'تست رایگان' }}" required data-ds-label="نام" />
       </label>
@@ -164,10 +152,8 @@
           <span class="ds-unit" data-unlimited-label="نامحدود"><input name="data_limit_gb" id="trial-plan-gb" type="number" step="0.1" min="0" value="{% if trial and trial.data_limit_gb is not none %}{{ trial.data_limit_gb }}{% elif not trial %}1{% endif %}" inputmode="decimal" dir="ltr" aria-label="حجم (گیگ)" /><span class="ds-unit-label">گیگ</span></span>
         </div>
       </div>
-      {{ device_limit_field('trial-plan', trial.hwid_policy if trial else 'panel', trial.hwid_limit if trial else none, pg_limit_snapshot) }}
-      {{ plan_start_field('trial-plan', 'trial-mode', trial.start_on_first_connect if trial else false, trial.first_connect_wait_days if trial else none, pg_limit_snapshot) }}
     {% endcall %}
-    {% call ds_sec('اتصال پاسارگارد', sid='utp-sec-pg') %}
+    {% call ds_sec('ساخت سرویس', sid='utp-sec-pg', fold='گروه یا قالب پاسارگارد، شروع زمان، سقف دستگاه') %}
       {{ pg_mode('trial-mode', 'mode', trial and trial.pg_template_id, template_only=pg_template_only) }}
       <div id="trial-mode-custom" class="form-stack">
         <div class="form-field"><span class="ds-label-text">گروه‌ها</span>{{ group_tags(trial_group_ids) }}</div>
@@ -182,14 +168,17 @@
           </select>
         </label>
       </div>
-      <div class="ds-divider"></div>
+      {{ device_limit_field('trial-plan', trial.hwid_policy if trial else 'panel', trial.hwid_limit if trial else none, pg_limit_snapshot) }}
+      {{ plan_start_field('trial-plan', 'trial-mode', trial.start_on_first_connect if trial else false, trial.first_connect_wait_days if trial else none, pg_limit_snapshot) }}
+    {% endcall %}
+    {% call ds_sec('نام سرویس', sid='utp-sec-name', fold='پیشوند، پسوند و الگوی نام') %}
       {% set naming_prefix = trial.pg_username_prefix if trial else '' %}{% set naming_suffix = trial.pg_username_suffix if trial else '' %}{% set naming_pattern = trial.pg_username_pattern if trial else '' %}
       {% set naming_prefix_name = 'pg_username_prefix' %}{% set naming_suffix_name = 'pg_username_suffix' %}{% set naming_pattern_name = 'pg_username_pattern' %}
       {% set naming_preview_id = 'trial-naming-sample' %}
       {% set global_prefix = values.get('pg_username_prefix','clk') %}{% set global_suffix = values.get('pg_username_suffix','') %}{% set global_pattern = values.get('pg_username_pattern','{prefix}_{random}{suffix}') %}
       {% include "_plan_naming_fields.html" %}
     {% endcall %}
-    {% call ds_sec('نمایش در ربات', sid='utp-sec-bot') %}
+    {% call ds_sec('نمایش در ربات', sid='utp-sec-bot', fold='جای دکمه، چه کسی ببیند، رنگ دکمه') %}
       {% set trial_placement = values.get('trial_button_placement') %}
       {% if trial_placement not in trial_placement_labels %}{% set trial_placement = 'offer' %}{% endif %}
       <div class="form-field" data-ds-show-when="#trial-enabled:1"{% if not trial_on %} hidden{% endif %}>
@@ -200,10 +189,10 @@
         <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="trial-placement-label" data-ds-choice data-ds-target="#trial-placement">
           {% for value, label in trial_placement_labels.items() %}<button type="button" role="radio" data-value="{{ value }}">{{ label }}</button>{% endfor %}
         </div>
-        <small class="muted">پیام ورودی: زیر پیام خوش‌آمد. کیبورد اصلی: در منوی پایین ربات؛ جایش را در تنظیمات منو، بخش «منوی فعال» عوض کنید. کاربری که تستش را گرفته، دکمه را دیگر نمی‌بیند.</small>
+        <small class="muted">بعد از گرفتن تست، دکمه برای آن کاربر پنهان می‌شود.</small>
       </div>
-      <div class="ds-rows">{{ ds_switch('trial_for_service_owners', 'نمایش به کاربرانی که سرویس دارند', help='خاموش: فقط کاربری که در این فروشگاه سرویسی ندارد تست می‌گیرد. روشن: مشتری‌ای که سرویس دارد هم اگر تست نگرفته باشد، دکمه و پلن تست را می‌بیند.', checked=values.get('trial_for_service_owners') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
-      <div class="ds-rows">{{ ds_switch('trial_show_claimed', 'نمایش به کاربران محدود', help='خاموش: دکمهٔ تست برای کاربری که تستش را قبلاً گرفته در فروشگاه نمایش داده نمی‌شود. روشن: دکمه نمایش داده می‌شود و پیام «قبلاً دریافت شده» می‌آید.', checked=values.get('trial_show_claimed', '1') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
+      <div class="ds-rows">{{ ds_switch('trial_for_service_owners', 'نمایش به کاربرانی که سرویس دارند', help='روشن: مشتری سرویس‌دار هم تست می‌گیرد', checked=values.get('trial_for_service_owners') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
+      <div class="ds-rows">{{ ds_switch('trial_show_claimed', 'نمایش به کاربران محدود', help='روشن: دکمه بعد از گرفتن تست هم می‌ماند', checked=values.get('trial_show_claimed', '1') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
       {% if trial and trial.button_style is not none %}{% set plan_button_style = trial.button_style if trial.button_style else '' %}{% else %}{% set plan_button_style = 'inherit' %}{% endif %}
       {% set plan_color_compact = true %}
       <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
@@ -224,7 +213,7 @@
     {{ foot('custom-plan-form', 'ذخیره پلن دلخواه') }}
   </form>
   {% else %}
-  <div class="ds-body"><p class="ds-desc">منوی اصلی و همهٔ دسته‌ها پلن دلخواه دارند. هر کدام را از ردیف خودش در فهرست پلن‌ها ویرایش کنید.</p></div>
+  <div class="ds-body"><p class="ds-desc">همهٔ جاها پلن دلخواه دارند. از فهرست پلن‌ها ویرایششان کنید.</p></div>
   {% endif %}
   {% endif %}
 </div>
@@ -234,7 +223,7 @@
 <div id="panel-user-wholesale" class="plan-panel" hidden>
   {% set wholesale_cats = (custom_board.by_category.values() | list) if custom_board else [] %}
   {% if wholesale_cats %}
-  <div class="ds-body form-stack">
+  <div class="ds-body form-stack"><div class="ds-card">
     <div class="form-field plan-cat-field">
       <span class="ds-label-text" id="wholesale-scope-label">شرایط برای</span>
       <select id="wholesale-scope" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
@@ -251,23 +240,22 @@
         </button>
         {% endfor %}
       </div>
-      <small class="muted">روشن/خاموش بودن فروش عمده برای کل فروشگاه است. برای یک دسته می‌توانید تعداد و پله‌های تخفیف جدا بگذارید.</small>
     </div>
-  </div>
+  </div></div>
   {% for cv in wholesale_cats if cv.category.is_active %}
   {% set wrow = (category_sales_rows or {}).get(cv.category.id) %}
   {% set own_tiers = wrow is not none and wrow.wholesale_tiers is not none %}
   {% set wp = 'cw' ~ cv.category.id %}
   <div data-ds-show-when="#wholesale-scope:{{ cv.place }}" hidden>
     <form method="post" action="/plans/categories/{{ cv.category.id }}/wholesale" class="form-stack ds-body" id="{{ wp }}-form" data-ds-form>
-      {% call ds_sec('فروش عمده در دستهٔ «' ~ cv.category.name ~ '»', sid=wp ~ '-sec') %}
-        <p class="ds-desc">خالی: همان تنظیم کلی فروش عمده ({{ values.get('wholesale_min_qty','5') | fa }} تا {{ values.get('wholesale_max_qty','20') | fa }} عدد).</p>
+      {% call ds_sec('فروش عمده در دستهٔ «' ~ cv.category.name ~ '»', sid=wp ~ '-sec', extra_class='ds-lines') %}
+        <p class="ds-desc">خالی: همان تنظیم کلی ({{ values.get('wholesale_min_qty','5') | fa }} تا {{ values.get('wholesale_max_qty','20') | fa }} عدد).</p>
         <div class="ds-grid-2">
           <label class="form-field">حداقل تعداد
-            <input name="wholesale_min_qty" type="number" min="1" value="{{ wrow.wholesale_min_qty if wrow and wrow.wholesale_min_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+            <span class="ds-unit"><input name="wholesale_min_qty" type="number" min="1" value="{{ wrow.wholesale_min_qty if wrow and wrow.wholesale_min_qty is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">عدد</span></span>
           </label>
           <label class="form-field">حداکثر تعداد
-            <input name="wholesale_max_qty" type="number" min="1" value="{{ wrow.wholesale_max_qty if wrow and wrow.wholesale_max_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+            <span class="ds-unit"><input name="wholesale_max_qty" type="number" min="1" value="{{ wrow.wholesale_max_qty if wrow and wrow.wholesale_max_qty is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">عدد</span></span>
           </label>
         </div>
         <div class="ds-rows">{{ ds_switch('wholesale_own_tiers', 'پله‌های تخفیف مخصوص این دسته', help='خاموش: همان پله‌های تخفیف کلی فروش عمده.', checked=own_tiers, id=wp ~ '-own-tiers') }}</div>
@@ -282,7 +270,7 @@
             </label>
           </div>
           {% endfor %}
-          <small class="muted">ردیف خالی نادیده گرفته می‌شود؛ بدون هیچ پله‌ای، فروش عمدهٔ این دسته تخفیف ندارد.</small>
+          <small class="muted">بدون پله، تخفیفی داده نمی‌شود.</small>
         </div>
       {% endcall %}
       {{ foot(wp ~ '-form', 'ذخیره فروش عمدهٔ دسته') }}
@@ -292,15 +280,14 @@
   {% endif %}
   <div{% if wholesale_cats %} data-ds-show-when="#wholesale-scope:shop"{% endif %}>
   <form method="post" action="/plans/wholesale" class="form-stack ds-body" id="wholesale-form" data-ds-form>
-    {% call ds_sec('فروش عمده', sid='uws-sec-basic') %}
-      <p class="ds-desc">کاربر در ربات نوع سرویس و تعداد را انتخاب می‌کند؛ تخفیف پله‌ای بر اساس تعداد اعمال می‌شود.</p>
-      <div class="ds-rows">{{ ds_switch('wholesale_enabled', 'فعال در فروشگاه', checked=wholesale_on) }}</div>
+    {% call ds_sec('', sid='uws-sec-basic', extra_class='ds-lines') %}
+      <div class="ds-rows">{{ ds_switch('wholesale_enabled', 'فروش عمده', 'هرچه تعداد بیشتر، تخفیف بیشتر.', checked=wholesale_on) }}</div>
       <div class="ds-grid-2">
         <label class="form-field"><span class="ds-label-text">حداقل تعداد <span class="ds-req" aria-hidden="true">*</span></span>
-          <input name="wholesale_min_qty" type="number" min="1" value="{{ values.get('wholesale_min_qty','5') }}" required inputmode="numeric" dir="ltr" data-ds-label="حداقل تعداد" />
+          <span class="ds-unit"><input name="wholesale_min_qty" type="number" min="1" value="{{ values.get('wholesale_min_qty','5') }}" required inputmode="numeric" dir="ltr" data-ds-label="حداقل تعداد" /><span class="ds-unit-label">عدد</span></span>
         </label>
         <label class="form-field"><span class="ds-label-text">حداکثر تعداد <span class="ds-req" aria-hidden="true">*</span></span>
-          <input name="wholesale_max_qty" type="number" min="1" value="{{ values.get('wholesale_max_qty','20') }}" required inputmode="numeric" dir="ltr" data-ds-label="حداکثر تعداد" />
+          <span class="ds-unit"><input name="wholesale_max_qty" type="number" min="1" value="{{ values.get('wholesale_max_qty','20') }}" required inputmode="numeric" dir="ltr" data-ds-label="حداکثر تعداد" /><span class="ds-unit-label">عدد</span></span>
         </label>
       </div>
     {% endcall %}
@@ -310,7 +297,7 @@
       <button type="button" class="ds-link-btn" id="wholesale-add-tier">{{ ico('plus') }}افزودن پلهٔ تخفیف</button>
       <input type="hidden" name="wholesale_tiers" id="wholesale_tiers_json" value="{{ values.get('wholesale_tiers','[]') }}" />
     {% endcall %}
-    {% call ds_sec('نمایش در ربات', sid='uws-sec-bot') %}
+    {% call ds_sec('نمایش در ربات', sid='uws-sec-bot', fold='متن دکمه') %}
       <label class="form-field">متن دکمه در ربات
         <input name="btn_wholesale" value="{{ values.get('btn_wholesale','📦 فروش عمده') }}" />
       </label>
@@ -324,42 +311,36 @@
 <div id="panel-user-addon" class="plan-panel" hidden>
   <form method="post" action="/plans/addons" class="form-stack ds-body" id="unified-service-addon-form" data-ds-form>
     <input type="hidden" name="kind" id="unified-addon-kind" value="volume" />
-    {% call ds_sec('بسته') %}
-      <p class="ds-desc" id="user-addon-hint">از کارت همان سرویس در ربات خریداری می‌شود.</p>
+    {% call ds_sec('', extra_class='ds-lines') %}
       <label class="form-field"><span class="ds-label-text">نام بسته <span class="ds-req" aria-hidden="true">*</span></span>
         <input name="name" id="unified-addon-name" required maxlength="128" placeholder="مثلاً ۱۰ گیگ اضافه" data-ds-label="نام بسته" />
       </label>
-      <div class="ds-grid-2">
         <label class="form-field"><span class="ds-label-text">مقدار <span class="ds-req" aria-hidden="true">*</span></span>
-          <input name="amount" id="unified-addon-amount" type="number" min="0.1" step="0.1" required placeholder="۱۰" inputmode="decimal" dir="ltr" data-ds-label="مقدار" />
-          <small class="muted" id="unified-addon-amount-hint">برای حجم می‌تواند اعشار باشد</small>
+          <span class="ds-unit"><input name="amount" id="unified-addon-amount" type="number" min="0.1" step="0.1" required placeholder="10" inputmode="decimal" dir="ltr" data-ds-label="مقدار" /><span class="ds-unit-label" id="unified-addon-unit">گیگ</span></span>
         </label>
         <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
           <span class="ds-unit"><input name="price" id="unified-addon-price" type="number" data-money min="0" required placeholder="50,000" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
         </label>
-      </div>
-      <button type="button" class="ds-link-btn" data-ds-reveal="#user-addon-desc">{{ ico('plus') }}افزودن توضیح</button>
-      <label class="form-field" id="user-addon-desc" hidden>توضیح
-        <input name="description" maxlength="255" placeholder="نمایش در ربات" />
-      </label>
-    {% endcall %}
-    {% call ds_sec('نمایش در ربات') %}
-      <label class="form-field">دستهٔ بسته
+      <label class="form-field">برای سرویس‌های
         <select name="category_id" id="unified-addon-category" data-plan-category-select data-category-audience="users">
-          <option value="">عمومی (همه‌ی دسته‌ها)</option>
+          <option value="">همهٔ دسته‌ها</option>
           {% for c in plan_categories or [] %}
             {% if c.is_active and (c.audience or 'users') == 'users' %}
             <option value="{{ c.id }}">{{ c.name }}</option>
             {% endif %}
           {% endfor %}
         </select>
-        <small class="muted">«عمومی» برای همهٔ سرویس‌ها دیده می‌شود؛ با برچسب، فقط برای سرویس‌های همان برچسب.</small>
+      </label>
+    {% endcall %}
+    {% call ds_sec('نمایش در ربات', fold='توضیح، ترتیب نمایش') %}
+      <label class="form-field">توضیح
+        <input name="description" maxlength="255" placeholder="زیر نام بسته در ربات دیده می‌شود" />
       </label>
       <label class="form-field">ترتیب نمایش
         <input name="sort_order" type="number" value="0" inputmode="numeric" dir="ltr" />
         <small class="muted">عدد کمتر، بالاتر</small>
       </label>
     {% endcall %}
-    {{ foot('unified-service-addon-form', 'ذخیره بسته') }}
+    {{ foot('unified-service-addon-form', 'ساخت بسته') }}
   </form>
 </div>

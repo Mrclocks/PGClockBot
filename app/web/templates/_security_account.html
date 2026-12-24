@@ -3,7 +3,7 @@
 <div class="card settings-card" id="two-factor">
   <h2>ورود دومرحله‌ای <span class="badge {{ 'ok' if two_factor_on else 'neutral' }}">{{ 'روشن' if two_factor_on else 'خاموش' }}</span></h2>
   {% if two_factor_on %}
-  <p class="muted">بعد از رمز، کد ۶ رقمی برنامهٔ Authenticator هم پرسیده می‌شود. کد بازیابی باقی‌مانده: {{ recovery_left | fa }}.</p>
+  <p class="muted">بعد از رمز، کد برنامهٔ Authenticator پرسیده می‌شود. کد بازیابی مانده: {{ recovery_left | fa }}</p>
   <form method="post" action="/security/two-factor/off" class="form-stack" data-confirm="ورود دومرحله‌ای خاموش شود؟ از این پس فقط رمز برای ورود کافی است." data-confirm-danger="1">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label class="form-field">کد فعلی برنامه یا یک کد بازیابی
@@ -12,7 +12,7 @@
     <div class="actions"><button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}خاموش کردن</button></div>
   </form>
   {% elif setup_secret %}
-  <p class="muted">این کد را با Google Authenticator، Aegis یا برنامهٔ مشابه اسکن کنید، بعد کد ۶ رقمی آن را بنویسید. تا کد درست را ننویسید چیزی روشن نمی‌شود.</p>
+  <p class="muted">کد را با برنامهٔ Authenticator اسکن کنید و ۶ رقم آن را بنویسید.</p>
   <p><img src="{{ setup_qr }}" alt="کد QR ورود دومرحله‌ای" width="222" height="222"></p>
   <p>کلید برای ورود دستی: <code dir="ltr">{{ setup_secret }}</code></p>
   <form method="post" action="/security/two-factor/enable" class="form-stack">
@@ -23,7 +23,7 @@
     <div class="actions"><button class="btn" type="submit">{{ icon('check', 'btn-ico') }}تأیید و روشن کردن</button></div>
   </form>
   {% else %}
-  <p class="muted">با روشن کردن، برای ورود به پنل علاوه بر رمز، کد ۶ رقمی گوشی شما هم لازم است؛ لو رفتن رمز به‌تنهایی کافی نیست.</p>
+  <p class="muted">ورود به پنل علاوه بر رمز، کد گوشی شما را هم می‌خواهد.</p>
   <form method="post" action="/security/two-factor/start" class="form-stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label class="form-field">رمز فعلی پنل
@@ -56,7 +56,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="muted">هنوز ورودی ثبت نشده است؛ ورودهای پیش از این نسخه در فهرست نیستند.</p>
+  <p class="muted">هنوز ورودی ثبت نشده.</p>
   {% endif %}
   <form method="post" action="/security/sessions/end-others" data-confirm="همهٔ دستگاه‌های دیگر از پنل خارج شوند؟ این دستگاه می‌ماند.">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

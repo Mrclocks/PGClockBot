@@ -2,18 +2,17 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import empty_state %}
 {% from "_ds.html" import ds_sec, ds_toggle_sec %}
-{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% from "_settings_hub.html" import settings_area_header %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% block title %}دستیار هوشمند{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
-{{ settings_menu(system_settings_nav('assistant'), tone='neutral') }}
+{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='assistant') }}
 <div class="form-stack ds-page-form">
   <form method="post" action="/settings/assistant/switch">
     {{ csrf() }}
-    {% call ds_toggle_sec('دستیار هوشمند', 'خاموش که باشد دکمه‌ای دیده نمی‌شود و هیچ کاری در پس‌زمینه انجام نمی‌شود.', 'enabled', 'assistant-enabled', enabled) %}
-    <p class="muted">در منوی مدیریت ربات و وب‌پنل فقط مالک آن را می‌بیند. دستیار جستجو می‌کند و گزارش می‌دهد؛ چیزی را تغییر نمی‌دهد. فقط وقتی پیام می‌فرستید مصرف دارد.</p>
+    {% call ds_toggle_sec('دستیار هوشمند', 'دکمهٔ دستیار در پنل', 'enabled', 'assistant-enabled', enabled) %}
+    <p class="muted">فقط مالک می‌بیند. دستیار فقط جستجو و گزارش می‌کند.</p>
     {% endcall %}
   </form>
 
@@ -36,10 +35,10 @@
     </div>
   </details>
   {%- else %}
-  {{ empty_state('هنوز مدلی وصل نشده است؛ کلید API خودتان را وارد کنید. هزینه مستقیم با سرویس‌دهنده حساب می‌شود.', 'spark') }}
+  {{ empty_state('هنوز مدلی وصل نشده.', 'spark') }}
   {%- endfor %}
   {% endcall %}
-  <p class="ds-desc">اگر مدل اصلی جواب نداد، بکاپ جایش را می‌گیرد.</p>
+  <p class="ds-desc">اگر مدل اصلی جواب ندهد، بکاپ جواب می‌دهد.</p>
   <div class="actions"><a class="btn" href="/settings/assistant/models/new">{{ btn_icon('plus', 'btn-ico') }}افزودن مدل</a></div>
 
   {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} danger{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
@@ -62,7 +61,7 @@
   {% endcall %}
 
   {% call ds_sec('حریم خصوصی') %}
-    <p>شماره تلفن، شماره کارت، کلیدها و لینک اشتراک فرستاده نمی‌شود. متن پیام شما و نام و یوزرنیم مشتری‌هایی که پیدا می‌شوند برای سرویس هوش مصنوعی انتخابی شما فرستاده می‌شود. کلید API رمزنگاری می‌شود و گفتگوهای قدیمی‌تر از ۳۰ روز پاک می‌شوند.</p>
+    <p>پیام شما و نام مشتری برای سرویس هوش مصنوعی می‌رود. شماره تلفن، کارت، کلید و لینک نمی‌رود. گفتگوها ۳۰ روز می‌مانند.</p>
     <form method="post" action="/settings/assistant/erase"
           data-confirm="دستیار خاموش می‌شود و مدل‌ها، کلیدها، گفتگوها و آمار مصرف برای همیشه پاک می‌شوند."
           data-confirm-title="پاک‌کردن همه" data-confirm-label="پاک کن">

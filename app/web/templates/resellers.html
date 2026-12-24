@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit %}
+{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
-{% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('resellers', 'نمایندگان', help='resellers') %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
   {%- elif slot == 'more' %}
@@ -20,12 +20,9 @@
   </form>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها') }}
 
-<div class="section-tabs">
-  {% for t in tabs %}
-  <a href="{{ t.href }}" class="{% if tab == t.id %}active{% endif %}">{{ t.label }}</a>
-  {% endfor %}
-</div>
+{{ page_links([{'label': 'درخواست‌های نمایندگی', 'href': '/resellers/applications', 'icon': 'applications', 'value': ((waiting_applications | fa) ~ ' منتظر') if waiting_applications | default(0) else ''}]) }}
 
 {% for role in roles_at_risk %}
 <div class="flash warn"><div class="flash-copy">
@@ -42,7 +39,7 @@
 
 {% if uncapped_children %}
 <div class="flash warn"><p class="flash-copy">
-  این زیرنماینده‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. اگر می‌خواهید فروششان محدود شود، روی هر کدام بزنید و حجم بدهید:
+  این زیرنماینده‌ها سقف حجم ندارند؛ برای محدود کردن رویشان بزنید:
   {% for c in uncapped_children %}
   <button type="button" class="ds-link-btn" data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
           data-modal-load-target="modal-sub-rep-card-body"><bdi dir="ltr">{{ c.username }}</bdi> (زیر <bdi dir="ltr">{{ c.parent_username }}</bdi>)</button>{% if not loop.last %}، {% endif %}
@@ -51,65 +48,37 @@
 {% endif %}
 
 {% if oversold_shop_ids %}
-<div class="flash warn"><p class="flash-copy">
-  نمایندگانی که تخصیص حجمشان از سقف بیشتر است:
-  {% for sid in oversold_shop_ids %}
-  <a href="/resellers/{{ sid }}/edit">#{{ sid }}</a>{% if not loop.last %}، {% endif %}
-  {% endfor %}
-</p></div>
+<div class="flash warn"><p class="flash-copy">حجم این نماینده‌ها از سقف بیشتر است: {% for sid in oversold_shop_ids %} <a href="/resellers/{{ sid }}/edit">#{{ sid }}</a>{% if not loop.last %}، {% endif %} {% endfor %}</p></div>
 {% endif %}
 
 {% if identity_issues %}
 <div class="flash warn"><div class="flash-copy">
-  <p>این نماینده‌ها ورود یکپارچه ندارند. خودکار چیزی عوض نمی‌شود؛ از صفحهٔ ویرایش اصلاح کنید.</p>
-  <ul>
-    {% for item in identity_issues %}
-    <li>
-      <a href="/resellers/{{ item.user_id }}/edit">#{{ item.user_id }}</a>
-      {% if item.issue == 'no_pg_admin' %}
-      — ادمین پاسارگارد ندارد و سرویس تحویل نمی‌دهد{% if item.web_username %} (یوزر وب <bdi dir="ltr">{{ item.web_username }}</bdi>){% endif %}؛ یوزرنیم پاسارگارد و رمز جدید را در ویرایش وارد کنید.
-      {% else %}
-      — یوزر وب <bdi dir="ltr">{{ item.web_username }}</bdi> با یوزر پاسارگارد <bdi dir="ltr">{{ item.pg_username }}</bdi> یکی نیست؛ نماینده با اولین تغییر رمز در «حساب و امنیت» یکسان می‌شود.
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  <p>حساب پاسارگارد این نماینده‌ها درست وصل نیست: {% for item in identity_issues %}<a href="/resellers/{{ item.user_id }}/edit"{% if item.issue == 'no_pg_admin' %} title="ادمین پاسارگارد ندارد"{% else %} title="نام ورود به وب با ادمین پاسارگارد یکی نیست"{% endif %}>{{ item.web_username or ('#' ~ item.user_id) }}</a>{% if not loop.last %}، {% endif %}{% endfor %}</p>
 </div></div>
 {% endif %}
 
 <div class="card card-flush">
-  <h2>لیست نمایندگان</h2>
-  <form method="get" action="/resellers" class="search-bar search-bar--with-tag">
+  <h2 class="sr-only">لیست نمایندگان</h2>
+  <form method="get" action="/resellers" class="search-bar">
     {% if color_filter %}
     <input type="hidden" name="color" value="{{ color_filter }}" />
     {% endif %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، وب، ربات…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام یا آیدی…" autocomplete="off" />
     </label>
     {{ search_submit() }}
     {% if color_tags is defined and color_tags %}
-    {% set active_tag = (color_tags | selectattr('key', 'equalto', color_filter) | first) if color_filter else none %}
-    <label class="color-tag-select-wrap{% if active_tag %} is-tagged{% endif %}"
-           {% if active_tag %}style="--tag-color: {{ active_tag.hex }}"{% endif %}
-           aria-label="فیلتر تگ ریسک">
-      <select class="color-tag-select" data-color-tag-nav aria-label="فیلتر تگ ریسک">
-        <option value="/resellers{% if q %}?q={{ q | urlencode }}{% endif %}"{% if not color_filter %} selected{% endif %}>همه تگ‌ها</option>
-        {% for t in color_tags %}
-        <option value="/resellers?color={{ t.key }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}"
-                data-tag-color="{{ t.hex }}"
-                style="--opt-color: {{ t.hex }}"
-                {% if color_filter == t.key %} selected{% endif %}>{{ t.title_fa }}</option>
-        {% endfor %}
-      </select>
-    </label>
+    {% set q_part = ('q=' ~ (q | urlencode)) if q else '' %}
+    {% set tag_options = [{'label': 'همه', 'href': '/resellers' ~ (('?' ~ q_part) if q else ''), 'active': not color_filter}] %}
+    {% for t in color_tags %}{% set _ = tag_options.append({'label': t.title_fa, 'href': '/resellers?color=' ~ t.key ~ (('&' ~ q_part) if q else ''), 'active': color_filter == t.key}) %}{% endfor %}
+    {{ filter_menu([{'title': 'برچسب', 'options': tag_options}], 'فیلتر برچسب') }}
     {% endif %}
   </form>
   {{ table_bulk_bar('/resellers/bulk-action', [
-    {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی «مینی‌اپ فروشگاه برای مشتریان» داده شود؟ نماینده‌ای که دسترسی‌هایش عمداً خالی است تغییر نمی‌کند و مینی‌اپ تا وقتی خود نماینده روشنش نکند باز نمی‌شود.', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
+    {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی مینی‌اپ داده شود؟', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
     {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
-  {{ user_card_hint() }}
   <div class="table-wrap">
   <table class="table-compact table-list-sm" data-sortable data-bulk-select>
     <thead>
@@ -138,7 +107,7 @@
       {% set turned_off = u.id in child_links and not child_links[u.id].is_on %}
       {% set telegram_text = u.telegram_id if u.telegram_id > 0 else 'بدون تلگرام' %}
       <tr data-bulk-ops="grant_miniapp,delete_reseller,delete_user">
-        {{ table_select_cell(u.id) }}
+        {{ table_select_cell(u.id, (u.full_name or u.username or '؟')|trim|first) }}
         <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
           <div class="cell-name">
             <span class="cell-name-primary">
@@ -157,8 +126,7 @@
           {{ role_tag(u) }}
         </td>
         <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
-          <bdi class="li-only">{{ telegram_text }}</bdi>
-          {#- On phones line two: the Telegram id, billing mode, the tags that matter, the bot and the users used. -#}
+          {#- On phones line two: billing mode, the tags that matter and the bot (or the Telegram id without one). -#}
           {% if (p.billing_mode or 'fixed') == 'payg' %}
           <span class="badge info">PAYG</span>
           {% else %}
@@ -166,8 +134,7 @@
           {% endif %}
           {% if oversold %}<span class="li-only badge rejected">تجاوز از سقف حجم</span>{% endif %}
           {% if tag and tag.key != color_tag_meta(none).key %}<span class="li-only badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
-          {% if p.bot_username %}<span class="li-only"><bdi dir="ltr">@{{ p.bot_username }}</bdi></span>{% endif %}
-          <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
+          <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text }}{% endif %}</bdi>
         </td>
         <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
           {% if shop_holds.get(u.id) %}
@@ -177,23 +144,24 @@
           {% elif p.is_active and not turned_off %}
           <span class="badge approved">فعال</span>
           {% else %}
-          <span class="badge warn">غیرفعال</span>
+          <span class="badge neutral">غیرفعال</span>
           {% endif %}
         </td>
-        <td class="mono reseller-quota-cell" title="مصرف / سقف کاربران" data-sort-value="{{ usage.get('users_used') if usage.get('users_used') is not none else usage.get('users_text') or '' }}">
+        <td class="li-wide mono reseller-quota-cell" title="مصرف / سقف کاربران" data-sort-value="{{ usage.get('users_used') if usage.get('users_used') is not none else usage.get('users_text') or '' }}">
           <span class="reseller-quota-line" dir="ltr">{{ usage.get('users_text') or '—' }}</span>
         </td>
         <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}" data-sort-value="{{ usage.get('traffic_used') if usage.get('traffic_used') is not none else usage.get('traffic_text') or '' }}">
           <div class="reseller-quota byte-stack">
-            <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '—' }}</span>
+            <span class="reseller-quota-line byte-size li-hide">{{ usage.get('traffic_text') or '—' }}</span>
+            {%- if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') }}</bdi> کاربر</span>{% endif %}
             {% if usage.get('lifetime_text') %}
             <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
             {% endif %}
           </div>
         </td>
-        <td class="mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
+        <td class="li-wide mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
         <td class="mono col-hide-sm" data-sort-value="{{ p.bot_username or '' }}"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
-        <td class="col-hide-sm" data-sort-value="{% if p.setup_completed_at %}2{% elif p.web_username %}1{% else %}0{% endif %}">{% if p.setup_completed_at %}<span class="badge approved">کامل</span>{% elif p.web_username %}<span class="badge pending">بدون ربات</span>{% else %}—{% endif %}</td>
+        <td class="li-wide col-hide-sm" data-sort-value="{% if p.setup_completed_at %}2{% elif p.web_username %}1{% else %}0{% endif %}">{% if p.setup_completed_at %}<span class="badge approved">کامل</span>{% elif p.web_username %}<span class="badge pending">بدون ربات</span>{% else %}—{% endif %}</td>
         <td class="col-actions">
           {% call row_actions() %}
             <button type="button" class="btn btn-ghost btn-sm"
@@ -255,7 +223,7 @@
         <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
-    <p class="muted">بعد از ثبت، اطلاعات ورود در تلگرام فرستاده می‌شود. حالت پرداخت از پلن نمایندگی و دسترسی‌های پاسارگارد از نقش انتخاب‌شده می‌آید.</p>
+    <p class="muted">اطلاعات ورود در تلگرام فرستاده می‌شود.</p>
     <form method="post" action="/resellers" class="form-stack ds-body">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
       {% if not reseller_plans %}
@@ -263,11 +231,11 @@
       {% endif %}
       <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
         <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
-        <small class="muted">باید یک بار ربات را استارت کرده باشد. یوزرنیم فقط برای پیدا کردن است و آیدی عددی ذخیره می‌شود.</small>
+        <small class="muted">باید یک بار ربات را استارت کرده باشد.</small>
       </label>
       <label class="form-field">نام کاربری نماینده (اختیاری)
         <input name="shop_username" dir="ltr" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
-        <small class="muted">همان یوزر وب‌پنل و ادمین پاسارگارد؛ بعداً قابل تغییر نیست. ۳ تا ۱۲۸ کاراکتر: حروف انگلیسی، عدد و - _ @ . — پیشوند و پسوند تنظیمات «نام کاربری نماینده» اضافه می‌شود — خالی = نام خودکار</small>
+        <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود. خالی: نام خودکار</small>
       </label>
       <label class="form-field">پلن نمایندگی
         <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
@@ -276,7 +244,6 @@
           <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
           {% endfor %}
         </select>
-        <small class="muted">ثابت یا PAYG — نرخ گیگ و حالت پرداخت از همین پلن تنظیم می‌شود</small>
       </label>
       {% if can_set_children_right %}{{ children_right_field() }}{% endif %}
 
@@ -306,10 +273,10 @@
               <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
               {% endfor %}
             </select>
-            <small class="muted">پلنی که نقش ندارد، نقش آمادهٔ نماینده را می‌دهد</small>
+            <small class="muted">بدون نقش: نقش آمادهٔ نماینده</small>
           </label>
           <div class="ui-switch-list">
-            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='فقط برای پلنی که ورود به خود پاسارگارد در آن روشن است') }}
+            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
           </div>
           </div>
         </details></div>
@@ -319,7 +286,7 @@
       <section class="ds-sec">
         <div class="ds-sec-head"><h3 class="ds-sec-title">دسترسی‌های نماینده</h3></div>
         <div class="ds-card ds-card-flush" data-ds-perms>
-          <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span><small>هر سوییچ هم‌زمان برای وب‌پنل و ربات اعمال می‌شود</small></div>
+          <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span><small>در ربات و وب یکسان است.</small></div>
           {{ ds_perm_groups(feature_perm_groups(), open_first=true, checked_keys=feature_perms|map('first')|list) }}
         </div>
       </section>
@@ -355,7 +322,7 @@
       {% call ds_sec('درخواست و آدرس‌ها', extra_class='ds-sec-first') %}
         <div class="ds-rows">
           {{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', checked=(show_reseller_apply in ['1','true','yes','on']),
-                       help='دکمهٔ درخواست نمایندگی در منوی کاربران عادی ربات اصلی') }}
+                       help='در منوی ربات اصلی') }}
         </div>
         <label class="form-field">آدرس وب‌پنل ربات (نماینده)
           <input name="reseller_panel_base_url" value="{{ custom_panel_url or '' }}" placeholder="{{ default_panel_url }}" dir="ltr" />
@@ -377,7 +344,7 @@
             {% if using_custom_pg_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_pg_panel_url or '— تنظیم نشده —' }}</code></span>{% endif %}
           </small>
         </label>
-        <small class="muted">این آدرس‌ها در پیام تأیید نمایندگی فرستاده می‌شوند. خالی یعنی پیش‌فرض سیستم.</small>
+        <small class="muted">در پیام تأیید نمایندگی می‌آید. خالی: پیش‌فرض</small>
       {% endcall %}
       <div class="actions">
         <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
@@ -391,7 +358,7 @@
           data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
           data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
       {% call ds_sec('همگام‌سازی ظرفیت از پاسارگارد') %}
-        <p class="muted">نمایندگانی که با پلن «ظرفیت فعلی» اعطا شده‌اند و ظرفیتشان صفر (نامحدود) ثبت شده، دوباره از سقف حجم و کاربر ادمین‌شان در پاسارگارد خوانده می‌شوند. ظرفیتی که قبلاً درست ثبت شده تغییر نمی‌کند و چیزی در پاسارگارد نوشته نمی‌شود.</p>
+        <p class="muted">ظرفیت نماینده‌های بدون سقف، دوباره از پاسارگارد خوانده می‌شود. چیزی در پاسارگارد عوض نمی‌شود.</p>
       {% endcall %}
       <div class="actions">
         <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>

@@ -3,7 +3,7 @@
 {% from "_subscription_card.html" import subscription_status %}
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
-{{ page_header('payments', 'اشتراک من') }}
+{{ page_header('payments', 'اشتراک من', help='for-resellers', back='/panel-settings', back_label='تنظیمات') }}
 {% set own = share.card %}
 {% if own.refusal %}<div class="flash warn">{{ own.refusal }}</div>{% endif %}
 <div class="sub-top">
@@ -20,7 +20,7 @@
         <span class="bc-line-value">{% if own.share.users %}{{ own.share.users | num }} کاربر{% else %}نامحدود{% endif %}</span></li>
       {% if not share.expires_at %}<li><span class="bc-line-copy"><strong>پایان اشتراک</strong></span><span class="bc-line-value">بدون انقضا</span></li>{% endif %}
     </ul>
-    <small class="muted">برای حجم یا کاربر بیشتر، با نماینده‌ای که این حساب را ساخته است هماهنگ کنید.</small>
+    <small class="muted">برای بیشتر کردن، با نمایندهٔ بالادست هماهنگ کنید.</small>
   </section>
 </div>
 {% endblock %}

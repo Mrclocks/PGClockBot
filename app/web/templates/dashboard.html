@@ -4,7 +4,7 @@
 {% from "_home_widgets.html" import delta %}
 {% block title %}نمای کلی فروشگاه{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard') %}
+{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back='/panel-settings', back_label='تنظیمات') %}
   {%- if slot == 'primary' and viewer.can_settings %}
   <a class="btn btn-ghost page-act-icon" href="{{ '/settings?tab=bot' if viewer.shop_id is none else '/shop-settings' }}">{{ act_label('تنظیمات ربات', icon_name='bot-settings') }}</a>
   {%- endif %}
@@ -21,7 +21,7 @@
 <div class="flash err dash-bot-setup">
   <div class="dash-bot-setup-inner">
     <strong>ربات تلگرام شما هنوز تنظیم نشده</strong>
-    <p class="muted">برای راه‌اندازی فروشگاه، توکن ربات اختصاصی را در تنظیمات ثبت کنید.</p>
+    <p class="muted">اول توکن ربات فروشگاه را در تنظیمات بگذارید.</p>
     <a class="btn btn-sm" href="/shop-settings?tab=bot">{{ btn_icon('gear', 'btn-ico') }}تنظیمات ربات تلگرام</a>
   </div>
 </div>
@@ -155,7 +155,7 @@
     {{ card_title('activity', 'کارهای پس‌زمینه') }}
   </header>
   {% if job_usage %}
-  <p class="muted card-flush-note">از آخرین راه‌اندازی ربات، پرکارترین‌ها بالاتر؛ زمان‌ها به میلی‌ثانیه است. «خطا» یعنی اجرایی که در آن خطایی ثبت شد، حتی اگر کار ادامه پیدا کرد.</p>
+  <p class="muted card-flush-note">از آخرین راه‌اندازی؛ پرکارترین‌ها بالا. زمان به میلی‌ثانیه.</p>
   <div class="table-wrap">
     <table class="table-compact">
       <thead><tr><th>کار</th><th class="col-count col-hide-sm">اجرا</th><th class="col-amount">میانگین</th><th class="col-amount col-hide-sm">بیشترین</th><th class="col-count">خطا</th></tr></thead>

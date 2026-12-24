@@ -4,10 +4,6 @@
 <form method="post" action="/shop-notifications" class="settings-form notify-form">
   <div class="card settings-card">
     <h2>هشدارهای تلگرام فروشگاه</h2>
-    <p class="muted update-card-caption">
-      هشدارهای مربوط به فروشگاه شما — مستقل از ادمین اصلی.
-      فقط رویدادهایی که با دسترسی‌های شما هم‌خوان است نمایش داده می‌شود.
-    </p>
     <div class="notify-list ui-switch-list">
       {% for key, title, help, default in notify_items %}
       <label class="notify-row ui-switch-row">
@@ -30,7 +26,7 @@
 {% else %}
 <div class="card settings-card">
   <h2>هشدارهای تلگرام فروشگاه</h2>
-  <p class="muted">با دسترسی‌های فعلی، اعلان قابل شخصی‌سازی ندارید (سفارش/پرداخت/تیکت).</p>
+  <p class="muted">با دسترسی فعلی، اعلانی برای تنظیم ندارید.</p>
 </div>
 {% endif %}
 

@@ -1,0 +1,61 @@
+{# «تنظیمات گزارش قطعی», a page at /outage-reports?settings=1. #}
+{% from "_ds.html" import ico, ds_switch, ds_sec %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header %}
+{% set provinces_all = policy.all_provinces %}
+{% set chosen_operators = policy.operators | map(attribute='key') | list %}
+{% set chosen_provinces = policy.provinces | map(attribute='key') | list %}
+<div class="ds ds-settings">
+{{ page_header('pulse', 'تنظیمات گزارش قطعی', help='outage-reports', back='/outage-reports', back_label='گزارش قطعی') }}
+<form method="post" action="/outage-reports/settings" class="form-stack ds-body settings-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_sec('گزارش قطعی', extra_class='ds-sec-first') %}
+    <div class="ds-rows">
+      {{ ds_switch('outage_enabled', 'دکمهٔ «گزارش قطعی» در پشتیبانی', 'فقط مشتری با سرویس فعال گزارش می‌دهد', policy.enabled, id='og-enabled') }}
+      {{ ds_switch('outage_notify_reporters', 'خبر دادن رفع مشکل', 'با «رفع شد» به گزارش‌دهنده‌ها خبر می‌رسد', policy.notify_reporters, id='og-notify') }}
+    </div>
+  {% endcall %}
+  {% call ds_sec('شمارش و هشدار') %}
+    <div class="ds-grid-2">
+      <label class="form-field">بازهٔ شمارش
+        <span class="ds-unit"><input name="outage_window_minutes" type="number" min="{{ bounds.outage_window_minutes[0] }}" max="{{ bounds.outage_window_minutes[1] }}" step="1" inputmode="numeric" dir="ltr" value="{{ policy.window_minutes }}" required /><span class="ds-unit-label">دقیقه</span></span>
+        <small class="muted">بعد از این مدت بدون گزارش، بسته می‌شود.</small>
+      </label>
+      <label class="form-field">آستانهٔ هشدار
+        <span class="ds-unit"><input name="outage_alert_threshold" type="number" min="{{ bounds.outage_alert_threshold[0] }}" max="{{ bounds.outage_alert_threshold[1] }}" step="1" inputmode="numeric" dir="ltr" value="{{ policy.alert_threshold }}" required /><span class="ds-unit-label">مشتری</span></span>
+        <small class="muted">۰ یعنی بدون هشدار</small>
+      </label>
+    </div>
+  {% endcall %}
+  {% call ds_sec('اینترنت‌ها') %}
+    <div class="form-field">
+      <span class="ds-label-text" id="og-operators-label">گزینه‌هایی که مشتری می‌بیند</span>
+      <div class="ds-tags" role="group" aria-labelledby="og-operators-label">
+        {% for choice in operator_choices %}
+        <label class="ds-tag"><input type="checkbox" name="operators" value="{{ choice.key }}"{% if choice.key in chosen_operators %} checked{% endif %} />{{ ico('check') }}<span>{{ choice.label }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+  {% endcall %}
+  {% call ds_sec('استان‌ها') %}
+    <div class="form-field">
+      <span class="ds-label-text" id="og-provinces-label">استان‌هایی که مشتری می‌بیند</span>
+      <select name="provinces_mode" id="og-provinces-mode" hidden data-ui-select="1">
+        <option value="all"{% if provinces_all %} selected{% endif %}>همهٔ استان‌ها</option>
+        <option value="some"{% if not provinces_all %} selected{% endif %}>استان‌های انتخابی</option>
+      </select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="og-provinces-label" data-ds-choice data-ds-target="#og-provinces-mode">
+        <button type="button" role="radio" data-value="all">همهٔ استان‌ها</button><button type="button" role="radio" data-value="some">استان‌های انتخابی</button>
+      </div>
+      <div class="ds-tags" role="group" aria-labelledby="og-provinces-label" data-ds-show-when="#og-provinces-mode:some"{% if provinces_all %} hidden{% endif %}>
+        {% for choice in province_choices %}
+        <label class="ds-tag"><input type="checkbox" name="provinces" value="{{ choice.key }}"{% if not provinces_all and choice.key in chosen_provinces %} checked{% endif %} />{{ ico('check') }}<span>{{ choice.label }}</span></label>
+        {% endfor %}
+      </div>
+      <small class="muted" data-ds-show-when="#og-provinces-mode:all"{% if not provinces_all %} hidden{% endif %}>هر ۳۱ استان، به ترتیب الفبا.</small>
+      <small class="muted" data-ds-show-when="#og-provinces-mode:some"{% if provinces_all %} hidden{% endif %}>فقط استان‌های انتخاب‌شده در ربات می‌آیند.</small>
+    </div>
+  {% endcall %}
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button></div>
+</form>
+</div>

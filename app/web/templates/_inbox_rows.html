@@ -1,0 +1,24 @@
+{# The action center's rows, the same on its page and in the header's modal: a tap goes where to act, «×» hides the row
+   through the inbox dismiss dialog. entries: app.services.inbox_entries.inbox_entries. #}
+{% from "_icons.html" import icon, icon_tile %}
+{% macro inbox_rows(entries) -%}
+  <div class="hub-list inbox-list">
+    {% for entry in entries %}
+    <div class="inbox-row tone-{{ entry.tone }}">
+      <a class="hub-row inbox-row-link" href="{{ entry.href }}">
+        {{ icon_tile(entry.icon, 'red' if entry.tone == 'err' else none, class_name='hub-ico') }}
+        <span class="hub-text">
+          <span class="hub-label">{{ entry.title | fa }}</span>
+          {%- if entry.detail %}<span class="hub-desc">{{ entry.detail | fa }}</span>{% endif %}
+        </span>
+      </a>
+      {% if entry.dismiss_key %}
+      <button type="button" class="inbox-row-dismiss" data-inbox-dismiss="{{ entry.dismiss_key }}"
+              {% if entry.entity_id %}data-inbox-entity="{{ entry.entity_id }}" {% endif %}aria-label="حذف اعلان: {{ entry.title | fa }}">
+        {{ icon('close') }}
+      </button>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+{%- endmacro %}

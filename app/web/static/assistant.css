@@ -1,18 +1,15 @@
 /* The assistant's window (DESIGN_SYSTEM.md §7-4), fetched on the first tap of its button. It grows out of the button
    by its clip alone; the page dim is the only other moving layer. */
-.asst-win {
-  /* Text on the brand colour: black on a light tone and white on a deep one, for every brand the owner can pick. */
-  --asst-on: var(--background);
-}
-@supports (color: oklch(from red l c h)) {
-  .asst-win { --asst-on: oklch(from var(--accent) clamp(0, (0.58 - l) * 1000, 1) 0 0); }
-}
+/* Text on the brand colour is the main button's. */
+.asst-win { --asst-on: var(--btn-main-fg); }
 .asst-dim {
   position: fixed;
   inset: 0;
   z-index: 56;
   display: none;
-  background: var(--side-dim);
+  background: var(--sheet-dim);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--sheet-out) var(--ease-in), visibility 0s linear var(--sheet-out);
@@ -35,13 +32,13 @@
   width: 400px;
   height: min(620px, calc(100dvh - var(--asst-bottom) - var(--asst-size) - var(--space-4)));
   overflow: hidden;
-  border: var(--dock-line) solid var(--dock-glass-line);
+  border: 0;
   border-radius: var(--radius);
-  /* The very glass of the phone's bar and its open menu. */
-  background: var(--dock-glass-bg);
-  box-shadow: var(--dock-glass-highlight);
-  -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
-  backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+  /* The surface of every other window of the panel. */
+  background: var(--sheet-bg);
+  box-shadow: var(--sheet-edge), var(--sheet-lift);
+  -webkit-backdrop-filter: var(--modal-frost-blur);
+  backdrop-filter: var(--modal-frost-blur);
   color: var(--foreground);
   clip-path: circle(0 at var(--asst-ox) var(--asst-oy));
   visibility: hidden;
@@ -52,7 +49,8 @@
   visibility: visible;
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
-.asst-weak .asst-win { background: var(--dock-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-win { background: var(--sheet-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-win :is(h2, p, dl, dd) { margin: 0; }
 .asst-win svg { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -85,18 +83,19 @@
 .asst-msg { max-width: 88%; box-sizing: border-box; padding: var(--space-1) var(--space-2); border-radius: var(--radius); font-size: var(--fs-3); line-height: 1.7; overflow-wrap: anywhere; }
 .asst-msg[hidden] { display: none; }
 .asst-me { align-self: flex-start; background: var(--accent); color: var(--asst-on); font-weight: 500; }
-.asst-ai { align-self: flex-end; border: 1px solid var(--dock-glass-line); background: var(--dock-tint); }
+.asst-ai { align-self: flex-end; background: var(--sheet-field); }
 .asst-ai > p { white-space: pre-line; }
 .asst-wide { align-self: stretch; max-width: none; padding: var(--space-1_5) var(--space-2); }
 .asst-wide .btn { width: 100%; margin-top: var(--space-1); }
 .asst-title { font-size: var(--fs-4); font-weight: 700; }
-.asst-problem { border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.asst-problem { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent); }
 .asst-note { display: inline-flex; align-items: center; align-self: center; gap: var(--space-0); padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--dock-tint); color: var(--muted-fg); font-size: var(--fs-2); }
 .asst-page { background: var(--accent-soft); color: var(--accent-fg); }
 .asst-page svg { width: 16px; height: 16px; }
 .asst-card { display: flex; align-items: center; gap: var(--space-1_5); min-height: 56px; padding: var(--space-0) 0; box-sizing: border-box; border-top: 1px solid var(--dock-glass-line); color: inherit; text-decoration: none; }
 .asst-ai > p + .asst-card { margin-top: var(--space-1); }
-.asst-ico { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-fg); }
+.asst-ico { display: grid; place-items: center; flex: 0 0 auto; width: var(--tile-h); height: var(--tile-h); border-radius: var(--r-tile); background: var(--accent); color: var(--asst-on); }
+.asst-win .asst-ico svg { width: var(--tile-ico-h); height: var(--tile-ico-h); }
 .asst-card-text { flex: 1 1 auto; min-width: 0; }
 .asst-card-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 /* The second line holds dates and amounts, so it wraps on a narrow phone instead of being cut. */
@@ -122,13 +121,13 @@
 /* Quiet hints: small, faint, and as far from the chat above as from the box below. */
 .asst-chips { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) var(--space-2); scrollbar-width: none; }
 .asst-chips:empty { display: none; }
-.asst-chip { position: relative; flex: 0 0 auto; min-height: 28px; padding: 0 var(--space-1_5); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: transparent; color: var(--muted-fg); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.asst-chip { position: relative; flex: 0 0 auto; min-height: 28px; padding: 0 var(--space-1_5); border: 0; border-radius: var(--control-radius); background: var(--sheet-field); color: var(--foreground); font: inherit; font-size: var(--fs-2); cursor: pointer; }
 .asst-chip:hover { background: var(--dock-tint); color: var(--foreground); }
 /* A finger gets the empty space around the small shape too. */
 .asst-chip::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)) 0; }
-.asst-ask { display: flex; align-items: center; gap: var(--space-0); height: var(--asst-ask-h); box-sizing: border-box; margin: 0 var(--space-1_5) var(--space-1_5); padding: 0 var(--space-0); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: var(--dock-tint); }
+.asst-ask { display: flex; align-items: center; gap: var(--space-0); height: var(--asst-ask-h); box-sizing: border-box; margin: 0 var(--space-1_5) var(--space-1_5); padding: 0 var(--space-0); border-radius: var(--control-radius); background: var(--sheet-field); }
 .asst-ask .asst-round { width: var(--asst-send); height: var(--asst-send); }
-.asst-ask:focus-within { border-color: var(--ring); }
+.asst-ask:focus-within { box-shadow: 0 0 0 2px var(--ring); }
 /* The panel gives every field a box of its own; here the capsule around it is the box. */
 html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; height: var(--asst-send); min-height: 0; margin: 0; padding: 0 var(--space-1_5); border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; line-height: normal; outline: 0; }
 .asst-send, .asst-send:hover { background: var(--accent); color: var(--asst-on); }

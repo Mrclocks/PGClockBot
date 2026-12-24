@@ -1,38 +1,69 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_header %}
-{% from "_settings_hub.html" import settings_menu %}
+{% from "macros.html" import page_header, act_label, empty_state, page_links %}
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_toggle_sec %}
+{% from "_ds.html" import ds_toggle_sec, ds_modal, ds_foot, item_row %}
 {% block title %}کمپین‌ها{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% if group_page %}{{ page_header('megaphone', self.title(), back=group_page, back_label='پیام گروهی') }}{% else %}{{ page_header('megaphone', self.title(), back='/marketing', back_label='بازاریابی') }}{% endif %}
-{% if not group_page %}{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/campaigns')) }}{% endif %}{% endif %}
+{% set back_page = group_page or '/store' %}
+{% call(slot) page_header('megaphone', self.title(), help='broadcast', back=back_page, back_label='پیام گروهی' if group_page else 'فروشگاه') %}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-campaign-new">{{ act_label('کمپین جدید', 'کمپین') }}</button>{% endif %}
+{% endcall %}
 {% if request.query_params.get('error') %}<div class="flash warn">{{ request.query_params.get('error') }}</div>{% endif %}
-{% if group_page %}<div class="ds-note">{{ icon('info') }}<span>پیام هدفمند تازه را از <a href="{{ group_page }}">«پیام گروهی»</a> بفرستید؛ آنجا گروه‌های بیشتر، فیلتر پلن و کیف پول، دکمه و پیش‌نمایش دارد. این صفحه کمپین‌های خودکار (اطلاع تغییر قیمت و پیام به کاربران تست) و کمپین‌های قبلی را نگه می‌دارد.</span></div>{% endif %}
+{% set campaign_labels = {'draft': 'پیش‌نویس', 'running': 'در حال ارسال', 'paused': 'متوقف', 'completed': 'تمام شد', 'review': 'نیاز به بررسی'} %}
+{% set recipient_labels = {'pending': 'در صف', 'sending': 'در حال ارسال', 'sent': 'رسید', 'failed': 'نرسید', 'skipped': 'کنار گذاشته شد', 'review': 'نامشخص'} %}
+{% macro campaign_title(row) %}{{ 'خبر تغییر قیمت' if row.audience == 'catalog_discount' else ('پیام به کاربران تست' if row.audience == 'selected' else audiences[row.audience]) }}{% endmacro %}
+{% macro campaign_progress(progress) %}{% for status, n in progress.items() if n %}{{ n | fa }} {{ recipient_labels[status] }}{% if not loop.last %} · {% endif %}{% endfor %}{% endmacro %}
+
+{% if campaigns %}
+<p class="li-count todo-count">{{ campaigns | length | fa }} کمپین</p>
+<div class="item-list">
+  {% for row, progress in campaigns %}
+  {{ item_row('modal-campaign-' ~ row.id, icon('megaphone'), campaign_title(row), campaign_progress(progress), '', row.status == 'running', campaign_labels[row.status], id='campaign-' ~ row.id) }}
+  {% endfor %}
+</div>
+{% for row, progress in campaigns %}
+{% call ds_modal('modal-campaign-' ~ row.id, 'megaphone', campaign_title(row)) %}
+{% set running = row.status == 'running' %}
+<form method="post" action="/campaigns/{{ row.id }}/{{ 'pause' if running else 'start' }}" class="form-stack ds-body"{% if not running %} data-confirm="ارسال این پیام شروع شود؟"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="ds-card">
+    <p class="text-pre-wrap text-flush" dir="auto">{{ row.text }}</p>
+  </div>
+  <p class="muted text-flush">{{ campaign_labels[row.status] }}{% if progress %} · {{ campaign_progress(progress) }}{% endif %}</p>
+  {% if progress.get('review') %}<p class="muted text-flush">پیام‌های نامشخص دوباره فرستاده نمی‌شوند.</p>{% endif %}
+  {% if row.status in ['draft', 'paused', 'running'] %}
+  <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
+    <button class="btn" type="submit">{{ icon('pause' if running else 'play', 'btn-ico') }}{{ 'توقف ارسال' if running else ('ادامهٔ ارسال' if row.status == 'paused' else 'شروع ارسال') }}</button>
+  </div></div>
+  {% endif %}
+</form>
+{% endcall %}
+{% endfor %}
+{% else %}
+<div class="card">{{ empty_state('هنوز کمپینی نساخته‌اید.', 'megaphone', action_label='کمپین جدید', action_modal='modal-campaign-new') }}</div>
+{% endif %}
+
 <form method="post" action="/campaigns/optout-button" class="form-stack ds-page-form" id="optout-button">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-{% call ds_toggle_sec('دکمهٔ «قطع پیام‌های پیشنهادی»', 'زیر کمپین‌ها و اعلان تخفیف، دکمه‌ای که مشتری با آن پیام‌های پیشنهادی این فروشگاه را قطع می‌کند.', 'optout_enabled', 'optout-enabled', optout.enabled) %}
-<p class="ds-desc">با خاموش کردن، فقط دکمه برداشته می‌شود: مشتری‌هایی که قبلاً قطع کرده‌اند پیامی نمی‌گیرند و مشتری همچنان با دستور /marketing آن را روشن و خاموش می‌کند. اگر این دکمه نباشد، مشتریِ ناراضی ممکن است ربات را مسدود کند و اعلان انقضا و حجم هم به او نرسد.</p>
-<label class="form-field">متن دکمه<input name="optout_label" value="{{ optout.label }}" maxlength="{{ optout_label_limit }}" placeholder="قطع پیام‌های پیشنهادی"><small class="muted">خالی یعنی متن پیش‌فرض.</small></label>
-<div class="actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیرهٔ دکمه</button></div>
+{% call ds_toggle_sec('دکمهٔ «قطع پیام‌های پیشنهادی»', 'زیر هر پیام کمپین. با ‎/marketing هم خاموش می‌شود.', 'optout_enabled', 'optout-enabled', optout.enabled) %}
+<label class="form-field">متن دکمه<input name="optout_label" value="{{ optout.label }}" maxlength="{{ optout_label_limit }}" placeholder="قطع پیام‌های پیشنهادی"></label>
+<div class="actions"><button class="btn btn-block" type="submit">{{ icon('save', 'btn-ico') }}ذخیرهٔ دکمه</button></div>
 {% endcall %}
 </form>
-<div class="card"><h2>انتخاب مخاطبان</h2><form method="get" action="/campaigns" class="form-stack">
-<label class="form-field">گروه<select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}" {% if key == audience %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label class="form-field">بازهٔ روز<input name="days" type="number" value="{{ days }}" min="1" max="365" required></label><button class="btn" type="submit">{{ icon('eye', 'btn-ico') }}پیش‌نمایش مخاطبان</button></form>
-<p>{{ (count) | fa }} مخاطب واجد شرایط؛ سقف هر کمپین {{ (limit) | fa }} نفر.</p>
-<p class="muted">گروه «نزدیک انقضا» از اطلاعات ۲۴ ساعت اخیر ساخته می‌شود و گروه «غیرفعال» از نداشتن خرید در این فروشگاه. کاربران مسدودشده یا لغوکننده حذف می‌شوند. فهرست مخاطبان نمایش داده نمی‌شود.</p>
-<form method="post" action="/campaigns" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="audience" value="{{ audience }}"><input type="hidden" name="days" value="{{ days }}">
-<label class="form-field">متن سادهٔ پیام<textarea name="text" rows="6" required maxlength="3500"></textarea></label><button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ساخت پیش‌نویس و تثبیت مخاطبان</button></form></div>
-{% set campaign_labels = {'draft':'پیش‌نویس', 'running':'در حال ارسال', 'paused':'متوقف', 'completed':'تکمیل‌شده', 'review':'تکمیل با موارد نیازمند بررسی'} %}
-{% set recipient_labels = {'pending':'در صف', 'sending':'در حال ارسال', 'sent':'ارسال‌شده', 'failed':'ناموفق', 'skipped':'حذف‌شده از ارسال', 'review':'نتیجه نامشخص'} %}
-{% for row, progress in campaigns %}<div class="card" id="campaign-{{ row.id }}"><h2>کمپین #{{ row.id }} — {{ "اطلاع‌رسانی تغییر قیمت" if row.audience == "catalog_discount" else ("پیام به کاربران تست" if row.audience == "selected" else audiences[row.audience]) }}</h2><p>{{ campaign_labels[row.status] }}</p><p class="text-pre-wrap">{{ row.text }}</p>
-<p>{% for status, count in progress.items() %}{{ recipient_labels[status] }}: {{ count }} {% endfor %}</p>
-{% if progress.get('review') %}<p class="muted">پیام‌هایی که نتیجهٔ ارسالشان نامشخص است خودکار دوباره ارسال نمی‌شوند.</p>{% endif %}
-{% if row.status in ['draft', 'paused', 'running'] %}<form method="post" action="/campaigns/{{ row.id }}/{% if row.status == 'running' %}pause{% else %}start{% endif %}" {% if row.status != 'running' %}data-confirm="ارسال این متن به مخاطبان پیش‌نمایش‌شده آغاز شود؟"{% endif %}>
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit">{{ icon('pause' if row.status == 'running' else 'play', 'btn-ico') }}{% if row.status == 'running' %}توقف ارسال{% elif row.status == 'paused' %}ادامهٔ ارسال{% else %}شروع ارسال{% endif %}</button></form>{% endif %}
-</div>{% endfor %}
+
+{% call ds_modal('modal-campaign-new', 'megaphone', 'کمپین جدید') %}
+<form method="post" action="/campaigns" class="form-stack ds-body" id="campaign-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="ds-card">
+  <label class="form-field">برای چه کسانی<select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}"{% if key == audience %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label class="form-field">بازه<span class="ds-unit"><input name="days" type="number" value="{{ days }}" min="1" max="365" required inputmode="numeric" dir="ltr"><span class="ds-unit-label">روز</span></span></label>
+  <p class="muted text-flush"><b data-campaign-count>{{ count | fa }}</b> نفر پیام می‌گیرند · هر کمپین تا {{ limit | fa }} نفر</p>
+  <label class="form-field">متن پیام<textarea name="text" rows="6" required maxlength="3500"></textarea><small class="muted">اول پیش‌نویس می‌شود؛ ارسال را خودتان شروع می‌کنید.</small></label>
+  </div>
+  {{ ds_foot('ساخت پیش‌نویس') }}
+</form>
+{% endcall %}
 </div>
+<script src="/static/campaign-count.js?v={{ asset_v('campaign-count.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% endblock %}

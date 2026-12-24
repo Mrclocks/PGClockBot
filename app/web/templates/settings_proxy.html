@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "_ds.html" import ds_sec, ds_switch, restart_progress %}
-{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% from "_settings_hub.html" import settings_area_header %}
 {% block title %}پروکسی خروجی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
-{{ settings_menu(system_settings_nav('proxy'), tone='neutral') }}
+{{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='proxy') }}
 {%- if restarting_from %}
-{{ restart_progress(restarting_from, 'تنظیمات ذخیره شد و پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.') }}
+{{ restart_progress(restarting_from, 'ذخیره شد. پنل دوباره راه‌اندازی می‌شود و صفحه خودش تازه می‌شود.') }}
 <script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {%- endif %}
 <form method="post" action="/settings/proxy" class="form-stack ds-page-form" autocomplete="off"
@@ -23,11 +22,11 @@
     <label class="form-field" data-ds-show-when="#proxy-{{ route.key }}:1"{% if not route.enabled %} hidden{% endif %}>آدرس پروکسی
       <input name="{{ route.key }}_address" dir="ltr" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false"
              placeholder="{{ route.masked_address or 'socks5://127.0.0.1:10808' }}" aria-label="آدرس پروکسی {{ route.label }}">
-      <small class="muted">{% if route.masked_address %}خالی بماند یعنی همان آدرس ذخیره‌شده؛ رمز پروکسی هیچ‌وقت نمایش داده نمی‌شود{% else %}socks5 یا http با میزبان و پورت، و در صورت نیاز user:pass@{% endif %}</small>
+      <small class="muted">{% if route.masked_address %}خالی: همان آدرس قبلی{% else %}مثل <span dir="ltr">socks5://user:pass@host:1080</span>{% endif %}</small>
     </label>
   {% endcall %}
   {%- endfor %}
-  <div class="ds-note">نام دامنه همیشه از راه خود پروکسی پیدا می‌شود. پروکسی SOCKS روی همین سرور (مثل کلاینت Xray) پایدارتر از SOCKS روی سرور دیگر است؛ بقیهٔ اتصال‌ها مثل آپدیت و نرخ ارز تغییری نمی‌کنند.</div>
+  <div class="ds-note">{{ btn_icon('info') }}<span>فقط همین راه‌ها از پروکسی می‌روند؛ آپدیت و نرخ ارز نه.</span></div>
   <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره و راه‌اندازی مجدد</button></div>
 </form>
 </div>

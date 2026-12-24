@@ -8,7 +8,7 @@
   {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
     <label class="form-field">نام کاربری
       <input name="username" required dir="ltr" minlength="3" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
-      <small class="muted">حروف انگلیسی و عدد؛ برای وب‌پنل و پاسارگارد یکی است و بعداً تغییر نمی‌کند</small>
+      <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود.</small>
     </label>
     <div class="ds-grid-2">
       <label class="form-field">حجم
@@ -19,12 +19,12 @@
       </label>
     </div>
     {{ prepaid_note(offer) }}
-    <small class="muted">{% if not offer %}حجم و کاربر از بستهٔ خود شما کم می‌شود. {% endif %}رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
+    <small class="muted">{% if not offer %}از بستهٔ شما کم می‌شود. {% endif %}رمز بعد از ساخت نشان داده می‌شود.</small>
   {% endcall %}
   {% if groups and groups.is_choosable %}
   {% call ds_sec('گروه‌ها') %}
     {{ group_tags(groups) }}
-    <small class="muted">این نماینده فقط در گروه‌های انتخاب‌شده سرویس می‌سازد.</small>
+    <small class="muted">فقط در این گروه‌ها سرویس می‌سازد.</small>
   {% endcall %}
   {% elif groups_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
   {{ ds_foot('ساخت نماینده') }}

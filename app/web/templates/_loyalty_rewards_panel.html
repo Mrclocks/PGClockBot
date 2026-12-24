@@ -1,17 +1,36 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Rewards editor — the club's «جوایز» page #}
-{% from "macros.html" import switch %}
+{% from "macros.html" import row_actions, empty_state, list_find %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
 {# Unit of each reward type that has an amount; a service gift has a plan instead. #}
 {% set reward_units = {'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪'} %}
 {% set amount_types = reward_units.keys() | list %}
-<div class="loyalty-stack">
-  <div class="card settings-card">
-    <h2>افزودن جایزه</h2>
-    <p class="muted update-card-caption">جایزه جدید برای فروشگاه امتیاز ربات بسازید.</p>
-    <form method="post" action="/loyalty/rewards/create" class="form-stack">
+{% set live_rewards = rewards | rejectattr('archived') | list %}
+{% set reward_icons = {'traffic_gb': 'traffic', 'time_days': 'time', 'wallet_credit': 'wallet', 'discount_percent': 'discounts'} %}
+{% if live_rewards %}
+{% if live_rewards | length > 3 %}{{ list_find('reward-list', 'نام جایزه') }}{% endif %}
+<p class="li-count todo-count">{{ live_rewards | length | fa }} جایزه</p>
+<div class="item-list" id="reward-list">
+  {% for reward in live_rewards %}
+  {% call item_row('modal-reward-' ~ reward.id, btn_icon(reward_icons.get(reward.reward_type, 'gift')), reward.name, reward_type_labels.get(reward.reward_type, reward.reward_type) ~ (' · ' ~ (reward.redemption_count | num) ~ ' بار گرفته شد' if reward.redemption_count else ''), (reward.points_cost | num) ~ ' امتیاز', reward.enabled) %}
+    {% call row_actions() %}
+    <form method="post" action="/loyalty/rewards/{{ reward.id }}/archive"
+          data-confirm="این جایزه حذف شود؟ از لیست فعال‌ها خارج می‌شود." data-confirm-title="حذف جایزه" data-confirm-danger="1" data-confirm-label="حذف">
+      <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+    </form>
+    {% endcall %}
+  {% endcall %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">{{ empty_state('هنوز جایزه‌ای نساخته‌اید.', 'gift', action_label='جایزهٔ جدید', action_modal='modal-reward-new') }}</div>
+{% endif %}
+{% call ds_modal('modal-reward-new', 'gift', 'جایزهٔ جدید') %}
+    <form method="post" action="/loyalty/rewards/create" class="form-stack ds-body">
+      <div class="ds-card">
       <label class="form-field">نام<input name="name" required placeholder="مثلاً ۱۰ گیگ رایگان" /></label>
       <div class="form-row">
         <label class="form-field">نوع جایزه
@@ -20,11 +39,9 @@
             <option value="{{ k }}">{{ v }}</option>
             {% endfor %}
           </select>
-          <small class="muted">فیلدهای زیر با همین نوع عوض می‌شوند</small>
         </label>
         <label class="form-field">هزینه
           <span class="ds-unit"><input name="points_cost" type="number" min="1" required inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
-          <small class="muted">امتیازی که مشتری برای این جایزه خرج می‌کند</small>
         </label>
         <label class="form-field" data-ds-show-when="#lr-new-type:{{ amount_types | join(',') }}">
           مقدار
@@ -32,11 +49,9 @@
             {% for kind, unit in reward_units.items() %}<span class="ds-unit-label" data-ds-show-when="#lr-new-type:{{ kind }}"{% if not loop.first %} hidden{% endif %}>{{ unit }}</span>{% endfor %}
           </span>
           <small class="muted" data-ds-show-when="#lr-new-type:traffic_gb">حجمی که به سرویس انتخابی مشتری اضافه می‌شود</small>
-          <small class="muted" data-ds-show-when="#lr-new-type:time_days" hidden>روزهایی که به سرویس انتخابی مشتری اضافه می‌شود</small>
-          <small class="muted" data-ds-show-when="#lr-new-type:wallet_credit" hidden>مبلغی که به کیف پول مشتری در همین فروشگاه اضافه می‌شود</small>
           <small class="muted" data-ds-show-when="#lr-new-type:discount_percent" hidden>درصد تخفیف خرید بعدی، از ۱ تا ۱۰۰</small>
         </label>
-        {{ gift_plan_field('gift_plan_id', plan_options, hint='مشتری یک سرویس تازه از این پلن می‌گیرد و هزینهٔ ساخت مثل یک فروش از فروشگاه کسر می‌شود', show_when='#lr-new-type:' ~ service_type, hidden=true) }}
+        {{ gift_plan_field('gift_plan_id', plan_options, hint='هزینه‌اش مثل یک فروش کم می‌شود.', show_when='#lr-new-type:' ~ service_type, hidden=true) }}
       </div>
       <div class="form-row" data-ds-show-when="#lr-new-type:discount_percent" hidden>
         <label class="form-field">حداقل خرید
@@ -52,28 +67,16 @@
           <small class="muted">خالی یعنی بدون انقضا</small>
         </label>
       </div>
-      <label class="form-field">توضیح <textarea name="description" rows="2"></textarea><small class="muted">اختیاری؛ در ربات و مینی‌اپ کنار جایزه نشان داده می‌شود</small></label>
+      <label class="form-field">توضیح <textarea name="description" rows="2"></textarea><small class="muted">اختیاری</small></label>
       <label class="form-field">ترتیب نمایش <input name="sort_order" type="number" value="100" inputmode="numeric" dir="ltr" /><small class="muted">عدد کمتر بالاتر در فهرست ربات می‌آید</small></label>
-      <div class="actions"><button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ایجاد جایزه</button></div>
-    </form>
-  </div>
-
-  {% set ns = namespace(has_reward=false) %}
-  {% for reward in rewards if not reward.archived %}
-  {% set ns.has_reward = true %}
-  <div class="card settings-card loyalty-editor">
-    <div class="loyalty-editor-head">
-      <div class="loyalty-editor-title">
-        <strong>{{ reward.name }}</strong>
-        <span class="muted">{{ reward_type_labels.get(reward.reward_type, reward.reward_type) }} · بازخرید: {{ reward.redemption_count | num }}</span>
-        {% if reward.enabled %}
-        <span class="badge ok">فعال</span>
-        {% else %}
-        <span class="badge neutral">غیرفعال</span>
-        {% endif %}
       </div>
-    </div>
-    <form method="post" action="/loyalty/rewards/{{ reward.id }}/save" class="form-stack">
+      {{ ds_foot('ساخت جایزه') }}
+    </form>
+{% endcall %}
+{% for reward in live_rewards %}
+{% call ds_modal('modal-reward-' ~ reward.id, 'gift', reward.name) %}
+    <form method="post" action="/loyalty/rewards/{{ reward.id }}/save" class="form-stack ds-body">
+      <div class="ds-card">
       <label class="form-field">نام<input name="name" value="{{ reward.name }}" required /></label>
       <div class="form-row">
         {% if reward.reward_type == service_type %}
@@ -105,24 +108,11 @@
         </label>
       </div>
       {% endif %}
-      <label class="form-field">توضیح <textarea name="description" rows="2">{{ reward.description or '' }}</textarea><small class="muted">اختیاری؛ در ربات و مینی‌اپ کنار جایزه نشان داده می‌شود</small></label>
+      <label class="form-field">توضیح <textarea name="description" rows="2">{{ reward.description or '' }}</textarea><small class="muted">اختیاری</small></label>
       <label class="form-field">ترتیب نمایش <input name="sort_order" type="number" value="{{ reward.sort_order }}" inputmode="numeric" dir="ltr" /><small class="muted">عدد کمتر بالاتر در فهرست ربات می‌آید</small></label>
-      <div class="ui-switch-list">
-        {{ switch('enabled', 'فعال', checked=reward.enabled) }}
+      <div class="ds-rows">{{ ds_switch('enabled', 'روشن', checked=reward.enabled) }}</div>
       </div>
-      <div class="actions">
-        <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره</button>
-      </div>
+      {{ ds_foot('ذخیره') }}
     </form>
-    <form method="post" action="/loyalty/rewards/{{ reward.id }}/archive" class="loyalty-editor-danger"
-          data-confirm="این جایزه حذف شود؟ از لیست فعال‌ها خارج می‌شود." data-confirm-title="حذف جایزه" data-confirm-danger="1" data-confirm-label="حذف">
-      <div class="actions">
-        <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-      </div>
-    </form>
-  </div>
-  {% endfor %}
-  {% if not ns.has_reward %}
-  <div class="card"><p class="muted">جایزه‌ای نیست.</p></div>
-  {% endif %}
-</div>
+{% endcall %}
+{% endfor %}

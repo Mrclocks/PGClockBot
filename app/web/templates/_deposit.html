@@ -26,7 +26,7 @@
 {% macro reuse_field(note_max=200) -%}
 <label class="form-field">دلیل پذیرفتن واریز تکراری
   <input name="reuse_reason" maxlength="{{ note_max }}" placeholder="مثلاً: یک واریز برای دو سرویس" autocomplete="off" />
-  <small class="muted">فقط اگر مطمئنید همین واریز باید دوباره حساب شود. نام شما و این دلیل ثبت می‌شود.</small>
+  <small class="muted">دلیل و نام شما ثبت می‌شود.</small>
 </label>
 {%- endmacro %}
 
@@ -46,7 +46,7 @@
       <label class="search-bar-field"><input name="account" value="{{ account_text }}" dir="ltr" maxlength="2048" autocomplete="off" aria-labelledby="deposit-account-label" /></label>
       <button type="button" class="search-submit" data-deposit-account-check aria-label="بررسی اکانت" title="بررسی اکانت">{{ btn_icon('search') }}</button>
     </div>
-    <small class="muted">ذره‌بین را بزنید تا اکانت را پیش از تمدید ببینید. لازم نیست مشتری عضو ربات باشد.</small>
+    <small class="muted">پیش از تمدید، با ذره‌بین اکانت را ببینید.</small>
   </div>
   <div data-deposit-account aria-live="polite">{% include "_deposit_account.html" %}</div>
 </div>
@@ -60,10 +60,10 @@
 {# What the ledger found, as one coloured note. #}
 {% macro verdict_note(matches, is_used) -%}
 {%- if is_used %}
-<div class="ds-note" data-tone="danger" role="alert">{{ ico('info') }}<span><strong>این واریز قبلاً مصرف شده است.</strong> سرویس ندهید تا مورد زیر را ببینید.</span></div>
+<div class="ds-note" data-tone="danger" role="alert">{{ ico('info') }}<span><strong>این واریز قبلاً مصرف شده.</strong> سرویس ندهید.</span></div>
 {%- elif matches %}
-<div class="ds-note" data-tone="warn" role="status">{{ ico('info') }}<span><strong>با دقت بررسی کنید.</strong> موردی شبیه این واریز پیدا شد، ولی یکی بودنشان قطعی نیست.</span></div>
+<div class="ds-note" data-tone="warn" role="status">{{ ico('info') }}<span><strong>مشابه این واریز پیدا شد.</strong> پیش از تأیید بررسی کنید.</span></div>
 {%- else %}
-<div class="ds-note" data-tone="ok" role="status">{{ ico('info') }}<span>در واریزهای مصرف‌شدهٔ این فروشگاه پیدا نشد. واریز شدن پول را در حساب خودتان ببینید.</span></div>
+<div class="ds-note" data-tone="ok" role="status">{{ ico('info') }}<span>تکراری نیست. واریز پول را در حساب خودتان ببینید.</span></div>
 {%- endif %}
 {%- endmacro %}

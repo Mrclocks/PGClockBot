@@ -1,18 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import setting_help, row_actions, page_header, card_title %}
-{% from "_settings_hub.html" import settings_menu %}
-{% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_hint, user_card_modals with context %}
+{% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% block title %}پاکسازی سرویس‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('trash', 'پاکسازی سرویس‌ها', back='/tools', back_label='ابزار و پاکسازی') }}
-{% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/service-cleanup')) }}{% endif %}
+{{ page_header('trash', 'پاکسازی سرویس‌ها', help='service-cleanup', back='/tools', back_label='ابزار و پاکسازی') }}
 
 <div class="settings-domain-stack">
 <div class="card settings-card">
   <h2>وضعیت فعلی</h2>
-  <p class="muted">سرویس‌هایی که منقضی یا بی‌حجم شده‌اند و تمدید نشدند، بعد از مهلتی که تعیین می‌کنید حذف می‌شوند. قبل از حذف به مشتری هشدار می‌رسد.</p>
+  <p class="muted">سرویس تمام‌شده بعد از این مهلت حذف می‌شود. قبلش به مشتری خبر می‌رسد.</p>
   <p class="muted update-card-caption">{{ preview.cache_note }}</p>
   <div class="home-panel-grid">
     <div class="stat"><div class="stat-top"><span>منقضی‌شده</span></div><strong>{{ preview.expired_total | num }}</strong></div>
@@ -38,7 +36,7 @@
         <label>مهلت بعد از انقضا (روز)
         <input name="time_days" type="number" min="{{ min_days }}" max="{{ max_days }}" value="{{ policy.time_days }}"
                required dir="ltr" inputmode="numeric" aria-label="مهلت حذف سرویس منقضی به روز" />
-        {{ setting_help("اگر تا این مهلت تمدید نشود حذف می‌شود. روزها از زمان انقضا یا از لحظهٔ روشن‌کردن این قانون، هرکدام دیرتر بود، شمرده می‌شود.") }}
+        {{ setting_help("از زمان انقضا یا روشن شدن قانون، هر کدام دیرتر") }}
         </label>
       </div>
       <div class="setting-item">
@@ -62,7 +60,7 @@
     <label class="toggle-row ui-switch-row settings-card-switch">
       <span class="ui-switch-copy">
         <h2>حذف سرویس بی‌حجم</h2>
-        {{ setting_help("جدا از انقضا؛ سرویسی که حجمش تمام شده و بسته حجم نگرفته است.") }}
+        {{ setting_help("سرویسی که حجمش تمام شده") }}
       </span>
       <span class="ui-switch">
         <input type="checkbox" name="volume_on" value="1" aria-label="حذف خودکار سرویس بی‌حجم" {% if policy.volume_on %}checked{% endif %} />
@@ -74,7 +72,7 @@
         <label>مهلت بعد از اتمام حجم (روز)
         <input name="volume_days" type="number" min="{{ min_days }}" max="{{ max_days }}" value="{{ policy.volume_days }}"
                required dir="ltr" inputmode="numeric" aria-label="مهلت حذف سرویس بی‌حجم به روز" />
-        {{ setting_help("حجم تمام‌شده معمولاً با خرید بسته حجم برمی‌گردد؛ مهلت را بلندتر از مهلت انقضا بگذارید.") }}
+        {{ setting_help("بهتر است از مهلت انقضا بلندتر باشد.") }}
         </label>
       </div>
     </div>
@@ -87,11 +85,10 @@
 
 <div class="card card-flush">
   <h2>سرویس‌هایی که به‌زودی حذف می‌شوند</h2>
-  <p class="muted">{{ (preview.time_due_soon + preview.volume_due_soon) | num }} سرویس تا ۷ روز دیگر به مهلتشان می‌رسند. حداکثر {{ preview.rows | length | num }} مورد، به ترتیب نزدیک‌ترین مهلت. «معاف» سرویس را برای همیشه از پاکسازی بیرون می‌برد؛ «مهلت» چند روز به مهلتش اضافه می‌کند و دوباره به مشتری هشدار می‌رسد.</p>
+  <p class="muted">{{ (preview.time_due_soon + preview.volume_due_soon) | num }} سرویس تا ۷ روز دیگر حذف می‌شود. «معاف» یعنی هیچ‌وقت؛ «مهلت» یعنی چند روز بیشتر.</p>
   {% if not preview.rows %}
   <p class="muted empty-state">سرویسی نزدیک به حذف نیست.</p>
   {% else %}
-  {{ user_card_hint() }}
   <div class="table-wrap">
     <table class="table-compact table-list-sm" data-sortable>
       <thead>
@@ -124,7 +121,7 @@
             {% if why %}<span class="badge {{ why.tone }}">{{ why.label }}</span>
             {% else %}<span class="badge {{ 'blocked' if r.retrying else 'neutral' }}">{{ 'تلاش مجدد' if r.retrying else r.kind }}</span>{% endif %}
           </td>
-          <td class="col-hide-sm" data-sort-value="{{ r.since }}"><bdi dir="ltr" class="mono">{{ r.since }}</bdi></td>
+          <td class="li-wide col-hide-sm" data-sort-value="{{ r.since }}"><bdi dir="ltr" class="mono">{{ r.since }}</bdi></td>
           <td class="col-exp li-value li-tone-{{ 'danger' if r.days_left <= 1 else ('warn' if r.days_left <= 3 else 'none') }}" data-sort-value="{{ r.days_left }}">
             <bdi dir="ltr" class="mono">{{ r.deadline }}</bdi>
           </td>
@@ -159,7 +156,7 @@
 
 <section class="card card-flush">
   <header class="card-flush-head">{{ card_title('alert', 'چرا سرویس‌های سررسیده هنوز حذف نشده‌اند') }}</header>
-  <p class="muted card-flush-note">خطاهای آخرین تلاش پاکسازی، و برای سرویس‌هایی که مهلتشان گذشته، اولین دلیلی که جلوی حذفشان را گرفته است. هر سرویس یک بار شمرده می‌شود.</p>
+  <p class="muted card-flush-note">سرویس‌هایی که حذف نشدند و دلیلش</p>
   {% if reasons %}
   <div class="table-wrap">
     <table class="table-compact">
@@ -178,7 +175,7 @@
     </table>
   </div>
   {% else %}
-  <p class="muted ov-empty">هیچ سرویسی از مهلتش نگذشته و خطایی هم در پاکسازی نبوده است.</p>
+  <p class="muted ov-empty">موردی نیست.</p>
   {% endif %}
 </section>
 
@@ -186,7 +183,6 @@
 <div class="card card-flush">
   <h2>سرویس‌های معاف از پاکسازی</h2>
   <p class="muted">این سرویس‌ها هیچ‌وقت خودکار حذف نمی‌شوند.</p>
-  {{ user_card_hint() }}
   <div class="table-wrap">
     <table class="table-compact table-list-sm" data-sortable>
       <thead>

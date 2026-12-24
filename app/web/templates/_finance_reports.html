@@ -165,7 +165,7 @@
           <td class="li-title">{{ m.label }}</td>
           <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
           <td class="mono li-value">{{ m.amount | money }}</td>
-          <td class="finance-method-share">
+          <td class="li-wide finance-method-share">
             <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">
               <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct | fa }}٪</small></div>
               <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ m.share_pct }}"></i></div>

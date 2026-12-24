@@ -1,6 +1,6 @@
 {# A settings area as list → detail (DESIGN_SYSTEM.md §6-2). The rows come from the grouped tabs the role already
    holds, so the list never offers a page the role may not open. #}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, icon_tile %}
 {% from "macros.html" import page_header %}
 
 {% macro settings_hub(sections, tone='brand') -%}
@@ -11,11 +11,12 @@
     <div class="hub-list">
       {%- for row in section.rows %}
       <a class="hub-row" href="{{ row.href }}">
-        <span class="hub-ico" aria-hidden="true">{{ icon(row.icon) }}</span>
+        {{ icon_tile(row.icon, class_name='hub-ico') }}
         <span class="hub-text">
           <span class="hub-label">{{ row.label }}</span>
           {%- if row.description %}<span class="hub-desc">{{ row.description }}</span>{% endif %}
         </span>
+        {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}
         <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
       </a>
       {%- endfor %}
@@ -44,7 +45,7 @@
       {%- set tag = 'a' if item.href else ('button' if item.action else 'div') %}
       {%- if item.action %}
       <form method="post" action="{{ item.action }}" class="hub-row-form"
-            data-confirm="{{ item.confirm or ('«' ~ item.label ~ '» همین حالا دوباره اجرا شود؟ کار همان است که خودکار هم انجام می‌شود.') }}"
+            data-confirm="{{ item.confirm or ('«' ~ item.label ~ '» همین حالا اجرا شود؟') }}"
             data-confirm-title="{{ item.confirm_title or 'اجرای دوباره' }}" data-confirm-label="{{ item.confirm_label or 'اجرا شود' }}"
             {%- if item.confirm_phrase %} data-confirm-warn="1" data-confirm-phrase="{{ item.confirm_phrase }}" data-confirm-phrase-label="برای تأیید بنویسید: {{ item.confirm_phrase }}"{% endif %}>
         {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
@@ -53,7 +54,7 @@
         {%- endfor %}
       {%- endif %}
       <{{ tag }} class="hub-row"{% if item.href %} href="{{ item.href }}"{% endif %}{% if item.action %} type="submit"{% endif %} data-health="{{ item.key }}" data-tone="{{ item.tone }}">
-        <span class="hub-ico" aria-hidden="true">{{ icon(item.icon) }}</span>
+        {{ icon_tile(item.icon, class_name='hub-ico') }}
         <span class="hub-text">
           <span class="hub-label">{{ item.label }}</span>
           <span class="hub-desc">{{ item.summary }}</span>
@@ -75,27 +76,6 @@
 </div>
 {%- endmacro %}
 
-{# The settings menu beside every page of an area on a wide screen (DESIGN_SYSTEM.md §6-2): the list's groups and rows,
-   compact, the open page marked. ``nav`` comes from settings_nav() / system_settings_nav(). Below the desktop width
-   it is hidden and the page keeps its back button to the list. #}
-{% macro settings_menu(nav, tone='brand') -%}
-{%- if nav.sections %}
-<nav class="settings-nav settings-nav--{{ tone }}" aria-label="صفحه‌های تنظیمات">
-  {%- for section in nav.sections %}
-  <div class="settings-nav-group">
-    {%- if section.label %}<p class="settings-nav-title">{{ section.label }}</p>{% endif %}
-    {%- for row in section.rows %}
-    <a class="settings-nav-item" href="{{ row.href }}"{% if row.href == nav.active_href %} aria-current="page"{% endif %}>
-      <span class="settings-nav-ico" aria-hidden="true">{{ icon(row.icon) }}</span>
-      <span class="settings-nav-label">{{ row.label }}</span>
-    </a>
-    {%- endfor %}
-  </div>
-  {%- endfor %}
-</nav>
-{%- endif %}
-{%- endmacro %}
-
 {# The strip above pages that share one list row (marketing_nav.marketing_tabs); nothing for a page of its own. #}
 {% macro area_tabs(tabs, label) -%}
 {%- if tabs %}
@@ -107,67 +87,38 @@
 {%- endif %}
 {%- endmacro %}
 
-{# On a wide screen the list is the menu beside each page, so the list page opens its first page instead
-   (settings-nav.js). It runs before the list is drawn; a page that carries a message (ok/err) stays. ``first``
-   names that page when it is not the first row (an area whose first row opens another area's page). #}
-{% macro settings_open_first(sections, nonce=none, first=none) -%}
-{%- set first = first if first is not none else first_settings_href(sections) -%}
-{%- if first %}
-<script src="/static/settings-nav.js?v={{ asset_v('settings-nav.js') if asset_v is defined else app_version }}"{% if nonce %} nonce="{{ nonce }}"{% endif %} data-settings-first="{{ first }}"></script>
-{%- endif %}
-{%- endmacro %}
-
 {# The header of a settings area: the area itself on its list, or the page with a way back to the list. #}
 {% macro settings_area_header(groups, active, base, area_title, area_icon, tone='brand', help=None, is_hub=false) -%}
 {%- set place = none if is_hub else settings_place(groups, active) -%}
 {%- if place -%}
 {{ page_header(area_icon, place.tab.label, tone, help=help, back=base, back_label=area_title) }}
 {%- else -%}
-{{ page_header(area_icon, area_title, tone, help=help) }}
+{{ page_header(area_icon, area_title, tone, help=help, back='/panel-settings', back_label='تنظیمات') }}
 {%- endif -%}
 {%- endmacro %}
 
-{# A settings modal as list → section (DESIGN_SYSTEM.md §3): the rows open their section inside the modal and the
-   header's back button returns to the list (modal-list.js). ``rows`` holds only the sections the role may open, as
-   dicts with key, label, desc, icon and url (the query kept on reload); a section with its own page has an href
-   instead and its row is a link there. ``shown`` is the open section, or '' for the
-   list. A modal with a single section has no list and shows that section directly, unless that section is a link. #}
-{% macro modal_settings_list(rows, shown) -%}
-{%- if rows|length > 1 or (rows and rows[0].href) %}
-<div class="settings-hub modal-list" data-modal-list-rows{% if shown %} hidden{% endif %}>
-  <div class="hub-list">
-    {%- for row in rows %}
-    {%- set tag = 'a' if row.href else 'button' %}
-    <{{ tag }} class="hub-row"{% if row.href %} href="{{ row.href }}"{% else %} type="button" data-modal-list-open="{{ row.key }}" data-modal-list-url="{{ row.url }}"{% endif %}>
-      <span class="hub-ico" aria-hidden="true">{{ icon(row.icon) }}</span>
-      <span class="hub-text">
-        <span class="hub-label">{{ row.label }}</span>
-        {%- if row.desc %}<span class="hub-desc">{{ row.desc }}</span>{% endif %}
-      </span>
-      <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
-    </{{ tag }}>
-    {%- endfor %}
-  </div>
-</div>
-{%- endif %}
+{# The settings of one area as list → section, both pages at the area's own address (DESIGN_SYSTEM.md, «صفحه، مودال،
+   پیام»). ``rows`` holds only the sections the role may open, as dicts with key, label, icon and href; a row
+   with ``page`` set is a page of its own, never shown inside the area. #}
+{% macro area_section_rows(rows) -%}
+<div class="settings-hub"><div class="hub-list">
+  {%- for row in rows %}
+  <a class="hub-row" href="{{ row.href }}">
+    {{ icon_tile(row.icon, class_name='hub-ico') }}
+    <span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
+  </a>
+  {%- endfor %}
+</div></div>
 {%- endmacro %}
 
-{# The section a settings modal opens on: the requested one if the role has it, the only one, or '' for the list. #}
-{% macro modal_shown_section(rows, requested) -%}
-{%- if rows|length == 1 and not rows[0].href %}{{ rows[0].key }}
-{%- else %}{% for row in rows if row.key == requested %}{{ row.key }}{% endfor %}{% endif -%}
+{# The section to show: the requested one if the role has it, the only one, or '' for the list. #}
+{% macro area_section(rows, requested) -%}
+{%- if rows|length == 1 and not rows[0].page %}{{ rows[0].key }}
+{%- else %}{% for row in rows if row.key == requested and not row.page %}{{ row.key }}{% endfor %}{% endif -%}
 {%- endmacro %}
 
-{# The modal heading: the open section's label, or the area title on the list. #}
-{% macro modal_list_heading(rows, shown, area_title) -%}
-{%- set ns = namespace(label=area_title) %}
-{%- if rows|length > 1 %}{% for row in rows if row.key == shown %}{% set ns.label = row.label %}{% endfor %}{% endif %}
-{{- ns.label -}}
-{%- endmacro %}
-
-{# The back button of a settings modal; shown only while a section of a list is open. #}
-{% macro modal_list_back(rows, shown) -%}
-{%- if rows|length > 1 %}
-<button type="button" class="icon-btn modal-list-back" data-modal-list-back{% if not shown %} hidden{% endif %} aria-label="بازگشت به فهرست">{{ icon('back', 'ico') }}</button>
-{%- endif %}
+{# The open section's label, or the area title on the list. #}
+{% macro area_section_title(rows, shown, area_title) -%}
+{%- set ns = namespace(label=area_title) %}{% for row in rows if row.key == shown %}{% set ns.label = row.label %}{% endfor %}{{ ns.label -}}
 {%- endmacro %}

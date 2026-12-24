@@ -25,7 +25,7 @@
   border: 0;
   border-radius: 50%;
   /* Clear glass: the page behind shows through between the waves; only the blur makes it glass. */
-  background: transparent;
+  background: var(--dock-glass-bg);
   -webkit-backdrop-filter: var(--dock-glass-blur);
   backdrop-filter: var(--dock-glass-blur);
   color: var(--foreground);
@@ -55,13 +55,10 @@
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 .asst-waves svg { position: absolute; top: 0; left: 0; width: 200%; height: 100%; }
-/* Three flat tones of the brand colour. The back one stands still: at most two layers move at a time. */
-.asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
-.asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 46%, transparent); animation: asst-wave var(--asst-wave-mid) linear infinite; }
-.asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 72%, transparent); animation: asst-wave var(--asst-wave-front) linear infinite reverse; }
-html[data-theme="light"] .asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
-html[data-theme="light"] .asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 32%, transparent); }
-html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 54%, transparent); }
+/* Three flat tones (panel.css --wave-*). The back one stands still: at most two layers move at a time. */
+.asst-waves svg:nth-child(1) { fill: var(--wave-1); }
+.asst-waves svg:nth-child(2) { fill: var(--wave-2); animation: asst-wave var(--asst-wave-mid) linear infinite; }
+.asst-waves svg:nth-child(3) { fill: var(--wave-3); animation: asst-wave var(--asst-wave-front) linear infinite reverse; }
 .asst-btn :is(.asst-spark, .asst-x) {
   position: relative;
   width: 24px;
@@ -75,9 +72,8 @@ html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb,
 }
 .asst-btn .asst-x { opacity: 0; transform: rotate(-90deg) scale(.6); }
 
-/* Open: the red × of the phone menu, on the same red glass. The waves rest behind it. */
-.asst-open .asst-btn { z-index: 58; background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--destructive); }
-.asst-open .asst-btn::after { border-color: color-mix(in srgb, var(--destructive) 55%, transparent); }
+/* Open: a × on the same glass, like the close button of a window. The waves rest behind it. */
+.asst-open .asst-btn { z-index: 58; }
 .asst-open .asst-waves { opacity: 0; }
 .asst-open .asst-waves svg { animation-play-state: paused; }
 .asst-open .asst-spark { opacity: 0; transform: rotate(90deg) scale(.6); }
@@ -107,9 +103,8 @@ html:has(.asst-btn) .main-body { padding-bottom: calc(var(--asst-size) + var(--s
 
 @media (max-width: 900px) {
   :root { --asst-inline: var(--dock-inline); --asst-bottom: var(--dock-bottom); }
-  /* At the right end, with the bar giving up its width: one row of two shapes, 8 apart. */
-  .asst-btn { inset-inline: var(--asst-inline) auto; }
-  html:has(.asst-btn) .bottom-dock { inset-inline-start: calc(var(--dock-inline) + var(--dock-h) + var(--space-1)); }
+  /* At the left end, with the bar giving up its width: one row of two shapes, 8 apart. */
+  html:has(.asst-btn) .bottom-dock { inset-inline-end: calc(var(--dock-inline) + var(--dock-h) + var(--space-1)); }
   html:has(.asst-btn) .main-body { padding-bottom: 0; }
   /* Steps aside together with the bar. */
   body.modal-open .asst-btn,

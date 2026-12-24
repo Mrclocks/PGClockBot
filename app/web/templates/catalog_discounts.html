@@ -1,81 +1,24 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, page_header, empty_state %}
-{% from "_settings_hub.html" import area_tabs, settings_menu %}
+{% from "macros.html" import row_actions, page_header, empty_state, act_label %}
+{% from "_settings_hub.html" import area_tabs %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch %}
 {% block title %}تخفیف‌ها{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set announcement_labels = {'running': 'در صف ارسال', 'paused': 'متوقف', 'completed': 'تکمیل‌شده', 'review': 'نیازمند بررسی'} %}
 {% set announcement_tones = {'running': 'info', 'paused': 'warn', 'completed': 'ok', 'review': 'danger'} %}
-{{ page_header('discounts', 'تخفیف‌ها', help='discounts', back='/marketing', back_label='بازاریابی') }}
-{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/catalog-discounts')) }}{% endif %}
+{% call(slot) page_header('discounts', 'تخفیف پلن‌ها', help='discounts', back='/store', back_label='فروشگاه') %}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید', 'تخفیف') }}</button>{% endif -%}
+{% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/catalog-discounts'), 'تخفیف‌ها') }}{% endif %}
 
 
 {% if request.query_params.get('error') %}<div class="flash warn" role="alert">{{ request.query_params.get('error') }}</div>{% endif %}
 
-<div class="card">
-  <h2>تخفیف جدید یا کاهش دائمی قیمت</h2>
-  <p class="muted">کاهش دائمی قیمت را بدون برچسب تغییر می‌دهد. تخفیف زمان‌دار قیمت قبلی و جدید را نشان می‌دهد و بعد از پایان خودکار برداشته می‌شود. پلن تست رایگان تغییر نمی‌کند.</p>
-  <form method="post" action="/catalog-discounts" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="request_key" value="{{ request_key }}">
-    <label class="form-field" for="discount-title">عنوان اطلاع‌رسانی
-      <input id="discount-title" name="title" maxlength="128" required>
-    </label>
-    <div class="form-row">
-      <label class="form-field" for="discount-scope">محدوده
-        <select id="discount-scope" name="scope">{% for key, label in scopes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-        <small class="muted">همهٔ بخش‌ها شامل پلن ثابت، دلخواه، تمدید، خرید عمده و بستهٔ حجم و زمان است.</small>
-      </label>
-      <label class="form-field" for="discount-mode">حالت
-        <select id="discount-mode" name="mode">{% for key, label in modes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-        <small class="muted">در محدوده‌های هم‌زمان، بیشترین کاهش هر حالت اعمال می‌شود؛ کاهش دائمی ابتدا قیمت پایه را تعیین می‌کند.</small>
-      </label>
-    </div>
-    <div class="form-row">
-      <label class="form-field" for="discount-plan">سرویس / پلن
-        <select id="discount-plan" name="plan_id"><option value="">انتخاب کنید</option>{% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }}</option>{% endfor %}</select>
-        <small class="muted">فقط برای محدودهٔ یک سرویس</small>
-      </label>
-      <label class="form-field" for="discount-category">دسته‌بندی
-        <select id="discount-category" name="category_id"><option value="">انتخاب کنید</option>{% for category in categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}</select>
-        <small class="muted">فقط برای محدودهٔ یک دسته؛ شامل پلن‌ها و بسته‌های همان دسته است.</small>
-      </label>
-    </div>
-    <div class="form-row">
-      <label class="form-field" for="discount-kind">نوع کاهش
-        <select id="discount-kind" name="reduction_kind"><option value="percent">درصد</option><option value="amount">مبلغ ثابت (تومان)</option></select>
-      </label>
-      <label class="form-field" for="discount-value">مقدار کاهش
-        <input id="discount-value" name="reduction_value" type="number" data-money-kind="reduction_kind" data-money-value="amount" min="1" max="2000000000" dir="ltr" required>
-      </label>
-      <label class="form-field" for="discount-hours">مدت (ساعت)
-        <input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr">
-        <small class="muted">فقط برای تخفیف زمان‌دار</small>
-      </label>
-    </div>
-    <label class="toggle-row ui-switch-row">
-      <span class="ui-switch-copy">
-        <strong>اطلاع‌رسانی به مشتریان</strong>
-        <small class="muted">پیام به مشتریان همین فروشگاه، با ذکر مدت تخفیف، در صف ارسال قرار می‌گیرد.</small>
-      </span>
-      <span class="ui-switch">
-        <input type="checkbox" name="notify" value="1" checked />
-        <span class="ui-switch-track" aria-hidden="true"></span>
-      </span>
-    </label>
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}ثبت قیمت و صف اطلاع‌رسانی</button>
-    </div>
-  </form>
-</div>
-
 <div class="card card-flush">
-  <div class="card-flush-head">
-    <h2>تاریخچه</h2>
-  </div>
+  <h2 class="sr-only">تخفیف‌ها</h2>
   <div class="table-wrap">
     <table class="table-compact table-list-sm">
       <thead>
@@ -102,11 +45,11 @@
             <span class="li-only">· {{ modes.get(row.mode) }} · {% if row.ends_at %}تا <bdi dir="ltr">{{ deadlines.get(row.id) }}</bdi>{% else %}دائمی{% endif %}</span>
             {% if row.campaign_id %}<span class="li-only badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% endif %}
           </td>
-          <td class="col-hide-sm">{{ modes.get(row.mode) }}</td>
+          <td class="li-wide col-hide-sm">{{ modes.get(row.mode) }}</td>
           <td class="cell-tight li-value"><span dir="ltr">{{ row.reduction_value | num if row.reduction_kind == 'percent' else row.reduction_value | money }}</span> {{ '٪' if row.reduction_kind == 'percent' else 'تومان' }}</td>
-          <td class="cell-tight">{% if row.ends_at %}<span dir="ltr" class="mono">{{ deadlines.get(row.id) }}</span> <small class="muted">(تهران)</small>{% else %}دائمی{% endif %}</td>
+          <td class="li-wide cell-tight">{% if row.ends_at %}<span dir="ltr" class="mono">{{ deadlines.get(row.id) }}</span> <small class="muted">(تهران)</small>{% else %}دائمی{% endif %}</td>
           <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'ثبت‌شده' if row.is_active else 'متوقف‌شده' }}</span></td>
-          <td class="col-hide-sm cell-tight">{% if row.campaign_id %}<span class="badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="li-wide col-hide-sm cell-tight">{% if row.campaign_id %}<span class="badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="col-actions">
             {% if row.is_active %}
             {% call row_actions() %}
@@ -123,12 +66,55 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز تغییری در قیمت ثبت نشده است.', 'discounts', colspan=8) }}
+        {{ empty_state('هنوز تخفیفی نساخته‌اید.', 'discounts', colspan=8, action_label='تخفیف جدید', action_modal='modal-discount-new') }}
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% if next_before %}<div class="actions"><a class="btn btn-ghost" href="/catalog-discounts?before={{ next_before }}">{{ btn_icon('chev', 'btn-ico') }}تاریخچهٔ قدیمی‌تر</a></div>{% endif %}
 </div>
+
+{% call ds_modal('modal-discount-new', 'discounts', 'تخفیف جدید') %}
+  <form method="post" action="/catalog-discounts" class="form-stack ds-body">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="request_key" value="{{ request_key }}">
+    <div class="ds-card">
+    <label class="form-field" for="discount-title">نام تخفیف
+      <input id="discount-title" name="title" maxlength="128" required placeholder="مثلاً حراج نوروز">
+    </label>
+    <div class="form-row">
+      <label class="form-field" for="discount-scope">محدوده
+        <select id="discount-scope" name="scope">{% for key, label in scopes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field" for="discount-mode">حالت
+        <select id="discount-mode" name="mode">{% for key, label in modes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+        <small class="muted">اگر چند تخفیف باشد، بیشترین حساب می‌شود.</small>
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="form-field" for="discount-plan" data-ds-show-when="#discount-scope:plan">پلن
+        <select id="discount-plan" name="plan_id"><option value="">انتخاب کنید</option>{% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field" for="discount-category" data-ds-show-when="#discount-scope:category">دسته
+        <select id="discount-category" name="category_id"><option value="">انتخاب کنید</option>{% for category in categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}</select>
+        <small class="muted">پلن‌ها و بسته‌های همان دسته</small>
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="form-field" for="discount-kind">نوع کاهش
+        <select id="discount-kind" name="reduction_kind"><option value="percent">درصد</option><option value="amount">مبلغ ثابت (تومان)</option></select>
+      </label>
+      <label class="form-field" for="discount-value">مقدار کاهش
+        <input id="discount-value" name="reduction_value" type="number" data-money-kind="reduction_kind" data-money-value="amount" min="1" max="2000000000" dir="ltr" required>
+      </label>
+      <label class="form-field" for="discount-hours" data-ds-show-when="#discount-mode:temporary">مدت (ساعت)
+        <input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr">
+      </label>
+    </div>
+    <div class="ds-rows">{{ ds_switch('notify', 'خبر به مشتری‌ها', 'پیام تخفیف در ربات فرستاده می‌شود.', checked=true) }}</div>
+    </div>
+    {{ ds_foot('ثبت تخفیف') }}
+  </form>
+{% endcall %}
 </div>
 {% endblock %}

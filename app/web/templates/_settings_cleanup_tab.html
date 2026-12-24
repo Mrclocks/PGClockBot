@@ -10,15 +10,12 @@
   {% if not purge %}
   <div class="card settings-card">
     <h2>پاکسازی</h2>
-    <p class="muted update-card-caption">برای این بخش به دسترسی «حذف سفارش‌ها و پرداخت‌ها» نیاز است.</p>
+    <p class="muted update-card-caption">دسترسی «حذف سفارش‌ها و پرداخت‌ها» لازم است.</p>
   </div>
   {% else %}
   <div class="card settings-card">
     <h2>وضعیت پاکسازی</h2>
-    <p class="muted update-card-caption">
-      بر اساس تگ‌ها و مهلت ذخیره‌شده. «پاک کردن» ردیف سفارش/پرداخت را برای همیشه از پایگاه داده حذف می‌کند؛ برگشت ندارد.
-      بعد از تغییر تگ یا مهلت، اول ذخیره کنید.
-    </p>
+    <p class="muted update-card-caption">حذف برای همیشه است. اول تغییرها را ذخیره کنید.</p>
     <div class="home-panel-grid">
       <div class="stat">
         <div class="stat-top"><span>آمادهٔ حذف از پایگاه</span></div>
@@ -49,10 +46,7 @@
     {% if purge.expiry %}
     <div class="card settings-card">
       <h2>لغو خودکار خرید نیمه‌تمام</h2>
-      <p class="muted update-card-caption">
-        سفارشی که تا این مهلت پرداخت نشود لغو می‌شود و به مشتری خبر داده می‌شود. فقط سفارش‌هایی که هیچ پولی برایشان
-        در جریان نیست لغو می‌شوند: بدون رسید، بدون پرداخت آنلاین باز و بدون پرداخت تأییدشده. ردیف سفارش حذف نمی‌شود.
-      </p>
+      <p class="muted update-card-caption">سفارش بدون رسید و پرداخت بعد از این مهلت لغو می‌شود. مشتری خبردار می‌شود.</p>
       <div class="order-purge-options">
         <label class="ui-switch-row">
           <span class="ui-switch-copy"><strong>لغو خودکار</strong><small>هر ۳۰ دقیقه بررسی می‌شود</small></span>
@@ -72,10 +66,7 @@
 
     <div class="card settings-card">
       <h2>تگ‌های حذف</h2>
-      <p class="muted update-card-caption">
-        وضعیت‌های روشن، با همهٔ ردیف‌های وابسته، برای همیشه از پایگاه داده حذف می‌شوند.
-        سرویس مشتری و پرداخت‌های در جریان دست نمی‌خورند؛ سفارش پرداخت‌شده یا در حال تحویل قابل انتخاب نیست.
-      </p>
+      <p class="muted update-card-caption">وضعیت‌های روشن برای همیشه حذف می‌شوند. سرویس مشتری دست نمی‌خورد.</p>
       {% for section in purge.sections %}
       <h3 class="order-purge-title">{{ section.title }}</h3>
       <div class="order-purge-tags" role="group" aria-label="{{ section.title }}">
@@ -100,9 +91,7 @@
 
     <div class="card settings-card">
       <h2>زمان‌بندی</h2>
-      <p class="muted update-card-caption">
-        ردیف‌های قدیمی‌تر از مهلت، با تگ‌های روشن بالا از پایگاه حذف می‌شوند؛ حذف خودکار هر ساعت یک‌بار اجرا می‌شود.
-      </p>
+      <p class="muted update-card-caption">هر ساعت بررسی می‌شود.</p>
       <div class="order-purge-options">
         <label class="ui-switch-row">
           <span class="ui-switch-copy"><strong>حذف خودکار</strong><small>هر ساعت · حذف دائمی از پایگاه</small></span>
@@ -119,7 +108,7 @@
       </div>
     </div>
 
-    <div class="actions sticky-actions ui-modal-sticky-save">
+    <div class="actions sticky-actions">
       <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
     </div>
   </form>

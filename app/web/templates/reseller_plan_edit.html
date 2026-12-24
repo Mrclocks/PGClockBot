@@ -9,50 +9,47 @@
 {% set kind = plan.plan_kind or 'subscription' %}
 {% set is_addon = kind in ['addon_volume', 'addon_users'] %}
 {% set is_system_plan = plan.is_system or kind == 'current_capacity' %}
-{{ page_header('plan-edit', 'ویرایش پلن', help='plans', back='/plans#reseller-plans', back_label='پلن‌ها') }}
+{{ page_header('plan-edit', plan.name, help='plans', back='/plans?tab=resellers', back_label='پلن نماینده') }}
 
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
-{{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف ادمین اصلی', caption='ظرفیت این پلن از سقف زنده ادمین اصلی بیشتر نمی‌شود') }}
+{{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف ادمین اصلی', caption='') }}
 
 {# flash_ok / flash_err rendered once in base.html #}
 
 {% if is_system_plan %}
-<div class="flash warn">پلن سیستمی «ظرفیت فعلی» — نوع و حجم/کاربر پایه قفل است؛ سقف از پاسارگارد ادمین خوانده می‌شود. فقط قیمت، مدت، تمدید و دسترسی قابل ویرایش است.</div>
+<div class="flash warn">پلن سیستمی: فقط قیمت، مدت، تمدید و دسترسی عوض می‌شود.</div>
 {% endif %}
 
 <form method="post" action="/resellers/plans/{{ plan.id }}/edit" class="form-stack ds-body ds-edit-form" id="reseller-plan-edit-form" data-ds-form>
-  {% call ds_sec('نوع و قیمت') %}
+  {% call ds_sec('', extra_class='ds-lines') %}
+    <label class="form-field"><span class="ds-label-text">نام <span class="ds-req" aria-hidden="true">*</span></span>
+      <input name="name" required value="{{ plan.name }}" {% if is_system_plan %}readonly{% endif %} data-ds-label="نام" />
+    </label>
     <div class="ds-grid-2" data-ui-select-watch>
-      <label class="form-field">مخاطب پلن
-        <input type="text" value="نمایندگان" disabled />
-      </label>
       <label class="form-field">نوع پلن
         {% if is_system_plan %}
         <input type="text" value="ظرفیت فعلی (سیستمی)" disabled />
         <input type="hidden" name="plan_kind" id="edit-plan-kind" value="current_capacity" />
         {% else %}
         <select name="plan_kind" id="edit-plan-kind">
-          <option value="subscription" {% if kind == 'subscription' %}selected{% endif %}>اشتراک (نمایندگی)</option>
+          <option value="subscription" {% if kind == 'subscription' %}selected{% endif %}>اشتراک</option>
           <option value="addon_volume" {% if kind == 'addon_volume' %}selected{% endif %}>بسته حجم</option>
           <option value="addon_users" {% if kind == 'addon_users' %}selected{% endif %}>بسته کاربر</option>
         </select>
         {% endif %}
       </label>
     </div>
-    <label class="form-field"><span class="ds-label-text">نام <span class="ds-req" aria-hidden="true">*</span></span>
-      <input name="name" required value="{{ plan.name }}" {% if is_system_plan %}readonly{% endif %} data-ds-label="نام" />
-    </label>
     <div class="ds-grid-2">
-      <label class="form-field"><span id="edit-price-label">{% if is_addon %}قیمت بسته (تومان){% else %}قیمت (تومان){% endif %}</span>
+      <label class="form-field"><span class="ds-label-text" id="edit-price-label">{% if is_addon %}قیمت بسته{% else %}قیمت{% endif %}</span>
         <span class="ds-unit"><input name="price" type="number" data-money value="{{ plan.price }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted" id="edit-price-hint">{% if is_addon %}فقط برای نمایندگان با اشتراک فعال{% else %}قیمت خرید پکیج نمایندگی — ۰ = رایگان{% endif %}</small>
+        <small class="muted" id="edit-price-hint">{% if is_addon %}برای نماینده‌های دارای اشتراک{% else %}۰ یعنی رایگان{% endif %}</small>
       </label>
       <div id="edit-billing-wrap" {% if is_system_plan %}hidden{% endif %}>
         <label class="form-field">حالت پرداخت
           <select name="billing_mode" id="edit-billing-mode">
             <option value="fixed" {% if (plan.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
             {% if not is_system_plan %}
-            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>PAYG</option>
+            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
             {% endif %}
           </select>
         </label>
@@ -62,13 +59,9 @@
     <div id="edit-price-per-gb-field" class="form-stack" hidden>
       <label class="form-field">نرخ هر گیگ
         <span class="ds-unit"><input name="price_per_gb" id="edit-price-per-gb-input" type="number" data-money min="0" value="{{ plan.price_per_gb or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted">نرخ مصرف این پلن PAYG — برای گروه‌های با قیمت متفاوت، پلن جدا بسازید</small>
       </label>
       {{ payg_pricing_fields('edit', plan) }}
     </div>
-  {% endcall %}
-
-  {% call ds_sec('مدت و ظرفیت') %}
     <div id="edit-duration-field">
       {{ ds_unlimited('مدت اشتراک', 'duration_days', 'edit-duration-days', 'روز', plan.duration_days or 0) }}
     </div>
@@ -80,7 +73,7 @@
     <small class="muted">سقف ادمین اصلی:{% if pg_limit_snapshot.account_data_limit %} {{ pg_limit_snapshot.account_data_limit | bytes }}{% endif %}{% if pg_limit_snapshot.max_users %} · {{ (pg_limit_snapshot.max_users) | fa }} کاربر{% endif %}</small>
     {% endif %}
     {% if is_system_plan %}
-    <p class="muted">حجم/کاربر پایه همیشه ۰ است — هنگام اعطا، سقف زنده ادمین پاسارگارد در اشتراک محلی ثبت می‌شود.</p>
+    <p class="muted">ظرفیت از سقف همان ادمین در پاسارگارد می‌آید.</p>
     {% endif %}
     <div class="ds-grid-2" id="edit-addon-fields" {% if not is_addon %}hidden{% endif %}>
       <label class="form-field" id="edit-addon-gb-field">حجم بسته
@@ -92,9 +85,7 @@
     </div>
   {% endcall %}
 
-  <section class="ds-sec" id="edit-renew-fields">
-    <div class="ds-sec-head"><h3 class="ds-sec-title">تمدید</h3></div>
-    <div class="ds-card">
+  {% call ds_sec('تمدید', sid='edit-renew-fields', fold='قیمت تمدید، روز و ظرفیت مانده') %}
       <div class="ds-grid-2">
         <label class="form-field">قیمت تمدید
           <span class="ds-unit"><input name="renew_price" type="number" data-money min="0" value="{{ plan.renew_price or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -105,21 +96,18 @@
             <option value="fixed" {% if (plan.renew_pricing_mode or 'fixed') == 'fixed' and not plan.allow_buy_extra %}selected{% endif %}>ثابت</option>
             <option value="from_capacity" {% if plan.renew_pricing_mode == 'from_capacity' or plan.allow_buy_extra %}selected{% endif %}>بر اساس ظرفیت</option>
           </select>
-          <small class="muted">با خرید حجم/کاربر اضافه، محاسبه فقط بر اساس ظرفیت است.</small>
+          <small class="muted">تمدید با کل ظرفیت حساب می‌شود.</small>
         </label>
       </div>
       <div class="ds-rows" id="edit-renew-carry-block">
-        {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده در تمدید', 'روشن: مدت جدید از تاریخ انقضای فعلی اضافه می‌شود. خاموش: دوره از همین الان شروع می‌شود.', plan.carry_remaining_period) }}
-        {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه در تمدید', 'روشن: حجم اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود.', plan.keep_extra_gb_on_renew) }}
-        {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه در تمدید', 'روشن: کاربر اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود.', plan.keep_extra_users_on_renew) }}
+        {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده در تمدید', 'خاموش: دوره از همین الان شروع می‌شود', plan.carry_remaining_period) }}
+        {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_gb_on_renew) }}
+        {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_users_on_renew) }}
       </div>
-    </div>
-  </section>
+  {% endcall %}
 
-  <section class="ds-sec" id="edit-buy-extra-block" data-edit-subscription-only>
-    <div class="ds-sec-head"><h3 class="ds-sec-title">ظرفیت اضافه</h3></div>
-    <div class="ds-card">
-      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط اشتراک ثابت — بسته‌های همین پلن؛ برای PAYG لازم نیست', plan.allow_buy_extra) }}
+  {% call ds_sec('فروش حجم و کاربر اضافه', sid='edit-buy-extra-block', fold='قیمت هر گیگ و هر کاربر، بسته‌ها', attrs='data-edit-subscription-only') %}
+      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط برای اشتراک ثابت', plan.allow_buy_extra) }}
       <div class="ds-grid-2" id="edit-extra-prices" {% if not plan.allow_buy_extra %}hidden{% endif %}>
         <label class="form-field">قیمت هر گیگ اضافه
           <span class="ds-unit"><input name="extra_gb_price" type="number" data-money min="0" value="{{ plan.extra_gb_price or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -132,12 +120,9 @@
       {% set packs_hidden = not plan.allow_buy_extra %}
       {% set pack_style_options = pack_style_options if pack_style_options is defined else plan_style_options %}
       {% include "_reseller_extra_packs_editor.html" %}
-    </div>
-  </section>
+  {% endcall %}
 
-  <section class="ds-sec" id="edit-subscription-extras" data-edit-subscription-only>
-    <div class="ds-sec-head"><h3 class="ds-sec-title">پاسارگارد</h3></div>
-    <div class="ds-card">
+  {% call ds_sec('اتصال پاسارگارد', sid='edit-subscription-extras', fold='گروه‌ها، نقش، ورود به پنل', attrs='data-edit-subscription-only') %}
       <div id="edit-groups" class="form-field" {% if is_system_plan %}hidden{% endif %}>
         <span class="ds-label-text">گروه‌ها</span>
         <div class="ui-switch-grid">
@@ -148,11 +133,11 @@
           <span class="muted">گروهی لود نشد.</span>
           {% endfor %}
         </div>
-        <small class="muted">حداقل یک گروه — برای ثابت و PAYG</small>
+        <small class="muted">حداقل یک گروه</small>
       </div>
       <div id="edit-group-limit" class="ds-rows" {% if is_system_plan %}hidden{% endif %}>
         <input type="hidden" name="group_limit_shown" value="1" />
-        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'فقط روی نماینده‌هایی که از این به بعد با این پلن ساخته می‌شوند؛ نماینده‌های فعلی تغییر نمی‌کنند', plan.limit_to_groups) }}
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'برای نماینده‌های تازه', plan.limit_to_groups) }}
       </div>
       <label class="form-field" id="edit-role-field" {% if is_system_plan %}hidden{% endif %}>نقش پاسارگارد
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
@@ -170,31 +155,29 @@
         {% endif %}
       </label>
       {% if is_system_plan %}
-      <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
+      <p class="muted">نقش همان ادمین می‌ماند.</p>
       {% endif %}
       <input type="hidden" name="pg_login_shown" value="1" />
       <div class="ds-rows" id="edit-provision-switches">
-        {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', plan.allow_pg_panel_access) }}
-        {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', plan.pg_login_allowed) }}
-        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
+        {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: صفحه‌های پاسارگارد برایش پنهان می‌شود', plan.allow_pg_panel_access) }}
+        {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', plan.pg_login_allowed) }}
+        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'وقتی ورود به پاسارگارد روشن است', plan.share_pg_panel_url) }}
         {% if can_set_children_right %}
         <input type="hidden" name="children_right_shown" value="1" />
-        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'نماینده‌هایی که از این به بعد با این پلن ساخته می‌شوند می‌توانند زیرنماینده بسازند؛ حجم آن از بستهٔ خودشان کم می‌شود و در PAYG از کیف پولشان. برای PAYG با قیمت هر کاربر اثری ندارد. نماینده‌های فعلی تغییر نمی‌کنند', plan.can_create_children) }}
+        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از بستهٔ خودشان کم می‌شود', plan.can_create_children) }}
         {% endif %}
       </div>
-    </div>
-  </section>
+  {% endcall %}
 
-  <section class="ds-sec" id="edit-perms-section" data-edit-subscription-only>
-    <div class="ds-sec-head"><h3 class="ds-sec-title">دسترسی‌های نماینده</h3>
-      <button type="button" class="ds-link-btn" data-ds-perms-reset="#edit-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
-    <div class="ds-card ds-card-flush" id="edit-perms-box" data-ds-perms>
-      <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span><small>در پنل وب و ربات یکسان</small></div>
-      {{ ds_perm_groups(feature_perm_groups(), open_first=true, checked_keys=selected_perms) }}
+  {% call ds_sec('دسترسی‌های نماینده', sid='edit-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true, attrs='data-edit-subscription-only') %}
+    <div id="edit-perms-box" data-ds-perms>
+      <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span>
+        <button type="button" class="ds-link-btn" data-ds-perms-reset="#edit-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
+      {{ ds_perm_groups(feature_perm_groups(), checked_keys=selected_perms) }}
     </div>
-  </section>
+  {% endcall %}
 
-  {% call ds_sec('نمایش در ربات') %}
+  {% call ds_sec('نمایش در ربات', fold='دسته، توضیح، رنگ و ترتیب') %}
     <label class="form-field" id="edit-reseller-category-field">برچسب دسته
       <select name="category_id">
         <option value="">بدون برچسب</option>
@@ -204,7 +187,7 @@
           {% endif %}
         {% endfor %}
       </select>
-      <small class="muted">{% if is_addon %}بسته فقط برای نمایندگانی با همان برچسب روی پلن اشتراک‌شان دیده می‌شود{% else %}برچسب نمایش پلن نمایندگی{% endif %}</small>
+      <small class="muted">{% if is_addon %}فقط نماینده‌های همین برچسب آن را می‌بینند{% else %}برچسب نمایش{% endif %}</small>
     </label>
     <label class="form-field">توضیح
       <textarea name="description" rows="2">{{ plan.description or '' }}</textarea>
@@ -219,7 +202,7 @@
     </div>
     <div class="ds-rows">
       {% if is_system_plan %}
-      <p class="muted">وضعیت: فعال (پلن سیستمی — خاموش‌کردن مجاز نیست)</p>
+      <p class="muted">همیشه فعال (پلن سیستمی)</p>
       <input type="hidden" name="is_active" value="1" />
       {% else %}
       {{ ds_switch('is_active', 'پلن فعال', checked=plan.is_active) }}
@@ -314,11 +297,11 @@
     setHidden(document.getElementById('edit-groups'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-group-limit'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-role-field'), isAddon || isCurrent);
-    if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته (تومان)' : 'قیمت (تومان)';
+    if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته' : 'قیمت';
     if (priceHint) {
       priceHint.textContent = isAddon
-        ? 'فقط برای نمایندگان با اشتراک فعال — بدون نام‌گذاری سرویس'
-        : 'قیمت خرید پکیج نمایندگی — ۰ = رایگان';
+        ? 'برای نماینده‌های دارای اشتراک'
+        : '۰ یعنی رایگان';
     }
     if (!isAddon) {
       syncBilling();

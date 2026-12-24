@@ -19,7 +19,7 @@
       <label class="form-field">از تاریخ <input type="date" name="from" value="{{ export_from }}" max="{{ export_today }}" required dir="ltr"></label>
       <label class="form-field">تا تاریخ <input type="date" name="to" value="{{ export_to }}" required dir="ltr"></label>
     </div>
-    <small class="muted">حداکثر {{ export_max_days|num }} روز. زمان‌ها در فایل به وقت تهران و تاریخ شمسی‌اند.</small>
+    <small class="muted">حداکثر {{ export_max_days|num }} روز</small>
   {% endcall %}
   {% call ds_sec('قالب فایل') %}
     <div class="form-field">
@@ -34,10 +34,8 @@
   {% endcall %}
   {# On a phone that can share files, panel script builds the file first and the second button hands it to the
      share sheet, so an installed panel never navigates away to the file preview. Only one button shows. #}
-  <div class="ui-modal-sticky-save ds-foot">
-    <div class="ds-foot-btns">
+  <div class="actions sticky-actions">
       <button type="submit" class="btn" data-export-build>{{ icon('download', 'btn-ico') }}<span data-export-build-label>دریافت فایل</span></button>
       <button type="button" class="btn" data-export-share hidden>{{ icon('upload', 'btn-ico') }}ذخیره یا ارسال فایل</button>
-    </div>
   </div>
 </form>

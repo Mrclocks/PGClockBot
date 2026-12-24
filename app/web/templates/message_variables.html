@@ -1,64 +1,28 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% from "_ds.html" import ds_sec %}
+{% from "_settings_hub.html" import settings_area_header %}
 {% block title %}متغیرهای پیام{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set area_base = settings_base|default('/settings') %}
 {{ settings_area_header(tab_nav, 'variables', area_base, 'تنظیمات ربات' if area_base == '/settings' else 'تنظیمات فروشگاه', 'bot-settings', help='message-variables') }}
-{% if tab_nav %}{{ settings_menu(settings_nav(tab_nav, area_base, 'variables', area_icon='bot')) }}{% endif %}
 
-<nav class="msg-vars-jump" aria-label="گروه‌های متغیر">
+<div class="fold-list">
   {% for g in groups %}
-  <a href="#mv-{{ g.domain }}">{{ g.label }}</a>
-  {% endfor %}
-</nav>
-
-<div class="msg-vars-stack">
-  {% for g in groups %}
-  <section class="card card-flush" id="mv-{{ g.domain }}">
-    <div class="card-flush-head">
-      <h2>{{ g.label }}</h2>
-      <div class="actions">
-        <a class="btn btn-sm" href="{{ g.settings_href }}">{{ btn_icon('gear', 'btn-ico') }}تنظیمات</a>
+  {% call ds_sec(g.label, sid='mv-' ~ g.domain, fold=(g.vars | length | fa) ~ ' متغیر') %}
+    <div class="var-list">
+      {% for v in g.vars %}
+      <div class="var-row" title="{{ v.description_fa }}">
+        <span class="hub-text"><span class="hub-label">{{ v.title_fa }}</span>
+          <span class="hub-desc">{% if v.example %}مثلاً <bdi dir="auto">{{ v.example }}</bdi>{% endif %}{% if v.aliases %}{% if v.example %} · {% endif %}{% for a in v.aliases %}<code class="mono" dir="ltr">{{ a }}</code>{% if not loop.last %}، {% endif %}{% endfor %}{% endif %}</span></span>
+        <button type="button" class="ds-mini var-copy" dir="ltr" data-copy="{{ v.token }}" data-copy-idle="{{ v.token }}" aria-label="کپی {{ v.token }}">{{ v.token }}</button>
       </div>
+      {% endfor %}
     </div>
-    <div class="table-wrap">
-      <table class="table-compact">
-        <thead>
-          <tr>
-            <th>متغیر</th>
-            <th>عنوان</th>
-            <th class="col-hide-sm">مثال</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for v in g.vars %}
-          <tr title="{{ v.description_fa }}">
-            <td>
-              <div class="msg-vars-token-cell">
-                <code class="msg-vars-token-box mono" dir="ltr">{{ v.token }}</code>
-                <button type="button" class="btn btn-ghost btn-sm"
-                        data-copy="{{ v.token }}"
-                        data-copy-idle="کپی">{{ btn_icon('copy', 'btn-ico') }}کپی</button>
-              </div>
-            </td>
-            <td>
-              {{ v.title_fa }}
-              {% if v.aliases %}
-              <span class="muted msg-vars-alias">
-                {% for a in v.aliases %}<code class="mono" dir="ltr">{{ a }}</code>{% if not loop.last %}، {% endif %}{% endfor %}
-              </span>
-              {% endif %}
-            </td>
-            <td class="mono muted col-hide-sm"><bdi dir="auto">{{ v.example or '—' }}</bdi></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+    <a class="btn btn-ghost btn-sm" href="{{ g.settings_href }}">{{ btn_icon('gear', 'btn-ico') }}متن‌های {{ g.label }}</a>
+  {% endcall %}
   {% endfor %}
 </div>
 </div>

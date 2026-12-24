@@ -8,58 +8,58 @@
 {% block title %}ویرایش پلن{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('plan-edit', 'ویرایش پلن #' ~ plan.id, help='plans', back='/plans', back_label='پلن‌ها') }}
+{{ page_header('plan-edit', plan.name, help='plans', back='/plans', back_label='پلن‌ها') }}
 
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }}</div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards) }}
 
 <form method="post" action="/plans/{{ plan.id }}/edit" class="form-stack ds-body ds-edit-form" data-ds-form>
-  {% call ds_sec('مشخصات') %}
+  {% call ds_sec('', extra_class='ds-lines') %}
     <label class="form-field"><span class="ds-label-text">نام پلن <span class="ds-req" aria-hidden="true">*</span></span>
       <input name="name" required value="{{ plan.name }}" data-ds-label="نام پلن" />
     </label>
-    {{ plan_category_field(plan_categories, plan_category_tones or {}, selected=plan.category_id, field_id="edit-plan-category", style_options=category_style_options or []) }}
-    <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
-      <span class="ds-unit"><input name="price" type="number" data-money min="0" required value="{{ plan.price }}" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
-    </label>
-    <label class="form-field">توضیح کوتاه
-      <input name="description" value="{{ plan.description or '' }}" placeholder="نمایش در ربات" />
-    </label>
-  {% endcall %}
-
-  {% call ds_sec('مدت و حجم') %}
-    <div class="ds-grid-2">
+      <div class="form-field">
+        <span class="ds-label-row"><span class="ds-label-text">حجم</span>
+          <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#edit-plan-gb" data-ds-empty-is-unlimited data-ds-default="50">نامحدود</button></span>
+        <span class="ds-unit" data-unlimited-label="نامحدود"><input name="data_limit_gb" id="edit-plan-gb" type="number" step="0.1" min="0" value="{% if plan.data_limit_gb is number %}{% if plan.data_limit_gb == (plan.data_limit_gb | int) %}{{ plan.data_limit_gb | int }}{% else %}{{ plan.data_limit_gb }}{% endif %}{% endif %}" inputmode="decimal" dir="ltr" aria-label="حجم (گیگ)" /><span class="ds-unit-label">گیگ</span></span>
+        {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
+      </div>
       <div class="form-field">
         <span class="ds-label-row"><span class="ds-label-text">مدت</span>
           <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#edit-plan-days" data-ds-empty-is-unlimited data-ds-default="30">نامحدود</button></span>
         <span class="ds-unit" data-unlimited-label="نامحدود"><input name="duration_days" id="edit-plan-days" type="number" min="0" value="{{ plan.duration_days if plan.duration_days else '' }}" inputmode="numeric" dir="ltr" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
         {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((pg_limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
       </div>
-      <div class="form-field">
-        <span class="ds-label-row"><span class="ds-label-text">حجم</span>
-          <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#edit-plan-gb" data-ds-empty-is-unlimited data-ds-default="50">نامحدود</button></span>
-        <span class="ds-unit" data-unlimited-label="نامحدود"><input name="data_limit_gb" id="edit-plan-gb" type="number" step="0.1" min="0" value="{{ plan.data_limit_gb if plan.data_limit_gb is not none else '' }}" inputmode="decimal" dir="ltr" aria-label="حجم (گیگ)" /><span class="ds-unit-label">گیگ</span></span>
-        {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
-      </div>
-    </div>
-    {{ device_limit_field('edit-plan', plan.hwid_policy, plan.hwid_limit, pg_limit_snapshot) }}
-    {{ plan_start_field('edit-plan', 'plan-mode', plan.start_on_first_connect, plan.first_connect_wait_days, pg_limit_snapshot) }}
-    <div class="ds-rows">
-      {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', plan.carry_remaining_volume) }}
-      {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', plan.carry_remaining_time) }}
+    <label class="form-field"><span class="ds-label-text">قیمت <span class="ds-req" aria-hidden="true">*</span></span>
+      <span class="ds-unit"><input name="price" type="number" data-money min="0" required value="{{ plan.price }}" inputmode="numeric" dir="ltr" data-ds-label="قیمت" /><span class="ds-unit-label">تومان</span></span>
+    </label>
+    {{ plan_category_field(plan_categories, plan_category_tones or {}, selected=plan.category_id, field_id="edit-plan-category", style_options=category_style_options or []) }}
+  {% endcall %}
+
+  {% call ds_sec('نمایش در ربات', fold='توضیح کوتاه، ترتیب، رنگ دکمه') %}
+    <label class="form-field">توضیح کوتاه
+      <input name="description" value="{{ plan.description or '' }}" placeholder="نمایش در ربات" />
+    </label>
+    <div class="ds-grid-2">
+      <label class="form-field">ترتیب نمایش
+        <input name="sort_order" type="number" value="{{ plan.sort_order }}" inputmode="numeric" dir="ltr" />
+      </label>
+      {% if plan.button_style is none %}{% set plan_button_style = 'inherit' %}{% else %}{% set plan_button_style = plan.button_style or '' %}{% endif %}
+      {% set plan_color_compact = true %}
+      <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
     </div>
   {% endcall %}
 
-  {% call ds_sec('اتصال پاسارگارد') %}
-    <label class="form-field">حالت ساخت در پاسارگارد
+  {% call ds_sec('ساخت سرویس', fold='گروه یا قالب پاسارگارد، شروع زمان، سقف دستگاه') %}
+    <label class="form-field">ساخت با
       <select name="mode" id="plan-mode">
-        {% if not pg_template_only %}<option value="custom" {% if not plan.pg_template_id %}selected{% endif %}>سفارشی (گروه + حجم + مدت)</option>{% endif %}
-        <option value="template" {% if plan.pg_template_id or pg_template_only %}selected{% endif %}>از قالب آماده پاسارگارد</option>
+        {% if not pg_template_only %}<option value="custom" {% if not plan.pg_template_id %}selected{% endif %}>گروه</option>{% endif %}
+        <option value="template" {% if plan.pg_template_id or pg_template_only %}selected{% endif %}>قالب آماده</option>
       </select>
     </label>
     {% if pg_template_only %}
-    <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند؛ برای ذخیره، قالب انتخاب کنید.</small>
+    <small class="muted">نقش شما فقط ساخت با قالب را اجازه می‌دهد.</small>
     {% endif %}
     {% set selected_groups = (plan.pg_group_ids or '').split(',') %}
     <div id="mode-custom" class="form-stack">
@@ -70,7 +70,7 @@
           {{ switch_chip('group_' ~ g.get('id'), g.get('name') or g.get('id'), checked=(gid in selected_groups), value=g.get('id')) }}
           {% else %}
           {% if pg_panel_groups %}
-          <span class="muted">نقش پاسارگارد شما گروهی نشان نمی‌دهد؛ گروه‌هایی که مدیر پنل به حساب شما داده خودکار روی کاربر می‌نشیند.</span>
+          <span class="muted">گروه‌هایی که مدیر به شما داده، خودکار گذاشته می‌شود.</span>
           {% else %}
           <span class="muted">گروهی نیست — از منوی پاسارگارد → گروه‌ها بسازید.</span>
           {% endif %}
@@ -89,21 +89,16 @@
         </select>
       </label>
     </div>
-    <div class="ds-divider"></div>
-    {% set naming_prefix = plan.pg_username_prefix or '' %}
-    {% set naming_suffix = plan.pg_username_suffix or '' %}
-    {% set naming_pattern = plan.pg_username_pattern or '' %}
-    {% set naming_preview_id = 'edit-naming-sample' %}
-    {% set global_prefix = (values or {}).get('pg_username_prefix','clk') if values is defined else 'clk' %}
-    {% set global_suffix = (values or {}).get('pg_username_suffix','') if values is defined else '' %}
-    {% set global_pattern = (values or {}).get('pg_username_pattern','{prefix}_{random}{suffix}') if values is defined else '{prefix}_{random}{suffix}' %}
-    {% include "_plan_naming_fields.html" %}
+    {{ device_limit_field('edit-plan', plan.hwid_policy, plan.hwid_limit, pg_limit_snapshot) }}
+    {{ plan_start_field('edit-plan', 'plan-mode', plan.start_on_first_connect, plan.first_connect_wait_days, pg_limit_snapshot) }}
   {% endcall %}
 
-  <section class="ds-sec" id="edit-user-buy-extra-block">
-    <div class="ds-sec-head"><h3 class="ds-sec-title">فروش حجم و زمان اضافه</h3></div>
-    <div class="ds-card">
-      {{ ds_switch('allow_buy_extra', 'کاربر بتواند حجم و زمان اضافه بخرد', 'بسته‌های همین پلن در ربات و مینی‌اپ دیده می‌شوند؛ قیمت هر پله = نرخ واحد × مقدار', plan.allow_buy_extra) }}
+  {% call ds_sec('تمدید و ظرفیت اضافه', sid='edit-user-buy-extra-block', fold='حجم و روز مانده، فروش حجم و زمان اضافه') %}
+    <div class="ds-rows">
+      {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'خاموش: فقط حجم همین پلن', plan.carry_remaining_volume) }}
+      {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'خاموش: دوره از همین الان شروع می‌شود', plan.carry_remaining_time) }}
+    </div>
+      {{ ds_switch('allow_buy_extra', 'کاربر بتواند حجم و زمان اضافه بخرد', 'در ربات و مینی‌اپ دیده می‌شود', plan.allow_buy_extra) }}
       <div class="ds-grid-2" id="edit-user-extra-prices" {% if not plan.allow_buy_extra %}hidden{% endif %}>
         <label class="form-field">قیمت هر گیگ
           <span class="ds-unit"><input name="extra_gb_price" type="number" data-money min="0" value="{{ plan.extra_gb_price or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -116,18 +111,17 @@
       {% set packs_hidden = not plan.allow_buy_extra %}
       {% set pack_style_options = pack_style_options if pack_style_options is defined else plan_style_options %}
       {% include "_user_plan_addon_packs_editor.html" %}
-    </div>
-  </section>
+  {% endcall %}
 
-  {% call ds_sec('نمایش در ربات') %}
-    <div class="ds-grid-2">
-      <label class="form-field">ترتیب نمایش
-        <input name="sort_order" type="number" value="{{ plan.sort_order }}" inputmode="numeric" dir="ltr" />
-      </label>
-      {% if plan.button_style is none %}{% set plan_button_style = 'inherit' %}{% else %}{% set plan_button_style = plan.button_style or '' %}{% endif %}
-      {% set plan_color_compact = true %}
-      <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
-    </div>
+  {% call ds_sec('نام سرویس', fold='پیشوند، پسوند و الگوی نام') %}
+    {% set naming_prefix = plan.pg_username_prefix or '' %}
+    {% set naming_suffix = plan.pg_username_suffix or '' %}
+    {% set naming_pattern = plan.pg_username_pattern or '' %}
+    {% set naming_preview_id = 'edit-naming-sample' %}
+    {% set global_prefix = (values or {}).get('pg_username_prefix','clk') if values is defined else 'clk' %}
+    {% set global_suffix = (values or {}).get('pg_username_suffix','') if values is defined else '' %}
+    {% set global_pattern = (values or {}).get('pg_username_pattern','{prefix}_{random}{suffix}') if values is defined else '{prefix}_{random}{suffix}' %}
+    {% include "_plan_naming_fields.html" %}
   {% endcall %}
 
   <div class="actions sticky-actions">

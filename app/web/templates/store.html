@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% from "_settings_hub.html" import settings_hub %}
+{% block title %}فروشگاه{% endblock %}
+{% block content %}
+<div class="ds ds-list-page">
+{{ page_header('shop', 'فروشگاه', help='store') }}
+{{ settings_hub(hub) }}
+</div>
+{% endblock %}

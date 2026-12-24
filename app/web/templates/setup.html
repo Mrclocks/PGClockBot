@@ -4,12 +4,7 @@
 {% from "macros.html" import switch %}
 {% block title %}راه‌اندازی اولیه{% endblock %}
 {% block auth %}
-<div class="auth-wrap auth-wrap--atmo">
-  <div class="auth-atmosphere" aria-hidden="true">
-    <span class="auth-orb auth-orb-a"></span>
-    <span class="auth-orb auth-orb-b"></span>
-    <span class="auth-grid"></span>
-  </div>
+<div class="auth-wrap">
   <div class="auth-panel auth-panel--stage setup-panel ds">
     <div class="auth-brand">
       <span class="brand-logo" aria-hidden="true"><img src="/static/logo-64.png" alt="" /></span>
@@ -31,7 +26,7 @@
 
     <div class="auth-form auth-form--card setup-probe" id="setup-probe" hidden>
       <h2 class="setup-title">بررسی سطح دسترسی</h2>
-      <p class="muted setup-lead">نقش، مجوزها و سقف‌های حساب پاسارگارد در حال خواندن است.</p>
+      <p class="muted setup-lead">در حال خواندن دسترسی‌های پاسارگارد</p>
       <div class="setup-probe-bar" aria-hidden="true"><i id="setup-probe-fill"></i></div>
       <ol class="setup-probe-steps" id="setup-probe-steps">
         <li data-probe="0">اتصال به پاسارگارد</li>
@@ -44,11 +39,7 @@
     {# —— Step 0: Welcome —— #}
     <div class="auth-form auth-form--card setup-step" data-step="0" hidden>
       <h2 class="setup-title">خوش آمدید</h2>
-      <p class="muted setup-lead">
-        <strong>نصب جدید:</strong> چند مرحله کوتاه برای تنظیم مدیر، ربات و اتصال پاسارگارد.
-        <br /><strong>ریستور بکاپ:</strong> اگر از نصب قبلی بکاپ دارید، آن را آپلود کنید تا همهٔ اطلاعات و تنظیمات منتقل شود و مستقیم وارد وب‌پنل شوید.
-        <br /><strong>مهاجرت از ربات دیگر:</strong> کاربران، موجودی‌ها، سرویس‌ها و نماینده‌های میرزا، فاکسیما یا PasarguardBot را به این ربات می‌آورد.
-      </p>
+      <p class="muted setup-lead"><strong>نصب جدید</strong> چند مرحلهٔ کوتاه دارد. اگر بکاپ دارید «ریستور بکاپ» و اگر از میرزا، فاکسیما یا PasarguardBot می‌آیید «مهاجرت» را بزنید.</p>
       <div class="setup-actions">
         <a class="btn btn-ghost" href="/setup/restore">{{ icon('upload', 'btn-ico') }}ریستور بکاپ</a>
         <button type="button" class="btn" data-next="1">{{ icon('play', 'btn-ico') }}نصب جدید</button>
@@ -59,9 +50,7 @@
     {# —— Step 1: Admin —— #}
     <form class="auth-form auth-form--card setup-step" data-step="1" method="post" action="/setup/admin" hidden novalidate>
       <h2 class="setup-title">۱ · مدیر پنل</h2>
-      <p class="muted setup-hint">
-        حداقل ۱۲ کاراکتر، شامل حداقل دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
-      </p>
+      <p class="muted setup-hint">حداقل ۱۲ نویسه با دو عدد، دو حرف بزرگ، دو حرف کوچک و یک نماد</p>
       <label>نام کاربری
         
         <input name="username" value="{{ values.username or '' }}" required autocomplete="off"
@@ -87,24 +76,24 @@
         <div class="setup-guide-copy">
           <strong>ربات را این‌طور بسازید</strong>
           <ol>
-            <li>در تلگرام به <code dir="ltr">@BotFather</code> پیام بدهید و <code dir="ltr">/newbot</code> را بفرستید.</li>
-            <li>یک نام نمایشی و یک نام کاربری که به <code dir="ltr">bot</code> ختم شود بدهید.</li>
-            <li>BotFather یک توکن مثل <code dir="ltr">123456789:AA…</code> می‌دهد؛ همان را در «توکن ربات» بگذارید.</li>
-            <li>آیدی عددی خودتان را از ربات <code dir="ltr">@userinfobot</code> بگیرید و در «آیدی ادمین‌ها» اضافه کنید.</li>
+            <li>در <code dir="ltr">@BotFather</code> دستور <code dir="ltr">/newbot</code> را بفرستید.</li>
+            <li>نام ربات و نام کاربری‌اش را بدهید.</li>
+            <li>توکن را در کادر پایین بگذارید.</li>
+            <li>آیدی عددی خودتان را از <code dir="ltr">@userinfobot</code> بگیرید.</li>
           </ol>
         </div>
       </div>
       <label>توکن ربات (BOT_TOKEN)
         <input name="bot_token" value="" {{ 'required' if not has_bot_token else '' }} autocomplete="off" dir="ltr"
                placeholder="{{ '•••••••••• (برای تغییر، مقدار جدید وارد کنید)' if has_bot_token else '' }}" />
-        {% if has_bot_token %}<small class="muted">قبلاً ذخیره شده — برای حفظ همان توکن، این فیلد را خالی بگذارید.</small>
-        {% else %}<small class="muted">توکن را کامل و بدون فاصله کپی کنید و به کسی ندهید؛ هر کس آن را داشته باشد ربات را در اختیار دارد.</small>{% endif %}
+        {% if has_bot_token %}<small class="muted">ذخیره شده؛ خالی بگذارید تا همان بماند.</small>
+        {% else %}<small class="muted">توکن را به کسی ندهید.</small>{% endif %}
       </label>
       <label>نام کاربری ربات (بدون @)
         <input name="bot_username" value="{{ values.BOT_USERNAME or '' }}" required autocomplete="off" dir="ltr" placeholder="MyShopBot" />
-        <small class="muted">همان نامی که به BotFather دادید، مثل <code dir="ltr">MyShopBot</code>.</small>
+        <small class="muted">مثل <code dir="ltr">MyShopBot</code></small>
       </label>
-      {{ list_input('admin_ids', 'آیدی ادمین‌ها', values.ADMIN_IDS or '', kind='telegram', required=true, placeholder='123456789', help='آیدی عددی تلگرام هر ادمین را جداگانه اضافه کنید (نه @نام‌کاربری). هر ادمین باید یک بار ربات را استارت کرده باشد.') }}
+      {{ list_input('admin_ids', 'آیدی ادمین‌ها', values.ADMIN_IDS or '', kind='telegram', required=true, placeholder='123456789', help='آیدی عددی؛ هر ادمین باید ربات را یک بار استارت کند.') }}
       <div class="setup-actions">
         <button type="button" class="btn btn-ghost" data-prev="1">{{ icon('back', 'btn-ico') }}قبلی</button>
         <button class="btn" type="submit">{{ icon('chev', 'btn-ico') }}ادامه</button>
@@ -118,20 +107,20 @@
         <div class="setup-guide-copy">
           <strong>اتصال به پاسارگارد</strong>
           <ol>
-            <li>آدرس پنل پاسارگارد را با پورت وارد کنید؛ همان آدرسی که داشبورد را با آن باز می‌کنید، بدون مسیر داشبورد.</li>
-            <li>یک روش ورود انتخاب کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>. فقط یکی را پر کنید، نه هر دو.</li>
-            <li>پورت وب‌پنل این ربات را پورتی آزاد و متفاوت با پورت پاسارگارد بگذارید.</li>
+            <li>آدرس پاسارگارد را با پورت بنویسید.</li>
+            <li>فقط یکی را پر کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>.</li>
+            <li>پورت وب‌پنل با پاسارگارد فرق داشته باشد.</li>
           </ol>
         </div>
       </div>
       <label>آدرس پاسارگارد (PG_BASE_URL)
         <input name="pg_base_url" value="{{ values.PG_BASE_URL or '' }}" required dir="ltr" placeholder="https://panel.example.com:8443" />
-        <small class="muted">با پروتکل و پورت وارد کنید — مثال: <code dir="ltr">https://panel.example.com:8443</code>. اگر پاسارگارد پشت path است، path را هم بنویسید.</small>
-        <small class="muted">ریشهٔ API — نه مسیر داشبورد (<code dir="ltr">/dashboard</code>). اگر پورتی ننویسید، ۴۴۳ برای https و ۸۰ برای http حساب می‌شود.</small>
+        <small class="muted">مثل <code dir="ltr">https://panel.example.com:8443</code></small>
+        <small class="muted">آدرس داشبورد را ننویسید.</small>
       </label>
       <label>مسیر سابسکریپشن
         <input name="pg_subscription_path" value="{{ values.PG_SUBSCRIPTION_PATH or '/sub' }}" dir="ltr" placeholder="/sub/" maxlength="128" autocomplete="off" />
-        <small class="muted">فقط مسیر لینک اشتراک؛ مثل <code dir="ltr">/sub/</code> یا <code dir="ltr">/apilog/</code>، بدون دامنه و توکن. همان مسیری که در تنظیمات اشتراک پاسارگارد گذاشته‌اید.</small>
+        <small class="muted">معمولاً <code dir="ltr">/sub/</code></small>
       </label>
 
       <div class="form-field" role="group" aria-labelledby="pg-auth-title">
@@ -143,12 +132,12 @@
       <div class="ds-types ds-types-2" role="radiogroup" aria-labelledby="pg-auth-title" data-ds-choice data-ds-target="#pg-auth-method">
         <button type="button" class="ds-type" role="radio" data-value="api_key">
           <span class="ds-type-ico" aria-hidden="true">{{ icon('lock') }}</span>
-          <span class="ds-type-copy"><strong>کلید API</strong><small>پیشنهادی؛ بدون رمز، و نام کاربری خودکار خوانده می‌شود.</small></span>
+          <span class="ds-type-copy"><strong>کلید API</strong><small>پیشنهادی</small></span>
           <span class="ds-radio" aria-hidden="true"></span>
         </button>
         <button type="button" class="ds-type" role="radio" data-value="password">
           <span class="ds-type-ico" aria-hidden="true">{{ icon('user') }}</span>
-          <span class="ds-type-copy"><strong>نام کاربری و رمز</strong><small>همان یوزر و رمزی که با آن وارد داشبورد پاسارگارد می‌شوید.</small></span>
+          <span class="ds-type-copy"><strong>نام کاربری و رمز</strong><small>همان ورود داشبورد پاسارگارد</small></span>
           <span class="ds-radio" aria-hidden="true"></span>
         </button>
       </div>
@@ -159,46 +148,42 @@
         <span data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>نام کاربری ادمین — اختیاری</span>
         <span data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>نام کاربری پاسارگارد</span>
         <input name="pg_username" value="{{ values.PG_USERNAME or '' }}" dir="ltr" placeholder="pg_user" autocomplete="off" />
-        <small class="muted" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>می‌توانید خالی بگذارید؛ ربات نام ادمین این کلید را از پاسارگارد می‌خواند.</small>
-        <small class="muted" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>یوزر همان ادمین متصل در پاسارگارد (لزوماً owner نیست).</small>
+        <small class="muted" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>می‌توانید خالی بگذارید.</small>
+        <small class="muted" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>لازم نیست مالک باشد.</small>
       </label>
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>
         <label>کلید API پاسارگارد
           <input name="pg_api_key" type="password" value="" data-pg-secret="api_key" autocomplete="new-password" dir="ltr"
                  placeholder="{% if has_pg_api_key %}خالی بماند تا کلید فعلی حفظ شود{% else %}کلید API از پنل پاسارگارد{% endif %}" />
-          <small class="muted">
-            در داشبورد پاسارگارد، بخش ادمین‌ها، برای ادمینی که ربات با آن کار می‌کند کلید API بسازید و کامل کپی کنید.
-            دسترسی ربات همان دسترسی همین ادمین است (لزوماً owner نیست).
-            {% if has_pg_api_key %}<span class="badge approved">کلید API ذخیره‌شده</span>{% endif %}
-          </small>
+          <small class="muted">از بخش ادمین‌های پاسارگارد بسازید. {% if has_pg_api_key %}<span class="badge approved">ذخیره شده</span>{% endif %}</small>
         </label>
-        <div class="ds-note" role="note">{{ icon('info') }}<span>با کلید API رمز لازم نیست و ذخیره نمی‌شود؛ رمز قبلی، اگر بود، پاک می‌شود.</span></div>
+        <div class="ds-note" role="note">{{ icon('info') }}<span>با کلید، رمز ذخیره نمی‌شود.</span></div>
       </div>
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>
         <label>رمز پاسارگارد
           <input name="pg_password" type="password" value="" data-pg-secret="password" autocomplete="off" dir="ltr"
                  placeholder="{{ 'خالی بماند تا رمز فعلی حفظ شود' if has_pg_password else '' }}" />
-          {% if has_pg_password %}<small class="muted">قبلاً ذخیره شده — برای حفظ همان رمز، این فیلد را خالی بگذارید.</small>
-          {% else %}<small class="muted">رمز همان ادمین؛ اگر رمز را در پاسارگارد عوض کنید، اینجا هم باید عوض شود.</small>{% endif %}
+          {% if has_pg_password %}<small class="muted">ذخیره شده؛ خالی بگذارید تا همان بماند.</small>
+          {% else %}<small class="muted">اگر در پاسارگارد عوض شد، اینجا هم عوض کنید.</small>{% endif %}
         </label>
-        <div class="ds-note" role="note">{{ icon('info') }}<span>با نام کاربری و رمز، کلید API ذخیره نمی‌شود؛ کلید قبلی، اگر بود، پاک می‌شود.</span></div>
+        <div class="ds-note" role="note">{{ icon('info') }}<span>با رمز، کلید API ذخیره نمی‌شود.</span></div>
       </div>
 
       <label>پورت وب‌پنل (WEB_PORT)
         <input name="web_port" value="{{ values.WEB_PORT or '9000' }}" required dir="ltr" inputmode="numeric" />
-        <small class="muted">پورتی که پنل همین ربات روی آن باز می‌شود (پیش‌فرض ۹۰۰۰). این پورت <b>نباید با پورت پاسارگارد یکی باشد</b>؛ اگر هر دو روی یک سرورند، یکی از دو برنامه بالا نمی‌آید. پورت باید در فایروال سرور باز باشد.</small>
+        <small class="muted">معمولاً ۹۰۰۰. <b>نباید با پورت پاسارگارد یکی باشد</b> و باید در فایروال باز باشد.</small>
       </label>
       <div class="setup-port-warn" id="setup-port-warn" data-pg-port-warn data-port-input='[name="web_port"]' data-url-input='[name="pg_base_url"]'{% if not port_conflict %} hidden{% endif %}>
-        <div class="ds-note" data-tone="danger" role="alert">{{ icon('shield-alert') }}<span id="setup-port-warn-text">پورت وب‌پنل با پورت پاسارگارد در آدرس آن یکی است. پورت دیگری بگذارید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
+        <div class="ds-note" data-tone="danger" role="alert">{{ icon('shield-alert') }}<span id="setup-port-warn-text">پورت با پاسارگارد یکی است. فقط وقتی مشکلی ندارد که پاسارگارد روی سرور دیگری باشد.</span></div>
         <div class="ui-switch-list">
-          {{ switch('allow_same_port', 'با همین پورت ادامه بده', help='می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='allow-same-port') }}
+          {{ switch('allow_same_port', 'با همین پورت ادامه بده', help='پاسارگارد روی سرور دیگری است', id='allow-same-port') }}
         </div>
       </div>
       <label>آدرس عمومی (PUBLIC_BASE_URL) — اختیاری
         <input name="public_base_url" value="{{ values.PUBLIC_BASE_URL or '' }}" placeholder="https://bot.example.com" dir="ltr" />
-        <small class="muted">دامنه‌ای که پنل ربات با آن باز می‌شود. خالی بماند تا با IP سرور و همین پورت باز شود؛ گواهی SSL را بعداً از تنظیمات می‌گیرید.</small>
+        <small class="muted">خالی: با IP سرور باز می‌شود. گواهی را بعداً از تنظیمات می‌گیرید.</small>
       </label>
       <label>واحد پول (CURRENCY)
         <input name="currency" value="{{ values.CURRENCY or 'تومان' }}" required />
@@ -212,7 +197,7 @@
     {# —— Step 4: Done —— #}
     <div class="auth-form auth-form--card setup-step" data-step="4" hidden>
       <h2 class="setup-title">۴ · سطح دسترسی</h2>
-      <p class="muted setup-lead">خلاصه نقش پاسارگارد برای این نصب — منوها از همین سطح زنده می‌آیند.</p>
+      <p class="muted setup-lead">منوها از همین دسترسی‌ها می‌آید.</p>
       {% if pg_audit is defined and pg_audit and pg_audit.ok %}
       <div class="setup-audit">
         <div class="setup-audit-head">
@@ -252,11 +237,8 @@
         </div>
         {% endif %}
         <ul class="setup-audit-flags">
-          <li class="{% if pg_audit.can_manage_representatives %}is-yes{% else %}is-no{% endif %}">
-            {% if pg_audit.can_manage_representatives %}ساخت نماینده / ادمین مجاز است
-            {% else %}ساخت نماینده و ادمین دیگر مجاز نیست{% endif %}
-          </li>
-          <li class="is-yes">فروشگاه این نصب کامل است (پلن، سفارش، تنظیمات)</li>
+          <li class="{% if pg_audit.can_manage_representatives %}is-yes{% else %}is-no{% endif %}">{% if pg_audit.can_manage_representatives %}ساخت نماینده مجاز است{% else %}ساخت نماینده مجاز نیست{% endif %}</li>
+          <li class="is-yes">فروشگاه کامل است</li>
         </ul>
         {% for note in pg_audit.notes or [] %}
         <div class="flash warn">{{ note }}</div>
@@ -279,7 +261,7 @@
       </div>
       <div class="flash warn">
         <div class="flash-copy">
-          <span>فایل env را امن نگه دارید. با زدن دکمه زیر، پنل و ربات به‌صورت خودکار ری‌استارت می‌شوند.</span>
+          <span>با این دکمه پنل و ربات دوباره راه‌اندازی می‌شوند.</span>
         </div>
       </div>
       <form method="post" action="/setup/finish" id="setup-finish-form">
@@ -379,7 +361,7 @@
         showErr('رمز عبور و تکرار آن یکسان نیستند.');
         return;
       }
-      if (p1.length < 8) {
+      if (p1.length < 12) {
         e.preventDefault();
         showErr('رمز عبور باید حداقل ۱۲ کاراکتر باشد.');
         return;

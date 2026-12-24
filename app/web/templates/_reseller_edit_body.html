@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import switch %}
-{% from "_ds.html" import ds_perm_groups %}
+{% from "_ds.html" import ds_perm_groups, ds_sec, ds_switch %}
 {% from "_list_input.html" import list_input %}
 {% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
@@ -15,13 +15,13 @@
     {%- endif -%}
   {% endcall %}
 </section>
-
 {% if needs_owner_link %}
-<section class="edit-section">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold" open>
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>اتصال تلگرام</h3>
-  </header>
-  <div class="ds-note" role="note">{{ btn_icon('telegram', 'btn-ico') }}<span>این نماینده از ادمین پاسارگارد ساخته شده و هنوز به حساب تلگرامی وصل نیست؛ آیدی بالا داخلی است. تا وصل نشود، در ربات اصلی نمایندگی و خرید بستهٔ ترافیکی را نمی‌بیند و پیام‌های ربات به او نمی‌رسد.</span></div>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <div class="ds-note" role="note">{{ btn_icon('telegram', 'btn-ico') }}<span>هنوز به تلگرام وصل نیست و پیام‌های ربات را نمی‌گیرد.</span></div>
   <form method="post" action="/resellers/{{ user.id }}/owner-telegram-link" class="form-stack" data-native-post
         data-confirm="یک لینک یک‌بارمصرف کوتاه‌مدت ساخته شود؟ هر کسی آن را باز کند صاحب این فروشگاه در تلگرام می‌شود و لینک قبلی باطل می‌شود."
         data-confirm-title="ساخت لینک اتصال تلگرام"
@@ -31,180 +31,23 @@
       <button class="btn" type="submit">{{ btn_icon('telegram', 'btn-ico') }}ساخت لینک اتصال تلگرام</button>
     </div>
   </form>
-</section>
+  </div>
+</details>
 {% endif %}
 
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>تگ ریسک</h3>
-    <p class="muted">چهار سطح ثابت برای نماینده — دیفالت «مطمئن». فقط کارکنان می‌بینند.</p>
-  </header>
-  <form method="post" action="/resellers/{{ user.id }}/color-tag" class="form-stack" data-color-tag-form>
-    {% set selected_color = (user.color_tag or 'green') %}
-    {% include "_color_tag_picker.html" %}
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تگ ریسک</button>
-    </div>
-  </form>
-</section>
-
-<section class="edit-section edit-section--identity">
-  <header class="edit-section-head">
-    <h3>تغییر نقش کاربر</h3>
-    <p class="muted">نقش فعلی: {{ role_label(user) }}</p>
-  </header>
-  {% if shows_bot_admin(user) | trim %}
-  {{ bot_admin_role_lock() }}
-  {% else %}
-  <form method="post" action="/resellers/{{ user.id }}/role" class="form-stack user-edit-role-form"
-        data-confirm="نقش این کاربر تغییر کند؟"
-        data-confirm-title="تأیید تغییر نقش"
-        data-confirm-label="اعمال نقش">
-    <div class="user-edit-inline-row">
-      <label class="form-field user-edit-grow">نقش جدید
-        <select name="role" class="select-block">
-          <option value="user" {% if user.role=='user' %}selected{% endif %}>کاربر</option>
-          <option value="reseller" {% if user.role=='reseller' %}selected{% endif %}>نماینده</option>
-        </select>
-      </label>
-      <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>
-    </div>
-  </form>
-  {% endif %}
-</section>
-
-<section class="edit-section">
-  <form method="post" action="/resellers/{{ user.id }}/edit" class="form-stack">
-    <div class="form-row">
-      <div>
-        <label class="form-field">حالت پرداخت
-          <select name="billing_mode" class="select-block">
-            <option value="fixed" {% if (profile.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
-            <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>PAYG</option>
-          </select>
-        </label>
-      </div>
-      <div>
-        <label class="form-field">یوزرنیم پاسارگارد
-          <input name="pg_admin_username" value="{{ profile.pg_admin_username or '' }}" dir="ltr" />
-          <small class="muted">خالی نمی‌شود. برای وصل کردن به ادمین دیگر، رمز جدید یا API key همان ادمین را هم وارد کنید؛ یوزر وب هم همان می‌شود.</small>
-        </label>
-      </div>
-      <div>
-        <label class="form-field">نقش پاسارگارد
-          <select name="pg_role_id" class="select-block">
-            <option value="">—</option>
-            {% if profile.pg_role_id and profile.pg_role_id not in pg_roles | map(attribute='id') | list %}
-            <option value="{{ profile.pg_role_id }}" selected>نقش فعلی (#{{ profile.pg_role_id }})</option>
-            {% endif %}
-            {% for r in pg_roles %}
-            <option value="{{ r.get('id') }}" {% if profile.pg_role_id == r.get('id') %}selected{% endif %}>
-              {{ r.get('name') or r.get('id') }}
-            </option>
-            {% endfor %}
-          </select>
-        </label>
-      </div>
-    </div>
-    {#- Full width under the three fields, like every other switch row. -#}
-    <div class="ui-switch-list">
-      {{ switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', checked=false, help='مصرف PAYG از مصرف فعلی ادمین شروع می‌شود و مسدودی PAYG در بازگشت به «ثابت» برداشته می‌شود') }}
-    </div>
-
-    <div class="ui-switch-section">
-      <span class="ds-label-row"><span class="ui-switch-section-title">سطح دسترسی (وب = بات)</span>
-        <button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-edit-perms">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></span>
-      <p class="ui-switch-section-hint">هر مورد برای هر دو محیط یکسان اعمال می‌شود؛ نماینده از ربات بیشتر از وب نمی‌تواند.</p>
-      <div class="ds-card ds-card-flush" id="reseller-edit-perms" data-ds-perms>
-        <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span></div>
-        {{ ds_perm_groups(feature_perm_groups(), checked_keys=selected_perms) }}
-      </div>
-      {% if miniapp_status %}
-      <p class="ui-switch-section-hint" role="status">وضعیت مینی‌اپ فروشگاه: {{ miniapp_status }}</p>
-      {% endif %}
-    </div>
-
-    <p class="muted">
-      {% if profile.web_username and profile.pg_admin_username and profile.web_username == profile.pg_admin_username %}
-      یوزر یکپارچه (وب‌پنل + پاسارگارد): <code dir="ltr">{{ profile.web_username }}</code>
-      {% else %}
-      وب: <code dir="ltr">{{ profile.web_username or 'هنوز ساخته نشده' }}</code>
-      {% if profile.pg_admin_username %} · پاسارگارد: <code dir="ltr">{{ profile.pg_admin_username }}</code>{% endif %}
-      {% endif %}
-      · ربات: <code dir="ltr">{% if profile.bot_username %}@{{ profile.bot_username }}{% else %}—{% endif %}</code>
-    </p>
-
-    {% if profile.web_username %}
-    <label class="form-field">رمز عبور (وب‌پنل{% if profile.pg_admin_username %} + پاسارگارد{% endif %})
-      <input name="web_password" type="password" autocomplete="new-password" dir="ltr" placeholder="خالی = حفظ رمز فعلی" />
-      <small class="muted">{% if not profile.pg_admin_username %}اختیاری{% elif profile.allow_pg_panel_access and profile.pg_login_allowed %}اختیاری — با وارد کردن رمز جدید، رمز پاسارگارد هم هم‌زمان عوض می‌شود{% else %}اختیاری — فقط رمز وب‌پنل عوض می‌شود، چون ورود به خود پاسارگارد بسته است{% endif %}</small>
-    </label>
-    {% endif %}
-
-    {% if profile.pg_admin_username %}
-    <label class="form-field">کلید API پاسارگارد
-      <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
-        placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API از پنل پاسارگارد{% endif %}" />
-      <small class="muted">
-        ترجیح بر رمز برای فراخوانی API (هدر <code dir="ltr">X-Api-Key</code>).
-        کلید را در پاسارگارد بسازید و فقط یک‌بار اینجا ذخیره کنید.
-        {% if pg_api_key_ready %}<span class="badge approved">کلید API ذخیره‌شده</span>{% endif %}
-      </small>
-    </label>
-    {% if pg_api_key_ready %}
-    <div class="ui-switch-list">
-      {{ switch('clear_pg_api_key', 'حذف کلید API', checked=false, help='بازگشت به احراز هویت با رمز') }}
-    </div>
-    {% endif %}
-    {% endif %}
-
-    {{ list_input('bot_admin_ids', 'آیدی ادمین‌های ربات اختصاصی', profile.bot_admin_ids or '', kind='telegram', placeholder='123456789', help='آیدی هر ادمین را جداگانه اضافه کنید. فقط روی ربات این نماینده پنل نماینده می‌بینند؛ در ربات اصلی منوی کاربر عادی می‌ماند.') }}
-
-    <div class="ui-switch-list">
-      {{ switch('is_active', 'نماینده فعال', checked=profile.is_active, help=('با «غیرفعال‌سازی کامل» خاموش است و تا «فعال‌سازی دوباره» از فهرست نمایندگان روشن نمی‌شود' if shop_held else none)) }}
-      <input type="hidden" name="pg_access_shown" value="1" />
-      <input type="hidden" name="pg_login_shown" value="1" />
-      {{ switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', checked=profile.allow_pg_panel_access, help='نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته می‌شود') }}
-      {{ switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', checked=profile.pg_login_allowed, help='با خاموش کردن، رمز پاسارگارد با یک رمز پنهان عوض می‌شود. بعد از روشن کردن، یک رمز تازه هم تعیین کنید تا نماینده بتواند وارد شود') }}
-      {{ switch('share_pg_panel_url', 'ارسال لینک پنل پاسارگارد', checked=profile.share_pg_panel_url, help='فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود') }}
-      {% if children_switch is not none %}
-      <input type="hidden" name="children_switch_shown" value="1" />
-      {{ switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', checked=children_switch, help=('هزینهٔ حجم هر زیرنماینده با نرخ هر گیگ، همان لحظه از کیف پول این نماینده کم می‌شود و برگشت ندارد.' if is_payg else 'حجم و کاربر زیرنماینده‌ها از بستهٔ خود این نماینده کم می‌شود.') ~ ' با خاموش کردن، زیرنماینده‌های فعلی باقی می‌مانند.') }}
-      {% endif %}
-      {% if owner_can_toggle_oversell and not is_payg %}
-      <input type="hidden" name="volume_oversell_shown" value="1" />
-      {{ switch('allow_volume_oversell', 'اجازه فروش بیش از سقف حجم', checked=profile.allow_volume_oversell, help='اگر خاموش باشد، مجموع حجم سرویس‌های فروشگاه از سقف اشتراک بیشتر نمی‌شود. نماینده‌ای که اشتراک یا سقف حجم ندارد محدود نمی‌شود.') }}
-      {% endif %}
-    </div>
-
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره</button>
-    </div>
-  </form>
-  {% if not (profile.allow_pg_panel_access and profile.pg_login_allowed) and pg_api_key_ready %}
-  <div class="flash warn" role="status">ورود به پاسارگارد بسته است، ولی کلید API این فروشگاه هنوز معتبر است. اگر نماینده این کلید را دیده، آن را در پاسارگارد باطل کنید و کلید تازه را بالا ثبت کنید.</div>
-  {% endif %}
-  {% if profile.pg_password_rotation_enc %}
-  <div class="flash warn">تغییر رمز ادمین پاسارگارد هنوز تأیید نشده؛ تا تأیید، رمز قبلی ممکن است کار کند.</div>
-  <form method="post" action="/resellers/{{ user.id }}/pg-password-rotation" class="form-stack"
-        data-confirm="رمز تازهٔ ذخیره‌شده دوباره به پاسارگارد فرستاده شود؟ این رمز برای نماینده ارسال نمی‌شود."
-        data-confirm-title="تکرار تغییر رمز پاسارگارد">
-    <div class="actions">
-      <button class="btn btn-ghost" type="submit">{{ btn_icon('refresh', 'btn-ico') }}تکرار تغییر رمز پاسارگارد</button>
-    </div>
-  </form>
-  {% endif %}
-</section>
-
+<div class="fold-group">
+<h2 class="hub-group-title">ظرفیت و حساب</h2>
+<div class="fold-list">
 {% if pg_limits and pg_limits.ready %}
 {% from "_pg_quota_gauges.html" import quota_bar, pg_quota_exhausted_banners %}
-<section class="edit-section reseller-usage">
-  <header class="edit-section-head">
+<details class="edit-section reseller-usage ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
       <h3>مصرف و محدودیت پاسارگارد</h3>
       {% if pg_limits.status_label %}<span class="badge {{ pg_limits.status_badge or 'neutral' }}">{{ pg_limits.status_label }}</span>{% endif %}
     </div>
-  </header>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   {{ pg_quota_exhausted_banners(pg_limits.users, pg_limits.traffic) }}
   {% if pg_limits.traffic %}{{ quota_bar(pg_limits.traffic, 'حجم') }}{% endif %}
   {% if pg_limits.users %}{{ quota_bar(pg_limits.users, 'کاربران') }}{% endif %}
@@ -230,16 +73,17 @@
     {% endif %}
   </ul>
   {% endif %}
-</section>
+  </div>
+</details>
 {% endif %}
-
 {% if pg_subscription %}
 {% from "macros.html" import num_stepper %}
-<section class="edit-section">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>تغییر ظرفیت اشتراک</h3>
-    <p class="muted">تنظیم رایگان روز و حجم اشتراک پاسارگارد: مقدار را وارد کنید، سپس کاهش یا افزایش را بزنید.</p>
-  </header>
+    <p class="muted">مقدار را بنویسید و کاهش یا افزایش را بزنید.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   <ul class="payg-meta">
     <li>
       <span class="payg-meta-label">انقضا</span>
@@ -287,14 +131,14 @@
     {% endif %}
   </ul>
   {% if pg_subscription.alloc_is_oversold %}
-  <div class="flash warn">تخصیص حجم این نماینده از سقف بیشتر است. افزایش حجم تا کاهش یا حذف سرویس‌ها مسدود است.</div>
+  <div class="flash warn">حجم این نماینده از سقف بیشتر شده و دیگر زیاد نمی‌شود.</div>
   {% endif %}
   {% if pg_subscription.alloc_external_stale %}
-  <div class="flash warn">کاربرانی که مستقیم در پاسارگارد ساخته شده‌اند مدتی است شمرده نشده‌اند؛ آخرین مقدار شمرده‌شده حساب می‌شود. اتصال پنل را بررسی کنید.</div>
+  <div class="flash warn">کاربران ساخته‌شده در پاسارگارد مدتی شمرده نشده‌اند. اتصال را بررسی کنید.</div>
   {% endif %}
   {% if pg_subscription.alloc_uncapped_children %}
   <div class="flash warn">
-    زیرنماینده‌های بدون سقف حجم (از حجم این نماینده کم نمی‌کنند و محدود هم نمی‌شوند):
+    زیرنماینده‌های بدون سقف حجم:
     <ul class="muted">
       {% for c in pg_subscription.alloc_uncapped_children %}
       <li dir="ltr">#{{ c.shop_id }} {{ c.pg_username }}</li>
@@ -314,7 +158,7 @@
   {% endif %}
   {% if pg_subscription.can_sync %}
   {% if pg_subscription.differs %}
-  <div class="flash warn">ظرفیت ثبت‌شده با سقف فعلی ادمین در پاسارگارد یکی نیست. اگر سقف پاسارگارد درست است، «همگام‌سازی از پاسارگارد» را بزنید.</div>
+  <div class="flash warn">ظرفیت با پاسارگارد یکی نیست؛ «همگام‌سازی از پاسارگارد» را بزنید.</div>
   {% endif %}
   <form method="post" action="/resellers/{{ user.id }}/subscription/sync" class="form-stack"
         data-confirm="ظرفیت ثبت‌شده این نماینده برابر سقف فعلی ادمین در پاسارگارد شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
@@ -347,15 +191,16 @@
       </button>
     </div>
   </form>
-</section>
+  </div>
+</details>
 {% endif %}
-
 {% if not is_payg %}
-<section class="edit-section" id="reseller-wallet">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold" id="reseller-wallet">
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>کیف پول</h3>
-    <p class="muted">مبلغ را وارد کنید و افزایش یا کاهش را بزنید؛ موجودی منفی مجاز نیست.</p>
-  </header>
+    <p class="muted">مبلغ را بنویسید و کاهش یا افزایش را بزنید.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   <div class="reseller-stat-grid">
     <div class="stat">
       <div class="stat-top"><span>موجودی کیف پول</span></div>
@@ -363,23 +208,24 @@
     </div>
   </div>
   {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
-  {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup', 'موجودی کیف پول این نماینده مطابق مبلغ و نوع انتخاب‌شده تغییر کند؟', nonce=topup_nonce, note_max=200) }}
-</section>
+  {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup', 'موجودی این نماینده تغییر کند؟', nonce=topup_nonce, note_max=200) }}
+  </div>
+</details>
 {% endif %}
-
 {% if is_payg and credit %}
 {% from "macros.html" import row_actions %}
 {% set credit_labels = {'frozen': 'منجمد', 'overdue': 'سررسید گذشته', 'blocked': 'مسدود'} %}
 {% set statement_labels = {'issued': 'پرداخت‌نشده', 'paid': 'پرداخت‌شده', 'written_off': 'بخشیده‌شده'} %}
 {% set statement_tones = {'issued': 'warn', 'paid': 'ok', 'written_off': 'neutral'} %}
-<section class="edit-section" id="reseller-credit">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold" id="reseller-credit">
+  <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
       <h3>اعتبار</h3>
       {% if credit.status in credit_labels %}<span class="badge {{ 'info' if credit.status == 'frozen' else 'rejected' }}">{{ credit_labels[credit.status] }}</span>
       {% else %}<span class="badge approved">فعال</span>{% endif %}
     </div>
-  </header>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   <div class="reseller-stat-grid">
     <div class="stat">
       <div class="stat-top"><span>سقف اعتبار</span></div>
@@ -394,7 +240,7 @@
       <strong><span dir="ltr">{{ credit.usage.available | money }}</span> تومان</strong>
     </div>
   </div>
-  <p class="muted payg-help">کیف پول این نماینده برای هزینه‌های PAYG تا این سقف می‌تواند منفی شود.</p>
+  <p class="muted payg-help">کیف پول تا این مبلغ می‌تواند منفی شود.</p>
   <form method="post" action="/resellers/{{ user.id }}/credit" class="form-stack">
     <div class="form-row">
       <label class="form-field">سقف اعتبار
@@ -412,7 +258,7 @@
     </label>
     <input type="hidden" name="frozen_shown" value="1" />
     <div class="ui-switch-list">
-      {{ switch('frozen', 'منجمد کردن اعتبار', checked=(credit.status == 'frozen'), help='روشن: تا باز شدن، نماینده فقط با موجودی خودش می‌فروشد. وضعیت سررسید گذشته و مسدود را پلکان بدهی تعیین می‌کند.') }}
+      {{ switch('frozen', 'منجمد کردن اعتبار', checked=(credit.status == 'frozen'), help='روشن: فقط با موجودی خودش می‌فروشد') }}
     </div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ اعتبار</button></div>
   </form>
@@ -461,21 +307,22 @@
     </ul>
   </div>
   {% endif %}
-</section>
+  </div>
+</details>
 {% endif %}
-
 {% if is_payg %}
-<section class="edit-section">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
-      <h3>مدیریت PAYG</h3>
+      <h3>پلن مصرفی</h3>
       {% if profile.billing_suspended_at %}
       <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
       {% else %}
       <span class="badge approved" aria-label="وضعیت: فعال">فعال</span>
       {% endif %}
     </div>
-  </header>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   {% if profile.billing_suspended_at %}
   <div class="flash err" role="alert">
     <div class="flash-copy">
@@ -498,10 +345,10 @@
       <strong class="num-ratio">{{ (profile.billing_watermark_bytes or 0) | bytes }}</strong>
     </div>
   </div>
-  <p class="muted payg-help">مصرف ترافیک و تغییر دستی هر دو از همین کیف پول است؛ موجودی منفی مجاز نیست.</p>
+  <p class="muted payg-help">هزینهٔ ترافیک هم از همین کیف پول کم می‌شود.</p>
   {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
   {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup',
-       'موجودی کیف پول این نماینده تغییر کند؟ اگر با کاهش موجودی صفر شود، ادمین پاسارگارد نماینده و همهٔ کاربرانش همان لحظه قطع می‌شوند.',
+       'موجودی این نماینده تغییر کند؟ اگر صفر شود، سرویس همهٔ کاربرانش همان لحظه قطع می‌شود.',
        nonce=topup_nonce, amount_value=(min_unsuspend or ''), note_max=200) }}
   {% if wallet_txs %}
   <div class="wallet-tx-block">
@@ -527,8 +374,8 @@
   {% if billing_txs %}
   <div class="wallet-tx-block">
     <header class="edit-section-head">
-      <h4 class="edit-section-sub">تراکنش‌های مصرف PAYG</h4>
-      <p class="muted wallet-tx-caption">مانده = کیف پول فروشگاهی پس از کسر/شارژ</p>
+      <h4 class="edit-section-sub">تراکنش‌های مصرف</h4>
+      <p class="muted wallet-tx-caption">مانده: کیف پول بعد از هر تراکنش</p>
     </header>
     <ul class="wallet-tx-list">
       {% for tx in billing_txs %}
@@ -546,14 +393,183 @@
     </ul>
   </div>
   {% endif %}
+  </div>
+</details>
+{% endif %}
+</div>
+</div>
+{% set perms_reset %}<button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-edit-perms">{{ btn_icon('refresh', 'btn-ico') }}پیشنهادی</button>{% endset %}
+<form method="post" action="/resellers/{{ user.id }}/edit" class="form-stack ds-body">
+  {% call ds_sec('حساب') %}
+    <div class="ds-rows">
+      {{ ds_switch('is_active', 'نماینده فعال', ('کامل غیرفعال شده؛ از فهرست نمایندگان روشن کنید' if shop_held else ''), checked=profile.is_active) }}
+      {% if children_switch is not none %}
+      <input type="hidden" name="children_switch_shown" value="1" />
+      {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', ('از کیف پولش کم می‌شود.' if is_payg else 'از بستهٔ خودش کم می‌شود.') ~ ' زیرنماینده‌های فعلی می‌مانند.', checked=children_switch) }}
+      {% endif %}
+      {% if owner_can_toggle_oversell and not is_payg %}
+      <input type="hidden" name="volume_oversell_shown" value="1" />
+      {{ ds_switch('allow_volume_oversell', 'فروش بیش از سقف حجم', 'خاموش: جمع حجم سرویس‌ها از سقف اشتراک بیشتر نمی‌شود.', checked=profile.allow_volume_oversell) }}
+      {% endif %}
+    </div>
+    <label class="form-field">حالت پرداخت
+      <select name="billing_mode" id="reseller-edit-billing" class="select-block">
+        <option value="fixed" {% if (profile.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
+        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
+      </select>
+    </label>
+    {#- Asked for only when the mode is really being changed; the server refuses a change without it. -#}
+    <div class="ds-rows">
+      {{ ds_switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', 'مصرف از همین لحظه حساب می‌شود.', show_when='#reseller-edit-billing:' ~ ('fixed' if profile.billing_mode == 'payg' else 'payg'), hidden=true) }}
+    </div>
+  {% endcall %}
+
+  {% call ds_sec('سطح دسترسی', side=perms_reset, flush=true) %}
+    <div id="reseller-edit-perms" data-ds-perms>
+      <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن · ربات و وب یکسان</span></div>
+      {{ ds_perm_groups(feature_perm_groups(), checked_keys=selected_perms) }}
+    </div>
+  {% endcall %}
+
+  {% call ds_sec('ورود وب و ربات') %}
+    <p class="muted">
+      {% if profile.web_username and profile.pg_admin_username and profile.web_username == profile.pg_admin_username %}
+      وب‌پنل و پاسارگارد: <code dir="ltr">{{ profile.web_username }}</code>
+      {% else %}
+      وب‌پنل: <code dir="ltr">{{ profile.web_username or 'هنوز ساخته نشده' }}</code>
+      {% if profile.pg_admin_username %} · پاسارگارد: <code dir="ltr">{{ profile.pg_admin_username }}</code>{% endif %}
+      {% endif %}
+      {% if profile.bot_username %}· ربات: <code dir="ltr">@{{ profile.bot_username }}</code>{% endif %}
+    </p>
+    {% if profile.web_username %}
+    <label class="form-field">رمز عبور (وب‌پنل{% if profile.pg_admin_username %} + پاسارگارد{% endif %})
+      <input name="web_password" type="password" autocomplete="new-password" dir="ltr" placeholder="خالی = حفظ رمز فعلی" />
+      {% if profile.pg_admin_username %}<small class="muted">{% if profile.allow_pg_panel_access and profile.pg_login_allowed %}رمز پاسارگارد هم عوض می‌شود{% else %}فقط رمز وب‌پنل عوض می‌شود{% endif %}</small>{% endif %}
+    </label>
+    {% endif %}
+    {{ list_input('bot_admin_ids', 'آیدی ادمین‌های ربات اختصاصی', profile.bot_admin_ids or '', kind='telegram', placeholder='123456789', help='فقط در ربات همین نماینده مدیر می‌شوند.') }}
+    {% if miniapp_status %}
+    <p class="muted" role="status">مینی‌اپ فروشگاه: {{ miniapp_status }}</p>
+    {% endif %}
+  {% endcall %}
+
+  {% call ds_sec('پاسارگارد') %}
+        <label class="form-field">یوزرنیم پاسارگارد
+          <input name="pg_admin_username" value="{{ profile.pg_admin_username or '' }}" dir="ltr" />
+          <small class="muted">برای تغییر ادمین، رمز یا کلید API همان ادمین را هم بنویسید.</small>
+        </label>
+        <label class="form-field">نقش پاسارگارد
+          <select name="pg_role_id" class="select-block">
+            <option value="">—</option>
+            {% if profile.pg_role_id and profile.pg_role_id not in pg_roles | map(attribute='id') | list %}
+            <option value="{{ profile.pg_role_id }}" selected>نقش فعلی (#{{ profile.pg_role_id }})</option>
+            {% endif %}
+            {% for r in pg_roles %}
+            <option value="{{ r.get('id') }}" {% if profile.pg_role_id == r.get('id') %}selected{% endif %}>
+              {{ r.get('name') or r.get('id') }}
+            </option>
+            {% endfor %}
+          </select>
+        </label>
+    {% if profile.pg_admin_username %}
+    <label class="form-field">کلید API پاسارگارد
+      <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
+        placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API از پنل پاسارگارد{% endif %}" />
+      <small class="muted">به‌جای رمز استفاده می‌شود. {% if pg_api_key_ready %}<span class="badge approved">ذخیره شده</span>{% endif %}</small>
+    </label>
+    {% if pg_api_key_ready %}
+    <div class="ui-switch-list">
+      {{ switch('clear_pg_api_key', 'حذف کلید API', checked=false, help='دوباره با رمز وصل می‌شود') }}
+    </div>
+    {% endif %}
+    {% endif %}
+    <input type="hidden" name="pg_access_shown" value="1" />
+    <input type="hidden" name="pg_login_shown" value="1" />
+    <div class="ds-rows">
+      {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در پنل و ربات', 'خاموش: این صفحه‌ها را نمی‌بیند.', checked=profile.allow_pg_panel_access) }}
+      {{ ds_switch('pg_login_allowed', 'ورود به خود پاسارگارد', 'بعد از روشن کردن، رمز تازه هم بگذارید.', checked=profile.pg_login_allowed) }}
+      {{ ds_switch('share_pg_panel_url', 'ارسال لینک پاسارگارد', 'فقط وقتی ورودش روشن است فرستاده می‌شود.', checked=profile.share_pg_panel_url) }}
+    </div>
+  {% endcall %}
+
+  <div class="actions">
+    <button class="btn btn-block" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره</button>
+  </div>
+</form>
+{% if profile.pg_password_rotation_enc or (pg_api_key_ready and not (profile.allow_pg_panel_access and profile.pg_login_allowed)) %}
+<section class="edit-section">
+  {% if not (profile.allow_pg_panel_access and profile.pg_login_allowed) and pg_api_key_ready %}
+  <div class="flash warn" role="status">ورود بسته است ولی کلید API هنوز کار می‌کند. اگر نماینده کلید را دارد، باطلش کنید.</div>
+  {% endif %}
+  {% if profile.pg_password_rotation_enc %}
+  <div class="flash warn">تغییر رمز هنوز تأیید نشده؛ شاید رمز قبلی کار کند.</div>
+  <form method="post" action="/resellers/{{ user.id }}/pg-password-rotation" class="form-stack"
+        data-confirm="رمز تازهٔ ذخیره‌شده دوباره به پاسارگارد فرستاده شود؟ این رمز برای نماینده ارسال نمی‌شود."
+        data-confirm-title="تکرار تغییر رمز پاسارگارد">
+    <div class="actions">
+      <button class="btn btn-ghost" type="submit">{{ btn_icon('refresh', 'btn-ico') }}تکرار تغییر رمز پاسارگارد</button>
+    </div>
+  </form>
+  {% endif %}
 </section>
 {% endif %}
 
-<section class="edit-section">
-  <header class="edit-section-head">
+<div class="fold-group">
+<h2 class="hub-group-title">پرونده</h2>
+<div class="fold-list">
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تگ ریسک</h3>
+    <p class="muted">فقط کارکنان می‌بینند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/resellers/{{ user.id }}/color-tag" class="form-stack" data-color-tag-form>
+    {% set selected_color = (user.color_tag or 'green') %}
+    {% include "_color_tag_picker.html" %}
+    <div class="actions">
+      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تگ ریسک</button>
+    </div>
+  </form>
+  </div>
+</details>
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تغییر نقش کاربر</h3>
+    <p class="muted">نقش فعلی: {{ role_label(user) }}</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% if shows_bot_admin(user) | trim %}
+  {{ bot_admin_role_lock() }}
+  {% else %}
+  <form method="post" action="/resellers/{{ user.id }}/role" class="form-stack user-edit-role-form"
+        data-confirm="نقش این کاربر تغییر کند؟"
+        data-confirm-title="تأیید تغییر نقش"
+        data-confirm-label="اعمال نقش">
+    <div class="user-edit-inline-row">
+      <label class="form-field user-edit-grow">نقش جدید
+        <select name="role" class="select-block">
+          <option value="user" {% if user.role=='user' %}selected{% endif %}>کاربر</option>
+          <option value="reseller" {% if user.role=='reseller' %}selected{% endif %}>نماینده</option>
+        </select>
+      </label>
+      <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>
+    </div>
+  </form>
+  {% endif %}
+  </div>
+</details>
+</div>
+</div>
+
+<div class="fold-group">
+<h2 class="hub-group-title">حذف</h2>
+<div class="fold-list">
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>حذف نمایندگی</h3>
-    <p class="muted">پروفایل نماینده و ادمین پاسارگارد او حذف می‌شود و نقشش به «کاربر» برمی‌گردد. علت برای او در تلگرام فرستاده می‌شود.</p>
-  </header>
+    <p class="muted">نمایندگی و ادمین پاسارگارد حذف می‌شود. دلیل برایش فرستاده می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   <form method="post" action="/resellers/{{ user.id }}/delete" class="form-stack"
         data-confirm="نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود."
         data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
@@ -565,13 +581,14 @@
     <input type="hidden" name="reason" value="" />
               <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف نمایندگی</button>
   </form>
-</section>
-
-<section class="edit-section">
-  <header class="edit-section-head">
+  </div>
+</details>
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>حذف کامل کاربر</h3>
-    <p class="muted">حساب، نمایندگی، ادمین پاسارگارد و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.</p>
-  </header>
+    <p class="muted">حساب و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌ها برای همیشه حذف می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   {% if (user.wallet_balance or 0) > 0 %}
   <div class="flash warn user-edit-wallet-delete-warn" role="alert">
     <div class="flash-copy">
@@ -592,4 +609,7 @@
     <input type="hidden" name="reason" value="" />
               <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف کامل کاربر</button>
   </form>
-</section>
+  </div>
+</details>
+</div>
+</div>

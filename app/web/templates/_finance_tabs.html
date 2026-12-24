@@ -1,6 +1,8 @@
 {# «مالی» tab strip, shared by the finance page and the finance pages that live on their own route
-   (PAYG report, emergency and reservation desks). ``access`` is a ``FinanceTabAccess``. The pages where someone
-   waits for a decision share the «نیازمند اقدام» tab and get a second row of their own. #}
+   (emergency and reservation desks). ``access`` is a ``FinanceTabAccess``. The pages where someone waits for a
+   decision share the «منتظر» tab; the filter capsule under the strip moves between them. #}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import filter_menu %}
 {% macro _tab(current, key, href, label, dot='') -%}
 <a class="{% if current==key %}active{% endif %}{% if dot %} finance-tab-cancel{% endif %}" href="{{ href }}"{% if current==key %} aria-current="page"{% endif %}>
   {%- if dot %}<span class="nav-item-label"><span>{{ label }}</span><i class="nav-dot" aria-label="{{ dot }}"></i></span>{% else %}{{ label }}{% endif -%}
@@ -10,17 +12,24 @@
 {% macro finance_tabs(finance_tab, access, cancel_alert=false) -%}
 {%- set action_tabs = access.action_tabs() -%}
 {%- set in_action = finance_tab in action_tabs | map(attribute='key') | list -%}
-{%- set cancel_dot = 'درخواست لغو در انتظار' if cancel_alert else '' -%}
 <nav class="section-tabs" aria-label="مالی">
-  {% if access.orders or access.payments %}{{ _tab(finance_tab, 'reports', '/finance?tab=reports', 'گزارشات') }}{% endif %}
-  {% if access.orders %}{{ _tab(finance_tab, 'orders', '/finance?tab=orders', 'سفارشات') }}{% endif %}
+  {% if action_tabs %}{{ _tab('action' if in_action else '', 'action', action_tabs[0].href, 'منتظر', 'درخواست لغو در انتظار' if cancel_alert else '') }}{% endif %}
+  {% if access.orders %}{{ _tab(finance_tab, 'orders', '/finance?tab=orders', 'سفارش‌ها') }}{% endif %}
   {% if access.payments %}{{ _tab(finance_tab, 'payments', '/finance?tab=payments', 'پرداخت‌ها') }}{% endif %}
-  {% if action_tabs %}{{ _tab('action' if in_action else '', 'action', action_tabs[0].href, 'نیازمند اقدام', cancel_dot if not in_action else '') }}{% endif %}
-  {% if access.orders and access.payg %}{{ _tab(finance_tab, 'payg', '/finance/payg', 'نمایندگان PAYG') }}{% endif %}
+  {% if access.orders or access.payments %}{{ _tab('reports' if finance_tab == 'payg' else finance_tab, 'reports', '/finance?tab=reports', 'گزارش') }}{% endif %}
 </nav>
-{% if in_action and action_tabs | length > 1 %}
-<nav class="section-tabs settings-subtabs" aria-label="نیازمند اقدام">
-  {% for tab in action_tabs %}{{ _tab(finance_tab, tab.key, tab.href, tab.label, cancel_dot if tab.key == 'cancellations' else '') }}{% endfor %}
-</nav>
-{% endif %}
+{%- endmacro %}
+
+{# The tools row of a page under «منتظر»: a search in the rows on the page and the capsule that names the open kind of
+   work. ``target`` is the id of the element that holds the rows (list-find.js); without it there is no search. #}
+{% macro waiting_tools(finance_tab, access, target='', placeholder='نام یا شماره') -%}
+{%- set ns = namespace(options=[]) -%}
+{%- for tab in access.action_tabs() %}{% set ns.options = ns.options + [{'label': tab.label, 'href': tab.href, 'active': tab.key == finance_tab}] %}{% endfor -%}
+<div class="search-bar waiting-tools"{% if target %} data-list-find="{{ target }}" role="search"{% endif %}>
+  {%- if target %}
+  <label class="search-bar-field"><input type="search" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" autocomplete="off" /></label>
+  <span class="search-submit" aria-hidden="true">{{ icon('search') }}</span>
+  {%- endif %}
+  {%- if ns.options | length > 1 %}{{ filter_menu([{'title': 'نوع کار', 'options': ns.options}], 'نوع کار') }}{% endif %}
+</div>
 {%- endmacro %}

@@ -10,12 +10,7 @@
 <form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="appearance-form">
   <div class="card settings-card">
     <h2>هویت در تلگرام</h2>
-    <p class="muted update-card-caption">
-      این مقادیر مستقیم با Bot API روی پروفایل ربات اعمال می‌شوند
-      (<code dir="ltr">setMyName</code>، <code dir="ltr">setMyShortDescription</code>،
-      <code dir="ltr">setMyDescription</code>، <code dir="ltr">setMyProfilePhoto</code>).
-      {% if ap.get('bot_username') %}ربات فعلی: <strong dir="ltr">@{{ ap.bot_username }}</strong>{% endif %}
-    </p>
+    <p class="muted update-card-caption">{% if ap.get('bot_username') %}ربات فعلی: <strong dir="ltr">@{{ ap.bot_username }}</strong>{% else %}همان چیزی که مشتری در پروفایل ربات می‌بیند.{% endif %}</p>
     {% if appearance_sync_err %}
     <div class="flash err">{{ appearance_sync_err }}</div>
     {% elif appearance_sync_ok %}
@@ -26,19 +21,19 @@
         <label>نام نمایشی ربات
           <input name="bot_tg_name" id="ap-name" type="text" maxlength="64"
                  value="{{ ap.get('bot_tg_name','') }}" required />
-          <small class="muted">حداکثر ۶۴ کاراکتر — در هدر چت و پروفایل دیده می‌شود</small>
+          <small class="muted">حداکثر ۶۴ حرف</small>
         </label>
       </div>
       <div class="setting-item full">
         <label>کپشن / درباره ربات
           <textarea name="bot_tg_short_description" id="ap-caption" rows="3" maxlength="120">{{ ap.get('bot_tg_short_description','') }}</textarea>
-          <small class="muted">حداکثر ۱۲۰ کاراکتر — متن About در صفحه پروفایل و هنگام اشتراک‌گذاری ربات</small>
+          <small class="muted">حداکثر ۱۲۰ حرف؛ زیر نام ربات</small>
         </label>
       </div>
       <div class="setting-item full">
         <label>متن وسط صفحه (اولین نمایش)
           <textarea name="bot_tg_description" id="ap-middle" rows="4" maxlength="512">{{ ap.get('bot_tg_description','') }}</textarea>
-          <small class="muted">حداکثر ۵۱۲ کاراکتر — همان متنی که وسط چت خالی قبل از /start دیده می‌شود</small>
+          <small class="muted">حداکثر ۵۱۲ حرف؛ پیش از زدن استارت</small>
         </label>
       </div>
       <div class="setting-item full">
@@ -52,7 +47,6 @@
             <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
             <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
           </label>
-          <small class="muted">فقط JPG — از API تلگرام روی پروفایل ربات ست می‌شود</small>
           {% if ap.get('bot_tg_photo') %}
           <div class="ap-photo-row">
             <img id="ap-photo-current" src="/media/{{ ap.bot_tg_photo }}" alt="عکس فعلی" class="ap-photo-thumb" />

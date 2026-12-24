@@ -6,7 +6,7 @@
 <div class="flash err pg-quota-banner" role="alert">
   <div class="flash-copy">
     <strong>سقف تعداد کاربران پر شده است</strong>
-    <span>محدودیت تعداد کاربران شما به پایان رسیده — تا افزایش سهمیه، ساخت کاربر جدید ممکن نیست.</span>
+    <span>سهم کاربر شما تمام شده؛ کاربر تازه ساخته نمی‌شود.</span>
   </div>
 </div>
 {% endif %}
@@ -14,7 +14,7 @@
 <div class="flash err pg-quota-banner" role="alert">
   <div class="flash-copy">
     <strong>سقف حجم تمام شده است</strong>
-    <span>محدودیت حجم شما به پایان رسیده — تا افزایش سهمیه، تحویل سرویس جدید ممکن نیست.</span>
+    <span>سهم حجم شما تمام شده؛ سرویس تازه تحویل نمی‌شود.</span>
   </div>
 </div>
 {% endif %}
@@ -29,7 +29,7 @@
     </svg>
     <div class="home-gauge-center">
       {% if meter.has_limit and meter.remain_pct is number %}
-      <strong>{{ '%.0f'|format(meter.remain_pct) }}٪</strong>
+      <strong>{{ '%.0f'|format(meter.remain_pct) | fa }}٪</strong>
       <span>مانده</span>
       {% else %}
       <strong>—</strong>
@@ -40,10 +40,10 @@
   <div class="home-gauge-meta">
     <span class="home-gauge-label">{{ label }}</span>
     {% if meter.has_limit %}
-    <span class="muted num-ratio">{{ meter.ratio_text or (meter.used_text ~ '/' ~ meter.limit_text) }}</span>
-    <small class="muted">باقی‌مانده {{ meter.remain_text }}</small>
+    <span class="muted num-ratio">{{ (meter.ratio_text or (meter.used_text ~ '/' ~ meter.limit_text)) | fa }}</span>
+    <small class="muted">باقی‌مانده {{ meter.remain_text | fa }}</small>
     {% else %}
-    <span class="muted num-ratio">{{ meter.used_text }}</span>
+    <span class="muted num-ratio">{{ meter.used_text | fa }}</span>
     <small class="muted">بدون سقف</small>
     {% endif %}
   </div>

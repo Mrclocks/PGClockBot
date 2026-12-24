@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#09090b" id="meta-theme-color" />
+  <meta name="theme-color" content="#000000" id="meta-theme-color" />
   {% set is_customer = audience|default('panel') == 'customer' %}
   <title>{{ title }}{% if not is_customer %} · {{ pwa_name|default('MrClockBot') }}{% endif %}</title>
   <script>
@@ -17,22 +17,18 @@
       var theme = pref === "light" ? "light" : pref === "dark" ? "dark" : dark ? "dark" : "light";
       d.setAttribute("data-theme", theme);
       var meta = document.getElementById("meta-theme-color");
-      if (meta) meta.setAttribute("content", theme === "light" ? "#fafafa" : "#09090b");
+      if (meta) meta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#000000");
     } catch (e) {}
   })();
   </script>
   <link rel="stylesheet" href="/static/fonts.css?v={{ asset_v('fonts.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel.css?v={{ asset_v('panel.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
 </head>
 <body class="panel-status-body">
   <div class="panel-status{% if guide_steps %} panel-status--guided{% endif %}" data-status="{{ code }}">
-    <div class="panel-status-atmosphere" aria-hidden="true">
-      <span class="panel-status-orb panel-status-orb-a"></span>
-      <span class="panel-status-orb panel-status-orb-b"></span>
-      <span class="panel-status-grid"></span>
-    </div>
-
     {# Customers share this host with the seller panel: no panel brand, version or sign-in links. #}
     {% if not is_customer %}
     <header class="panel-status-brand">
@@ -46,9 +42,6 @@
 
     <main class="panel-status-stage">
       <article class="panel-status-card" aria-labelledby="panel-status-title">
-        <div class="panel-status-card-accent" aria-hidden="true"></div>
-        <p class="panel-status-watermark" dir="ltr" aria-hidden="true">{{ watermark|default(code) }}</p>
-
         {# The badge is the icon of the status, from the shared set. #}
         {% set code_s = code|string %}
         {% set badge = 'check-circle' if code_s in ('ok', '200') else ('search' if code_s == '404' else ('warn' if code_s in ('500', 'error') else ('lock' if code_s == '403' else 'alert'))) %}
@@ -108,7 +101,7 @@
           <a class="btn btn-ghost" href="{{ secondary_href }}">{{ label_icon(secondary_label, fallback='home') }}{{ secondary_label }}</a>
           {% endif %}
           {% if show_close_button %}
-          <button type="button" class="btn panel-status-close-btn" id="panel-status-close">{{ icon('close', 'btn-ico') }}
+          <button type="button" class="btn{% if primary_href %} btn-ghost{% endif %} panel-status-close-btn" id="panel-status-close">{{ icon('close', 'btn-ico') }}
             {{ close_button_label|default('بستن') }}
           </button>
           {% endif %}
@@ -118,7 +111,7 @@
     </main>
 
     <footer class="panel-status-foot muted">
-      {{ footer|default('اگر مشکل ادامه داشت، از حساب خارج شوید و دوباره وارد شوید.') }}
+      {{ footer|default('اگر درست نشد، خارج و دوباره وارد شوید.') }}
     </footer>
   </div>
   {% if primary_href and primary_fallback_href|default('') %}

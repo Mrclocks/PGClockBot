@@ -1,75 +1,49 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header %}
-{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% from "_ds.html" import ds_sec %}
+{% from "_settings_hub.html" import settings_area_header %}
 {% block title %}{% if is_owner %}تنظیمات سیستم{% else %}حساب و امنیت{% endif %}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% if staff.role == 'admin' %}
-{{ settings_area_header(system_settings_groups('security'), 'security', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
-{{ settings_menu(system_settings_nav('security'), tone='neutral') }}
+{{ settings_area_header(system_settings_groups('security'), 'security', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='security') }}
 {% else %}
-{{ page_header('panel-settings', 'حساب و امنیت', 'neutral', help='settings-panel') }}
+{{ page_header('panel-settings', 'حساب و امنیت', 'neutral', help='security', back='/panel-settings', back_label='تنظیمات') }}
 {% endif %}
 
-{% if identity_help %}
-{# Phase D4 Q4: role-channel identity guidance #}
-<div class="card settings-card" id="identity-help">
-  <h2>{{ identity_help.title }}</h2>
-  <ul class="muted muted-list identity-help-lines">
-    {% for line in identity_help.lines %}
-    <li>{{ line }}</li>
-    {% endfor %}
-  </ul>
-</div>
-{% endif %}
 
 <form method="post" action="/security/credentials" class="settings-form" autocomplete="off" id="security-credentials-form">
   <div class="card settings-card">
     {% set login_fixed = principal_login or (shop_login and shop_login.has_pg_admin) %}
     {% if login_fixed %}
     <h2>تغییر رمز</h2>
-    <p class="muted update-card-caption">
-      یوزر ورود شما همان یوزر ادمین پاسارگارد است:
-      <strong dir="ltr">{{ principal_login or shop_login.pg_username }}</strong>.
-      این یوزر بعد از ساخت فروشگاه عوض نمی‌شود؛ رمز جدید هم‌زمان در وب‌پنل و پاسارگارد اعمال می‌شود.
-      {% if shop_login and shop_login.is_split %}یوزر فعلی ورود وب شما <strong dir="ltr">{{ shop_login.web_username }}</strong> است و با ذخیره به یوزر پاسارگارد تغییر می‌کند.{% endif %}
-      برای تغییر، یوزر و رمز فعلی را وارد کنید.
-      رمز جدید طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
-    </p>
+    <p class="muted update-card-caption">نام ورود: <strong dir="ltr">{{ principal_login or shop_login.pg_username }}</strong>. رمز در وب‌پنل و پاسارگارد عوض می‌شود. {% if shop_login and shop_login.is_split %}نام وب <strong dir="ltr">{{ shop_login.web_username }}</strong> هم با ذخیره یکی می‌شود.{% endif %}</p>
     {% else %}
     <h2>تغییر نام کاربری و رمز</h2>
-    <p class="muted update-card-caption">
-      یوزر فعلی:
-      <strong dir="ltr">{{ current_username }}</strong>.
-      برای تغییر، یوزر و رمز قدیم را خودتان وارد کنید؛ سپس مقادیر جدید را بنویسید.
-      {% if staff.role == 'reseller' %}نام کاربری نماینده باید با قوانین پاسارگارد سازگار باشد (۳ تا ۱۲۸ کاراکتر؛ حروف انگلیسی، عدد و - _ @ .؛ بدون دو نماد پشت‌سرهم) و معمولاً حروف کوچک است.{% else %}نام کاربری باید با قوانین پاسارگارد سازگار باشد: ۳ تا ۱۲۸ کاراکتر؛ فقط حروف انگلیسی، عدد و - _ @ .؛ بدون دو نماد پشت‌سرهم.{% endif %}
-      رمز جدید طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
-    </p>
+    <p class="muted update-card-caption">نام فعلی: <strong dir="ltr">{{ current_username }}</strong></p>
     {% endif %}
     <div class="settings-grid">
       <div class="setting-item">
-        <label>یوزر قدیم
+        <label>نام کاربری فعلی
           <input name="old_username" required minlength="3" maxlength="64" dir="ltr"
                  value="" placeholder="user_name" autocomplete="off" autocapitalize="off"
                  autocorrect="off" spellcheck="false" />
-          <small class="muted">همان نام کاربری فعلی ورود</small>
         </label>
       </div>
       <div class="setting-item">
-        <label>رمز قدیم
+        <label>رمز فعلی
           <div class="pw-field">
             <input id="sec-old-pass" name="current_password" type="password" required autocomplete="current-password" dir="ltr" placeholder="••••••••" />
             <button type="button" class="pw-toggle" data-pw-for="sec-old-pass" aria-label="نمایش رمز" aria-pressed="false">
               {{ icon('eye', 'pw-ico') }}
             </button>
           </div>
-          <small class="muted">رمز فعلی پنل</small>
         </label>
       </div>
       {% if not login_fixed %}
       <div class="setting-item">
-        <label>یوزر جدید
+        <label>نام کاربری جدید
           <input name="new_username" required minlength="3" maxlength="64" dir="ltr"
                  value="" placeholder="new_user" autocomplete="off" autocapitalize="off"
                  autocorrect="off" spellcheck="false"
@@ -86,7 +60,7 @@
               {{ icon('eye', 'pw-ico') }}
             </button>
           </div>
-          <small class="muted">حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ/کوچک و کاراکتر خاص</small>
+          <small class="muted">۱۲ نویسه یا بیشتر؛ دو عدد، دو حرف بزرگ، دو کوچک، یک نماد</small>
         </label>
       </div>
     </div>
@@ -96,6 +70,15 @@
   </div>
 </form>
 {% include "_security_account.html" %}
+{% if identity_help %}
+{% call ds_sec(identity_help.title, sid='identity-help', fold='هر نقش با کدام نام وارد می‌شود') %}
+  <ul class="muted muted-list identity-help-lines">
+    {% for line in identity_help.lines %}
+    <li>{{ line }}</li>
+    {% endfor %}
+  </ul>
+{% endcall %}
+{% endif %}
 <script>
 (function(){
   document.querySelectorAll('.pw-toggle[data-pw-for]').forEach((btn) => {

@@ -3,8 +3,8 @@
 {% from "macros.html" import page_header, empty_state %}
 {% block title %}سرویس‌های غیرفعال‌شده{% endblock %}
 {% block content %}
-{{ page_header('users', 'سرویس‌های غیرفعال‌شده', back='/users', back_label='کاربران') }}
-<p class="muted">سرویس‌هایی که مدیریت با ذکر علت خاموش کرده است. زمان باقی‌ماندهٔ هر سرویس حفظ شده و با فعال‌سازی دوباره از همان‌جا ادامه پیدا می‌کند. برای فعال‌سازی، سرویس را در صفحهٔ مشتری باز کنید.</p>
+{{ page_header('users', 'سرویس‌های غیرفعال‌شده', help='held-services', back='/users', back_label='کاربران') }}
+<p class="muted">روزهای مانده حفظ شده. برای روشن کردن، سرویس را در صفحهٔ مشتری باز کنید.</p>
 <div class="card card-flush">
   <table class="table">
     <thead><tr><th>سرویس</th><th>وضعیت</th><th class="col-hide-sm">علت</th><th class="col-hide-sm">توسط</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th></tr></thead>
@@ -23,5 +23,5 @@
     </tbody>
   </table>
 </div>
-{% if next_before %}<a class="btn btn-ghost" href="/services/held?before={{ next_before }}">قدیمی‌ترها</a>{% endif %}
+{% if next_before %}<a class="btn btn-ghost" href="/services/held?before={{ next_before }}">{{ icon('chev', 'btn-ico') }}قدیمی‌ترها</a>{% endif %}
 {% endblock %}

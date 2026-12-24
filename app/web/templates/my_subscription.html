@@ -6,7 +6,7 @@
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('payments', 'اشتراک من') }}
+{{ page_header('payments', 'اشتراک من', help='for-resellers', back='/panel-settings', back_label='تنظیمات') }}
 
 {{ my_account_tabs('subscription') }}
 
@@ -17,7 +17,7 @@
 {% set current = ov.choices | selectattr('relation', 'equalto', 'current') | first %}
 {% set others = ov.choices | rejectattr('relation', 'equalto', 'current') | list %}
 {% if not ov.usage %}
-<div class="flash warn">مصرف فعلی از پنل خوانده نشد؛ بسته‌های کوچک‌تر هنگام خرید دوباره بررسی می‌شوند.</div>
+<div class="flash warn">مصرف خوانده نشد؛ بستهٔ کوچک‌تر هنگام خرید بررسی می‌شود.</div>
 {% endif %}
 <div class="sub-top">
   <section class="card sub-stack" aria-labelledby="sub-status-title">
@@ -53,7 +53,7 @@
   <ul class="sub-packs">{% for choice in others %}{{ package_box(choice, wallet, ov.generation, csrf_token) }}{% endfor %}</ul>
 </section>
 {% endif %}
-<p class="muted">با تمدید یا تغییر بسته، هزینه از کیف پول کم می‌شود و در بستهٔ مدت‌دار، مصرف بستهٔ شما از صفر شروع می‌شود؛ سرویس و مصرف مشتریانتان تغییری نمی‌کند.</p>
+<p class="muted">هزینه از کیف پول کم و مصرف بسته صفر می‌شود. سرویس مشتری‌ها تغییر نمی‌کند.</p>
 {% endif %}
 </div>
 {% endblock %}
