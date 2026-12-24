@@ -36,8 +36,9 @@
 {% endcall %}
 
 <div class="card">
-  <div class="card-flush-head"><h2>{{ record.amount | money }} تومان</h2>{{ deposit_badge(record) }}</div>
   <ul class="bc-lines">
+    {{ line('مبلغ', (record.amount | money) ~ ' تومان') }}
+    {{ line('وضعیت', deposit_badge(record) | striptags) }}
     {{ line('منبع', 'ثبت دستی' if is_manual else 'ربات، پرداخت ' ~ (record.payment_ref | fa)) }}
     {{ line('شمارهٔ پیگیری', record.tracking_number | fa if record.tracking_number, true) }}
     {{ line('تاریخ واریز', paid_on_text(record.paid_on) | fa, true) }}
@@ -56,8 +57,9 @@
 </div>
 
 {% if account_link or link_error %}
+<section class="settings-group">
+<h2 class="hub-group-title">لینک اکانت</h2>
 <div class="card">
-  <h2>لینک اکانت</h2>
   {% if link_error %}<p class="muted" role="status">{{ link_error }}</p>{% else %}
   <div class="magic-link-item">
     <span class="magic-link-label" id="deposit-link-label">برای مشتری بفرستید</span>
@@ -69,11 +71,13 @@
   {% if account_qr %}<img class="deposit-qr" src="data:image/png;base64,{{ account_qr }}" alt="QR لینک اکانت" />{% endif %}
   {% endif %}
 </div>
+</section>
 {% endif %}
 
 {% if needs_check and is_manual %}
+<section class="settings-group">
+<h2 class="hub-group-title">تحویل نیاز به بررسی دارد</h2>
 <div class="card">
-  <h2>تحویل نیاز به بررسی دارد</h2>
   <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>نتیجهٔ تحویل معلوم نیست.{% if not can_check %} اول سرویس را در پنل ببینید.{% endif %}{% if record.delivery_note %} خطا: <bdi>{{ record.delivery_note }}</bdi>{% endif %}</span></div>
   {% if can_check %}
   <form method="post" action="/deposits/{{ record.id }}/check">
@@ -84,11 +88,13 @@
   <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-retry">{{ btn_icon('refresh', 'btn-ico') }}تحویل نشده؛ اجازهٔ تلاش دوباره</button>
   {% endif %}
 </div>
+</section>
 {% endif %}
 
 {% if can_deliver and sale_kinds and not choices %}
-<div class="card" id="sell">
-  <h2>ساخت یا تمدید اکانت</h2>
+<section class="settings-group" id="sell">
+<h2 class="hub-group-title">ساخت یا تمدید اکانت</h2>
+<div class="card">
   {% if record.delivery_note and not flash_err %}<div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>آخرین تلاش انجام نشد: <bdi>{{ record.delivery_note }}</bdi></span></div>{% endif %}
   <form method="post" action="/deposits/{{ record.id }}/sell" class="form-stack" id="deposit-sale-form" data-confirm="از همین واریز اکانت ساخته یا تمدید شود؟">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -96,11 +102,13 @@
     <button type="submit" class="btn">{{ btn_icon('check', 'btn-ico') }}انجام شود</button>
   </form>
 </div>
+</section>
 {% endif %}
 
 {% if can_deliver %}
-<div class="card" id="deliver">
-  <h2>تحویل به مشتری ربات</h2>
+<section class="settings-group" id="deliver">
+<h2 class="hub-group-title">تحویل به مشتری ربات</h2>
+<div class="card">
   {% if not choices %}
   <p class="muted">مشتری را پیدا کنید تا سرویس در حسابش بیاید.</p>
   <form method="get" action="/deposits/{{ record.id }}#deliver" class="search-bar">
@@ -148,6 +156,7 @@
   {% endif %}
   {% endif %}
 </div>
+</section>
 {% endif %}
 </div>
 

@@ -15,8 +15,9 @@
 
 <form method="post" action="{{ miniapp_brand_action }}" class="settings-form" id="miniapp-brand-form">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">ظاهر مینی‌اپ</h2>
   <div class="card settings-card">
-    <h2>ظاهر مینی‌اپ</h2>
     <p class="muted update-card-caption">نام و لوگو از <a href="{{ settings_base }}?tab=appearance">هویت ربات</a> می‌آید.</p>
     <fieldset class="miniapp-accent" data-miniapp-accent>
       <legend>رنگ برند</legend>
@@ -46,10 +47,12 @@
       </div>
     </div>
   </div>
+  </section>
 
   {% if not shop_mode %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">مینی‌اپ فروشگاه نمایندگان</h2>
   <div class="card settings-card">
-    <h2>مینی‌اپ فروشگاه نمایندگان</h2>
     <div class="settings-grid">
       <div class="setting-item full">
         <label class="toggle-row ui-switch-row">
@@ -66,6 +69,7 @@
     </div>
     <p class="muted update-card-caption">آدرس: {% if miniapp_url %}<code dir="ltr">{{ miniapp_url }}</code>{% else %}هنوز HTTPS فعال نیست{% endif %} · <a href="/settings?tab=ssl#miniapp-domain">تغییر دامنه</a></p>
   </div>
+  </section>
   {% endif %}
 
   <div class="actions sticky-actions">

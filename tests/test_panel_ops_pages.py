@@ -47,7 +47,7 @@ class OpsPagesCase(RoutesHarness):
 
     async def health_badge(self) -> str:
         page = (await self.call(OWNER_SESSION, "GET", "/settings?tab=backup")).text
-        [badge] = re.findall(r'backup-health-tag[^>]*>([^<]*)<', page)
+        [badge] = re.findall(r'<td class="li-badge"><span class="badge[^>]*>([^<]*)<', page)
         return badge
 
     async def post_form(self, path: str, *, session: dict = OWNER_SESSION):
@@ -142,7 +142,7 @@ class BackupVerifyTests(OpsPagesCase):
                 patch("app.services.backup.validate_backup_archive", return_value=(False, "بکاپ معیوب", None)):
             response = await self.post_form("/backup/verify-last")
             self.assertIn("بکاپ معیوب", unquote(response.headers["location"]))
-            self.assertEqual(await self.health_badge(), "ناموفق")
+            self.assertEqual(await self.health_badge(), "ناسالم")
 
     async def test_a_sound_backup_is_shown_as_healthy(self) -> None:
         with patch("app.services.backup.list_backups", return_value=[BACKUP]), \

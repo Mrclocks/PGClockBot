@@ -20,7 +20,7 @@
 {% from "macros.html" import setting_help, setting_guide_link, setting_guides %}
 {% set _pay_on = ['1', 'true', 'yes', 'on'] %}
 <div class="settings-domain-stack">
-<form method="post" action="{{ settings_form_action }}" enctype="multipart/form-data" class="settings-form">
+<form method="post" action="{{ settings_form_action }}" enctype="multipart/form-data" class="settings-form" data-autosave>
   {% for group_name in tab_groups %}
   {% set fields = groups[group_name] %}
   {% set gate_key = pay_settings_gate.get(group_name) %}

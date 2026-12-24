@@ -1,6 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
+<section class="settings-group">
+<h2 class="hub-group-title">لینک‌های سریع ربات</h2>
 <div class="card settings-card">
-  <h2>لینک‌های سریع ربات</h2>
   {% if bot_username %}
   <p class="muted update-card-caption">مشتری با این لینک‌ها مستقیم به همان بخش <span dir="ltr">@{{ bot_username }}</span> می‌رود.</p>
   {% else %}
@@ -28,3 +29,4 @@
     {% endfor %}
   </div>
 </div>
+</section>

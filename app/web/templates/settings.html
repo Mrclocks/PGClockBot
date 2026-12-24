@@ -54,11 +54,12 @@
     {% include "_settings_links.html" %}
   {% elif tab == 'limits' %}
     {% include "_settings_entry_approval.html" %}
-    <form method="post" action="/settings?tab=limits" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab=limits" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         {% include "_settings_group_notice.html" %}
         <div class="settings-grid">
         {% for field in fields %}
@@ -66,34 +67,38 @@
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره محدودیت‌ها</button>
       </div>
     </form>
   {% elif tab == 'guides' %}
-    <form method="post" action="/settings?tab=guides" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab=guides" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         <div class="settings-grid">
         {% for field in fields %}
           {% include "_settings_field.html" %}
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره آموزش‌ها</button>
       </div>
     </form>
   {% elif tab == 'terms' %}
-    <form method="post" action="/settings?tab=terms" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab=terms" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         {% include "_settings_group_notice.html" %}
         <div class="settings-grid">
         {% for field in fields %}
@@ -101,17 +106,19 @@
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
       </div>
     </form>
   {% elif tab == 'forcejoin' %}
-    <form method="post" action="/settings?tab=forcejoin" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab=forcejoin" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         {% include "_settings_group_notice.html" %}
         <div class="settings-grid">
         {% for field in fields %}
@@ -119,6 +126,7 @@
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
@@ -132,23 +140,26 @@
     {% set settings_base = '/settings' %}
     {% include "_settings_miniapp.html" %}
   {% elif tab == 'menu' %}
+    {% set menu_action = '/settings?tab=menu' %}
     {% include "_settings_menu.html" %}
     {% set reset_action = '/settings?tab=menu' %}
     {% set reset_confirm = 'چیدمان منو به حالت اول برگردد؟' %}
     {% include "_settings_reset_defaults.html" %}
   {% elif tab == 'naming' %}
     {% include "_settings_naming.html" %}
-    <form method="post" action="/settings?tab=naming" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab=naming" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         <div class="settings-grid">
         {% for field in fields %}
           {% include "_settings_field.html" %}
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره نام‌گذاری</button>
@@ -166,17 +177,19 @@
     {% if tab == 'service_import' %}
       {% include "_settings_service_import.html" %}
     {% endif %}
-    <form method="post" action="/settings?tab={{ tab }}" enctype="multipart/form-data" class="settings-form" id="settings-form">
+    <form method="post" action="/settings?tab={{ tab }}" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
+      <section class="settings-group">
+      {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
       <div class="card settings-card">
-        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         <div class="settings-grid">
         {% for field in fields %}
           {% include "_settings_field.html" %}
         {% endfor %}
         </div>
       </div>
+      </section>
       {% endfor %}
       <div class="actions sticky-actions">
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>

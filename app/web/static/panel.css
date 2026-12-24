@@ -4391,20 +4391,6 @@ form.settings-form > .actions.sticky-actions,
   font-size: var(--fs-3);
   line-height: 1.5;
 }
-.snap-list { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
-.snap-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--bg-card);
-}
-.snap-row strong { display: block; font-size: var(--fs-3); }
-.snap-row small { color: var(--muted-fg); font-size: var(--fs-2); }
 
 /* Topbar + hamburger (mobile) — fixed so it always stays on screen while scrolling */
 .topbar {
@@ -7224,11 +7210,6 @@ html[data-theme="light"] .home-period {
   border-color: var(--edge);
   background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
-.backup-health-tag {
-  margin-inline-start: var(--space-1);
-  vertical-align: middle;
-  font-size: var(--fs-2);
-}
 .inbox-dismiss-btn {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -7657,21 +7638,6 @@ html[data-theme="light"] .alert-dot {
 }
 html[data-theme="light"] .ticket-attach {
   background: var(--wash-1);
-}
-/* Top referrers: equal columns (user | invite count) */
-.col-count {
-  width: 50%;
-  white-space: nowrap;
-  text-align: center;
-}
-.table-compact th.col-count,
-.table-compact td.col-count {
-  width: 50%;
-  padding-inline: var(--space-2);
-}
-.loyalty-referrers .table-compact th:not(.col-count):first-child,
-.loyalty-referrers .table-compact td:not(.col-count):first-child {
-  width: 50%;
 }
 .home-panel-neutral {
   border: 1px solid var(--edge);
@@ -9446,9 +9412,6 @@ td.cell-wrap { white-space: normal; }
 .renew-form { margin-top: var(--space-2); }
 .backup-actions { flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .backup-auto-toggle { margin-top: var(--space-2); }
-.snap-row-wrap { flex-wrap: wrap; gap: var(--space-1); }
-.snap-main { flex: 1 1 220px; min-width: 0; }
-.snap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .color-tag-select option[style] { color: var(--opt-color); font-weight: 600; }
 
 /* A list search submits with the same round magnifier as the search in the header (DESIGN_SYSTEM.md §7). */
@@ -9538,7 +9501,7 @@ td.cell-wrap { white-space: normal; }
 #plan-category-board > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
 .plan-cat-head-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-sm-h); padding-inline: var(--card-pad) 0; }
 .plan-cat-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: var(--plan-cat-tone); }
-.plan-cat-name { font-size: var(--fs-row); font-weight: 700; color: var(--foreground); }
+.plan-cat-name { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .plan-cat-count { font-size: var(--fs-2); color: var(--muted-fg); }
 .plan-cat-actions { margin-inline-start: auto; display: flex; }
 /* The heading menu is always the round «⋯», on desktop too, whatever width the table has. */

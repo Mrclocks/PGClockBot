@@ -677,16 +677,14 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 
 /* Rows that change places (bot menu, club menu): a plain list in one card, not boxes in boxes. */
 .ds .dnd-cols { display: flex; flex-direction: column; gap: var(--section-gap); }
-.ds .settings-card .dnd-card { padding: 0; background: none; }
-.ds .dnd-card > h4 { margin: 0 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .ds .dnd-list { display: flex; flex-direction: column; gap: 0; min-height: var(--row-h); padding: 0; border: 0; background: none; }
 .ds .dnd-item { min-height: var(--row-h); padding: 0; border: 0; border-radius: 0; background: none; }
 .ds .dnd-item + .dnd-item { border-top: 1px solid var(--border); }
 /* Half of the room a row keeps around its 46px buttons, so the card ends 16 below the last one. */
 .ds .dnd-list { margin-bottom: calc((var(--ctl-h) - var(--row-h)) / 2); }
-.ds .pool-empty { display: grid; place-items: center; min-height: var(--row-h); padding-block: 0; }
+.ds .pool-empty:not([hidden]) { display: grid; place-items: center; min-height: var(--row-h); padding-block: 0; }
 /* Under a title the message is a line of the card, not a card of its own. */
-.ds :is(h2, h3) ~ .empty-state { padding-block: 0; }
+.ds .card:not(.card-flush) > :is(h2, h3) ~ .empty-state { padding-block: 0; }
 
 /* «متغیرهای پیام»: the name of a variable, an example, and the variable itself as a capsule that copies. */
 .var-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); }
@@ -700,18 +698,6 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
   padding-inline-start: calc(var(--space-2) + 32px + var(--space-1_5));
 }
 .upload-box > .upload-box-plus { position: absolute; top: calc(50% - 16px); inset-inline-start: var(--space-2); }
-
-/* The short tables of the shop overview are real tables: their first and last cells start and end where a list
-   row does, and a row is as tall as one. */
-.card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :first-child { padding-inline-start: var(--card-pad); }
-.card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :last-child { padding-inline-end: var(--card-pad); }
-.ov-table > .table-wrap > table > tbody > tr > td { height: var(--row-h); }
-/* Every column fits the card: a name or a kind takes a second line before a column is lost. */
-.ov-table > .table-wrap > table > tbody > tr > :is(td:first-child:not(.col-id), .col-type, .col-count) { white-space: normal; }
-.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :first-child:not(.col-id) { width: 60%; }
-@media (max-width: 359px) {
-  .ov-table > .table-wrap > table > :is(thead, tbody) > tr > :is(th, td) { padding-inline: var(--space-0); }
-}
 
 /* ===================================================================== 13. The narrowest phones (320)
    The bar gives each area the room its own name needs. */
@@ -736,3 +722,44 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 .li-title > .fin-dot { flex: 0 0 auto; display: inline-block; margin-inline-end: var(--space-1); }
 .sales-range { font-size: var(--fs-2); }
 .home-sales-card .home-sales-head { justify-content: space-between; }
+
+/* The answer of a setting that was saved on its own (settings-autosave.js): one capsule at the foot, with the way back. */
+.save-toast {
+  position: fixed; z-index: 5000; inset-inline: var(--space-2); bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  box-sizing: border-box; width: fit-content; min-width: 200px; max-width: min(420px, calc(100vw - 2 * var(--space-2))); min-height: var(--btn-h);
+  margin-inline: auto; padding: var(--space-0) var(--space-2); border-radius: var(--control-radius);
+  background: var(--menu-bg); color: var(--foreground); box-shadow: var(--menu-shadow); font-size: var(--fs-3);
+  animation: upload-toast-in var(--motion-fast) ease both;
+}
+.save-toast[data-tone="err"] { border-radius: var(--inner-radius); padding-block: var(--space-1); color: var(--destructive); }
+.save-toast button { flex: 0 0 auto; min-height: 44px; padding: 0 var(--space-1); border: 0; background: none; color: var(--brand-fg); font: inherit; font-weight: 600; cursor: pointer; }
+.save-toast button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (max-width: 900px) { html:has(.bottom-dock) .save-toast { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); } }
+@media (prefers-reduced-motion: reduce) { .save-toast { animation: none; } }
+/* The save button of such a form shows only while something typed waits for it, so it stays in sight. */
+form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bottom: var(--space-2); }
+@media (max-width: 900px) { html:has(.bottom-dock) form[data-autosave] > .actions:not([hidden]) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); } }
+/* A settings group is a title on the page and a card under it, as every other list is. */
+.settings-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.settings-group > .settings-card { margin: 0; }
+/* A long text on a settings page: one row that opens it (settings-text-rows.js). */
+.setting-text-row { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: 50px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.setting-text-row > .setting-copy { display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--space-hair); min-width: 0; }
+.setting-text-row strong { font-size: var(--fs-3); font-weight: 600; }
+.setting-text-row small { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.setting-text-row > .hub-chev { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted-fg); }
+.setting-text-row:active > * { opacity: 0.55; }
+.setting-text-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--space-1); }
+
+/* ===================================================================== 9. A card beside its list (side-card.js, from 1200)
+   The card is one more box of the page, not a sheet over it: no backdrop, the page's own shadow and corners. */
+:root { --beside-w: 400px; }
+.ui-modal[data-beside] { inset: var(--space-2) auto var(--space-2) var(--space-2); display: block; width: var(--beside-w); padding: 0; }
+.ui-modal[data-beside][hidden] { display: none; }
+.ui-modal[data-beside] > .ui-modal-backdrop { display: none; }
+.ui-modal.ds[data-beside] .ui-modal-panel, .ui-modal.ds[data-beside] .ui-modal-panel[data-scroll-shell="1"] { width: 100%; height: 100%; max-height: 100%; border-radius: var(--radius); box-shadow: none; }
+.ui-modal.ds[data-beside].is-swapped .ui-modal-panel { animation: none; }
+html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main :is(.main-body, .site-footer) { max-width: none; }
+html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main { padding-left: calc(var(--beside-w) + var(--space-2)); }
+.table-list-sm.li-tap > tbody > tr:has(.cell-name-link[aria-current="true"]) { background: var(--sel-soft); }

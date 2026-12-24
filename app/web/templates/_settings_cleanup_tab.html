@@ -8,13 +8,16 @@
 } %}
 <div class="settings-domain-stack">
   {% if not purge %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">پاکسازی</h2>
   <div class="card settings-card">
-    <h2>پاکسازی</h2>
     <p class="muted update-card-caption">دسترسی «حذف سفارش‌ها و پرداخت‌ها» لازم است.</p>
   </div>
+  </section>
   {% else %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">وضعیت پاکسازی</h2>
   <div class="card settings-card">
-    <h2>وضعیت پاکسازی</h2>
     <p class="muted update-card-caption">حذف برای همیشه است. اول تغییرها را ذخیره کنید.</p>
     <div class="home-panel-grid">
       <div class="stat">
@@ -41,11 +44,13 @@
       </form>
     </div>
   </div>
+  </section>
 
   <form method="post" action="{{ cleanup_settings_action }}" class="settings-form">
     {% if purge.expiry %}
+    <section class="settings-group">
+    <h2 class="hub-group-title">لغو خودکار خرید نیمه‌تمام</h2>
     <div class="card settings-card">
-      <h2>لغو خودکار خرید نیمه‌تمام</h2>
       <p class="muted update-card-caption">سفارش بدون رسید و پرداخت بعد از این مهلت لغو می‌شود. مشتری خبردار می‌شود.</p>
       <div class="order-purge-options">
         <label class="ui-switch-row">
@@ -62,10 +67,12 @@
         </label>
       </div>
     </div>
+    </section>
     {% endif %}
 
+    <section class="settings-group">
+    <h2 class="hub-group-title">تگ‌های حذف</h2>
     <div class="card settings-card">
-      <h2>تگ‌های حذف</h2>
       <p class="muted update-card-caption">وضعیت‌های روشن برای همیشه حذف می‌شوند. سرویس مشتری دست نمی‌خورد.</p>
       {% for section in purge.sections %}
       <h3 class="order-purge-title">{{ section.title }}</h3>
@@ -88,9 +95,11 @@
       </div>
       {% endfor %}
     </div>
+    </section>
 
+    <section class="settings-group">
+    <h2 class="hub-group-title">زمان‌بندی</h2>
     <div class="card settings-card">
-      <h2>زمان‌بندی</h2>
       <p class="muted update-card-caption">هر ساعت بررسی می‌شود.</p>
       <div class="order-purge-options">
         <label class="ui-switch-row">
@@ -107,6 +116,7 @@
         </label>
       </div>
     </div>
+    </section>
 
     <div class="actions sticky-actions">
       <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>

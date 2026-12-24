@@ -4,12 +4,14 @@
 {% block content %}
 {{ page_header('panel-settings', 'کدهای بازیابی', 'neutral', help='security', back='/security', back_label='حساب و امنیت') }}
 <div class="flash ok" role="status">ورود دومرحله‌ای روشن شد.</div>
+<section class="settings-group">
+<h2 class="hub-group-title">این کدها را همین حالا نگه دارید</h2>
 <div class="card">
-  <h2>این کدها را همین حالا نگه دارید</h2>
   <p class="muted">هر کد یک بار به‌جای گوشی کار می‌کند. دوباره نشان داده نمی‌شود.</p>
   <ul class="muted-list" dir="ltr">
     {% for code in recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}
   </ul>
   <div class="actions"><a class="btn" href="/security">نگه داشتم</a></div>
 </div>
+</section>
 {% endblock %}

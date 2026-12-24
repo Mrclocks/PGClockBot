@@ -9,8 +9,9 @@
 {% endif %}
 
 <form method="post" action="/settings?tab=ssl" class="form-stack settings-form" id="ssl-form">
+  <section class="settings-group">
+  <h2 class="hub-group-title">دامنهٔ پنل وب</h2>
   <div class="card settings-card">
-    <h2>دامنهٔ پنل وب</h2>
     <p class="muted update-card-caption">با وارد کردن دامنه، گواهی گرفته و HTTPS روشن می‌شود.</p>
 
     <div class="flash {% if st.certbot %}ok{% else %}warn{% endif %}">
@@ -53,10 +54,12 @@
       </div>
     </div>
   </div>
+  </section>
 
   {% set own_miniapp = st.pending_miniapp_domain or st.miniapp_domain %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">مینی‌اپ</h2>
   <div class="card settings-card" id="miniapp-domain">
-    <h2>مینی‌اپ</h2>
     <p class="muted update-card-caption">مینی‌اپ می‌تواند دامنهٔ جدا داشته باشد، مثل <code dir="ltr">app.example.com</code>.</p>
     <div class="settings-grid">
       <div class="setting-item full">
@@ -87,6 +90,7 @@
     </p>
     {% endif %}
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button type="submit" class="btn" name="action" value="issue" id="ssl-issue-btn" {% if st.running %}disabled{% endif %}>{{ icon('refresh' if st.has_cert else 'download', 'btn-ico') }}
@@ -108,8 +112,9 @@
   </div>
 </form>
 
+<section class="settings-group">
+<h2 class="hub-group-title">وضعیت گواهی</h2>
 <div class="card settings-card">
-  <h2>وضعیت گواهی</h2>
   {% if st.has_cert %}
   <p class="ssl-status-line">
     {% if st.ssl_enabled and not st.expired %}
@@ -162,6 +167,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
   </p>
   <p class="muted ssl-status-line">۱) دامنه را به IP سرور وصل کنید · ۲) پورت <code dir="ltr">80</code> باز باشد · ۳) گواهی بگیرید · ۴) با آدرس HTTPS وارد شوید (پورت <code dir="ltr">{{ st.web_port }}</code>)</p>
 </div>
+</section>
 
 <div class="ui-modal ds" id="ssl-done-modal" hidden>
   <div class="ui-modal-backdrop" data-ssl-modal-close></div>

@@ -6,7 +6,7 @@
 {% from "_ds.html" import ds_toggle_sec, ds_switch, ico %}
 {% from "_service_action_fields.html" import is_on, plan_scope_field, number_field, choice_field with context %}
 
-<form method="post" action="{{ settings_action }}" class="form-stack ds-page-form" id="settings-form">
+<form method="post" action="{{ settings_action }}" class="form-stack ds-page-form" id="settings-form" data-autosave>
   {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 
   {% call ds_toggle_sec('تمدید خودکار', 'با تمام شدن سرویس، هزینه از کیف پول مشتری کم می‌شود.', 's_auto_renew_enabled', 'ar-enabled', is_on('auto_renew_enabled'), sid='auto-renew') %}

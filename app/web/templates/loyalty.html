@@ -31,9 +31,9 @@
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>برترین معرف‌ها</h2></div>
-  <div class="table-wrap loyalty-referrers">
+  <div class="table-wrap">
   <table class="table-compact table-list-sm li-tap">
-    <thead><tr><th>کاربر</th><th class="col-count">تعداد دعوت</th><th class="li-head" scope="col"><span class="li-count">{{ metrics.top_referrers | length | fa }} نفر</span></th></tr></thead>
+    <thead><tr><th>کاربر</th><th>تعداد دعوت</th><th class="li-head" scope="col"><span class="li-count">{{ metrics.top_referrers | length | fa }} نفر</span></th></tr></thead>
     <tbody>
     {% for r in metrics.top_referrers %}
       <tr>

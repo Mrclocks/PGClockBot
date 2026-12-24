@@ -181,7 +181,7 @@ class PageTests(OutagePageCase):
         self.assertNotIn("<i>سارا</i>", page)
         self.assertIn('class="badge og-tag og-op-irancell"', page)
         self.assertIn('class="badge og-tag og-province"', page)
-        self.assertIn('aria-controls="og-people-', page)
+        self.assertIn('data-card-list="گزارش‌دهندگان"', page, "the card of the row names who reported")
 
     async def test_owner_sees_reports_of_every_shop(self) -> None:
         await self.report("هلند")

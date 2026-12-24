@@ -5,8 +5,9 @@
 
 {% set p = pwa or {} %}
 <form method="post" action="/settings?tab=pwa" enctype="multipart/form-data" class="settings-form" id="pwa-form">
+  <section class="settings-group">
+  <h2 class="hub-group-title">وب‌اپ (PWA)</h2>
   <div class="card settings-card">
-    <h2>وب‌اپ (PWA)</h2>
     <p class="muted update-card-caption">پنل را مثل اپ روی گوشی نصب کنید.</p>
 
     <div class="settings-grid">
@@ -60,14 +61,16 @@
       </div>
     </div>
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره وب‌اپ</button>
   </div>
 </form>
 
+<section class="settings-group">
+<h2 class="hub-group-title">نصب روی دستگاه</h2>
 <div class="card settings-card">
-  <h2>نصب روی دستگاه</h2>
   <ol class="update-steps">
     <li class="done"><span class="step-dot"></span><span>پنل را با آدرس HTTPS باز کنید.</span></li>
     <li class="done"><span class="step-dot"></span><span>در کروم: منوی ⋮ ← «نصب برنامه».</span></li>
@@ -79,3 +82,4 @@
     · <span dir="ltr">{{ p.get('short_name') }}</span>
   </p>
 </div>
+</section>

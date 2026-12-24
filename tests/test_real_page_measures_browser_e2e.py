@@ -15,13 +15,22 @@ from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 SHORT_NAME = "سارا کاظمی"
 JOBS = [JobUsageRow("a", "کار الف", 3, 10, 20, 0, 0, False), JobUsageRow("b", "کار ب", 3, 10, 20, 0, 0, True)]
+# Where the written content of each row starts and ends inside its card, and how low the lowest row is.
 TABLES = """() => [...document.querySelectorAll('.card-flush')].map((card) => {
-  const rows = [...card.querySelector('tbody').rows], px = (el, side) => parseFloat(getComputedStyle(el)[side]);
-  const cells = [...rows[0].cells].filter((cell) => cell.offsetWidth);
-  return { start: px(cells[0], 'paddingInlineStart'), end: px(cells.at(-1), 'paddingInlineEnd'),
-           lowest: Math.min(...rows.map((row) => row.getBoundingClientRect().height)) };
+  const box = card.getBoundingClientRect(), rows = [...card.querySelector('tbody').rows], wrap = card.querySelector('.table-wrap');
+  const edges = rows.map((row) => {
+    const parts = [...row.cells].filter((cell) => cell.offsetWidth).flatMap((cell) => {
+      const range = document.createRange(); range.selectNodeContents(cell);
+      // A long name ends in «…» at its cell, though its text goes on unseen.
+      const cut = cell.getBoundingClientRect();
+      return [...range.getClientRects()].map((r) => ({ left: Math.max(r.left, cut.left), right: Math.min(r.right, cut.right) }))
+        .filter((r) => r.right - r.left > 1);
+    });
+    return [Math.round(box.right - Math.max(...parts.map((r) => r.right))), Math.round(Math.min(...parts.map((r) => r.left)) - box.left)];
+  });
+  return { edges, over: wrap.scrollWidth - wrap.clientWidth, lowest: Math.min(...rows.map((row) => row.getBoundingClientRect().height)) };
 })"""
-MENU_GAP = """() => { const [a, b] = [...document.querySelector('.dnd-cols').children].map((c) => c.getBoundingClientRect());
+MENU_GAP = """() => { const [a, b] = [...document.querySelectorAll('.dnd-cols > section')].map((c) => c.getBoundingClientRect());
   return Math.round(b.top - a.bottom); }"""
 ROWS = """() => [...document.querySelectorAll('td.li-title')].map((cell) => {
   const name = cell.querySelector('[dir=auto]'), id = cell.parentElement.querySelector('.li-sub > .li-only'), tag = cell.querySelector('.person-tag');
@@ -39,10 +48,6 @@ AMOUNTS = """() => [...document.querySelectorAll('.user-card .card-row-value')].
 })"""
 
 
-OVERVIEW_FIT = """() => [...document.querySelectorAll('.ov-table .table-wrap')].map((wrap) => {
-  const box = wrap.getBoundingClientRect(), last = wrap.querySelector('tbody tr').lastElementChild.getBoundingClientRect();
-  return { over: wrap.scrollWidth - wrap.clientWidth, lastColumnInside: last.left >= box.left - 1 && last.width > 0 };
-})"""
 IDS = """() => [...document.querySelectorAll('.user-card [data-copy] .card-row-value')].map((el) => {
   const row = el.closest('.card-row').getBoundingClientRect(), box = el.getBoundingClientRect();
   const name = el.closest('.card-row').querySelector('.card-row-name').getBoundingClientRect();
@@ -97,24 +102,28 @@ class RealPageMeasureTests(RoutesHarness):
         scripts = {path.replace("?tab=", "/"): script for path, script in scripts.items()}
         return await asyncio.to_thread(_measure, pages, scripts, width)
 
-    async def test_overview_tables_keep_16_at_the_edge_and_60_a_row(self) -> None:
+    async def test_overview_rows_keep_16_at_both_edges_and_60_of_height(self) -> None:
         for width in (320, 1280):
             with self.subTest(width=width), patch("app.api.bot_overview_pages.job_usage_rows", return_value=JOBS):
                 tables = (await self.measure({"/dashboard": TABLES}, width))["/dashboard"]
                 self.assertEqual(len(tables), 3)
                 for table in tables:
-                    self.assertEqual((table["start"], table["end"]), (16, 16))
+                    for edges in table["edges"]:
+                        # 16 of padding and the card's hairline.
+                        self.assertEqual(edges, [17, 17])
                     self.assertGreaterEqual(table["lowest"], 60)
 
-    async def test_at_320_every_overview_column_is_inside_its_card(self) -> None:
+    async def test_on_a_phone_long_overview_rows_stay_inside_their_card(self) -> None:
         async with async_sessionmaker(self.engine)() as session:
             session.add(Payment(id=9103, user_id=1, amount=12_850_000, method="card", status="pending", is_wallet_topup=True))
             await session.commit()
         jobs = [JobUsageRow("a", "پیگیری پرداخت «بزن به کارت»", 3, 1210, 2000, 4, 2, True)]
         for width in (320, 390):
             with self.subTest(width=width), patch("app.api.bot_overview_pages.job_usage_rows", return_value=jobs):
-                tables = (await self.measure({"/dashboard": OVERVIEW_FIT}, width))["/dashboard"]
-                self.assertEqual(tables, [{"over": 0, "lastColumnInside": True}] * 3)
+                tables = (await self.measure({"/dashboard": TABLES}, width))["/dashboard"]
+                self.assertEqual([table["over"] for table in tables], [0, 0, 0])
+                for start, end in (edges for table in tables for edges in table["edges"]):
+                    self.assertGreaterEqual(min(start, end), 16)
 
     async def test_the_two_menu_cards_are_20_apart(self) -> None:
         found = await self.measure({"/settings?tab=menu": MENU_GAP}, 390)

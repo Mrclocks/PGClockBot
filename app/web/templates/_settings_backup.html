@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}
-{% from "macros.html" import flash_warn_icon %}
+{% from "macros.html" import flash_warn_icon, row_actions %}
 {% from "_ds.html" import ico, ds_modal_head, ds_sec, ds_switch, ds_foot %}
 {% set st = restore_status or {} %}
 {% set restore_ops = st.state == 'running' or st.awaiting_restart or st.state == 'error' or st.restart_required %}
@@ -10,8 +10,9 @@
 </nav>
 
 {% if section == 'backup' %}
+<section class="settings-group">
+<h2 class="hub-group-title">خروجی / ورودی تنظیمات فروشگاه</h2>
 <div class="card settings-card">
-  <h2>خروجی / ورودی تنظیمات فروشگاه</h2>
   <p class="muted update-card-caption">جابه‌جایی پلن‌ها و متن‌ها بین دو پنل</p>
   <div class="actions backup-actions">
     <a class="btn btn-ghost" href="/settings/shop-export">{{ icon('download', 'btn-ico') }}دانلود خروجی JSON</a>
@@ -35,26 +36,30 @@
     </div>
   </form>
 </div>
+</section>
 
 {% if backup_schedule_groups %}
 <form method="post" action="/settings?tab=backup" class="settings-form" id="backup-schedule-form">
   {% for group_name, fields in backup_schedule_groups.items() %}
+  <section class="settings-group">
+  {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
   <div class="card settings-card">
-    {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
     <div class="settings-grid">
       {% for field in fields %}
         {% include "_settings_field.html" %}
       {% endfor %}
     </div>
   </div>
+  </section>
   {% endfor %}
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات بکاپ</button>
   </div>
 </form>
 {% set tg_status = (values.get('backup_telegram_last_status') or '') %}
+<section class="settings-group">
+<h2 class="hub-group-title">وضعیت ارسال به تلگرام</h2>
 <div class="card settings-card" id="backup-telegram-card">
-  <h2>وضعیت ارسال به تلگرام</h2>
   {% if tg_status %}
   {% set tg_kind = tg_status.split(':')[0] %}
   <p class="muted update-card-caption">
@@ -70,10 +75,12 @@
     <button class="btn btn-ghost" type="submit">{{ icon('send', 'btn-ico') }}ارسال پیام آزمایشی</button>
   </form>
 </div>
+</section>
 {% endif %}
 <form method="post" action="/backup/create" class="settings-form" id="backup-create-form" data-busy-label="در حال ساخت بکاپ…">
+  <section class="settings-group">
+  <h2 class="hub-group-title">بکاپ کامل اطلاعات</h2>
   <div class="card settings-card">
-    <h2>بکاپ کامل اطلاعات</h2>
     <p class="muted update-card-caption">همهٔ اطلاعات پنل را دارد. توکن ربات (<code dir="ltr">.env</code>) و گواهی SSL فقط اگر خودتان بخواهید اضافه می‌شوند.</p>
     <div class="update-meta">
       <div><span class="muted">نسخه فعلی</span> <strong>{{ local_version }}</strong></div>
@@ -127,75 +134,71 @@
       </div>
     </div>
   </div>
+  </section>
     <div class="actions sticky-actions">
     <button class="btn" type="submit" id="backup-create-btn">{{ icon('download', 'btn-ico') }}ساخت بکاپ جدید</button>
   </div>
 </form>
 
 
-<div class="card settings-card">
-  <h2>بکاپ‌های ذخیره‌شده</h2>
-  {% if not values.get('backup_passphrase') %}
-  <div class="flash warn">{{ flash_warn_icon() }}برای دانلود یا ارسال به تلگرام، اول «رمز بکاپ» را بگذارید.</div>
-  {% endif %}
-  {% if not backups %}
-  <p class="muted">هنوز بکاپی ساخته نشده.</p>
-  {% else %}
-  <div class="snap-list">
-    {% for b in backups %}
-    <div class="snap-row snap-row-wrap">
-      <div class="snap-main">
-        <strong>{{ b.filename }}</strong>
-        {% if loop.first %}
-          {% if values.get('backup_last_verify_ok') == '1' %}
-          <span class="badge ok backup-health-tag" title="آخرین بررسی سلامت موفق بود">سالم</span>
-          {% elif values.get('backup_last_verify_ok') == '0' %}
-          <span class="badge danger backup-health-tag" title="آخرین بررسی سلامت ناموفق بود">ناموفق</span>
-          {% else %}
-          <span class="badge neutral backup-health-tag" title="هنوز بررسی نشده">بررسی‌نشده</span>
-          {% endif %}
-        {% endif %}
-        <small class="muted text-block">
-          {{ b.created_at | datetime }} · {{ b.size_human }} · v{{ b.app_version }}
-          {% if b.note %} · {{ b.note }}{% endif %}
-        </small>
-        {% if b.include_env %}
-        <span class="badge warn badge-inline" title="این بکاپ فایل .env (توکن‌ها و اسرار) را دارد">شامل .env</span>
-        {% else %}
-        <span class="badge neutral badge-inline" title="فایل .env داخل این بکاپ نیست">بدون .env</span>
-        {% endif %}
-        {% if b.sha256 %}<small class="mono muted" dir="ltr">sha256: {{ b.sha256[:16] }}…</small>{% endif %}
-      </div>
-      <div class="snap-actions">
-        {% if loop.first %}
-        <form method="post" action="/backup/verify-last" class="form-inline">
-          <button class="btn btn-ghost btn-sm" type="submit" title="بررسی ZIP و manifest آخرین بکاپ">{{ icon('eye', 'btn-ico') }}بررسی سلامت</button>
-        </form>
-        {% endif %}
-        <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}">{{ icon('download', 'btn-ico') }}دانلود</a>
-        <form method="post" action="/backup/delete/{{ b.id }}"
-              data-confirm="این بکاپ حذف شود؟"
-              data-confirm-title="تأیید حذف بکاپ"
-              data-confirm-danger="1"
-              data-confirm-label="حذف بکاپ">
-          <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
-        </form>
-        <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
-      </div>
-    </div>
-    {% endfor %}
+{% if not values.get('backup_passphrase') %}
+<div class="flash warn">{{ flash_warn_icon() }}برای دانلود یا ارسال به تلگرام، اول «رمز بکاپ» را بگذارید.</div>
+{% endif %}
+{% if backups %}
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="table-compact table-list-sm li-tap" data-item-list>
+      <thead><tr><th>زمان</th><th>حجم</th><th>نسخه</th><th>یادداشت</th><th>.env</th><th>فایل</th><th>sha256</th><th>سلامت</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ backups | length | fa }} بکاپ</span></th></tr></thead>
+      <tbody>
+      {% for b in backups %}
+        <tr>
+          <td class="li-title">{{ b.created_at | datetime }}</td>
+          <td class="li-value"><bdi>{{ b.size_human | fa }}</bdi></td>
+          <td class="li-sub"><span>نسخهٔ <bdi dir="ltr">{{ b.app_version }}</bdi></span>{% if b.note %}<span dir="auto">{{ b.note }}</span>{% endif %}</td>
+          <td class="col-hide-sm">{% if b.note %}<bdi>{{ b.note }}</bdi>{% endif %}</td>
+          <td class="col-hide-sm">{{ 'دارد (توکن‌ها و اسرار)' if b.include_env else 'ندارد' }}</td>
+          <td class="col-hide-sm"><bdi dir="ltr">{{ b.filename }}</bdi></td>
+          <td class="col-hide-sm">{% if b.sha256 %}<bdi dir="ltr">{{ b.sha256[:16] }}…</bdi>{% endif %}</td>
+          <td class="li-badge">{% if loop.first %}{% set verified = values.get('backup_last_verify_ok') %}{% if verified == '1' %}<span class="badge ok">سالم</span>{% elif verified == '0' %}<span class="badge danger">ناسالم</span>{% else %}<span class="badge neutral">بررسی‌نشده</span>{% endif %}{% endif %}</td>
+          <td class="col-actions">
+            {% call row_actions() %}
+            <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}">{{ icon('download', 'btn-ico') }}دانلود</a>
+            <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
+            {% if loop.first %}
+            <form method="post" action="/backup/verify-last" class="form-inline">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('eye', 'btn-ico') }}بررسی سلامت</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/backup/delete/{{ b.id }}"
+                  data-confirm="این بکاپ حذف شود؟" data-confirm-title="تأیید حذف بکاپ" data-confirm-danger="1" data-confirm-label="حذف بکاپ">
+              <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+            </form>
+            {% endcall %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% endif %}
 </div>
+{% else %}
+<section class="settings-group">
+<h2 class="hub-group-title">بکاپ‌های ذخیره‌شده</h2>
+<div class="card settings-card"><p class="muted">هنوز بکاپی ساخته نشده.</p></div>
+</section>
+{% endif %}
 
+<section class="settings-group">
+<h2 class="hub-group-title">نکات مهم</h2>
 <div class="card settings-card">
-  <h2>نکات مهم</h2>
   <ol class="update-steps">
     <li class="done"><span class="step-dot"></span><span>۲۰ بکاپ آخر روی سرور می‌ماند.</span></li>
     <li class="done"><span class="step-dot"></span><span>سقف حجم: تلگرام ۴۹، ریستور از ربات ۲۰ و آپلود وب ۵۰۰ مگابایت.</span></li>
     <li class="done"><span class="step-dot"></span><span>کلیدها و رمز ورود داخل فایل است؛ جای امن نگه دارید.</span></li>
   </ol>
 </div>
+</section>
 {% else %}
 {% if st.state and st.state != 'idle' and not restore_ops %}
 <div class="flash {% if st.state == 'error' %}err{% elif st.state == 'done' %}ok{% else %}warn{% endif %}">
@@ -204,6 +207,8 @@
 </div>
 {% endif %}
 
+<section class="settings-group">
+<h2 class="hub-group-title">پیشرفت ریستور</h2>
 <div class="card settings-card" id="backup-restore-root"
      data-running="{{ '1' if st.state == 'running' else '0' }}"
      data-awaiting-restart="{{ '1' if st.awaiting_restart else '0' }}"
@@ -212,7 +217,6 @@
      data-show-ops="{{ '1' if restore_ops else '0' }}"
      data-step-key="{{ st.step_key or 'validate' }}"
      {% if not restore_ops and not restore_warnings %}hidden{% endif %}>
-  <h2>پیشرفت ریستور</h2>
   <div id="backup-op-status" class="flash warn" {% if not st.state or st.state == 'idle' or st.state == 'done' %}hidden{% endif %}>
     <strong id="backup-op-title">{% if st.state == 'running' %}عملیات در حال اجرا{% elif st.state == 'error' %}خطا{% else %}وضعیت{% endif %}</strong>
     <span class="muted text-block" id="backup-op-msg">{{ st.message or st.state or '' }}</span>
@@ -255,9 +259,11 @@
     </ol>
   </div>
 </div>
+</section>
 
+<section class="settings-group">
+<h2 class="hub-group-title">پیش از ریستور بدانید</h2>
 <div class="card settings-card" id="backup-restore-guide">
-  <h2>پیش از ریستور بدانید</h2>
   <p class="muted update-card-caption">همهٔ اطلاعات فعلی با بکاپ عوض می‌شود. پیش از آن بررسی و تأیید شما لازم است.</p>
   <ol class="update-steps">
     <li class="done"><span class="step-dot" aria-hidden="true"></span><span>همهٔ فروشگاه‌ها، کاربران، سفارش‌ها، فایل‌ها و رمز ورود منتقل می‌شود.</span></li>
@@ -269,43 +275,48 @@
     <li class="done"><span class="step-dot" aria-hidden="true"></span><span>بعد از پایان، با رمز وب‌پنل سرور قبلی وارد شوید.</span></li>
   </ol>
 </div>
+</section>
 
-<div class="card settings-card" id="backup-restore-pick">
-  <h2>انتخاب بکاپ</h2>
-  <p class="muted update-card-caption">یک بکاپ را انتخاب کنید یا فایل آن را پایین بفرستید.</p>
-  {% if not backups %}
-  <p class="muted">هنوز بکاپی روی این سرور نیست.</p>
-  {% else %}
-  <div class="snap-list">
-    {% for b in backups %}
-    <div class="snap-row snap-row-wrap">
-      <div class="snap-main">
-        <strong>{{ b.filename }}</strong>
-        <small class="muted text-block">
-          {{ b.created_at | datetime }} · {{ b.size_human }} · <span dir="ltr">v{{ b.app_version }}</span>
-          {% if b.note %} · {{ b.note }}{% endif %}
-        </small>
-        {% if b.include_env %}
-        <span class="badge warn badge-inline">شامل .env</span>
-        {% else %}
-        <span class="badge neutral badge-inline">بدون .env</span>
-        {% endif %}
-      </div>
-      <div class="snap-actions">
-        <button type="button" class="btn btn-ghost btn-sm"
-                data-modal-open="modal-backup-restore"
-                data-backup-check="{{ b.id }}">{{ icon('eye', 'btn-ico') }}بررسی و ریستور</button>
-      </div>
-    </div>
-    {% endfor %}
+{% if backups %}
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="table-compact table-list-sm li-tap" data-item-list>
+      <thead><tr><th>زمان</th><th>حجم</th><th>نسخه</th><th>یادداشت</th><th>.env</th><th>فایل</th><th>sha256</th><th>سلامت</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ backups | length | fa }} بکاپ</span></th></tr></thead>
+      <tbody>
+      {% for b in backups %}
+        <tr>
+          <td class="li-title">{{ b.created_at | datetime }}</td>
+          <td class="li-value"><bdi>{{ b.size_human | fa }}</bdi></td>
+          <td class="li-sub"><span>نسخهٔ <bdi dir="ltr">{{ b.app_version }}</bdi></span>{% if b.note %}<span dir="auto">{{ b.note }}</span>{% endif %}</td>
+          <td class="col-hide-sm">{% if b.note %}<bdi>{{ b.note }}</bdi>{% endif %}</td>
+          <td class="col-hide-sm">{{ 'دارد (توکن‌ها و اسرار)' if b.include_env else 'ندارد' }}</td>
+          <td class="col-hide-sm"><bdi dir="ltr">{{ b.filename }}</bdi></td>
+          <td class="col-hide-sm">{% if b.sha256 %}<bdi dir="ltr">{{ b.sha256[:16] }}…</bdi>{% endif %}</td>
+          <td class="li-badge"></td>
+          <td class="col-actions">
+            {% call row_actions() %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-backup-restore" data-backup-check="{{ b.id }}">{{ icon('eye', 'btn-ico') }}بررسی و ریستور</button>
+            {% endcall %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% endif %}
 </div>
+{% else %}
+<section class="settings-group">
+<h2 class="hub-group-title">انتخاب بکاپ</h2>
+<div class="card settings-card"><p class="muted">هنوز بکاپی روی این سرور نیست؛ فایلش را پایین بفرستید.</p></div>
+</section>
+{% endif %}
 
 <form method="post" action="/backup/upload" enctype="multipart/form-data" class="settings-form" id="backup-upload-form" data-busy-label="در حال آپلود…">
   <input type="hidden" name="then" value="restore" />
+  <section class="settings-group">
+  <h2 class="hub-group-title">آپلود بکاپ</h2>
   <div class="card settings-card">
-    <h2>آپلود بکاپ</h2>
     <p class="muted update-card-caption">فایل <span dir="ltr">.zip</span> یا <span dir="ltr">.zip.enc</span> تا ۵۰۰ مگابایت. فایل بزرگ‌تر را از منوی <code dir="ltr">pgclock.sh</code> برگردانید.</p>
     <label class="upload-box">
       <input type="file" name="file" accept=".zip,.enc,application/zip" required />
@@ -324,6 +335,7 @@
       </div>
     </div>
   </div>
+  </section>
   <div class="actions sticky-actions">
     <button class="btn" type="submit" id="backup-upload-btn">{{ icon('upload', 'btn-ico') }}آپلود و بررسی</button>
   </div>

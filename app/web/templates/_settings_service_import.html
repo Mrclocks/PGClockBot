@@ -1,7 +1,8 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# «افزودن سرویس قبلی»: live status, a link test and the recent tries; the settings form follows. #}
+<section class="settings-group">
+<h2 class="hub-group-title">وضعیت اتصال</h2>
 <div class="card settings-card bot-conn-overview" id="si-panel" data-status-url="/service-import/status" data-test-url="/service-import/test">
-  <h2>وضعیت اتصال</h2>
   <p class="muted update-card-caption">لینک‌های کدام ادمین و مسیر پذیرفته شود.</p>
   <div class="bot-conn-row" role="list" id="si-conn" aria-live="polite">
     <div class="bot-conn is-neutral" role="listitem">
@@ -12,9 +13,11 @@
     <button type="button" class="btn btn-ghost" id="si-refresh">{{ btn_icon('refresh', 'btn-ico') }}بررسی مجدد</button>
   </div>
 </div>
+</section>
 
+<section class="settings-group">
+<h2 class="hub-group-title">تست لینک</h2>
 <div class="card settings-card">
-  <h2>تست لینک</h2>
   <p class="muted update-card-caption">لینک یک مشتری را امتحان کنید. چیزی ذخیره نمی‌شود.</p>
   <div class="settings-grid">
     <div class="setting-item full">
@@ -28,30 +31,26 @@
   </div>
   <div id="si-test-result" role="status" aria-live="polite"></div>
 </div>
+</section>
 
-<div class="card settings-card card-flush" id="si-requests" data-url="/service-import/requests" hidden>
-  <div class="card-flush-head"><h2>درخواست‌های در انتظار</h2></div>
+<div class="card card-flush" id="si-requests" data-url="/service-import/requests" hidden>
   <div class="table-wrap">
-    <table class="table-compact">
-      <thead>
-        <tr><th>مشتری</th><th>کاربر پنل</th><th>انقضا</th><th>تصمیم</th></tr>
-      </thead>
+    <table class="table-compact table-list-sm li-tap" id="si-requests-table" data-item-list data-card-decide>
+      <thead><tr><th>مشتری</th><th>کاربر پنل</th><th>انقضا</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count" id="si-requests-count">درخواست‌های در انتظار</span></th></tr></thead>
       <tbody id="si-requests-body"></tbody>
     </table>
   </div>
-  <div id="si-requests-msg" class="muted" role="status" aria-live="polite"></div>
 </div>
+<div id="si-requests-msg" class="flash err" role="alert" hidden></div>
 
-<div class="card settings-card card-flush">
+<div class="card card-flush">
   <div class="card-flush-head"><h2>آخرین تلاش‌های مشتریان</h2></div>
   <div class="table-wrap">
-    <table class="table-compact">
-      <thead>
-        <tr><th>زمان</th><th>مشتری</th><th>نتیجه</th><th>علت</th></tr>
-      </thead>
-      <tbody id="si-attempts">
-        <tr><td colspan="4" class="muted">در حال بارگذاری…</td></tr>
-      </tbody>
+    <table class="table-compact table-list-sm li-tap" id="si-attempts-table" data-item-list>
+      <thead><tr><th>مشتری</th><th>زمان</th><th>نتیجه</th><th>علت</th>
+        <th class="li-head" scope="col"><span class="li-count">تلاش</span></th></tr></thead>
+      <tbody id="si-attempts"><tr><td colspan="5" class="muted">در حال بارگذاری…</td></tr></tbody>
     </table>
   </div>
 </div>

@@ -1,9 +1,10 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# The shop's own Mini App switch; expects: miniapp_available, miniapp_blocker, miniapp_on, miniapp_url, csrf_token #}
-<form method="post" action="/shop-settings/miniapp" class="settings-form">
+<form method="post" action="/shop-settings/miniapp" class="settings-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <section class="settings-group">
+  <h2 class="hub-group-title">مینی‌اپ برای مشتریان</h2>
   <div class="card settings-card">
-    <h2>مینی‌اپ برای مشتریان</h2>
     {% if miniapp_available %}
     <p class="muted update-card-caption">مشتری با دکمهٔ «Open» در ربات شما، سرویس‌ها و خرید همین فروشگاه را می‌بیند.</p>
     <div class="setting-item full">
@@ -25,4 +26,5 @@
     <p class="muted">{{ miniapp_blocker|default("برای فعال شدن با مدیریت هماهنگ کنید.", true) }}</p>
     {% endif %}
   </div>
+  </section>
 </form>

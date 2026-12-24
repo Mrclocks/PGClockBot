@@ -2,7 +2,7 @@
    screen_titles.screen_text_setting_groups (title, then the text when the menu has one). #}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "_ds.html" import ds_sec %}
-<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form">
+<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
   {% for group_name in tab_groups %}
   {% set fields = groups[group_name] %}
   {% if fields and fields[0][2] == 'toggle' %}

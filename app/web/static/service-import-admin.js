@@ -9,6 +9,7 @@
     return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
   }
 
+  const OUTCOME_TONES = { added: "ok", upgraded: "ok", refused: "danger", invalid: "danger", error: "danger" };
   const OUTCOME_LABELS = {
     added: "اضافه شد",
     upgraded: "اضافه شد",
@@ -61,25 +62,43 @@
     row.appendChild(tile("is-ok", "مسیرهای مجاز لینک", data.paths && data.paths.length ? data.paths : ["—"]));
   }
 
+  /** One cell with its words in an element of their own, as the rows of every list have them. */
+  function cell(className, tag, text) {
+    const td = el("td", className);
+    td.appendChild(el(tag, "", text));
+    return td;
+  }
+
+  function emptyRow(body, columns, text) {
+    const tr = el("tr");
+    const td = el("td", "muted", text);
+    td.colSpan = columns;
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+
+  /** Rows drawn here open their card like the rows of any list (row-card.js). */
+  function prepareRows(body) {
+    if (window.panelRowCard) window.panelRowCard.prepare(body.closest("table"));
+  }
+
   function renderAttempts(body, attempts) {
     body.replaceChildren();
     if (!attempts || !attempts.length) {
-      const empty = el("tr");
-      const cell = el("td", "muted", "هنوز تلاشی ثبت نشده");
-      cell.colSpan = 4;
-      empty.appendChild(cell);
-      body.appendChild(empty);
+      emptyRow(body, 5, "هنوز تلاشی ثبت نشده");
       return;
     }
     attempts.forEach(function (item) {
       const tr = el("tr");
-      const when = item.at ? new Date(item.at).toLocaleString(dateLocale()) : "—";
-      tr.appendChild(el("td", "", when));
-      tr.appendChild(el("td", "", (item.name ? item.name + " · " : "") + item.customer));
-      tr.appendChild(el("td", "", OUTCOME_LABELS[item.outcome] || item.outcome));
-      tr.appendChild(el("td", "muted", item.label || "—"));
+      tr.appendChild(cell("li-title", "bdi", item.name || String(item.customer)));
+      tr.appendChild(cell("li-sub", "span", item.at ? new Date(item.at).toLocaleString(dateLocale()) : "—"));
+      const state = el("td", "li-badge");
+      state.appendChild(el("span", "badge " + (OUTCOME_TONES[item.outcome] || "neutral"), OUTCOME_LABELS[item.outcome] || item.outcome));
+      tr.appendChild(state);
+      tr.appendChild(cell("col-hide-sm", "span", item.label || "—"));
       body.appendChild(tr);
     });
+    prepareRows(body);
   }
 
   function renderTest(box, data) {
@@ -162,10 +181,15 @@
     return button;
   }
 
+  function showProblem(text) {
+    const box = document.getElementById("si-requests-msg");
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
   async function decide(card, id, action, buttons) {
-    const msg = document.getElementById("si-requests-msg");
     buttons.forEach(function (b) { b.disabled = true; });
-    msg.textContent = "";
+    let problem = "";
     try {
       const res = await fetch(card.dataset.url + "/" + id + "/" + action, {
         method: "POST",
@@ -173,39 +197,44 @@
         headers: {"X-CSRF-Token": csrfToken(), Accept: "application/json"},
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) msg.textContent = data.error || "انجام نشد";
+      if (!res.ok || !data.ok) problem = data.error || "انجام نشد";
     } catch (err) {
-      msg.textContent = "انجام نشد؛ دوباره تلاش کنید";
+      problem = "انجام نشد؛ دوباره تلاش کنید";
     }
+    const close = document.querySelector("#modal-item-card.open .icon-btn[data-modal-close]");
+    if (close) close.click();
+    showProblem(problem);
     loadRequests(card);
   }
 
   function renderRequests(card, rows) {
     const body = document.getElementById("si-requests-body");
     body.replaceChildren();
+    document.getElementById("si-requests-count").textContent = rows.length
+      ? window.PanelNumbers.faDigits(rows.length) + " درخواست در انتظار" : "درخواست‌های در انتظار";
     if (!rows.length) {
-      const tr = el("tr");
-      const cell = el("td", "muted", "درخواستی در انتظار نیست");
-      cell.colSpan = 4;
-      tr.appendChild(cell);
-      body.appendChild(tr);
+      emptyRow(body, 5, "درخواستی در انتظار نیست");
       return;
     }
     rows.forEach(function (row) {
       const tr = el("tr");
-      tr.appendChild(el("td", "", (row.customer_name ? row.customer_name + " · " : "") + row.customer));
-      const user = el("td", "", row.panel_username);
-      user.setAttribute("dir", "ltr");
+      tr.id = "si-request-" + row.id;
+      tr.appendChild(cell("li-title", "bdi", row.customer_name || String(row.customer)));
+      const user = cell("li-sub", "bdi", row.panel_username);
+      user.firstChild.dir = "ltr";
       tr.appendChild(user);
-      tr.appendChild(el("td", "muted", new Date(row.expires_at).toLocaleDateString(dateLocale())));
-      const cell = el("td", "actions");
+      tr.appendChild(cell("li-value", "span", new Date(row.expires_at).toLocaleDateString(dateLocale())));
+      const actions = el("td", "col-actions");
       const approve = requestButton("تأیید", "", function () { decide(card, row.id, "approve", [approve, reject]); }, "check");
-      const reject = requestButton("رد", "btn-ghost", function () { decide(card, row.id, "reject", [approve, reject]); }, "close");
-      cell.appendChild(approve);
-      cell.appendChild(reject);
-      tr.appendChild(cell);
+      const reject = requestButton("رد", "btn-danger", function () { decide(card, row.id, "reject", [approve, reject]); }, "close");
+      // A row that still waits for its answer (row-card.js counts these for «۱ از ۳»).
+      actions.appendChild(el("span", "row-actions"));
+      actions.appendChild(approve);
+      actions.appendChild(reject);
+      tr.appendChild(actions);
       body.appendChild(tr);
     });
+    prepareRows(body);
   }
 
   async function loadRequests(card) {
