@@ -45,6 +45,7 @@ from app.services.marketing_nav import (
     marketing_tabs,
     marketing_sections,
 )
+from tests.nav_marks import assert_area_page_open
 
 # Every club page a role with the loyalty permission opens; the referral texts need shop settings too.
 CLUB_PAGES = [CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_TRANSACTIONS]
@@ -334,7 +335,7 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
 
     def test_group_messages_light_the_store_and_lead_back_to_it(self):
         html = _page("broadcast.html", "/broadcast", OWNER)
-        self.assertIn('<a class="area-item is-active" href="/store" aria-current="page">', html)
+        assert_area_page_open(self, html, "/store", "/broadcast")
         self.assertIn('href="/store" aria-label="بازگشت به فروشگاه"', html)
 
     def test_reseller_with_campaigns_only_returns_to_the_store_list(self):

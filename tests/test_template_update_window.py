@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from app.api import app as app_module
 from app.services.panel_nav import sidebar_for_template
+from tests.nav_marks import assert_area_page_open
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 
@@ -30,4 +31,4 @@ class TemplateUpdateWindowTests(RoutesHarness):
 
     async def test_the_tools_page_keeps_its_place_in_the_menu(self) -> None:
         page = (await self.page("/tools")).text
-        self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', page)
+        assert_area_page_open(self, page, "/panel-settings", "/tools")

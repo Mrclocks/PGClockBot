@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+from tests.nav_marks import assert_area_page_open
 from tests.test_tools_area import ToolsAreaHarness
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
 
@@ -88,7 +89,7 @@ class CustomerAreaPageTests(ToolsAreaHarness):
     async def test_the_settings_list_opens_the_area_and_stays_lit_on_its_pages(self) -> None:
         self.assertIn("/settings?tab=customer", HUB_ROW.findall((await self.get(OWNER_SESSION, "/panel-settings")).text))
         page = (await self.get(OWNER_SESSION, "/settings?tab=links")).text
-        self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', page)
+        assert_area_page_open(self, page, "/panel-settings", "/settings?tab=customer")
 
     async def test_the_panel_search_names_the_new_area(self) -> None:
         found = (await self.get(OWNER_SESSION, "/panel-search?q=لینک‌های سریع")).json()["results"]

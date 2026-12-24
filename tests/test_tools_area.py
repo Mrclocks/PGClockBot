@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import ResellerProfile
 from app.services.mobile_bar import parse_bar_order
+from tests.nav_marks import assert_area_page_open
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 ROW_HREF = re.compile(r'<a class="hub-row" href="([^"]+)"')
@@ -72,7 +73,7 @@ class ToolsNavigationTests(ToolsAreaHarness):
         for path in ("/tools", "/service-cleanup", "/tools/health", "/connection-status"):
             with self.subTest(path=path):
                 page = (await self.get(OWNER_SESSION, path)).text
-                self.assertIn('<a class="area-item is-active" href="/panel-settings" aria-current="page">', page)
+                assert_area_page_open(self, page, "/panel-settings", "/tools")
 
     async def test_a_tool_page_leads_back_to_the_list(self) -> None:
         page = await self.get(OWNER_SESSION, "/service-cleanup")
