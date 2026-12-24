@@ -506,10 +506,10 @@
   content: ""; flex: 0 0 12px; width: 12px; height: 12px; border-radius: var(--control-radius); box-sizing: border-box;
   border: 1.5px solid var(--muted-fg); background: transparent;
 }
-.ds .ds-dot-select[data-value=""] .ui-select-toggle::before { border-color: var(--line); background: #fff; }
-.ds .ds-dot-select[data-value="primary"] .ui-select-toggle::before { border: 0; background: #3b82f6; }
-.ds .ds-dot-select[data-value="success"] .ui-select-toggle::before { border: 0; background: #22c55e; }
-.ds .ds-dot-select[data-value="danger"] .ui-select-toggle::before { border: 0; background: #ef4444; }
+.ds .ds-dot-select[data-value=""] .ui-select-toggle::before { border-color: var(--line); background: var(--white); }
+.ds .ds-dot-select[data-value="primary"] .ui-select-toggle::before { border: 0; background: var(--tile-blue); }
+.ds .ds-dot-select[data-value="success"] .ui-select-toggle::before { border: 0; background: var(--tile-green); }
+.ds .ds-dot-select[data-value="danger"] .ui-select-toggle::before { border: 0; background: var(--tile-red); }
 .ds .ds-dot-select .ui-select-label { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-3) !important; font-weight: 500; }
 /* «پیش‌فرض» has no colour of its own, so it shows no dot. */
 .ds .ds-dot-select:is([data-value="inherit"], :not([data-value])) .ui-select-toggle::before { display: none; }
@@ -556,7 +556,7 @@
 :is(.side, .topbar) .side-search {
   position: relative; display: flex; align-items: center; gap: var(--space-1);
   min-height: var(--btn-h); height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
-  border: 0; border-radius: var(--control-radius); background: var(--control-bg, rgba(255, 255, 255, 0.04));
+  border: 0; border-radius: var(--control-radius); background: var(--control-bg);
   box-sizing: border-box;
 }
 :is(.side, .topbar) .side-search > .nav-ico { flex: 0 0 18px; width: 18px; height: 18px; color: var(--muted-fg); margin: 0; }

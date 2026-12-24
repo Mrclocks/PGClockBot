@@ -107,6 +107,14 @@ class StylesheetRuleTests(unittest.TestCase):
         css = ".x { color: #ff0000; border: 1px solid #abc; }"
         self.assertEqual(rules(css_findings(css)), ["raw-colour", "raw-colour"])
 
+    def test_a_colour_function_is_a_literal_colour_but_a_mix_of_tokens_is_not(self) -> None:
+        css = (".a { background: rgba(0, 0, 0, 0.3); }\n.b { color: hsl(20 80% 50%); }\n"
+               ".c { color: color-mix(in srgb, var(--ok) 20%, transparent); }\n.d { --line: rgb(1 2 3); color: var(--line); }")
+        self.assertEqual(rules(css_findings(css)), ["raw-colour", "raw-colour"])
+
+    def test_a_comment_over_several_lines_is_not_code(self) -> None:
+        self.assertEqual(css_findings("/* once it was\n   color: #fff with !important\n   and font-size: 11px */\n.a { color: var(--x); }"), [])
+
     def test_literal_text_sizes_are_found_and_scale_tokens_are_not(self) -> None:
         css = ".a { font-size: 13px; }\n.b { font: 600 11px/1 monospace; }\n.c { font-size: var(--fs-2); }"
         self.assertEqual(rules(css_findings(css)), ["raw-font-size", "raw-font-size"])

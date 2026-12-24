@@ -17,6 +17,10 @@
   /* A solid red button; its words are white, as on every solid. */
   --danger-solid: #d70015;
   --on-solid: #ffffff;
+  /* A QR code is read off white paper, in the dark theme too. */
+  --paper: #ffffff;
+  --thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --toast-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   --switch-on: #30d158;
 
   --bg: var(--background);
@@ -568,7 +572,7 @@ div.list-row { cursor: default; }
 .switch-thumb {
   position: absolute; top: 2px; inset-inline-start: 2px; width: 30px; height: 24px;
   border-radius: var(--control-radius); background: var(--on-solid);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  box-shadow: var(--thumb-shadow);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .switch[aria-checked="true"] .switch-track { background: var(--switch-on); }
@@ -909,7 +913,7 @@ input[type="checkbox"]:checked::after {
 /* ---------- QR ---------- */
 .qr-frame {
   align-self: center; padding: var(--space-1_5); border-radius: var(--radius);
-  background: #ffffff; line-height: 0;
+  background: var(--paper); line-height: 0;
 }
 .qr-frame img { width: min(240px, 64vw); height: auto; display: block; image-rendering: pixelated; }
 
@@ -1062,7 +1066,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   bottom: calc(var(--nav-h) + var(--nav-bottom) + var(--space-2));
   z-index: 60; padding: var(--space-1_5) var(--space-2); border-radius: var(--radius);
   background: var(--fg); color: var(--bg); font-size: var(--fs-3); text-align: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--toast-shadow);
   animation: fade-in var(--motion-fast) var(--ease-out);
 }
 .toast.is-error { background: var(--danger); color: var(--on-solid); }

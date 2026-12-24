@@ -28,16 +28,17 @@ STYLE_EXCLUDES = ("app/web/static/guide/",)
 BASE_CANDIDATES = ("upstream/dev", "origin/dev", "dev")
 CANCEL_WORDS = ("انصراف", "بستن")
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+RAW_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\((?!from\b)[^)]*\)")
 JINJA_TAG = re.compile(r"\{[%{#].*?[%}#]\}")
 JINJA_CANCEL = re.compile(r"ds_foot\([^)]*cancel\s*=\s*true", re.IGNORECASE)
 FONT_SIZE = re.compile(r"\bfont-size\s*:\s*[^;}]*?\d(?:px|rem|em)\b|\bfont\s*:[^;}]*?\d(?:px|rem|em)\b")
 RADIUS = re.compile(r"\bborder(?:-[a-z]+)*-radius\s*:\s*([^;}]*)")
 LENGTH = re.compile(r"(?<![\w.-])(\d*\.?\d+)(?:px|rem|em)\b")
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 IMPORTANT = re.compile(r"!\s*important")
 # An icon is drawn on the 24 or 16 unit grid; a gauge, chart or sparkline has its own viewBox and is data, not an icon.
 # A transition of a layout property re-lays the page out every frame; motion uses transform, opacity or clip-path.
-TOKEN_DEF = re.compile(r"(--[\w-]+)\s*:([^;}]*)")
+TOKEN_DEF = re.compile(r"(?<![\w-])(--[\w-]+)\s*:([^;}]*)")
 # A gap is a spacing token or zero; a raw length here is how two pages end up with different spacing.
 RAW_GAP = re.compile(r"(?<![\w-])(?:row-|column-)?gap\s*:\s*([^;}]*)")
 LAYOUT_MOTION = re.compile(
@@ -47,7 +48,7 @@ SVG_TAG = re.compile(r'<svg\b(?=[^>]*viewBox="0 0 (?:24 24|16 16)")')
 ICON_SET = "app/web/templates/_icons.html"
 
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
-STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction"})
+STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -164,17 +165,17 @@ def _inside_dialog(source: str, line_number: int) -> bool:
 
 def css_findings(source: str) -> list[Finding]:
     findings: list[Finding] = []
-    for number, line in enumerate(source.splitlines(), start=1):
-        code = line.split("/*", 1)[0]
+    # Comments go, their line breaks stay, so a finding keeps its line number.
+    source = CSS_COMMENT.sub(lambda match: "\n" * match.group(0).count("\n"), source)
+    for number, code in enumerate(source.splitlines(), start=1):
         findings.extend(
             Finding("token-loop", number, match.group(0).strip()[:60])
             for match in TOKEN_DEF.finditer(code)
             if re.search(r"var\(\s*" + re.escape(match.group(1)) + r"\s*[,)]", match.group(2))
         )
-        # Token definitions (--name: #hex) are where colours are allowed to live.
-        if re.match(r"\s*--[\w-]+\s*:", code):
-            continue
-        findings.extend(Finding("raw-colour", number, match.group(0)) for match in HEX_COLOUR.finditer(code))
+        # Token definitions (--name: #hex) are where colours and sizes are allowed to live.
+        code = TOKEN_DEF.sub("", code)
+        findings.extend(Finding("raw-colour", number, match.group(0)) for match in RAW_COLOUR.finditer(code))
         findings.extend(Finding("raw-font-size", number, match.group(0)[:60]) for match in FONT_SIZE.finditer(code))
         findings.extend(Finding("important", number, code.strip()[:60]) for _ in IMPORTANT.finditer(code))
         findings.extend(Finding("layout-motion", number, match.group(0)[:60]) for match in LAYOUT_MOTION.finditer(code))
