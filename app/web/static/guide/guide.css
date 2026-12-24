@@ -8,7 +8,7 @@
   --line: #e5e5ea;
   --ink: #000;
   --sub: #6c6c70;
-  --brand: #08f;
+  --brand: #0071e3;
   --link: #1757c4;
   --glass: rgba(255, 255, 255, 0.72);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
@@ -28,7 +28,7 @@
     --line: #38383a;
     --ink: #fff;
     --sub: #aeaeb2;
-    --brand: #0091ff;
+    --brand: #0071e3;
     --link: #5cb8ff;
     --glass: rgba(28, 28, 30, 0.72);
     --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -42,7 +42,7 @@
   --line: #38383a;
   --ink: #fff;
   --sub: #aeaeb2;
-  --brand: #0091ff;
+  --brand: #0071e3;
   --link: #5cb8ff;
   --glass: rgba(28, 28, 30, 0.72);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -127,7 +127,7 @@ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; s
 }
 .guide-btn:active, .guide-round:active, .guide-chip:active { transform: scale(0.97); }
 
-.guide-tile { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #08f; color: #fff; }
+.guide-tile { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #0071e3; color: #fff; }
 .guide-tile svg { width: 18px; height: 18px; stroke-width: 2; }
 .guide-tile--green { background: #30b14c; }
 .guide-tile--orange { background: #f5821f; }
