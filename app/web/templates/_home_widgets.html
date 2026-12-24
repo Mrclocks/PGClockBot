@@ -128,3 +128,29 @@
 </section>
 {%- endif %}
 {%- endmacro %}
+
+{# «راه‌اندازی»: the steps left before a customer can buy (setup_steps.SetupCard). A done step keeps its row with a tick,
+   so the owner sees how far it is; an open one leads to the page that finishes it. #}
+{% macro setup_steps_card(card, csrf_token='') -%}
+<section class="hub-group home-setup" aria-labelledby="home-setup-title">
+  <div class="home-head">
+    <h2 class="hub-group-title" id="home-setup-title">راه‌اندازی · {{ card.done | num }} از {{ card.steps | length | num }}</h2>
+    <form method="post" action="/inbox/dismiss">
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+      <input type="hidden" name="alert_key" value="home_setup">
+      <input type="hidden" name="mode" value="forever">
+      <input type="hidden" name="return_to" value="/home">
+      <button type="submit" class="btn btn-sm btn-ghost">{{ icon('eye-off', 'btn-ico') }}پنهان کردن</button>
+    </form>
+  </div>
+  <div class="ds"><div class="hub-list">
+    {%- for step in card.steps %}
+    {%- if step.done %}
+    <div class="hub-row home-setup-done">{{ icon_tile('check-circle', 'green', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ step.label }}</span></span><span class="hub-value">انجام شد</span></div>
+    {%- else %}
+    <a class="hub-row" href="{{ step.href }}"{% if step.href.startswith('https:') %} target="_blank" rel="noopener"{% endif %}>{{ icon_tile(step.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ step.label }}</span><small class="muted">{{ step.hint }}</small></span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+    {%- endif %}
+    {%- endfor %}
+  </div></div>
+</section>
+{%- endmacro %}

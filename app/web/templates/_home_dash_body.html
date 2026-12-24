@@ -22,7 +22,7 @@
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
 
-  {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card %}
+  {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}
 
   {% set tiles = [] %}
@@ -43,7 +43,11 @@
   {% set node_detail = 'بررسی نشده' if nodes.unchecked else ((node_active_detail ~ node_disabled_note) if (nodes.ok and nodes.total) else (nodes.error or 'ثبت‌نشده')) %}
   {% set _ = tiles.append({'name': 'نود', 'detail': node_detail, 'state': node_state, 'icon': 'nodes', 'href': '/pg/nodes'}) %}
   {% endif %}
-  {{ connection_banner(tiles) }}
+  {#- What the setup card asks for is not told a second time as a warning. -#}
+  {% set setup = setup_card | default(none) %}
+  {% set asked = setup.open_keys if setup else () %}
+  {{ connection_banner(tiles | rejectattr('icon', 'in', asked) | list) }}
+  {% if setup %}{{ setup_steps_card(setup, csrf_token | default('')) }}{% endif %}
   {% include "_home_ops.html" %}
   {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
   {{ create_tiles(create_links|default(())) }}
