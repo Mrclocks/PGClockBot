@@ -11,7 +11,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.gift_plans import gift_plan_choices
-from app.services.numbers import to_fa_digits
 from app.services.referral_gift_settings import (
     KIND_UNITS,
     MAX_AMOUNT,
@@ -35,9 +34,6 @@ FILTER_LABELS: dict[str, str] = {
     "applied": "اعمال‌شده",
     "closed": "منقضی یا لغو",
 }
-FILTER_ICONS: dict[str, str] = {
-    "review": "alert", "available": "gift", "pending": "clock", "applied": "check", "closed": "close",
-}
 
 
 def _back(*, ok: str = "", err: str = "", filter_name: str = "") -> RedirectResponse:
@@ -49,7 +45,7 @@ def _back(*, ok: str = "", err: str = "", filter_name: str = "") -> RedirectResp
 
 def _filter_cells(counts: dict[str, int], active: str) -> list[dict[str, Any]]:
     return [
-        {"label": FILTER_LABELS[name], "value": to_fa_digits(counts.get(name, 0)), "icon": FILTER_ICONS[name],
+        {"label": FILTER_LABELS[name], "count": counts.get(name, 0),
          "href": f"{PAGE}?filter={name}", "active": name == active}
         for name in FILTERS
     ]

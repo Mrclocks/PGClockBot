@@ -27,8 +27,9 @@ class FinanceTab:
 
 # (the access it needs, the page), in display order.
 _ACTION_TABS: tuple[tuple[str, FinanceTab], ...] = (
+    ("payments", FinanceTab("waiting", "رسیدها", "/finance?tab=waiting")),
     ("orders", FinanceTab("delivery", "تحویل ناموفق", "/finance?tab=delivery")),
-    ("orders", FinanceTab("cancellations", "درخواست‌های لغو", "/finance?tab=cancellations")),
+    ("orders", FinanceTab("cancellations", "درخواست لغو", "/finance?tab=cancellations")),
     ("orders", FinanceTab("automation", "تمدید خودکار", "/finance?tab=automation")),
     ("emergency", FinanceTab("emergency", "سرویس اضطراری", "/emergency")),
     ("reservations", FinanceTab("reservations", "رزرو بسته", "/reservations")),
@@ -44,8 +45,8 @@ class FinanceTabAccess:
     reservations: bool
 
     def action_tabs(self) -> tuple[FinanceTab, ...]:
-        """The pages under «نیازمند اقدام» the caller may open: work that waits for a decision."""
-        allowed = {"orders": self.orders, "emergency": self.emergency, "reservations": self.reservations}
+        """The pages under «منتظر» the caller may open: work that waits for a decision."""
+        allowed = {"payments": self.payments, "orders": self.orders, "emergency": self.emergency, "reservations": self.reservations}
         return tuple(tab for need, tab in _ACTION_TABS if allowed[need])
 
 

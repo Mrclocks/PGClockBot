@@ -92,32 +92,45 @@ def _simple_payment_page(
     bot_href: str = "",
 ) -> HTMLResponse:
     """Compact card UI that used to complete the Paystar return happily."""
-    color = "#16a34a" if ok else "#dc2626"
+    tone = "ok" if ok else "err"
+    mark = "M6 12.5l4 4L18.5 8" if ok else "M12 7v6M12 16.5h.01"
     bot_block = ""
     if bot_href:
         bot_block = (
             f'<p><a class="btn" href="{escape(bot_href, quote=True)}">'
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
             f"{escape(_BOT_RETURN_LABEL)}</a></p>"
         )
     extra = body_html or ""
+    # Self-contained on purpose: the bank returns here, and the page must show even when a static file does not load.
     doc = f"""<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="light dark"/>
 <title>{escape(browser_title)}</title>
 <style>
-body{{font-family:Tahoma,Arial,sans-serif;background:#f4f4f5;margin:0;padding:24px;color:#18181b}}
-.card{{max-width:420px;margin:40px auto;background:#fff;border-radius:12px;padding:24px;
-box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center}}
-h1{{font-size:1.15rem;margin:0 0 12px;color:{color}}}
-p{{margin:8px 0;line-height:1.7;font-size:.95rem}}
-.btn{{display:inline-block;margin-top:16px;padding:10px 20px;background:#2563eb;color:#fff;
-text-decoration:none;border:0;border-radius:8px;font:inherit;cursor:pointer}}
-.muted{{color:#71717a;font-size:.85rem}}
+@font-face{{font-family:Vazirmatn;src:url(/static/fonts/Vazirmatn-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}}
+:root{{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#000;--sub:#6c6c70;--brand:#08f;--ok:#1a7f37;--err:#d70015}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#000;--card:#1c1c1e;--ink:#fff;--sub:#aeaeb2;--brand:#0091ff;--ok:#4ade80;--err:#ff6961}}}}
+*{{box-sizing:border-box}}
+body{{display:grid;place-items:center;min-height:100vh;margin:0;padding:24px 16px;background:var(--bg);color:var(--ink);
+font:400 15px/1.8 Vazirmatn,Tahoma,Arial,sans-serif}}
+.card{{width:min(420px,100%);padding:24px 20px 20px;border-radius:28px;background:var(--card);text-align:center}}
+.mark{{display:grid;place-items:center;width:66px;height:66px;margin:0 auto 12px;border-radius:50%;color:var(--{tone});
+background:color-mix(in srgb,currentColor 14%,transparent)}}
+svg{{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
+.mark svg{{width:30px;height:30px}}
+h1{{margin:0;font-size:22px;line-height:1.5}}
+p{{margin:8px 0 0}}
+.btn{{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:20px;padding:0 20px;border:0;
+border-radius:999px;background:var(--brand);color:#fff;font:600 15px/1 Vazirmatn,Tahoma,Arial,sans-serif;text-decoration:none;cursor:pointer}}
+.muted{{color:var(--sub);font-size:13px}}
 </style>
 </head>
 <body><div class="card">
+<div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="{mark}"/></svg></div>
 <h1>{escape(heading)}</h1>
 <p>{escape(message)}</p>
 {extra}

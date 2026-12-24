@@ -13,14 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import SessionLocal
 from app.services.authz import authz_from_staff, can_shop
 from app.services.dashboard_trend import empty_trend, own_account_summary, sales_trend
+from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
+from app.services.identity_chrome import hierarchy_identity
 from app.services.inbox_entries import inbox_entries
+from app.services.jalali_date import today_label
+from app.services.nav_areas import HubRow, create_links, panel_nav
 from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
 from app.services.pg_read_resilience import circuit_status
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.quick_links import quick_links_page
 from app.services.shop_scope import empty_shop_stats, is_platform_admin, shop_owner_id
 from app.services.secret_box import reveal_bot_token
@@ -117,7 +122,19 @@ def _header_links(ctx: dict, staff: dict | None) -> dict:
     """Links the dashboard header offers this staff member: KPI cards and the quick links page."""
     ctx["kpi_links"] = kpi_links(staff)
     ctx["quick_links_page"] = quick_links_page(staff)
+    ctx["create_links"] = home_create_links(staff)
+    ctx["today_label"] = today_label()
     return ctx
+
+
+def home_create_links(staff: dict | None) -> tuple[HubRow, ...]:
+    """The «ساختن» tiles this staff member may use."""
+    if not staff:
+        return ()
+    authz = authz_from_staff(staff)
+    sections = panel_nav(staff, hierarchy_identity(staff), is_owner=bool(is_explicit_owner_staff(staff))).sections
+    in_shop = staff.get("role") in ("admin", "reseller")
+    return create_links(sections, can_record_sale=in_shop and can_shop(authz, DEPOSITS_PERMISSION))
 
 
 def kpi_links(staff: dict | None) -> dict[str, bool]:
@@ -566,6 +583,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
         mark(request, "handler")
         ctx = await build_inbox_context(session, request, staff)
         mark(request, "page_data")
+        ctx["entries"] = inbox_entries(ctx)
         return render(request, "inbox.html", _flash_from_query(request, ctx))
 
     @app.get("/inbox/panel", response_class=HTMLResponse)

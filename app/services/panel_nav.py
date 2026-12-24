@@ -202,6 +202,11 @@ def _starts(*prefixes: str) -> ActiveRule:
     return lambda loc: any(loc.path.startswith(p) for p in prefixes)
 
 
+def _resellers_page(loc) -> bool:
+    """«نمایندگان» without the reseller plans' own edit pages, which belong to «پلن‌ها»."""
+    return loc.path.startswith("/resellers") and not loc.path.startswith("/resellers/plans")
+
+
 def _exact(path: str) -> ActiveRule:
     return lambda loc: loc.path == path
 
@@ -241,7 +246,7 @@ def _shop_settings_rule(v: NavViewer) -> bool:
     return not v.is_owner and "shop_settings" in v.perms
 
 
-_DASHBOARD = _ItemSpec("home", "داشبورد", "/home", "home", lambda v: True, _exact("/home"))
+_DASHBOARD = _ItemSpec("home", "امروز", "/home", "home", lambda v: True, _exact("/home"))
 _INBOX = _ItemSpec("inbox", "مرکز اقدام", "/inbox", "inbox", lambda v: True, _starts("/inbox"), DOT_INBOX)
 
 # Placeholder: visibility comes from tools_nav (see _tools_item).
@@ -277,13 +282,13 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),
     _ItemSpec("my_resellers", "نمایندگان من", "/resellers", "resellers",
-              lambda v: not v.is_owner and v.can_add_representative, _starts("/resellers")),
+              lambda v: not v.is_owner and v.can_add_representative, _resellers_page),
     _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers",
-              lambda v: v.is_owner and v.can_manage_representatives, _starts("/resellers")),
+              lambda v: v.is_owner and v.can_manage_representatives, _resellers_page),
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations", "/emergency", "/reservations",
                       "/receipt-reasons", "/trust", "/deposits"), DOT_CANCEL),
-    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans")),
+    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans")),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
               lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets", "/outage-reports"), DOT_TICKETS),
     # A shop's staff with only the outage permission still reach «پشتیبانی», on its outage tab.

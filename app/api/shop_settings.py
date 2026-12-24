@@ -178,8 +178,9 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 }
             return {"ok": False, "error": data.get("description") or "توکن نامعتبر"}
         except Exception as exc:
-            from app.services.redact import redact
-            return {"ok": False, "error": f"عدم اتصال به تلگرام: {redact(exc)}"}
+            # The request URL carries the token, so only the error type is logged.
+            logging.getLogger(__name__).warning("Telegram getMe failed: %s", type(exc).__name__)
+            return {"ok": False, "error": "عدم اتصال به تلگرام"}
 
     def _rid(staff: dict) -> int | None:
         """Server-side shop tenant only (session → shop_owner_id). Never form/query."""

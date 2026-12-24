@@ -31,6 +31,7 @@ from app.services.reseller_application_notify import (
 from app.services.resellers import (
     FEATURE_PERMS,
     approve_application,
+    count_waiting_applications,
     format_credentials_message,
     get_application,
     get_reseller_panel_base_url,
@@ -247,6 +248,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "uncapped_children": await uncapped_children(session),
                 "child_links": await sub_representative_links(session, [int(u.id) for u, _p in rows]),
                 "identity_issues": await list_shop_identity_issues(session),
+                "waiting_applications": await count_waiting_applications(session),
                 "tabs": _tabs("list"),
                 "tab": "list",
                 "feature_perms": FEATURE_PERMS,

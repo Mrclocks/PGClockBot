@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
@@ -16,9 +17,10 @@ from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
-from app.db.models import BotUser, Order, Payment, Plan
+from app.db.models import BotUser, Order, Payment, PaymentStatus, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
+from app.services.cancellation_snapshot import elapsed_label
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
@@ -43,6 +45,9 @@ from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
+
+# The tab of receipts that wait for a yes or a no.
+WAITING = "waiting"
 
 
 def _sql_substr(col, pat: str):
@@ -121,6 +126,15 @@ async def _authorize_receipt_access(
     return order, int(tenant_rid)
 
 
+async def _orders_with_plans(session: AsyncSession, payments: list[Payment]) -> dict[int, Order]:
+    """The orders of these payments, each with its plan, by order id."""
+    ids = {int(p.order_id) for p in payments if p.order_id}
+    if not ids:
+        return {}
+    query = select(Order).options(selectinload(Order.plan)).where(Order.id.in_(ids))
+    return {int(order.id): order for order in (await session.scalars(query)).all()}
+
+
 def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     tab_groups = TAB_SETTING_GROUPS.get(tab, [])
     groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
@@ -153,7 +167,7 @@ def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> st
 async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: str) -> list[dict]:
     """The reasons of the «رد رسید» dialog; none where this person cannot reject a receipt."""
     shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
-    if tab not in {"orders", "payments"} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
+    if tab not in {"orders", "payments", WAITING} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
         return []
     return picker_items(await list_reasons(session, shop_id))
 
@@ -190,8 +204,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         if tab == "behavior":
             # The customer-behaviour panel moved to the marketing section.
             return RedirectResponse("/funnel", status_code=303)
-        if tab not in {"reports", "orders", "payments", "delivery", "cancellations", "automation"}:
-            tab = "reports" if (can_orders or can_payments) else "payments"
+        if tab not in {"reports", "orders", "payments", WAITING, "delivery", "cancellations", "automation"}:
+            tab = WAITING if can_payments else "reports"
+        if tab == WAITING and not can_payments:
+            tab = "reports"
         if tab == "reports" and not (can_orders or can_payments):
             tab = "payments"
         if tab == "orders" and not can_orders:
@@ -338,6 +354,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             if open_settings == "cleanup" and not ctx["can_pending_orders"]:
                 ctx["open_finance_settings"] = "payment" if can_finance_settings else ""
 
+        if ctx["open_finance_settings"]:
+            # A settings page of its own at this address; the tab behind it is not read.
+            return render(request, "finance.html", ctx)
+
         page = parse_list_page(request.query_params.get("page"))
         page_size = DEFAULT_LIST_PAGE_SIZE
 
@@ -440,7 +460,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 if o.status in {"paid", "delivering"} and o.service_id is None
             }
 
-        elif tab == "payments" and can_payments:
+        elif tab in {"payments", WAITING} and can_payments:
             search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
             needle = search_q.casefold() if search_q else ""
 
@@ -492,6 +512,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     .where(*scope_filters)
                 )
 
+            if tab == WAITING:
+                waiting = Payment.status == PaymentStatus.PENDING.value
+                count_q = count_q.where(waiting)
+                list_q = list_q.where(waiting)
             if search_q:
                 clause = _payment_search_clause(search_pat, needle)
                 count_q = count_q.where(clause)
@@ -530,6 +554,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     ).scalars().all()
                 }
             ctx["payments"] = payments
+            if tab == WAITING:
+                ctx["waiting_orders"] = await _orders_with_plans(session, payments)
+                now = datetime.now(UTC)
+                ctx["waiting_since"] = {int(p.id): elapsed_label(p.receipt_at or p.created_at, now) for p in payments}
             ctx["payers"] = payers
             ctx.update(await _receipt_ctx(session, list(payments)))
             ctx["pager"] = pager

@@ -121,7 +121,7 @@ BOT_TEXT_PLACEHOLDERS: dict[str, frozenset[str]] = {
 # Menus of the in-menu editor whose panel also lists one group of texts.
 SCREEN_TEXT_GROUPS: dict[str, str] = {"c.wallet": WALLET.id, "c.service": SERVICE_CARD.id}
 
-_HELP = "خالی = متن پیش‌فرض. ایموجی پریمیوم را از ربات بفرستید (حالت ویرایش منوها یا تنظیمات ربات)."
+_HELP = "خالی = متن پیش‌فرض. ایموجی پریمیوم را از خود ربات بفرستید."
 WEB_GROUP_PREFIX = "متن‌های "
 # Bot settings screens list at most this many fields.
 BOT_FIELDS_PER_SCREEN = 8

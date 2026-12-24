@@ -76,8 +76,8 @@ def _shop_entries(ctx: dict[str, Any]) -> list[InboxEntry]:
         ))
     if ctx.get("capacity_warn"):
         entries.append(InboxEntry(
-            title="ظرفیت پاسارگارد نزدیک پر شدن است",
-            detail="قبل از قفل شدن سهمیه، ظرفیت را افزایش دهید.",
+            title="ظرفیت پاسارگارد رو به پایان است",
+            detail="پیش از قفل شدن، ظرفیت را بیشتر کنید.",
             href="/pg",
             icon="server",
             dismiss_key="capacity_warn",
@@ -85,8 +85,8 @@ def _shop_entries(ctx: dict[str, Any]) -> list[InboxEntry]:
     alerts_page = ctx.get("customer_alerts_off")
     if alerts_page:
         entries.append(InboxEntry(
-            title="هشدار کمبود سرویس برای مشتریان خاموش است",
-            detail="مشتری پیش از تمام شدن زمان یا حجم سرویسش پیامی نمی‌گیرد.",
+            title="یادآوری تمام شدن سرویس خاموش است",
+            detail="مشتری پیش از پایان سرویس خبردار نمی‌شود.",
             href=str(alerts_page),
             icon="alert",
             dismiss_key="customer_alerts_off",
@@ -104,7 +104,7 @@ def _payg_entries(risk: dict[str, Any]) -> list[InboxEntry]:
     suspended = list(risk.get("suspended") or [])
     if suspended:
         entries.append(InboxEntry(
-            title=f"{len(suspended)} نماینده PAYG مسدود",
+            title=f"{len(suspended)} نمایندهٔ مصرفی مسدود است",
             detail=_names(suspended),
             href="/resellers",
             icon="payg",
@@ -114,15 +114,15 @@ def _payg_entries(risk: dict[str, Any]) -> list[InboxEntry]:
     review = int(risk.get("review") or 0)
     if review:
         entries.append(InboxEntry(
-            title=f"{review} هزینهٔ PAYG در انتظار بازبینی",
-            detail="پنل پاسخ روشن نداد؛ اعمال شدن یا نشدن تغییر را مشخص کنید",
+            title=f"{review} هزینهٔ مصرفی منتظر بازبینی",
+            detail="مشخص کنید تغییر اعمال شد یا نه.",
             href="/payg/charges/review",
             icon="payg",
         ))
     low = list(risk.get("low") or [])
     if low:
         entries.append(InboxEntry(
-            title=f"{len(low)} نماینده PAYG با موجودی پایین",
+            title=f"{len(low)} نمایندهٔ مصرفی کم‌موجودی",
             detail=_names(low),
             href="/resellers",
             icon="wallet",

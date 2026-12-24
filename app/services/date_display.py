@@ -21,8 +21,7 @@ WEB_FIELDS: list[tuple[str, str, str, str]] = [
         SHOW_GREGORIAN_KEY,
         "نمایش تاریخ به میلادی",
         "toggle",
-        "خاموش (پیش‌فرض): همهٔ تاریخ‌های ربات، پنل وب و مینی‌اپ شمسی نمایش داده می‌شوند. "
-        "روشن: همه به میلادی نمایش داده می‌شوند. ساعت‌ها همیشه به وقت تهران است.",
+        "خاموش: همهٔ تاریخ‌ها شمسی است.",
     ),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]

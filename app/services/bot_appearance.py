@@ -78,7 +78,7 @@ async def fetch_appearance(token: str, *, local_photo: str = "") -> BotAppearanc
         )
     except Exception as exc:
         log.warning("fetch_appearance failed: %s", exc)
-        return BotAppearance(error=f"خواندن از تلگرام ناموفق: {exc}", photo_url=local_photo)
+        return BotAppearance(error="ربات به تلگرام وصل نشد. توکن و اینترنت سرور را بررسی کنید.", photo_url=local_photo)
     finally:
         await bot.session.close()
 

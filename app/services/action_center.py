@@ -220,7 +220,7 @@ async def build_action_center(
             {
                 "key": "expiring",
                 "title": f"{to_fa_digits(expiring)} سرویس نزدیک انقضا",
-                "detail": f"تا {expire_days} روز آینده",
+                "detail": f"تا {to_fa_digits(expire_days)} روز آینده",
                 "href": users_list_href(filter_key="expiring"),
                 "tone": "neutral",
             }

@@ -438,8 +438,9 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                 }
             return {"ok": False, "error": data.get("description") or "توکن نامعتبر"}
         except Exception as exc:
-            from app.services.redact import redact
-            return {"ok": False, "error": f"عدم اتصال به تلگرام: {redact(exc)}"}
+            # The request URL carries the token, so only the error type is logged.
+            logging.getLogger(__name__).warning("Telegram getMe failed: %s", type(exc).__name__)
+            return {"ok": False, "error": "عدم اتصال به تلگرام"}
 
     @app.post("/settings")
     async def settings_save(  # noqa: C901 - moved unchanged; simplifying it is separate work

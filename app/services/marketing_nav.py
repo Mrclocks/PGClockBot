@@ -20,7 +20,7 @@ from app.services.gift_codes import gift_code_scope
 from app.services.loyalty_sections import CLUB_PAGES, REFERRAL, can_edit_referral_text
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.referral_gift_settings import referral_gift_scope
-from app.services.settings_hub import HubRow, HubSection, SettingsNav, area_nav
+from app.services.settings_hub import HubRow, HubSection
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 CLUB = "club"
@@ -375,6 +375,45 @@ def marketing_hub_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubS
     )
 
 
-def marketing_area_nav(sections: tuple[MarketingSection, ...], active_href: str) -> SettingsNav:
-    """The marketing list as the menu beside each marketing page on a desktop (DESIGN_SYSTEM.md §6-2)."""
-    return area_nav(marketing_hub_sections(sections), _list_href(sections, active_href))
+# «فروشگاه» shows the same sections by what the owner wants to do. The club has many pages, so it is one row there
+# and its pages are the list at ``CLUB_LIST_HREF``.
+CLUB_TITLE = "باشگاه مشتریان"
+CLUB_LIST_HREF = "/marketing"
+_CLUB_LIST_KEYS: tuple[str, ...] = (
+    CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_TRANSACTIONS,
+)
+_STORE_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("offers", "پیام و تخفیف", (
+        BROADCAST, SHOP_BROADCAST, CAMPAIGNS, DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS, CHANNELS,
+        SHOP_CHANNELS,
+    )),
+    ("gifts", "هدیه‌های خودکار", (CLUB, CLUB_REFERRAL, REFERRAL_GIFTS, CASHBACK)),
+    ("reports", "رفتار مشتری", (TRIAL_USERS, FUNNEL)),
+)
+
+
+def _club_row() -> HubRow:
+    return HubRow(CLUB_TITLE, CLUB_LIST_HREF, "امتیاز خرید، جایزه، سطح و چرخ شانس", "loyalty")
+
+
+def marketing_store_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubSection, ...]:
+    """The marketing rows of the «فروشگاه» list; the club is one row that opens its own list."""
+    by_key = {s.key: s for s in sections}
+    if BROADCAST in by_key or SHOP_BROADCAST in by_key:
+        by_key.pop(CAMPAIGNS, None)
+    hub: list[HubSection] = []
+    for key, label, members in _STORE_LAYOUT:
+        held = tuple(by_key[m] for m in members if m in by_key)
+        if not held:
+            continue
+        rows = _hub_rows(MarketingGroup(key, label, held), sections)
+        if CLUB in by_key and key == "gifts":
+            rows = (_club_row(), *(row for row in rows if row.href != by_key[CLUB].href))
+        hub.append(HubSection(label=label, rows=rows))
+    return tuple(hub)
+
+
+def club_list_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubSection, ...]:
+    """The pages of the club as a list; empty for someone who may not open the club."""
+    held = tuple(s for key in _CLUB_LIST_KEYS for s in sections if s.key == key)
+    return (HubSection(CLUB_TITLE, _hub_rows(MarketingGroup(CLUB, CLUB_TITLE, held), sections)),) if held else ()

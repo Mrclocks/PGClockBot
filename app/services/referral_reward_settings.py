@@ -26,13 +26,13 @@ REFERRAL_REWARD_BOUNDS: dict[str, tuple[int, int]] = {
 # (key, label, kind, help) for the web panel; the bot shows the first three.
 REFERRAL_REWARD_FIELDS: list[tuple[str, str, str, str]] = [
     (PERCENT_KEY, "پاداش درصدی معرف (درصد)", "number",
-     f"این درصد از هر خرید تحویل‌شدهٔ دعوت‌شده به کیف پول معرف در همین فروشگاه واریز می‌شود. ۰ = خاموش، حداکثر {MAX_PERCENT}."),
+     "سهم معرف از هر خرید دعوت‌شده. ۰ = خاموش، حداکثر 50"),
     (RENEWALS_KEY, "پاداش درصدی برای تمدید و افزودنی", "toggle",
      "خاموش: فقط خرید سرویس تازه پاداش دارد."),
     (DAYS_KEY, "مدت پاداش درصدی (روز از عضویت دعوت‌شده)", "number",
      "خریدهای بعد از این مدت پاداش ندارند. ۰ = بدون محدودیت."),
     (HOLD_DAYS_KEY, "تأخیر واریز پاداش درصدی (روز)", "number",
-     "پاداش بعد از این مدت، و هرگز پیش از پایان مهلت لغو سرویس، واریز می‌شود. لغو یا ابطال خرید در این مدت پاداش را لغو می‌کند."),
+     "پاداش بعد از این مدت واریز می‌شود؛ لغو خرید آن را حذف می‌کند."),
 ]
 REFERRAL_REWARD_BOT_FIELDS: list[tuple[str, str, str]] = [
     (key, label, kind) for key, label, kind, _help in REFERRAL_REWARD_FIELDS

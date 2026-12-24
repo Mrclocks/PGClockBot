@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, MarketingPreference, Order, Plan, Role, ShopWallet, UserService
 from app.services.broadcast_failures import unreachable_clause
 from app.services.formatting import format_number
+from app.services.numbers import to_fa_digits
 from app.services.service_activity import FRESH_FOR as ACTIVITY_FRESH_FOR
 from app.services.service_scope import shop_services_clause
 from app.services.shop_customer_block import not_blocked_in_shop_clause
@@ -68,9 +69,9 @@ _SEGMENT_LIST: tuple[Segment, ...] = (
     Segment("expired", "تازه منقضی‌شده", "سرویسشان در چند روز اخیر تمام شده و تمدید نکرده‌اند", "service", days=7),
     Segment("no_service", "بدون سرویس فعال", "هیچ سرویس قابل استفاده‌ای ندارند", "service"),
     Segment("idle", "بدون اتصال اخیر", "سرویس فعال دارند ولی چند روز است به آن وصل نشده‌اند", "service", days=7),
-    Segment("quota_low", "حجم رو به اتمام", f"دست‌کم {QUOTA_LOW_PERCENT}٪ حجم سرویس فعالشان مصرف شده", "service"),
+    Segment("quota_low", "حجم رو به اتمام", f"دست‌کم {to_fa_digits(QUOTA_LOW_PERCENT)}٪ حجم سرویس فعالشان مصرف شده", "service"),
     Segment("buyers", "خریداران", "حداقل یک خرید پولی داشته‌اند", "purchase"),
-    Segment("loyal", "مشتریان وفادار", f"{LOYAL_MIN_ORDERS} خرید پولی یا بیشتر", "purchase"),
+    Segment("loyal", "مشتریان وفادار", f"{to_fa_digits(LOYAL_MIN_ORDERS)} خرید پولی یا بیشتر", "purchase"),
     Segment("never_bought", "بدون خرید", "هنوز خرید پولی نداشته‌اند", "purchase"),
     Segment("trial", "فقط تست", "سرویس تست گرفته‌اند ولی نخریده‌اند", "purchase"),
     Segment("inactive", "بدون خرید و تمدید اخیر", "در چند روز اخیر نه خرید کرده‌اند نه تمدید", "purchase", days=30),

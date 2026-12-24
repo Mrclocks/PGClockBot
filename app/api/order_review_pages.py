@@ -50,6 +50,11 @@ async def _notify_approved_payment(
         )
 
 
+def _payments_page(back: object) -> str:
+    """The finance tab a receipt was decided on: «منتظر» when the form says so, the payments list otherwise."""
+    return "/finance?tab=waiting" if back == "waiting" else "/finance?tab=payments"
+
+
 def deposit_review_path(payment_id: int) -> str:
     """Where a refused approval leads: the page that says where the deposit was used and what can be done."""
     return f"/deposits/payment/{payment_id}?refused=1"
@@ -272,22 +277,23 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
     @app.post("/payments/{payment_id}/approve")
     async def payment_approve(
         payment_id: int,
+        back: str = Form("", max_length=16),
         staff: dict = Depends(require_perm("payments")),
         session: AsyncSession = Depends(get_db),
     ):
         payment = await session.get(Payment, payment_id)
         if not payment:
-            return redirect_msg("/finance?tab=payments", err="پرداخت یافت نشد")
+            return redirect_msg(_payments_page(back), err="پرداخت یافت نشد")
         if staff.get("role") != "admin":
             from app.services.shop_scope import ShopScopeError, require_shop_owner_id, shop_may_review_payment
 
             try:
                 rid = require_shop_owner_id(staff)
             except ShopScopeError as e:
-                return redirect_msg("/finance?tab=payments", err=e.message)
+                return redirect_msg(_payments_page(back), err=e.message)
             order_row = await session.get(Order, payment.order_id) if payment.order_id else None
             if not shop_may_review_payment(payment, order_row, rid):
-                return redirect_msg("/finance?tab=payments", err="دسترسی به این پرداخت ندارید")
+                return redirect_msg(_payments_page(back), err="دسترسی به این پرداخت ندارید")
         else:
             # Platform admin must not approve shop-tenant payments or shop wallet top-ups.
             from app.services.shop_scope import platform_may_review_payment
@@ -295,7 +301,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
             order_row = await session.get(Order, payment.order_id) if payment.order_id else None
             if not platform_may_review_payment(payment, order_row):
                 return redirect_msg(
-                    "/finance?tab=payments",
+                    _payments_page(back),
                     err=(
                         "شارژ کیف پول فروشگاه فقط توسط نماینده همان فروشگاه تأیید می‌شود"
                         if payment.is_wallet_topup
@@ -303,45 +309,46 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                     ),
                 )
         if payment.status != PaymentStatus.PENDING.value:
-            return redirect_msg("/finance?tab=payments", err="این پرداخت قابل تأیید نیست")
+            return redirect_msg(_payments_page(back), err="این پرداخت قابل تأیید نیست")
         try:
             order = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
         except DepositError:
             return RedirectResponse(deposit_review_path(payment_id), status_code=303)
         except Exception as e:
-            return redirect_msg("/finance?tab=payments", err=operator_error(e))
+            return redirect_msg(_payments_page(back), err=operator_error(e))
         user = await session.get(BotUser, payment.user_id)
         if user:
             await _notify_approved_payment(session, payment, order)
-        return redirect_msg("/finance?tab=payments", ok="پرداخت تأیید شد")
+        return redirect_msg(_payments_page(back), ok="پرداخت تأیید شد")
 
     @app.post("/payments/{payment_id}/reject")
     async def payment_reject(
         payment_id: int,
         reason: str = Form("", max_length=48),
+        back: str = Form("", max_length=16),
         staff: dict = Depends(require_perm("payments")),
         session: AsyncSession = Depends(get_db),
     ):
         payment = await session.get(Payment, payment_id)
         if not payment:
-            return redirect_msg("/finance?tab=payments", err="پرداخت یافت نشد")
+            return redirect_msg(_payments_page(back), err="پرداخت یافت نشد")
         if staff.get("role") != "admin":
             from app.services.shop_scope import ShopScopeError, require_shop_owner_id, shop_may_review_payment
 
             try:
                 rid = require_shop_owner_id(staff)
             except ShopScopeError as e:
-                return redirect_msg("/finance?tab=payments", err=e.message)
+                return redirect_msg(_payments_page(back), err=e.message)
             order_row = await session.get(Order, payment.order_id) if payment.order_id else None
             if not shop_may_review_payment(payment, order_row, rid):
-                return redirect_msg("/finance?tab=payments", err="دسترسی به این پرداخت ندارید")
+                return redirect_msg(_payments_page(back), err="دسترسی به این پرداخت ندارید")
         else:
             from app.services.shop_scope import platform_may_review_payment
 
             order_row = await session.get(Order, payment.order_id) if payment.order_id else None
             if not platform_may_review_payment(payment, order_row):
                 return redirect_msg(
-                    "/finance?tab=payments",
+                    _payments_page(back),
                     err=(
                         "شارژ کیف پول فروشگاه فقط توسط نماینده همان فروشگاه رد می‌شود"
                         if payment.is_wallet_topup
@@ -350,5 +357,5 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                 )
         error = await _reject_with_reason(session, staff, payment, order_row, reason)
         if error:
-            return redirect_msg("/finance?tab=payments", err=error)
-        return redirect_msg("/finance?tab=payments", ok="پرداخت رد شد")
+            return redirect_msg(_payments_page(back), err=error)
+        return redirect_msg(_payments_page(back), ok="پرداخت رد شد")
