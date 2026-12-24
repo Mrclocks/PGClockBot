@@ -50,7 +50,14 @@
     return Math.max(0, Math.min(100, Math.round(Number(pct))));
   }
 
-  /* ---------- brand, notice and shortcuts ---------- */
+  /* ---------- brand, notice and sections ---------- */
+
+  const LOGO_PATH = /^\/media\/uploads\/[A-Za-z0-9_-]{1,96}\.jpg$/;
+
+  /** The bot's saved profile photo; a shop without one shows its name alone. */
+  function brandLogoHtml(b) {
+    return LOGO_PATH.test(String(b.logo_url || "")) ? `<img class="brand-logo" src="${esc(b.logo_url)}" alt="" data-brand-logo="1">` : "";
+  }
 
   /** The support circle at the header's end, with the count of answers waiting to be read. */
   function supportButtonHtml(count) {
@@ -62,7 +69,7 @@
     const b = brand || {};
     const caption = String(b.tagline || "").trim();
     return `<header class="view-head">
-      <div>${caption ? `<span class="muted sm">${esc(caption)}</span>` : ""}<h1>${esc(b.name || "مینی‌اپ")}</h1></div>
+      <div>${brandLogoHtml(b)}${caption ? `<span class="muted sm">${esc(caption)}</span>` : ""}<h1>${esc(b.name || "مینی‌اپ")}</h1></div>
       ${support ? supportButtonHtml(support.count) : ""}
     </header>`;
   }
@@ -147,7 +154,9 @@
     const usual = tone === "ok";
     const volume = ended ? "" : volumeText(s);
     const lead = usual || ended ? "" : badge(word, tone);
-    const line = s.error ? `<span class="badge is-danger">${esc(s.error_message || "اطلاعات سرویس دریافت نشد")}</span>`
+    // A failed read hides the panel's figures, never a state we hold ourselves (held, waiting to be cancelled).
+    const failed = badge(s.error_message || "اطلاعات سرویس دریافت نشد", "danger");
+    const line = s.error ? [word === UNKNOWN_STATE[0] ? "" : lead, failed].filter(Boolean).join(" · ")
       : [lead, volume && `<span${volumeTone(s.traffic_pct) && usual ? ` class="is-${volumeTone(s.traffic_pct)}"` : ""}>${esc(volume)}</span>`].filter(Boolean).join(" · ");
     return rowHtml({
       ...serviceName(s), subHtml: line || (s.plan_name ? esc(s.plan_name) : ""),

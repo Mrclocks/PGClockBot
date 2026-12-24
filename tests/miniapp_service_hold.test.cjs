@@ -22,4 +22,12 @@ assert.ok(!held.includes('data-action="renew"'), "no renewal on a held service")
 const open = render.serviceDetailHtml({ id: 7, username: "a1", subscription_url: "" }, features);
 assert.ok(!open.includes("توسط مدیریت غیرفعال"), "no hold notice on an open service");
 assert.ok(open.includes("renew"), "an open service still offers renewal");
+
+const failedReads = [
+  { id: 7, username: "a1", admin_hold: { reason: "x" }, error: "missing_link", error_message: "لینک ثبت نشده" },
+  { id: 8, username: "a2", error: "timeout", error_message: "پاسخ نرسید" },
+];
+const rows = failedReads.map((item) => render.serviceRowHtml(item));
+assert.ok(rows[0].includes("غیرفعال توسط مدیریت") && rows[0].includes("لینک ثبت نشده"), "a failed read keeps the hold");
+assert.ok(rows[1].includes("پاسخ نرسید") && !rows[1].includes("نامعلوم"), "an unknown state is only its reason");
 console.log("Mini App service hold passed");

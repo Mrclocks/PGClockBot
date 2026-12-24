@@ -63,11 +63,15 @@ test("an empty notice shows no banner", async () => {
   assert.ok(!env.element("root").innerHTML.includes("اطلاعیهٔ فروشگاه"));
 });
 
-test("the home header is the shop's name alone: no picture is loaded, whatever the saved logo is", async () => {
-  for (const logo of ["/media/uploads/r5_bot_tg_photo_ab12.jpg", '/media/uploads/x.jpg" onerror="alert(1)', "javascript:alert(1)"]) {
+test("only a saved profile photo is shown beside the shop's name; without one the name stands alone", async () => {
+  for (const [logo, shown] of [
+    ["/media/uploads/r5_bot_tg_photo_ab12.jpg", true], ["https://evil.example/x.jpg", false],
+    ['/media/uploads/x.jpg" onerror="alert(1)', false], ["javascript:alert(1)", false], ["/media/uploads/../x.jpg", false], ["", false],
+  ]) {
     const html = (await boot(me("user", { brand: { name: "Nova", logo_url: logo } }))).element("root").innerHTML;
     assert.ok(html.includes("<h1>Nova</h1>"));
-    assert.ok(!html.includes("<img") && !html.includes("onerror"), logo);
+    assert.equal(html.includes("data-brand-logo"), shown, logo);
+    assert.equal(html.includes("<img"), shown, logo);
   }
 });
 

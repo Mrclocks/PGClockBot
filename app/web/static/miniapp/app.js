@@ -2834,7 +2834,15 @@
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  /** A saved photo that is gone leaves the shop's name alone. */
+  function onImageError(event) {
+    const el = event.target;
+    if (el && el.matches && el.matches("img[data-brand-logo]")) el.remove();
+  }
+
   function bindEvents() {
+    // Image errors do not bubble, so this listens in the capture phase.
+    doc.addEventListener("error", onImageError, true);
     doc.addEventListener("click", onClick);
     doc.addEventListener("change", onChange);
     doc.addEventListener("submit", onSubmit);

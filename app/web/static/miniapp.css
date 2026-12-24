@@ -244,6 +244,10 @@ svg { flex-shrink: 0; }
 }
 /* With a caption above it the title steps down one size, like the panel's brand capsule. */
 .view-head > div:has(> .muted) h1 { font-size: var(--fs-3); line-height: 1.25; }
+/* Home with a saved photo: the photo's circle, then the caption and the name beside it. */
+.view-head > div:has(> .brand-logo) { display: grid; grid-template-columns: var(--ctl-h) minmax(0, 1fr); align-content: center; column-gap: var(--space-1); padding-inline-start: var(--space-0); }
+.brand-logo { grid-row: 1 / span 2; align-self: center; width: var(--ctl-h); height: var(--ctl-h); border-radius: 50%; object-fit: cover; }
+.brand-logo + h1 { grid-row: 1 / span 2; align-self: center; }
 .view-head .icon-btn { width: var(--dock-h); height: var(--dock-h); margin-inline-start: auto; }
 .back-link {
   position: sticky; top: var(--hdr-top); z-index: 15; align-self: start;
