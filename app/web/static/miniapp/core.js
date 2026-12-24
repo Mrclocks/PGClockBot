@@ -114,7 +114,8 @@
 
   /** An amount as the web panel shows it: Persian digits, «٬» between thousands, then the currency. */
   function money(value) {
-    return num(value) + " " + settings.currency;
+    // A no-break space: an amount never leaves its currency at the end of a line.
+    return num(value) + "\u00a0" + settings.currency;
   }
 
   /** Persian/Arabic digits to ASCII, separators and spaces removed; "" when not a whole number. */

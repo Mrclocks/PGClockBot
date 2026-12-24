@@ -35,6 +35,21 @@ test("missing connection facts add no empty tiles", () => {
   assert.ok(!html.includes("اولین اتصال"));
 });
 
+test("a service the panel said nothing about shows its error, not a page of dashes", () => {
+  const unknown = service({ status: "—", status_fa: "—", traffic: "—", traffic_pct: null, traffic_left: "—", expire: "—",
+    online_at: null, error: "x", error_message: "لینک ثبت نشده" });
+  const { serviceDetailHtml, serviceRowHtml } = render();
+  const card = serviceDetailHtml(unknown, {}).split("</section>")[0];
+  assert.ok(card.includes("لینک ثبت نشده") && card.includes("نامشخص"));
+  for (const html of [card, serviceRowHtml(unknown)]) assert.ok(!html.includes("—"), html);
+  assert.ok(!card.includes('class="tile"') && !card.includes("usage-ring"));
+});
+
+test("an unlimited service still says how much was used", () => {
+  const html = render().serviceDetailHtml(service({ traffic: "210 گیگ", traffic_pct: null, traffic_left: "" }), {});
+  assert.match(html, /usage-ring[^]*۲۱۰ گیگ/);
+});
+
 test("a hostile client name is escaped", () => {
   const html = render().serviceDetailHtml(service({ client_app: HOSTILE }), {});
   assert.ok(!html.includes(HOSTILE));

@@ -107,7 +107,7 @@
     const tone = value != null && meterTone(value) ? "is-" + meterTone(value) : "";
     const used = value == null ? 0 : (RING_LENGTH * value) / 100;
     const label = value == null ? "مصرف نامشخص" : `${num(value)}٪ حجم مصرف شده`;
-    const inner = center != null ? center : value == null ? "—" : esc(num(value) + "٪");
+    const inner = center != null ? center : value == null ? icon("svc", 18) : esc(num(value) + "٪");
     return `<span class="ring ${tone}" style="width:${px}px;height:${px}px" role="img" aria-label="${esc(label)}">
       <svg aria-hidden="true" focusable="false" viewBox="0 0 44 44" width="${px}" height="${px}"><circle class="ring-track" cx="22" cy="22" r="${RING_RADIUS}"/>${used > 0 ? `<circle class="ring-value" cx="22" cy="22" r="${RING_RADIUS}" stroke-dasharray="${used.toFixed(1)} ${RING_LENGTH.toFixed(1)}"/>` : ""}</svg>
       <span class="ring-center">${inner}</span>
@@ -200,11 +200,17 @@
     return "نامحدود";
   }
 
+  /** What the panel reported, or "" when it reported nothing («—» on the wire): an unknown value is not written. */
+  function known(value) {
+    const text = String(value == null ? "" : value).trim();
+    return text === "—" ? "" : text;
+  }
+
   function serviceStatusBadge(s) {
     if (s.admin_hold) return badge("غیرفعال توسط مدیریت", "danger");
     if (s.is_cancelled) return badge("لغوشده", "danger");
     if (s.cancellation_pending) return badge("در انتظار لغو", "warn");
-    return badge(s.status_fa || s.status || "—", statusTone(s.status));
+    return badge(known(s.status_fa) || known(s.status) || "نامشخص", statusTone(s.status));
   }
 
   function serviceErrorHtml(s) {
@@ -238,13 +244,19 @@
     return own ? `<strong dir="auto">${esc(own)}</strong>` : `<strong dir="ltr">${esc((s && s.username) || "—")}</strong>`;
   }
 
+  /** Usage and time left under a service's name; nothing when the panel answered with neither. */
+  function svcMetaHtml(usage, daysText, days) {
+    const left = known(daysText) ? svcDaysHtml(daysText, days) : "";
+    return usage || left ? `<span class="svc-row-meta"><span>${esc(usage)}</span>${left}</span>` : "";
+  }
+
   function serviceRowHtml(s) {
     const id = Number(s.id) || 0;
     return `<button type="button" class="svc-row" data-action="open-service" data-id="${id}">
       ${ringHtml(s.traffic_pct)}
       <span class="svc-row-body">
         <span class="svc-row-head">${serviceNameHtml(s)}${serviceStatusBadge(s)}</span>
-        <span class="svc-row-meta"><span>${esc(faDigits(s.traffic || "—"))}</span>${svcDaysHtml(expireDaysLabel(s), s.expire_days)}</span>
+        ${svcMetaHtml(faDigits(known(s.traffic)), expireDaysLabel(s), s.expire_days)}
         ${serviceErrorHtml(s)}
       </span>
     </button>`;
@@ -284,40 +296,46 @@
     return faDigits(String(s.expire || "—").replace(/\s*·\s*/g, "، "));
   }
 
-  /** The subscription update, the app and the first connection; a tile appears only when the panel reported it. */
-  function connectionTilesHtml(s) {
-    const tiles = [];
-    if (s.sub_updated_at) {
-      tiles.push(`<div class="tile"><span>آخرین آپدیت اشتراک</span><strong title="${esc(core.formatDateTime(s.sub_updated_at))}">${esc(core.formatRelative(s.sub_updated_at) || "—")}</strong></div>`);
-    }
-    if (s.client_app) {
-      tiles.push(`<div class="tile"><span>برنامه</span><strong dir="ltr">${esc(s.client_app)}</strong></div>`);
-    }
-    if (s.first_connected_at) {
-      tiles.push(`<div class="tile"><span>اولین اتصال</span><strong title="${esc(core.formatDateTime(s.first_connected_at))}">${esc(core.formatRelative(s.first_connected_at) || "—")}</strong></div>`);
-    }
-    return tiles.join("");
+  /** One fact of the service; nothing when the panel did not report it. */
+  function factTile(label, html, title) {
+    return known(html.replace(/<[^>]*>/g, ""))
+      ? `<div class="tile"><span>${label}</span><strong${title ? ` title="${esc(title)}"` : ""}>${html}</strong></div>` : "";
+  }
+
+  function momentTile(label, iso) {
+    return factTile(label, esc(core.formatRelative(iso) || ""), core.formatDateTime(iso));
+  }
+
+  function serviceFactsHtml(s) {
+    const tiles = [
+      factTile("زمان باقی‌مانده", daysHtml(expireDaysLabel(s), s.expire_days)),
+      factTile("انقضا", esc(expireDateText(s))),
+      momentTile("آخرین اتصال", s.online_at),
+      momentTile("آخرین آپدیت اشتراک", s.sub_updated_at),
+      factTile("برنامه", s.client_app ? `<bdi dir="ltr">${esc(s.client_app)}</bdi>` : ""),
+      momentTile("اولین اتصال", s.first_connected_at),
+    ].join("");
+    return tiles ? `<div class="tile-grid">${tiles}</div>` : "";
+  }
+
+  /** The ring says what is left, or how much was used, and the line under it the usage; both only when it is known. */
+  function usageRingHtml(s) {
+    const pct = clampPct(s.traffic_pct);
+    const used = faDigits(known(s.traffic));
+    const left = faDigits(known(s.traffic_left));
+    if (pct == null && !used && !left) return "";
+    const center = left
+      ? `<span class="muted sm">باقی‌مانده</span><strong class="usage-left">${esc(left)}</strong>`
+      : `<span class="muted sm">مصرف</span><strong${pct == null ? ' class="usage-left"' : ""}>${esc(pct == null ? used : num(pct) + "٪")}</strong>`;
+    const line = used ? `<p class="usage-line">${esc(`مصرف: ${used}${left && pct != null ? ` (${num(pct)}٪)` : ""}`)}</p>` : "";
+    return `<div class="usage-ring">${ringHtml(s.traffic_pct, { size: 168, center })}</div>${line}`;
   }
 
   function serviceUsageHtml(s) {
     const fetched = s.info_fetched_at ? core.formatDateTime(s.info_fetched_at) : "";
-    const pct = clampPct(s.traffic_pct);
-    // What people check first is what is left; the line below shows the usage.
-    const left = s.traffic_left && s.traffic_left !== "—" ? faDigits(s.traffic_left) : "";
-    const center = left
-      ? `<span class="muted sm">باقی‌مانده</span><strong class="usage-left">${esc(left)}</strong>`
-      : `<span class="muted sm">مصرف</span><strong>${pct == null ? "—" : esc(num(pct) + "٪")}</strong>`;
-    const usedLine = `مصرف: ${faDigits(s.traffic || "—")}${left && pct != null ? ` (${num(pct)}٪)` : ""}`;
     return `<section class="card usage-card" aria-label="مصرف سرویس">
       <div class="card-head">${serviceStatusBadge(s)}${fetched ? `<span class="muted sm">به‌روز: ${esc(fetched)}</span>` : ""}</div>
-      <div class="usage-ring">${ringHtml(s.traffic_pct, { size: 168, center })}</div>
-      <p class="usage-line">${esc(usedLine)}</p>
-      <div class="tile-grid">
-        <div class="tile"><span>زمان باقی‌مانده</span><strong>${daysHtml(expireDaysLabel(s), s.expire_days)}</strong></div>
-        <div class="tile"><span>انقضا</span><strong>${esc(expireDateText(s))}</strong></div>
-        <div class="tile"><span>آخرین اتصال</span><strong title="${esc(core.formatDateTime(s.online_at))}">${esc(core.formatRelative(s.online_at) || "—")}</strong></div>
-        ${connectionTilesHtml(s)}
-      </div>
+      ${usageRingHtml(s)}${serviceFactsHtml(s)}
       ${serviceErrorHtml(s)}
     </section>`;
   }
@@ -831,7 +849,7 @@
     const sid = Number(serviceId) || 0;
     return `<p class="muted sm">بسته را انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       <div class="plan-list">${packs.map((p) => `<button type="button" class="plan-option" data-action="preview-addon" data-id="${sid}" data-pack="${Number(p.id) || 0}">
-        <span class="plan-meta"><strong>${esc(p.name)}</strong><span class="muted sm">+${esc(p.amount_label)}</span>${p.description ? `<span class="muted sm">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><strong>${esc(p.name)}</strong><span class="muted sm"><bdi>+${esc(faDigits(p.amount_label))}</bdi></span>${p.description ? `<span class="muted sm">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>
       </button>`).join("")}</div>`;
   }
@@ -841,7 +859,7 @@
     const pid = Number(packId) || 0;
     const k = kind === "duration" ? "duration" : "volume";
     return `<div class="sum-row"><span class="muted">بسته</span><strong>${esc(preview.pack_name)}</strong></div>
-      <div class="sum-row"><span class="muted">افزایش</span><span>+${esc(preview.amount_label)}</span></div>
+      <div class="sum-row"><span class="muted">افزایش</span><span><bdi>+${esc(faDigits(preview.amount_label))}</bdi></span></div>
       <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(preview)}</span></div>
       ${(preview.lines || []).map((line) => `<p class="sm">${esc(line)}</p>`).join("")}
       ${(preview.warnings || []).map((line) => `<p class="inline-error">${esc(line)}</p>`).join("")}

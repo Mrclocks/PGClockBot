@@ -45,8 +45,8 @@
   /* A neutral button, on the page and inside a card. */
   --fill: #3a3a3c;
   /* The glass of the panel's phone header and bottom bar. */
-  --glass-bg: rgba(44, 44, 46, 0.62);
-  --glass-blur: blur(20px) saturate(1.8);
+  --glass-bg: rgba(40, 40, 44, 0.86);
+  --glass-blur: blur(14px) saturate(1.4);
   --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
   /* The sheet and the result popup are the same glass, thicker so their text reads over the page. */
   --pop-glass: color-mix(in srgb, var(--card) 86%, transparent);
@@ -139,7 +139,7 @@
   --accent-soft: rgba(0, 113, 227, 0.12);
   --accent-line: rgba(0, 113, 227, 0.4);
   --sel-bg: rgba(0, 113, 227, 0.1);
-  --glass-bg: rgba(255, 255, 255, 0.66);
+  --glass-bg: rgba(255, 255, 255, 0.86);
   --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
 
@@ -322,12 +322,16 @@ svg { flex-shrink: 0; }
 .hero-sub { color: var(--muted-fg); font-size: var(--fs-2); }
 /* The points line doubles as the way into the club: text-sized, with a chevron, no button chrome. */
 .hero-link {
-  display: inline-flex; align-items: center; gap: var(--space-0); align-self: flex-start;
+  position: relative; display: inline-flex; align-items: center; gap: var(--space-0); align-self: flex-start;
   min-height: var(--lbl-h); padding: 0; border: 0; background: none; color: var(--link);
   font: inherit; font-size: var(--fs-2); font-weight: 600; cursor: pointer;
 }
+.hero-link::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); }
 .hero-link:active { opacity: 0.7; }
 .hero-card .btn-row { padding-top: var(--space-0); }
+
+/* Persian digits in a number box, as in the panel (panel-look.css); the typed value stays plain. */
+input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 
 /* ---------- shortcuts: the tile is the button, the tinted square inside is its sign ---------- */
 .shortcuts-card { display: flex; flex-direction: column; gap: var(--space-1_5); }
@@ -335,7 +339,7 @@ svg { flex-shrink: 0; }
 /* Every tile in a grid is as tall as the tallest and its icons share one line, whatever the length of the label. */
 .shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-1); }
 .shortcut {
-  position: relative; min-width: 0; min-height: 96px; padding: var(--space-2) var(--space-0) var(--space-1);
+  position: relative; min-width: 0; min-height: 96px; padding: var(--space-2) 0 var(--space-1);
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--space-1);
   border-radius: var(--inner-radius); border: 0; background: var(--card);
   color: var(--fg); cursor: pointer;
@@ -359,7 +363,7 @@ svg { flex-shrink: 0; }
 @keyframes badge-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .shortcut-label {
   max-width: 100%; font-size: var(--fs-1); font-weight: 600; line-height: 1.4; text-align: center;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .tone-brand { background: var(--accent-soft); color: var(--link); }
@@ -1072,8 +1076,14 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   .usage-card .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .usage-card .tile-grid > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* Four tiles in a row need 78px each for the longest label («سرویس‌های من») on one line. */
+@media (max-width: 379px) { .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 340px) {
-  .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* The price takes a line of its own under the name, so neither is squeezed. */
+  .plan-option { flex-wrap: wrap; }
+  .plan-option > .plan-price { flex: 1 1 100%; min-width: 0; text-align: start; }
+  .plan-option:has(> input) > .plan-price { padding-inline-start: 34px; }
+  .plan-option > .plan-price s { display: inline; }
   .usage-card .tile-grid { grid-template-columns: minmax(0, 1fr); }
   .usage-card .tile { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
   .usage-card .tile strong { text-align: end; }

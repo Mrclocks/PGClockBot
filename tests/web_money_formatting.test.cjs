@@ -94,9 +94,9 @@ for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/render.js"])
 }
 const {core, render} = context.PGMini;
 // Amounts read as in the web panel: Persian digits and «٬» between thousands (DESIGN_SYSTEM.md §2).
-assert.equal(core.money(1250000), "۱٬۲۵۰٬۰۰۰ تومان");
+assert.equal(core.money(1250000), "۱٬۲۵۰٬۰۰۰\u00a0تومان");
 assert.equal(core.currency(), "تومان");
-assert.equal(core.money(0), "۰ تومان");
+assert.equal(core.money(0), "۰\u00a0تومان");
 assert.ok(render.planOptionsHtml([{id: 1, price: 1250000, name: "<img>", days: 30}]).includes("۱٬۲۵۰٬۰۰۰"));
 assert.ok(render.planOptionsHtml([{id: 1, price: 0, name: "<img>"}]).includes("&lt;img&gt;"));
 assert.ok(render.activityHtml([{amount: -1250000}]).includes("۱٬۲۵۰٬۰۰۰"));
