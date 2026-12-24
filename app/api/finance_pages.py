@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
@@ -511,7 +511,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             ctx["payments"] = payments
             if tab == WAITING:
                 ctx["waiting_orders"] = await _orders_with_plans(session, payments)
-                now = datetime.now(UTC)
+                now = datetime.now(timezone.utc)
                 ctx["waiting_since"] = {int(p.id): elapsed_label(p.receipt_at or p.created_at, now) for p in payments}
             ctx["payers"] = payers
             ctx.update(await _receipt_ctx(session, list(payments)))

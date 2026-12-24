@@ -725,7 +725,7 @@ button.item-open { cursor: pointer; }
 .ds .user-facts .user-edit-wallet-amt { text-align: center; font-size: var(--fs-3); }
 
 /* Rows that change places (bot menu, club menu): a plain list in one card, not boxes in boxes. */
-.ds .dnd-cols { display: flex; flex-direction: column; gap: var(--box-gap); }
+.ds .dnd-cols { display: flex; flex-direction: column; gap: var(--section-gap); }
 .ds .settings-card .dnd-card { padding: 0; background: none; }
 .ds .dnd-card > h4 { margin: 0 0 var(--g1); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .ds .dnd-list { display: flex; flex-direction: column; gap: 0; min-height: var(--row-h); padding: 0; border: 0; background: none; }
@@ -751,11 +751,11 @@ button.item-open { cursor: pointer; }
 }
 .upload-box > .upload-box-plus { position: absolute; top: calc(50% - 16px); inset-inline-start: var(--space-2); }
 
-/* The two short tables of the shop overview are real tables: their first and last cells start and end where a list
+/* The short tables of the shop overview are real tables: their first and last cells start and end where a list
    row does, and a row is as tall as one. */
-.ov-tables .table-compact > :is(thead, tbody) > tr > :first-child { padding-inline-start: var(--card-pad); }
-.ov-tables .table-compact > :is(thead, tbody) > tr > :last-child { padding-inline-end: var(--card-pad); }
-.ov-tables .table-compact > tbody > tr > td { height: var(--row-h); }
+.card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :first-child { padding-inline-start: var(--card-pad); }
+.card.card-flush.ov-table > .table-wrap > table > :is(thead, tbody) > tr > :last-child { padding-inline-end: var(--card-pad); }
+.ov-table > .table-wrap > table > tbody > tr > td { height: var(--row-h); }
 
 /* ===================================================================== 13. The narrowest phones (320)
    The bar gives each area the room its own name needs. */
@@ -769,4 +769,28 @@ button.item-open { cursor: pointer; }
   .table-list-sm > tbody > tr:not(:has(> td[colspan])) { column-gap: var(--space-1); }
   .table-list-sm > tbody > tr > td.li-title { font-size: var(--fs-3); }
   .table-list-sm > tbody > tr > td.li-value { font-size: var(--fs-2); }
+  /* Orders and payments: the number leaves the name's line and opens line two, whole, so the name has the full width. */
+  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id) {
+    grid-template-columns: var(--sel-w) auto minmax(0, 1fr) auto var(--ctl-sm-h);
+    grid-template-areas:
+      "sel title title value act"
+      "sel id    sub   badge act"
+      "more more more more more";
+  }
+  /* A row with a warning tag («گیرکرده», «دمو», low trust) has no room for it beside the number: it takes a third line. */
+  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id):has(> td.li-sub > .badge) {
+    grid-template-areas:
+      "sel title title value act"
+      "sel id    id    badge act"
+      "sel sub   sub   sub   act";
+  }
+  .table-list-sm.li-id-below > tbody > tr:has(> td.li-title > .li-id):not(:has(> .col-actions)) { grid-template-columns: var(--sel-w) auto minmax(0, 1fr) auto 0; }
+  .table-list-sm.li-id-below > tbody > tr > td.li-title:has(> .li-id) { display: contents; }
+  .table-list-sm.li-id-below > tbody > tr > td.li-title > :first-child { grid-area: title; justify-self: start; font-size: var(--fs-3); font-weight: 600; }
+  .table-list-sm.li-id-below > tbody > tr > td.li-title > .li-id { grid-area: id; overflow: visible; }
+  /* The account's figures: label and value on one line, so a long amount keeps its «تومان» beside it. */
+  .user-card-stats dl { grid-template-columns: 1fr; }
+  .user-card-stats dl > div:not(.user-card-trust) { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
+  .user-card-stats dl > div:nth-child(even) { border-inline-start: 0; }
+  .user-card-stats dl > div:nth-child(n + 2) { border-top: 1px solid var(--border); }
 }

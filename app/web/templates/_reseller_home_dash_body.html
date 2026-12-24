@@ -48,7 +48,8 @@
 {% set pg_state = 'neutral' if (pg_health and pg_health.unchecked) else ('ok' if (pg_health and pg_health.ok) else 'err') %}
 {% set pg_detail = 'بررسی نشده' if (pg_health and pg_health.unchecked) else (('نسخه ' ~ pg_health.version) if (pg_health and pg_health.ok and pg_health.version) else ('آنلاین' if (pg_health and pg_health.ok) else ((pg_health.error if pg_health else none) or 'قطع'))) %}
 {% set _ = tiles.append({'name': 'پاسارگارد', 'detail': pg_detail, 'state': pg_state, 'icon': 'pg', 'href': '/pg'}) %}
-{{ connection_banner(tiles) }}
+{#- A shop without a token already has its own card above, with the way to fix it; one problem is told once. -#}
+{{ connection_banner(tiles[1:] if bot_setup_needed else tiles) }}
 {% include "_home_ops.html" %}
 {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
 {{ create_tiles(create_links|default(())) }}

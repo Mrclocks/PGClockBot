@@ -84,7 +84,7 @@
 {% if viewer.can_payments or viewer.can_orders %}
 <div class="ov-tables">
   {% if viewer.can_payments %}
-  <section class="card card-flush" aria-label="آخرین پرداخت‌ها">
+  <section class="card card-flush ov-table" aria-label="آخرین پرداخت‌ها">
     <header class="card-flush-head">
       {{ card_title('payments', 'آخرین پرداخت‌ها') }}
       <a class="ov-more" href="/finance?tab=payments">همه</a>
@@ -112,7 +112,7 @@
   {% endif %}
 
   {% if viewer.can_orders %}
-  <section class="card card-flush" aria-label="آخرین سفارش‌ها">
+  <section class="card card-flush ov-table" aria-label="آخرین سفارش‌ها">
     <header class="card-flush-head">
       {{ card_title('orders', 'آخرین سفارش‌ها') }}
       <a class="ov-more" href="/finance?tab=orders">همه</a>
@@ -150,7 +150,7 @@
 {% if host_gauges %}
 {#- Last on the page: how the bot's own background work has run since it started (owner only). Same card as the
    other tables here: flush card, card title, compact table, one muted note. #}
-<section class="card card-flush" aria-label="کارهای پس‌زمینه">
+<section class="card card-flush ov-table" aria-label="کارهای پس‌زمینه">
   <header class="card-flush-head">
     {{ card_title('activity', 'کارهای پس‌زمینه') }}
   </header>

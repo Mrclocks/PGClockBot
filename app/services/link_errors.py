@@ -7,11 +7,11 @@ is never read into a message: a request URL carries the bot token and a panel er
 from __future__ import annotations
 
 from collections.abc import Iterator
-from enum import StrEnum
 from http import HTTPStatus
 
 import httpx
 
+from app.py_compat import StrEnum
 from app.services.pg_link_health import failure_kind, latest_failure_kind
 from app.services.pg_read_resilience import PgReadUnavailable
 from app.services.security_policy import UnsafePgUrlError

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 
 from app.api.pg_route_support import PANEL_SILENT
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
+from app.services.pasarguard import PasarGuardError
 from tests.pg_platform_account import OWNER_ROLE, PlatformAccountCase
 
 MODALS = (
@@ -79,3 +82,38 @@ class PanelTimeoutTests(PlatformAccountCase):
         for path in ACTIONS:
             with self.subTest(path=path):
                 self.assertEqual((await self.post(path, FORM))["err"], [PANEL_SILENT])
+
+
+class FailingPanel(SilentPanel):
+    """Every read ends the same way: with ``error``, or never when there is none."""
+
+    def __init__(self, error: Exception | None) -> None:
+        self.error = error
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        async def call(*_args: Any, **_kwargs: Any) -> Any:
+            if self.error is None:
+                await asyncio.sleep(60)
+            raise self.error
+
+        return call
+
+
+class OverviewFaultTests(PlatformAccountCase):
+    async def test_the_overview_names_the_cause_and_the_next_step(self) -> None:
+        cases = (
+            (httpx.ReadTimeout("10.0.0.1 slow"), LinkFault.TIMEOUT),
+            (httpx.ConnectError("[Errno -2] Name or service not known"), LinkFault.ADDRESS),
+            (httpx.ConnectError("10.0.0.1 refused"), LinkFault.REFUSED),
+            (PasarGuardError("10.0.0.1 unauthorized", 401), LinkFault.LOGIN),
+            (PasarGuardError("10.0.0.1 oops", 500), LinkFault.SERVER),
+            (RuntimeError("10.0.0.1 strange"), LinkFault.UNKNOWN),
+            (None, LinkFault.TIMEOUT),
+        )
+        for error, fault in cases:
+            with self.subTest(fault=fault.value, error=type(error).__name__):
+                self.use_platform_account(FailingPanel(error), {"id": 1, "username": "root", "role": OWNER_ROLE})
+                page = await self.get_page("/pg/body")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(PASARGUARD_ERRORS[fault], page.text)
+                self.assertNotIn("10.0.0.1", page.text)

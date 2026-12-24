@@ -2807,6 +2807,7 @@ a.btn.btn-danger {
 .user-card-stats dl > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
 .user-card-stats dt { color: var(--muted-fg); font-size: var(--fs-2); }
 .user-card-stats dd { margin: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
+.user-card-stats dd > :is(.money, .count) { white-space: nowrap; }
 .user-card-stats dd small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* Receipt trust: one full-width row that opens the customer's trust history; the level and the arrow at its end. */
 .user-card-stats dl > .user-card-trust {
