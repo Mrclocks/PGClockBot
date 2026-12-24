@@ -536,6 +536,7 @@ def test_panel_settings_template_keeps_password_out_of_html():
         "sub.example.com/sub/head.sig_-1",
         "sub.example.com:8443/sub/head.sig_-1",
         "sub.example.com//sub/head.sig_-1",
+        "/sub/head.sig_-1",
     ],
 )
 def test_service_info_is_read_when_the_admin_domain_was_typed_loosely(svc, link):
@@ -560,6 +561,7 @@ def test_service_info_is_read_when_the_admin_domain_was_typed_loosely(svc, link)
         "sub/token",
         "sub.example.com/token",
         "https://sub.example.com//token",
+        "https://sub.example.com/a%2F..%2Fb/token",
         "sub.example.com/../sub/token",
         "user@sub.example.com/sub/token",
     ],
@@ -567,6 +569,51 @@ def test_service_info_is_read_when_the_admin_domain_was_typed_loosely(svc, link)
 def test_text_that_is_not_a_subscription_link_has_no_token(link):
     assert extract_sub_token(link) is None
     assert subscription_path_from_url(link) is None
+
+
+@pytest.mark.parametrize(
+    ("link", "path"),
+    [
+        ("https://sub.example.com/my.sub/tok", "/my.sub/tok/info"),
+        ("https://sub.example.com/اشتراک/tok", "/%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%DA%A9/tok/info"),
+        ("https://sub.example.com/a%20b/tok", "/a%20b/tok/info"),
+        ("https://sub.example.com/a-long-panel-token.sig", "/sub/a-long-panel-token.sig/info"),
+    ],
+)
+def test_a_saved_link_with_an_unusual_path_is_still_read_on_the_panel(link, path):
+    pg = PasarGuardClient.__new__(PasarGuardClient)
+    pg.settings = SimpleNamespace(pg_subscription_path="/sub")
+    pg.base_url = "https://pg.example:8443"
+    token = extract_sub_token(link)
+    assert token and pg._subscription_endpoint(token, "info", link) == f"https://pg.example:8443{path}"
+    # Such a path is not one a customer may use to link a service.
+    assert subscription_path_from_url(link) is None
+
+
+def _panel_answering(answers):
+    pg = PasarGuardClient.__new__(PasarGuardClient)
+    pg.settings = SimpleNamespace(pg_subscription_path="/sub")
+    pg.base_url = "https://pg.example"
+    pg.request = AsyncMock(side_effect=answers)
+    return pg
+
+
+def test_a_public_domain_with_its_own_path_falls_back_to_the_panel_path(svc):
+    svc.subscription_url = "https://sub.example.com/proxy/sub/tok"
+    pg = _panel_answering([PasarGuardError("no route", 404), payload()])
+    out = asyncio.run(fetch_live_service_info(svc, client_factory=lambda: pg))
+    assert out["status"] == "active"
+    assert [call.args[1] for call in pg.request.await_args_list] == [
+        "https://pg.example/proxy/sub/tok/info", "https://pg.example/sub/tok/info",
+    ]
+
+
+def test_a_removed_service_on_the_normal_path_is_asked_for_once(svc):
+    svc.subscription_url = "https://sub.example.com/sub/tok"
+    pg = _panel_answering([PasarGuardError("gone", 404)])
+    out = asyncio.run(fetch_live_service_info(svc, client_factory=lambda: pg))
+    assert out["error_code"] == "subscription_not_found"
+    assert pg.request.await_count == 1
 
 
 def test_actual_path_overrides_other_configured_path():

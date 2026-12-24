@@ -64,6 +64,7 @@ from app.services.service_preferences import service_label
 from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
+from app.services.service_link_repair import ensure_saved_link
 from app.services.service_live_info import fetch_live_service_info, with_stored_quota
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
@@ -647,6 +648,7 @@ async def _open_service_card(
             await _drop_message(callback.message)
         await _show_held_service(callback, svc, mark.reason, ui)
         return
+    await ensure_saved_link(session, svc)
     info = await fetch_live_service_info(svc, client_factory=get_pg)
     if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)
@@ -725,6 +727,7 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
+    await ensure_saved_link(session, svc)
     url = svc.subscription_url or ""
     back = link_card_markup(svc_id, ui)
     if url:

@@ -164,7 +164,10 @@ class ServiceViewTests(unittest.IsolatedAsyncioTestCase):
 
         callback = AsyncMock()
         callback.data = "svc:view:9"
-        svc = MagicMock(id=9, bot_user_id=1, pg_username="ali_shop_42", panel_missing_at=None)
+        svc = MagicMock(
+            id=9, bot_user_id=1, pg_username="ali_shop_42", panel_missing_at=None,
+            subscription_url="https://sub.example/sub/tok",
+        )
         session = AsyncMock()
         session.get = AsyncMock(return_value=svc)
         with (
