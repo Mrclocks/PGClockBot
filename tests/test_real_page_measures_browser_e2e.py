@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import patch
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, Order, Payment, Plan
@@ -34,6 +35,13 @@ AMOUNTS = """() => [...document.querySelectorAll('.user-card-stats dd')].filter(
   range.setStart(text, text.data.indexOf('تومان')); range.setEnd(text, text.data.indexOf('تومان') + 5);
   const unit = range.getBoundingClientRect(), box = dd.closest('dl > div').getBoundingClientRect();
   return { sameLine: Math.abs(amount.top + amount.bottom - unit.top - unit.bottom) < 8, inside: unit.left >= box.left && amount.right <= box.right };
+})"""
+
+
+IDS = """() => [...document.querySelectorAll('.user-id-chip-value')].map((el) => {
+  const chip = el.closest('.user-id-chip').getBoundingClientRect(), box = el.getBoundingClientRect();
+  return { text: el.textContent.trim(), whole: el.scrollWidth <= el.clientWidth,
+           inside: box.left >= chip.left && box.right <= chip.right && box.bottom <= chip.bottom };
 })"""
 
 
@@ -105,12 +113,32 @@ class RealPageMeasureTests(RoutesHarness):
         for rows in (await self.measure(lists, 390)).values():
             self.assertFalse(any(row["below"] for row in rows), "only the narrowest phones move the number")
 
-    async def test_toman_stays_on_the_line_of_its_amount_in_the_user_card(self) -> None:
+    async def card_page(self) -> str:
         body = (await self.call(OWNER_SESSION, "GET", "/users/1/card?from=users")).text
         styles = "".join(f'<link rel="stylesheet" href="/static/{name}.css">' for name in ("panel", "panel-ds", "panel-look"))
         # The window leaves the card 304 of a 320px phone, 16 inside it.
-        page = (f'<!doctype html><html lang="fa" dir="rtl" data-theme="light"><meta charset="utf-8">{styles}'
+        return (f'<!doctype html><html lang="fa" dir="rtl" data-theme="light"><meta charset="utf-8">{styles}'
                 f'<body><div class="ui-modal-panel ds">{body}</div></body></html>')
+
+    async def test_a_username_and_the_telegram_id_are_whole_in_the_user_card(self) -> None:
+        for username in ("customer_long1", "a_very_long_username_for_test_01"):
+            async with async_sessionmaker(self.engine)() as session:
+                await session.execute(update(BotUser).where(BotUser.id == 1).values(username=username, telegram_id=7000000901))
+                await session.commit()
+            page = await self.card_page()
+            for width in (320, 390):
+                ids = (await asyncio.to_thread(_measure, {"/card": page}, {"/card": IDS}, width))["/card"]
+                with self.subTest(width=width, username=username):
+                    self.assertEqual([row["text"] for row in ids], [f"@{username}", "7000000901"])
+                    self.assertTrue(all(row["whole"] and row["inside"] for row in ids), ids)
+
+    async def test_no_line_of_the_user_card_starts_with_a_dot(self) -> None:
+        page = await self.card_page()
+        self.assertIn("۱ سفارش", page)
+        self.assertNotRegex(page, r'<small class="count">\s*·')
+
+    async def test_toman_stays_on_the_line_of_its_amount_in_the_user_card(self) -> None:
+        page = await self.card_page()
         for width in (320, 390):
             amounts = (await asyncio.to_thread(_measure, {"/card": page}, {"/card": AMOUNTS}, width))["/card"]
             with self.subTest(width=width):

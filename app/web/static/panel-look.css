@@ -873,7 +873,8 @@ button.item-open { cursor: pointer; }
 .ds .edit-section-body { display: flex; flex-direction: column; gap: var(--box-gap); padding: var(--g2) var(--box-pad) var(--box-pad); }
 .ds .edit-section-body > * { margin-block: 0; }
 .ds .user-identity-ids { display: flex; flex-flow: row wrap; gap: var(--g2); }
-.ds .user-identity-ids > .user-id-chip { flex: 1 1 140px; min-width: 0; }
+/* Side by side only while both are whole: a chip that does not fit takes a line of its own, never «…» in an id. */
+.ds .user-identity-ids > .user-id-chip { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .ds .user-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: hidden; border-radius: var(--inner-radius); background: var(--control-bg); }
 .ds .user-facts > .user-edit-wallet-pill { display: flex; flex-flow: column nowrap; align-items: center; justify-content: flex-start; gap: var(--g1); min-height: 0; padding: var(--g3) var(--g2); border: 0; border-radius: 0; background: none; box-shadow: none; direction: rtl; text-align: center; }
 .ds .user-facts .user-edit-wallet-amt { text-align: center; font-size: var(--fs-3); }

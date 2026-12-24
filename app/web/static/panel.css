@@ -2765,7 +2765,7 @@ a.btn.btn-danger {
 .user-id-chip:hover { background: var(--control-bg-hover); }
 .user-id-chip:focus-visible { outline: 2px solid var(--ring, var(--brand)); outline-offset: 2px; }
 .user-id-chip-label { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
-.user-id-chip-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-align: end; }
+.user-id-chip-value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; text-align: end; }
 .user-id-chip-ico { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted-fg); }
 .user-id-chip.is-copied { justify-content: center; }
 
@@ -2811,6 +2811,7 @@ a.btn.btn-danger {
 .user-card-stats dt { color: var(--muted-fg); font-size: var(--fs-2); }
 .user-card-stats dd { margin: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
 .user-card-stats dd > :is(.money, .count) { white-space: nowrap; }
+.user-card-stats dd > .count { display: block; }
 .user-card-stats dd small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* Receipt trust: one full-width row that opens the customer's trust history; the level and the arrow at its end. */
 .user-card-stats dl > .user-card-trust {
