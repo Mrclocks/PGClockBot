@@ -27,6 +27,7 @@ from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
+from app.services.finance_tabs import WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -47,9 +48,6 @@ from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
-
-# The tab of receipts that wait for a yes or a no.
-WAITING = "waiting"
 
 
 def _sql_substr(col, pat: str):
@@ -206,22 +204,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         if tab == "behavior":
             # The customer-behaviour panel moved to the marketing section.
             return RedirectResponse("/funnel", status_code=303)
-        if tab not in {"reports", "orders", "payments", WAITING, "delivery", "cancellations", "automation"}:
-            tab = WAITING if can_payments else "reports"
-        if tab == WAITING and not can_payments:
-            tab = "reports"
-        if tab == "reports" and not (can_orders or can_payments):
-            tab = "payments"
-        if tab == "orders" and not can_orders:
-            tab = "reports" if can_payments else "payments"
-        if tab == "payments" and not can_payments:
-            tab = "reports" if can_orders else "orders"
-        if tab == "delivery" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
-        if tab == "cancellations" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
-        if tab == "automation" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
+        tab = resolve_finance_tab(tab, orders=can_orders, payments=can_payments)
 
         report_period = (request.query_params.get("period") or "week").strip().lower()
         if report_period not in {"day", "week", "month"}:

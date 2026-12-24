@@ -10,13 +10,10 @@
 {%- endmacro %}
 
 {% macro finance_tabs(finance_tab, access, cancel_alert=false) -%}
-{%- set action_tabs = access.action_tabs() -%}
-{%- set in_action = finance_tab in action_tabs | map(attribute='key') | list -%}
+{%- set in_action = finance_tab in access.action_tabs() | map(attribute='key') | list -%}
+{%- set shown = 'waiting' if in_action else ('reports' if finance_tab == 'payg' else finance_tab) -%}
 <nav class="section-tabs" aria-label="مالی">
-  {% if action_tabs %}{{ _tab('action' if in_action else '', 'action', action_tabs[0].href, 'منتظر', 'درخواست لغو در انتظار' if cancel_alert else '') }}{% endif %}
-  {% if access.orders %}{{ _tab(finance_tab, 'orders', '/finance?tab=orders', 'سفارش‌ها') }}{% endif %}
-  {% if access.payments %}{{ _tab(finance_tab, 'payments', '/finance?tab=payments', 'پرداخت‌ها') }}{% endif %}
-  {% if access.orders or access.payments %}{{ _tab('reports' if finance_tab == 'payg' else finance_tab, 'reports', '/finance?tab=reports', 'گزارش') }}{% endif %}
+  {% for page in access.pages() %}{{ _tab(shown, page.key, page.href, page.label, 'درخواست لغو در انتظار' if cancel_alert and page.key == 'waiting' else '') }}{% endfor %}
 </nav>
 {%- endmacro %}
 

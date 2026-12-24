@@ -156,11 +156,23 @@
       <nav class="area-nav" aria-label="بخش‌های پنل" data-side-nav>
         {%- if nav_view %}
         {%- for area in nav_view.areas %}
-        <a class="area-item{% if area.active %} is-active{% endif %}" href="{{ area.href }}"{% if area.active %} aria-current="page"{% endif %}>
-          <span class="tile tile--{{ area.tone }}" aria-hidden="true">{{ icon(area.icon) }}</span>
-          <span class="area-label">{{ area.label }}</span>
-          {{ nav_dots_of(area.dots) }}
-        </a>
+        {%- set area_pages = nav_view.pages.get(area.key, ()) %}
+        {%- set page_here = area_pages | selectattr('active') | list | length > 0 %}
+        <div class="area-group">
+          <a class="area-item{% if area.active %} is-active{% endif %}{% if page_here %} has-page{% endif %}" href="{{ area.href }}"{% if area.active %} aria-current="{{ 'true' if page_here else 'page' }}"{% endif %}>
+            <span class="tile tile--{{ area.tone }}" aria-hidden="true">{{ icon(area.icon) }}</span>
+            <span class="area-label">{{ area.label }}</span>
+            {{ nav_dots_of(area.dots) }}
+          </a>
+          {%- if area_pages %}
+          <button type="button" class="area-toggle" aria-expanded="{{ 'true' if area.active else 'false' }}" aria-controls="area-pages-{{ area.key }}" aria-label="صفحه‌های {{ area.label }}" data-area-toggle>{{ icon('chev-down') }}</button>
+          <div class="area-pages" id="area-pages-{{ area.key }}" role="group" aria-label="{{ area.label }}"{% if not area.active %} hidden{% endif %}>
+            {%- for page in area_pages %}
+            <a class="area-page{% if page.active %} is-active{% endif %}" href="{{ page.href }}"{% if page.active %} aria-current="page"{% endif %}><span class="area-label">{{ page.label }}</span>{{ nav_dots_of(page.dots) }}</a>
+            {%- endfor %}
+          </div>
+          {%- endif %}
+        </div>
         {%- endfor %}
         {%- elif panel_sidebar is defined %}
         {%- for section in panel_sidebar(staff, ident, is_owner, marketing_sections if marketing_sections is defined else (), path, request.query_params.get('tab') or '') %}
@@ -297,6 +309,7 @@
   <script src="/static/flash-icons.js?v={{ asset_v('flash-icons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/money-inputs.js?v={{ money_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-search.js?v={{ asset_v('panel-search.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/side-nav.js?v={{ asset_v('side-nav.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/page-head.js?v={{ asset_v('page-head.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/menu-place.js?v={{ asset_v('menu-place.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/date-field.js?v={{ asset_v('date-field.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

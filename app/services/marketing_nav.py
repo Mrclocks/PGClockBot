@@ -413,6 +413,18 @@ def marketing_store_sections(sections: tuple[MarketingSection, ...]) -> tuple[Hu
     return tuple(hub)
 
 
+def store_row_href(sections: tuple[MarketingSection, ...], path: str, tab: str = "") -> str:
+    """The «فروشگاه» row that leads to the marketing page at ``path``; ``""`` when no row does."""
+    if path.startswith("/campaigns"):
+        messages = next((s.href for s in sections if s.key in (BROADCAST, SHOP_BROADCAST)), "")
+        return messages or next((s.href for s in sections if s.key == CAMPAIGNS), "")
+    on_path = [s for s in sections if path == s.href.split("?")[0] or path.startswith(s.href.split("?")[0] + "/")]
+    if not on_path:
+        return CLUB_LIST_HREF if path == CLUB_LIST_HREF else ""
+    page = next((s for s in on_path if s.href.endswith(f"?tab={tab}")), on_path[0])
+    return CLUB_LIST_HREF if page.key in _CLUB_LIST_KEYS else _list_href(sections, page.href)
+
+
 def club_list_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubSection, ...]:
     """The pages of the club as a list; empty for someone who may not open the club."""
     held = tuple(s for key in _CLUB_LIST_KEYS for s in sections if s.key == key)

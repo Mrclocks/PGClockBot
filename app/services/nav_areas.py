@@ -9,11 +9,14 @@ exactly one area; one that no area claims is a row of «تنظیمات», so no 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+from app.services.finance_tabs import finance_tab_access, open_finance_page
+from app.services.marketing_nav import marketing_store_sections, store_row_href
 from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
 from app.services.settings_hub import HubRow, HubSection
+from app.services.store_state import sells_to_resellers
 
 HOME = "home"
 CUSTOMERS = "customers"
@@ -227,6 +230,8 @@ class PanelNav:
     areas: tuple[NavArea, ...]
     bar: PhoneBar
     path: str = ""
+    # Area key to the pages listed under it in the sidebar; an area that is one page has no entry.
+    pages: Mapping[str, tuple[BarItem, ...]] = field(default_factory=dict)
 
     @property
     def customer_tabs(self) -> tuple[BarItem, ...]:
@@ -284,7 +289,10 @@ def panel_nav(
         staff, identity, is_owner, marketing_sections, path, tab, tool_sections=tool_sections
     )
     areas = build_areas(sections, path=path)
-    return PanelNav(sections, areas, build_phone_bar(areas, sections, tuple(bar_order)), path)
+    pages = area_pages(
+        areas, sections, staff or {}, is_owner=is_owner, marketing_sections=tuple(marketing_sections), path=path, tab=tab
+    )
+    return PanelNav(sections, areas, build_phone_bar(areas, sections, tuple(bar_order)), path, pages)
 
 
 def hidden_areas(areas: tuple[NavArea, ...], bar: PhoneBar) -> tuple[NavArea, ...]:
@@ -397,3 +405,70 @@ def settings_sections(
     if rest:
         sections.append(HubSection(_OTHER_GROUP, rest))
     return tuple(sections)
+
+
+# --- the pages under each area in the sidebar ----------------------------------------------------------------
+
+_SECURITY_HREF = "/security"
+
+
+def _finance_area_pages(area: NavArea, staff: Mapping[str, Any], *, path: str, tab: str) -> tuple[BarItem, ...]:
+    """The strip of «مالی» as rows."""
+    if all(item.key != "finance" for item in area.members):
+        return ()
+    access = finance_tab_access(dict(staff))
+    shown = open_finance_page(path, tab, access)
+    return tuple(BarItem(page.label, page.href, "", page.key == shown) for page in access.pages())
+
+
+def _store_area_pages(
+    areas: tuple[NavArea, ...], staff: Mapping[str, Any], marketing: tuple[Any, ...], *, path: str, tab: str
+) -> tuple[BarItem, ...]:
+    """The rows of the «فروشگاه» list; the row that leads to the open page is lit."""
+    hub = store_sections(areas, marketing_store_sections(marketing), reseller_plans=sells_to_resellers(staff))
+    shown = store_row_href(marketing, path, tab)
+    if path.startswith("/resellers/plans"):
+        shown = _RESELLER_PLANS_HREF
+    elif path.startswith("/plans"):
+        shown = next((row.href for row in _PLAN_ROWS if row.href == f"/plans?tab={tab}"), "/plans")
+    return tuple(BarItem(row.label, row.href, row.icon, row.href == shown) for section in hub for row in section.rows)
+
+
+def _settings_area_pages(areas: tuple[NavArea, ...], *, path: str, is_owner: bool) -> tuple[BarItem, ...]:
+    """The rows of the «تنظیمات» list. One row is lit: the most exact one for the open address."""
+    rows = [row for section in settings_sections(areas, is_owner=is_owner) for row in section.rows]
+    lit = {item.href for item in areas[-1].members if item.active}
+    if any(item.active and item.key.startswith(_PG_PREFIX) for item in areas[-1].members) or path == PG_STRUCTURE_HREF:
+        lit.update(row.href for row in rows if row.label == "پاسارگارد")
+    if path.startswith(_SECURITY_HREF) and any(row.href == _SECURITY_HREF for row in rows):
+        lit = {_SECURITY_HREF}
+    return tuple(BarItem(row.label, row.href, row.icon, row.href in lit) for row in rows)
+
+
+def area_pages(
+    areas: tuple[NavArea, ...],
+    sections: Iterable[NavSection],
+    staff: Mapping[str, Any],
+    *,
+    is_owner: bool,
+    marketing_sections: tuple[Any, ...] = (),
+    path: str = "",
+    tab: str = "",
+) -> dict[str, tuple[BarItem, ...]]:
+    """The pages under each area of the sidebar, from the same strips and lists the pages themselves show.
+
+    An area with fewer than two pages is left out: opening it would only repeat its own name.
+    """
+    pages: dict[str, tuple[BarItem, ...]] = {}
+    for area in areas:
+        if area.key == CUSTOMERS:
+            pages[area.key] = area_tabs(areas, CUSTOMERS)
+        elif area.key == FINANCE:
+            pages[area.key] = _finance_area_pages(area, staff, path=path, tab=tab)
+        elif area.key == STORE:
+            pages[area.key] = _store_area_pages(areas, staff, marketing_sections, path=path, tab=tab)
+        elif area.key == PASARGUARD:
+            pages[area.key] = pg_tabs(sections, path=path)
+        elif area.key == SETTINGS:
+            pages[area.key] = _settings_area_pages(areas, path=path, is_owner=is_owner)
+    return {key: rows for key, rows in pages.items() if len(rows) > 1}

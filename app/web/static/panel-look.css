@@ -46,8 +46,45 @@
 .area-item:active { transform: scale(0.98); }
 .area-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .area-item .area-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The area's pages open under it; the grey pill marks one thing, so an area whose page is lit gives it up. */
+.area-group { position: relative; }
+.area-item.has-page { background: none; }
+.area-item:has(+ .area-toggle) { padding-inline-end: calc(var(--ctl-sm-h) + var(--space-1_5)); }
+.area-toggle {
+  position: absolute;
+  inset-block-start: calc((var(--btn-h) - var(--ctl-sm-h)) / 2);
+  inset-inline-end: var(--space-0);
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm-h);
+  height: var(--ctl-sm-h);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted-fg);
+  cursor: pointer;
+}
+.area-toggle svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--motion-fast) var(--ease-standard); }
+.area-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.area-pages { display: flex; flex-direction: column; gap: var(--space-0); padding-block: var(--space-0); }
+.area-pages[hidden] { display: none; }
+.area-page {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--ctl-sm-h);
+  padding-inline: calc(var(--tile-h) + 2 * var(--space-1_5)) var(--space-1_5);
+  border-radius: var(--control-radius);
+  color: var(--muted-fg);
+  font-size: var(--fs-3);
+  text-decoration: none;
+}
+.area-page.is-active { background: var(--sel-soft); color: var(--sel-fg-nav); font-weight: 600; }
+.area-page .area-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.area-toggle, .area-page):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .area-item:not(.is-active):hover { background: var(--bg-hover); }
+  .area-item:not(.is-active):hover, .area-item.has-page:hover, .area-toggle:hover, .area-page:not(.is-active):hover { background: var(--bg-hover); }
 }
 
 /* ===================================================================== 3. The page frame on a wide screen
@@ -359,7 +396,7 @@ html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop
   html.hdr-folded body:not(.modal-open, .kbd-up):not(:has(.ui-modal.open)) .bottom-dock { transform: scale(0.92); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-head[data-page-head="capsule"], .area-item { transition: none; }
+  .page-head[data-page-head="capsule"], .area-item, .area-toggle svg { transition: none; }
 }
 
 /* ===================================================================== 9. Weak phones
@@ -387,7 +424,7 @@ html.lite {
   }
 }
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
-html.lite :is(.page-head, .bottom-dock, .area-item) { transition: none; }
+html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transition: none; }
 
 /* ===================================================================== 10. «امروز»: the first page
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */

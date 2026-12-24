@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.finance_tabs import SETTINGS_VIEW
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_store_sections, marketing_sections
 from app.services.nav_areas import (
@@ -30,6 +31,13 @@ from app.services.store_state import sells_to_resellers, store_values, with_valu
 from app.services.tools_nav import tool_sections
 
 
+def _open_tab(request: Request) -> str:
+    """The address's tab; a finance settings page is none of the finance tabs, whatever tab it will lead back to."""
+    if request.url.path == "/finance" and (request.query_params.get("settings") or request.query_params.get("export")):
+        return SETTINGS_VIEW
+    return request.query_params.get("tab") or ""
+
+
 def nav_for_request(request: Request, staff: dict[str, Any]) -> PanelNav:
     return panel_nav(
         staff,
@@ -39,7 +47,7 @@ def nav_for_request(request: Request, staff: dict[str, Any]) -> PanelNav:
         tool_sections=tool_sections(staff),
         bar_order=getattr(request.state, "mobile_bar_order", ()),
         path=request.url.path,
-        tab=request.query_params.get("tab") or "",
+        tab=_open_tab(request),
     )
 
 
