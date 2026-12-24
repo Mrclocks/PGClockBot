@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon, icon_tile %}
+{% from "_ds.html" import ds_modal %}
 {# Home building blocks shared by the owner and the shops: today's sales, counters, status tiles, account card. #}
 
 {% macro delta(pct, suffix, none_text) -%}
@@ -32,19 +33,13 @@
 </{{ tag }}>
 {%- endmacro %}
 
-{# links: {payments, tickets} — a card links to its page only for staff who may open it. #}
-{% macro kpi_strip(periods, ac, links) -%}
+{# People who came today, beside the week. Receipts and tickets are counted once, under «منتظر شما». #}
+{% macro glance(periods) -%}
 {% set day = (periods or {}).day or {} %}
 {% set week = (periods or {}).week or {} %}
-<div class="kpi-strip" aria-label="یک نگاه">
-  <div class="kpi">
-    <small>کاربر جدید</small>
-    <strong>{{ (day.new_users or 0) | num }}</strong>
-    <span class="kpi-d flat">هفتهٔ اخیر: {{ (week.new_users or 0) | num }}</span>
-  </div>
-  {{ kpi_count('رسید منتظر', (ac or {}).pending, 'تأیید یا رد', '/finance?tab=waiting' if (links or {}).payments else none) }}
-  {{ kpi_count('تیکت باز', (ac or {}).tickets, 'پشتیبانی', '/tickets' if (links or {}).tickets else none) }}
-</div>
+<div class="ds home-glance"><div class="hub-list">
+  <a class="hub-row" href="/users">{{ icon_tile('user', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کاربر جدید</span><small class="muted">هفتهٔ اخیر: {{ (week.new_users or 0) | num }}</small></span><span class="hub-value">{{ (day.new_users or 0) | num }}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+</div></div>
 {%- endmacro %}
 
 {# One-tap tiles for making something new (nav_areas.create_links). #}
@@ -61,42 +56,30 @@
 {%- endif %}
 {%- endmacro %}
 
-{% macro kpi_count(label, count, hint, href) -%}
-{% set cls = 'kpi' ~ (' kpi-link' if href else '') ~ (' is-warn' if count else '') %}
-{% if href %}<a class="{{ cls }}" href="{{ href }}">{% else %}<div class="{{ cls }}">{% endif %}
-    <small>{{ label }}</small>
-    <strong>{{ (count or 0) | num }}</strong>
-    {% if href %}<span class="kpi-d flat">{{ hint }}</span>{% endif %}
-{% if href %}</a>{% else %}</div>{% endif %}
-{%- endmacro %}
-
 {# tiles: list of {name, detail, state (ok|warn|err|neutral), icon, href?, id?}; a tile without href is not a link. #}
 {# Status tile names in the shared icon set; an unknown one falls back to the bell. #}
 {% set TILE_ICONS = {'pg': 'nodes', 'nodes': 'server', 'delivery': 'cart', 'users': 'user'} %}
 {% macro status_tiles(tiles, label='وضعیت اتصال') -%}
-<div class="status-box card">
-  <div class="status" style="--plain: {{ tiles | length }}" role="list" aria-label="{{ label }}">
-    {% for t in tiles %}
-    {% set tag = 'a' if t.href else 'div' %}
-    <{{ tag }} class="st" role="listitem" data-state="{{ t.state }}"{% if t.href %} href="{{ t.href }}"{% endif %}{% if t.id %} id="{{ t.id }}"{% endif %}>
-      {{ icon_tile(TILE_ICONS.get(t.icon, t.icon)) }}
-      <b>{{ t.name }}</b>
-      <span>{{ t.detail }}</span>
-    </{{ tag }}>
-    {% endfor %}
-  </div>
-</div>
+<div class="ds status-box"><div class="hub-list" role="list" aria-label="{{ label }}">
+  {%- for t in tiles %}
+  {%- set tag = 'a' if t.href else 'div' %}
+  <{{ tag }} class="hub-row" role="listitem" data-state="{{ t.state }}"{% if t.href %} href="{{ t.href }}"{% endif %}{% if t.id %} id="{{ t.id }}"{% endif %}>{{ icon_tile(TILE_ICONS.get(t.icon, t.icon), class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ t.name }}</span></span><span class="hub-value">{{ t.detail }}</span>{% if t.href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
+  {%- endfor %}
+</div></div>
 {%- endmacro %}
 
 {# A broken connection is one banner at the top with every failing link and its reason, and a way to the first one;
-   the tiles below keep the detail. Nothing is drawn while every link is up or unchecked (DESIGN_SYSTEM.md §6-3). #}
+   the tiles below then only say that it is down. Nothing is drawn while every link is up or unchecked (DESIGN_SYSTEM.md §6-3). #}
 {% macro connection_banner(tiles) -%}
 {%- set failing = tiles | selectattr('state', 'equalto', 'err') | list -%}
 {%- if failing %}
 <div class="flash err home-update-banner" role="alert">
   <div class="home-update-copy">
     <strong>اتصال برقرار نیست</strong>
-    <span>{% for t in failing %}{{ t.name }}: {{ t.detail }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
+    {%- for t in failing %}
+    <span>{{ t.name }}: {{ t.detail }}</span>
+    {%- if t.icon in ('bot', 'pg') and t.update({'detail': 'قطع'}) %}{% endif %}
+    {%- endfor %}
   </div>
   {%- if failing[0].href %}
   <a class="btn btn-sm btn-ghost" href="{{ failing[0].href }}">{{ icon('eye', 'btn-ico') }}بررسی</a>
@@ -138,21 +121,18 @@
 </section>
 {%- endmacro %}
 
-{# «راه‌اندازی»: the steps left before a customer can buy (setup_steps.SetupCard). A done step keeps its row with a tick,
-   so the owner sees how far it is; an open one leads to the page that finishes it. #}
+{# «راه‌اندازی»: the steps left before a customer can buy (setup_steps.SetupCard), as one row that names the next one. Its
+   window has them all: a done step keeps its row with a tick, an open one leads to the page that finishes it. #}
 {% macro setup_steps_card(card, csrf_token='') -%}
-<section class="hub-group home-setup" aria-labelledby="home-setup-title">
-  <div class="home-head">
-    <h2 class="hub-group-title" id="home-setup-title">راه‌اندازی · {{ card.done | num }} از {{ card.steps | length | num }}</h2>
-    <form method="post" action="/inbox/dismiss">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <input type="hidden" name="alert_key" value="home_setup">
-      <input type="hidden" name="mode" value="forever">
-      <input type="hidden" name="return_to" value="/home">
-      <button type="submit" class="btn btn-sm btn-ghost">{{ icon('eye-off', 'btn-ico') }}پنهان کردن</button>
-    </form>
-  </div>
+{% set next = card.steps | rejectattr('done') | first %}
+<section class="hub-group home-setup">
   <div class="ds"><div class="hub-list">
+    <button type="button" class="hub-row" data-modal-open="modal-home-setup">{{ icon_tile('check-circle', 'orange', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">راه‌اندازی</span>{% if next %}<small class="muted">قدم بعد: {{ next.label }}</small>{% endif %}</span><span class="hub-value">{{ card.done | num }} از {{ card.steps | length | num }}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></button>
+  </div></div>
+</section>
+{% call ds_modal('modal-home-setup', 'check-circle', 'راه‌اندازی · ' ~ (card.done | num) ~ ' از ' ~ (card.steps | length | num)) %}
+<div class="ds-body">
+  <div class="hub-list">
     {%- for step in card.steps %}
     {%- if step.done %}
     <div class="hub-row home-setup-done">{{ icon_tile('check-circle', 'green', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ step.label }}</span></span><span class="hub-value">انجام شد</span></div>
@@ -160,6 +140,14 @@
     <a class="hub-row" href="{{ step.href }}"{% if step.href.startswith('https:') %} target="_blank" rel="noopener"{% endif %}>{{ icon_tile(step.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ step.label }}</span><small class="muted">{{ step.hint }}</small></span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
     {%- endif %}
     {%- endfor %}
-  </div></div>
-</section>
+  </div>
+  <form method="post" action="/inbox/dismiss" class="card-rows page-more-rows">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+    <input type="hidden" name="alert_key" value="home_setup">
+    <input type="hidden" name="mode" value="forever">
+    <input type="hidden" name="return_to" value="/home">
+    <button type="submit" class="btn btn-ghost">{{ icon('eye-off', 'btn-ico') }}پنهان کردن از امروز</button>
+  </form>
+</div>
+{% endcall %}
 {%- endmacro %}

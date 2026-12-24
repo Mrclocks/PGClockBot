@@ -4,6 +4,8 @@
 :root {
   --row-tap-h: 66px;
   --card-row-h: 48px;
+  --photo-min-h: 160px;
+  --photo-max-h: 320px;
   --person-photo: 80px;
   --ico-xs: 16px;
   --person-tag-h: 22px;
@@ -45,8 +47,6 @@
 .table-list-sm.li-tap > tbody > tr > td.li-title > * { flex: 0 0 auto; }
 .table-list-sm.li-tap > tbody > tr > td.li-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The name of a receipt that waits: the same name-and-tag pair outside a table. */
-.todo-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.todo-name > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Line two is one line of plain words with a dot between them; what does not fit ends in «…», never inside a word. */
 .table-list-sm.li-tap > tbody > tr > td.li-sub { display: block; align-self: start; height: auto; min-height: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
 .table-list-sm.li-tap .li-sub > :not(.li-hide) { display: inline; white-space: nowrap; }
@@ -352,6 +352,17 @@
 .card-buttons { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--space-1); }
 .card-buttons :is(.btn, button.btn) { width: 100%; }
 .card-buttons > form { display: flex; margin: 0; }
+.ui-modal.ds .ds-foot-btns > form { display: flex; flex: 2 1 0; margin: 0; }
+.card-photo { display: flex; flex-direction: column; gap: var(--space-1); }
+.card-photo .receipt-text { margin: 0; }
+.card-photo-open { display: grid; place-items: center; width: 100%; min-height: var(--photo-min-h); max-height: var(--photo-max-h); padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--fill); color: var(--muted-fg); cursor: zoom-in; }
+.card-photo-open > img { display: block; max-width: 100%; max-height: var(--photo-max-h); object-fit: contain; }
+/* The picture is the button; its words show only when Telegram did not give the picture. */
+.card-photo-open > :not(img) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.card-photo-count { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
+.card-photo.is-missing img { display: none; }
+.card-photo.is-missing .card-photo-lost { position: static; width: auto; height: auto; clip-path: none; }
+.card-photo-open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .card-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; }
 .card-group-title { margin: 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .card-rows { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--bg-card); }
@@ -390,6 +401,8 @@
 .card-row-value.li-tone-muted { font-weight: 400; }
 .card-row :is(.card-row-end, .card-row-ico) { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card-row-end { color: var(--muted-fg); }
+.card-row.is-long { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-0); }
+.card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
 .card-row .status-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }

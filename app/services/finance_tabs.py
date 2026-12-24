@@ -62,6 +62,12 @@ class FinanceTabAccess:
         allowed = {"payments": self.payments, "orders": self.orders, "emergency": self.emergency, "reservations": self.reservations}
         return tuple(tab for need, tab in _ACTION_TABS if allowed[need])
 
+    def waiting_href(self, counts: object = None) -> str:
+        """Where «منتظر» leads: the first kind with open work, so its number never opens an empty list."""
+        tabs = self.action_tabs()
+        busy = (tab for tab in tabs if getattr(counts, tab.key, 0))
+        return next(busy, tabs[0]).href if tabs else REPORTS_HREF
+
     def pages(self) -> tuple[FinanceTab, ...]:
         """The pages of «مالی» in display order, for the strip above them and for the sidebar."""
         waiting = self.action_tabs()

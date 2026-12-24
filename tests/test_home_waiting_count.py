@@ -62,7 +62,7 @@ class HomeWaitingItemsTests(HomeWaitingBase):
 
     async def titles(self) -> tuple[list[str], str]:
         page = (await self.call(OWNER_SESSION, "GET", "/home/body")).text
-        return re.findall(r'data-deck-card>.*?<strong>(.*?)</strong>', page, re.S), page
+        return re.findall(r'data-work-row>.*?<span class="hub-label">(.*?)</span>', page, re.S), page
 
     async def set_reminder(self, value: str) -> None:
         async with self.sessions() as session:
@@ -94,7 +94,7 @@ class HomeWaitingItemsTests(HomeWaitingBase):
         self.assertEqual(done.status_code, 303)
         titles, page = await self.titles()
         self.assertEqual((titles, FRESH_COUNT.findall(page)), ([], ["0"]))
-        self.assertIn("<strong>کاری منتظر شما نیست</strong>", page)
+        self.assertIn('<span class="hub-label">کاری منتظر شما نیست</span>', page)
 
     async def test_a_new_version_alone_is_named_by_the_bar_and_not_denied_by_the_card(self) -> None:
         await self.set_reminder("1")

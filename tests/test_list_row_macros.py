@@ -7,7 +7,7 @@ import unittest
 from app.api.app import templates
 
 IMPORTS = (
-    '{% from "macros.html" import filter_menu, page_links, todo_row, list_find %}'
+    '{% from "macros.html" import filter_menu, page_links, row_state, list_find %}'
     '{% from "_ds.html" import item_row %}'
 )
 
@@ -45,7 +45,7 @@ class RowTests(unittest.TestCase):
     def test_names_from_outside_are_escaped(self) -> None:
         name = "<b>x</b>"
         for source in (
-            "{% call todo_row('inbox', name, name) %}{% endcall %}",
+            "{{ row_state([('warn', name), ('active', name)]) }}",
             "{{ item_row('m', '۱', name, name) }}",
             "{{ page_links([{'label': name, 'href': '/x', 'icon': 'inbox', 'value': name}]) }}",
         ):
@@ -66,11 +66,10 @@ class RowTests(unittest.TestCase):
         self.assertNotIn("badge", none)
         self.assertNotIn("data-state", none)
 
-    def test_a_waiting_row_leaves_out_an_empty_reason_and_value(self) -> None:
-        html = draw("{% call todo_row('inbox', 'رسید') %}<button>تأیید</button>{% endcall %}")
-        self.assertIn('<div class="todo-acts"><button>تأیید</button></div>', html)
-        self.assertNotIn("<small>", html)
-        self.assertNotIn("todo-value", html)
+    def test_only_the_word_that_matters_most_is_written_in_the_row(self) -> None:
+        html = draw("{{ row_state([('warn', 'منبع ناقص'), ('active', 'روشن')]) }}")
+        self.assertIn('<span class="badge warn">منبع ناقص</span>', html)
+        self.assertIn('<span class="badge active li-hide">روشن</span>', html)
 
     def test_no_neighbour_pages_draw_nothing(self) -> None:
         self.assertEqual(draw("{{ page_links([]) }}").strip(), "")

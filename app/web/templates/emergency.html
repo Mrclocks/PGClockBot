@@ -1,23 +1,38 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, empty_state, todo_row %}
+{% from "macros.html" import page_header, person_tag, row_actions %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
+{% from "_waiting_empty.html" import waiting_empty %}
 {% block title %}سرویس‌های اضطراری{% endblock %}
 {% block content %}
 {{ page_header('coins', 'مالی', help='customer-services') }}
-{{ finance_tabs('emergency', finance_access, waiting=work_counts.finance) }}
+{{ finance_tabs('emergency', finance_access, counts=work_counts) }}
 {{ waiting_tools('emergency', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 {% if rows %}
-<p class="li-count todo-count">{{ rows | length | fa }} درخواست</p>
-<div class="todo-list" id="waiting-list">
-{% for r in rows %}
-  {% set u = users.get(r.user_id) %}
-  {% set s = services.get(r.service_id) %}
-  {% set line %}{{ r.gb | num }} گیگ · {{ r.hours | num }} ساعت · {{ status_labels.get(r.status, r.status) }}{% if s %} · {{ s.pg_username }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}{% endset %}
-  {% call todo_row('alert', (u.full_name or u.username) if u else 'درخواست ' ~ (r.id | fa), line, tone='orange' if r.status in ('pending', 'review', 'applying') else 'gray') %}
-    {% if r.status in ('pending', 'review', 'applying') %}
+<div class="card card-flush">
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list" data-card-decide>
+    <thead><tr>
+      <th>کاربر</th><th>درخواست</th><th>سرویس</th><th>توضیح</th><th>وضعیت</th><th class="col-actions"></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ rows | length | fa }} درخواست</span></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    {% set u = users.get(r.user_id) %}
+    {% set s = services.get(r.service_id) %}
+    {% set open_row = r.status in ('pending', 'review', 'applying') %}
+    <tr>
+      <td class="li-title">{{ user_card_link(u.id if u else none, (u.full_name or u.username or u.telegram_id) if u else 'درخواست ' ~ (r.id | fa), 'finance') }}{{ person_tag((person_tags or {}).get(r.user_id)) }}</td>
+      <td class="li-sub"><span>{{ r.gb | num }} گیگ · {{ r.hours | num }} ساعت</span>{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
+      <td class="li-wide">{% if s %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% endif %}</td>
+      <td class="text-pre-wrap"><bdi>{{ r.note or '' }}</bdi></td>
+      <td class="li-badge"><span class="badge {{ status_tones.get(r.status, 'neutral') }}">{{ status_labels.get(r.status, r.status) }}</span></td>
+      <td class="col-actions">
+        {% if open_row %}
+        {% call row_actions() %}
             <form method="post" action="/emergency/{{ r.id }}/decide" data-confirm="{% if r.status == 'pending' %}حجم و زمان اضطراری به این سرویس داده شود؟{% else %}پنل بررسی و همان هدیهٔ ذخیره‌شده دوباره نوشته شود؟{% endif %}" data-confirm-title="سرویس اضطراری" data-confirm-label="تأیید">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="action" value="approve">
@@ -30,13 +45,19 @@
               <button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
             </form>
             {% endif %}
-    {% endif %}
-  {% endcall %}
-{% endfor %}
+        {% endcall %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </div>
 {% else %}
-<div class="card">{{ empty_state('درخواست سرویس اضطراری نیست.', 'alert') }}</div>
+{{ waiting_empty('emergency', finance_access, work_counts, 'درخواست سرویس اضطراری نیست.', 'alert') }}
 {% endif %}
 {% if next_before %}<a class="btn btn-ghost" href="/emergency?before={{ next_before }}">{{ icon('chev', 'btn-ico') }}قدیمی‌ترها</a>{% endif %}
+{{ user_card_modals(return_page='finance') }}
 <script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endblock %}

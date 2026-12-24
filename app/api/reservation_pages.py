@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, UserService
 from app.services.finance_desks import RESERVATIONS, visible_finance_tabs
 from app.services.finance_tabs import reservation_scope
-from app.services.service_reservation_settings import CLOSED_LABELS, STATUS_LABELS
+from app.services.person_tags import tags_of
+from app.services.service_reservation_settings import CLOSED_LABELS, STAFF_LABELS
 from app.services.service_reservations import STAFF_LIST_LIMIT, list_reservations, staff_cancel_reservation
 
 PAGE = "/reservations"
@@ -38,7 +39,8 @@ def register_reservation_pages(app: FastAPI, *, render: Callable, require_staff:
             select(UserService).where(UserService.id.in_(service_ids)))} if service_ids else {}
         return render(request, "reservations.html", {
             "staff": staff, "finance_access": await visible_finance_tabs(session, staff, current=RESERVATIONS), "rows": rows, "users": users, "services": services,
-            "status_labels": STATUS_LABELS, "status_tones": STATUS_TONES, "closed_labels": CLOSED_LABELS,
+            "person_tags": await tags_of(session, staff, users.values()),
+            "status_labels": STAFF_LABELS, "status_tones": STATUS_TONES, "closed_labels": CLOSED_LABELS,
             "next_before": rows[-1].id if len(rows) >= STAFF_LIST_LIMIT else None,
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),
         })

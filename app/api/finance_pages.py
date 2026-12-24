@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
-from app.services.person_tags import tags_of
+from app.services.person_tags import people_by_id, tags_for_ids, tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
@@ -613,7 +613,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         elif tab == "cancellations" and can_orders:
             from app.services.cancellation_snapshot import facts_by_request
             from app.services.service_cancellations import (
-                STATUS_LABELS,
+                STAFF_LABELS,
                 list_cancellation_requests,
             )
             from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
@@ -629,14 +629,17 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, scope, before=before, limit=50
             )
             ctx["cancel_requests"] = rows
+            ctx["payers"] = await people_by_id(session, (row.user_id for row, _username in rows))
+            ctx["person_tags"] = await tags_of(session, staff, ctx["payers"].values())
             ctx["cancel_facts"] = facts_by_request(row for row, _username in rows)
             ctx["cancel_next_before"] = next_before
-            ctx["cancel_labels"] = STATUS_LABELS
+            ctx["cancel_labels"] = STAFF_LABELS
             ctx["can_approve_cancel"] = can_payments
 
         elif tab == "automation" and can_orders:
             from app.services.automation_review import (
                 STATE_LABELS,
+                STATE_WORDS,
                 list_review_queue,
                 shops_without_bot_token,
             )
@@ -653,8 +656,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, shop_id=scope, after_service_id=int(after_raw) if after_raw.isdigit() else 0
             )
             ctx["automation_items"] = items
+            ctx["person_tags"] = await tags_for_ids(session, staff, (item.user_id for item in items))
             ctx["automation_next"] = next_cursor
             ctx["automation_labels"] = STATE_LABELS
+            ctx["automation_words"] = STATE_WORDS
             ctx["automation_actions"] = LABELS
             if scope is None:
                 ctx["automation_missing_bots"] = await shops_without_bot_token(session)

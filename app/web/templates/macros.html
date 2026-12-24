@@ -172,17 +172,6 @@
 {%- endif %}
 {%- endmacro %}
 
-{# One piece of work that waits for a decision: its subject, one muted line, an amount, and what can be done about it
-   as buttons under the row (the caller). ``sub`` and ``value`` may be markup. #}
-{% macro todo_row(icon_name, title, sub='', value='', unit='', tone=None, words=none) -%}
-<article class="todo-row">
-  {{ icon_tile(icon_name, tone, class_name='hub-ico') }}
-  <div class="todo-copy">{% if words %}<span class="todo-name">{% endif %}<strong dir="auto" data-find-text>{{ title }}</strong>{% if words %}{{ person_tag(words) }}</span>{% endif %}{% if sub %}<small>{{ sub }}</small>{% endif %}</div>
-  {%- if value %}<div class="todo-value"><b>{{ value }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}</div>{% endif %}
-  <div class="todo-acts">{{ caller() }}</div>
-</article>
-{%- endmacro %}
-
 {# Search and «روشن / خاموش» for a list that is already whole on the page (list-find.js). ``target`` is the id of the
    element that holds the rows; a row says ``data-state="on|off"``. Hidden until the script runs. #}
 {% macro list_find(target, placeholder, states=true) -%}

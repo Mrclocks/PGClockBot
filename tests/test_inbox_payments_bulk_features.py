@@ -43,7 +43,7 @@ class PaymentDestinationsTests(unittest.TestCase):
 class DashboardAndBulkTests(unittest.TestCase):
     def test_the_home_block_is_the_work_queue(self):
         ops = Path("app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        self.assertIn("home-action-card", ops)
+        self.assertIn("home-work", ops)
         self.assertNotIn("home-periods-card", ops)
 
     def test_pay_dest_delete_button(self):

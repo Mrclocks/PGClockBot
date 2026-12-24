@@ -1,34 +1,56 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, empty_state, todo_row %}
+{% from "macros.html" import page_header, person_tag, row_actions, row_state %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
+{% from "_waiting_empty.html" import waiting_empty %}
 {% block title %}رزرو بسته{% endblock %}
 {% block content %}
 {{ page_header('coins', 'مالی', help='customer-services') }}
-{{ finance_tabs('reservations', finance_access, waiting=work_counts.finance) }}
+{{ finance_tabs('reservations', finance_access, counts=work_counts) }}
 {{ waiting_tools('reservations', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 {% if rows %}
-<p class="li-count todo-count">{{ rows | length | fa }} رزرو</p>
-<div class="todo-list" id="waiting-list">
-{% for r in rows %}
-  {% set u = users.get(r.user_id) %}
-  {% set s = services.get(r.service_id) if r.service_id else none %}
-  {% set line %}{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %} · {{ status_labels.get(r.status, r.status) }}{% if r.closed_reason and closed_labels.get(r.closed_reason) %} · {{ closed_labels.get(r.closed_reason) }}{% endif %}{% if s %} · {{ s.pg_username }}{% endif %}{% if r.order_id %} · سفارش {{ r.order_id | fa }}{% endif %}{% endset %}
-  {% call todo_row('cart', (u.full_name or u.username) if u else 'رزرو ' ~ (r.id | fa), line, r.amount | money, 'تومان', tone='blue' if r.status == 'reserved' else 'gray') %}
-    {% if r.status == 'reserved' %}
+<div class="card card-flush">
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list">
+    <thead><tr>
+      <th>کاربر</th><th>بسته</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ rows | length | fa }} رزرو</span></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    {% set u = users.get(r.user_id) %}
+    {% set s = services.get(r.service_id) if r.service_id else none %}
+    {% set closed = closed_labels.get(r.closed_reason) if r.closed_reason else none %}
+    <tr>
+      <td class="li-title">{{ user_card_link(u.id if u else none, (u.full_name or u.username or u.telegram_id) if u else 'رزرو ' ~ (r.id | fa), 'finance') }}{{ person_tag((person_tags or {}).get(r.user_id)) }}</td>
+      <td class="li-sub"><span>{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %}</span>{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
+      <td class="li-wide">{% if s %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% endif %}</td>
+      <td class="li-wide">{% if r.order_id %}{{ r.order_id | fa }}{% endif %}</td>
+      <td class="li-value">{{ r.amount | money }} تومان</td>
+      <td class="li-badge">{{ row_state([(status_tones.get(r.status, 'neutral'), status_labels.get(r.status, r.status))] + ([('neutral', closed)] if closed else [])) }}</td>
+      <td class="col-actions">
+        {% if r.status == 'reserved' %}
+        {% call row_actions() %}
     <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}لغو و برگشت مبلغ</button>
     </form>
-    {% endif %}
-  {% endcall %}
-{% endfor %}
+        {% endcall %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </div>
 {% else %}
-<div class="card">{{ empty_state('رزروی ثبت نشده است.', 'cart') }}</div>
+{{ waiting_empty('reservations', finance_access, work_counts, 'رزروی ثبت نشده است.', 'cart') }}
 {% endif %}
 {% if next_before %}<a class="btn btn-ghost" href="/reservations?before={{ next_before }}">{{ icon('chev', 'btn-ico') }}قدیمی‌ترها</a>{% endif %}
+{{ user_card_modals(return_page='finance') }}
 <script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endblock %}

@@ -7089,10 +7089,6 @@ html[data-theme="light"] .pg-node-metric {
   display: block;
   text-align: right;
 }
-.home-action-empty {
-  margin: 0;
-  font-size: var(--fs-3);
-}
 html[data-theme="light"] .home-period {
   background: var(--wash-1);
 }
@@ -7233,26 +7229,6 @@ html[data-theme="light"] .home-period {
   vertical-align: middle;
   font-size: var(--fs-2);
 }
-
-.home-action-card {
-  margin-bottom: var(--section-gap);
-}
-.home-action-card h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--title-size);
-  font-weight: 700;
-}
-.home-action-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-1);
-  transition: background var(--motion-fast) var(--ease-standard);
-}
 .inbox-dismiss-btn {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -7347,32 +7323,6 @@ html[data-theme="light"] .home-period {
 #form-inbox-dismiss .actions .btn {
   width: 100%;
   justify-content: center;
-}
-.home-action-leading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.home-action-item:hover {
-  background: var(--wash-3);
-}
-.home-action-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-hair);
-  min-width: 0;
-}
-.home-action-copy strong {
-  font-size: var(--fs-3);
-  font-weight: 600;
-}
-.home-action-item.tone-err {
-  border-color: var(--edge);
-}
-.home-action-item.tone-warn {
-  border-color: var(--edge);
 }
 .home-panels {
   display: grid;

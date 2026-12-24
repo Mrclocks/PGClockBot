@@ -22,7 +22,7 @@
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
 
-  {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
+  {% from "_home_widgets.html" import glance, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}
 
   {% set tiles = [] %}
@@ -52,7 +52,7 @@
   {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
   {{ create_tiles(create_links|default(())) }}
   <h2 class="hub-group-title home-group-title">یک نگاه</h2>
-  {{ kpi_strip(periods, action_center, kpi_links if kpi_links is defined else none) }}
+  {{ glance(periods) }}
 
   {{ status_tiles(tiles) }}
   {% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}

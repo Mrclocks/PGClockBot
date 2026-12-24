@@ -11,6 +11,8 @@
   var ANSWER_KEYS = ['ok', 'err', '_', 'edit', 'uid', 'modal', 'form_err'];
   // Never written down, not even for this tab.
   var OPENER_KEYS = /^data-(?!copy)/;
+  // The key of a list row (row-card.js): a «card» of the page, not of a bank.
+  var ROW_KEY = 'data-row-card';
   var SECRET = /pass|token|secret|key|card|iban|sheba|csrf/i;
   var PLAIN_TYPES = ['text', 'search', 'number', 'tel', 'url', 'email', 'textarea', 'select-one', 'checkbox', 'radio'];
 
@@ -54,9 +56,10 @@
   /** The opener's own data attributes: enough to find it again, or to press one like it. */
   function describe(opener) {
     if (!opener) return null;
-    return Array.prototype.filter.call(opener.attributes, function (attribute) {
-      return OPENER_KEYS.test(attribute.name) && !SECRET.test(attribute.name);
+    var pairs = Array.prototype.filter.call(opener.attributes, function (attribute) {
+      return attribute.name === ROW_KEY || (OPENER_KEYS.test(attribute.name) && !SECRET.test(attribute.name));
     }).map(function (attribute) { return [attribute.name, attribute.value]; });
+    return pairs.length ? pairs : null;
   }
 
   function typedIn(node, sent) {

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, ChargeCode, Order, Plan
+from app.db.models import BotUser, ChargeCode, Order, Payment, Plan
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 from tests.test_users_table_browser_e2e import _drive
 
@@ -90,3 +90,25 @@ class RowCardTests(RoutesHarness):
             for width in (320, 820, 1280):
                 with self.subTest(path=path, width=width):
                     self.assertEqual(await asyncio.to_thread(_drive, html, lambda page: page.evaluate(OVERLAP), width), 0)
+
+    async def test_a_receipt_shows_its_photo_and_both_answers_and_its_place_in_the_queue(self) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            session.add_all([Payment(id=n, user_id=2, amount=1000 * n, method="card", status="pending", receipt_file_id=f"AgAC{n}",
+                                     is_wallet_topup=True) for n in (1, 2)])
+            await session.commit()
+
+        def steps(page: Page) -> dict:
+            page.locator("tbody tr").first.click()
+            foot = page.locator("#modal-item-card .ds-foot button")
+            got = {"title": page.locator("#item-card-title").inner_text(), "foot": [text.strip() for text in foot.all_inner_texts()],
+                   "photo": page.locator(".card-photo img").get_attribute("src")}
+            page.locator("#modal-item-card [data-modal-close]").last.click()
+            page.locator("tbody tr").nth(1).click()
+            return {**got, "again": page.locator("#modal-item-card .ds-foot").count(), "second": page.locator("#item-card-title").inner_text(),
+                    "approve": page.locator("#modal-item-card form").get_attribute("action")}
+
+        got = await asyncio.to_thread(_drive, await self.page("/finance?tab=waiting"), steps)
+        self.assertEqual((got["title"], got["second"]), ("رسید ۱ از ۲", "رسید ۲ از ۲"))
+        self.assertEqual(got["foot"], ["تأیید", "رد"])
+        self.assertEqual(got["photo"], "/payments/1/receipt?n=0")
+        self.assertEqual((got["again"], got["approve"]), (1, "/payments/2/approve"), "one pair of answers, of the open receipt")

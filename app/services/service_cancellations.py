@@ -47,6 +47,8 @@ from app.services.service_period import period_view
 from app.services.wallet import credit_wallet
 
 STATUS_LABELS = {"pending": "در انتظار بررسی", "processing": "در حال غیرفعال‌سازی", "review": "نیازمند بررسی و تلاش مجدد", "approved": "لغو شد؛ اعتبار به کیف پول همین فروشگاه برگشت", "rejected": "درخواست رد شد", "withdrawn": "درخواست پس گرفته شد"}
+# The same states in one short word, for the staff list.
+STAFF_LABELS = {"pending": "منتظر بررسی", "processing": "در حال لغو", "review": "نیمه‌کاره", "approved": "لغوشده", "rejected": "ردشده", "withdrawn": "پس‌گرفته"}
 # Operator-facing queue — badge + list filter for items needing human action.
 OPEN_OPERATOR_STATUSES = ("pending", "review")
 

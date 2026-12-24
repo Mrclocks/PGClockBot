@@ -52,10 +52,15 @@ async def tags_of(session: AsyncSession, staff: dict, users: Iterable[BotUser | 
 
 async def tags_for_ids(session: AsyncSession, staff: dict, user_ids: Iterable[int | None]) -> PersonTags:
     """The same for a page that knows only the ids of its (already scoped) customers."""
+    return await tags_of(session, staff, (await people_by_id(session, user_ids)).values())
+
+
+async def people_by_id(session: AsyncSession, user_ids: Iterable[int | None]) -> dict[int, BotUser]:
+    """The people behind the rows of one (already scoped) list page, in one query."""
     ids = {int(user_id) for user_id in user_ids if user_id}
     if not ids:
         return {}
-    return await tags_of(session, staff, (await session.scalars(select(BotUser).where(BotUser.id.in_(ids)))).all())
+    return {int(user.id): user for user in (await session.scalars(select(BotUser).where(BotUser.id.in_(ids)))).all()}
 
 
 async def tags_by_panel_username(session: AsyncSession, staff: dict, usernames: Iterable[str]) -> dict[str, list[Word]]:

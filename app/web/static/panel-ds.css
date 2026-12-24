@@ -553,7 +553,7 @@
 @media (max-width: 374px) {
   .ui-modal.ds .ds-head-row { gap: var(--space-1); }
   /* Two or three buttons in one line keep their whole label by giving up side padding. */
-  .ds :is(.wallet-mode-btn, .svc-item-links > .btn, .todo-acts .btn:not(.todo-receipt)) { padding-inline: var(--space-1); }
+  .ds :is(.wallet-mode-btn, .svc-item-links > .btn) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
   .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: 1fr; }
   .ds .ds-chips { --ds-chip-cols: 3; }

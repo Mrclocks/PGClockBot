@@ -10,11 +10,11 @@
 </a>
 {%- endmacro %}
 
-{% macro finance_tabs(finance_tab, access, cancel_alert=false, waiting=0) -%}
+{% macro finance_tabs(finance_tab, access, cancel_alert=false, counts=none) -%}
 {%- set in_action = finance_tab in access.action_tabs() | map(attribute='key') | list -%}
 {%- set shown = 'waiting' if in_action else ('reports' if finance_tab == 'payg' else finance_tab) -%}
 <nav class="section-tabs" aria-label="مالی">
-  {% for page in access.pages() %}{{ _tab(shown, page.key, page.href, page.label, 'درخواست لغو در انتظار' if cancel_alert and page.key == 'waiting' else '', waiting if page.key == 'waiting' else 0) }}{% endfor %}
+  {% for page in access.pages() %}{{ _tab(shown, page.key, access.waiting_href(counts) if page.key == 'waiting' else page.href, page.label, 'درخواست لغو در انتظار' if cancel_alert and page.key == 'waiting' else '', counts.finance if counts and page.key == 'waiting' else 0) }}{% endfor %}
 </nav>
 {%- endmacro %}
 

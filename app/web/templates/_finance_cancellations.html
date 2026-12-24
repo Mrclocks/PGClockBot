@@ -1,7 +1,9 @@
-{# «منتظر» › درخواست لغو: one row per request; the decision and its form open in the request's own window. #}
+{# «منتظر» › درخواست لغو: one row per request; the row opens the request, and an answer opens its form. #}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import todo_row %}
-{% from "_ds.html" import ds_modal, ds_foot, ico as ds_ico %}
+{% from "macros.html" import person_tag, row_actions %}
+{% from "_waiting_empty.html" import waiting_empty %}
+{% from "_user_card_modals.html" import user_card_link with context %}
+{% from "_ds.html" import ds_modal, ds_foot %}
 {% set notice_labels = {
   'pending': 'در صف ارسال',
   'sending': 'در حال ارسال',
@@ -13,48 +15,58 @@
 <div class="flash warn">{{ cancel_flash_err }}</div>
 {% endif %}
 {% if cancel_requests %}
-<p class="li-count todo-count">{{ cancel_requests | length | fa }} درخواست</p>
-<div class="todo-list" id="waiting-list">
-{% for row, username in cancel_requests %}
-  {% set open_row = row.status in ['pending', 'review', 'processing'] %}
-  {% set amount = row.refund_amount if row.refund_amount is not none else row.suggested_refund %}
-  {% call todo_row('ban', username, cancel_labels[row.status] ~ (' · ' ~ row.reason if row.reason else ''), (amount | money) if amount is not none else '', 'تومان', tone='orange' if open_row else None) %}
-    {% if can_approve_cancel and open_row %}
-    <button type="button" class="btn" data-modal-open="cancel-approve-{{ row.id }}">{{ btn_icon('check', 'btn-ico') }}{{ 'تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید' }}</button>
-    {% endif %}
-    {% if row.status == 'pending' %}
-    <button type="button" class="btn btn-danger" data-modal-open="cancel-reject-{{ row.id }}">{{ btn_icon('close', 'btn-ico') }}رد</button>
-    {% endif %}
-    <button type="button" class="btn btn-ghost" data-modal-open="cancel-info-{{ row.id }}">{{ btn_icon('eye', 'btn-ico') }}جزئیات</button>
-  {% endcall %}
-{% endfor %}
+<div class="card card-flush">
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list" data-card-decide>
+    <thead><tr>
+      <th>کاربر</th><th>سرویس</th><th>علت</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ cancel_requests | length | fa }} درخواست</span></th>
+    </tr></thead>
+    <tbody>
+    {% for row, username in cancel_requests %}
+    {% set open_row = row.status in ['pending', 'review', 'processing'] %}
+    {% set amount = row.refund_amount if row.refund_amount is not none else row.suggested_refund %}
+    {% set payer = (payers or {}).get(row.user_id) %}
+    <tr>
+      <td class="li-title">{{ user_card_link(payer.id if payer else none, (payer.full_name or payer.username or payer.telegram_id) if payer else username, 'finance') }}{{ person_tag((person_tags or {}).get(row.user_id)) }}</td>
+      <td class="li-sub"><span><bdi dir="ltr">{{ username }}</bdi></span>{% if row.reason %}<span class="li-only" dir="auto">{{ row.reason }}</span>{% endif %}</td>
+      <td class="text-pre-wrap"><bdi>{{ row.reason }}</bdi></td>
+      <td class="li-value">{% if amount is not none %}{{ amount | money }} تومان{% endif %}</td>
+      <td class="li-badge"><span class="badge {{ 'pending' if open_row else 'approved' if row.status == 'approved' else 'rejected' if row.status == 'rejected' else 'neutral' }}">{{ cancel_labels[row.status] }}</span></td>
+      <td class="col-actions">
+        <dl hidden data-card-facts>
+          {% if row.processed_by == 'auto' %}<div><dt>انجام</dt><dd>خودکار</dd></div>{% endif %}
+          {% for fact in (cancel_facts.get(row.id, []) if cancel_facts is defined else []) %}
+          <div><dt>{{ fact.label }}</dt><dd>{% if fact.verbatim %}<code dir="ltr">{{ fact.value }}</code>{% else %}{{ fact.value }}{% endif %}</dd></div>
+          {% endfor %}
+          {% if row.refund_amount is none and row.remaining_percent is not none and row.paid_amount is not none %}
+          <div><dt>مبلغ پیشنهادی</dt><dd>{{ row.remaining_percent | fa }}٪ از {{ row.paid_amount | money }}</dd></div>
+          {% endif %}
+          {% if row.operator_note %}<div><dt>توضیح شما</dt><dd class="text-pre-wrap" dir="auto">{{ row.operator_note }}</dd></div>{% endif %}
+          <div><dt>پیام به مشتری</dt><dd>{{ notice_labels.get(row.notification_status, 'نرسید') }}</dd></div>
+        </dl>
+        {% if open_row %}
+        {% call row_actions() %}
+          {% if can_approve_cancel %}
+          <button type="button" class="btn" data-modal-open="cancel-approve-{{ row.id }}">{{ btn_icon('check', 'btn-ico') }}{{ 'تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید' }}</button>
+          {% endif %}
+          {% if row.status == 'pending' %}
+          <button type="button" class="btn btn-danger" data-modal-open="cancel-reject-{{ row.id }}">{{ btn_icon('close', 'btn-ico') }}رد</button>
+          {% endif %}
+        {% endcall %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </div>
 {% if cancel_next_before %}
 <a class="btn btn-ghost" href="/finance?tab=cancellations&amp;before={{ cancel_next_before }}">{{ btn_icon('chev', 'btn-ico') }}قدیمی‌ترها</a>
 {% endif %}
 
 {% for row, username in cancel_requests %}
-{% call ds_modal('cancel-info-' ~ row.id, 'ban', 'درخواست ' ~ (row.id | fa)) %}
-<div class="ds-body">
-  <div class="ds-card">
-  <dl class="fact-list">
-    <div><dt>سرویس</dt><dd dir="ltr">{{ username }}</dd></div>
-    <div><dt>وضعیت</dt><dd>{{ cancel_labels[row.status] }}{% if row.processed_by == 'auto' %} (خودکار){% endif %}</dd></div>
-    <div><dt>علت مشتری</dt><dd class="text-pre-wrap" dir="auto">{{ row.reason }}</dd></div>
-    {% for fact in (cancel_facts.get(row.id, []) if cancel_facts is defined else []) %}
-    <div><dt>{{ fact.label }}</dt><dd>{% if fact.verbatim %}<code dir="ltr">{{ fact.value }}</code>{% else %}{{ fact.value }}{% endif %}</dd></div>
-    {% endfor %}
-    {% if row.status == 'approved' and row.refund_amount is not none %}
-    <div><dt>اعتبار برگشتی</dt><dd>{{ row.refund_amount | money }} تومان</dd></div>
-    {% elif row.suggested_refund is not none and row.refund_amount is none %}
-    <div><dt>مبلغ پیشنهادی</dt><dd>{{ row.suggested_refund | money }} تومان{% if row.remaining_percent is not none and row.paid_amount is not none %} <small class="muted">({{ row.remaining_percent | fa }}٪ از {{ row.paid_amount | money }})</small>{% endif %}</dd></div>
-    {% endif %}
-    {% if row.operator_note %}<div><dt>توضیح شما</dt><dd class="text-pre-wrap" dir="auto">{{ row.operator_note }}</dd></div>{% endif %}
-    <div><dt>پیام به مشتری</dt><dd>{{ notice_labels.get(row.notification_status, 'نرسید') }}</dd></div>
-  </dl>
-  </div>
-</div>
-{% endcall %}
 {% if can_approve_cancel and row.status in ['pending', 'review', 'processing'] %}
 {% call ds_modal('cancel-approve-' ~ row.id, 'ban', 'تأیید لغو') %}
 <form method="post" action="/service-cancellations/{{ row.id }}/approve" class="form-stack ds-body"
@@ -89,5 +101,5 @@
 {% endif %}
 {% endfor %}
 {% else %}
-<div class="card">{{ empty_state('درخواست لغوی نیست.', 'ban') }}</div>
+{{ waiting_empty('cancellations', finance_access, work_counts, 'درخواست لغوی نیست.', 'ban') }}
 {% endif %}
