@@ -98,7 +98,7 @@
   function keyOf(table, row, index) {
     var box = row.querySelector('.table-select-input');
     var form = row.querySelector('td.col-actions form[action]');
-    return [table.id || '', box ? box.value : form ? form.getAttribute('action') : row.id || index].join(':');
+    return [table.id || '', box ? box.value : form ? form.getAttribute('action') : row.id || '#' + index].join(':');
   }
 
   function prepareRow(table, row, index) {

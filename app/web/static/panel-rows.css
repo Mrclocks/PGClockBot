@@ -168,25 +168,25 @@
 /* On a wide screen a row has room for what the phone leaves to the card: up to three facts in the middle, each under
    its name (table-list.js numbers the cells and copies the names from the head). */
 @media (min-width: 1100px) {
-  .table-list-sm.li-tap.li-cols-1:not(.is-selecting) > tbody > tr:not(:has(> td[colspan])) {
+  .table-list-sm.li-tap.li-cols-1:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 value go" "sub x1 value go" "more more more more";
     grid-template-columns: minmax(0, 1fr) repeat(1, minmax(0, 8.5rem)) 10rem var(--ico-xs);
     column-gap: var(--space-2);
   }
-  .table-list-sm.li-tap.li-cols-1:not(.is-selecting) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 value go" "sub x1 badge go" "more more more more"; }
-  .table-list-sm.li-tap.li-cols-2:not(.is-selecting) > tbody > tr:not(:has(> td[colspan])) {
+  .table-list-sm.li-tap.li-cols-1:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 value go" "sub x1 badge go" "more more more more"; }
+  .table-list-sm.li-tap.li-cols-2:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 x2 value go" "sub x1 x2 value go" "more more more more more";
     grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 8.5rem)) 10rem var(--ico-xs);
     column-gap: var(--space-2);
   }
-  .table-list-sm.li-tap.li-cols-2:not(.is-selecting) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 value go" "sub x1 x2 badge go" "more more more more more"; }
-  .table-list-sm.li-tap.li-cols-3:not(.is-selecting) > tbody > tr:not(:has(> td[colspan])) {
+  .table-list-sm.li-tap.li-cols-2:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 value go" "sub x1 x2 badge go" "more more more more more"; }
+  .table-list-sm.li-tap.li-cols-3:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 x2 x3 value go" "sub x1 x2 x3 value go" "more more more more more more";
     grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 8.5rem)) 10rem var(--ico-xs);
     column-gap: var(--space-2);
   }
-  .table-list-sm.li-tap.li-cols-3:not(.is-selecting) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 x3 value go" "sub x1 x2 x3 badge go" "more more more more more more"; }
-  .table-list-sm.li-tap[class*="li-cols-"]:not(.is-selecting) > tbody > tr > td:is(.li-x1, .li-x2, .li-x3) {
+  .table-list-sm.li-tap.li-cols-3:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 x3 value go" "sub x1 x2 x3 badge go" "more more more more more more"; }
+  .table-list-sm.li-tap[class*="li-cols-"]:not(.is-selecting, .is-narrow) > tbody > tr > td:is(.li-x1, .li-x2, .li-x3) {
     display: flex;
     flex-direction: column;
     align-self: center;
@@ -285,13 +285,13 @@
 
 /* ===================================================================== 3. The same rows on a wide screen: named columns */
 @media (min-width: 1100px) {
-  .table-list-sm.li-tap-columns { --tap-cols: minmax(0, 1fr) 9rem 13rem 9rem var(--ico-xs); }
-  .table-list-sm.li-tap-columns > thead > tr { display: grid; grid-template-columns: var(--tap-cols); gap: 0 var(--space-2); padding-inline: var(--card-pad); }
-  .table-list-sm.li-tap-columns > thead > tr > th.li-head { display: flex; grid-area: 1 / 1 / 2 / -1; gap: var(--space-1); overflow: visible; }
-  .table-list-sm.li-tap-columns > thead > tr > th.col-select { grid-area: 1 / 1 / 2 / -1; z-index: 1; justify-self: end; margin-inline-end: calc(var(--space-6) + var(--space-1)); }
-  .table-list-sm.li-tap-columns.is-selecting .li-select { box-sizing: border-box; width: var(--space-6); justify-content: center; }
-  .table-list-sm.li-tap-columns .li-count { padding-inline-start: 0; }
-  .table-list-sm.li-tap-columns > thead > tr > th:is(.col-name, .col-exp, .col-vol, .col-wallet) {
+  .table-list-sm.li-tap-columns:not(.is-narrow) { --tap-cols: minmax(0, 1fr) 9rem 13rem 9rem var(--ico-xs); }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr { display: grid; grid-template-columns: var(--tap-cols); gap: 0 var(--space-2); padding-inline: var(--card-pad); }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr > th.li-head { display: flex; grid-area: 1 / 1 / 2 / -1; gap: var(--space-1); overflow: visible; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr > th.col-select { grid-area: 1 / 1 / 2 / -1; z-index: 1; justify-self: end; margin-inline-end: calc(var(--space-6) + var(--space-1)); }
+  .table-list-sm.li-tap-columns:not(.is-narrow).is-selecting .li-select { box-sizing: border-box; width: var(--space-6); justify-content: center; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) .li-count { padding-inline-start: 0; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr > th:is(.col-name, .col-exp, .col-vol, .col-wallet) {
     display: flex;
     align-items: center;
     grid-row: 2;
@@ -309,14 +309,14 @@
     text-align: start;
     white-space: nowrap;
   }
-  .table-list-sm.li-tap-columns > thead > tr > th[data-sort-type]::after { position: static; flex: 0 0 auto; margin-inline-start: var(--space-hair); transform: none; }
-  .table-list-sm.li-tap-columns > thead > tr > th[aria-sort] { color: var(--foreground); }
-  .table-list-sm.li-tap-columns > tbody > tr:not(:has(> td[colspan])) { grid-template-areas: "title exp vol wallet go" "sub exp vol wallet go"; grid-template-columns: var(--tap-cols); column-gap: var(--space-2); }
-  .table-list-sm.li-tap-columns.is-selecting { --tap-cols: var(--ico-md) minmax(0, 1fr) 9rem 13rem 9rem; }
-  .table-list-sm.li-tap-columns.is-selecting > tbody > tr:not(:has(> td[colspan])) { grid-template-areas: "sel title exp vol wallet" "sel sub exp vol wallet"; grid-template-columns: var(--tap-cols); column-gap: var(--space-2); }
-  .table-list-sm.li-tap-columns.is-selecting > thead > tr > th.col-name { grid-column: 2; }
-  .table-list-sm.li-tap-columns > tbody > tr > td.li-value { grid-area: exp; justify-self: start; }
-  .table-list-sm.li-tap-columns > tbody > tr > td:is(.col-vol, .col-wallet) {
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr > th[data-sort-type]::after { position: static; flex: 0 0 auto; margin-inline-start: var(--space-hair); transform: none; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > thead > tr > th[aria-sort] { color: var(--foreground); }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr:not(:has(> td[colspan])) { grid-template-areas: "title exp vol wallet go" "sub exp vol wallet go"; grid-template-columns: var(--tap-cols); column-gap: var(--space-2); }
+  .table-list-sm.li-tap-columns:not(.is-narrow).is-selecting { --tap-cols: var(--ico-md) minmax(0, 1fr) 9rem 13rem 9rem; }
+  .table-list-sm.li-tap-columns:not(.is-narrow).is-selecting > tbody > tr:not(:has(> td[colspan])) { grid-template-areas: "sel title exp vol wallet" "sel sub exp vol wallet"; grid-template-columns: var(--tap-cols); column-gap: var(--space-2); }
+  .table-list-sm.li-tap-columns:not(.is-narrow).is-selecting > thead > tr > th.col-name { grid-column: 2; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr > td.li-value { grid-area: exp; justify-self: start; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr > td:is(.col-vol, .col-wallet) {
     display: block;
     align-self: center;
     width: auto;
@@ -331,12 +331,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .table-list-sm.li-tap-columns > tbody > tr > td.col-vol { grid-area: vol; }
-  .table-list-sm.li-tap-columns > tbody > tr > td.col-wallet { grid-area: wallet; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr > td.col-vol { grid-area: vol; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr > td.col-wallet { grid-area: wallet; }
   /* The volume has a column of its own here; a name left without a second line stands in the middle of its row. */
-  .table-list-sm.li-tap-columns .li-narrow { display: none; }
-  .table-list-sm.li-tap-columns > tbody > tr:not(:has(.li-sub > :not(.li-narrow))) > td.li-sub { display: none; }
-  .table-list-sm.li-tap-columns > tbody > tr:not(:has(.li-sub > :not(.li-narrow))) > td.li-title { grid-row: 1 / -1; align-self: center; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) .li-narrow { display: none; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr:not(:has(.li-sub > :not(.li-narrow))) > td.li-sub { display: none; }
+  .table-list-sm.li-tap-columns:not(.is-narrow) > tbody > tr:not(:has(.li-sub > :not(.li-narrow))) > td.li-title { grid-row: 1 / -1; align-self: center; }
 }
 
 /* ===================================================================== 4. The card a row opens */

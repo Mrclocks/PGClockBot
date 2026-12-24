@@ -18,6 +18,9 @@ assert.deepStrictEqual(place.windowsAfter({ windows, isGone: true }, "ok"), [], 
 assert.strictEqual(place.pageOf("https://p.test/users?sort=e&edit=5&ok=x&_=1"), place.pageOf("https://p.test/users?sort=e"));
 assert.notStrictEqual(place.pageOf("https://p.test/users?sort=e"), place.pageOf("https://p.test/users"));
 assert.strictEqual(place.answerOf("https://p.test/users"), null);
+// Settings pages answer with «saved» instead of «ok»: the same news, and not a filter of the page.
+assert.strictEqual(place.answerOf("https://p.test/settings?tab=limits&saved=1"), "ok");
+assert.strictEqual(place.pageOf("https://p.test/settings?tab=limits&saved=1&msg=x"), place.pageOf("https://p.test/settings?tab=limits"));
 for (const name of ["password", "bot_token", "api_key", "csrf_token", "card_number"]) {
   assert.ok(place.SECRET.test(name), `${name} is never written down`);
 }

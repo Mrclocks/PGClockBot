@@ -8,7 +8,7 @@
   var FRESH_MS = 60000;
   var STEP_WAIT_MS = 8000;
   var CONFIRM_ID = 'modal-confirm';
-  var ANSWER_KEYS = ['ok', 'err', '_', 'edit', 'uid', 'modal', 'form_err'];
+  var ANSWER_KEYS = ['ok', 'saved', 'msg', 'err', '_', 'edit', 'uid', 'modal', 'form_err', 'card'];
   // Never written down, not even for this tab.
   var OPENER_KEYS = /^data-(?!copy)/;
   // The key of a list row (row-card.js): a «card» of the page, not of a bank.
@@ -28,7 +28,7 @@
   function answerOf(href) {
     var params = new URL(href).searchParams;
     if (params.has('err')) return 'err';
-    return params.has('ok') ? 'ok' : null;
+    return params.has('ok') || params.has('saved') ? 'ok' : null;
   }
 
   /** The windows to open again. Refused: all of them. Done: the ones under the sent window; a card shows its own news. */
@@ -120,6 +120,10 @@
       }),
     };
     try { root.sessionStorage.setItem(KEY, JSON.stringify(place)); } catch (error) { /* full or switched off: the page still works */ }
+  }
+
+  function hasPlace() {
+    try { return root.sessionStorage.getItem(KEY) !== null; } catch (error) { return false; }
   }
 
   function takePlace() {
@@ -223,7 +227,7 @@
   doc.addEventListener('submit', function (event) {
     if (!event.defaultPrevented && event.target instanceof HTMLFormElement) remember(event.target);
   });
-  root.panelPlace = { remember: remember };
+  root.panelPlace = { remember: remember, isReturning: Boolean(answerOf(root.location.href) && hasPlace()) };
   // After panel_ok_flash.js has found the message where the page wrote it.
   doc.addEventListener('DOMContentLoaded', function () { setTimeout(comeBack, 0); });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1346,7 +1346,7 @@ function readCsrfToken() {
       if (modalScrollLockDepth <= 0) return;
       modalScrollLockDepth -= 1;
       if (modalScrollLockDepth > 0) return;
-      if (document.querySelector('.ui-modal.open')) {
+      if (document.querySelector('.ui-modal.open:not([data-beside])')) {
         modalScrollLockDepth = 1;
         return;
       }
@@ -1447,6 +1447,7 @@ function readCsrfToken() {
       el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled', 'is-step', 'is-back');
       try { el.style.zIndex = ''; } catch (_) {}
       restoreModalHome(el);
+      const wasBeside = !!window.panelSideCard && window.panelSideCard.leave(el);
       if (!isReplacingModal && !document.querySelector('.ui-modal.open') && window.panelWindows) window.panelWindows.revealWaiting();
       /* After closing a stacked confirm, re-mark the remaining top modal. */
       const still = topOpenModal();
@@ -1467,6 +1468,7 @@ function readCsrfToken() {
           window.history.replaceState(window.history.state, '', next);
         } catch (e) {}
       }
+      if (wasBeside) return;
       if (wasOpen) unlockPageScroll();
       else if (!document.querySelector('.ui-modal.open')) {
         modalScrollLockDepth = 0;
@@ -1583,11 +1585,13 @@ function readCsrfToken() {
       });
       el.classList.remove('is-closing', 'is-settled');
       el.hidden = false;
+      /* A card opened from a list row on a wide screen stands beside the list, which stays in use (side-card.js). */
+      const isBeside = !!window.panelSideCard && window.panelSideCard.place(el, opts.from);
       el.classList.add('open');
       settleModalAfterOpen(el);
       /* Must run AFTER .open so maxZ scans include siblings; re-appends to body end. */
       bringModalToFront(el, opts);
-      lockPageScroll();
+      if (!isBeside) lockPageScroll();
       /* Ensure every select in this modal is custom (covers late DOM / fragments) */
       enhanceAllSelects(el);
       if (window.panelWindows) window.panelWindows.opened(el, opts.from);

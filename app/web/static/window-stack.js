@@ -38,6 +38,8 @@
   /* A window the page itself opened (a ticket by its address) is that page: back leaves it like any page, unless
      something was typed in it. */
   function countsAsStep(el) {
+    // A card beside its list covers nothing: back leaves the list, as it does without the card.
+    if (el.hasAttribute('data-beside')) return false;
     return !el.hasAttribute('data-window-page') || el.hasAttribute('data-window-typed');
   }
 
