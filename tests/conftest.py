@@ -66,6 +66,18 @@ def _fresh_return_limits() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_shop_settings() -> None:
+    """Start every test without another test's shop settings.
+
+    The app keeps a shop's settings in the process for some seconds. Tests write settings straight to their own
+    database and share shop ids, so one could read what an earlier test on the same worker had left.
+    """
+    users = sys.modules.get("app.services.users")
+    if users is not None:
+        users.clear_settings_cache()
+
+
+@pytest.fixture(autouse=True)
 def _postgres_database_scope() -> Iterator[None]:
     """Drop the databases a test created through the scoped_* helpers when it ends."""
     if postgres_support is None:
