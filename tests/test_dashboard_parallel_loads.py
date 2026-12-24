@@ -229,7 +229,7 @@ class BotProbeCacheTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_failing_bot_is_rechecked_sooner_and_its_error_never_carries_the_token(self) -> None:
         self.raise_error = True
-        with self.assertLogs("app.services.home_overview", level="WARNING") as logs:
+        with self.assertLogs("app.services.bot_link", level="WARNING") as logs:
             result = await home_overview.check_bot_connection("123:SECRET")
         self.assertFalse(result["ok"])
         self.assertNotIn("detail", result)

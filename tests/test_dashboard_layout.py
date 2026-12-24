@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 
 from app.api.app import templates
-from app.services import home_overview
+from app.services import bot_link, home_overview
+from app.services.link_errors import TELEGRAM_ERRORS, LinkFault
 
 ENV = templates.env
 
@@ -69,10 +70,10 @@ class BotReasonTests(unittest.IsolatedAsyncioTestCase):
     async def test_telegram_description_is_logged_not_shown(self) -> None:
         payload = {"ok": False, "error_code": 401, "description": "Unauthorized <provider text>"}
         with patch.object(home_overview, "_telegram_http", return_value=_Client(payload)), \
-                self.assertLogs(home_overview.__name__, "WARNING") as logs:
+                self.assertLogs(bot_link.__name__, "WARNING") as logs:
             result = await home_overview._probe_bot("123:abc")
         self.assertFalse(result["ok"])
-        self.assertEqual(result["error"], home_overview.BOT_REFUSED_MESSAGE)
+        self.assertEqual(result["error"], TELEGRAM_ERRORS[LinkFault.LOGIN])
         self.assertIn("Unauthorized", "".join(logs.output))
         self.assertNotIn("123:abc", "".join(logs.output))
 

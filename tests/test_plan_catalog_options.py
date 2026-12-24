@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 
 from app.services.pasarguard import PasarGuardError
-from app.services.plans_catalog import PG_UNREACHABLE_MESSAGE, load_pg_plan_options
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
+from app.services.plans_catalog import load_pg_plan_options
 
 FULL = [{"id": 1, "name": "Monthly", "data_limit": 10}]
 SIMPLE = [{"id": 1, "name": "Monthly"}, {"id": 2, "name": "Weekly"}]
@@ -70,14 +71,14 @@ class PlanCatalogOptionsTests(unittest.IsolatedAsyncioTestCase):
         pg = _panel(full=rejected, simple=rejected, groups=rejected)
         templates, groups, err = await self._load(pg)
         self.assertEqual((templates, groups), ([], []))
-        self.assertEqual(err, PG_UNREACHABLE_MESSAGE)
+        self.assertEqual(err, PASARGUARD_ERRORS[LinkFault.LOGIN])
 
     async def test_group_outage_is_reported_and_templates_still_load(self) -> None:
         pg = _panel(full=FULL, simple=SIMPLE, groups=httpx.ConnectError("10.0.0.5:8000 refused"))
         templates, groups, err = await self._load(pg)
         self.assertEqual(templates, FULL)
         self.assertEqual(groups, [])
-        self.assertEqual(err, PG_UNREACHABLE_MESSAGE)
+        self.assertEqual(err, PASARGUARD_ERRORS[LinkFault.REFUSED])
         self.assertNotIn("10.0.0.5", err)
 
 

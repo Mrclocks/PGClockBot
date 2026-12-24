@@ -7,6 +7,7 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
 from app.services.pg_connection_form import (
     AUTH_API_KEY,
     AUTH_PASSWORD,
@@ -110,7 +111,7 @@ class LoginCheckTests(unittest.IsolatedAsyncioTestCase):
             return {"ok": True, "username": "x"}
 
         with patch(PROBE, slow), patch("app.services.pg_access.PG_CHECK_TIMEOUT_SEC", 0.01), \
-                self.assertRaisesRegex(PgConnectionError, "پاسخ نداد"):
+                self.assertRaisesRegex(PgConnectionError, PASARGUARD_ERRORS[LinkFault.TIMEOUT]):
             await verify_pg_login(PgCredentials("", "", API_KEY), base_url="https://pg.example")
 
 

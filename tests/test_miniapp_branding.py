@@ -128,13 +128,13 @@ class BrandFormTemplateTests(unittest.TestCase):
 
     def test_default_pill_is_chosen_without_a_saved_colour(self) -> None:
         html = self.render({})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#0088ff" checked')
-        self.assertIn("--preview: #0088ff", html)
+        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#0071e3" checked')
+        self.assertIn("--preview: #0071e3", html)
 
     def test_only_presets_are_offered_and_an_old_custom_colour_shows_the_default(self) -> None:
         html = self.render({ACCENT_SETTING: "#123456"})
-        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#0088ff" checked')
-        self.assertIn("--preview: #0088ff", html)
+        self.assertRegex(html, r'name="miniapp_accent_color" value="" data-accent="#0071e3" checked')
+        self.assertIn("--preview: #0071e3", html)
         self.assertNotIn('type="color"', html)
         self.assertNotIn('value="custom"', html)
         self.assertNotIn("#123456", html)

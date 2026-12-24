@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
 from app.services.pasarguard import PasarGuardClient
 from app.services.pg_access import resolve_platform_pg_capabilities
 
@@ -34,7 +35,7 @@ class CapabilityProbeErrorTextTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_internal_error_uses_the_generic_message(self) -> None:
         error = await self._probe_error(RuntimeError('Traceback File "/app/services/x.py"'))
-        self.assertEqual(error, "خطا در خواندن نقش پاسارگارد")
+        self.assertEqual(error, PASARGUARD_ERRORS[LinkFault.UNKNOWN])
 
 
 if __name__ == "__main__":
