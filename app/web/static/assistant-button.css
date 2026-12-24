@@ -26,6 +26,8 @@
   border-radius: 50%;
   /* Clear glass: the page behind shows through between the waves; only the blur makes it glass. */
   background: var(--dock-glass-bg);
+  backdrop-filter: var(--dock-glass-blur);
+  -webkit-backdrop-filter: var(--dock-glass-blur);
   color: var(--foreground);
   cursor: pointer;
   touch-action: manipulation;
@@ -91,6 +93,7 @@
 .asst-btn[aria-busy="true"] .asst-waves svg:nth-child(2) { animation-play-state: paused; }
 
 /* A phone with little memory: no blur and one wave less. */
+.asst-weak .asst-btn { background: var(--dock-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-weak .asst-waves svg:nth-child(1) { display: none; }
 
 @keyframes asst-wave { to { transform: translateX(-50%); } }

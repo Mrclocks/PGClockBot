@@ -120,10 +120,15 @@
      stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
-  /* Surface of the phone header shapes, the bar and the menu ×: solid, so nothing that slides under them shows
-     through (DESIGN_SYSTEM.md §2). A dark shadow does not show on a dark page, so the dark theme sets them apart with
-     a step lighter than the page, a light edge and a faint top highlight. */
-  --dock-glass-bg: #28282c;
+  /* Glass of the phone header shapes and of the bottom bar's row, and of nothing else: windows and menus are solid
+     (DESIGN_SYSTEM.md §2). It is mostly its own colour, so a blue button sliding under the bar does not read as a lit
+     section. A dark shadow does not show on a dark page, so the dark theme sets the shapes apart with glass a step
+     lighter than the page, a light edge and a faint top highlight. */
+  --dock-glass-bg: rgb(40 40 44 / 0.86);
+  /* What the glass looks like over the bare page: the shapes wear it while they move between pages, and on a device
+     without blur. */
+  --dock-glass-solid: #222226;
+  --dock-glass-blur: blur(14px) saturate(1.4);
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
@@ -4499,8 +4504,6 @@ form.settings-form > .actions.sticky-actions,
   line-height: 1;
 }
 
-/* Reduced transparency (system setting): the header shapes, the bar and the × keep their glass almost solid. */
-
 /* Top safe inset extras — keep on :root (bare props inside @media are dropped). */
 @media (max-width: 900px) {
   :root {
@@ -6414,8 +6417,9 @@ html[data-theme="light"] {
   --danger: var(--destructive);
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
-  --dock-glass-bg: #ffffff;
-  /* White on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
+  --dock-glass-bg: rgb(255 255 255 / 0.86);
+  --dock-glass-solid: #fdfdfe;
+  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
      standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
   --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.65);

@@ -142,6 +142,8 @@
   border-radius: calc(var(--dock-h) / 2);
   background: var(--dock-glass-bg);
   box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+  backdrop-filter: var(--dock-glass-blur);
+  -webkit-backdrop-filter: var(--dock-glass-blur);
 }
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-count { display: none; }
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-actions { flex: 1 1 auto; flex-wrap: nowrap; gap: var(--space-0); height: 100%; }

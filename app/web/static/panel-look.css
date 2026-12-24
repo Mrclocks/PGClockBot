@@ -416,7 +416,15 @@ html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop
 
 /* ===================================================================== 9. Weak phones
    header-motion.js marks a device with little memory or few processor cores, and one whose owner asked for less
-   transparency. It gets the same layout: no blur behind a window, no endless motion, no sliding shapes. */
+   transparency. It gets the same layout in solid colours: no blur, no endless motion, no sliding shapes. */
+html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
+/* The same without scripts, for someone who asked their device for less transparency, and in a browser without blur. */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme] { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-theme] { --dock-glass-bg: var(--dock-glass-solid); }
+}
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transition: none; }
 

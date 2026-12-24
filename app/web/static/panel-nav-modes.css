@@ -63,6 +63,8 @@
     border: var(--dock-line) solid var(--dock-glass-line);
     background: var(--dock-glass-bg);
     box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
   }
   /* The brand capsule: as wide as the name, never past the two circles; the logo sits 8 from its edge. */
   .topbar-brand {
@@ -282,13 +284,15 @@
     }
     .page-head[data-page-head="capsule"] > * { pointer-events: auto; }
 
-    /* The same surface as the dashboard's shapes and the bottom bar. */
+    /* The same glass as the dashboard's shapes and the bottom bar. */
     .page-head[data-page-head="capsule"] .page-back,
     .page-head[data-page-head="capsule"] .page-title {
       box-sizing: border-box;
       border: var(--dock-line) solid var(--dock-glass-line);
       background: var(--dock-glass-bg);
       box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+      backdrop-filter: var(--dock-glass-blur);
+      -webkit-backdrop-filter: var(--dock-glass-blur);
     }
     .page-head[data-page-head="capsule"] .page-head-main {
       display: flex;
@@ -374,6 +378,8 @@
       border-radius: 50%;
       background: var(--dock-glass-bg);
       box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+      backdrop-filter: var(--dock-glass-blur);
+      -webkit-backdrop-filter: var(--dock-glass-blur);
       --btn-fg: var(--foreground);
       color: var(--foreground);
       cursor: pointer;
@@ -423,7 +429,7 @@
 }
 
 /* —— Phone bottom bar: a frosted capsule with the most used items and «منو».
-   Shown exactly where the sidebar becomes a drawer. Same matte glass as the drawer and modal chrome.
+   Shown exactly where the sidebar becomes a drawer. The same glass as the header shapes.
    While the drawer is open the capsule folds into a round red × at its inline end (bottom left), above the
    dim, and unfolds again when the drawer closes. —— */
 /* .shell is laid out LTR and sets RTL back on .side and .main; the bar is its child too. */
@@ -479,6 +485,8 @@
     border-radius: var(--control-radius);
     background: var(--dock-glass-bg);
     box-shadow: var(--dock-glass-highlight);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
     clip-path: inset(0 0 0 0 round var(--dock-h));
     /* Unfolding: starts just after the × has faded, then eases out to full width. */
     transition: clip-path var(--dock-morph) var(--ease-out) var(--dock-morph-lead);
@@ -580,8 +588,10 @@
   @view-transition { navigation: auto; }
   .topbar-search-glass,
   .page-head[data-page-head="capsule"] .page-title { view-transition-name: hdr-title; }
-  .topbar-brand,
-  .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
+  .topbar-brand { view-transition-name: hdr-actions; }
+  /* A page's action circles share one box. A named box is a backdrop root, inside which their glass would stop
+     blurring the page, so it is named only while the page is pictured. */
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
   .page-head[data-page-head="capsule"] .page-back { view-transition-name: hdr-back; }
   .topbar .topbar-inbox { view-transition-name: hdr-inbox; }
   /* The magnifier rides above its circle; without its own name the moving circle would cover it at once. */
@@ -591,7 +601,29 @@
 
   ::view-transition-group(*) { animation-duration: var(--dock-morph); animation-timing-function: var(--ease-standard); }
   /* Each shape is pictured whole, with its own edge, highlight and shadow, and nothing stands in for any of them:
-     the last picture is the live shape itself, so nothing appears or changes when the transition ends. */
+     the last picture is the live shape itself, so nothing appears or changes when the transition ends. Only the
+     blur cannot be pictured (a picture keeps neither the live backdrop nor the round outline, and showed a frozen
+     square), so for those frames the shapes wear --dock-glass-solid, the colour the live glass has over the bare
+     page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
+     so header-motion.js sets .hdr-swapping on it in pageswap. */
+  html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn) {
+    background: var(--dock-glass-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* The bottom bar sits over the page's content, where no solid colour matches its live glass: a picture without
+     blur is see-through, a solid stand-in matte. It is pictured as it is, glass tint and items, and its blur goes
+     on its transition layer: the browser carries a named element's backdrop-filter onto that layer (stated here
+     too, for an engine that does not), and the layer gets the bar's round outline, so behind the picture the page
+     is blurred live exactly as under the live bar. The blur must not be removed at capture, or the browser carries
+     "no blur" onto the layer. */
+  ::view-transition-group(dock-bar) {
+    border-radius: calc(var(--dock-h) / 2);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
+  }
   /* For one frame once a transition ends (header-motion.js), the bar's box drops its own layer, so the engine
      places it on the screen afresh instead of keeping a place from the transition. Not while it is slid away. */
   html.dock-reseat body:not(.modal-open, .kbd-up):not(:has(.ui-modal.open)) .bottom-dock {
