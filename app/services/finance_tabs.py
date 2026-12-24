@@ -37,6 +37,9 @@ _ACTION_TABS: tuple[tuple[str, FinanceTab], ...] = (
 
 # «گزارش» is open to everyone with a finance tab, so a tab the caller may not open falls back to it.
 REPORTS_TAB = "reports"
+REPORTS_HREF = "/finance?tab=reports"
+PAYMENT_SETTINGS_HREF = "/finance?tab=orders&settings=payment"
+OVERVIEW_PATH = "/dashboard"
 WAITING_TAB = "waiting"
 # What the sidebar is told while a finance settings page is open: none of the tabs is the current page.
 SETTINGS_VIEW = "settings"
@@ -65,7 +68,7 @@ class FinanceTabAccess:
         pages = [FinanceTab(WAITING_TAB, "منتظر", waiting[0].href)] if waiting else []
         pages.extend(tab for need, tab in _LIST_TABS if getattr(self, need))
         if self.orders or self.payments:
-            pages.append(FinanceTab(REPORTS_TAB, "گزارش", "/finance?tab=reports"))
+            pages.append(FinanceTab(REPORTS_TAB, "گزارش", REPORTS_HREF))
         return tuple(pages)
 
 
@@ -80,7 +83,7 @@ def resolve_finance_tab(requested: str, *, orders: bool, payments: bool) -> str:
 
 # Finance pages on addresses of their own, and the page of the strip each belongs to.
 _DESK_PATHS: tuple[tuple[str, str], ...] = (
-    ("/finance/payg", REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
+    ("/finance/payg", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
     ("/service-cancellations", WAITING_TAB),
 )
 
@@ -142,6 +145,12 @@ def can_manage_emergencies(staff: dict) -> bool:
 
 def can_manage_reservations(staff: dict) -> bool:
     return _allows(reservation_scope, staff)
+
+
+def opens_reports(staff: dict) -> bool:
+    """Whether the caller has «گزارش» of the finance pages, where the shop overview opens from."""
+    authz = authz_from_staff(staff)
+    return can_shop(authz, "orders") or can_shop(authz, "payments")
 
 
 def finance_tab_access(staff: dict) -> FinanceTabAccess:

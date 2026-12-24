@@ -52,7 +52,10 @@
 {% endif %}
 
 {% if finance_tab == 'reports' and (can_orders or can_payments) %}
-{% if finance_access.orders and finance_access.payg %}{{ page_links([{'label': 'نمایندگان مصرفی', 'href': '/finance/payg', 'icon': 'payg'}]) }}{% endif %}
+{% set report_links = [] %}
+{% if overview_href %}{% set _ = report_links.append({'label': 'نمای کلی فروشگاه', 'href': overview_href, 'icon': 'overview'}) %}{% endif %}
+{% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'نمایندگان مصرفی', 'href': '/finance/payg', 'icon': 'payg'}) %}{% endif %}
+{% if report_links %}{{ page_links(report_links) }}{% endif %}
 {% include "_finance_reports.html" %}
 
 {% elif finance_tab == 'waiting' and can_payments %}

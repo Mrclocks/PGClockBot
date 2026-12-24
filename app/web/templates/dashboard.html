@@ -4,7 +4,8 @@
 {% from "_home_widgets.html" import delta %}
 {% block title %}نمای کلی فروشگاه{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back='/panel-settings', back_label='تنظیمات') %}
+{% set home_of = ('/finance?tab=reports', 'گزارش مالی') if in_finance | default(false) else ('/panel-settings', 'تنظیمات') %}
+{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back=home_of[0], back_label=home_of[1]) %}
   {%- if slot == 'primary' and viewer.can_settings %}
   <a class="btn btn-ghost page-act-icon" href="{{ '/settings?tab=bot' if viewer.shop_id is none else '/shop-settings' }}">{{ act_label('تنظیمات ربات', icon_name='bot-settings') }}</a>
   {%- endif %}

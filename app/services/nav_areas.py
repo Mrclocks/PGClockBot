@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from app.services.finance_tabs import WAITING_TAB, finance_tab_access, open_finance_page
+from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
 from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
 from app.services.settings_hub import HubRow, HubSection
@@ -80,7 +80,7 @@ _HOME_AREA = _AreaSpec(HOME, "امروز", "home", "orange", ("home", "inbox"), 
 _WORK_AREAS: tuple[_AreaSpec, ...] = (
     _AreaSpec(CUSTOMERS, "مشتری‌ها", "users", "blue",
               ("users", "customers", "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
-    _AreaSpec(FINANCE, "مالی", "coins", "green", ("finance",)),
+    _AreaSpec(FINANCE, "مالی", "coins", "green", ("finance", "shop_overview")),
     _AreaSpec(STORE, "فروشگاه", "shop", "violet", ("plans", "broadcast", MARKETING_KEY), STORE_HREF),
 )
 _PG_AREA = _AreaSpec(PASARGUARD, "پاسارگارد", "nodes", "cyan", ())
@@ -120,6 +120,9 @@ def build_areas(sections: Iterable[NavSection], *, path: str = "") -> tuple[NavA
     work = []
     for spec in _WORK_AREAS:
         members = tuple(by_key[key] for key in spec.members if key in by_key)
+        if spec.key == FINANCE and "finance" not in by_key:
+            # The shop overview opens from «گزارش»; without the finance pages it stays a row of «تنظیمات».
+            continue
         if members:
             work.append(_area(spec, members, path=path))
     has_shop = any(area.key in (FINANCE, STORE) or by_key.keys() & {"users", "customers"} for area in work)
@@ -348,6 +351,11 @@ def store_sections(
 
 # --- the «تنظیمات» list -------------------------------------------------------------------------------------
 
+# A door to the payment settings, which live behind the gear of «مالی»; whoever edits the shop's settings may open them.
+_PAYMENT_ROW = "payment_settings"
+_PAYMENT_ROW_OF = frozenset({"bot_settings", "shop_settings"})
+_PAYMENT_SETTINGS = HubRow("پرداخت و کارت بانکی", PAYMENT_SETTINGS_HREF, "کارت، درگاه، ارز دیجیتال و قانون‌های پرداخت", "card")
+
 # Group, then per item: the row's own label (``""`` keeps the item's) and one line on what is inside.
 _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     ("حساب من", (
@@ -359,6 +367,7 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
         ("shop_settings", "", "خوش‌آمد، منو، متن‌ها، رنگ‌ها و اعلان‌ها"),
         ("customer_settings", "", "لینک‌ها، قوانین، تحویل و تمدید سرویس"),
         ("shop_customer_settings", "", "لینک‌ها، قوانین، تحویل و تمدید سرویس"),
+        (_PAYMENT_ROW, "", ""),
     )),
     ("سرور و نگهداری", (
         ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها، کاربران و ساختار"),
@@ -390,9 +399,12 @@ def settings_sections(
     shown: set[str] = {item.key for item in pg_items}
     if pg_items:
         members.setdefault("pg_overview", replace(pg_items[0], key="pg_overview"))
+    has_payment = _PAYMENT_ROW_OF & members.keys() and any(area.key == FINANCE for area in areas)
     for label, specs in _SETTINGS_ROWS:
         rows = []
         for key, own_label, description in specs:
+            if key == _PAYMENT_ROW and has_payment:
+                rows.append(_PAYMENT_SETTINGS)
             item = members.get(key)
             if item is not None:
                 shown.add(key)

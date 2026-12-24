@@ -39,7 +39,7 @@
 </div>
 {% endif %}
 
-{% from "_home_widgets.html" import kpi_strip, status_tiles, connection_banner, sales_card, create_tiles, account_card %}
+{% from "_home_widgets.html" import kpi_strip, status_tiles, connection_banner, sales_card, create_tiles, account_card, subscription_line %}
 
 {% set tiles = [] %}
 {% set bot_state = 'neutral' if bot.unchecked else ('ok' if bot.ok else 'err') %}
@@ -51,6 +51,7 @@
 {#- A shop without a token already has its own card above, with the way to fix it; one problem is told once. -#}
 {{ connection_banner(tiles[1:] if bot_setup_needed else tiles) }}
 {% include "_home_ops.html" %}
+{% if subscription is defined and subscription %}{{ subscription_line(subscription) }}{% endif %}
 {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
 {{ create_tiles(create_links|default(())) }}
 <h2 class="hub-group-title home-group-title">یک نگاه</h2>

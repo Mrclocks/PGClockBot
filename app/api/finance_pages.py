@@ -27,7 +27,7 @@ from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
-from app.services.finance_tabs import WAITING_TAB as WAITING, resolve_finance_tab
+from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -289,6 +289,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
             "finance_access": await visible_finance_tabs(session, staff),
+            "overview_href": OVERVIEW_PATH if can_shop(authz, "dashboard") else "",
         }
         ctx.update(export_ctx)
 

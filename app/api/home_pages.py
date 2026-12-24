@@ -29,6 +29,7 @@ from app.services.pg_read_resilience import circuit_status
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.quick_links import quick_links_page
 from app.services.shop_scope import empty_shop_stats, is_platform_admin, shop_owner_id
+from app.services.home_subscription import load_home_subscription
 from app.services.secret_box import reveal_bot_token
 from app.services.setup_steps import load_setup_card
 
@@ -534,6 +535,7 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
             "bot_setup_needed": bot_setup_needed,
             "bot": bot,
             "billing_card": billing_card,
+            "subscription": await load_home_subscription(session, staff, profile, pg_limits),
             "pg_health": pg_health,
             "funnel_enabled": funnel_enabled,
             "funnel": funnel,

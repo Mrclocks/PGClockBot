@@ -129,6 +129,15 @@
 {%- endif %}
 {%- endmacro %}
 
+{# «اشتراک من» of a representative in one row (home_subscription.py): days and volume left. #}
+{% macro subscription_line(sub) -%}
+<section class="hub-group home-subscription" aria-label="اشتراک من">
+  <div class="ds"><div class="hub-list">
+    <a class="hub-row" href="/my-subscription">{{ icon_tile('card', {'warn': 'orange', 'err': 'red'}.get(sub.tone), 'hub-ico') }}<span class="hub-text"><span class="hub-label">اشتراک من</span>{% if sub.tone != 'ok' %}<small class="muted">{{ sub.status }}</small>{% endif %}</span><span class="hub-value">{{ sub.text }}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+  </div></div>
+</section>
+{%- endmacro %}
+
 {# «راه‌اندازی»: the steps left before a customer can buy (setup_steps.SetupCard). A done step keeps its row with a tick,
    so the owner sees how far it is; an open one leads to the page that finishes it. #}
 {% macro setup_steps_card(card, csrf_token='') -%}

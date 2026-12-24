@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, PaymentMethod, Plan
 from app.services.db_safe import rollback_quiet
+from app.services.finance_tabs import PAYMENT_SETTINGS_HREF
 from app.services.inbox_dismissals import HOME_SETUP_KEY, load_dismissals
 from app.services.payment_destinations import enabled_cards, enabled_crypto_wallets, enabled_gateways
 from app.services.users import on
@@ -30,7 +31,6 @@ STEP_PLAN = "plan"
 STEP_ORDER = "order"
 
 CONNECTIONS_HREF = "/settings?tab=bot"
-PAYMENT_HREF = "/finance?tab=orders&settings=payment"
 PLANS_HREF = "/plans"
 ORDERS_HREF = "/finance?tab=orders"
 # Methods that take money without one of the shop's own cards, links or wallets behind them.
@@ -109,7 +109,7 @@ def build_setup_card(
     steps = (
         SetupStep(STEP_BOT, "ربات تلگرام", bot_hint, "bot", CONNECTIONS_HREF, bot_up or works),
         SetupStep(STEP_PASARGUARD, "پاسارگارد", pg_hint, "nodes", CONNECTIONS_HREF, pg_up or works),
-        SetupStep(STEP_PAYMENT, "کارت بانکی", "کارتی که مشتری به آن پول می‌ریزد.", "card", PAYMENT_HREF,
+        SetupStep(STEP_PAYMENT, "کارت بانکی", "کارتی که مشتری به آن پول می‌ریزد.", "card", PAYMENT_SETTINGS_HREF,
                   facts.has_paid_order or _takes_payment(ui)),
         SetupStep(STEP_PLAN, "اولین پلن", "حجم، مدت و قیمت چیزی که می‌فروشید.", "plans", PLANS_HREF,
                   facts.has_plan or works),
