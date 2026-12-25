@@ -133,6 +133,22 @@ test("a wallet change whose answer was lost is sent again with the same key; a n
   assert.notEqual(posts(calls)[2][2].key, first.key);
 });
 
+test("when the panel never answered the server, its words are shown and the service is read again before a repeat", async () => {
+  const text = "پاسخ پنل نرسید و معلوم نیست انجام شده باشد";
+  const { env, calls, act } = await boot({ overrides: [[/POST .*\/renew/, () => ({ status: 502, body: { detail: text }, headers: { "X-Mini-Error": "unknown_outcome" } })]] });
+  await act("staff-service", { "data-id": 9 });
+  for (let i = 0; i < 2; i += 1) {
+    await act("staff-renew", { "data-id": 9 });
+    type(env, "reason", "جبران");
+    await submit(env, "staff-renew");
+    assert.equal(env.mini.app.state.sheet.kind, "staff-service");
+  }
+  assert.ok(env.toasts.some((toast) => toast.textContent.includes(text)));
+  assert.equal(calls.filter(([method, url]) => method === "GET" && url.endsWith("/services/9")).length, 3);
+  const [first, second] = posts(calls).map(([, , body]) => body.key);
+  assert.notEqual(first, second, "a deliberate repeat is a new request");
+});
+
 test("a decrease larger than the balance is not sent, and switching the kind keeps what was typed", async () => {
   const { env, calls, act } = await boot();
   await act("staff-customer", { "data-id": 5 });

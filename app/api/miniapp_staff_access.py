@@ -14,7 +14,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.db_safe import rollback_quiet
-from app.services.miniapp_auth import assert_recent_launch, load_mini_user
+from app.services.miniapp_auth import ERROR_HEADER, assert_recent_launch, load_mini_user
 from app.services.miniapp_customers import NotInShop
 from app.services.miniapp_shop import mini_scope
 from app.services.miniapp_staff import MiniStaff, StaffDenied, mini_staff
@@ -60,7 +60,7 @@ async def staff_errors(session: AsyncSession, what: str) -> AsyncIterator[None]:
         await rollback_quiet(session)
         raise HTTPException(404, NOT_FOUND) from None
     except UnknownOutcome as exc:
-        raise HTTPException(502, str(exc)) from None
+        raise HTTPException(502, str(exc), headers={ERROR_HEADER: "unknown_outcome"}) from None
     except (ValueError, PasarGuardError) as exc:
         await rollback_quiet(session)
         raise HTTPException(400 if is_certain_refusal(exc) else 502, user_safe_error(exc, fallback=FAILED)) from None

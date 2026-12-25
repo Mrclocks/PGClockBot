@@ -496,6 +496,14 @@
         try {
           res = await core.api(BASE + path, { method: "POST", body: keyed ? { ...body, key: ask.key } : body });
         } catch (err) {
+          if (err.code === "unknown_outcome") {
+            // The panel never answered the server: the record of the person is read again before anyone repeats it.
+            unanswered.delete(path);
+            core.toast(err.message, "err");
+            changed("customers");
+            if (seq === host.state.sheetSeq) finish(host.state.sheet && host.state.sheet.back);
+            return;
+          }
           const isLost = WAIT_STATUSES.has(err.status);
           if (isLost) unanswered.set(path, ask);
           else unanswered.delete(path);

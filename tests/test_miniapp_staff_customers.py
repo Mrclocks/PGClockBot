@@ -321,7 +321,8 @@ class ServiceTests(MiniAppStaffCase):
 
     async def test_a_lost_answer_is_not_repeated_and_a_refusal_can_be_tried_again(self) -> None:
         with self._renew(side_effect=httpx.ReadTimeout("late")) as renew:
-            self.assertEqual((await self.post("services/70/renew", reason="paid by hand", key=KEY)).status_code, 502)
+            answer = await self.post("services/70/renew", reason="paid by hand", key=KEY)
+            self.assertEqual((answer.status_code, answer.headers.get("X-Mini-Error")), (502, "unknown_outcome"))
             self.assertEqual((await self.post("services/70/renew", reason="paid by hand", key=KEY)).json(), {"changed": False})
         self.assertEqual(renew.await_count, 1)
         refused = "b" * 32
