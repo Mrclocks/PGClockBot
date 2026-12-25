@@ -1,4 +1,4 @@
-.connection-setup { display: flex; flex-direction: column; gap: var(--space-1_5); }
+.connection-setup { display: flex; flex-direction: column; gap: var(--space-2_5); }
 .connection-setup > .flash { margin: 0; }
 .connection-setup .btn-block { width: 100%; }
 .connection-foot { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }

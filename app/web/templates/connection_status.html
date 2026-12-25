@@ -19,9 +19,16 @@
 <section class="settings-group connection-setup" aria-label="تست خودکار">
   <div class="hub-list">
     <div class="hub-row">{{ icon_tile('pulse', 'green' if page.settings.enabled else 'gray', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">تست خودکار</span><small class="muted">{% if checked %}آخرین تست: {{ checked_time(checked | max) }}{% else %}هنوز تستی انجام نشده{% endif %}</small></span><span class="hub-value">{{ 'روشن' if page.settings.enabled else 'خاموش' }}</span></div>
-    <button type="button" class="hub-row" data-modal-open="modal-monitor-user">{{ icon_tile('user', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کاربر تست</span></span><span class="hub-value">{% if page.settings.has_account and page.settings.username %}<bdi dir="ltr">{{ page.settings.username }}</bdi>{% else %}{{ 'تنظیم شده' if page.settings.has_account else 'تنظیم نشده' }}{% endif %}</span><span class="hub-chev" aria-hidden="true">{{ btn_icon('chev') }}</span></button>
-    <button type="button" class="hub-row" data-modal-open="modal-monitor-interval">{{ icon_tile('time', 'gray', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">فاصلهٔ بررسی</span></span><span class="hub-value">{{ interval_choices.get(page.timing.interval_seconds, '') }}</span><span class="hub-chev" aria-hidden="true">{{ btn_icon('chev') }}</span></button>
+    <a class="hub-row" href="/connection-status/account">{{ icon_tile('user', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کاربر تست</span></span><span class="hub-value">{% if page.settings.has_account and page.settings.username %}<bdi dir="ltr">{{ page.settings.username }}</bdi>{% else %}{{ 'تنظیم شده' if page.settings.has_account else 'تنظیم نشده' }}{% endif %}</span><span class="hub-chev" aria-hidden="true">{{ btn_icon('chev') }}</span></a>
   </div>
+  <form method="post" action="/connection-status/interval" class="card settings-card" data-autosave>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="setting-item full"><label class="setting-line"><span class="setting-copy">فاصلهٔ بررسی<small class="muted">فاصلهٔ بیشتر، فشار کمتر روی سرور؛ ولی قطعی دیرتر دیده می‌شود.</small></span>
+      <select name="seconds">
+        {% for seconds, label in interval_choices.items() %}<option value="{{ seconds }}"{% if seconds == page.timing.interval_seconds %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label></div>
+  </form>
   {% if page.stop_reason %}
   <div class="flash warn" role="status"><div class="flash-copy">{{ reason_labels.get(page.stop_reason, 'پایش متوقف شد.') }}</div></div>
   {% endif %}
@@ -41,37 +48,6 @@
   </form>
   <p class="muted connection-foot">آزمایشی · {{ heavy_label }} · {{ connection_monitor_cost }} نتیجه فقط از سرور ربات است، نه از اینترنت مشتری.</p>
 </section>
-
-{% call ds_modal('modal-monitor-user', 'user', 'کاربر تست') %}
-<form method="post" action="/connection-status/account" class="form-stack ds-body"
-      data-confirm="ثبت کاربر تست، تست‌های فعلی را متوقف و کانفیگ‌ها را از فهرست کاربران مخفی می‌کند. ادامه می‌دهید؟" data-confirm-title="ثبت کاربر تست" data-confirm-label="ثبت">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <section class="ds-sec"><div class="ds-card">
-    <label class="form-field" for="monitor-username">نام کاربری در پاسارگارد
-      <input id="monitor-username" name="username" dir="ltr" minlength="3" maxlength="128" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-             data-focus-guard data-lpignore="true" data-1p-ignore value="{{ page.settings.username or '' }}" placeholder="MattDev" aria-describedby="monitor-account-help">
-      <small class="muted" id="monitor-account-help">کاربر فعالی که مال هیچ مشتری نیست؛ بدون رمز یا لینک</small>
-    </label>
-  </div></section>
-  {{ ds_foot('ثبت کاربر تست') }}
-</form>
-{% endcall %}
-{% call ds_modal('modal-monitor-interval', 'time', 'فاصلهٔ بررسی') %}
-<form method="post" action="/connection-status/interval" class="form-stack ds-body">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <section class="ds-sec"><div class="ds-card">
-    <label class="form-field">هر چند وقت یک بار
-      <select name="seconds" aria-describedby="monitor-interval-help">
-        {% for seconds, label in interval_choices.items() %}
-        <option value="{{ seconds }}"{% if seconds == page.timing.interval_seconds %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <small class="muted" id="monitor-interval-help">فاصلهٔ بیشتر، فشار کمتر روی سرور؛ ولی قطعی دیرتر دیده می‌شود.</small>
-    </label>
-  </div></section>
-  {{ ds_foot('ذخیرهٔ فاصله') }}
-</form>
-{% endcall %}
 
 <section class="settings-group" id="host-picker" aria-labelledby="host-picker-title">
   <h2 class="hub-group-title" id="host-picker-title">انتخاب کانفیگ‌های اشتراک</h2>

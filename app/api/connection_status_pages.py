@@ -33,17 +33,18 @@ from app.services.pasarguard import PasarGuardError
 
 logger = logging.getLogger(__name__)
 STATUS_PATH = "/connection-status"
+ACCOUNT_PATH = STATUS_PATH + "/account"
 EXPECTED_ERRORS = (ValueError, PasarGuardError, httpx.HTTPError, SQLAlchemyError)
 BoundedId = Annotated[int, Query(ge=0, le=2147483647)]
 
 
-async def _action_result(session: AsyncSession, operation: Awaitable[object]) -> RedirectResponse:
+async def _action_result(session: AsyncSession, operation: Awaitable[object], *, failed_at: str = STATUS_PATH) -> RedirectResponse:
     try:
         await operation
     except EXPECTED_ERRORS as exc:
         await rollback_quiet(session)
         logger.warning("Connection web action failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "action_failed"))
-        return RedirectResponse(STATUS_PATH + "?" + urlencode({"error": monitor_error_message(exc)}), status_code=303)
+        return RedirectResponse(failed_at + "?" + urlencode({"error": monitor_error_message(exc)}), status_code=303)
     return RedirectResponse(STATUS_PATH + "?saved=1", status_code=303)
 
 
@@ -79,10 +80,18 @@ def register_connection_status_pages(app: FastAPI, *, render: Callable, require_
             "interval_choices": INTERVAL_CHOICES,
         })
 
-    @app.post(STATUS_PATH + "/account")
+    @app.get(ACCOUNT_PATH)
+    async def connection_account_page(request: Request, access: MonitorAccess = Depends(require_access),
+                                      staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> Response:
+        page = await monitor_admin_page(session, access, now=datetime.now(timezone.utc), after_id=0)
+        return render(request, "connection_test_user.html", {
+            "staff": staff, "username": page.settings.username, "flash_err": request.query_params.get("error"),
+        })
+
+    @app.post(ACCOUNT_PATH)
     async def connection_account(username: Annotated[str, Form()],
                                  access: MonitorAccess = Depends(require_access), session: AsyncSession = Depends(get_db)) -> Response:
-        return await _action_result(session, set_monitor_account(session, access, username=username.strip()))
+        return await _action_result(session, set_monitor_account(session, access, username=username.strip()), failed_at=ACCOUNT_PATH)
 
     @app.post(STATUS_PATH + "/runtime")
     async def connection_runtime(enabled: Annotated[Literal["0", "1"], Form()],

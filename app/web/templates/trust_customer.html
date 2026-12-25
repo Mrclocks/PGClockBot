@@ -50,8 +50,13 @@
         <td class="col-actions">
           {% if can_change and state == 'counts' %}
           {% call row_actions() %}
-          <button type="button" class="btn btn-ghost btn-sm" data-trust-reverse-open="/trust/{{ customer.id }}/events/{{ e.id }}/reverse"
-                  data-trust-summary="{{ e.title }}">{{ btn_icon('refresh', 'btn-ico') }}برگرداندن اثر</button>
+          <form method="post" action="/trust/{{ customer.id }}/events/{{ e.id }}/reverse"
+                data-confirm="اثر «{{ e.title }}» برداشته شود؟ در سابقه می‌ماند ولی حساب نمی‌شود." data-confirm-title="برگرداندن اثر" data-confirm-label="برگرداندن اثر"
+                data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="note">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="note" value="">
+            <button type="submit" class="btn btn-ghost btn-sm">{{ btn_icon('refresh', 'btn-ico') }}برگرداندن اثر</button>
+          </form>
           {% endcall %}
           {% endif %}
         </td>
@@ -94,23 +99,5 @@
   </div>
 </div>
 
-<div class="ui-modal ds" id="modal-trust-reverse" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="trust-reverse-title">
-    {{ ds_modal_head('payments', 'برگرداندن اثر', 'trust-reverse-title') }}
-    <form method="post" id="trust-reverse-form" class="form-stack ds-body" action="">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% call ds_sec('مورد', extra_class='ds-sec-first') %}
-        <p class="ds-desc" data-trust-reverse-summary dir="auto"></p>
-        <label class="form-field">علت
-          <input name="note" required minlength="3" maxlength="200" placeholder="مثلاً: اشتباه ثبت شده بود" />
-          <small class="muted">در سابقه می‌ماند ولی حساب نمی‌شود.</small>
-        </label>
-      {% endcall %}
-      {{ ds_foot('برگرداندن اثر') }}
-    </form>
-  </div>
-</div>
-<script src="/static/trust.js?v={{ asset_v('trust.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endif %}
 {% endblock %}

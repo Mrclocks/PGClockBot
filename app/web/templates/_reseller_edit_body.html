@@ -2,6 +2,8 @@
 {% from "macros.html" import switch %}
 {% from "_ds.html" import ds_perm_groups, ds_sec, ds_switch %}
 {% from "_list_input.html" import list_input %}
+{% from "_card_rows.html" import card_actions %}
+{% from "_user_card_actions.html" import delete_representative, delete_representative_account %}
 {% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
@@ -554,55 +556,7 @@
 </div>
 </div>
 
-<div class="fold-group">
-<h2 class="hub-group-title">حذف</h2>
-<div class="fold-list">
-<details class="edit-section ds-fold">
-  <summary><span class="ds-fold-copy edit-section-head">
-    <h3>حذف نمایندگی</h3>
-    <p class="muted">نمایندگی و ادمین پاسارگارد حذف می‌شود. دلیل برایش فرستاده می‌شود.</p>
-  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
-  <div class="edit-section-body">
-  <form method="post" action="/resellers/{{ user.id }}/delete" data-window-gone class="form-stack"
-        data-confirm="نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود."
-        data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
-        data-confirm-danger="1"
-        data-confirm-reason="1"
-        data-confirm-reason-label="علت حذف نمایندگی"
-        data-confirm-reason-name="reason"
-        data-confirm-label="حذف نمایندگی و ادمین">
-    <input type="hidden" name="reason" value="" />
-              <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف نمایندگی</button>
-  </form>
-  </div>
-</details>
-<details class="edit-section ds-fold">
-  <summary><span class="ds-fold-copy edit-section-head">
-    <h3>حذف کامل کاربر</h3>
-    <p class="muted">حساب و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌ها برای همیشه حذف می‌شود.</p>
-  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
-  <div class="edit-section-body">
-  {% if (user.wallet_balance or 0) > 0 %}
-  <div class="flash warn user-edit-wallet-delete-warn" role="alert">
-    <div class="flash-copy">
-      <strong class="user-edit-wallet-delete-warn-amt">موجودی کیف پول: <span dir="ltr">{{ user.wallet_balance | money }}</span> تومان</strong>
-      <span class="user-edit-wallet-delete-warn-note">با حذف کامل کاربر این موجودی از بین می‌رود.</span>
-    </div>
-  </div>
-  {% endif %}
-  <form method="post" action="/resellers/{{ user.id }}/delete-user" data-window-gone class="form-stack"
-        data-confirm="{% if (user.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ user.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر کامل به‌همراه نمایندگی، ادمین پاسارگارد، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
-        data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
-        data-confirm-danger="1"
-        {% if (user.wallet_balance or 0) > 0 %}data-confirm-warn="1"{% endif %}
-        data-confirm-reason="1"
-        data-confirm-reason-label="علت حذف کامل کاربر"
-        data-confirm-reason-name="reason"
-        data-confirm-label="حذف کامل">
-    <input type="hidden" name="reason" value="" />
-              <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف کامل کاربر</button>
-  </form>
-  </div>
-</details>
-</div>
-</div>
+{% call card_actions() %}
+{{ delete_representative(user) }}
+{{ delete_representative_account(user, user.wallet_balance or 0) }}
+{% endcall %}

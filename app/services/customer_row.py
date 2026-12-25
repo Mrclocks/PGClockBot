@@ -1,8 +1,8 @@
 """What one customer's row says in the panel: a second line and one value at its end.
 
 Every list of customers reads the same: the name, one line about the service that needs attention first, and how
-much time that service has left. The normal state is never written; a problem is one coloured word, and what sets a
-person apart (blocked, a risk tag, low trust, a demo account, another role) is the one tag behind the name.
+much time that service has left. The normal state is never written; a problem is one coloured word. Behind the name
+stand the tags of the person: what sets them apart (blocked, a demo account, another role), their risk and their trust.
 Everything comes from the local database: a figure the panel has not reported is left out, never shown as zero.
 """
 
@@ -15,7 +15,7 @@ from typing import Literal
 from app.db.models import BotUser, UserService
 from app.services.bot_admins import role_badge
 from app.services.color_tags import DEFAULT_COLOR_TAG, ColorTag
-from app.services.customer_trust import LEVEL_RISKY, Trust
+from app.services.customer_trust import LEVEL_RISKY, LEVEL_SUSPICIOUS, LEVEL_TRUSTED, Trust
 from app.services.date_display import format_date, format_moment
 from app.services.formatting import format_bytes_parts
 from app.services.numbers import to_fa_digits
@@ -23,7 +23,8 @@ from app.services.service_activity import FRESH_FOR
 from app.services.service_volume import ServiceVolume, service_volume
 from app.services.users_ops import ServiceSummary, UserOpsRow
 
-Tone = Literal["", "muted", "warn", "danger"]
+Tone = Literal["", "muted", "ok", "warn", "danger"]
+MarkKind = Literal["state", "risk", "trust"]
 
 HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
@@ -35,15 +36,24 @@ CANCELLED = "لغوشده"
 NOT_STARTED = "شروع نشده"
 NO_END = "بدون پایان"
 UNKNOWN = "نامعلوم"
-LOW_TRUST = "اعتماد پایین"
 _CUSTOMER_ROLE = "کاربر"
-_TAG_TONES: dict[str, Tone] = {"yellow": "warn", "orange": "warn", "red": "danger"}
+_TRUST_TONES: dict[str, Tone] = {LEVEL_TRUSTED: "ok", LEVEL_SUSPICIOUS: "warn", LEVEL_RISKY: "danger"}
+_TAG_TONES: dict[str, Tone] = {DEFAULT_COLOR_TAG: "ok", "yellow": "warn", "orange": "warn", "red": "danger"}
 
 
 @dataclass(frozen=True, slots=True)
 class Word:
     text: str
     tone: Tone = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Mark(Word):
+    """One tag of a person. A list writes the first ``state`` and counts the others; risk and trust always stand."""
+
+    kind: MarkKind = "state"
+    # What a list has room for, beside the picture of its kind.
+    short: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +75,7 @@ class ServiceLine:
 
 @dataclass(frozen=True, slots=True)
 class CustomerRow:
-    marks: list[Word] = field(default_factory=list)
+    marks: list[Mark] = field(default_factory=list)
     service_count: int = 0
     line: ServiceLine = field(
         default_factory=lambda: ServiceLine("", NO_SERVICE, "muted", Word(""), Word(""), is_live=False)
@@ -79,22 +89,25 @@ class CustomerRow:
 
 def person_marks(
     user: BotUser, *, tag: ColorTag | None = None, trust: Trust | None = None, is_held: bool = False
-) -> list[Word]:
-    """What sets a person apart, the most important first; an ordinary customer has none."""
-    marks: list[Word] = []
+) -> list[Mark]:
+    """The tags of a person: what sets them apart, the most important first, then their risk and their trust.
+
+    ``tag`` and ``trust`` are given only for staff who may see them, and then every customer has them."""
+    marks: list[Mark] = []
     if user.is_blocked:
-        marks.append(Word("مسدود", "danger"))
+        marks.append(Mark("مسدود", "danger"))
     if is_held:
-        marks.append(Word("غیرفعال", "danger"))
-    if tag is not None and tag.key != DEFAULT_COLOR_TAG:
-        marks.append(Word(tag.title_fa, _TAG_TONES.get(tag.key, "warn")))
-    if trust is not None and trust.is_low:
-        marks.append(Word(LOW_TRUST, "danger" if trust.level == LEVEL_RISKY else "warn"))
+        marks.append(Mark("غیرفعال", "danger"))
     role = role_badge(user).label
     if role != _CUSTOMER_ROLE:
-        marks.append(Word(role))
+        marks.append(Mark(role))
     if user.is_demo:
-        marks.append(Word("دمو"))
+        marks.append(Mark("دمو"))
+    if tag is not None:
+        marks.append(Mark(tag.title_fa, _TAG_TONES.get(tag.key, "warn"), "risk"))
+    if trust is not None:
+        score = to_fa_digits(trust.score)
+        marks.append(Mark(f"اعتماد {score}", _TRUST_TONES.get(trust.level, ""), "trust", score))
     return marks
 
 

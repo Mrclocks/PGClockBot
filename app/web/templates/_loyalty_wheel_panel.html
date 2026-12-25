@@ -9,9 +9,6 @@
 {% set positions = wheel_positions | default({}) %}
 {% set position_options = wheel_position_options | default([]) %}
 {% set new_position_options = wheel_new_position_options | default([]) %}
-{% set gap_value = lucky_wheel_gap.value if lucky_wheel_gap is defined else 0 %}
-{% set gap_unit = lucky_wheel_gap.unit if lucky_wheel_gap is defined else 'hours' %}
-{% set gap_units = wheel_gap_units | default({'minutes': 'دقیقه', 'hours': 'ساعت', 'days': 'روز'}) %}
 {# Unit of each prize type that has an amount; «بدون جایزه» has none and a service gift has a plan instead. #}
 {% set prize_units = {'points': 'امتیاز', 'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪', 'free_spin': 'چرخش'} %}
 {% set prize_hints = {
@@ -44,7 +41,7 @@
 {% set live_prizes = wheel_prizes | rejectattr('archived') | list %}
 {% set pool_size = chances | length %}
 {% set wheel_on = lucky_wheel_enabled in ['1','true','yes','on'] %}
-{% if not wheel_on %}<div class="flash info"><p class="flash-copy">چرخ شانس خاموش است. از «تنظیمات چرخ» روشنش کنید.</p></div>
+{% if not wheel_on %}<div class="flash info"><p class="flash-copy">چرخ شانس خاموش است و مشتری آن را نمی‌بیند.</p><a class="btn btn-ghost btn-sm" href="/loyalty?tab=wheel-settings">تنظیمات چرخ</a></div>
 {% elif pool_size == 0 %}<div class="flash err"><p class="flash-copy">هیچ بخش روشنی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</p></div>{% endif %}
 {% if pool_size > 16 %}<div class="flash warn"><p class="flash-copy">با بیشتر از ۱۶ بخش، مینی‌اپ جایزه‌ها را فهرستی نشان می‌دهد.</p></div>{% endif %}
 {% if live_prizes %}
@@ -93,46 +90,6 @@
     </div>
 </div>
 
-{% call ds_modal('modal-wheel-settings', 'gear', 'تنظیمات چرخ') %}
-    <form method="post" action="/loyalty/wheel/settings" class="form-stack ds-body">
-      <div class="ds-card">
-      <div class="ds-rows">{{ ds_switch('lucky_wheel_enabled', 'چرخ شانس', 'فقط وقتی باشگاه روشن است کار می‌کند.', checked=(lucky_wheel_enabled in ['1','true','yes','on'])) }}</div>
-      <div class="form-row">
-        <label class="form-field">هزینهٔ هر چرخش
-          <span class="ds-unit"><input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" step="1" required value="{{ lucky_wheel_spin_cost_points }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
-          <small class="muted">۰ یعنی رایگان</small>
-        </label>
-        <label class="form-field">چرخش رایگان هر روز
-          <span class="ds-unit"><input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" step="1" required value="{{ lucky_wheel_free_spins_daily }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
-          <small class="muted">۰ یعنی خاموش؛ ساعت ۳:۳۰ بامداد تازه می‌شود.</small>
-        </label>
-        <label class="form-field">سقف چرخش در روز
-          <span class="ds-unit"><input name="lucky_wheel_daily_limit" type="number" min="0" max="100" step="1" required value="{{ lucky_wheel_daily_limit }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
-          <small class="muted">۰ یعنی بی‌سقف</small>
-        </label>
-      </div>
-      <div class="form-row">
-        <label class="form-field">فاصلهٔ بین دو چرخش هر مشتری
-          <input name="lucky_wheel_gap_value" type="number" min="0" max="1440" step="1" required value="{{ gap_value }}" inputmode="numeric" dir="ltr" />
-          <small class="muted">۰ یعنی بدون فاصله</small>
-        </label>
-        <label class="form-field">واحد فاصله
-          <select name="lucky_wheel_gap_unit">
-            {% for unit, unit_label in gap_units.items() %}
-            <option value="{{ unit }}"{% if unit == gap_unit %} selected{% endif %}>{{ unit_label }}</option>
-            {% endfor %}
-          </select>
-          <small class="muted">تا ۲۴ ساعت، یا ۱ تا ۳۶۵ روز.</small>
-        </label>
-        <label class="form-field">حداقل موجودی کیف پول
-          <span class="ds-unit"><input name="lucky_wheel_min_wallet" type="number" data-money min="0" max="{{ lucky_wheel_max_min_wallet | default(1000000000) }}" step="1" required value="{{ lucky_wheel_min_wallet }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-          <small class="muted">۰ یعنی بدون شرط</small>
-        </label>
-      </div>
-      </div>
-      {{ ds_foot('ذخیره') }}
-    </form>
-{% endcall %}
 {% call ds_modal('modal-wheel-new', 'loyalty', 'بخش جدید') %}
     <form method="post" action="/loyalty/wheel/prizes/create" class="form-stack ds-body">
       <div class="ds-card">

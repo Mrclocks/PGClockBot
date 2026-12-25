@@ -5168,23 +5168,6 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 .user-edit-wallet-pill.is-negative .user-edit-wallet-amt {
   color: var(--destructive-fg);
 }
-.user-edit-wallet-delete-warn .flash-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-hair);
-  line-height: 1.45;
-}
-.user-edit-wallet-delete-warn-amt {
-  display: block;
-  font-size: var(--fs-3);
-  font-weight: 700;
-}
-.user-edit-wallet-delete-warn-note {
-  display: block;
-  font-size: var(--fs-2);
-  font-weight: 400;
-  opacity: 0.92;
-}
 .user-edit-fields {
   /* An adjust form (amount or points, «کاهش» / «افزایش», reason) is one full-width column at every width. */
   display: grid;

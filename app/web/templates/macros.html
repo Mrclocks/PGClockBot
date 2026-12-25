@@ -248,12 +248,26 @@
 </td>
 {%- endmacro %}
 
-{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important tag, with the count of the
-   others inside the same capsule. ``words`` comes from services/person_tags.py; an ordinary customer has none. #}
+{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important state with the count of the
+   others inside the same capsule, then the risk tag and the trust score. ``words`` comes from services/person_tags.py;
+   a blocked or stopped customer is not called «مطمئن» beside it. #}
+{% macro _tag(word, title='') -%}
+<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
+{%- endmacro %}
 {% macro person_tag(words) -%}
-{%- if words -%}
-<span class="person-tag{% if words[0].tone in ('warn', 'danger') %} person-tag--{{ words[0].tone }}{% endif %}"{% if words | length > 1 %} title="{{ words | map(attribute='text') | join('، ') }}"{% endif %}>{{ words[0].text }}{% if words | length > 1 %} <bdi>+{{ (words | length - 1) | fa }}</bdi>{% endif %}</span>
+{%- set words = words or [] -%}
+{%- set states = words | selectattr('kind', 'equalto', 'state') | list -%}
+{%- if states -%}
+{%- call _tag(states[0], states | map(attribute='text') | join('، ') if states | length > 1 else '') -%}
+{{ states[0].text }}{% if states | length > 1 %} <bdi>+{{ (states | length - 1) | fa }}</bdi>{% endif %}
+{%- endcall -%}
 {%- endif -%}
+{%- for word in words if word.kind == 'risk' and not (word.tone == 'ok' and states and states[0].tone == 'danger') -%}
+{%- call _tag(word, 'ریسک: ' ~ word.text) -%}{{ word.text }}{%- endcall -%}
+{%- endfor -%}
+{%- for word in words if word.kind == 'trust' -%}
+{%- call _tag(word, word.text ~ ' از ' ~ (100 | fa)) -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
+{%- endfor -%}
 {%- endmacro %}
 
 {# The state of a row: the word that matters most is written, the others wait for the card. ``words`` are
@@ -265,7 +279,7 @@
 {# Every tag of one person, centred under the name of their card. #}
 {% macro person_tag_line(words) -%}
 {%- if words -%}
-<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
+<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
 {%- endif -%}
 {%- endmacro %}
 

@@ -85,8 +85,9 @@ class DomainSettingsTemplateTests(unittest.TestCase):
         self.assertNotIn("tab == 'payment'", html)
         self.assertNotIn("tab == 'reseller'", html)
 
-    def test_reseller_settings_live_on_resellers_page(self):
-        html = (TEMPLATES / "resellers.html").read_text(encoding="utf-8")
+    def test_reseller_settings_have_their_own_page_under_the_list(self):
+        self.assertIn('href="/resellers/settings"', (TEMPLATES / "resellers.html").read_text(encoding="utf-8"))
+        html = (TEMPLATES / "reseller_settings.html").read_text(encoding="utf-8")
         self.assertIn("تنظیمات نمایندگی", html)
         self.assertIn("show_reseller_apply", html)
         self.assertIn("reseller_panel_base_url", html)

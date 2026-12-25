@@ -250,6 +250,7 @@ tests/test_service_import_notify.py
 tests/test_service_import_assign.py
 tests/test_service_import_assign_bot.py
 tests/test_reseller_capacity_snapshot.py
+tests/test_reseller_settings_page.py
 tests/test_reseller_capacity_view.py
 tests/test_random_payment_card.py
 tests/test_panel_alert_notifications.py

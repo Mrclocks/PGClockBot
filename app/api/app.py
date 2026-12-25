@@ -1554,6 +1554,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_owner_link_pages import register_reseller_owner_link_pages
     register_reseller_owner_link_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    from app.api.reseller_settings_pages import register_reseller_settings_pages
+    register_reseller_settings_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_capacity_repair_pages import register_reseller_capacity_repair_pages
     register_reseller_capacity_repair_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_settings(

@@ -90,8 +90,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             RepresentativeUnifyError,
             assert_live_parent_for_child,
         )
-        from app.services.setup_wizard import default_panel_base_url
-        from app.services.users import get_setting
 
         try:
             await assert_live_parent_for_child(session, staff)
@@ -219,13 +217,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         except Exception:
             # The list still renders without live usage and role warnings.
             logger.warning("live usage of representatives unavailable", exc_info=True)
-        panel_url = await get_reseller_panel_base_url(session)
-        custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
-        default_url = default_panel_base_url()
-        pg_panel_url = await get_reseller_pg_panel_base_url(session)
-        custom_pg_url = (await get_setting(session, "reseller_pg_panel_base_url") or "").strip()
-        default_pg_url = normalize_pg_base_url(get_settings().pg_base_url or "")
-        show_reseller_apply = await get_setting(session, "show_reseller_apply", "1")
         try:
             reseller_plans = await list_active_reseller_plans(session)
         except Exception:
@@ -262,15 +253,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "pg_roles": roles,
                 "reseller_plans": reseller_plans,
                 "can_set_children_right": is_explicit_owner_staff(staff),
-                "panel_url": panel_url,
-                "custom_panel_url": custom_url,
-                "default_panel_url": default_url,
-                "using_custom_panel_url": bool(custom_url),
-                "pg_panel_url": pg_panel_url,
-                "custom_pg_panel_url": custom_pg_url,
-                "default_pg_panel_url": default_pg_url,
-                "using_custom_pg_panel_url": bool(custom_pg_url),
-                "show_reseller_apply": show_reseller_apply,
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
@@ -281,29 +263,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "can_hold_shops": may_hold_shops(staff),
                 "shop_holds": shop_holds,
             },
-        )
-
-    @app.post("/resellers/panel-url")
-    async def reseller_panel_url_save(
-        request: Request,
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-    ):
-        _require_rep_mgmt(staff)
-        from app.services.users import set_setting
-
-        form = await request.form()
-        bot_url = str(form.get("reseller_panel_base_url") or "").strip().rstrip("/")
-        pg_url = normalize_pg_base_url(str(form.get("reseller_pg_panel_base_url") or ""))
-        show_apply = "1" if str(form.get("show_reseller_apply") or "") in {
-            "1", "on", "true", "yes"
-        } else "0"
-        await set_setting(session, "reseller_panel_base_url", bot_url)
-        await set_setting(session, "reseller_pg_panel_base_url", pg_url)
-        await set_setting(session, "show_reseller_apply", show_apply)
-        return RedirectResponse(
-            f"/resellers?ok={_q('تنظیمات نمایندگی ذخیره شد')}",
-            status_code=303,
         )
 
     @app.post("/resellers")

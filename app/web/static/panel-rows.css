@@ -54,7 +54,7 @@
 .table-list-sm.li-tap .li-sub.li-sub:not(:has(> :not(.li-hide)))::before { content: none; }
 .ds .table-list-sm.li-tap > tbody > tr > td.li-sub.og-tags-cell { width: auto; min-width: 0; white-space: nowrap; }
 .table-list-sm.li-tap .li-sub .og-tag + .og-tag::before { content: " · "; margin: 0; }
-/* Who the person is: one tinted capsule behind the name. A state of the thing is a coloured word, never a capsule. */
+/* Who the person is: small tinted capsules behind the name (state, risk, trust). A state of the thing is a coloured word, never a capsule. */
 .person-tag {
   display: inline-flex;
   flex: 0 0 auto;
@@ -71,6 +71,11 @@
   line-height: 1;
   white-space: nowrap;
 }
+.person-tag--ok { color: var(--ok-text); }
+.person-tag-ico { width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The tags of one person stand closer together than the name and the first of them. */
+.person-tag + .person-tag { margin-inline-start: calc(-1 * var(--space-0)); }
+.person-tags .person-tag + .person-tag { margin: 0; }
 .person-tag--warn { color: var(--warn-fg); }
 .person-tag--danger { color: var(--destructive-fg); }
 .person-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin: 0; }
