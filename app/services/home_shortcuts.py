@@ -48,6 +48,8 @@ class HomeShortcuts:
 
     chosen: tuple[Shortcut, ...]
     others: tuple[Shortcut, ...]
+    # Every shortcut the person may open, in its own place: a row that is turned off goes back there.
+    offered: tuple[Shortcut, ...] = ()
 
     @property
     def limit(self) -> int:
@@ -99,7 +101,7 @@ def arrange(available: tuple[Shortcut, ...], keys: Iterable[str]) -> HomeShortcu
     """Split what is available by the stored keys; a key that is unknown or no longer allowed is passed over."""
     by_key = {shortcut.key: shortcut for shortcut in available}
     chosen = tuple(by_key[key] for key in dict.fromkeys(keys) if key in by_key)[:MAX_SHORTCUTS]
-    return HomeShortcuts(chosen, tuple(shortcut for shortcut in available if shortcut not in chosen))
+    return HomeShortcuts(chosen, tuple(shortcut for shortcut in available if shortcut not in chosen), available)
 
 
 @dataclass(frozen=True, slots=True)

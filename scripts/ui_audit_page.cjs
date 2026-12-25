@@ -113,6 +113,15 @@ function measureLayout() {
     if (next && Math.abs(next.gap - CARD_GAP) > 1) add('GAP', `${next.gap.toFixed(0)}px after ${label(card)} before`, next.other);
   }
 
+  // The buttons at the bottom of a window stand on the same edges as its boxes.
+  const foot = windowOpen && !windowOpen.matches('.ds-dialog') && all.find((el) => el.matches('.ds-foot-btns'));
+  const body = foot && all.find((el) => el.matches('.ds-card, .fold-list') && !foot.contains(el));
+  if (body) {
+    const buttons = [...foot.children].filter(shown).map(rect), box = rect(body);
+    const off = Math.max(Math.abs(Math.min(...buttons.map((b) => b.left)) - box.left), Math.abs(Math.max(...buttons.map((b) => b.right)) - box.right));
+    if (off > 1) add('FOOT', `${off.toFixed(0)}px off the edges of the window's boxes`, foot);
+  }
+
   // The words of a box keep 16 from its edges; only a number in the middle of its box may sit closer.
   for (const field of document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=color]), textarea')) {
     const style = css(field);
