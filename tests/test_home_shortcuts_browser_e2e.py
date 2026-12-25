@@ -109,6 +109,27 @@ class ShortcutWindowTests(BrowserTestCase):
         self.wait_for_tiles("sale", "user", "plan", "a", "broadcast")
         self.assertEqual(self.saves[-1], ["sale", "user", "plan", "a", "broadcast"])
 
+    def rows(self) -> list[str]:
+        return self.page.locator("[data-shortcut-row] input").evaluate_all("(boxes) => boxes.map((box) => box.value)")
+
+    def test_what_is_on_stands_first_and_what_is_turned_off_returns_to_its_place(self) -> None:
+        self.switch("d")
+        self.switch("b")
+        self.assertEqual(self.rows(), [*DEFAULT_KEYS, "d", "b", "a", "c", "e"])
+        self.switch("user")
+        self.assertEqual(self.rows(), ["sale", "plan", "broadcast", "d", "b", "user", "a", "c", "e"])
+        self.switch("d")
+        self.assertEqual(self.rows(), ["sale", "plan", "broadcast", "b", "user", "a", "c", "d", "e"])
+        self.wait_for_tiles("sale", "plan", "broadcast", "b")
+        self.assertEqual(self.saves[-1], ["sale", "plan", "broadcast", "b"])
+
+    def test_a_refused_switch_puts_the_rows_back(self) -> None:
+        self.refusal = "نشد"
+        self.switch("e")
+        self.page.locator("[data-shortcut-problem]").wait_for()
+        self.assertEqual(self.rows(), list(KEYS))
+        self.assertFalse(self.page.locator("#shortcut-e").is_checked())
+
     def test_an_arrow_passes_the_rows_that_are_off(self) -> None:
         self.switch("d")
         self.wait_for_tiles(*DEFAULT_KEYS, "d")

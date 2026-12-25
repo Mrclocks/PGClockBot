@@ -1147,6 +1147,12 @@ function readCsrfToken() {
       });
     }
 
+    function formOfModalSave(save){
+      /* A window with several forms keeps its footer outside them; the main button names its form. */
+      const main = save.querySelector('button[type="submit"][form]');
+      return save.closest('form') || (main && main.form);
+    }
+
     /* Lift the visible primary save out of the scrollport into a real panel
        footer. Avoids mid-form sticky gaps and keeps bottom content padded. */
     function pinModalStickySave(modal){
@@ -1156,7 +1162,7 @@ function readCsrfToken() {
       const active = Array.from(panel.querySelectorAll('.ui-modal-sticky-save'))
         .find((save) => isVisibleModalSave(save, panel));
       if (!active) return;
-      const form = active.closest('form');
+      const form = formOfModalSave(active);
       if (!form) return;
       if (!form.id) {
         form.id = 'ui-modal-form-' + Math.random().toString(36).slice(2, 10);
@@ -1167,7 +1173,7 @@ function readCsrfToken() {
       slot.setAttribute('data-ui-modal-save-slot', '1');
       active.replaceWith(slot);
       active.querySelectorAll('button[type="submit"], button.btn').forEach((btn) => {
-        btn.setAttribute('form', form.id);
+        if (!btn.hasAttribute('form')) btn.setAttribute('form', form.id);
       });
       active.setAttribute('data-save-home', slot.id);
       active.setAttribute('data-save-form', form.id);
