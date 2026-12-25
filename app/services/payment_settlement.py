@@ -635,6 +635,9 @@ async def create_psp_checkout_with_details(
         settlement = await _take_over_psp_settlement(session, existing, fields)
         if settlement is None:
             # Another request holds this attempt and is asking the provider for its link now.
+            # A lost claim still locks the row until this transaction ends, and the winner needs
+            # the row to save its link, so the lock is released before waiting.
+            await session.commit()
             return await _await_raced_psp_checkout(session, idem=idem, payment_id=int(payment.id))
     else:
         candidate = PaymentSettlement(

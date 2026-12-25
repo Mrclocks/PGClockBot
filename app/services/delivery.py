@@ -24,6 +24,7 @@ from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
+from app.services.service_link_repair import ensure_saved_link
 from app.services.service_period import period_view
 from app.services.qrcode_gen import make_shop_qr
 from app.services.support_button import support_markup
@@ -345,6 +346,7 @@ async def build_delivery_content(
         if svc:
             from app.services.service_live_info import fetch_live_service_info
 
+            await ensure_saved_link(session, svc)
             # Display only: this period's volume (the card, the QR caption).
             info = period_view(await fetch_live_service_info(svc, client_factory=get_pg), svc)
             info.setdefault("username", svc.pg_username)
