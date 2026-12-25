@@ -7,6 +7,7 @@ matches through the bounded search helpers and then sorts and pages its matches 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser
 from app.services.contact_search import phone_match_ids, phone_owner_clause
 from app.services.customer_list import (
+    FILTER_KEYS,
     WEB_DEFAULT_SORT,
     WEB_SORT_OPTIONS,
     CustomerFilter,
@@ -135,6 +137,9 @@ async def load_users_page(session: AsyncSession, query: UsersPageQuery) -> Users
     filter_key = normalize_users_filter(query.filter_key)
     sort = parse_web_sort(query.sort)
     narrow = await _narrowing(session, query)
+    now = datetime.now(timezone.utc)
+    # The counts hold the size of the chosen filter too, so the page does not count it a second time.
+    counts = await customer_counts(session, shop_id=query.shop_id, narrow=narrow, now=now)
     page = await customer_page(
         session,
         shop_id=query.shop_id,
@@ -142,13 +147,15 @@ async def load_users_page(session: AsyncSession, query: UsersPageQuery) -> Users
         page=query.page - 1,
         size=PAGE_SIZE,
         filters=CustomerFilter(ops=filter_key, narrow=narrow),
+        now=now,
+        total=counts[filter_key if filter_key in FILTER_KEYS else "total"],
     )
     users, focus = page.users, None
     if page.index == 0:
         users, focus = await _pinned(session, query, narrow, users)
     return UsersPage(
         rows=await ops_rows(session, users, shop_id=query.shop_id),
-        counts=await customer_counts(session, shop_id=query.shop_id, narrow=narrow),
+        counts=counts,
         filter_key=filter_key,
         sort=page.sort,
         page=page.index + 1,
