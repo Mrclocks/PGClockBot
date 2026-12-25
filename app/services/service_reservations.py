@@ -26,8 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, ServiceReservation, UserService
 from app.services.account_hold_guard import is_service_held
-from app.services.catalog_pricing import assert_expected_price, quote_product, sale_price
+from app.services.catalog_pricing import PriceQuote, assert_expected_price, quote_product, sale_price
 from app.services.customer_notice_queue import add_notice
+from app.services.discount_checkout import CodeError, assert_code_attempts_left, clean_code, record_code_failure
 from app.services.orders import list_active_plans
 from app.services.pasarguard import get_pg, get_pg_for_reseller
 from app.services.plan_panel_groups import plan_has_pg_link, plan_target_group_ids, plan_uses_panel_groups
@@ -51,6 +52,7 @@ from app.services.service_renewals import (
     other_category_terms,
     renewal_terms,
 )
+from app.services.service_reservation_discounts import HeldCode, hold_code, preview_code, release_held_code
 from app.services.service_reservation_guard import has_open_reservation
 from app.services.service_reservation_settings import (
     CLOSED_BY_CUSTOMER,
@@ -66,6 +68,7 @@ from app.services.service_reservation_settings import (
     reservation_policy,
 )
 from app.services.service_scope import service_shop_id
+from app.services.users import on
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
@@ -80,6 +83,7 @@ OTHER_CATEGORY_UNSUPPORTED = "این پلن گروه مشخصی در پنل ند
 SERVICE_ENDED = "حجم یا زمان این سرویس همین حالا تمام شده است؛ به‌جای رزرو از «تمدید» استفاده کنید."
 SERVICE_DISABLED = "این سرویس غیرفعال است و رزرو برای آن ممکن نیست."
 NEVER_ENDS = "حجم و زمان این سرویس نامحدود است و بستهٔ رزروی هرگز فعال نمی‌شود."
+CODES_OFF = "کد تخفیف غیرفعال است"
 NOT_FOUND = "رزرو فعالی برای این سرویس نیست"
 CANNOT_CANCEL = "این رزرو در حال فعال‌سازی است و دیگر لغو نمی‌شود."
 FROZEN_OR_HELD = "این سرویس متوقف است؛ پس از ادامهٔ سرویس دوباره تلاش کنید."
@@ -116,6 +120,8 @@ def reservation_payload(row: ServiceReservation) -> dict[str, Any]:
         "id": int(row.id),
         "plan_name": row.plan_name,
         "amount": int(row.amount),
+        "discount": int(row.discount_amount or 0),
+        "discount_code": row.discount_code or "",
         "status": row.status,
         "status_label": STATUS_LABELS.get(row.status, row.status),
         "other_category": bool(row.other_category),
@@ -160,6 +166,51 @@ async def reservation_screen(
         screen.choices = await reservable_choices(session, service, policy)
     await session.commit()
     return screen
+
+
+@dataclass(frozen=True, slots=True)
+class ReservationQuote:
+    """One plan's price with a code: what the confirm step shows and paying checks again."""
+
+    choice: ReservationChoice
+    code: str
+    discount: int
+
+    @property
+    def total(self) -> int:
+        return max(0, self.choice.price - self.discount)
+
+
+def codes_offered(ui: dict) -> bool:
+    """Whether the shop takes discount codes at checkout (the same switch as a purchase)."""
+    return on(ui.get("pay_discount_enabled", "1"))
+
+
+async def quote_with_code(
+    session: AsyncSession, user: BotUser, service_id: int, plan_id: int, *, ui: dict, code: object
+) -> ReservationQuote:
+    """The plan's price with ``code``, without taking the code; a refused code counts as a failed attempt."""
+    if not codes_offered(ui):
+        raise ValueError(CODES_OFF)
+    clean = clean_code(code)
+    assert_code_attempts_left(int(user.id))
+    screen = await reservation_screen(session, user, service_id, ui=ui)
+    choice = next((c for c in screen.choices if c.plan_id == int(plan_id)), None)
+    if choice is None:
+        raise ValueError(screen.blocked_reason or PLAN_UNAVAILABLE)
+    service, plan = await session.get(UserService, screen.service_id), await session.get(Plan, choice.plan_id)
+    shop_id = await service_shop_id(session, service)
+    try:
+        held = await preview_code(
+            session, user_id=int(user.id), shop_id=shop_id, service_id=screen.service_id, plan=plan,
+            price=choice.price, code=clean,
+        )
+    except ValueError as exc:
+        record_code_failure(int(user.id))
+        raise CodeError(str(exc)) from exc
+    # Nothing was changed; this only ends the transaction and its row locks.
+    await session.commit()
+    return ReservationQuote(choice=choice, code=held.code, discount=held.amount)
 
 
 async def reservable_choices(
@@ -279,12 +330,18 @@ async def _prepare(
 
 
 async def create_reservation(
-    session: AsyncSession, user: BotUser, service_id: int, plan_id: int, *, ui: dict, expected_price: int | None
+    session: AsyncSession, user: BotUser, service_id: int, plan_id: int, *, ui: dict, expected_price: int | None,
+    code: str | None = None,
 ) -> ServiceReservation:
-    """Pay for ``plan_id`` from the shop wallet now and hold it for ``service_id``."""
+    """Pay for ``plan_id`` from the shop wallet now and hold it for ``service_id``.
+
+    ``expected_price`` is the amount the confirm step showed, after ``code``.
+    """
     policy = reservation_policy(ui)
     if not policy.enabled:
         raise ValueError(NOT_OFFERED)
+    if code and not codes_offered(ui):
+        raise ValueError(CODES_OFF)
     prepared = await _prepare(session, user, service_id, plan_id, policy)
     service_id = int(prepared.service.id)
     row = await get_automation(session, prepared.service)
@@ -293,13 +350,29 @@ async def create_reservation(
     if not token:
         raise ValueError(BUSY)
     try:
-        return await _pay_locked(session, user, prepared, row, expected_price=expected_price)
+        return await _pay_locked(session, user, prepared, row, expected_price=expected_price, code=code)
     finally:
         await release_automation(session, service_id, token)
 
 
+async def _hold_for_payment(
+    session: AsyncSession, user: BotUser, prepared: _Prepared, *, price: int, code: str
+) -> HeldCode:
+    """Take the code; a refusal counts as a failed attempt, so paying is no way around that limit."""
+    clean = clean_code(code)
+    assert_code_attempts_left(int(user.id))
+    try:
+        return await hold_code(
+            session, user_id=int(user.id), shop_id=prepared.shop_id, service_id=int(prepared.service.id),
+            plan=prepared.plan, price=price, code=clean,
+        )
+    except ValueError as exc:
+        record_code_failure(int(user.id))
+        raise CodeError(str(exc)) from exc
+
+
 async def _pay_locked(
-    session: AsyncSession, user: BotUser, prepared: _Prepared, row, *, expected_price: int | None
+    session: AsyncSession, user: BotUser, prepared: _Prepared, row, *, expected_price: int | None, code: str | None
 ) -> ServiceReservation:
     service, plan = prepared.service, prepared.plan
     try:
@@ -316,18 +389,21 @@ async def _pay_locked(
             raise ValueError(NOT_OFFERED)
         if await has_open_reservation(session, service.id):
             raise ValueError(ALREADY_RESERVED)
-        quote = await quote_product(session, plan, shop_id=prepared.shop_id)
-        assert_expected_price(quote, expected_price)
+        price = int((await quote_product(session, plan, shop_id=prepared.shop_id)).price)
+        held = await _hold_for_payment(session, user, prepared, price=price, code=code) if code else None
+        amount = max(0, price - held.amount) if held else price
+        assert_expected_price(PriceQuote(amount), expected_price)
         reservation = ServiceReservation(
             service_id=int(service.id), user_id=int(user.id), shop_id=prepared.shop_id, plan_id=int(plan.id),
-            plan_name=str(plan.name)[:128], amount=int(quote.price), terms=json.dumps(prepared.terms),
+            plan_name=str(plan.name)[:128], amount=amount, terms=json.dumps(prepared.terms),
             other_category=prepared.other_category, status=STATUS_RESERVED,
+            discount_code=held.code if held else None, discount_amount=held.amount if held else 0,
         )
         session.add(reservation)
         await session.flush()
-        if quote.price > 0:
+        if amount > 0:
             await debit_wallet(
-                session, user, int(quote.price), f"رزرو بسته {plan.name} برای سرویس {service.pg_username} (#{reservation.id})",
+                session, user, amount, f"رزرو بسته {plan.name} برای سرویس {service.pg_username} (#{reservation.id})",
                 shop_id=prepared.shop_id, commit=False,
             )
         add_notice(
@@ -362,6 +438,7 @@ async def refund_reservation(session: AsyncSession, reservation: ServiceReservat
     if claim.rowcount != 1:
         await session.rollback()
         return False
+    await release_held_code(session, reservation)
     payer = await session.get(BotUser, int(reservation.user_id))
     amount = int(reservation.amount)
     if amount > 0:

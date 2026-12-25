@@ -11,12 +11,13 @@ another admin's limits.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from app.services.device_limit import DeviceLimit, HwidPolicy, device_limit_from_panel
 from app.services.formatting import format_bytes
-import logging
+from app.services.numbers import to_fa_digits
 
 logger = logging.getLogger(__name__)
 
@@ -238,7 +239,7 @@ def _check_hwid_bounds(
 
     if hmax is not None and require_finite and unlimited:
         raise PgQuotaError(
-            f"سقف دستگاه (HWID) نمی‌تواند نامحدود باشد؛ حداکثر {hmax}"
+            f"سقف دستگاه (HWID) نمی‌تواند نامحدود باشد؛ حداکثر {to_fa_digits(hmax)}"
         )
     if hwid_limit is not None:
         if hmin is not None and hwid_limit < hmin:
@@ -261,7 +262,7 @@ def _check_max_users(admin: dict, limits: dict[str, Any], *, need: int = 1) -> N
     if current + need_n - 1 >= max_users:
         remain = max(0, max_users - current)
         raise PgQuotaError(
-            f"سقف تعداد کاربران شما پر شده است (حداکثر {max_users}"
+            f"سقف تعداد کاربران شما پر شده است (حداکثر {to_fa_digits(max_users)}"
             + (f" — ظرفیت باقی‌مانده {remain}" if remain else "")
             + ")"
         )

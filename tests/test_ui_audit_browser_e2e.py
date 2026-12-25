@@ -39,6 +39,7 @@ LAYOUT_DEFECTS = {
     "PAD": "one.style.paddingInline = '12px'",
     "OUTSIDE": "row.style.marginInline = '-24px'; row.style.width = '420px'",
     "PAIR": "second.firstElementChild.style.cssText = 'display:block;height:40px'",
+    "INSET": "second.lastElementChild.style.paddingInline = '4px'",
 }
 LABEL_DEFECTS = {
     "outside": "save.style.width = '30px'",

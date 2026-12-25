@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import Payment, PaymentReceiptFingerprint, PaymentStatus, ReceiptRejectReason
+from app.services.numbers import to_fa_digits
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 PERMISSION = "shop_settings"
@@ -48,12 +49,12 @@ CODE_CUSTOMER_CANCEL = "customer_cancel"
 NOT_FOUND = "این دلیل پیدا نشد؛ شاید حذف یا خاموش شده باشد"
 REASON_REQUIRED = "دلیل رد را انتخاب کنید"
 TITLE_REQUIRED = "عنوان دلیل را بنویسید"
-TITLE_TOO_LONG = f"عنوان دلیل حداکثر {TITLE_MAX} نویسه است"
+TITLE_TOO_LONG = f"عنوان دلیل حداکثر {to_fa_digits(TITLE_MAX)} نویسه است"
 CUSTOMER_TEXT_REQUIRED = "متنی را که مشتری می‌بیند بنویسید"
-CUSTOMER_TEXT_TOO_LONG = f"متن مشتری حداکثر {CUSTOMER_TEXT_MAX} نویسه است"
+CUSTOMER_TEXT_TOO_LONG = f"متن مشتری حداکثر {to_fa_digits(CUSTOMER_TEXT_MAX)} نویسه است"
 PENALTY_INVALID = f"کسر امتیاز باید عددی از ۰ تا {PENALTY_MAX} باشد"
 DURATION_INVALID = f"مدت اثر باید عددی از ۱ تا {DURATION_MAX_DAYS} روز یا «همیشگی» باشد"
-LIMIT_REACHED = f"حداکثر {MAX_CUSTOM_REASONS} دلیل اختصاصی می‌توانید داشته باشید"
+LIMIT_REACHED = f"حداکثر {to_fa_digits(MAX_CUSTOM_REASONS)} دلیل اختصاصی می‌توانید داشته باشید"
 LAST_REASON = "دست‌کم یک دلیل باید روشن بماند"
 
 

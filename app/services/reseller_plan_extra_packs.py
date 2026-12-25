@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan, ResellerPlanExtraPack
 from app.services.button_styles import normalize_style, resolve_plan_button_style
+from app.services.numbers import to_fa_digits
 
 KIND_GB = "gb"
 KIND_USERS = "users"
@@ -90,7 +91,7 @@ def normalize_amount_list(kind: str, amounts: Iterable[object]) -> list[int]:
         seen.add(amount)
         out.append(amount)
         if len(out) > MAX_PACKS_PER_KIND:
-            raise ValueError(f"حداکثر {MAX_PACKS_PER_KIND} بسته برای هر نوع مجاز است")
+            raise ValueError(f"حداکثر {to_fa_digits(MAX_PACKS_PER_KIND)} بسته برای هر نوع مجاز است")
     return out
 
 
@@ -309,7 +310,7 @@ def packs_payload_from_form(form: object, kind: str) -> tuple[list[int], list[st
         if amount in seen:
             continue
         if len(amounts) >= MAX_PACKS_PER_KIND:
-            raise ValueError(f"حداکثر {MAX_PACKS_PER_KIND} بسته برای هر نوع مجاز است")
+            raise ValueError(f"حداکثر {to_fa_digits(MAX_PACKS_PER_KIND)} بسته برای هر نوع مجاز است")
         seen.add(amount)
         amounts.append(amount)
         raw_style = raw_styles[index] if index < len(raw_styles) else "inherit"

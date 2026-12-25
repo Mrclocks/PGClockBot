@@ -18,11 +18,11 @@
   </div>
   {% endif %}
 
-  {% call(slot) page_header('home', 'امروز', help='home', phone=false, note=today_label|default('')) %}
+  {% call(slot) page_header('home', 'خانه', help='home', phone=false, note=today_label|default('')) %}
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
 
-  {% from "_home_widgets.html" import glance, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
+  {% from "_home_widgets.html" import glance, status_tiles, update_notice, connection_banner, sales_card, shortcut_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}
   {{ install_card() }}
 
@@ -52,7 +52,7 @@
   {% if setup %}{{ setup_steps_card(setup, csrf_token | default('')) }}{% endif %}
   {% include "_home_ops.html" %}
   {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
-  {{ create_tiles(create_links|default(())) }}
+  {{ shortcut_tiles(home_shortcuts | default(none)) }}
   <section class="settings-group">
     <h2 class="hub-group-title">یک نگاه</h2>
     {{ glance(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}

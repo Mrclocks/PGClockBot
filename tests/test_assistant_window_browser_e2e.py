@@ -75,6 +75,26 @@ class AssistantWindowTests(unittest.TestCase):
         self.page.locator("[data-assistant-input]").fill("")
         self.assertTrue(chip.is_visible())
 
+    def test_the_welcome_is_shown_from_its_first_line(self) -> None:
+        self.page.set_viewport_size({"width": 390, "height": 360})
+        shown = self.page.evaluate("""() => {
+          const button = document.querySelector('.asst-btn'); button.click(); button.click();
+          const log = document.querySelector('[data-assistant-log]');
+          return { scrolls: log.scrollHeight > log.clientHeight, top: log.scrollTop }; }""")
+        self.assertEqual(shown, {"scrolls": True, "top": 0})
+
+    def test_the_open_window_covers_the_header_of_the_page(self) -> None:
+        shown = self.page.evaluate("""() => {
+          const head = document.createElement('header');
+          head.className = 'page-head'; head.dataset.pageHead = 'capsule';
+          head.innerHTML = '<div class="page-head-main"><h1>خانه</h1></div>';
+          document.body.prepend(head);
+          const win = document.querySelector('.asst-win').getBoundingClientRect();
+          const z = (el) => Number(getComputedStyle(el).zIndex) || 0;
+          return { top: win.top, overHeader: z(document.querySelector('.asst-dim')) > z(head) && z(head) > 0 }; }""")
+        self.assertTrue(shown["overHeader"])
+        self.assertLessEqual(shown["top"], 24)
+
     def test_a_lost_answer_is_asked_again_with_one_tap_and_keeps_what_is_being_written(self) -> None:
         self.replies = [None, ANSWER]
         box = self.page.locator("[data-assistant-input]")

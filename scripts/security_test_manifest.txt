@@ -1131,3 +1131,10 @@ tests/test_keep_place.py
 tests/test_person_tags.py
 # Customers in the panel search: only the signed-in shop's own, only with the customers list.
 tests/test_panel_search_customers.py
+# Discount codes on plan reservations and codes limited to plan categories.
+tests/test_reservation_discount.py
+tests/test_gift_code_category_limit.py
+# Automatic renewal onto another category.
+tests/test_auto_renew_other_category.py
+# The home page shortcuts: per person, per permission.
+tests/test_home_shortcuts.py

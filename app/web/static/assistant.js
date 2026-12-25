@@ -63,7 +63,8 @@
       showBusy();
       if (!open) { button.focus({ preventScroll: true }); return; }
       if (root.panelWindows) root.panelWindows.opened();
-      toEnd();
+      // A chat goes on from its end; the welcome is read from its first line.
+      if (hello.hidden) toEnd(); else log.scrollTop = 0;
       focusInput();
     }
 

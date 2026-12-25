@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.numbers import to_fa_digits
 from app.services.users import get_all_settings, set_settings_bulk
 
 ACCENT_SETTING = "miniapp_accent_color"
@@ -70,7 +71,7 @@ def normalize_notice(value: str | None) -> str:
     """One short plain-text notice; line breaks become spaces so it stays one banner."""
     text = " ".join((value or "").split())
     if len(text) > NOTICE_MAX:
-        raise ValueError(f"اطلاعیهٔ مینی‌اپ حداکثر {NOTICE_MAX} کاراکتر است")
+        raise ValueError(f"اطلاعیهٔ مینی‌اپ حداکثر {to_fa_digits(NOTICE_MAX)} کاراکتر است")
     return text
 
 

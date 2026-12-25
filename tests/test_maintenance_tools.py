@@ -65,11 +65,11 @@ class MaintenancePageTests(MaintenanceHarness):
         self.assertIn('data-confirm-title="پاک کردن کش‌ها"', page)
         self.assertIn('href="/tools/maintenance"', (await self.call(OWNER_SESSION, "GET", "/tools")).text)
 
-    async def test_the_repair_dialog_shows_the_current_version_large(self) -> None:
+    async def test_the_repair_dialog_names_the_version_it_installs_again(self) -> None:
         with patch.object(maintenance, "get_reseller_bot_manager", return_value=SimpleNamespace(running_count=lambda: 0)):
             page = (await self.call(OWNER_SESSION, "GET", "/tools/maintenance")).text
         dialog = page[page.index('id="modal-repair"'):]
-        version = re.search(r'<div class="upd-ver">\s*<small[^>]*>نسخهٔ فعلی</small>\s*<strong>v([^<]+)</strong>', dialog)
+        version = re.search(r'نسخهٔ <bdi dir="ltr">v([^<]+)</bdi> دوباره نصب می‌شود', dialog)
         self.assertIsNotNone(version)
         self.assertEqual(version.group(1), local_version())
 

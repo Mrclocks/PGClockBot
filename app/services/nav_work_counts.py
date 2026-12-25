@@ -47,7 +47,7 @@ class WorkCounts:
 NO_WORK = WorkCounts()
 
 
-def _count_queries(shop_id: int | None) -> dict[str, tuple[str, Select[tuple[int]]]]:
+def count_queries(shop_id: int | None) -> dict[str, tuple[str, Select[tuple[int]]]]:
     """Kind of work to the permission it needs and its count, for one shop (``None`` = the platform)."""
     ids = delivery_order_ids(shop_id)
     return {
@@ -69,7 +69,7 @@ async def read_work_counts(session: AsyncSession, staff: Mapping[str, Any]) -> W
     except ShopScopeError:
         return NO_WORK
     authz = authz_from_staff(dict(staff))
-    queries = {kind: query for kind, (need, query) in _count_queries(shop_id).items() if can_shop(authz, need)}
+    queries = {kind: query for kind, (need, query) in count_queries(shop_id).items() if can_shop(authz, need)}
     if not queries:
         return NO_WORK
     row = (await session.execute(select(*(query.scalar_subquery().label(kind) for kind, query in queries.items())))).one()
