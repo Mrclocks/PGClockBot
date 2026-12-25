@@ -26,6 +26,7 @@ from app.services.service_import import (
     is_external_service,
     parse_subscription_token,
 )
+from app.services.volume_allocation import sum_service_bytes
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 PLATFORM_ADMIN = "platformadmin"
@@ -166,6 +167,13 @@ class ScopeTests(ImportCase):
     async def test_a_platform_service_cannot_be_added_from_a_shop_bot(self):
         self.assertEqual(await self.refused(6, "tok-plat-0000001", shop_id=5), GENERIC_REFUSAL)
         self.assertEqual(await self.rows(), [])
+
+    async def test_an_added_service_counts_in_the_volume_the_shop_sold(self):
+        for user in self.platform_users.values():
+            user["data_limit"] = 20 * 1024**3
+        await self.run_import(6, "tok-shop-0000001", shop_id=5)
+        async with self.Session() as session:
+            self.assertEqual(await sum_service_bytes(session, 5), 20 * 1024**3)
 
     async def test_a_shop_customer_adds_a_service_of_the_shop_admin(self):
         result = await self.run_import(6, "tok-shop-0000001", shop_id=5)

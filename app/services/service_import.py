@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import BotUser, ResellerProfile, ServiceImportAttempt, UserService
 from app.py_compat import StrEnum
+from app.services.bot_user_admin import sync_service_quota_cache
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -505,6 +506,8 @@ async def attach_verified(
         remark=wanted,
         shop_id=shop_id,
     )
+    # The shop's sold volume counts this row, not the panel user, from now on.
+    sync_service_quota_cache(service, verified.record)
     session.add(service)
     result = await _commit(session, service, verified.record, ImportOutcome.ADDED)
     # After the commit: querying earlier would flush the row and turn the unique-link
