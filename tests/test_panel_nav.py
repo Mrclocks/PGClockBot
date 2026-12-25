@@ -14,12 +14,9 @@ from app.services.marketing_nav import MarketingSection
 from app.services.nav_areas import build_areas, panel_nav, section_settings
 from app.services.panel_nav import (
     DOCK_SLOTS,
-    MINIAPP_OWNER_SHORTCUTS,
-    MINIAPP_RESELLER_SHORTCUTS,
     NavViewer,
     build_dock,
     build_sidebar,
-    miniapp_shortcuts,
     viewer_from_context,
 )
 
@@ -211,16 +208,6 @@ class PasarguardColleagueAreaTests(unittest.TestCase):
     def test_a_shop_with_pasarguard_pages_keeps_its_home(self) -> None:
         areas = build_areas(build_sidebar(OWNER, path="/home"), path="/home")
         self.assertEqual((areas[0].href, areas[0].active), ("/home", True))
-
-
-class MiniAppShortcutTests(unittest.TestCase):
-    def test_shortcuts_use_the_sidebar_labels_and_keep_their_ids(self) -> None:
-        owner = miniapp_shortcuts(MINIAPP_OWNER_SHORTCUTS)
-        self.assertEqual([s["id"] for s in owner], ["resellers", "finance", "users", "tickets", "dashboard"])
-        self.assertEqual([s["label"] for s in owner], ["نمایندگان", "مالی", "کاربران ربات", "پشتیبانی", "نمای کلی فروشگاه"])
-        shop = miniapp_shortcuts(MINIAPP_RESELLER_SHORTCUTS)
-        self.assertEqual([(s["id"], s["path"]) for s in shop],
-                         [("home", "/home"), ("finance", "/finance"), ("tickets", "/tickets"), ("shop", "/shop-settings")])
 
 
 def _nav(staff: dict | None, identity: dict, is_owner: bool, path: str, ctx: dict):

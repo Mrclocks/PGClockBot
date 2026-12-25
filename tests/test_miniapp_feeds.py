@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_feeds import register_miniapp_feeds
 from app.api.miniapp_pages import _serialize_service, register_miniapp_pages
-from app.db.models import Base, BotUser, Order, Plan, ResellerProfile, UserService, WalletTransaction
+from app.db.models import Base, BotUser, Order, Plan, ResellerProfile, Ticket, UserService, WalletTransaction
 from app.services.customer_orders import count_customer_orders
 from app.services.miniapp_home import customer_home_summary
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
@@ -112,12 +112,34 @@ class LaunchPayloadTests(MiniAppFeedTestCase):
         body = (await self.client.get("/api/mini/me")).json()
         self.assertFalse(body["commerce_allowed"])
         self.assertEqual(body["customer"]["home"]["service_count"], 0)
-        self.assertEqual([n["id"] for n in body["nav"]], ["home", "ops"])
+        self.assertEqual([n["id"] for n in body["nav"]], ["home", "customers", "finance", "store", "settings"])
 
-    async def test_reseller_nav_has_shop_and_account(self) -> None:
+    async def test_reseller_tabs_are_the_areas_the_shop_may_open(self) -> None:
+        profile = ResellerProfile(user_id=3)
+        self.session.add(profile)
         self.as_user(3)
-        body = (await self.client.get("/api/mini/me")).json()
-        self.assertEqual([n["id"] for n in body["nav"]], ["home", "services", "shop", "ops", "account"])
+        for granted, tabs in ((None, ["home", "customers", "finance", "store", "settings"]),
+                              ("", ["home", "store", "settings"]), ("tickets", ["home", "customers", "store", "settings"])):
+            with self.subTest(granted=granted):
+                profile.web_permissions = granted
+                await self.session.commit()
+                body = (await self.client.get("/api/mini/me")).json()
+                self.assertEqual([n["id"] for n in body["nav"]], tabs)
+
+    async def test_staff_tabs_count_the_open_work_of_their_own_shop(self) -> None:
+        self.session.add_all([
+            ResellerProfile(user_id=3),
+            *(Ticket(user_id=1, subject=f"t{i}", status="open", reseller_id=3) for i in range(2)),
+            Ticket(user_id=1, subject="platform", status="open"),
+        ])
+        await self.session.commit()
+        for caller, tickets in ((3, 2), (4, 1)):
+            with self.subTest(caller=caller):
+                self.as_user(caller)
+                nav = {n["id"]: n["badge"] for n in (await self.client.get("/api/mini/me")).json()["nav"]}
+                self.assertEqual((nav["customers"], nav["finance"]), (tickets, 0))
+                work = (await self.client.get("/api/mini/ops")).json()["work"]
+                self.assertEqual([(row["key"], row["count"]) for row in work], [("tickets", tickets)])
 
 
 class ServicesFeedTests(MiniAppFeedTestCase):

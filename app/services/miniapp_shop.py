@@ -205,17 +205,14 @@ def assert_shop_route(scope: MiniScope, request: Request) -> None:
         raise HTTPException(404, ROUTE_UNAVAILABLE)
 
 
-def shop_nav(*, include_ops: bool = False) -> list[dict[str, str]]:
-    """Customer tabs for a shop Mini App; ``include_ops`` adds the owner manage tab."""
-    nav = [
+def customer_nav() -> list[dict[str, Any]]:
+    """The four tabs of whoever shops here, on the platform and in a shop's own Mini App."""
+    return [
         {"id": "home", "label": "خانه", "icon": "home"},
         {"id": "services", "label": "سرویس‌ها", "icon": "svc"},
         {"id": "shop", "label": "خرید", "icon": "shop"},
+        {"id": "account", "label": "حساب", "icon": "account"},
     ]
-    if include_ops:
-        nav.append({"id": "ops", "label": "فروشگاه", "icon": "store"})
-    nav.append({"id": "account", "label": "حساب", "icon": "account"})
-    return nav
 
 
 async def shop_display_name(session: AsyncSession, scope: MiniScope) -> str:

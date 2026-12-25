@@ -159,7 +159,7 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
         me = (await self.get("/api/mini/me", tg_id=OWNER_TG)).json()
         self.assertEqual(me["persona"], "reseller")
         self.assertEqual(me["user"]["role"], "reseller")
-        self.assertEqual([n["id"] for n in me["nav"]], ["home", "services", "shop", "ops", "account"])
+        self.assertEqual([n["id"] for n in me["nav"]], ["home", "customers", "finance", "store", "settings"])
         self.assertTrue(me["commerce_allowed"])
         self.assertEqual(me["panel_base"], "https://panel.example.com")
 
@@ -176,6 +176,10 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["shop"]["bot_username"], "shop5bot")
         self.assertEqual(body["stats"]["users"], 3)
         self.assertTrue(body["can_review"])
+        self.assertEqual([(row["key"], row["count"]) for row in body["work"]], [("pending", 1)])
+        self.assertEqual(len(body["trend"]), 7)
+        # The platform's own pages are never offered to a shop.
+        self.assertNotIn("resellers", [page["id"] for pages in body["pages"].values() for page in pages])
 
     async def test_non_owners_cannot_open_ops(self) -> None:
         for tg in (CUSTOMER_TG, BOT_ADMIN_TG, OTHER_OWNER_TG, ADMIN_TG):
@@ -207,7 +211,7 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
     async def test_platform_miniapp_still_gives_owner_reseller_shell(self) -> None:
         me = (await self.get("/api/mini/me", tg_id=OWNER_TG, token=MAIN_TOKEN, key=None)).json()
         self.assertEqual(me["persona"], "reseller")
-        self.assertIn("ops", [n["id"] for n in me["nav"]])
+        self.assertIn("customers", [n["id"] for n in me["nav"]])
 
 
 class OwnerCredsMenuTests(unittest.TestCase):

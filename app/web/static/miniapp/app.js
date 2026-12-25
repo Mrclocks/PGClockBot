@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  const { core, render: R, home: H, onboarding: O } = root.PGMini;
+  const { core, render: R, home: H, staff: S, onboarding: O } = root.PGMini;
   const doc = root.document;
 
   const SEARCH_DEBOUNCE_MS = 350;
@@ -11,7 +11,7 @@
   const ACTIVITY_PAGE = 20;
   const ACTIVITY_MORE = 50;
   // Links saved before the redesign keep working.
-  const LEGACY_VIEWS = new Map([["wallet", "account"]]);
+  const LEGACY_VIEWS = new Map([["wallet", "account"], ["ops", "store"], ["review", "finance"], ["desk", "customers"]]);
   const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
   const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «تأیید» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
   const ADDON_UNKNOWN_OUTCOME = "نتیجهٔ افزایش مشخص نشد. دوباره «تأیید» را بزنید؛ این خرید فقط یک بار انجام می‌شود.";
@@ -50,6 +50,10 @@
     // Staff ticket desk: the list tab, its pages, and the open ticket with its load state.
     desk: null,
     deskTab: "waiting",
+    // Which screen each one below a tab was opened from, so Back returns there.
+    openedFrom: new Map(),
+    // The open part of «مالی»: the receipts that wait, or the report.
+    financeTab: "waiting",
     deskTicketId: null,
     deskTicket: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
@@ -142,32 +146,58 @@
     return nav.length ? nav[0].id : "home";
   }
 
-  // Screens below a tab: where Back goes, its label, and which tab stays highlighted.
+  // Screens below a tab: where Back goes when the screen was not opened from another one, and the tab that stays lit.
   const SUB_VIEWS = new Map([
-    ["service", { parent: "services", tab: "services", label: "سرویس‌ها" }],
-    ["subscription", { parent: "home", tab: "home", label: "خانه" }],
-    ["support", { parent: "account", tab: "account", label: "حساب" }],
-    ["club", { parent: "account", tab: "account", label: "حساب" }],
-    ["wheel", { parent: "club", tab: "account", label: "باشگاه" }],
-    ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
-    ["orders", { parent: "account", tab: "account", label: "حساب" }],
-    ["servers", { parent: "support", tab: "account", label: "پشتیبانی" }],
+    ["service", { parent: "services", tab: "services" }],
+    ["support", { parent: "account", tab: "account" }],
+    ["club", { parent: "account", tab: "account" }],
+    ["wheel", { parent: "club", tab: "account" }],
+    ["ticket", { parent: "support", tab: "account" }],
+    ["orders", { parent: "account", tab: "account" }],
+    ["servers", { parent: "support", tab: "account" }],
   ]);
 
-  // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["wheel", "club"], ["orders", "activity"], ["servers", "support"]]);
+  // A shop's owner is a customer too: those screens sit below «تنظیمات», and the desk's below «مشتری‌ها».
+  const STAFF_SUB_VIEWS = new Map([
+    ["subscription", { parent: "settings", tab: "settings" }],
+    ["services", { parent: "settings", tab: "settings" }],
+    ["shop", { parent: "settings", tab: "settings" }],
+    ["account", { parent: "settings", tab: "settings" }],
+    ["desk-ticket", { parent: "customers", tab: "customers" }],
+  ]);
+  const VIEW_NAMES = { home: "خانه", customers: "مشتری‌ها", finance: "مالی", store: "فروشگاه", settings: "تنظیمات",
+    services: "سرویس‌ها", shop: "خرید سرویس", account: "حساب", support: "پشتیبانی", club: "باشگاه", wheel: "گردونه",
+    orders: "سفارش‌ها", servers: "وضعیت سرورها", subscription: "اشتراک نمایندگی" };
+  const OWN_VIEWS = new Set(["services", "shop", "account"]);
 
-  /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
-  function reviewSubView() {
-    return persona() === "admin"
-      ? { parent: "home", tab: "home", label: "داشبورد" }
-      : { parent: "ops", tab: "ops", label: "فروشگاه" };
+  // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["wheel", "club"], ["orders", "activity"], ["servers", "support"], ["shop", "shop"]]);
+
+  /** An admin or a shop's owner: their tabs are the panel's areas, not the customer's. */
+  function isStaff() {
+    return ((state.me && state.me.nav) || []).some((n) => n.id === "settings");
   }
 
   function subView(view) {
-    if (view === "review" || view === "desk") return reviewSubView();
-    if (view === "desk-ticket") return { parent: "desk", tab: reviewSubView().tab, label: "تیکت‌ها" };
-    return SUB_VIEWS.get(view);
+    if (!isStaff()) return SUB_VIEWS.get(view);
+    const own = SUB_VIEWS.get(view);
+    return STAFF_SUB_VIEWS.get(view) || (own && { parent: own.parent, tab: "settings" });
+  }
+
+  /** Where Back leads: the screen this one was opened from, else its place in the menu; "" on a tab. */
+  function backView(view) {
+    const sub = subView(view);
+    if (!sub) return "";
+    const from = state.openedFrom.get(view);
+    return from && viewAllowed(from) ? from : sub.parent;
+  }
+
+  /** Remember where a screen below a tab was opened from. One that needs an id cannot be opened again by its name. */
+  function rememberOrigin(from, next) {
+    if (!state.viewSeq || from === next || !subView(next)) return;
+    if (state.openedFrom.get(from) === next || subView(from)?.parent === next) return;
+    if (VIEW_NAMES[from]) state.openedFrom.set(next, from);
+    else state.openedFrom.delete(next);
   }
 
   function navTab(view) {
@@ -175,12 +205,17 @@
     return sub ? sub.tab : view;
   }
 
+  /** The reseller's own package is bought on the platform, never inside the shop's Mini App. */
+  function hasSubscription() {
+    return persona() === "reseller" && commerce() && !(state.me && state.me.shop);
+  }
+
   function viewAllowed(view) {
-    // The server decides who reviews; the screen shows its answer (including a refusal).
-    if (view === "review" || view === "desk" || view === "desk-ticket") return persona() === "admin" || persona() === "reseller";
-    if (view === "subscription") return persona() === "reseller" && commerce();
+    // The server decides who answers tickets; the screen shows its answer (including a refusal).
+    if (view === "desk-ticket") return isStaff();
+    if (view === "subscription") return hasSubscription();
     if (VIEW_SECTIONS.has(view) && !can(VIEW_SECTIONS.get(view))) return false;
-    if (SUB_VIEWS.has(view)) return commerce();
+    if (SUB_VIEWS.has(view) || (isStaff() && OWN_VIEWS.has(view))) return commerce();
     return ((state.me && state.me.nav) || []).some((n) => n.id === view);
   }
 
@@ -286,17 +321,11 @@
     renderNav();
   }
 
-  /** The platform admin's dashboard already holds every shortcut, so it needs no tab bar. */
-  function hasTabbar() {
-    return persona() !== "admin";
-  }
-
   /** Draw the tab bar only when the tabs or the current tab change; the old tab animates out. */
   function renderNav() {
-    const show = hasTabbar();
-    els.nav.hidden = !show;
-    doc.body.classList.toggle("no-tabbar", !show);
-    const nav = (show && state.me && state.me.nav) || [];
+    const nav = (state.me && state.me.nav) || [];
+    els.nav.hidden = !nav.length;
+    doc.body.classList.toggle("no-tabbar", !nav.length);
     const active = navTab(state.view);
     const key = JSON.stringify(nav);
     if (key === state.nav.key && active === state.nav.active) return;
@@ -334,6 +363,7 @@
     const next = viewAllowed(view) ? view : homeViewId();
     closeSheet();
     if (state.view === "shop" && next !== "shop") dropCheckout();
+    if (!options.isBack) rememberOrigin(state.view, next);
     state.view = next;
     state.serviceId = next === "service" ? Number(options.serviceId) || null : null;
     // The detail screen always shows live usage, so each visit reads it again.
@@ -345,12 +375,12 @@
     // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
     if (next === "orders") state.orders = null;
     if (next === "servers") state.servers = null;
-    if (next === "desk") state.desk = null;
+    if (next === "customers") state.desk = null;
     state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
     state.deskTicket = null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
-    if (next === "desk-ticket" && !state.deskTicketId) state.view = "desk";
+    if (next === "desk-ticket" && !state.deskTicketId) state.view = "customers";
     const hash = state.view === "service" ? "service/" + state.serviceId
       : state.view === "ticket" ? "ticket/" + state.ticketId
         : state.view === "desk-ticket" ? "desk-ticket/" + state.deskTicketId : state.view;
@@ -391,14 +421,14 @@
     } catch (_) {}
   }
 
+  function goBack() {
+    const target = backView(state.view) || homeViewId();
+    if (state.view !== target) go(target, { isBack: true });
+  }
+
   function onTelegramBack() {
     if (closeOpenOverlays()) return;
-    const sub = subView(state.view);
-    if (sub) {
-      go(sub.parent);
-      return;
-    }
-    if (state.view !== homeViewId()) go(homeViewId());
+    goBack();
   }
 
   function bindTelegramBackButton() {
@@ -468,37 +498,15 @@
 
   /* ---------- views ---------- */
 
-  function viewHead(title, subtitle, { subtitleLtr } = {}) {
-    const sub = subtitle
-      ? `<span class="muted sm"${subtitleLtr ? ' dir="ltr"' : ""}>${core.esc(subtitle)}</span>`
-      : "";
-    return `<header class="view-head"><div>${sub}<h1>${core.esc(title)}</h1></div></header>`;
+  /** The screen's header; below a tab its title is the way back. ``endHtml``: round buttons of ``R.headButtonHtml``. */
+  function viewHead(title, endHtml) {
+    return R.headHtml({ title, back: VIEW_NAMES[backView(state.view)] || "", endHtml });
   }
 
   function settled(r, rows, retry) {
     if (r.status === "loading") return R.loadingHtml(rows);
     if (r.status === "error") return R.errorHtml(r.error, retry);
     return null;
-  }
-
-  /** ``withSupport`` adds the support circle, with its count, when this Mini App has support open. */
-  function brandHeaderHtml({ withSupport = false } = {}) {
-    const badges = customer().badges || {};
-    return R.brandHeaderHtml(brand(), { support: withSupport && can("support") ? { count: badges.support } : null });
-  }
-
-  const SHOP_PEEK_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"]];
-
-  /** The reseller's own shop on their home: what waits, two counts, and the way to the rest. */
-  function shopPeekHtml() {
-    const r = resource("ops");
-    const more = [
-      R.rowHtml({ title: "فروشگاه من", tile: "store", action: "goto", attrs: { view: "ops" } }),
-      R.rowHtml({ title: "اشتراک نمایندگی", tile: "receipt", action: "goto", attrs: { view: "subscription" } }),
-    ];
-    if (r.status === "error") return R.errorHtml(r.error, "retry") + R.listHtml("فروشگاه من", more);
-    if (r.status !== "ready") return R.listHtml("فروشگاه من", more);
-    return attentionCard(r.data) + R.statsHtml(r.data.stats, SHOP_PEEK_STATS, "فروشگاه من") + R.listHtml("", more, "بخش‌های فروشگاه");
   }
 
   /** The service the home opens on: the running one that ends first, else the latest. */
@@ -526,21 +534,21 @@
     return Number.isInteger(n) && n > 0 ? n : 0;
   }
 
-  /** «کد هدیه و دعوت»: the club takes the code too; without the club the row opens the code form itself. */
-  function rewardsSection() {
+  /** «جایزه‌ها»: the club takes the gift code too; without the club the tile opens the code form itself. */
+  function rewardsShortcut() {
     const { gift, club } = features();
     const badges = customer().badges || {};
-    if (club) return { action: "goto", attrs: { view: "club" }, icon: "gift", label: gift ? "کد هدیه و دعوت" : "دعوت و جوایز", badge: badges.club };
-    return gift && { action: "gift-code", icon: "gift", label: "کد هدیه" };
+    if (club) return { action: "goto", attrs: { view: "club" }, tile: "gift", label: "جایزه‌ها", count: badges.club };
+    return gift && { action: "gift-code", tile: "gift", label: "کد هدیه" };
   }
 
-  /** Home sections, only those this Mini App has opened. */
-  function customerSections(service) {
+  /** The home's shortcuts, only those this Mini App has opened. */
+  function customerShortcuts(service) {
     return [
-      features().shop && { action: "goto", attrs: { view: "shop" }, icon: "shop", label: service ? "خرید سرویس تازه" : "خرید سرویس" },
-      can("guides") && { action: "guides", attrs: { id: service ? Number(service.id) || 0 : 0 }, icon: "book", label: "آموزش اتصال" },
-      rewardsSection(),
-      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, icon: "wheel", label: "گردونه شانس", badge: wheelBadge() },
+      features().shop && { action: "goto", attrs: { view: "shop" }, tile: "shop", label: "خرید" },
+      can("guides") && { action: "guides", attrs: { id: service ? Number(service.id) || 0 : 0 }, tile: "book", label: "آموزش" },
+      rewardsShortcut(),
+      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, tile: "wheel", label: "گردونه", count: wheelBadge() },
     ];
   }
 
@@ -548,83 +556,77 @@
     const c = customer();
     const home = c.home || {};
     const service = primaryService(home);
-    return brandHeaderHtml({ withSupport: true }) + H.homeHtml({
+    const support = can("support") ? R.headButtonHtml("chat", "پشتیبانی", "goto", { attrs: { view: "support" }, count: (c.badges || {}).support }) : "";
+    return R.brandHeaderHtml(brand(), support) + H.homeHtml({
       customer: c, home, live: primaryLive(service), features: features(), notice: brand().notice,
-      sections: customerSections(service), buyCta: buyCta("خرید اولین سرویس"),
-      shopHtml: persona() === "reseller" ? shopPeekHtml() : "",
+      shortcuts: customerShortcuts(service), buyCta: buyCta("خرید اولین سرویس"),
     });
   }
 
-  const ADMIN_STATS = [["users", "کاربران"], ["resellers", "نمایندگان"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"]];
-  const RESELLER_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"], ["plans", "پلن‌ها"]];
-  const ATTENTION = [
-    ["pending", "رسیدهای در انتظار تأیید", "finance", "review", "receipt"],
-    ["tickets", "تیکت‌های باز", "tickets", "desk", "headset"],
-  ];
+  /* ---------- staff: the panel's areas ---------- */
 
-  function inAppAttention(ops) {
-    const views = [];
-    if (ops && ops.can_review) views.push("review");
-    if (ops && ops.can_tickets) views.push("desk");
-    return new Set(views);
+  /** A staff screen under its header, once the desk's data is there. */
+  function staffView(head, body) {
+    const r = resource("ops");
+    return head + (settled(r, 3, "retry") || body(r.data));
   }
 
-  function attentionCard(ops) {
-    return R.attentionListHtml(ops.stats, ops.panel_links, ATTENTION, inAppAttention(ops));
+  function staffHomeHtml() {
+    const ops = state.resources.ops;
+    const count = S.workCount(ops && ops.status === "ready" ? ops.data : null);
+    const bell = R.headButtonHtml("bell", "منتظر شما", "staff-work", { count });
+    const ownPackage = hasSubscription() ? resource("resub") : null;
+    return staffView(R.brandHeaderHtml(brand(), bell), (data) => S.homeHtml({
+      ops: data, capacity: ownPackage && ownPackage.status === "ready" ? ownPackage.data : null, canBuy: commerce() && can("shop"),
+    }));
   }
 
-  /** In-app operations, each only when the server says this account may use it here; what waits is counted above. */
-  function opsSections(ops) {
+  function customersViewHtml() {
+    return staffView(viewHead("مشتری‌ها"), (ops) =>
+      S.customersHtml(ops, ops.can_tickets ? pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab)) : ""));
+  }
+
+  function financeViewHtml() {
+    return staffView(viewHead("مالی"), (ops) => {
+      const tab = state.financeTab;
+      const review = ops.can_review && tab === "waiting" ? resource("review") : null;
+      return S.financeHtml({ ops, tab, queueHtml: review ? settled(review, 3, "retry") || R.reviewQueueHtml(review.data) : "" });
+    });
+  }
+
+  function storeViewHtml() {
+    return staffView(viewHead("فروشگاه"), S.storeHtml);
+  }
+
+  /** What a shop's owner has here as a customer of their own; the platform admin buys nothing in the Mini App. */
+  function ownAccountRows() {
+    if (!commerce()) return [];
+    const c = customer();
     return [
-      ops.can_review && { action: "goto", attrs: { view: "review" }, icon: "receipt", label: "بررسی رسیدها" },
-      ops.can_tickets && { action: "goto", attrs: { view: "desk" }, icon: "headset", label: "پاسخ به تیکت‌ها" },
+      { title: "کیف پول", tile: "wallet", valueHtml: R.moneyHtml(c.wallet), attrs: { view: "account" } },
+      hasSubscription() && { title: "اشتراک نمایندگی", tile: ["card", "orange"], attrs: { view: "subscription" } },
+      { title: "سرویس‌های من", tile: "svc", value: core.num((c.home || {}).service_count || 0), attrs: { view: "services" } },
+      can("shop") && { title: "خرید سرویس", tile: "shop", attrs: { view: "shop" } },
     ].filter(Boolean);
   }
 
-  function opsSectionsHtml(ops) {
-    return R.panelSectionsHtml(ops.panel_links, { leading: opsSections(ops) });
+  function settingsViewHtml() {
+    return staffView(viewHead("تنظیمات"), (ops) => S.settingsHtml(ops, ownAccountRows()));
   }
 
-  function adminHomeHtml() {
-    const r = resource("ops");
-    const body = settled(r, 3, "retry");
-    if (body) return brandHeaderHtml() + body;
-    const ops = r.data;
-    const s = ops.stats || {};
-    return brandHeaderHtml()
-      + R.todayCardHtml(ops.today)
-      + attentionCard(ops)
-      + opsSectionsHtml(ops)
-      + R.statsHtml(s, [["revenue", "درآمد پلتفرم", true], ...ADMIN_STATS], "نمای کلی");
+  const FINANCE_TABS = new Set(["waiting", "report"]);
+
+  /** Open one part of «مالی», from its own strip or from another screen. */
+  function openFinanceTab(tab) {
+    if (!FINANCE_TABS.has(tab)) return;
+    state.financeTab = tab;
+    if (state.view === "finance") renderView();
+    else go("finance");
   }
 
-  function resellerFactsHtml(ops) {
-    const shop = ops.shop || {};
-    const billing = shop.billing;
-    const credit = billing ? R.rowHtml({
-      title: "اعتبار فروشگاه", sub: "پرداخت به‌ازای مصرف", valueHtml: R.moneyHtml(billing.balance), fact: true,
-      word: billing.suspended ? "مسدود" : "", wordTone: "danger" }) : "";
-    const stopped = shop.active ? "" : R.rowHtml({ title: "ربات فروشگاه", word: "خاموش", wordTone: "danger", fact: true });
-    return R.listHtml("", [stopped, credit], "وضعیت فروشگاه");
-  }
-
-  function resellerOpsHtml(ops) {
-    const shop = ops.shop || {};
-    return viewHead("فروشگاه")
-      + (shop.bot_username ? R.whoHtml(`@${shop.bot_username}`, { dir: "ltr" }) : "")
-      + resellerFactsHtml(ops)
-      + R.todayCardHtml(ops.today)
-      + attentionCard(ops)
-      + opsSectionsHtml(ops)
-      + R.statsHtml(ops.stats, [["revenue", "درآمد فروشگاه", true], ...RESELLER_STATS], "آمار فروشگاه");
-  }
-
-  function opsViewHtml() {
-    const r = resource("ops");
-    const title = persona() === "admin" ? "بخش‌ها" : "فروشگاه";
-    const body = settled(r, 3, "retry");
-    if (body) return viewHead(title) + body;
-    return persona() === "reseller" ? resellerOpsHtml(r.data) : viewHead(title) + opsSectionsHtml(r.data);
+  function showWaitingWork() {
+    const ops = state.resources.ops;
+    if (ops && ops.status === "ready") openSheet("work", "منتظر شما", S.allWorkHtml(ops.data));
   }
 
   function servicesViewHtml() {
@@ -702,7 +704,8 @@
     }
     if (row.status === "loading") return viewHead("سرویس") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("سرویس") + R.errorHtml(row.error, "retry");
-    return R.serviceDetailHtml(row.data, features());
+    const refresh = R.headButtonHtml("refresh", "به‌روزرسانی اطلاعات از پنل", "refresh-service", { attrs: { id } });
+    return viewHead("سرویس", refresh) + R.serviceDetailHtml(row.data, features());
   }
 
   async function loadDetail(id) {
@@ -731,8 +734,26 @@
       const firstPaid = plans.find((p) => !p.is_trial) || plans[0];
       state.selectedPlanId = firstPaid ? firstPaid.id : offers.length ? R.customKey(offers[0]) : null;
     }
-    return head + R.planOptionsHtml(plans, state.selectedPlanId, offers)
-      + `<div id="checkout">${checkoutCardHtml()}</div>`;
+    const tabs = R.planTabs(plans, offers);
+    if (!tabs.length) return head + R.planOptionsHtml(plans, state.selectedPlanId, offers) + checkoutHostHtml();
+    const tab = R.isCustomKey(state.selectedPlanId) ? "custom" : R.planGroup(selectedPlan() || {});
+    return head + R.tabsHtml(tabs, tab, "plan-tab", "مدت پلن")
+      + R.planOptionsHtml(plans.filter((p) => R.planGroup(p) === tab), state.selectedPlanId, tab === "custom" ? offers : [])
+      + checkoutHostHtml();
+  }
+
+  function checkoutHostHtml() {
+    return `<div id="checkout">${checkoutCardHtml()}</div>`;
+  }
+
+  /** A length's tab opens on its first plan, so the amount under the list is always of a plan on show. */
+  function openPlanTab(tab) {
+    const data = (state.resources.plans || {}).data || {};
+    const first = tab === "custom" ? (data.custom_plans || [])[0] : (data.plans || []).find((p) => R.planGroup(p) === tab);
+    if (!first) return;
+    state.selectedPlanId = tab === "custom" ? R.customKey(first) : first.id;
+    dropCheckout();
+    renderView();
   }
 
   function checkoutCardHtml() {
@@ -959,23 +980,26 @@
     desk: { url: () => "/api/mini/desk/tickets?tab=" + encodeURIComponent(state.deskTab), param: "before", items: "items", cursor: "next_before" },
   };
 
-  function pagedViewHtml(key, title, render) {
+  function pagedBodyHtml(key, render) {
     const page = state[key];
     if (!page) {
       loadPage(key, true);
-      return viewHead(title) + R.loadingHtml(3);
+      return R.loadingHtml(3);
     }
-    if (page.status === "error" && !page.items.length) return viewHead(title) + R.errorHtml(page.error, "retry");
-    if (page.status === "loading" && !page.items.length) return viewHead(title) + R.loadingHtml(3);
-    return viewHead(title) + render(page.items, page.next != null);
+    if (page.status === "error" && !page.items.length) return R.errorHtml(page.error, "retry");
+    if (page.status === "loading" && !page.items.length) return R.loadingHtml(3);
+    return render(page.items, page.next != null);
   }
 
+  // The staff desk's list is part of «مشتری‌ها»; every other list is a screen of its own.
+  const PAGE_VIEWS = { desk: "customers" };
+
   function ordersViewHtml() {
-    return pagedViewHtml("orders", "سفارش‌های من", R.ordersHtml);
+    return viewHead("سفارش‌های من") + pagedBodyHtml("orders", R.ordersHtml);
   }
 
   function serversViewHtml() {
-    return pagedViewHtml("servers", "وضعیت سرورها", R.serversHtml);
+    return viewHead("وضعیت سرورها") + pagedBodyHtml("servers", R.serversHtml);
   }
 
   /** First page (``fresh``) or the next one; a newer visit drops the answer of an older request. */
@@ -997,14 +1021,10 @@
     }
     if (!state[key] || state[key].seq !== seq) return;
     state[key] = next;
-    if (state.view === key) renderView();
+    if (state.view === (PAGE_VIEWS[key] || key)) renderView();
   }
 
   /* ---------- staff ticket desk ---------- */
-
-  function deskViewHtml() {
-    return pagedViewHtml("desk", "تیکت‌های پشتیبانی", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab));
-  }
 
   function switchDeskTab(tab) {
     if (!["waiting", "answered"].includes(tab) || tab === state.deskTab) return;
@@ -1013,16 +1033,20 @@
     renderView();
   }
 
+  function ticketHead(id, refreshAction) {
+    return viewHead(`تیکت ${core.num(id)}`, R.headButtonHtml("refresh", "به‌روزرسانی گفتگو", refreshAction, { attrs: { id } }));
+  }
+
   function deskTicketViewHtml() {
     const id = state.deskTicketId;
     const row = state.deskTicket;
     if (!row || row.id !== id) {
       loadDeskTicket(id);
-      return R.loadingHtml(3);
+      return viewHead("تیکت") + R.loadingHtml(3);
     }
-    if (row.status === "loading") return R.loadingHtml(3);
+    if (row.status === "loading") return viewHead("تیکت") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("تیکت") + R.errorHtml(row.error, "retry");
-    return R.deskThreadHtml(row.data);
+    return ticketHead(id, "desk-refresh") + R.deskThreadHtml(row.data);
   }
 
   /** A newer load of the same or another ticket drops the answer of an older one. */
@@ -1133,21 +1157,16 @@
     return viewHead("گردونه شانس") + (card || R.emptyHtml("گردونه شانس الان فعال نیست."));
   }
 
-  function reviewViewHtml() {
-    const r = resource("review");
-    return viewHead("رسیدهای در انتظار تأیید") + (settled(r, 3, "retry") || R.reviewQueueHtml(r.data));
-  }
-
   function ticketViewHtml() {
     const id = state.ticketId;
     const row = state.tickets.get(id);
     if (!row) {
       loadTicket(id);
-      return R.loadingHtml(3);
+      return viewHead("تیکت") + R.loadingHtml(3);
     }
-    if (row.status === "loading") return R.loadingHtml(3);
+    if (row.status === "loading") return viewHead("تیکت") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("تیکت") + R.errorHtml(row.error, "retry");
-    return R.ticketThreadHtml(row.data);
+    return ticketHead(id, "refresh-ticket") + R.ticketThreadHtml(row.data);
   }
 
   async function loadTicket(id) {
@@ -1231,32 +1250,32 @@
   }
 
   const VIEW_RENDERERS = {
-    home: () => (commerce() ? customerHomeHtml() : adminHomeHtml()),
+    home: () => (isStaff() ? staffHomeHtml() : customerHomeHtml()),
+    customers: customersViewHtml,
+    finance: financeViewHtml,
+    store: storeViewHtml,
+    settings: settingsViewHtml,
     services: servicesViewHtml,
     service: serviceViewHtml,
     shop: shopViewHtml,
     account: accountViewHtml,
-    ops: opsViewHtml,
     support: supportViewHtml,
     club: clubViewHtml,
-    review: reviewViewHtml,
     ticket: ticketViewHtml,
     subscription: subscriptionViewHtml,
     orders: ordersViewHtml,
     servers: serversViewHtml,
     wheel: wheelViewHtml,
-    desk: deskViewHtml,
     "desk-ticket": deskTicketViewHtml,
   };
 
   function renderView() {
     if (!state.me) return;
     const renderer = VIEW_RENDERERS[state.view] || VIEW_RENDERERS.home;
-    const sub = subView(state.view);
     // A redraw of the screen already on show keeps still; only a newly opened one slides in.
     const entering = state.shownView !== state.view;
     state.shownView = state.view;
-    els.root.innerHTML = `<div class="view${entering ? " is-entering" : ""}" data-view="${core.esc(state.view)}">${sub ? R.backBarHtml(sub.label) : ""}${renderer()}</div>`;
+    els.root.innerHTML = `<div class="view${entering ? " is-entering" : ""}" data-view="${core.esc(state.view)}">${renderer()}</div>`;
     syncWheelTurn();
     if (state.view === "services" && !state.services) loadServices(true);
   }
@@ -2444,7 +2463,9 @@
   async function openReview(id) {
     const item = findReviewItem(id);
     if (!item) return;
-    const seq = openSheet("review", `رسید #${core.num(id)}`, R.reviewSheetHtml(item, "", ""), { paymentId: id });
+    const queue = state.resources.review.data;
+    const place = `رسید ${core.num(queue.items.indexOf(item) + 1)} از ${core.num(Math.max(Number(queue.total) || 0, queue.items.length))}`;
+    const seq = openSheet("review", place, R.reviewSheetHtml(item, "", ""), { paymentId: id });
     if (item.has_photo === false) return;
     let url = "";
     let error = "";
@@ -2474,7 +2495,7 @@
 
   function pickRejectReason(id) {
     if (!findReviewItem(id)) return;
-    openSheet("review-reject", `رد رسید #${core.num(id)}`, R.rejectReasonsHtml(id, reviewReasons()), { paymentId: id });
+    openSheet("review-reject", "علت رد رسید", R.rejectReasonsHtml(id, reviewReasons()), { paymentId: id });
   }
 
   function rejectReview(id, ref, trigger) {
@@ -2500,7 +2521,7 @@
       closeSheet();
       invalidate("review");
       invalidate("ops");
-      if (state.view === "review") renderView();
+      if (state.view === "finance") renderView();
     });
   }
 
@@ -2521,6 +2542,7 @@
         const res = await core.api("/api/mini/checkout", { method: "POST", body: { plan_id: plan.id, price: plan.price, code } });
         state.checkout = { ...res.checkout, planId: plan.id };
         core.haptic("ok");
+        closeSheet();
         renderCheckout();
       } catch (err) {
         core.toast(err.message, "err");
@@ -2629,11 +2651,12 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
-    } else if (state.view === "orders" || state.view === "servers" || state.view === "desk") {
+    } else if (state.view === "orders" || state.view === "servers") {
       state[state.view] = null;
     } else if (state.view === "desk-ticket") {
       state.deskTicket = null;
     } else {
+      if (state.desk && state.desk.status === "error") state.desk = null;
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
       }
@@ -2677,6 +2700,10 @@
     "services-more": () => loadServices(false),
     "orders-more": () => loadPage("orders", false),
     "servers-more": () => loadPage("servers", false),
+    "finance-tab": (el) => openFinanceTab(el.getAttribute("data-tab")),
+    "staff-work": () => showWaitingWork(),
+    "plan-tab": (el) => openPlanTab(el.getAttribute("data-tab")),
+    "discount-open": () => openSheet("discount", "کد تخفیف", R.discountFormHtml()),
     "desk-tab": (el) => switchDeskTab(el.getAttribute("data-tab")),
     "desk-more": () => loadPage("desk", false),
     "open-desk-ticket": (el) => go("desk-ticket", { ticketId: intAttr(el, "data-id") }),
@@ -2804,7 +2831,7 @@
     const picked = el.getAttribute("data-id");
     state.selectedPlanId = R.isCustomKey(picked) ? picked : intAttr(el, "data-id");
     core.haptic("select");
-    doc.querySelectorAll(".plan-option").forEach((label) => {
+    doc.querySelectorAll(".plan-card").forEach((label) => {
       label.classList.toggle("is-selected", label.contains(el));
     });
     dropCheckout();

@@ -25,7 +25,7 @@ from app.api.miniapp_pages import (
     _reseller_ops_payload,
     _scope_ui,
 )
-from app.db.models import Plan
+from app.db.models import BotUser, Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
 from app.services.custom_plan_offer import custom_plan_offers
 from app.services.customer_orders import count_customer_orders
@@ -34,7 +34,9 @@ from app.services.plan_start import start_applies
 from app.services.dashboard_trend import today_summary
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
-from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
+from app.services.miniapp_shop import SHOP_OWNER_ONLY, MiniScope, is_shop_miniapp_owner, mini_scope
+from app.services.miniapp_staff import mini_staff
+from app.services.miniapp_staff_home import staff_desk_payload
 from app.services.receipt_review import may_review_receipts
 from app.services.service_controls import import_offered
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
@@ -96,11 +98,13 @@ def catalog_plan_row(plan: Plan) -> dict:
     }
 
 
-async def _ops_extras(session: AsyncSession, user, *, shop_id: int | None, shop_scope_id: int | None) -> dict:
-    """Today's sales of this desk's shop and whether this account answers tickets here."""
+async def _ops_extras(session: AsyncSession, user: BotUser, scope: MiniScope, *, shop_id: int | None, has_panel: bool) -> dict:
+    """Today's sales, the waiting work and the web pages of this desk's shop, and whether tickets are answered here."""
+    desk = await staff_desk_payload(session, await mini_staff(session, user, scope), has_panel=has_panel)
     return {
         "today": await today_summary(session, reseller_id=shop_id),
-        "can_tickets": await has_staff_desk(session, user, shop_scope_id=shop_scope_id),
+        "can_tickets": await has_staff_desk(session, user, shop_scope_id=scope.shop_id),
+        **desk,
     }
 
 
@@ -174,7 +178,7 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
                 raise HTTPException(403, SHOP_OWNER_ONLY)
             payload = await _reseller_ops_payload(session, profile, user=user)
             can_review = await may_review_receipts(session, user, shop_scope_id=int(scope.shop_id))
-            extras = await _ops_extras(session, user, shop_id=int(scope.shop_id), shop_scope_id=int(scope.shop_id))
+            extras = await _ops_extras(session, user, scope, shop_id=int(scope.shop_id), has_panel=bool(payload["panel_base"]))
             return _no_store({**payload, "can_review": can_review, **extras})
         persona = resolve_mini_persona(user)
         if persona == "admin":
@@ -185,5 +189,5 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
             shop_id = int(user.id)  # a reseller's shop is keyed by their own account
         else:
             raise HTTPException(403, "این بخش برای حساب شما فعال نیست")
-        extras = await _ops_extras(session, user, shop_id=shop_id, shop_scope_id=None)
+        extras = await _ops_extras(session, user, scope, shop_id=shop_id, has_panel=bool(payload["panel_base"]))
         return _no_store({**payload, "can_review": await may_review_receipts(session, user), **extras})

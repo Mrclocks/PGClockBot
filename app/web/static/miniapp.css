@@ -44,7 +44,7 @@
   --warn-soft: rgba(255, 159, 10, 0.18);
   --danger-soft: rgba(255, 66, 69, 0.18);
   /* A chosen part of a strip: neutral, as in the panel. A chosen plan or amount: the accent. */
-  --pill-bg: rgba(255, 255, 255, 0.14);
+  --pill-bg: rgba(255, 255, 255, 0.14); --seg-on: #636366;
   --sel-bg: rgba(0, 113, 227, 0.16);
   --sel-line: var(--accent);
   --box-bg: var(--surface-2);
@@ -54,8 +54,11 @@
   --sheet-bg: #1c1c1e;
   --sheet-card: #2c2c2e;
   --sheet-box: #3a3a3c;
-  /* The square of work that waits (a paused service, receipts to review). */
+  /* The mark of a notice that waits (a paused service, a low purse). */
   --waiting: #c25700;
+  /* One colour per kind of section, the panel's own; the icon on it is always white. */
+  --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0;
+  --tile-red: #ff4245; --tile-cyan: #00b5dc; --tile-pink: #db34f2; --tile-gray: #8e8e93;
   /* The glass of the panel's phone header and bottom bar, with the same values (panel.css, --dock-glass-*). */
   --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
   --glass-solid: #222226;
@@ -70,32 +73,39 @@
   --pop-blur: blur(24px) saturate(1.8);
   --pop-dim: rgba(0, 0, 0, 0.45);
   /* How strongly a notice is tinted with its tone. */
-  --note-tint: 12%; --note-air: 14px; --chev-pull: -5px;
+  --note-tint: 12%; --chev-pull: -5px;
 
 
   /* The panel's corners: 28 card, 22 box inside a card, 36 sheet, 8 icon tile, and a full capsule for controls. */
   --radius: 28px;
   --inner-radius: 22px;
   --sheet-radius: 36px;
-  --r-mark: 12px; --r-tile: 8px;  /* a figure on its way and the picked row of the result popup, and the 30 square of a row */
+  --r-mark: 12px; --r-tile: 8px; --r-bar: 11px;  /* a figure on its way and the picked row of the result popup, and the 30 square of a row */
   --control-radius: 999px;
-  /* The panel's text sizes and heights: 46 control, 34 compact, 50 list row and 66 with a second line, 54 header and bar, 30 icon tile. */
+  /* The panel's text sizes and heights: 46 control, 34 compact, 48 named value, 60 one-line and 69 two-line row, 54 header and bar, 30 icon tile. */
   --space-hair: 2px; --track-pad: 3px;
   /* Fields stay at 16 or iOS zooms the page into them. */
   --control-fs: 16px;
   --fs-1: 12px;
   --fs-2: 13px;
   --fs-3: 15px;
+  --fs-row: 16px;
   --fs-4: 17px;
   --fs-who: 22px;
   --fs-5: 28px;
+  --fs-hero: 34px;
   --ctl-h: 46px;
   --cmp-h: 34px;
-  --row-h: 50px;
-  --row2-h: 66px;
+  --ctl-lg: 50px;
+  --fact-h: 48px;
+  --row-h: 60px;
+  --row2-h: 69px;
+  --tile2-h: 70px;
+  --bar-h: 62px;
+  --sheet-head-h: 70px;
+  --ring: 128px;
   --dock-h: 54px;
   --tile: 30px;
-  --bubble-tail-radius: 6px;
   --space-0: 4px;
   --space-1: 8px;
   --space-1_5: 12px;
@@ -151,13 +161,15 @@
   --ok-soft: rgba(52, 199, 89, 0.16);
   --warn-soft: rgba(255, 149, 0, 0.16);
   --danger-soft: rgba(255, 56, 60, 0.12);
-  --pill-bg: rgba(0, 0, 0, 0.09);
+  --pill-bg: rgba(0, 0, 0, 0.09); --seg-on: #ffffff;
   --accent-soft: rgba(0, 113, 227, 0.12);
   --accent-line: rgba(0, 113, 227, 0.4);
   --sel-bg: rgba(0, 113, 227, 0.1);
   --sheet-bg: #f2f2f7;
   --sheet-card: #ffffff;
   --sheet-box: #f0f0f3;
+  --tile-orange: #f08300; --tile-green: #2fb350; --tile-violet: #6155f5;
+  --tile-red: #ff383c; --tile-cyan: #00a5cc; --tile-pink: #cb30e0;
   --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
   --glass-solid: #fdfdfe;
   --glass-blur: blur(13px) saturate(1.9) brightness(1.03);
@@ -232,9 +244,9 @@ svg { flex-shrink: 0; }
 @keyframes view-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* ---------- header: the panel's phone header, floating glass shapes over the page ----------
-   The header row paints nothing; each shape is its own glass. On a tab: the title capsule at the
-   start and actions at the end. On a sub-screen: the back circle, then the title capsule. */
-.view-head > div, .view-head .icon-btn, .back-link, .head-btn, .tabbar {
+   The header row paints nothing; each shape is its own glass: the title's capsule (the way back too, on a screen below
+   a tab), and round buttons beside it. */
+.head-title, .head-btn, .tabbar, .pay-bar {
   border: 1px solid var(--glass-line); background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
@@ -255,54 +267,38 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);
 }
-.view-head > div {
-  min-width: 0; height: var(--dock-h); padding: 0 var(--space-2_5);
-  display: flex; flex-direction: column; justify-content: center; gap: 0;
+.head-title {
+  min-width: 0; height: var(--dock-h); padding: 0 var(--space-2);
+  display: flex; flex-direction: column; justify-content: center;
   border-radius: var(--control-radius);
 }
-.view-head .muted.sm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.view-head [dir="ltr"] { text-align: right; }
-.view-head h1 {
-  font-size: var(--fs-4); font-weight: 700; line-height: 1.3;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.head-title .muted.sm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head-title h1 { min-width: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* With a caption above it the title steps down one size, like the panel's brand capsule. */
-.view-head > div:has(> .muted) h1 { font-size: var(--fs-3); line-height: 1.25; }
+.head-title:has(> .muted) h1 { font-size: var(--fs-3); line-height: 1.25; }
 /* Home with a saved photo: the photo's circle, then the caption and the name beside it. */
-.view-head > div:has(> .brand-logo) { display: grid; grid-template-columns: var(--ctl-h) minmax(0, 1fr); align-content: center; column-gap: var(--space-1); padding-inline-start: var(--space-0); }
+.head-title:has(> .brand-logo) { display: grid; grid-template-columns: var(--ctl-h) minmax(0, 1fr); align-content: center; column-gap: var(--space-1); padding-inline-start: var(--space-0); }
 .brand-logo { grid-row: 1 / span 2; align-self: center; width: var(--ctl-h); height: var(--ctl-h); border-radius: 50%; object-fit: cover; }
 .brand-logo + h1 { grid-row: 1 / span 2; align-self: center; }
-.view-head .icon-btn { width: var(--dock-h); height: var(--dock-h); margin-inline-start: auto; }
+/* The whole capsule is the way back, not only its chevron. */
+.head-title:has(.back-link) { padding: 0; }
 .back-link {
-  position: sticky; top: var(--hdr-top); z-index: 15; align-self: start;
-  width: var(--dock-h); height: var(--dock-h); padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 50%; color: var(--fg); cursor: pointer;
+  display: flex; align-items: center; gap: var(--space-1); width: 100%; height: var(--dock-h); padding: 0 var(--space-2);
+  border: 0; border-radius: var(--control-radius); background: none; color: var(--fg); font-weight: 700; cursor: pointer;
 }
-.back-link > span {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-}
-/* A sub-screen puts the back circle and the title capsule on one header row. */
-.view:has(> .back-link) { display: grid; grid-template-columns: var(--dock-h) minmax(0, 1fr); column-gap: var(--space-1); }
-.view:has(> .back-link) > * { grid-column: 1 / -1; }
-.view:has(> .back-link) > .back-link { grid-column: 1; grid-row: 1; }
-.view:has(> .back-link) > .view-head { grid-column: 2; grid-row: 1; }
+.back-link bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head-end { display: flex; gap: var(--space-1); margin-inline-start: auto; }
 
-/* The action circle at the header's end. */
+/* A round button of the header. */
 .head-btn {
-  position: relative; width: var(--dock-h); height: var(--dock-h); flex-shrink: 0; margin-inline-start: auto; padding: 0;
+  position: relative; width: var(--dock-h); height: var(--dock-h); flex-shrink: 0; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%; color: var(--fg); cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .head-btn:active { transform: scale(0.96); }
 /* On the circle's shoulder, where its edge curves away, like the panel's inbox count. */
-.head-count {
-  position: absolute; top: 2px; left: 0; min-width: 18px; height: 18px; padding: 0 var(--space-0);
-  display: flex; align-items: center; justify-content: center;
-  border-radius: var(--control-radius); background: var(--danger-solid); color: var(--on-solid);
-  font-size: var(--fs-1); font-weight: 700; line-height: 1;
-}
+.head-count { position: absolute; top: 2px; left: 0; }
 
 /* ---------- who or what the screen is about ---------- */
 .who { padding: var(--space-0) var(--space-2) 0; text-align: center; }
@@ -320,21 +316,59 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .group > :is(.btn, .btn-row):not(:first-child) { margin-top: var(--space-1_5); }
 .group > :is(.btn, .btn-row) + .card { margin-top: var(--space-1_5); }
-.group-title { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; }
+.group-title { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 18px; }
+.group-body { display: flex; flex-direction: column; gap: var(--space-2_5); }
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--cmp-h); }
 /* Words on the page itself: before a list, or as a footnote under a card. */
 .lead, .foot { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); }
 .sheet :is(.lead, .foot) { padding-inline: 0; }
 
-/* ---------- the one figure of a screen (points, today's sales) ---------- */
-.headline { gap: var(--space-hair); padding-block: var(--space-2); }
-.headline-value { font-size: var(--fs-5); font-weight: 700; line-height: 1.35; }
-.headline-value small { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 400; }
+/* ---------- the one figure of a screen (the purse, points, today's sales) ---------- */
+.hero { font-size: var(--fs-hero); font-weight: 700; line-height: 44px; }
+.hero small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; line-height: 1; }
+.card.headline { gap: var(--space-hair); text-align: center; }
+.headline > :is(.btn-row, .left) { margin-top: var(--space-1_5); text-align: start; }
+.card-title { min-width: 0; font-size: var(--fs-3); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card.sales-card { width: 100%; border: 0; gap: 0; color: var(--fg); text-align: start; }
+button.sales-card { cursor: pointer; }
+.sales-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.sales-head svg { color: var(--muted-fg); margin-inline-end: var(--chev-pull); }
+/* Seven days as columns; today is the accent. */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); margin-top: var(--space-2); }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); color: var(--muted-fg); font-size: var(--fs-1); }
+.week-plot { height: 72px; display: flex; align-items: flex-end; }
+.week-plot i { width: 22px; border-radius: var(--r-bar) var(--r-bar) 0 0; background: var(--fill); }
+.week-day.is-today i { background: var(--accent); }
+
+/* ---------- shortcuts and figures: small cards of 22 ---------- */
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
+.tile {
+  position: relative; min-width: 0; padding: var(--space-2) var(--space-0); display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  border: 0; border-radius: var(--inner-radius); background: var(--card); color: var(--fg); font-size: var(--fs-2); font-weight: 600; cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.tile:active, button.figure:active { transform: scale(0.97); }
+.tile > span:not([class]) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile > .count { position: absolute; top: var(--space-1); left: 50%; margin-left: calc(-1 * (var(--space-3) + var(--space-0))); }
+.figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); }
+.figure {
+  min-width: 0; padding: var(--space-1_5) var(--space-2); display: flex; flex-direction: column; gap: var(--space-0);
+  border: 0; border-radius: var(--inner-radius); background: var(--card); color: var(--fg); text-align: start;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+button.figure { cursor: pointer; }
+.figure:only-child { grid-column: 1 / -1; }
+.figure-label { font-size: var(--fs-2); font-weight: 600; }
+.figure-value { height: 36px; display: flex; align-items: center; font-size: var(--fs-5); font-weight: 700; white-space: nowrap; }
+.figure-value.is-mid { font-size: var(--fs-who); }
+.figure-value.is-long { font-size: var(--fs-4); }
+.figure-sub { min-height: 20px; color: var(--muted-fg); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- what is left: a figure and a bar that empties ---------- */
-.usage-card { gap: var(--space-2); }
 .left { display: block; }
 .left-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
-.left-line strong { font-size: var(--fs-4); font-weight: 600; white-space: nowrap; }
+.left-line { font-size: var(--fs-2); line-height: 20px; }
+.left-line strong { font-weight: 600; white-space: nowrap; }
 .left-line small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .left-bar {
   display: block; height: 8px; margin-top: var(--space-1); overflow: hidden;
@@ -343,14 +377,28 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .left-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .left-bar.is-warn i { background: var(--warn-solid); }
 .left-bar.is-danger i { background: var(--danger-solid); }
-/* The place of a figure that is on its way, so the page does not jump when it lands. */
-.left.is-waiting { height: 42px; border-radius: var(--r-mark); background: var(--bar-track); animation: pulse 1.2s var(--ease-standard) infinite alternate; }
-.service-card {
-  width: 100%; border: 0; color: var(--fg); font-size: var(--fs-3); text-align: start; cursor: pointer; gap: var(--space-2);
-}
-.service-card-name { display: flex; flex-direction: column; min-width: 0; }
-.service-card-name strong { font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; text-align: start; }
-.service-card-name > span { display: flex; align-items: center; gap: var(--space-0); min-width: 0; }
+
+/* ---------- what is left of a service: two rings that empty ---------- */
+.rings { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1_5); justify-items: center; }
+.ring { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); }
+.ring-dial { position: relative; width: var(--ring); height: var(--ring); }
+.ring-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: var(--bar-track); stroke-width: 11; }
+.ring-left { stroke: var(--accent); }
+.ring.is-warn .ring-left { stroke: var(--warn-solid); }
+.ring.is-danger .ring-left { stroke: var(--danger-solid); }
+.ring-words { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--fg); text-align: center; }
+.ring-words strong { font-size: var(--fs-5); font-weight: 700; line-height: 34px; }
+.ring-words strong.is-mid { font-size: var(--fs-who); }
+.ring-words strong.is-long { max-width: 88px; font-size: var(--fs-4); line-height: 1.4; }
+.ring-words small { color: var(--muted-fg); font-size: var(--fs-2); }
+/* The place of the rings while the panel answers, so the page does not jump when they land. */
+.rings.is-waiting i { width: var(--ring); height: calc(var(--ring) + 28px); display: grid; }
+.rings.is-waiting i::before { content: ""; width: var(--ring); height: var(--ring); border-radius: 50%; box-shadow: inset 0 0 0 11px var(--bar-track); animation: pulse 1.2s var(--ease-standard) infinite alternate; }
+.service-card { gap: var(--space-2); }
+.service-open { width: 100%; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); border: 0; background: none; color: var(--fg); text-align: start; cursor: pointer; }
+.service-card-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-width: 0; }
+.service-card-name .state { flex-shrink: 0; }
+.service-card-own { margin-top: calc(-1 * var(--space-1_5)); align-self: flex-start; }
 
 /* Persian digits in a number box, as in the panel (panel-look.css); the typed value stays plain. */
 input[inputmode="numeric"] { font-feature-settings: "ss01"; }
@@ -359,20 +407,27 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .row-icon {
   width: var(--tile); height: var(--tile); flex-shrink: 0; border-radius: var(--r-tile);
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: var(--accent-fg);
+  background: var(--tile-gray); color: var(--on-solid);
 }
-.row-icon.is-warn { background: var(--waiting); color: var(--on-solid); }
+.row-icon svg { stroke-width: 2; }
+.row-icon.is-orange { background: var(--tile-orange); }
+.row-icon.is-blue { background: var(--tile-blue); }
+.row-icon.is-green { background: var(--tile-green); }
+.row-icon.is-violet { background: var(--tile-violet); }
+.row-icon.is-red { background: var(--tile-red); }
+.row-icon.is-cyan { background: var(--tile-cyan); }
+.row-icon.is-pink { background: var(--tile-pink); }
 
 /* ---------- cards ---------- */
 .card {
   background: var(--card);
   border-radius: var(--radius);
   padding: var(--space-2);
-  display: flex; flex-direction: column; gap: var(--space-1_5);
+  display: flex; flex-direction: column; gap: var(--space-2);
 }
 .card.inset { background: var(--box-bg); border-radius: var(--inner-radius); padding: var(--space-2); gap: var(--space-1); }
 /* Rows run to the card's edges; its round corners cut the first and last row's touch shade. */
-.list-card { padding: 0 var(--space-2); gap: 0; overflow: hidden; }
+.list-card { padding: 0; gap: 0; overflow: hidden; }
 
 /* The state of a thing is a word in its colour, never a capsule. */
 .badge { color: var(--muted-fg); font-weight: 600; }
@@ -405,15 +460,12 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.ghost { --btn-bg: var(--fill); --btn-fg: var(--fg); }
 .btn.is-danger { --btn-bg: var(--danger-solid); --btn-fg: var(--on-solid); }
+.btn.is-soft-danger { --btn-bg: var(--danger-soft); --btn-fg: var(--danger); }
 .btn.is-warn { --btn-bg: var(--warn-soft); --btn-fg: var(--warn); }
 .btn.is-copied { --btn-bg: var(--ok-soft); --btn-fg: var(--ok); }
 .btn.sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .btn.sm svg { width: 16px; height: 16px; }
 .btn.block { width: 100%; }
-/* A primary action sits a little apart from the content it acts on. */
-:is(.card, .topup-form, .receipt-form, .ticket-form, .code-form) > :is(.btn, .btn-row, .btn-col):not(:first-child) {
-  margin-top: var(--space-1);
-}
 /* Equal buttons in one row while their labels fit; a button that would be squeezed moves to the next row instead. */
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .btn-row .btn { flex: 1 1 0; min-width: min(100%, max-content); padding-inline: var(--space-1_5); white-space: nowrap; }
@@ -428,50 +480,58 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 }
 .icon-btn:active { transform: scale(0.96); }
 
-/* ---------- the one row ---------- */
+/* ---------- the one row: 16 from the card's edge, 12 above and below ---------- */
 .list-row {
   position: relative; width: 100%; min-height: var(--row-h);
-  display: flex; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-1) 0; border: 0; background: none; color: var(--fg);
-  font-size: var(--fs-3); line-height: 1.5; text-align: start; cursor: pointer;
+  display: flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-1_5) var(--space-2); border: 0; background: none; color: var(--fg);
+  font-size: var(--fs-3); line-height: 22px; text-align: start; cursor: pointer;
 }
-.list-row.is-two { min-height: var(--row2-h); }
-.list-row.has-tile { min-height: 58px; }
-/* The hairline starts where the words do, past the square. */
+/* The words of two lines sit a little lower than their boxes, so the box starts higher. */
+.list-row.is-two { min-height: var(--row2-h); padding-block-end: calc(var(--space-1) - 1px); }
+.list-row.has-tile { gap: var(--space-1_5); }
+.list-row.has-tile.is-two { min-height: var(--tile2-h); }
+.list-row:has(> .fact-ico) { gap: var(--space-1_5); }
+.list-row.is-fact { min-height: var(--fact-h); padding-block: var(--space-1); }
+/* The hairline starts where the words do, past the square or the icon. */
 .list-card > :not(:last-child)::after {
-  content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 1px; background: var(--border);
+  content: ""; position: absolute; bottom: 0; inset-inline: var(--space-2); height: 1px; background: var(--border);
 }
-.list-card > :has(> .fact-ico):not(:last-child)::after { inset-inline-start: calc(20px + var(--space-1_5)); }
-.list-card > .has-tile:not(:last-child)::after { inset-inline-start: calc(var(--tile) + var(--space-1_5)); }
-/* A touched row is shaded to the card's edges. */
-button.list-row::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--space-2)); background: var(--fg); opacity: 0; pointer-events: none; }
+.list-card > :has(> .fact-ico):not(:last-child)::after { inset-inline-start: calc(var(--space-2) + 18px + var(--space-1_5)); }
+.list-card > .has-tile:not(:last-child)::after { inset-inline-start: calc(var(--space-2) + var(--tile) + var(--space-1_5)); }
+button.list-row::before { content: ""; position: absolute; inset: 0; background: var(--fg); opacity: 0; pointer-events: none; }
 button.list-row:active::before { opacity: 0.06; }
-.list-row:focus-visible, .faq-item > summary:focus-visible { outline-offset: -2px; }
+.list-row:focus-visible, .faq-item > summary:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 div.list-row { cursor: default; }
-.row-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
-.row-title { max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.row-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
+.row-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.row-title { min-width: 0; font-size: var(--fs-row); font-weight: 600; overflow-wrap: anywhere; }
 .row-title[dir] { text-align: right; }
-.row-sub { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; overflow-wrap: anywhere; }
+.row-sub { color: var(--muted-fg); font-size: var(--fs-2); line-height: 20px; overflow-wrap: anywhere; }
+/* A row that opens says its name and its line once each; the rest is on what it opens. */
+button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub .is-warn { color: var(--warn); }
 .row-sub .is-danger { color: var(--danger); }
-.row-end { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; align-items: flex-end; text-align: end; }
-.row-value { font-weight: 600; overflow-wrap: anywhere; }
+.row-end { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-0); text-align: end; }
+.row-value { font-size: var(--fs-row); font-weight: 700; overflow-wrap: anywhere; }
 .row-value small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .row-value.is-ok { color: var(--ok); }
 .row-value.is-warn { color: var(--warn); }
 .row-value.is-danger { color: var(--danger); }
-.row-end .badge { font-size: var(--fs-2); }
-.row-when { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.row-end .badge { font-size: var(--fs-2); line-height: 20px; }
+.row-when, .has-tile .row-value { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* A named value: the name is quiet and the value is what is read. */
-.list-row.is-fact .row-title { color: var(--muted-fg); font-weight: 400; }
+.list-row.is-fact .row-title { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 400; overflow: visible; }
+.list-row.is-fact .row-value { font-size: var(--fs-3); font-weight: 600; }
+.list-row.is-fact .badge { font-size: var(--fs-3); }
 .list-row > svg:last-child { flex-shrink: 0; color: var(--muted-fg); }
+.list-row > svg:last-child:not(:has(path + path)) { stroke-width: 2; }
 /* The chevron's drawing, not its empty box, ends at the row's edge. */
-:is(.list-row, .plan-option) > svg[width="16"]:last-child { margin-inline-end: var(--chev-pull); }
-.list-row.is-danger { color: var(--danger); }
-.list-row.is-danger > svg:last-child { color: inherit; }
-.copy-row .row-title { font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.receipt-photo { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius); background: var(--card-2); }
-.receipt-text { margin: 0; padding: var(--space-2); border-radius: var(--radius); background: var(--card-2); overflow-wrap: anywhere; }
+:is(.list-row, .plan-option) > svg[width="16"]:last-child:not(:has(path + path)) { margin-inline-end: var(--chev-pull); }
+.copy-row { min-height: var(--tile2-h); }
+.copy-row > .copy-cap { pointer-events: none; }
+.receipt-photo { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--inner-radius); background: var(--card-2); }
+.receipt-text { margin: 0; padding: var(--space-2); border-radius: var(--inner-radius); background: var(--card-2); overflow-wrap: anywhere; }
 /* The panel's switch: a 56×28 track (green when on) inside a 46-high hit area; only the thumb moves. */
 .switch {
   --sw-travel: 22px;
@@ -500,18 +560,18 @@ div.list-row { cursor: default; }
 .faq-item > summary::-webkit-details-marker { display: none; }
 .faq-item > summary > svg:last-child { color: var(--muted-fg); flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-out); }
 .faq-item[open] > summary > svg:last-child { transform: rotate(-90deg); }
-.faq-answer { margin: 0; padding: 0 0 var(--space-2); color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.8; }
+.faq-answer { margin: 0; padding: 0 var(--space-2) var(--space-2); color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.8; }
 /* Segmented control: the panel's capsule strip; the chosen part is a neutral pill. */
 .seg {
-  display: flex; gap: var(--space-1); min-height: var(--ctl-h); padding: var(--track-pad);
-  border-radius: var(--control-radius); background: var(--card);
+  display: flex; height: var(--ctl-h); flex-shrink: 0; padding: var(--track-pad);
+  border-radius: var(--control-radius); background: var(--fill); overflow-x: auto; scrollbar-width: none;
 }
 .seg button {
-  flex: 1 1 0; min-height: var(--cmp-h); border: 0; border-radius: var(--control-radius); background: transparent;
-  color: var(--muted-fg); font: inherit; font-size: var(--fs-3); font-weight: 500; cursor: pointer;
+  flex: 1 0 auto; height: 40px; padding: 0 var(--space-1_5); display: flex; align-items: center; justify-content: center; gap: var(--space-0);
+  border: 0; border-radius: var(--control-radius); background: transparent;
+  color: var(--fg); font: inherit; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; cursor: pointer;
 }
-.seg button[aria-pressed="true"] { background: var(--pill-bg); color: var(--fg); font-weight: 600; }
-.card .seg { background: var(--box-bg); }
+.seg button[aria-pressed="true"] { background: var(--seg-on); }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of words. */
@@ -583,8 +643,8 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 .wheel-facts { color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
 .chip-word { padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--box-bg); font-size: var(--fs-2); }
 /* Work or news that waits, counted in red at the row's end. */
-.count {
-  min-width: 22px; height: 22px; padding: 0 var(--space-0); flex-shrink: 0;
+:is(.count, .head-count, .nav-count) {
+  min-width: 18px; height: 18px; padding: 0 var(--space-0); flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);
   background: var(--danger-solid); color: var(--on-solid); font-size: var(--fs-1); font-weight: 700; line-height: 1;
 }
@@ -613,42 +673,53 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 .search-field:focus-within { box-shadow: 0 0 0 2px var(--accent-line); }
 
 /* ---------- plans and checkout ---------- */
-/* The choices are one card of rows; the round mark alone says which is chosen. */
-.plan-list { padding: 0 var(--space-2); overflow: hidden; border-radius: var(--radius); background: var(--card); }
+/* What is bought is one card per choice; the mark and the accent outline say which is chosen. */
+.plan-cards { display: flex; flex-direction: column; gap: var(--space-1_5); }
+.plan-card {
+  display: flex; align-items: center; gap: var(--space-1_5); padding: var(--space-2);
+  border-radius: var(--radius); background: var(--card); cursor: pointer;
+}
+.plan-card.is-selected { box-shadow: inset 0 0 0 2px var(--accent); }
+/* A few choices that lead on (a renewal, a pack) are one card of rows. */
+.plan-list { overflow: hidden; border-radius: var(--radius); background: var(--card); }
 .plan-option {
   position: relative; width: 100%; display: flex; align-items: center; gap: var(--space-1_5);
-  min-height: var(--row2-h); padding: var(--space-1) 0; border: 0; background: none;
+  min-height: var(--row2-h); padding: var(--space-1_5) var(--space-2); border: 0; background: none;
   color: var(--fg); font-size: var(--fs-3); text-align: start; cursor: pointer;
 }
-.plan-option:not(:last-child)::after { content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 1px; background: var(--border); }
-.plan-option:has(> input):not(:last-child)::after { inset-inline-start: calc(22px + var(--space-1_5)); }
+.plan-option:not(:last-child)::after { content: ""; position: absolute; bottom: 0; inset-inline: var(--space-2); height: 1px; background: var(--border); }
 .plan-option > svg:last-child { flex-shrink: 0; color: var(--muted-fg); }
 .bubble.is-staff { --muted-fg: color-mix(in srgb, var(--fg) 74%, transparent); }
-.plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.plan-meta strong { font-size: var(--fs-3); font-weight: 600; overflow-wrap: anywhere; }
+.plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
+.plan-meta .muted { line-height: 20px; }
+.plan-meta strong { font-size: var(--fs-row); line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
 .plan-meta strong[dir] { text-align: right; }
 /* A tag stands beside the name it tells about, never under it; a long name wraps and the tag keeps its words whole. */
 .plan-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .plan-name strong { min-width: 0; }
 .plan-name .badge { flex-shrink: 0; padding: 1px var(--space-1); border-radius: var(--control-radius); background: color-mix(in srgb, currentColor 12%, transparent); font-size: var(--fs-1); white-space: nowrap; }
-.plan-price { flex-shrink: 0; text-align: end; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
+.plan-price { flex-shrink: 0; display: flex; flex-direction: column; gap: var(--space-0); text-align: end; font-size: var(--fs-row); font-weight: 700; line-height: 22px; white-space: nowrap; }
 /* A reduced price: the old amount over the new one, the end date under it, so the plan's name keeps its line. */
-:is(.plan-price, .is-total > span) :is(s, .muted) { display: block; color: var(--muted-fg); font-weight: 400; font-size: var(--fs-2); }
-.is-total > span:last-child { text-align: end; }
-.sum-row {
-  position: relative; min-height: var(--row-h); padding: var(--space-1) 0;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3);
-}
+.plan-price :is(s, .muted) { display: block; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; line-height: 20px; }
 /* The quiet icon of a label (fact-icons.js). */
 .fact-ico { width: 20px; height: 20px; flex-shrink: 0; margin-inline-start: -2px; fill: none; stroke: var(--muted-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sum-row > .fact-ico + span { margin-inline-end: auto; }
-.sum-row > :last-child { font-weight: 600; text-align: end; overflow-wrap: anywhere; }
-.sum-row.is-total > :last-child { font-size: var(--fs-4); font-weight: 700; }
 /* The unit is small and quiet everywhere, so the figure is what is read. */
-:is(.sum-row, .plan-price, .chip) small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+:is(.plan-price, .chip, .pay-sum) small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .tx-amt { display: inline-flex; gap: var(--space-hair); }
 /* A checkout: the figures in one card, the code field and the buttons on the page under it. */
-.checkout { display: flex; flex-direction: column; gap: var(--space-2); --box-bg: var(--card); }
+.checkout { display: flex; flex-direction: column; gap: var(--space-2_5); }
+/* The amount and the one button of a purchase, over the bar and as wide as it. */
+.pay-bar {
+  position: fixed; z-index: 21; left: calc(var(--safe-left) + var(--space-2)); right: calc(var(--safe-right) + var(--space-2));
+  bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--space-1_5)); height: var(--bar-h);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); padding: var(--space-1); padding-inline-start: var(--space-3);
+  border-radius: var(--control-radius);
+}
+.pay-sum { min-width: 0; display: flex; flex-direction: column; color: var(--muted-fg); font-size: var(--fs-2); line-height: 20px; white-space: nowrap; }
+.pay-sum strong { color: var(--fg); font-size: var(--fs-4); font-weight: 700; line-height: 24px; }
+.pay-bar .btn { flex-shrink: 0; padding-inline: var(--space-2_5); }
+body:has(.pay-bar) { padding-bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--space-1_5) + var(--bar-h) + var(--space-3)); }
+body:has(.pay-bar) .toast { bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--bar-h) + var(--space-3)); }
 
 /* ---------- forms: 46 fields, 16px text so iOS does not zoom ---------- */
 .form-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-3); }
@@ -657,14 +728,18 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
   border-radius: var(--control-radius); border: 0;
   background: var(--box-bg); color: var(--fg);
 }
-.form-field textarea { padding: var(--space-1_5) var(--space-2); resize: vertical; border-radius: var(--inner-radius); }
-.form-field > span:first-child { font-weight: 600; }
+.form-field textarea { padding: var(--space-1_5) var(--space-2); min-height: 98px; resize: none; field-sizing: content; border-radius: var(--inner-radius); }
+.form-field > :is(span, label):first-child { font-weight: 600; }
+.form-field > :first-child .muted { font-weight: 400; }
+/* What is filled in stands on a card; one field, one group of choices, or several fields in a .form-card. */
+form { display: flex; flex-direction: column; gap: var(--space-2_5); }
+.form-card, :is(form, .checkout) > :is(.form-field, .field-group) { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
+.form-card { display: flex; flex-direction: column; gap: var(--space-2); }
+.sheet :is(.form-card, .form-field, .field-group) { --box-bg: var(--sheet-box); }
+.form-field .muted.sm { line-height: 20px; }
 /* Words outside a card start where the words inside it do. */
-:is(.view, .group, .sheet) .form-field > span:first-child, .inline-error { padding-inline: var(--space-2); }
+.inline-error { padding-inline: var(--space-2); }
 :is(.form-field, .code-line, .stepper) :is(input, textarea):focus { box-shadow: inset 0 0 0 2px var(--accent-line); outline: none; }
-.sheet-body form:not([class]) { display: flex; flex-direction: column; gap: var(--space-2); }
-/* A field on the page itself takes the card's colour, or it would sink into the ground. */
-.view > form { --box-bg: var(--card); }
 .check-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-h); }
 /* The panel's own round (one of many) and square (on or off) marks instead of the phone's. */
 input:is([type="radio"], [type="checkbox"]) {
@@ -695,9 +770,9 @@ input[type="checkbox"]:checked::after {
 .auto-form .check-row input:checked::after { transform: translateX(-22px); }
 
 /* ---------- wallet top-up ---------- */
-.topup-form, .receipt-form { display: flex; flex-direction: column; gap: var(--space-2); }
-.field-group { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.field-group legend { padding: 0; margin-bottom: var(--space-1); font-size: var(--fs-3); font-weight: 600; }
+.field-group { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+/* Floated, a legend stands inside the group's padding instead of on its edge. */
+.field-group legend { float: right; width: 100%; padding: 0; font-size: var(--fs-3); font-weight: 600; }
 .chip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
 .chip { position: relative; }
 .chip input:is([type="radio"]) { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
@@ -726,21 +801,18 @@ input[type="checkbox"]:checked::after {
 .file-field:focus-within { box-shadow: inset 0 0 0 2px var(--accent-line); }
 
 /* ---------- support ---------- */
-.ticket-form { display: flex; flex-direction: column; gap: var(--space-2); }
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .bubble {
-  max-width: 86%; padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius);
+  max-width: 86%; padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); line-height: 1.5;
   background: var(--card); overflow-wrap: anywhere;
 }
-/* Chat-bubble tail like the panel's Telegram preview: one small corner on the sender's side. */
-.bubble.is-mine { align-self: flex-start; border-end-start-radius: var(--bubble-tail-radius); }
-.bubble.is-staff { align-self: flex-end; background: var(--accent-soft); border-end-end-radius: var(--bubble-tail-radius); }
+.bubble.is-mine { align-self: flex-start; }
+.bubble.is-staff { align-self: flex-end; background: var(--accent-soft); }
 .bubble-who { display: block; margin-bottom: var(--space-hair); }
 /* Staff desk: an internal note reads as a note, never as a reply the customer saw. */
 .bubble.is-note { background: var(--warn-soft); }
 
 /* ---------- codes ---------- */
-.code-form { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .code-line { display: flex; gap: var(--space-1); }
 .code-line input {
   flex: 1; min-width: 0; min-height: var(--ctl-h); padding: 0 var(--space-2);
@@ -753,15 +825,12 @@ input[type="checkbox"]:checked::after {
   border-radius: var(--control-radius); border: 0; background: var(--box-bg); color: var(--fg);
 }
 .stepper .icon-btn { font-weight: 700; }
-.is-plus { color: var(--ok); }
 
 /* ---------- states ---------- */
-.loading { display: flex; flex-direction: column; gap: var(--space-1_5); }
-/* Placeholders breathe with opacity only (DESIGN_SYSTEM.md §7-1). */
-.skeleton {
-  height: 84px; border-radius: var(--radius); background: var(--card);
-  animation: pulse 1.2s var(--ease-standard) infinite alternate;
-}
+/* Rows on their way: the lines of a row where its words will be; they breathe with opacity only (DESIGN_SYSTEM.md §7-1). */
+.skeleton { height: var(--row2-h); display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); padding: 0 var(--space-2); position: relative; }
+.skeleton i { width: 45%; height: 12px; border-radius: var(--control-radius); background: var(--bar-track); animation: pulse 1.2s var(--ease-standard) infinite alternate; }
+.skeleton i + i { width: 65%; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
@@ -769,24 +838,24 @@ input[type="checkbox"]:checked::after {
 }
 .empty > svg { color: var(--muted-fg); }
 :is(.view, .group, .svc-stack, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }
-/* The panel's notice: a light tint of its tone over the card, a small round mark on the first line, words beside it. */
+/* The panel's notice: a light tint of its tone over the card, a small round mark, one sentence, a neutral capsule. */
 .error-box, .note {
   --note-tone: var(--waiting);
-  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-0);
-  padding: var(--note-air) var(--space-2); padding-inline-start: calc(var(--space-2) + 22px + var(--space-1_5)); border-radius: var(--radius);
+  display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--fact-h);
+  padding: var(--space-1_5) var(--space-2); border-radius: var(--radius);
   background: color-mix(in srgb, var(--note-tone) var(--note-tint), var(--card)); color: var(--fg); font-size: var(--fs-3);
 }
 .error-box { --note-tone: var(--danger-solid); }
-.error-box > .btn { margin-top: var(--space-1); }
-.note > strong { font-weight: 600; }
-.note > span { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; overflow-wrap: anywhere; }
+.note-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); overflow-wrap: anywhere; }
+.note-text strong { font-weight: 600; }
+.note-text > span { color: var(--muted-fg); font-size: var(--fs-2); line-height: 20px; }
+:is(.error-box, .note) > .btn { --btn-bg: var(--card); }
 .error-box::before, .note::before {
-  content: "!"; position: absolute; inset-block-start: 15px; inset-inline-start: var(--space-2);
+  content: "!"; flex-shrink: 0;
   display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
   background: var(--note-tone); color: var(--on-solid); font-size: var(--fs-2); font-weight: 700; line-height: 1;
 }
-:is(.card, .sheet) :is(.error-box, .note) { border-radius: var(--space-2); padding-block: var(--space-1_5); }
-:is(.card, .sheet) :is(.error-box, .note)::before { inset-block-start: 13px; }
+:is(.card, .sheet) :is(.error-box, .note) { border-radius: var(--inner-radius); }
 /* The reason code a customer can quote to support. */
 .error-box .error-code { margin: 0; color: var(--muted-fg); font-size: var(--fs-1); }
 
@@ -806,21 +875,22 @@ input[type="checkbox"]:checked::after {
   border-radius: var(--control-radius);
 }
 .nav-btn {
-  flex: 1; min-width: 0; height: var(--ctl-h);
+  position: relative; flex: 1; min-width: 0; height: var(--ctl-h); padding: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-hair);
   border: 0; border-radius: var(--control-radius); background: none;
-  color: var(--muted-fg); font-size: var(--fs-1); font-weight: 600; line-height: 1.2; cursor: pointer;
+  color: var(--fg); font-size: var(--fs-1); font-weight: 600; line-height: 16px; cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .nav-btn:active { transform: scale(0.96); }
-.nav-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.nav-count { position: absolute; top: 0; right: 50%; margin-right: calc(-1 * (var(--space-3) + 2px)); }
 /* No tabs yet (loading, a failed launch): no empty capsule. */
 .tabbar:is([hidden], :empty) { display: none; }
-/* Admins open on a dashboard that already holds every shortcut, so they get no tab bar. */
+/* Before the tabs are known (loading, the steps before entry) there is no bar to clear. */
 body.no-tabbar { padding-bottom: calc(var(--nav-bottom) + var(--space-3)); }
 body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .nav-icon { display: flex; align-items: center; justify-content: center; }
-.nav-icon svg { width: 20px; height: 20px; }
+.nav-icon svg { width: 21px; height: 21px; }
 .nav-btn.is-active { background: var(--pill-bg); color: var(--link); animation: fade-in var(--motion-med) var(--ease-out); }
 /* The tab just left settles back without the pill. */
 .nav-btn.is-leaving .nav-icon { animation: tab-settle var(--motion-fast) var(--ease-out); }
@@ -841,7 +911,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @keyframes ptr-spin { to { transform: rotate(-360deg); } }
 
 /* ---------- bottom sheet: the panel's phone modal ---------- */
-.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; }
+.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; padding: var(--space-1); padding-bottom: calc(var(--safe-bottom) + var(--space-1)); }
 .sheet[hidden] { display: none; }
 .sheet-backdrop {
   position: absolute; inset: 0; border: 0; background: var(--pop-dim); cursor: pointer;
@@ -852,29 +922,29 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-panel {
   position: relative; width: 100%; overflow-y: auto; overscroll-behavior: contain;
   /* Never under the status bar / Telegram header, never under the home indicator. */
-  max-height: calc(var(--viewport-h) - var(--safe-top) - var(--space-3));
-  padding: 0 calc(var(--safe-right) + var(--space-2_5))
-    calc(max(var(--safe-bottom), var(--space-0)) + var(--space-2)) calc(var(--safe-left) + var(--space-2_5));
-  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  max-height: calc(var(--viewport-h) - var(--safe-top) - var(--safe-bottom) - var(--space-3) - var(--space-1));
+  padding: 0 var(--space-2) var(--space-3);
+  border-radius: var(--sheet-radius);
   --card: var(--sheet-card); --box-bg: var(--sheet-card);
   background: var(--sheet-bg);
-  display: flex; flex-direction: column; gap: var(--space-2);
+  display: flex; flex-direction: column;
   animation: sheet-up var(--sheet-in) var(--ease-out);
 }
-@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
-/* Header: the title and the close circle over the sheet, no line under them. */
+@keyframes sheet-up { from { transform: translateY(calc(100% + var(--space-3))); } to { transform: none; } }
+/* Header: the title in the middle and the close circle at its side, no line under them. */
 .sheet-head {
-  position: sticky; top: 0; z-index: 1;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5);
-  margin-inline: calc(-1 * var(--space-2_5)); padding: var(--space-2_5) var(--space-2_5) var(--space-0);
+  position: sticky; top: 0; z-index: 1; height: var(--sheet-head-h); flex-shrink: 0;
+  display: grid; place-items: center; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--sheet-head-h);
   background: var(--sheet-bg);
 }
-.sheet-head .icon-btn { width: var(--cmp-h); height: var(--cmp-h); }
+.sheet-head .icon-btn { position: absolute; left: var(--space-1_5); top: var(--space-1_5); background: var(--fill); }
 .sheet-head .icon-btn svg { width: 18px; height: 18px; }
-.sheet-head h2 { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head h2 { max-width: 100%; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .card { --box-bg: var(--sheet-box); }
 .sheet .card.inset { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
-.sheet-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.sheet-body { display: flex; flex-direction: column; gap: var(--space-2_5); }
+/* The one main button of a window is a step taller. */
+.sheet-body .btn.block { height: var(--ctl-lg); }
 
 /* ---------- result popup: a glass card in the middle, green for a prize and red for none ----------
    The glass of the header and the tab bar, thicker; the title is for screen readers and the close circle
@@ -890,7 +960,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   animation: pop-in var(--motion-med) var(--ease-out);
 }
 .sheet.is-pop .sheet-head {
-  position: absolute; top: var(--space-1_5); left: var(--space-1_5); z-index: 2;
+  position: absolute; top: 0; left: 0; z-index: 2; width: var(--sheet-head-h);
   margin: 0; padding: 0; border: 0; background: none;
 }
 .sheet.is-pop .sheet-head h2 {
@@ -957,12 +1027,12 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-@media (max-width: 340px) {
+@media (max-width: 359px) {
+  :root { --ring: 112px; }
   /* The price takes a line of its own under the name, so neither is squeezed. */
-  .plan-option { flex-wrap: wrap; }
-  .plan-option > .plan-price { flex: 1 1 100%; min-width: 0; text-align: start; }
-  .plan-option:has(> input) > .plan-price { padding-inline-start: calc(22px + var(--space-1_5)); }
-  .plan-option > .plan-price s { display: inline; }
+  .plan-card, .plan-option { flex-wrap: wrap; }
+  :is(.plan-card, .plan-option) > .plan-price { flex: 1 1 100%; min-width: 0; flex-direction: row; flex-wrap: wrap; gap: 0 var(--space-1); }
+  .plan-card > .plan-price { padding-inline-start: calc(22px + var(--space-1_5)); }
   /* The chevron stays at the row's end, across from the name. */
   .plan-option > svg:last-child { order: 1; }
   .plan-option:has(> svg:last-child) > .plan-price { order: 2; }
@@ -971,5 +1041,5 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   body { max-width: 592px; margin-inline: auto; }
   .sheet-panel { max-width: 560px; margin-inline: auto; }
   /* Fixed bars span the window; on desktop and Telegram Web keep them over the centred column. */
-  .tabbar { left: calc(50% - 280px); right: calc(50% - 280px); }
+  .tabbar, .pay-bar { left: calc(50% - 280px); right: calc(50% - 280px); }
 }

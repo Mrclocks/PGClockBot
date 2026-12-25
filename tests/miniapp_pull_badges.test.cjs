@@ -1,12 +1,12 @@
 "use strict";
 // Mini App pull-to-refresh and shortcut badges.
 const assert = require("node:assert/strict");
-const { loadMiniApp, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const NAV = {
   user: [{ id: "home", label: "خانه", icon: "home" }, { id: "services", label: "سرویس‌ها", icon: "svc" },
     { id: "shop", label: "خرید", icon: "shop" }, { id: "account", label: "حساب", icon: "account" }],
-  admin: [{ id: "home", label: "داشبورد", icon: "home" }, { id: "ops", label: "میانبرها", icon: "ops" }],
+  admin: STAFF_NAV,
 };
 
 function me(persona, extra) {
@@ -20,8 +20,7 @@ function me(persona, extra) {
   };
 }
 
-const OPS = (canReview) => ({ stats: { pending: 4, tickets: 2 }, can_review: canReview, panel_base: "https://panel.example.com",
-  panel_links: [{ id: "finance", label: "مالی", path: "/finance" }, { id: "tickets", label: "تیکت‌ها", path: "/tickets" }] });
+const OPS = (canReview) => ({ stats: {}, today: null, can_review: canReview, ...staffDesk({ pending: 4, tickets: 2 }) });
 
 async function boot(body, { canReview = true, pathname } = {}) {
   const env = loadMiniApp({
@@ -121,15 +120,15 @@ test("customer badges: counts on support and club, «۹۹+» past 99, none for z
   assert.ok(!/class="(head-)?count"/.test(env.element("root").innerHTML), "closed sections show neither tile nor badge");
 });
 
-test("staff counts: receipts open the in-app review, tickets the panel, receipts the finance page without review", async () => {
+test("staff counts: receipts open the in-app review, tickets the panel, receipts the finance page without review; the bell sums them", async () => {
   let env = await boot(me("admin"));
   let html = env.element("root").innerHTML;
-  assert.ok(tile(html, 'data-view="review"').includes('class="count" aria-hidden="true">۴<'));
-  assert.ok(tile(html, 'data-path="/tickets"').includes('class="count" aria-hidden="true">۲<'));
-  assert.equal(html.split('class="count" aria-hidden="true">۴<').length - 1, 1, "receipts are not counted twice");
+  assert.ok(tile(html, 'data-view="finance"').includes("۴ رسید در انتظار"));
+  assert.ok(tile(html, 'data-path="/tickets"').includes("۲ تیکت باز"));
+  assert.ok(html.includes('class="head-count" aria-hidden="true">۶<'), "the bell");
   env = await boot(me("admin"), { canReview: false });
   html = env.element("root").innerHTML;
-  assert.ok(tile(html, 'data-path="/finance"').includes('class="count" aria-hidden="true">۴<'));
+  assert.ok(tile(html, 'data-path="/finance?tab=waiting"').includes("۴ رسید در انتظار"));
 });
 
 test("replying to a ticket re-reads /me so the support badge can drop", async () => {

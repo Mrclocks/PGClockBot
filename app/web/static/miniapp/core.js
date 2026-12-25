@@ -393,9 +393,11 @@
   /** Flash «کپی شد» on the button, then restore its own label. */
   function markCopied(btn) {
     if (!btn) return;
-    // A row keeps its words, so the message says it.
+    // In a row only its capsule changes; a row without one is answered by the message.
     if (/\blist-row\b/.test(String(btn.className || ""))) {
-      toast("کپی شد");
+      const capsule = btn.querySelector && btn.querySelector(".copy-cap > span");
+      if (capsule) markCopied(capsule);
+      else toast("کپی شد");
       return;
     }
     // Only the words change: the button's icon is its own node and stays.

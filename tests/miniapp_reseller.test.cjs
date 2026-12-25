@@ -1,14 +1,14 @@
 "use strict";
 // Mini App «اشتراک نمایندگی»: escaping, one purchase per tap, the generation sent, role gating.
 const assert = require("node:assert/strict");
-const { loadMiniApp, trigger, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 
 function me(persona) {
   return {
     persona, commerce_allowed: true, currency: "تومان", panel_base: "",
-    nav: [{ id: "home", label: "خانه", icon: "home" }, { id: "services", label: "سرویس‌ها", icon: "svc" },
+    nav: persona === "reseller" ? STAFF_NAV : [{ id: "home", label: "خانه", icon: "home" }, { id: "services", label: "سرویس‌ها", icon: "svc" },
       { id: "shop", label: "خرید", icon: "shop" }, { id: "account", label: "حساب", icon: "account" }],
     user: { id: 1, name: "n", role: persona },
     customer: { wallet: 900000, wallet_pay_enabled: true, qr_enabled: true, commerce_allowed: true,
@@ -31,6 +31,7 @@ function boot(persona, subs, posts) {
     if (url === "/api/mini/me") return { status: 200, body: me(persona) };
     if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: [], next_before_id: null } };
     if (url === "/api/mini/reseller/subscription") return { status: 200, body: subs() };
+    if (url === "/api/mini/ops") return { status: 200, body: { stats: {}, today: null, shop: { active: true }, ...staffDesk() } };
     if (method === "POST" && url.startsWith("/api/mini/reseller/")) {
       posts.push({ url, body });
       return { status: 200, body: { ok: true, message: "ok", wallet: 1 } };
@@ -59,27 +60,23 @@ test("a screen opened while the one before still loads its data is filled when t
   let land;
   const held = new Promise((resolve) => { land = resolve; });
   const env = loadMiniApp({ routes: async (method, url) => {
-    if (url === "/api/mini/me") {
-      const body = me("reseller");
-      body.nav.push({ id: "ops", label: "فروشگاه", icon: "store" });
-      return { status: 200, body };
-    }
+    if (url === "/api/mini/me") return { status: 200, body: me("reseller") };
     if (url === "/api/mini/ops") {
       await held;
-      return { status: 200, body: { stats: { revenue: 0 }, shop: { active: true }, panel_links: [], today: null } };
+      return { status: 200, body: { stats: { revenue: 0 }, shop: { active: true }, today: null, ...staffDesk() } };
     }
     return { status: 404, body: { detail: "not found" } };
   } });
   env.mini.app.start();
   await settle();
-  env.mini.app.go("ops");
+  env.mini.app.go("store");
   await settle();
   assert.ok(env.element("root").innerHTML.includes("skeleton"));
   land();
   await settle();
   const html = env.element("root").innerHTML;
   assert.ok(!html.includes("skeleton"), "the loading picture is replaced");
-  assert.ok(html.includes("آمار فروشگاه"));
+  assert.ok(html.includes('data-path="/plans"'));
 });
 
 test("a pack purchase is sent once with the generation of the loaded screen", async () => {
@@ -148,7 +145,7 @@ test("a customer cannot open the subscription screen", async () => {
 
 test("a reseller finds the package on the home screen, and leaves it back to home", async () => {
   const env = await boot("reseller", () => subscription(), []);
-  assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "home row");
+  assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "on the capacity card");
   env.mini.app.go("subscription");
   await settle();
   assert.ok(env.element("root").innerHTML.includes("بازگشت به خانه"));

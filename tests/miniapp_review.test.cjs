@@ -1,12 +1,12 @@
 "use strict";
 // Mini App receipt review: in-app entry, escaping, receipt photo as a blob, one action per tap, way back.
 const assert = require("node:assert/strict");
-const { loadMiniApp, trigger, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const NAV = {
-  admin: [{ id: "home", label: "داشبورد", icon: "home" }, { id: "ops", label: "میانبرها", icon: "ops" }],
-  reseller: [{ id: "home", label: "خانه", icon: "home" }, { id: "ops", label: "فروشگاه", icon: "store" }],
+  admin: STAFF_NAV,
+  reseller: STAFF_NAV,
 };
 const me = (persona) => ({
   persona, nav: NAV[persona], user: { id: 1, name: "a" }, currency: "تومان", panel_base: "https://panel.example.com",
@@ -14,8 +14,7 @@ const me = (persona) => ({
   customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: persona !== "admin", home: { service_count: 0, attention: [], recent: [] } },
 });
 const ops = (canReview) => ({
-  stats: { pending: 2, tickets: 0 }, can_review: canReview, panel_base: "https://panel.example.com",
-  panel_links: [{ id: "finance", label: "مالی", path: "/finance" }], shop: { bot_username: "shop_bot", active: true },
+  stats: {}, today: null, can_review: canReview, ...staffDesk({ pending: 2 }), shop: { bot_username: "shop_bot", active: true },
 });
 const REASONS = [
   { ref: "s.unreadable", title: "تصویر ناخوانا", customer_text: HOSTILE, confirm: false },
@@ -49,7 +48,7 @@ async function boot(persona, overrides, { confirm = true, canReview } = {}) {
 }
 
 async function openQueue(env) {
-  env.mini.app.go("review");
+  env.mini.app.go("finance");
   await settle();
 }
 
@@ -61,27 +60,36 @@ const test = (name, fn) => tests.push([name, fn]);
 
 test("pending receipts open in the app when the account may review, else the panel", async () => {
   let env = await boot("admin");
-  assert.match(env.element("root").innerHTML, /data-action="goto" data-view="review"/);
+  assert.match(env.element("root").innerHTML, /data-action="goto" data-view="finance"/);
   env = await boot("admin", [], { canReview: false });
   const html = env.element("root").innerHTML;
-  assert.ok(!html.includes('data-view="review"') && html.includes('data-action="open-panel"'));
+  assert.ok(!html.includes('data-view="finance"') && html.includes('data-action="open-panel" data-path="/finance?tab=waiting"'));
 });
 
-test("the queue escapes payer and plan names and has a way back per persona", async () => {
-  let env = await boot("admin");
+test("the queue escapes payer and plan names and is part of «مالی»", async () => {
+  for (const persona of ["admin", "reseller"]) {
+    const env = await boot(persona);
+    await openQueue(env);
+    const html = env.element("root").innerHTML;
+    assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
+    assert.ok(html.includes('class="row-title" dir="auto">&lt;img'), "payer names keep their own direction (e.g. @username)");
+    assert.match(html, /data-tab="waiting" aria-pressed="true"/);
+    env.back.handler();
+    assert.equal(env.mini.app.state.view, "home");
+  }
+});
+
+test("a link saved before the redesign still opens its screen, and the window says which receipt it is", async () => {
+  const env = await boot("admin");
   await openQueue(env);
-  let html = env.element("root").innerHTML;
-  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
-  assert.ok(html.includes('class="row-title" dir="auto">&lt;img'), "payer names keep their own direction (e.g. @username)");
-  assert.ok(html.includes("بازگشت به داشبورد"));
-  env.mini.app.ACTIONS.back();
-  assert.equal(env.mini.app.state.view, "home");
-  env = await boot("reseller");
-  await openQueue(env);
-  html = env.element("root").innerHTML;
-  assert.ok(html.includes("بازگشت به فروشگاه"));
-  env.mini.app.ACTIONS.back();
-  assert.equal(env.mini.app.state.view, "ops");
+  await env.mini.app.ACTIONS["open-review"](trigger({ "data-id": 11 }));
+  assert.equal(env.element("sheet-title").textContent, "رسید ۲ از ۲");
+  for (const [old, view] of [["review", "finance"], ["desk", "customers"], ["ops", "store"]]) {
+    const reopened = loadMiniApp({ routes: router("admin"), hash: "#" + old });
+    reopened.mini.app.start();
+    await settle();
+    assert.equal(reopened.mini.app.state.view, view, old);
+  }
 });
 
 test("the receipt photo is fetched with initData and shown from a blob URL that is revoked on close", async () => {
