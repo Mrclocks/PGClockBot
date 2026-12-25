@@ -20,7 +20,7 @@
   {{ card_fact('امتیاز', trust.score | num, unit='از ' ~ (100 | num), sub=trust.label, tone='warn' if trust.is_low else '') }}
   {{ card_fact('رسید ردشده', trust.rejections | num) }}
   {{ card_fact('رسید جعلی', trust.fakes | num) }}
-  {% if customer.telegram_id %}{{ card_copy('آیدی تلگرام', customer.telegram_id) }}{% endif %}
+  {% if customer.telegram_id %}{{ card_copy('آیدی', customer.telegram_id) }}{% endif %}
 {% endcall %}
 {% if fakes_elsewhere %}
 <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر {{ fakes_elsewhere | num }} رسید جعلی از او ثبت کرده‌اند.</span></div>

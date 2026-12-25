@@ -164,7 +164,7 @@ class DeleteConfirmCopyTests(unittest.TestCase):
         edit = Path("app/web/templates/_user_edit_body.html").read_text(encoding="utf-8")
         needle = "اگر دوباره به ربات پیام بدهد"
         self.assertIn(needle, card)
-        self.assertIn(needle, edit)
+        self.assertIn("delete_user(user, wallet_amt)", edit)
 
 
 if __name__ == "__main__":

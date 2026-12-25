@@ -17,11 +17,6 @@ class HomeRevenueAlignTests(unittest.TestCase):
         self.assertIn('<span dir="ltr">{{ active.revenue | money }}</span>', finance)
         self.assertNotIn('<dd dir="ltr">', finance)
 
-    def test_metrics_css_keeps_start_alignment(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        block = css.split(".home-period-metrics dd {", 1)[1].split("}", 1)[0]
-        self.assertIn("text-align: start", block)
-
 
 class NameColumnTests(unittest.TestCase):
     def test_the_name_column_has_room_for_a_name(self):

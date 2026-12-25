@@ -64,7 +64,7 @@
 
   {% call card_group() %}
     {% if u.username %}{{ card_copy('یوزرنیم', '@' ~ u.username) }}{% endif %}
-    {{ card_copy('آیدی تلگرام', u.telegram_id) }}
+    {{ card_copy('آیدی', u.telegram_id) }}
   {% endcall %}
 
   {% call card_actions() %}

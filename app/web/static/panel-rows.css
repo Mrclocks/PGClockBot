@@ -79,6 +79,10 @@
 .person-tags .person-tag + .person-tag { margin: 0; }
 .person-tag--warn { color: var(--warn-fg); }
 .person-tag--danger { color: var(--destructive-fg); }
+/* On the narrowest phones the name comes first: an ordinary trust waits for the card, a low one stays. */
+@media (max-width: 359px) {
+  .li-title .person-tag:has(> .person-tag-ico):not(.person-tag--warn, .person-tag--danger) { display: none; }
+}
 .person-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin: 0; }
 /* The value is read before the line under the name, so it is never the part that is cut. */
 .table-list-sm.li-tap > tbody > tr > td.li-value { grid-area: value; align-self: center; overflow: visible; font-size: var(--fs-row); font-weight: 700; line-height: 22px; }
