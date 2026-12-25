@@ -1794,13 +1794,13 @@ def create_api_app(lifespan=None) -> FastAPI:
         }
 
     @app.get("/manifest.webmanifest")
-    async def pwa_manifest(session: AsyncSession = Depends(get_db)):
+    async def pwa_manifest(theme: str = "dark", session: AsyncSession = Depends(get_db)):
         from fastapi.responses import JSONResponse
 
         from app.services.pwa import build_manifest, load_pwa_settings
 
         cfg = await load_pwa_settings(session)
-        resp = JSONResponse(build_manifest(cfg), media_type="application/manifest+json")
+        resp = JSONResponse(build_manifest(cfg, theme), media_type="application/manifest+json")
         resp.headers["Cache-Control"] = "no-cache"
         return resp
 

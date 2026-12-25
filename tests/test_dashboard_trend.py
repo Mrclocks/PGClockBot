@@ -13,6 +13,7 @@ from app.db.models import BotUser, Order, UserService
 from app.services.dashboard_trend import (
     TEHRAN, change_percent, empty_trend, own_account_summary, sales_trend,
 )
+from app.services.order_target_service import RENEW_NOTE_PREFIX
 from tests.postgres_support import scoped_async_engine
 
 NOW = datetime(2026, 10, 17, 12, 0, tzinfo=TEHRAN)
@@ -67,6 +68,25 @@ class TrendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["previous_total"], 700)
         self.assertEqual(result["change_pct"], 400)
         self.assertTrue(result["has_data"])
+
+    async def test_renewals_and_new_customers_are_counted_per_tehran_day_and_shop(self):
+        async with self.Session() as session:
+            session.add_all([
+                BotUser(id=11, telegram_id=111, referral_code="n1", role="user", created_at=at(0, 0)),
+                BotUser(id=12, telegram_id=112, referral_code="n2", role="user", created_at=at(1, 23)),
+                BotUser(id=13, telegram_id=113, referral_code="n3", role="user", created_at=at(0), is_demo=True),
+                BotUser(id=14, telegram_id=114, referral_code="n4", role="user", created_at=at(0), reseller_id=SHOP),
+            ])
+            for shop, status in ((None, "delivered"), (None, "awaiting_approval"), (SHOP, "delivered")):
+                renewal = order(1, 100, at(2), shop=shop, status=status)
+                renewal.note = f"{RENEW_NOTE_PREFIX}7"
+                session.add(renewal)
+            await session.commit()
+        platform, shop = await self.trend(reseller_id=None), await self.trend(reseller_id=SHOP)
+        self.assertEqual([d["renewals"] for d in platform["days"]], [0, 0, 0, 0, 1, 0, 0])
+        self.assertEqual([d["renewals"] for d in shop["days"]], [0, 0, 0, 0, 1, 0, 0])
+        self.assertEqual([d["new_users"] for d in platform["days"]][-2:], [1, 1])
+        self.assertEqual([d["new_users"] for d in shop["days"]][-2:], [0, 1])
 
     async def test_a_shop_sees_only_its_own_orders(self):
         result = await self.trend(reseller_id=SHOP)
