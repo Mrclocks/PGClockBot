@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, switch_chip, empty_state %}
-{% from "_ds.html" import ds_sec, ico %}
+{% from "_ds.html" import ds_sec, ico, run_card %}
 {% block title %}عملیات گروهی کاربران{% endblock %}
 {% macro seg(name, id, label, options) -%}
 <div class="form-field">
@@ -19,14 +19,8 @@
 {% if job %}
 <div class="card ds" data-bulk-status="/pg/users/bulk/status">
   <div class="form-stack">
-    <div class="upd-hero" data-bulk-hero data-tone="{{ 'warn' if progress.waiting else '' }}">
-      <div class="upd-versions"><div class="upd-ver"><small>کاربر بررسی‌شده</small>
-        <strong><span data-bulk-handled>{{ progress.handled | num }}</span> از <span data-bulk-total>{{ progress.total | num }}</span></strong></div></div>
-      <div class="upd-prog" role="progressbar" aria-labelledby="bulk-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}">
-        <div class="upd-bar"><div class="upd-fill" data-bulk-fill data-percent="{{ progress.percent }}"></div></div>
-        <div class="upd-progline" aria-live="polite"><b id="bulk-step" data-bulk-label>{{ progress.label }}</b><span data-bulk-percent>{{ progress.percent | fa }}٪</span></div>
-      </div>
-    </div>
+    {% set handled_line %}<span data-bulk-handled>{{ progress.handled | num }}</span> از <span data-bulk-total>{{ progress.total | num }}</span> کاربر بررسی شد{% endset %}
+    {% call run_card('bulk', progress.label, progress.percent, 'warn' if progress.waiting else '', handled_line) %}{{ progress.percent | fa }}٪{% endcall %}
     <p class="ds-note">{{ ico('info') }}<span>{{ job.summary | fa }}. می‌توانید صفحه را ببندید؛ کار ادامه دارد.</span></p>
     <form method="post" action="/pg/users/bulk/{{ job.id }}/stop" data-confirm="بقیهٔ کاربران تغییر نمی‌کنند و تغییرهای انجام‌شده برنمی‌گردند." data-confirm-title="توقف عملیات" data-confirm-danger="1" data-confirm-label="توقف">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -40,9 +34,10 @@
 <div class="card ds">
   <div class="form-stack">
     <h2 class="ds-sec-title">بررسی پیش از اجرا</h2>
-    <div class="upd-hero" data-tone="{{ 'warn' if reduces else '' }}">
-      <div class="upd-versions"><div class="upd-ver"><small>کاربر با این شرط‌ها</small><strong>{{ draft.total | num }}</strong></div></div>
-      <p class="upd-meta">{{ draft.summary | fa }}</p>
+    <div class="run-card" data-tone="{{ 'warn' if reduces else '' }}">
+      <small class="run-meta">کاربر با این شرط‌ها</small>
+      <strong class="run-num">{{ draft.total | num }}</strong>
+      <span class="run-meta">{{ draft.summary | fa }}</span>
     </div>
     <p class="ds-note">{{ ico('info') }}<span> {%- if draft.kind == 'expire' %}کاربر بدون انقضا، در انتظار اتصال و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری که زمانش تمام شود همان لحظه منقضی می‌شود.{% endif %} {%- elif draft.kind == 'data_limit' %}کاربر نامحدود و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری با حجم کمتر از این هم تغییر نمی‌کند.{% endif %} {%- elif reduces %}کاربر بدون گروه دیگر، به هیچ سروری وصل نمی‌شود. {%- else %}اعضای فعلی این گروه‌ها تغییر نمی‌کنند.{% endif -%} </span></p>
     <form method="post" action="/pg/users/bulk/{{ draft.id }}/start" data-confirm="{{ draft.summary | fa }} — برای {{ draft.total | num }} کاربر اجرا شود؟ این کار برگشت خودکار ندارد." data-confirm-title="اجرای عملیات گروهی" data-confirm-label="اجرا" data-confirm-warn data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="reason">

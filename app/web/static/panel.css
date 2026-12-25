@@ -296,6 +296,10 @@
   /* The colours Telegram gives a bot's button, as the settings page previews them: fill and text. */
   --tone-primary: rgb(42 171 238 / 0.16); --tone-success: rgb(49 181 69 / 0.16); --tone-danger: rgb(229 57 53 / 0.16);
   --tone-primary-fg: #7dd3fc; --tone-default-fg: var(--muted-fg);
+  /* A Telegram chat drawn in the panel (message_preview): the chat, a message, a plain and a coloured button. */
+  --chat-bg: #161618; --chat-bubble: #2c2c2e; --chat-key: rgb(255 255 255 / 0.14);
+  --chat-key-primary: #1f6fc9; --chat-key-success: #237a3c; --chat-key-danger: #c0353a;
+  --run-ring: 112px;
   /* A customer's coloured tag that has no colour of its own. */
   --tag-default: #22c55e;
   --scroll-thumb: #3f3f46;
@@ -6208,6 +6212,7 @@ html[data-theme="light"] {
   --ok-wash: rgb(22 163 74 / 0.1); --warn-wash: rgb(202 138 4 / 0.1); --danger-wash: rgb(220 38 38 / 0.08); --info-wash: rgb(37 99 235 / 0.08);
   --tone-primary: rgb(14 165 233 / 0.12); --tone-success: rgb(22 163 74 / 0.12); --tone-danger: rgb(220 38 38 / 0.1);
   --tone-primary-fg: #0369a1; --tone-default-fg: #52525b;
+  --chat-bg: #e4e8ee; --chat-bubble: #ffffff; --chat-key: rgb(255 255 255 / 0.66);
   --scroll-thumb: #d4d4d8;
   --shadow-ink: rgb(0 0 0 / 0.14);
   --chart-up: #2563eb;

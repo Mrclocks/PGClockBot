@@ -319,7 +319,43 @@
 .ds .ds-note[data-tone="danger"] { --note-tone: var(--tile-red); }
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
 .ds .ds-note[data-tone="warn"] { --note-tone: var(--tile-orange); }
-/* A restart in progress: the note's words over the update page's bar (restart-wait.js). */
+/* A job that runs now, or one state in a card (run_card, DESIGN_SYSTEM.md §6-4): quiet, centred, its colour the state. */
+.ds .run-card {
+  --tone: var(--brand); --tone-fg: var(--brand-fg);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-0); padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius); background: var(--box-bg, var(--bg-card)); text-align: center;
+}
+.ds .card .run-card { padding-block: var(--space-1); background: none; }
+.ds .run-card[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-text); }
+.ds .run-card[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-text); }
+.ds .run-card[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--danger-text); }
+.ds .run-ring { position: relative; display: grid; place-items: center; width: var(--run-ring); height: var(--run-ring); margin-bottom: var(--space-1_5); }
+.ds .run-ring > * { grid-area: 1 / 1; }
+.ds .run-ring > svg:first-child { width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 8; stroke-linecap: round; }
+.ds .run-track { stroke: color-mix(in srgb, var(--tone) 14%, transparent); }
+.ds .run-arc { stroke: var(--tone); stroke-dasharray: var(--p, 0) 100; transition: stroke-dasharray var(--motion-med) var(--ease-standard), stroke var(--motion-med) var(--ease-standard); }
+.ds .run-ring > b { font-size: var(--fs-5); font-weight: 700; }
+.ds .run-ring > .run-ok, .ds .run-ring > .run-bad { display: none; color: var(--tone-fg); }
+.ds .run-ring > .run-ok { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ds .run-ring > .run-bad { font-size: var(--fs-6); font-weight: 700; line-height: 1; }
+.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring > b { display: none; }
+.ds .run-card[data-tone="ok"] .run-ok { display: block; }
+.ds .run-card[data-tone="err"] .run-bad { display: block; }
+.ds .run-card[data-tone="err"] .run-arc { stroke-dasharray: 100 100; }
+.ds .run-step { font-size: var(--fs-row); font-weight: 600; line-height: 1.6; }
+/* Once it ended the line about what was running goes. */
+.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring ~ .run-meta { display: none; }
+.ds .run-num { font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
+.ds .run-meta { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
+.ds .run-state { color: var(--tone-fg); font-size: var(--fs-3); font-weight: 600; }
+.ds .run-prog { display: flex; flex-direction: column; gap: var(--space-1); }
+.ds .run-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--tone, var(--brand)) 14%, transparent); }
+.ds .run-bar-fill { height: 100%; border-radius: inherit; background: var(--tone, var(--brand)); transform: translateX(calc((100 - var(--p, 0)) * 1%)); transition: transform var(--motion-med) var(--ease-standard); }
+.ds .run-line { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
+.ds .run-line b { color: var(--foreground); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ds .run-arc, .ds .run-bar-fill { transition: none; } }
+
+/* A restart in progress: the note's words over the bar (restart-wait.js). */
 .ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--space-1_5); --tone: var(--brand); }
 /* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
 .ds form[inert] { opacity: 0.5; }
@@ -522,8 +558,8 @@
 }
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
 .ds .ds-add {
-  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
-  font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
+  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-radius: var(--control-radius); background: var(--fill);
+  font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--foreground); cursor: pointer;
 }
 .ds .pay-dest-add-row {
   min-height: var(--ctl-h); border-radius: var(--control-radius); border: 1px solid var(--edge) !important; background: none;
@@ -1025,11 +1061,13 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
 .ds .bc-detail-text { margin: 0; font-size: var(--fs-3); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Buttons under a message: one collapsible row per button inside a framed list. */
-.ds .msg-btns { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: hidden; }
+/* Buttons under a message: one collapsible row per button, then «افزودن دکمه». */
+.ds .msg-btns { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .msg-btns-rows:empty { display: none; }
-.ds .msg-btns .msg-btn:first-child { border-top: 0; }
-.ds .msg-btns-rows:not(:empty) + .ds-add { border-top: 1px solid var(--line); }
+.ds .msg-btns .msg-btn:first-child::before { display: none; }
+/* The rows start and end on the same lines as the other rows of their section. */
+.ds .msg-btns .msg-btn > summary, .ds .msg-btns .msg-btn-body { padding-inline: 0; }
+.ds .msg-btns .msg-btn::before { inset-inline: 0; }
 .ds .msg-btn summary .ds-meta { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .ds .msg-btn-dot, .ds .tg-key::before { flex: 0 0 auto; border-radius: var(--control-radius); }
 .ds .msg-btn-dot { width: 12px; height: 12px; border: 1px solid var(--line); background: var(--card); }
@@ -1052,12 +1090,17 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   .ds .msg-btn-chips { --ds-chip-cols: 2; }
 }
 
-/* The message as the customer sees it: a chat background, the text bubble, then the buttons two to a row. */
+/* The message as the customer sees it: the chat, the bubble on the side messages arrive on, then the buttons two to
+   a row, as wide as the bubble. In a section of its own the section's card is the chat (ds-card-flush). */
 .ds .tg-preview {
-  display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2);
-  border-radius: var(--inner-radius); background: color-mix(in srgb, var(--info) 7%, var(--muted));
+  direction: ltr; display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2);
+  border-radius: var(--inner-radius); background: var(--chat-bg);
 }
-.ds .tg-bubble { padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--card); border: 1px solid var(--line); }
+.ds .ds-card-flush > .tg-preview { border-radius: inherit; }
+.ds .tg-preview > * { direction: rtl; box-sizing: border-box; width: min(100%, 340px); }
+.ds .tg-bubble { overflow: hidden; border-radius: var(--inner-radius) var(--inner-radius) var(--inner-radius) var(--space-0); background: var(--chat-bubble); }
+.ds .tg-bubble:has(+ .tg-keys:not(:empty)) { border-radius: var(--inner-radius); }
+.ds .tg-bubble .tg-text { padding: var(--space-1_5) var(--space-2); }
 .ds .tg-text { margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .ds .tg-text.is-empty { color: var(--muted-fg); }
 .ds .tg-keys { display: flex; flex-direction: column; gap: var(--space-0); }
@@ -1065,14 +1108,15 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .tg-key-row { display: flex; gap: var(--space-0); }
 .ds .tg-key {
   flex: 1 1 0; min-width: 0; min-height: var(--cmp-h); padding: 0 var(--space-1); border: 0; border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--foreground) 9%, var(--card)); color: var(--foreground);
+  background: var(--chat-key); color: var(--foreground);
   font: inherit; font-size: var(--fs-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .ds .tg-key:active { transform: scale(0.96); }
-.ds .tg-key[data-tone="primary"] { background: color-mix(in srgb, var(--info) 22%, var(--card)); color: var(--info-fg); }
-.ds .tg-key[data-tone="success"] { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok-text); }
-.ds .tg-key[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 20%, var(--card)); color: var(--danger-text); }
+/* Telegram paints a coloured button solid, with white words. */
+.ds .tg-key[data-tone="primary"] { background: var(--chat-key-primary); color: var(--btn-main-fg); }
+.ds .tg-key[data-tone="success"] { background: var(--chat-key-success); color: var(--btn-main-fg); }
+.ds .tg-key[data-tone="danger"] { background: var(--chat-key-danger); color: var(--btn-main-fg); }
 @media (prefers-reduced-motion: reduce) { .ds .tg-key { transition: none; } }
 
 /* Saved button sets in their modal. */
