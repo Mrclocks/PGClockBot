@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 from contextlib import asynccontextmanager
 
@@ -107,6 +108,16 @@ def announce_panel_entry(creds: dict, entry: str) -> None:
             creds.get("username") or "admin",
             entry,
         )
+
+
+def settle_startup_objects() -> None:
+    """Exempt what startup created from later garbage collections.
+
+    Modules, models and handlers live as long as the process. Walking hundreds of thousands of them again in
+    every full collection stopped all bots and pages for up to half a second.
+    """
+    gc.collect()
+    gc.freeze()
 
 
 async def attach_bot(bot: Bot) -> None:
@@ -216,6 +227,7 @@ def main() -> None:
         except OSError:
             logger.warning("could not drop the undo copies of the last restore", exc_info=True)
 
+        settle_startup_objects()
         try:
             yield
         finally:
