@@ -291,7 +291,7 @@
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* A note is a page's notice inside a card: the same tint and the same round icon beside its first line. */
 .ds .ds-note {
-  display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--space-2);
+  display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
   background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
@@ -1072,83 +1072,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .msg-preset-copy small { font-size: var(--fs-2); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .msg-preset-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-2); }
 
-/* ===================================================================== 17. Panel update page (DESIGN_SYSTEM.md §6-4)
-   One version card whose colour is its state (data-tone), and a changelog card; side by side on a desktop. */
-.ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
-@media (min-width: 1100px) { .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.ds.upd .upd-card { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
-/* Both titles are as tall as the round button of the first, so the two cards start on one line. */
-.ds.upd .group-head { min-height: var(--ctl-h); }
-.ds.upd .upd-go { width: 100%; }
-
-.ds .upd-hero {
-  --tone: var(--brand); --tone-fg: var(--brand-fg);
-  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-3) var(--space-2) var(--space-2); border-radius: var(--inner-radius);
-  border: 1px solid var(--edge);
-  background: var(--inner-bg);
-}
-.ds .upd-hero[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-fg); }
-.ds .upd-hero[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-fg); }
-.ds .upd-hero[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--destructive-fg); }
-.ds .upd-versions { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-2); }
-.ds .upd-ver { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); }
-.ds .upd-ver small { color: var(--muted-fg); font-size: var(--fs-2); }
-.ds .upd-ver strong {
-  font-size: var(--fs-5); line-height: 1.2; font-weight: 800; color: var(--tone-fg);
-  text-shadow: 0 0 24px color-mix(in srgb, var(--tone) 45%, transparent);
-}
-.ds .upd-ver.is-old strong { color: var(--muted-fg); font-size: var(--fs-4); font-weight: 600; text-shadow: none; }
-.ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--space-0); }
-.ds .upd-arrow .ico { width: 20px; height: 20px; }
-.ds .upd-status {
-  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%;
-  color: var(--tone-fg); font-size: var(--fs-2); font-weight: 600; text-align: center;
-}
-.ds .upd-status i {
-  flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
-  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent);
-}
-.ds .upd-status .ico { flex: 0 0 auto; width: 15px; height: 15px; stroke-width: 2.4; }
-.ds .upd-meta { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
-.ds .upd-prog { width: 100%; display: flex; flex-direction: column; gap: var(--space-1); }
-.ds .upd-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
-.ds .upd-fill {
-  height: 100%; width: 100%; border-radius: inherit; transform-origin: right center; transform: scaleX(calc(var(--p, 0) / 100));
-  background: var(--tone); box-shadow: 0 0 12px color-mix(in srgb, var(--tone) 60%, transparent);
-  transition: transform var(--motion-med) ease;
-}
-.ds .upd-progline { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
-.ds .upd-progline b { color: var(--foreground); font-weight: 600; }
-
-.ds .upd-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.ds .upd-field > span { font-size: var(--fs-3); font-weight: 600; }
-.ds .upd-hint { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
-.ds .upd-note {
-  display: flex; gap: var(--space-1_5); margin: 0; padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.8;
-}
-.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: var(--space-hair); }
-/* While an update runs only its progress and the stay-on-page note show. */
-.ds.upd[data-show-ops="1"] .upd-busy-hide,
-.ds.upd[data-show-ops="0"] .upd-busy-only { display: none; }
-
-.ds .upd-notes { display: flex; flex-direction: column; }
-.ds .upd-notes-ver { margin: var(--space-1_5) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 700; text-align: end; }
-.ds .upd-notes-ver:first-child { margin-top: 0; }
-.ds .upd-note-row { --c: var(--brand-fg); display: flex; flex-direction: column; gap: var(--space-hair); padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
-.ds .upd-note-row:first-child, .ds .upd-notes-ver + .upd-note-row { border-top: 0; padding-top: 0; }
-.ds .upd-note-row[data-tone="fix"] { --c: var(--ok-fg); }
-.ds .upd-note-row[data-tone="security"] { --c: var(--warn-fg); }
-.ds .upd-tag { color: var(--c); font-size: var(--fs-2); font-weight: 600; }
-.ds .upd-note-row p { margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }
-.ds .upd-note-row bdi { color: var(--muted-fg); font-size: var(--fs-1); }
-@media (prefers-reduced-motion: reduce) { .ds .upd-fill { transition: none; } }
-.ds .upd-hero[data-tone="ok"] .upd-status i,
-.ds .upd-hero:not([data-tone="ok"]) .upd-status .ico { display: none; }
-/* While installing, the progress line names the step, so the status capsule would repeat it. */
-.ds.upd[data-show-ops="1"] .upd-hero:not([data-tone="err"]) .upd-status { display: none; }
-
 /* Ticket internal note: staff only, set apart from replies by the warning tone. */
 .ticket-msg--note { background: color-mix(in srgb, var(--warn) 6%, transparent); }
 .ticket-note-form .ds-acc > summary { cursor: pointer; }
@@ -1241,14 +1164,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* The offer to install the panel (_install_hint.html): hidden until install-hint.js finds that it can be installed. */
 .install-hint { display: none; }
 html.can-install .install-hint { display: block; }
+.install-hint .btn { flex: none; }
 /* A small round × in a full-size touch area. */
 html[data-theme] .install-hint .install-hint-close { position: relative; margin-inline: calc(-1 * var(--space-1)); background: none; }
 .install-hint .install-hint-close::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 16%, transparent); }
 .install-hint .install-hint-close svg { position: relative; width: 12px; height: 12px; stroke-width: 2.6; color: var(--muted-fg); }
-.install-steps { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.install-steps[hidden] { display: none; }
-.install-steps li { display: flex; align-items: center; gap: var(--space-1_5); }
-.install-steps strong { font-size: var(--fs-row); font-weight: 600; }
-.install-steps small { font-size: var(--fs-2); }
-.install-step-pic { display: grid; flex: 0 0 auto; place-items: center; width: var(--dock-h); height: var(--dock-h); border-radius: var(--inner-radius); background: var(--bg-card); }
-.install-step-pic svg { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

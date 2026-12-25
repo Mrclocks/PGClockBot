@@ -10,7 +10,7 @@
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
-{% if staff.role == 'pg_staff' %}{{ install_card() }}{{ install_window() }}{% endif %}
+{% if staff.role == 'pg_staff' %}{{ install_card() }}{{ install_window(panel_brand.logo_url if panel_brand is defined and panel_brand and panel_brand.has_custom_logo else '/static/logo.png') }}{% endif %}
 
 {% if ticket_alert %}
 <div class="flash warn home-update-banner">

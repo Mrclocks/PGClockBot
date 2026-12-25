@@ -16,35 +16,52 @@
 </section>
 {%- endmacro %}
 
-{% macro install_steps(platform, steps) -%}
-<ol class="install-steps" data-install-steps="{{ platform }}" hidden>
-  {%- for icon_name, title, note in steps %}
-  <li><span class="install-step-pic" aria-hidden="true">{{ icon(icon_name) }}</span><span class="hub-text"><strong>{{ loop.index | num }}. {{ title }}</strong><small class="muted">{{ note }}</small></span></li>
-  {%- endfor %}
-</ol>
+{# One browser part drawn small: `url` an address bar with a round button in it or beside it, `item` one menu row, `bar`
+   the top bar of a Mac, `ask` the last question. What to tap is blue. Only a picture: the sentence above it says it. #}
+{% macro install_pic(kind, value='') -%}
+<span class="install-pic" dir="ltr" aria-hidden="true">
+  {%- if kind == 'url-in' %}<span class="install-url"><span>panel.example.com</span><i>{{ icon(value) }}</i></span>{{ icon('dots-v') }}
+  {%- elif kind == 'url-by' %}<span class="install-url"><span>panel.example.com</span></span><i>{{ icon(value) }}</i>
+  {%- elif kind == 'item' %}<span class="install-item"><span>{{ value }}</span>{{ icon('plus-square') }}</span>
+  {%- elif kind == 'bar' %}<b>Safari</b><mark>{{ value }}</mark><span>Edit</span><span>View</span>
+  {%- else %}<span class="install-cancel">Cancel</span><mark>{{ value }}</mark>{% endif -%}
+</span>
 {%- endmacro %}
 
-{% macro install_window() -%}
+{% macro install_steps(platform, about, steps) -%}
+<div class="install-guide" data-install-steps="{{ platform }}" hidden>
+  <p class="muted">{{ about }}</p>
+  <ol class="card install-steps">
+    {%- for title, kind, value in steps %}
+    <li><span class="install-step"><b aria-hidden="true">{{ loop.index | num }}</b><strong>{{ title }}</strong></span>{{ install_pic(kind, value) }}</li>
+    {%- endfor %}
+  </ol>
+</div>
+{%- endmacro %}
+
+{% macro install_window(logo='/static/logo.png') -%}
+<link rel="stylesheet" href="/static/panel-install.css?v={{ asset_v('panel-install.css') if asset_v is defined else app_version }}" />
 <div class="ui-modal ds" id="modal-install" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
     {{ ds_modal_head('phone', 'نصب پنل', 'modal-install-title') }}
     <div class="ds-body">
-      {{ install_steps('ios', [
-        ('share', 'دکمهٔ اشتراک‌گذاری را بزنید', 'پایین سافاری؛ اگر نیست، اول «•••» را بزنید'),
-        ('plus-square', 'Add to Home Screen را بزنید', 'در فهرستی که باز می‌شود، کمی پایین‌تر'),
-        ('check', 'Add را بزنید', 'آیکون پنل کنار بقیهٔ اپ‌ها می‌آید')]) }}
-      {{ install_steps('android', [
-        ('dots-v', 'منوی مرورگر را باز کنید', 'سه نقطهٔ بالای صفحه'),
-        ('phone', 'Install app یا Add to Home screen را بزنید', 'نامش در هر مرورگر کمی فرق دارد'),
-        ('check', 'Install را بزنید', 'آیکون پنل کنار بقیهٔ اپ‌ها می‌آید')]) }}
-      {{ install_steps('mac', [
-        ('menu', 'منوی File را باز کنید', 'نوار بالای صفحهٔ مک، در سافاری'),
-        ('plus-square', 'Add to Dock را بزنید', 'نام پنل را همان‌جا می‌شود عوض کرد'),
-        ('check', 'Add را بزنید', 'پنل در Dock می‌ماند')]) }}
-      {{ install_steps('desktop', [
-        ('monitor', 'آیکون نصب را در نوار نشانی بزنید', 'سمت راست نشانی صفحه، در کروم و اج'),
-        ('check', 'Install را بزنید', 'پنل در پنجرهٔ خودش باز می‌شود')]) }}
+      <img class="install-app" src="{{ logo }}" alt="" width="76" height="76" />
+      {{ install_steps('ios', 'آیکونش کنار بقیهٔ اپ‌ها می‌آید', [
+        ('دکمهٔ اشتراک‌گذاری را بزنید؛ اگر نیست، اول «•••»', 'url-by', 'share'),
+        ('این ردیف را بزنید', 'item', 'Add to Home Screen'),
+        ('Add را بزنید', 'ask', 'Add')]) }}
+      {{ install_steps('android', 'آیکونش کنار بقیهٔ اپ‌ها می‌آید', [
+        ('منوی مرورگر را باز کنید', 'url-by', 'dots-v'),
+        ('این ردیف را بزنید؛ شاید Install app باشد', 'item', 'Add to Home screen'),
+        ('Install را بزنید', 'ask', 'Install')]) }}
+      {{ install_steps('mac', 'در پنجرهٔ خودش باز می‌شود و در Dock می‌ماند', [
+        ('بالای صفحه، File را باز کنید', 'bar', 'File'),
+        ('این ردیف را بزنید', 'item', 'Add to Dock…'),
+        ('Add را بزنید', 'ask', 'Add')]) }}
+      {{ install_steps('desktop', 'در پنجرهٔ خودش باز می‌شود، بدون نوار مرورگر', [
+        ('این آیکون را در نوار نشانی بزنید', 'url-in', 'download'),
+        ('Install را بزنید', 'ask', 'Install')]) }}
     </div>
   </div>
 </div>

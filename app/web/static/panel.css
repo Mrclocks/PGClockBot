@@ -2870,7 +2870,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 }
 /* Author .flash { display:flex } would otherwise override UA [hidden] on login */
 /* Inside a card or a window it is one of the boxes there: tighter air and the smaller corner. */
-:is(.card, .ui-modal, .settings-card) .flash:not(.is-floating) { padding: var(--space-1_5); border-radius: var(--space-2); }
+:is(.card, .ui-modal, .settings-card) .flash:not(.is-floating) { padding: var(--space-1_5); border-radius: var(--inner-radius); }
 .card:not(.card-flush) .flash:not(.is-floating) { margin: 0; }
 /* Several notices in a row are one box of rows, not a stack of boxes. */
 .flash:not(.is-floating, [hidden]):has(+ .flash:not(.is-floating, [hidden])) { margin-bottom: 1px; border-end-start-radius: 0; border-end-end-radius: 0; }

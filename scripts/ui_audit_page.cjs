@@ -5,7 +5,7 @@
 
 /** Sizes, gaps, radii, fonts, spills and scroll of what is open now: the front window, or else the page. */
 function measureLayout() {
-  const FONTS = [12, 13, 15, 16, 17, 22, 28], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
+  const FONTS = [12, 13, 15, 16, 17, 22, 28, 34, 64], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
   // A button that is a row of a card or of the «⋯» window has at least the height of such a row.
   const CARD_ROW = 48;
   const isCardRow = (el) => Boolean(el.closest('.card-rows'));
