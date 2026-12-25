@@ -56,4 +56,6 @@ jobs:
         run: python scripts/memory_check.py
 
       - name: Python compatibility tests
-        run: python -m pytest tests/test_py_compat.py tests/test_aiogram_loading.py -q -p no:cacheprovider
+        env:
+          DATABASE_URL: "postgresql+asyncpg://pgclock:import-check@127.0.0.1:5432/pgclock"
+        run: python -m pytest tests/test_py_compat.py tests/test_aiogram_loading.py tests/test_bot_state_key.py -q -p no:cacheprovider
