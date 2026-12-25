@@ -16,9 +16,9 @@ from app.services.users import set_setting
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 
-async def failing_suggestion(session: AsyncSession, **_kwargs: object) -> list:
+async def failing_suggestion(session: AsyncSession, _ids: list[int], **_kwargs: object) -> dict:
     await session.execute(text("SELECT * FROM no_such_table"))
-    return []
+    return {}
 
 
 class ReceiptSuggestionFailureTests(RoutesHarness):
@@ -35,7 +35,7 @@ class ReceiptSuggestionFailureTests(RoutesHarness):
 
     async def test_a_failed_suggestion_still_shows_every_payment(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
-        with patch("app.services.receipt_matching.suggest_receipt_matches", failing_suggestion):
+        with patch("app.services.receipt_matching.receipt_matches", failing_suggestion):
             response = await self.client.get("/finance?tab=payments", headers={"cookie": cookie})
         self.assertEqual(response.status_code, 200)
         self.assertIn("پرداخت ۷۱", response.text)
@@ -44,9 +44,11 @@ class ReceiptSuggestionFailureTests(RoutesHarness):
     async def test_staff_without_the_finance_settings_still_follow_the_shops_choice(self) -> None:
         asked: list[int] = []
 
-        async def suggestion(_session: AsyncSession, *, window_minutes: int, **_kwargs: object) -> list:
+        async def suggestion(
+            _session: AsyncSession, _ids: list[int], *, window_minutes: int, **_kwargs: object
+        ) -> dict:
             asked.append(window_minutes)
-            return []
+            return {}
 
         def allowed(_authz: object, permission: str, **_kwargs: object) -> bool:
             return permission != "shop_settings"
@@ -60,7 +62,7 @@ class ReceiptSuggestionFailureTests(RoutesHarness):
         cookie = f"session={self.signer.dumps(SHOP_SESSION)}"
         with (
             patch("app.api.finance_pages.can_shop", allowed),
-            patch("app.services.receipt_matching.suggest_receipt_matches", suggestion),
+            patch("app.services.receipt_matching.receipt_matches", suggestion),
         ):
             response = await self.client.get("/finance?tab=payments", headers={"cookie": cookie})
             self.assertEqual(response.status_code, 200)
