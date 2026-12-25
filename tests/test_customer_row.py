@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from app.db.models import BotUser, Plan, UserService
 from app.services.color_tags import color_tag_meta

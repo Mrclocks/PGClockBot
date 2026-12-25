@@ -8,7 +8,10 @@ import unittest
 
 from jinja2 import Environment, FileSystemLoader
 
+from app.services.numbers import to_fa_digits
+
 ENV = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
+ENV.filters["fa"] = to_fa_digits
 ENV.globals["guide_topics"] = {"plans": {"href": "/help/plans/"}}
 IMPORT = '{% from "macros.html" import page_header, act_label %}'
 SPAN = re.compile(r'<span class="(?P<cls>act-long)"(?P<attrs>[^>]*)>(?P<text>[^<]*)</span>')
@@ -103,6 +106,21 @@ class PageHeaderTests(unittest.TestCase):
         for match in SPAN.finditer(html):
             self.assertIn('dir="auto"', match["attrs"])
 
+    def test_the_gear_is_also_a_row_of_the_menu_only_beside_a_primary_action(self) -> None:
+        # The narrowest phones have no room for a third circle; with two circles the gear keeps its place.
+        body = (
+            "{%% call(slot) page_header('plans', 'پلن‌ها', settings='/s') %%}"
+            "{%% if slot == 'more' %%}<a class=\"btn\">x</a>{%% endif %%}%s{%% endcall %%}"
+        )
+        alone = render(body % "")
+        beside = render(body % "{% if slot == 'primary' %}<button class=\"btn\">+</button>{% endif %}")
+        self.assertEqual((alone.count('href="/s"'), alone.count("page-settings-row")), (1, 0))
+        self.assertEqual((beside.count('href="/s"'), beside.count("page-settings-row")), (2, 1))
+
+    def test_a_copied_value_of_a_card_ends_with_the_copy_capsule(self) -> None:
+        html = ENV.from_string('{% from "_card_rows.html" import card_copy %}{{ card_copy("آیدی", "<7>") }}').render()
+        self.assertIn('<button type="button" class="magic-link-copy" data-copy="&lt;7&gt;"', html)
+        self.assertNotIn('<button type="button" class="card-row"', html)
 
 if __name__ == "__main__":
     unittest.main()

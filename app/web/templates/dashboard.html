@@ -5,11 +5,8 @@
 {% block title %}نمای کلی فروشگاه{% endblock %}
 {% block content %}
 {% set home_of = ('/finance?tab=reports', 'گزارش مالی') if in_finance | default(false) else ('/panel-settings', 'تنظیمات') %}
-{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back=home_of[0], back_label=home_of[1]) %}
-  {%- if slot == 'primary' and viewer.can_settings %}
-  <a class="btn btn-ghost page-act-icon" href="{{ '/settings?tab=bot' if viewer.shop_id is none else '/shop-settings' }}">{{ act_label('تنظیمات ربات', icon_name='bot-settings') }}</a>
-  {%- endif %}
-{% endcall %}
+{{ page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back=home_of[0], back_label=home_of[1],
+               settings=('/settings?tab=bot' if viewer.shop_id is none else '/shop-settings') if viewer.can_settings else none, settings_label='تنظیمات ربات') }}
 
 {#- First on the page (owner only): the bot server's CPU and memory, before the shop's numbers. #}
 {% if host_gauges %}

@@ -82,7 +82,7 @@ class PersonTagsTests(PostgresTestCase):
 
 
 class PersonTagMarkupTests(unittest.TestCase):
-    def render(self, name: str, words: list[Word] | None) -> str:
+    def render(self, name: str, words: list[Mark] | None) -> str:
         return str(getattr(templates.env.get_template("macros.html").make_module({}), name)(words))
 
     def test_a_list_writes_the_first_tag_and_counts_the_rest_inside_it(self) -> None:

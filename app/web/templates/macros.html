@@ -266,7 +266,7 @@
 {%- call _tag(word, 'ریسک: ' ~ word.text) -%}{{ word.text }}{%- endcall -%}
 {%- endfor -%}
 {%- for word in words if word.kind == 'trust' -%}
-{%- call _tag(word, word.text ~ ' از ' ~ (100 | fa)) -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
+{%- call _tag(word, word.text ~ ' از ۱۰۰') -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
 {%- endfor -%}
 {%- endmacro %}
 
@@ -365,9 +365,11 @@
    The page's guide is the link at its end; «؟» beside the title is only for a page without that link.
    ``back`` turns the page into a detail page: a back arrow at the start of the title capsule replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
+   ``settings`` is the address of the section's own settings: a gear between «⋯» and the primary action, on every section
+   that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
    ``note`` is one short word group beside the title (the date on «امروز»).
    ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true) -%}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
@@ -379,11 +381,13 @@
     {%- endif %}
     {{ page_title(icon_name, title, tone, help, note) }}
   </div>
-  {%- if has_primary or has_more %}
+  {%- if has_primary or has_more or settings %}
   <div class="page-head-actions">
     {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
+      {#- The narrowest phones have no room for a third circle: there the gear is a row of this window. -#}
+      {%- if settings and has_primary %}<a class="btn btn-ghost page-settings-row" href="{{ settings }}">{{ icon('settings', 'more-ico') }}{{ settings_label }}</a>{% endif %}
     </div>
     <button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-haspopup="dialog"
             data-modal-open="modal-page-more">{{ icon('dots') }}</button>
@@ -397,6 +401,9 @@
         <div class="card-rows page-more-rows" data-page-more-rows></div>
       </div>
     </div>
+    {%- endif %}
+    {%- if settings %}
+    <a class="btn btn-ghost page-act-icon page-settings" href="{{ settings }}" aria-label="{{ settings_label }}" title="{{ settings_label }}">{{ act_label('تنظیمات', icon_name='settings') }}</a>
     {%- endif %}
     {{ primary }}
   </div>

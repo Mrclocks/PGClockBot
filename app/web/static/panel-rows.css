@@ -31,7 +31,9 @@
 .table-list-sm.li-tap > tbody > tr > td.col-select { display: none; }
 /* The name is the button of the whole row: its touch area covers the row, and a screen reader hears one control. */
 .table-list-sm.li-tap .li-title .cell-name-link::after { content: ""; position: absolute; inset: 0; }
-.table-list-sm.li-tap .li-title .cell-name-link:hover { text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .table-list-sm.li-tap .li-title .cell-name-link:hover { text-decoration: none; }
+}
 .table-list-sm.li-tap .li-title .cell-name-link:focus-visible { outline: 0; }
 .table-list-sm.li-tap .li-title .cell-name-link:focus-visible::after { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--r-tile); }
 @media (hover: hover) {
@@ -279,7 +281,10 @@
   font-size: var(--fs-3);
   white-space: nowrap;
 }
-.table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:is(:hover, :active) { background: var(--sel-soft); }
+.table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:active { background: var(--sel-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:hover { background: var(--sel-soft); }
+}
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op.btn-danger { color: var(--destructive-fg); }
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op-count { min-width: 0; padding: 0; background: none; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; transform: none; }
 @media (max-width: 900px) {
@@ -424,10 +429,14 @@
 .card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
 .card-row .status-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
+/* A value to copy: its capsule ends as far from the card's edge as from the row's lines. */
+.card-row--copy > .magic-link-copy { margin-inline-end: calc(-1 * var(--space-1)); }
 .card-row .li-go, a.card-row > .card-row-end { margin-inline-end: var(--chev-pull); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }
 
 /* The rows of the «⋯» window of a page (page-head.js): the page's own buttons and links, shown as card rows. */
+/* The gear of the page as a row: only where the header has no room for it (panel-nav-modes.css). */
+:is(.page-more, .page-more-rows) > a.btn.page-settings-row { display: none; }
 .page-more-rows :is(.btn, a.btn, button.btn) {
   position: relative;
   display: flex;

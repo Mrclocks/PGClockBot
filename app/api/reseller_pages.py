@@ -14,7 +14,6 @@ from app.api.reseller_edit_pages import register_reseller_edit_pages
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
 from app.api.sub_representative_pages import children_page
-from app.config import get_settings, normalize_pg_base_url
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.db_safe import rollback_quiet
@@ -36,7 +35,6 @@ from app.services.resellers import (
     format_credentials_message,
     get_application,
     get_reseller_panel_base_url,
-    get_reseller_pg_panel_base_url,
     list_active_reseller_plans,
     list_applications,
     provision_reseller,

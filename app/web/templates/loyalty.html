@@ -11,10 +11,11 @@
 {% set tab = tab or 'overview' %}
 {% set page = club_page if club_page is defined and club_page else none %}
 {% set page_href = page.href if page else '/loyalty?tab=' ~ tab %}
-{% call(slot) page_header(page.icon if page else 'loyalty', page.title if page else 'باشگاه مشتریان', help='loyalty', back='/loyalty?tab=wheel' if tab == 'wheel-settings' else ('/marketing' if page else '/store'), back_label='چرخ شانس' if tab == 'wheel-settings' else ('باشگاه مشتریان' if page else 'فروشگاه')) %}
+{% call(slot) page_header(page.icon if page else 'loyalty', page.title if page else 'باشگاه مشتریان', help='loyalty', back='/loyalty?tab=wheel' if tab == 'wheel-settings' else ('/marketing' if page else '/store'), back_label='چرخ شانس' if tab == 'wheel-settings' else ('باشگاه مشتریان' if page else 'فروشگاه'),
+    settings='/loyalty?tab=wheel-settings' if tab == 'wheel' else ('/loyalty?tab=settings' if tab not in ('settings', 'wheel-settings') else none),
+    settings_label='تنظیمات چرخ' if tab == 'wheel' else 'تنظیمات باشگاه') %}
   {%- if slot == 'primary' and tab == 'rewards' %}<button type="button" class="btn" data-modal-open="modal-reward-new">{{ act_label('جایزهٔ جدید') }}</button>
   {%- elif slot == 'primary' and tab == 'wheel' %}<button type="button" class="btn" data-modal-open="modal-wheel-new">{{ act_label('بخش جدید') }}</button>
-  {%- elif slot == 'more' and tab == 'wheel' %}<a class="btn btn-ghost" href="/loyalty?tab=wheel-settings">{{ icon('settings', 'more-ico') }}تنظیمات چرخ</a>
   {%- elif slot == 'primary' and tab == 'transactions' and (can_adjust_platform_points|default(false) or can_adjust_shop_points|default(false)) %}<button type="button" class="btn" data-modal-open="modal-points-adjust">{{ act_label('تغییر امتیاز') }}</button>
   {%- endif %}
 {% endcall %}

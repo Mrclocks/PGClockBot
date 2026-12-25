@@ -306,6 +306,9 @@
   --control-bg: var(--sheet-field);
   --seg-bg: var(--sheet-field);
   --bg-card: var(--sheet-box);
+  /* A quiet button stands out on the sheet and on the boxes of the sheet alike. */
+  --fill: var(--sheet-fill);
+  --fill-strong: var(--sheet-fill-strong);
   border: 0;
   border-radius: var(--sheet-radius);
   background: var(--sheet-bg);

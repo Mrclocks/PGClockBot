@@ -182,6 +182,13 @@ class WindowAndFoldTests(unittest.TestCase):
         in_a_row = f'<details class="ds-fold"><div class="edit-section-body"><div class="svc-item">{form}</div></div></details>'
         self.assertEqual(findings_for(page, in_a_row), [])
 
+    def test_a_hover_that_would_stay_after_a_tap_is_found(self) -> None:
+        sheet = "app/web/static/x.css"
+        self.assertEqual(rules(findings_for(sheet, "tr:hover td { color: inherit; }")), ["sticky-hover"])
+        self.assertEqual(rules(findings_for(sheet, "@media (max-width: 9px) {\n  .a:hover { opacity: 1; }\n}")), ["sticky-hover"])
+        pointer = "@media (hover: hover) and (pointer: fine) {\n  .a { gap: 0; }\n  .a:hover { opacity: 1; }\n}\n.b { gap: 0; }"
+        self.assertEqual(findings_for(sheet, pointer), [])
+
 
 class ScopeTests(unittest.TestCase):
     def test_only_panel_templates_and_stylesheets_are_checked(self) -> None:

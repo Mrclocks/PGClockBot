@@ -372,7 +372,7 @@
     .theme-ico { width: var(--ico-sm); height: var(--ico-sm); margin-inline-start: auto; }
     .page-more-btn { display: none; }
   }
-  /* A phone shows at most two circles after the title: «+», then «⋯» (page_header). */
+  /* The circles after the title: «+», the section's gear, then «⋯» (page_header). */
   @media (max-width: 900px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn {
@@ -410,6 +410,8 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
+    /* Three circles leave the title no room for its picture. */
+    .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-more-btn):has(> .page-head-actions > .page-settings):has(> .page-head-actions > .btn:not(.page-settings)) .page-title-ico { display: none; }
     /* The other actions wait in the «⋯» window (page-head.js moves them there). */
     .page-head[data-page-head="capsule"] .page-more { display: none; }
   }
@@ -423,6 +425,9 @@
     .page-head--detail[data-page-head="capsule"] .page-title { padding-inline-start: 0; }
     .page-head[data-page-head="capsule"] .page-back { width: calc(var(--space-1_5) + var(--ico-md) + var(--space-0)); padding-inline: var(--space-1_5) var(--space-0); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }
+    /* No room for a third circle: the gear is a row of the «⋯» window. */
+    .page-head-actions:has(> .page-more-btn):has(> .btn:not(.page-settings)) > .page-settings { display: none; }
+    .card-rows.page-more-rows > a.btn.page-settings-row { display: flex; }
   }
   @media (min-width: 901px) {
     .page-head[data-page-head="capsule"] { position: sticky; top: 0; }

@@ -523,7 +523,9 @@
   color: var(--destructive-fg); cursor: pointer; justify-self: center;
 }
 .ds .ds-del svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
+}
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
 .ds .ds-add {
   gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
@@ -630,8 +632,14 @@
 .side-search-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-hair); min-width: 0; }
 /* The row under the finger is lit a little wider than its text. */
 .side-search-hit::after { content: ''; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--space-1)); border-radius: var(--inner-radius); }
-.side-search-hit:is(:hover, :focus-visible, .is-active) { outline: none; }
-.side-search-hit:is(:hover, :focus-visible, .is-active)::after { background: var(--fill); }
+.side-search-hit:is(:focus-visible, .is-active) { outline: none; }
+@media (hover: hover) and (pointer: fine) {
+  .side-search-hit:hover { outline: none; }
+}
+.side-search-hit:is(:focus-visible, .is-active)::after { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) {
+  .side-search-hit:hover::after { background: var(--fill); }
+}
 .side-search-label { overflow: hidden; font-size: var(--fs-3); font-weight: 600; line-height: 1.4; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .side-search-where { overflow: hidden; font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); text-overflow: ellipsis; white-space: nowrap; }
 .side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
@@ -776,8 +784,12 @@
   inset-inline: calc(var(--space-1_5) + var(--cmp-h) + var(--space-1_5)) var(--space-1_5);
   border-top: 1px solid var(--border);
 }
-.ds .inbox-row:has(.inbox-row-link:is(:hover, :focus-visible, :active))::before,
-.ds .inbox-row:has(.inbox-row-link:is(:hover, :focus-visible, :active)) + .inbox-row::before { opacity: 0; }
+.ds .inbox-row:has(.inbox-row-link:is(:focus-visible, :active))::before,
+.ds .inbox-row:has(.inbox-row-link:is(:focus-visible, :active)) + .inbox-row::before { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .ds .inbox-row:has(.inbox-row-link:hover)::before,
+  .ds .inbox-row:has(.inbox-row-link:hover) + .inbox-row::before { opacity: 0; }
+}
 .ds .inbox-row-dismiss {
   display: grid;
   place-items: center;
@@ -795,7 +807,9 @@
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .ds .inbox-row-dismiss svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ds .inbox-row-dismiss:hover { color: var(--foreground); }
+@media (hover: hover) and (pointer: fine) {
+  .ds .inbox-row-dismiss:hover { color: var(--foreground); }
+}
 .ds .inbox-row-dismiss:active { transform: scale(0.96); }
 .ds .inbox-row-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ds .inbox-hidden-link {

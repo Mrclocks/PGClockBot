@@ -5,7 +5,7 @@
 {% block title %}مرکز اقدام{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('inbox', 'مرکز اقدام', 'neutral', help='inbox', back='/home', back_label='امروز') %}
+{% call(slot) page_header('inbox', 'مرکز اقدام', 'neutral', help='inbox', back='/home', back_label='امروز', settings=nav.settings_of('inbox') if nav is defined and nav else none, settings_label='تنظیمات هشدارها') %}
   {%- if slot == 'more' %}
   <form method="post" action="/inbox/dismiss/reset" id="form-inbox-dismiss-reset">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}

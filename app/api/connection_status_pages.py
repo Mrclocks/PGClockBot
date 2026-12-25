@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 import httpx
@@ -48,6 +48,16 @@ async def _action_result(session: AsyncSession, operation: Awaitable[object], *,
     return RedirectResponse(STATUS_PATH + "?saved=1", status_code=303)
 
 
+async def _host_choices(session: AsyncSession, access: MonitorAccess, offset: int) -> tuple[Any, str | None]:
+    """One page of the panel's active configs, or why it could not be read."""
+    try:
+        return await monitor_config_choices(session, access, offset=offset), None
+    except EXPECTED_ERRORS as exc:
+        await rollback_quiet(session)
+        logger.warning("Connection host list failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "catalog_failed"))
+        return None, monitor_error_message(exc)
+
+
 def register_connection_status_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
     async def require_access(staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> MonitorAccess:
         access = MonitorAccess(authz_from_staff(staff), True)
@@ -65,12 +75,7 @@ def register_connection_status_pages(app: FastAPI, *, render: Callable, require_
         page = await monitor_admin_page(session, access, now=datetime.now(timezone.utc), after_id=after)
         hosts, host_error = None, None
         if request.query_params.get("hosts") == "1":
-            try:
-                hosts = await monitor_config_choices(session, access, offset=host_after)
-            except EXPECTED_ERRORS as exc:
-                await rollback_quiet(session)
-                logger.warning("Connection host list failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "catalog_failed"))
-                host_error = monitor_error_message(exc)
+            hosts, host_error = await _host_choices(session, access, host_after)
         deployment = get_settings()
         return render(request, "connection_status.html", {
             "staff": staff, "page": page, "hosts": hosts, "host_error": host_error,

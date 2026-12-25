@@ -67,7 +67,7 @@ SETTINGS_WINDOW = re.compile(r"\bds_modal\(\s*'[^']*\bsettings\b[^']*'")
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
 STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour",
                           "raw-font-size", "raw-radius", "raw-gap", "raw-space", "list-row", "plain-upload", "raw-gradient",
-                          "raw-glass", "settings-window", "danger-in-fold"})
+                          "raw-glass", "settings-window", "danger-in-fold", "sticky-hover"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -88,6 +88,7 @@ RULE_HELP = {
     "raw-glass": "only what floats at the screen's edge is glass; a blur comes from a token (§4)",
     "settings-window": "a setting is a page or a row of a page, never a window; a window creates or edits one thing (§3, §6-2)",
     "danger-in-fold": "stopping, blocking or deleting is a capsule of card_actions() that asks its reason in the confirm dialog, not a form in a fold (§4)",
+    "sticky-hover": "a phone keeps :hover on what was tapped last; write it inside @media (hover: hover) and (pointer: fine) (§4)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
@@ -250,6 +251,26 @@ def css_findings(source: str) -> list[Finding]:
             for match in RAW_SPACE.finditer(code)
             if any(float(size) >= SMALLEST_SPACE[unit] for size, unit in SPACE_LENGTH.findall(_without_calls(match.group(1))))
         )
+    findings.extend(_sticky_hovers(source))
+    return findings
+
+
+def _sticky_hovers(source: str) -> list[Finding]:
+    """Rules with ``:hover`` outside a media query for a real pointer (``source`` has no comments)."""
+    findings: list[Finding] = []
+    blocks: list[bool] = []
+    start = 0
+    for match in re.finditer(r"[{};]", source):
+        if match.group(0) == "{":
+            opener = source[start : match.start()].strip()
+            is_for_pointers = any(blocks)
+            if ":hover" in opener and not is_for_pointers:
+                line = source.count("\n", 0, match.start()) + 1
+                findings.append(Finding("sticky-hover", line, " ".join(opener.split())[:60]))
+            blocks.append(opener.startswith("@media") and "hover: hover" in opener)
+        elif match.group(0) == "}" and blocks:
+            blocks.pop()
+        start = match.end()
     return findings
 
 

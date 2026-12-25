@@ -33,11 +33,7 @@
 {% endif %}
 {% include "_finance_settings.html" %}
 {% else %}
-{% call(slot) page_header('coins', 'مالی', help='finance') %}
-  {%- if slot == 'primary' and has_finance_settings %}
-  <a class="btn btn-ghost page-act-icon" href="/finance?tab={{ finance_tab }}&settings=list">{{ act_label('تنظیمات', icon_name='settings') }}</a>
-  {%- endif %}
-{% endcall %}
+{{ page_header('coins', 'مالی', help='finance', settings='/finance?tab=' ~ finance_tab ~ '&settings=list' if has_finance_settings else none, settings_label='تنظیمات مالی') }}
 
 {{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, counts=work_counts) }}
 

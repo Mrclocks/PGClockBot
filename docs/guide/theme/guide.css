@@ -147,7 +147,10 @@ body::before {
 .guide-search-hit { position: relative; z-index: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; color: var(--ink); line-height: 1.5; }
 .guide-search-hit + .guide-search-hit::before { position: absolute; inset: 0 42px auto 0; height: 1px; background: var(--line); content: ""; }
 .guide-search-hit::after { position: absolute; z-index: -1; inset: 0 -8px; border-radius: var(--r-inner); content: ""; }
-.guide-search-hit.is-active::after, .guide-search-hit:hover::after { background: var(--fill); }
+.guide-search-hit.is-active::after { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) {
+  .guide-search-hit:hover::after { background: var(--fill); }
+}
 .guide-search-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .guide-search-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guide-search-copy strong { font-weight: 600; }
@@ -348,7 +351,9 @@ body::before {
   .guide-nav-list { border-radius: 0; background: none; }
   .guide-nav-link { min-height: 34px; padding: 4px 12px; border-radius: var(--r-pill); font-size: 13px; }
   .guide-nav-link + .guide-nav-link::before { content: none; }
-  .guide-nav-link:hover { background: var(--bg); }
+  @media (hover: hover) and (pointer: fine) {
+    .guide-nav-link:hover { background: var(--bg); }
+  }
   .guide-nav-link.is-active { background: var(--fill); color: var(--ink); }
 }
 @media (hover: hover) and (pointer: fine) {

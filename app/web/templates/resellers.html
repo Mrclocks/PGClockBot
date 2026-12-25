@@ -8,11 +8,10 @@
 {% from "_user_identity.html" import role_tag %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers') %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', settings=nav.settings_of('resellers') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- elif slot == 'more' %}
-  <a class="btn btn-ghost" href="/resellers/settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</a>
   <form method="post" action="/resellers/roles/safe"
         data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
         data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
