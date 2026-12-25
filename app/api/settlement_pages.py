@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.bounded_body import bounded_body
 from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
 from app.api.login_guard import client_ip
 from app.api.variza_webhook_route import register_variza_webhook
@@ -41,6 +42,7 @@ from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
+CARD_AUTO_MAX_BODY = 64 * 1024
 _BOT_RETURN_LABEL = "بازگشت به ربات"
 _OPEN_SETTLEMENT_STATUSES = frozenset(
     {
@@ -553,7 +555,7 @@ async def _refuse_flood(request: Request, session: AsyncSession, settlement_id: 
             message="درخواست‌ها پشت سر هم بود. یک دقیقه بعد صفحه را تازه کنید؛ پرداخت شما گم نمی‌شود.",
             http_status=429,
         )
-    body = await _bounded_body(request, MAX_RETURN_BODY)
+    body = await bounded_body(request, MAX_RETURN_BODY)
     if body is None:
         return Response(status_code=413, content="Too Large")
     request._body = body  # what Request.body() caches: the readers after this parse the same copy
@@ -741,8 +743,8 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
     ):
         from app.services.payment_settlement import deliver_psp_once, handle_card_auto_webhook
 
-        body = await request.body()
-        if len(body) > 64 * 1024:
+        body = await bounded_body(request, CARD_AUTO_MAX_BODY)
+        if body is None:
             return JSONResponse({"ok": False}, status_code=413)
         try:
             settlement = await handle_card_auto_webhook(
@@ -897,15 +899,6 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
         )
 
 
-async def _bounded_body(request: Request, limit: int) -> bytes | None:
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > limit:
-            return None
-        body.extend(chunk)
-    return bytes(body)
-
-
 def _register_cardpay(app: Any, get_db: Callable[..., Any]) -> None:
     @app.post("/payments/settlement/cardpay/tenant/{tenant_key}/callback/{settlement_id}")
     async def cardpay_webhook(
@@ -918,7 +911,7 @@ def _register_cardpay(app: Any, get_db: Callable[..., Any]) -> None:
         from app.services.cardpay_settlement import MAX_WEBHOOK_BODY, accept_cardpay_webhook, check_after_webhook
         from app.services.payment_providers.cardpay import SIGNATURE_HEADER
 
-        body = await _bounded_body(request, MAX_WEBHOOK_BODY)
+        body = await bounded_body(request, MAX_WEBHOOK_BODY)
         if body is None:
             return JSONResponse({"received": False}, status_code=413)
         try:
