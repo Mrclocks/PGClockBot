@@ -18,7 +18,7 @@ class OpsRecoveryStaticContracts(unittest.TestCase):
         self.assertIn("ilike_pattern", (ROOT / "app/services/order_search.py").read_text(encoding="utf-8"))
         self.assertIn("build_list_pager", src)
         self.assertIn("parse_list_page", src)
-        self.assertIn("order_search_clause(search_q)", src)
+        self.assertIn("order_list_query(rid, search_q)", src)
         self.assertIn("payment_search_clause(search_q)", src)
         self.assertIn("list_stuck_paid_orders", src)
         self.assertIn("stuck_order_ids", src)

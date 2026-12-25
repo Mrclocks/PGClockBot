@@ -43,6 +43,7 @@
 
   // The first rule a label meets wins, so the narrow words stand before the wide ones.
   var RULES = [
+    [/^نامشخص/, 'info'],
     [/هشدار/, 'bell'], [/خودکار/, 'refresh'], [/نام‌گذاری|تغییر نام/, 'pencil'], [/اضطراری/, 'time'], [/انتقال/, 'move'], [/توقف/, 'pause'],
     [/صفحهٔ اصلی/, 'phone'], [/QR/, 'qr'], [/باز کردن/, 'external'], [/آموزش/, 'guide'],
     [/اعتماد|امنیت|سلامت/, 'shield'], [/خطا|علت|دلیل|رد ?شده|جعلی|رسید ردشده/, 'alert'],

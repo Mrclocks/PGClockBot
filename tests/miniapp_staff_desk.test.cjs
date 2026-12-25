@@ -78,24 +78,34 @@ test("the dashboard shows today against yesterday and opens tickets in the app o
   let { env } = await boot();
   let html = env.element("root").innerHTML;
   assert.ok(html.includes("▲ ۲۵٪ نسبت به دیروز") && html.includes("فروش امروز") && html.includes("۴ سفارش"));
-  assert.match(html, /data-action="goto" data-view="customers"/);
+  assert.match(html, /data-action="customers-tab" data-tab="support"/);
   assert.ok(html.includes("۳ تیکت باز"));
   ({ env } = await boot({ canTickets: false, today: { revenue: 0, orders: 0, yesterday: 0, change_pct: null } }));
   html = env.element("root").innerHTML;
-  assert.ok(!html.includes('data-view="customers"'), "without a desk the tickets row goes to the panel");
+  assert.ok(!html.includes('data-action="customers-tab"'), "without a desk the tickets row goes to the panel");
   assert.ok(html.includes('data-path="/tickets"') && !html.includes("نسبت به دیروز"));
 });
 
 test("a shop owner sees today in the report", async () => {
-  const { env } = await boot({ persona: "reseller", today: { revenue: 0, orders: 0, yesterday: 50, change_pct: -100 } });
+  const report = (body, url) => ({ status: 200, body: { period: url.split("period=")[1], total: 0, change_pct: -100, orders: 0, previous_orders: 2, renewals: 0,
+    previous_renewals: 0, days: [], methods: [{ label: HOSTILE, amount: 5 }] } });
+  const { env } = await boot({ persona: "reseller", overrides: [[/GET .*\/staff\/report/, report]] });
   await open(env, "finance");
   env.mini.app.ACTIONS["finance-tab"](trigger({ "data-tab": "report" }));
-  assert.ok(env.element("root").innerHTML.includes("▼ ۱۰۰٪ نسبت به دیروز"));
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes("▼ ۱۰۰٪ نسبت به هفتهٔ قبل"));
+  env.mini.app.ACTIONS["staff-period"]();
+  env.mini.app.ACTIONS["staff-period-pick"](trigger({ "data-id": "day" }));
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes("▼ ۱۰۰٪ نسبت به دیروز") && !html.includes("<img src=x"));
 });
 
 test("the desk list escapes text, pages with its cursor and switches tabs", async () => {
   const { env, s } = await boot();
-  let html = await open(env, "customers");
+  env.mini.app.ACTIONS["customers-tab"](trigger({ "data-tab": "support" }));
+  await settle();
+  let html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
   assert.match(html, /data-tab="waiting" aria-pressed="true"/);
   env.mini.app.ACTIONS["desk-more"]();

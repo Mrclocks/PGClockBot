@@ -18,11 +18,14 @@ FACTS = f"""<button class="list-row is-fact"><span class="row-text"><span class=
 <span class="row-value"><bdi>۱۲٬۵۰۰٬۰۰۰</bdi>&nbsp;<small>تومان</small></span></span>{CHEVRON}</button>
 <button class="list-row is-two"><span class="row-text"><span class="row-title">سرویس گوشی دختر بزرگم در دانشگاه</span>
 <span class="row-sub">۱۲۸٫۵ گیگ مانده از ۲۵۶</span></span><span class="row-end"><span class="row-value">بدون پایان</span></span>{CHEVRON}</button>"""
+PEOPLE = "".join(f'''<button class="list-row is-two"><span class="row-text"><span class="row-name"><span class="row-title">{name}</span><span class="row-tags">
+<span class="person-tag is-ok">مطمئن</span><span class="person-tag is-trust">۷۰</span></span></span><span class="row-sub">۱۴۰۵/۱۰/۰۱ · خرید سرویس</span></span>
+<span class="row-end"><span class="row-value"><bdi>۱۲٬۵۰۰٬۰۰۰</bdi>&nbsp;<small>تومان</small></span></span>{CHEVRON}</button>''' for name in ("Sara", "سیدمحمدامین حسینی‌نژاد"))
 PAGE = f"""<!doctype html><html lang="fa" dir="rtl" data-theme="THEME"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/miniapp.css"><body>
 <main class="view"><div class="card list-card" id="sections">{SECTIONS}</div><div class="card list-card" id="facts">{FACTS}</div>
-<div class="plan-cards"><label class="plan-card is-selected"><input type="radio"><span class="plan-meta"><strong>{PLAN}</strong>
+<div class="card list-card" id="people">{PEOPLE}</div><div class="plan-cards"><label class="plan-card is-selected"><input type="radio"><span class="plan-meta"><strong>{PLAN}</strong>
 <span class="muted sm">۳۰ روز، ۳۰ گیگ</span></span><span class="plan-price"><s><bdi>۱۵۰٬۰۰۰ تومان</bdi></s> <b><bdi>۱۲۷٬۵۰۰ تومان</bdi></b>
 <div class="muted">تخفیف تا ۱۴۰۵/۱۰/۵، ۹:۲۱</div></span></label></div><div class="plan-list">
 <button class="plan-option"><span class="plan-meta"><strong>{PLAN}</strong></span><span class="plan-price">۳۹۰٬۰۰۰</span>{CHEVRON}</button></div>
@@ -48,6 +51,13 @@ LOOK = """() => {
            pay: rect(bar.querySelector('.btn')).right <= rect(bar.querySelector('strong')).left,
            price: rect(row.querySelector('.plan-price')).left >= rect(row).left };
 }"""
+# A tag beside a name is whole inside its line or on the line that is cut away, never half of it.
+TAGS = """() => [...document.querySelectorAll('#people .list-row')].map((row) => {
+  const box = row.querySelector('.row-tags').getBoundingClientRect(), value = row.querySelector('.row-end').getBoundingClientRect();
+  const shown = [...row.querySelectorAll('.person-tag')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.top < box.bottom);
+  return { height: Math.round(row.getBoundingClientRect().height), shown: shown.length,
+           whole: shown.every((r) => r.left >= box.left - 0.5 && r.height === 22 && r.left >= value.right) };
+})"""
 SLAB = """() => { const slab = document.createElement('div');
   slab.style.cssText = 'position:fixed;inset:auto 0 0 0;height:140px;background:#0071e3;z-index:1'; document.body.append(slab); }"""
 
@@ -79,6 +89,13 @@ class MiniAppLayoutTests(unittest.TestCase):
                 self.assertEqual((look["apart"], look["value"], look["ends"], look["chevron"]), (True, [1, 1], 1, True))
                 if width == 320:
                     self.assertEqual(look["name"], 1)
+
+    def test_a_tag_beside_a_long_name_is_whole_or_not_there(self) -> None:
+        for width in (320, 390):
+            for row in self.open("light", width).evaluate(TAGS):
+                with self.subTest(width=width, row=row):
+                    self.assertEqual((row["height"], row["whole"]), (69, True))
+                    self.assertGreaterEqual(row["shown"], 1)
 
     def test_text_on_the_bar_stays_readable_over_a_solid_button(self) -> None:
         for theme in ("light", "dark"):

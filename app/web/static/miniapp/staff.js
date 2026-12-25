@@ -11,7 +11,7 @@
   /* ---------- the web panel's pages ---------- */
 
   const PAGE_TILES = {
-    users: "users", resellers: ["users", "orange"], orders: "receipt", payments: "coins",
+    resellers: ["users", "orange"],
     plans: "plans", discounts: "tag", gift_codes: "gift", broadcast: "megaphone", nodes: "activity",
     payment: "card", texts: "pencil", backup: "download",
   };
@@ -32,8 +32,8 @@
 
   /** Where a waiting row leads: the screen that does the work here, else the panel's page when it has an address. */
   function workTarget(row, ops) {
-    if (row.key === "pending" && ops.can_review) return { action: "goto", attrs: { view: "finance" } };
-    if (row.key === "tickets" && ops.can_tickets) return { action: "goto", attrs: { view: "customers" } };
+    if (row.key === "pending" && ops.can_review) return { action: "finance-tab", attrs: { tab: "waiting" } };
+    if (row.key === "tickets" && ops.can_tickets) return { action: "customers-tab", attrs: { tab: "support" } };
     return ops.panel_base ? { action: "open-panel", attrs: { path: row.path }, goIcon: "external" } : {};
   }
 
@@ -116,14 +116,17 @@
   }
 
   /** ``canBuy``: this person may buy a service here (a reseller; never the platform admin). */
+  const SHORTCUTS_SHOWN = 4;
+
   function shortcuts(ops, canBuy) {
     return [
-      ops.can_review && { label: "رسیدها", tile: "receipt", action: "goto", attrs: { view: "finance" } },
-      ops.can_tickets && { label: "پشتیبانی", tile: "chat", action: "goto", attrs: { view: "customers" } },
+      ops.can_review && { label: "رسیدها", tile: "receipt", action: "finance-tab", attrs: { tab: "waiting" } },
+      ops.can_tickets && { label: "پشتیبانی", tile: "chat", action: "customers-tab", attrs: { tab: "support" } },
+      (ops.rights || {}).customers && { label: "کاربر جدید", tile: ["users", "blue"], action: "staff-customer-new" },
       { label: "گزارش", tile: "chart", action: "finance-tab", attrs: { tab: "report" } },
       canBuy ? { label: "خرید", tile: "shop", action: "goto", attrs: { view: "shop" } }
         : { label: "فروشگاه", tile: "shop", action: "goto", attrs: { view: "store" } },
-    ];
+    ].filter(Boolean).slice(0, SHORTCUTS_SHOWN);
   }
 
   function homeHtml({ ops, capacity, canBuy }) {
@@ -133,32 +136,10 @@
 
   /* ---------- the other areas ---------- */
 
-  function customersHtml(ops, deskHtml) {
-    const pages = webPagesHtml("", (ops.pages || {}).customers);
-    return pages + (deskHtml ? rows.groupHtml("پشتیبانی", `<div class="group-body">${deskHtml}</div>`) : "") || R.emptyHtml(NO_PANEL);
-  }
-
-  const FINANCE_TABS = [["waiting", "منتظر"], ["report", "گزارش"]];
-
-  const STATS = [["users", "کاربر"], ["resellers", "نماینده"], ["orders", "سفارش"], ["services", "سرویس"], ["plans", "پلن"]];
-
-  function reportHtml(ops) {
-    const s = ops.stats || {};
-    const facts = [
-      rowHtml({ title: "درآمد", valueHtml: moneyHtml(s.revenue), fact: true }),
-      ...STATS.filter(([key]) => s[key] != null).map(([key, label]) => rowHtml({ title: label, value: num(s[key]), fact: true })),
-    ];
-    return salesCardHtml(ops) + listHtml("از ابتدا تا امروز", facts);
-  }
-
-  function financeHtml({ ops, tab, queueHtml }) {
-    const waiting = (ops.work || []).find((row) => row.key === "pending");
-    const tabs = rows.tabsHtml(FINANCE_TABS.map(([id, label]) =>
-      ({ id, label, count: id === "waiting" && waiting ? waiting.count : 0 })), tab, "finance-tab", "بخش‌های مالی");
-    if (tab === "report") return tabs + reportHtml(ops);
+  /** Waiting work of «مالی» that is done in the web panel (a delivery that failed, a refund to decide). */
+  function otherWorkHtml(ops) {
     const others = (ops.work || []).filter((row) => row.key !== "pending" && row.key !== "tickets");
-    return tabs + (queueHtml || "") + listHtml("کارهای دیگر", workRowsHtml({ ...ops, work: others }))
-      + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).finance);
+    return listHtml("کارهای دیگر", workRowsHtml({ ...ops, work: others }));
   }
 
   function storeHtml(ops) {
@@ -171,5 +152,5 @@
     return own + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml(NO_PANEL);
   }
 
-  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, customersHtml, financeHtml, storeHtml, settingsHtml });
+  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, storeHtml, settingsHtml });
 })(typeof window === "object" ? window : globalThis);

@@ -284,6 +284,9 @@ class OpsFeedTests(MiniAppFeedTestCase):
             self.assertIsNone(today.await_args.kwargs["reseller_id"])
         self.assertEqual(platform["today"]["revenue"], 5)
         self.assertEqual((shop["can_tickets"], platform["can_tickets"]), (False, True))
+        self.assertEqual(shop["rights"], {"customers": True, "orders": True, "payments": False, "report": True})
+        self.assertTrue(all(platform["rights"].values()))
+
 
 class HomeSummaryTests(MiniAppFeedTestCase):
     async def test_attention_lists_ending_services_soonest_first(self) -> None:

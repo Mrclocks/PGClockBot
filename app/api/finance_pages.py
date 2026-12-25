@@ -39,7 +39,7 @@ from app.services.list_query import (
 )
 from app.services import customer_trust as trust
 from app.services.panel_sidebar_counts import refresh_work_counts
-from app.services.order_search import order_search_clause, payment_search_clause
+from app.services.order_search import order_list_query, payment_search_clause
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
 from app.services.receipt_matching import receipt_matches_for_page
@@ -336,27 +336,12 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 
         elif tab == "orders" and can_orders:
-            base_filters = []
-            if is_platform_admin(staff):
-                base_filters.append(Order.reseller_id.is_(None))
-            else:
-                rid = shop_owner_id(staff)
-                if not rid:
-                    ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
-                    return render(request, "finance.html", ctx)
-                base_filters.append(Order.reseller_id == rid)
-
-            count_q = select(func.count()).select_from(Order)
-            list_q = select(Order).options(
-                selectinload(Order.plan), selectinload(Order.user)
-            )
-            for f in base_filters:
-                count_q = count_q.where(f)
-                list_q = list_q.where(f)
-            if search_q:
-                clause = order_search_clause(search_q)
-                count_q = count_q.where(clause)
-                list_q = list_q.where(clause)
+            rid = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if not rid and not is_platform_admin(staff):
+                ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
+                return render(request, "finance.html", ctx)
+            list_q = order_list_query(rid, search_q)
+            count_q = list_q.with_only_columns(func.count(Order.id)).order_by(None)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -366,7 +351,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             orders = list(
                 (
                     await session.execute(
-                        list_q.order_by(Order.id.desc())
+                        list_q
                         .offset(list_offset(page, page_size))
                         .limit(page_size)
                     )
