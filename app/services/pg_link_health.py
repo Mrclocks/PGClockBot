@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
@@ -25,6 +24,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import pg_link_timing
+from app.services.pg_link_timing import percentile
 
 WINDOW_SEC = 3600.0
 PERSIST_WINDOW_SEC = 86400.0
@@ -141,15 +141,6 @@ def recent_failures(window_sec: float = WINDOW_SEC) -> Counter[str]:
     return Counter(kind for moment, kind in _stats.events if moment >= cutoff)
 
 
-def _percentile(values: list[float], fraction: float) -> int | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    # Nearest-rank percentile.
-    index = min(len(ordered) - 1, max(0, math.ceil(fraction * len(ordered)) - 1))
-    return round(ordered[index])
-
-
 def _local_time(moment: float | None) -> str | None:
     return None if moment is None else datetime.fromtimestamp(moment, DISPLAY_ZONE).strftime("%H:%M:%S")
 
@@ -171,8 +162,8 @@ def snapshot(circuit: dict[str, Any] | None = None) -> dict[str, Any]:
         "last_ok_time": _local_time(_stats.last_ok_at),
         "last_failure_time": _local_time(_stats.last_failure_at),
         "last_failure": KIND_LABELS.get(_stats.last_failure_kind or "", None),
-        "latency_p50_ms": _percentile(recent_ms, 0.5),
-        "latency_p95_ms": _percentile(recent_ms, 0.95),
+        "latency_p50_ms": percentile(recent_ms, 0.5),
+        "latency_p95_ms": percentile(recent_ms, 0.95),
         "recent_failures": [
             {"kind": kind, "label": KIND_LABELS[kind], "count": recent[kind], "total": _stats.totals[kind]}
             for kind in KIND_LABELS

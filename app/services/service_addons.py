@@ -36,6 +36,7 @@ from app.services.formatting import (
     is_on_hold_status,
     parse_expire,
 )
+from app.services.form_fields import form_values
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
@@ -738,17 +739,6 @@ DAYS_PER_EXTRA_MONTH = 30
 MAX_EXTRA_MONTHS = 120
 
 
-def _form_getlist(form: object, key: str) -> list[str]:
-    if hasattr(form, "getlist"):
-        return [str(v) for v in form.getlist(key)]  # type: ignore[attr-defined]
-    raw = form.get(key) if hasattr(form, "get") else None  # type: ignore[attr-defined]
-    if raw is None:
-        return []
-    if isinstance(raw, (list, tuple)):
-        return [str(v) for v in raw]
-    return [str(raw)]
-
-
 def _parse_nonneg_int_field(raw: object, *, label: str) -> int:
     text = str(raw if raw is not None else "0").strip() or "0"
     try:
@@ -833,8 +823,8 @@ async def replace_plan_scoped_packs_from_form(
     gb_rate = max(0, int(getattr(plan, "extra_gb_price", 0) or 0))
     month_rate = max(0, int(getattr(plan, "extra_month_price", 0) or 0))
 
-    vol_amounts = _form_getlist(form, "plan_vol_amount")
-    vol_styles = _form_getlist(form, "plan_vol_style")
+    vol_amounts = form_values(form, "plan_vol_amount")
+    vol_styles = form_values(form, "plan_vol_style")
     if len(vol_amounts) > MAX_PLAN_SCOPED_PACKS_PER_KIND:
         raise ValueError(f"حداکثر {to_fa_digits(MAX_PLAN_SCOPED_PACKS_PER_KIND)} بسته حجم مجاز است")
     for index, raw_amount in enumerate(vol_amounts):
@@ -874,8 +864,8 @@ async def replace_plan_scoped_packs_from_form(
             )
         )
 
-    dur_amounts = _form_getlist(form, "plan_dur_amount")
-    dur_styles = _form_getlist(form, "plan_dur_style")
+    dur_amounts = form_values(form, "plan_dur_amount")
+    dur_styles = form_values(form, "plan_dur_style")
     if len(dur_amounts) > MAX_PLAN_SCOPED_PACKS_PER_KIND:
         raise ValueError(f"حداکثر {to_fa_digits(MAX_PLAN_SCOPED_PACKS_PER_KIND)} بسته زمان مجاز است")
     for index, raw_months in enumerate(dur_amounts):

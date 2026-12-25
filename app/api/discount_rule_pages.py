@@ -16,7 +16,6 @@ from app.services.discount_report import REPORT_DAYS, coupon_results, rule_resul
 from app.services.discount_rule_admin import (
     MAX_COUNT,
     MAX_DAYS,
-    MAX_MONEY,
     MAX_PRIORITY,
     RuleInput,
     delete_rule,
@@ -36,8 +35,9 @@ from app.services.coupon_programs import (
     save_program,
 )
 from app.services.discount_rules import AUDIENCES, EVENTS, MAX_REDUCTION_BPS
+from app.services.form_fields import amount_field
 from app.services.gift_codes import gift_code_plan_options
-from app.services.numbers import parse_float, parse_int
+from app.services.numbers import parse_float
 
 PAGE = "/discount-rules"
 
@@ -45,19 +45,6 @@ PAGE = "/discount-rules"
 def _back(*, ok: str = "", err: str = "") -> RedirectResponse:
     query = f"err={quote(err)}" if err else f"ok={quote(ok)}"
     return RedirectResponse(f"{PAGE}?{query}", status_code=303)
-
-
-def _int(form: Mapping[str, Any], key: str, *, label: str, upper: int = MAX_MONEY, optional: bool = False) -> int | None:
-    raw = str(form.get(key) or "").strip()
-    if not raw:
-        return None if optional else 0
-    try:
-        value = parse_int(raw)
-    except ValueError:
-        raise ValueError(f"«{label}» باید عدد باشد") from None
-    if value < 0 or value > upper:
-        raise ValueError(f"«{label}» خارج از محدودهٔ مجاز است")
-    return value
 
 
 def _percent_bps(form: Mapping[str, Any]) -> int:
@@ -75,7 +62,7 @@ def _percent_bps(form: Mapping[str, Any]) -> int:
 
 
 def _ends_at(form: Mapping[str, Any], *, now: datetime) -> datetime | None:
-    days = _int(form, "valid_days", label="مدت اعتبار", upper=MAX_DAYS, optional=True)
+    days = amount_field(form, "valid_days", label="مدت اعتبار", upper=MAX_DAYS, optional=True)
     return None if not days else now + timedelta(days=days)
 
 
@@ -91,19 +78,19 @@ def rule_from_form(form: Any, *, now: datetime) -> RuleInput:
     return RuleInput(
         name=str(form.get("name") or "").strip()[:128],
         audience=audience if audience in AUDIENCES else "",
-        min_purchases=int(_int(form, "min_purchases", label="تعداد خرید قبلی", upper=MAX_COUNT) or 0),
-        audience_days=int(_int(form, "audience_days", label="تعداد روز", upper=MAX_DAYS) or 0),
+        min_purchases=int(amount_field(form, "min_purchases", label="تعداد خرید قبلی", upper=MAX_COUNT) or 0),
+        audience_days=int(amount_field(form, "audience_days", label="تعداد روز", upper=MAX_DAYS) or 0),
         events=",".join(event for event in EVENTS if form.get(f"event_{event}")),
         plan_ids=_plan_ids(form),
         mode=mode,
         percent_bps=_percent_bps(form) if mode == "percent" else 0,
-        fixed_amount=int(_int(form, "fixed_amount", label="مبلغ ثابت") or 0) if mode == "fixed" else 0,
-        max_per_order=_int(form, "max_per_order", label="سقف هر سفارش", optional=True),
-        min_order_amount=int(_int(form, "min_order_amount", label="حداقل خرید") or 0),
-        customer_max_count=_int(form, "customer_max_count", label="سقف هر مشتری", upper=MAX_COUNT, optional=True),
-        max_uses=_int(form, "max_uses", label="سقف کل استفاده", upper=MAX_COUNT, optional=True),
+        fixed_amount=int(amount_field(form, "fixed_amount", label="مبلغ ثابت") or 0) if mode == "fixed" else 0,
+        max_per_order=amount_field(form, "max_per_order", label="سقف هر سفارش", optional=True),
+        min_order_amount=int(amount_field(form, "min_order_amount", label="حداقل خرید") or 0),
+        customer_max_count=amount_field(form, "customer_max_count", label="سقف هر مشتری", upper=MAX_COUNT, optional=True),
+        max_uses=amount_field(form, "max_uses", label="سقف کل استفاده", upper=MAX_COUNT, optional=True),
         ends_at=_ends_at(form, now=now),
-        priority=int(_int(form, "priority", label="اولویت", upper=MAX_PRIORITY) or 0),
+        priority=int(amount_field(form, "priority", label="اولویت", upper=MAX_PRIORITY) or 0),
     )
 
 
@@ -111,12 +98,12 @@ def program_from_form(form: Any) -> ProgramInput:
     """The submitted coupon program; raises ``ValueError`` (safe to show)."""
     return ProgramInput(
         enabled=bool(form.get("enabled")),
-        percent=int(_int(form, "percent", label="درصد", upper=MAX_COUPON_PERCENT) or 0),
-        max_discount=_int(form, "max_discount", label="سقف تخفیف", optional=True) or None,
-        min_purchase=int(_int(form, "min_purchase", label="حداقل خرید") or 0),
-        valid_days=int(_int(form, "valid_days", label="مدت اعتبار", upper=MAX_VALID_DAYS) or 0),
-        monthly_cap=_int(form, "monthly_cap", label="سقف ماهانه", upper=MAX_MONTHLY_CAP, optional=True) or None,
-        inactive_days=int(_int(form, "inactive_days", label="روز بدون خرید", upper=MAX_VALID_DAYS) or 0),
+        percent=int(amount_field(form, "percent", label="درصد", upper=MAX_COUPON_PERCENT) or 0),
+        max_discount=amount_field(form, "max_discount", label="سقف تخفیف", optional=True) or None,
+        min_purchase=int(amount_field(form, "min_purchase", label="حداقل خرید") or 0),
+        valid_days=int(amount_field(form, "valid_days", label="مدت اعتبار", upper=MAX_VALID_DAYS) or 0),
+        monthly_cap=amount_field(form, "monthly_cap", label="سقف ماهانه", upper=MAX_MONTHLY_CAP, optional=True) or None,
+        inactive_days=int(amount_field(form, "inactive_days", label="روز بدون خرید", upper=MAX_VALID_DAYS) or 0),
     )
 
 
@@ -190,7 +177,7 @@ def _register_rule_routes(app: FastAPI, *, form_action: Callable, require_staff:
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         async def action(shop_id: int | None, form: Any) -> str:
-            amount = int(_int(form, "monthly_budget", label="بودجهٔ ماهانه", upper=MAX_BUDGET) or 0)
+            amount = int(amount_field(form, "monthly_budget", label="بودجهٔ ماهانه", upper=MAX_BUDGET) or 0)
             await save_monthly_budget(session, shop_id, amount)
             return "بودجهٔ ماهانه ذخیره شد"
         return await form_action(request, staff, action)

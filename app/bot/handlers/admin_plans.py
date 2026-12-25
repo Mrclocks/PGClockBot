@@ -69,7 +69,6 @@ PLANS_OVERVIEW_PAGE_SIZE = 10
 RESELLER_PLANS_PAGE_SIZE = 10
 # Audience hub («مشاهده پلن‌ها» / افزودن / کاتالوگ)
 # Re-open a specific kind list/detail screen
-BACK_USERS_FIXED_LIST = "adm:plans:kind:users:fixed"
 
 class AdminPlansStates(StatesGroup):
     edit_value = State()
@@ -2725,4 +2724,3 @@ async def _save_reseller_plan(
     await _persist(session)
     await session.refresh(plan)
     return plan
-

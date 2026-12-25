@@ -16,7 +16,6 @@ from app.services.cashback_rules import (
     DEFAULT_GIFT_EXPIRE_DAYS,
     EVENTS,
     MAX_GIFT_EXPIRE_DAYS,
-    MAX_MONEY,
     CashbackSettings,
     RuleInput,
     budget_used,
@@ -28,8 +27,9 @@ from app.services.cashback_rules import (
     save_settings,
     set_rule_enabled,
 )
+from app.services.form_fields import amount_field
 from app.services.gift_plans import gift_plan_choices
-from app.services.numbers import parse_float, parse_int
+from app.services.numbers import parse_float
 from app.services.referral_gift_settings import KIND_UNITS, MAX_AMOUNT as MAX_GIFT_AMOUNT
 
 PAGE = "/cashback"
@@ -41,19 +41,6 @@ RULE_MODES = ("percent", "fixed", *GIFT_MODES)
 def _back(*, ok: str = "", err: str = "") -> RedirectResponse:
     query = f"err={quote(err)}" if err else f"ok={quote(ok)}"
     return RedirectResponse(f"{PAGE}?{query}", status_code=303)
-
-
-def _int(form: Mapping[str, Any], key: str, *, label: str, upper: int = MAX_MONEY, optional: bool = False) -> int | None:
-    raw = str(form.get(key) or "").strip()
-    if not raw:
-        return None if optional else 0
-    try:
-        value = parse_int(raw)
-    except ValueError:
-        raise ValueError(f"«{label}» باید عدد باشد") from None
-    if value < 0 or value > upper:
-        raise ValueError(f"«{label}» خارج از محدودهٔ مجاز است")
-    return value
 
 
 def _percent_bps(form: Mapping[str, Any]) -> int:
@@ -75,23 +62,23 @@ def _gift_rule(form: Mapping[str, Any], *, name: str, mode: str, events: list[st
     if "topup" in events:
         raise ValueError("هدیهٔ حجم، روز یا سرویس برای شارژ کیف پول نیست؛ «شارژ کیف پول» را خاموش کنید")
     if mode == MODE_SERVICE:
-        amount = int(_int(form, "gift_plan_id", label="پلن سرویس هدیه", upper=MAX_GIFT_AMOUNT[mode]) or 0)
+        amount = int(amount_field(form, "gift_plan_id", label="پلن سرویس هدیه", upper=MAX_GIFT_AMOUNT[mode]) or 0)
         if amount <= 0:
             raise ValueError("پلن سرویس هدیه را انتخاب کنید")
     else:
         unit = KIND_UNITS[mode]
-        amount = int(_int(form, "gift_amount", label=f"مقدار هدیه ({unit})", upper=MAX_GIFT_AMOUNT[mode]) or 0)
+        amount = int(amount_field(form, "gift_amount", label=f"مقدار هدیه ({unit})", upper=MAX_GIFT_AMOUNT[mode]) or 0)
         if amount <= 0:
             raise ValueError(f"مقدار هدیه ({unit}) باید بیشتر از صفر باشد")
     return RuleInput(
         name=name, mode=mode, percent_bps=0, fixed_amount=0, max_per_order=None,
-        min_order_amount=int(_int(form, "min_order_amount", label="حداقل خرید") or 0),
+        min_order_amount=int(amount_field(form, "min_order_amount", label="حداقل خرید") or 0),
         events=",".join(events),
         first_purchase_only=bool(form.get("first_purchase_only")),
         allow_with_discount=bool(form.get("allow_with_discount")),
-        customer_max_count=_int(form, "customer_max_count", label="تعداد در ماه", upper=10_000, optional=True),
+        customer_max_count=amount_field(form, "customer_max_count", label="تعداد در ماه", upper=10_000, optional=True),
         customer_max_amount=None,
-        priority=int(_int(form, "priority", label="اولویت", upper=1_000) or 0),
+        priority=int(amount_field(form, "priority", label="اولویت", upper=1_000) or 0),
         gift_amount=amount,
     )
 
@@ -111,15 +98,15 @@ def rule_from_form(form: Mapping[str, Any]) -> RuleInput:
     data = RuleInput(
         name=name, mode=mode,
         percent_bps=_percent_bps(form) if mode == "percent" else 0,
-        fixed_amount=int(_int(form, "fixed_amount", label="مبلغ ثابت") or 0) if mode == "fixed" else 0,
-        max_per_order=_int(form, "max_per_order", label="سقف هر سفارش", optional=True),
-        min_order_amount=int(_int(form, "min_order_amount", label="حداقل خرید") or 0),
+        fixed_amount=int(amount_field(form, "fixed_amount", label="مبلغ ثابت") or 0) if mode == "fixed" else 0,
+        max_per_order=amount_field(form, "max_per_order", label="سقف هر سفارش", optional=True),
+        min_order_amount=int(amount_field(form, "min_order_amount", label="حداقل خرید") or 0),
         events=",".join(events),
         first_purchase_only=bool(form.get("first_purchase_only")),
         allow_with_discount=bool(form.get("allow_with_discount")),
-        customer_max_count=_int(form, "customer_max_count", label="تعداد در ماه", upper=10_000, optional=True),
-        customer_max_amount=_int(form, "customer_max_amount", label="مبلغ در ماه", optional=True),
-        priority=int(_int(form, "priority", label="اولویت", upper=1_000) or 0),
+        customer_max_count=amount_field(form, "customer_max_count", label="تعداد در ماه", upper=10_000, optional=True),
+        customer_max_amount=amount_field(form, "customer_max_amount", label="مبلغ در ماه", optional=True),
+        priority=int(amount_field(form, "priority", label="اولویت", upper=1_000) or 0),
     )
     if data.percent_bps == 0 and data.fixed_amount == 0:
         raise ValueError("درصد یا مبلغ کش‌بک باید بیشتر از صفر باشد")
@@ -131,14 +118,14 @@ def settings_from_form(form: Mapping[str, Any]) -> CashbackSettings:
     return CashbackSettings(
         enabled=bool(form.get("enabled")),
         combine=combine if combine in COMBINE_MODES else "best",
-        hold_hours=int(_int(form, "hold_hours", label="دورهٔ انتظار", upper=MAX_HOLD_HOURS) or 0),
-        monthly_budget=int(_int(form, "monthly_budget", label="بودجهٔ ماهانه") or 0),
+        hold_hours=int(amount_field(form, "hold_hours", label="دورهٔ انتظار", upper=MAX_HOLD_HOURS) or 0),
+        monthly_budget=int(amount_field(form, "monthly_budget", label="بودجهٔ ماهانه") or 0),
         gift_expire_days=_gift_expire_days(form),
     )
 
 
 def _gift_expire_days(form: Mapping[str, Any]) -> int:
-    days = _int(form, "gift_expire_days", label="مهلت استفاده از هدیه", upper=MAX_GIFT_EXPIRE_DAYS, optional=True)
+    days = amount_field(form, "gift_expire_days", label="مهلت استفاده از هدیه", upper=MAX_GIFT_EXPIRE_DAYS, optional=True)
     if days is None:
         return DEFAULT_GIFT_EXPIRE_DAYS
     if days < 1:

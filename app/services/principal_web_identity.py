@@ -468,10 +468,6 @@ async def authenticate_level1_web(
     )
 
 
-# Same authenticator — L2 does not get a second login system.
-authenticate_principal_web = authenticate_level1_web
-
-
 def build_principal_session_payload(
     auth: PrincipalWebAuthResult,
     *,

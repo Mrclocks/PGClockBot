@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan, ResellerPlanExtraPack
+from app.services.form_fields import form_values
 from app.services.button_styles import normalize_style, resolve_plan_button_style
 from app.services.numbers import to_fa_digits
 
@@ -278,17 +279,6 @@ def stair_purchase_button_text(*, kind: str, amount: int, price_text: str) -> st
     return f"{emoji} {int(amount)} {unit} — {price_text}"
 
 
-def _form_getlist(form: object, key: str) -> list[str]:
-    if hasattr(form, "getlist"):
-        return [str(v) for v in form.getlist(key)]  # type: ignore[attr-defined]
-    raw = form.get(key) if hasattr(form, "get") else None  # type: ignore[attr-defined]
-    if raw is None:
-        return []
-    if isinstance(raw, (list, tuple)):
-        return [str(v) for v in raw]
-    return [str(raw)]
-
-
 def packs_payload_from_form(form: object, kind: str) -> tuple[list[int], list[str | None]]:
     """Read ordered amounts + styles for one kind from a multipart/form body.
 
@@ -298,8 +288,8 @@ def packs_payload_from_form(form: object, kind: str) -> tuple[list[int], list[st
     kind_n = parse_pack_kind(kind)
     amount_key = "extra_gb_amount" if kind_n == KIND_GB else "extra_user_amount"
     style_key = "extra_gb_style" if kind_n == KIND_GB else "extra_user_style"
-    raw_amounts = _form_getlist(form, amount_key)
-    raw_styles = _form_getlist(form, style_key)
+    raw_amounts = form_values(form, amount_key)
+    raw_styles = form_values(form, style_key)
     if not raw_amounts:
         return [], []
     amounts: list[int] = []
@@ -324,7 +314,7 @@ async def apply_extra_packs_from_form(
     """Persist pack editors for a plan that allows buy-extra; otherwise leave rows alone."""
     if not bool(getattr(plan, "allow_buy_extra", False)):
         return
-    has_fields = bool(_form_getlist(form, "extra_gb_amount") or _form_getlist(form, "extra_user_amount"))
+    has_fields = bool(form_values(form, "extra_gb_amount") or form_values(form, "extra_user_amount"))
     if not has_fields:
         await ensure_default_packs(session, plan)
         return
