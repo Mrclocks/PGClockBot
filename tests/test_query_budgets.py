@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+from collections.abc import Awaitable
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import event, inspect
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Base, BotUser, ResellerSetting, Ticket
+from app.services import cashback_rules, referral_gift_settings
 from app.services.lucky_wheel import get_wheel_settings
 from app.services.tickets import CUSTOMER_TICKETS, list_user_tickets
 from app.services.users import get_setting, get_setting_values, set_setting
@@ -57,6 +61,69 @@ class SettingValueTests(PostgresTestCase):
             await session.commit()
             self.assertEqual((await get_wheel_settings(session, reseller_id=None))["spin_cost"], 77)
             self.assertNotEqual((await get_wheel_settings(session, reseller_id=SHOP))["spin_cost"], 77)
+
+
+class ShopSettingsLoadTests(PostgresTestCase):
+    """The settings of a whole feature come with one query, in the shop they belong to."""
+
+    async def _queries_of(self, load: Awaitable[object]) -> tuple[object, int]:
+        seen: list[str] = []
+
+        def note(_connection: object, _cursor: object, sql: str, *_rest: object) -> None:
+            seen.append(sql)
+
+        event.listen(self.engine.sync_engine, "before_cursor_execute", note)
+        try:
+            return await load, len([sql for sql in seen if "settings" in sql])
+        finally:
+            event.remove(self.engine.sync_engine, "before_cursor_execute", note)
+
+    async def test_the_invite_gift_settings_are_read_together_and_per_shop(self) -> None:
+        await add_shop_users(self.Session, SHOP)
+        async with self.Session() as session:
+            await set_setting(session, "referral_gift_enabled", "1", reseller_id=0)
+            await set_setting(session, "referral_gift_inviter_amount", "7", reseller_id=0)
+            await set_setting(session, "referral_gift_hold_hours", "", reseller_id=0)
+            await set_setting(session, "referral_gift_monthly_cap", "junk", reseller_id=0)
+            await set_setting(session, "referral_gift_inviter_amount", "3", reseller_id=SHOP)
+            main, queries = await self._queries_of(referral_gift_settings.load_settings(session, None))
+            shop, _ = await self._queries_of(referral_gift_settings.load_settings(session, SHOP))
+        self.assertEqual(queries, 1)
+        self.assertEqual((main.enabled, main.inviter.amount), (True, 7))
+        self.assertEqual(main.hold_hours, referral_gift_settings.DEFAULT_HOLD_HOURS)
+        self.assertEqual(main.monthly_cap, referral_gift_settings.DEFAULT_MONTHLY_CAP)
+        self.assertEqual((shop.enabled, shop.inviter.amount), (False, 3))
+
+    async def test_the_cashback_settings_are_read_together_and_per_shop(self) -> None:
+        await add_shop_users(self.Session, SHOP)
+        async with self.Session() as session:
+            await set_setting(session, "cashback_enabled", "1", reseller_id=0)
+            await set_setting(session, "cashback_combine", "sum", reseller_id=0)
+            await set_setting(session, "cashback_hold_hours", "junk", reseller_id=0)
+            await set_setting(session, "cashback_monthly_budget", "500", reseller_id=SHOP)
+            main, queries = await self._queries_of(cashback_rules.load_settings(session, None))
+            shop, _ = await self._queries_of(cashback_rules.load_settings(session, SHOP))
+        self.assertEqual(queries, 1)
+        self.assertEqual((main.enabled, main.combine, main.hold_hours, main.monthly_budget), (True, "sum", 24, 0))
+        self.assertEqual((shop.enabled, shop.combine, shop.monthly_budget), (False, "best", 500))
+
+
+class RepresentativesPageTests(RoutesHarness):
+    async def test_the_list_reads_its_settings_together(self) -> None:
+        async with AsyncSession(self.engine) as session:
+            await set_setting(session, "reseller_panel_base_url", "https://shops.example.com/")
+            await set_setting(session, "reseller_pg_panel_base_url", "https://panel.example.com/")
+        seen: list[str] = []
+        with patch("app.services.representative_unification.assert_live_parent_for_child", AsyncMock()):
+            await self.call(OWNER_SESSION, "GET", "/resellers")
+            event.listen(
+                self.engine.sync_engine, "before_cursor_execute", lambda _c, _cu, sql, *_rest: seen.append(sql)
+            )
+            page = await self.call(OWNER_SESSION, "GET", "/resellers")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("https://shops.example.com", page.text)
+        self.assertIn("https://panel.example.com", page.text)
+        self.assertLessEqual(len([sql for sql in seen if "FROM settings" in sql]), 1)
 
 
 class TicketListTests(PostgresTestCase):

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 """Reseller plans, applications, and staff management pages."""
 
-import asyncio
 import logging
 
 from fastapi import Depends, Request
@@ -15,7 +14,7 @@ from app.api.reseller_edit_pages import register_reseller_edit_pages
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
 from app.api.sub_representative_pages import children_page
-from app.config import get_settings, normalize_pg_base_url
+from app.config import normalize_pg_base_url
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.db_safe import rollback_quiet
@@ -34,14 +33,15 @@ from app.services.resellers import (
     FEATURE_PERMS,
     approve_application,
     count_waiting_applications,
+    default_reseller_panel_base_url,
     format_credentials_message,
     get_application,
     get_reseller_panel_base_url,
-    get_reseller_pg_panel_base_url,
     list_active_reseller_plans,
     list_applications,
     provision_reseller,
     reject_application,
+    reseller_pg_panel_url,
 )
 from app.services.shop_identity import list_shop_identity_issues
 from app.services.telegram_target import find_target_user
@@ -50,6 +50,9 @@ from app.services.representative_desk import sub_representative_links
 from app.services.volume_allocation import apply_create_form_oversell, list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
+
+# What the list page shows of the settings, with the value of one that was never saved.
+LIST_SETTINGS = {"reseller_panel_base_url": "", "reseller_pg_panel_base_url": "", "show_reseller_apply": "1"}
 
 
 def _require_rep_mgmt(staff: dict) -> None:
@@ -91,8 +94,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             RepresentativeUnifyError,
             assert_live_parent_for_child,
         )
-        from app.services.setup_wizard import default_panel_base_url
-        from app.services.users import get_setting
+        from app.services.users import get_setting_values
 
         try:
             await assert_live_parent_for_child(session, staff)
@@ -220,13 +222,14 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         except Exception:
             # The list still renders without live usage and role warnings.
             logger.warning("live usage of representatives unavailable", exc_info=True)
-        panel_url = await get_reseller_panel_base_url(session)
-        custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
-        default_url = await asyncio.to_thread(default_panel_base_url)
-        pg_panel_url = await get_reseller_pg_panel_base_url(session)
-        custom_pg_url = (await get_setting(session, "reseller_pg_panel_base_url") or "").strip()
-        default_pg_url = normalize_pg_base_url(get_settings().pg_base_url or "")
-        show_reseller_apply = await get_setting(session, "show_reseller_apply", "1")
+        stored = await get_setting_values(session, LIST_SETTINGS)
+        custom_url = stored["reseller_panel_base_url"].strip()
+        default_url = await default_reseller_panel_base_url()
+        panel_url = custom_url.rstrip("/") or default_url
+        custom_pg_url = stored["reseller_pg_panel_base_url"].strip()
+        pg_panel_url = reseller_pg_panel_url(custom_pg_url)
+        default_pg_url = reseller_pg_panel_url("")
+        show_reseller_apply = stored["show_reseller_apply"]
         try:
             reseller_plans = await list_active_reseller_plans(session)
         except Exception:
