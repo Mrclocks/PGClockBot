@@ -284,7 +284,7 @@ class OpsFeedTests(MiniAppFeedTestCase):
             self.assertIsNone(today.await_args.kwargs["reseller_id"])
         self.assertEqual(platform["today"]["revenue"], 5)
         self.assertEqual((shop["can_tickets"], platform["can_tickets"]), (False, True))
-        self.assertEqual(shop["rights"], {"customers": True, "orders": True, "payments": False, "report": True})
+        self.assertEqual(shop["rights"], {"customers": True, "orders": True, "payments": False, "report": True, "resellers": False})
         self.assertTrue(all(platform["rights"].values()))
 
 

@@ -26,7 +26,6 @@ from app.bot.command_panel import (
     TOGGLE_PREFIX,
     UNDO_PREFIX,
     PanelData,
-    needs_confirmation,
     panel_rows,
     panel_text,
     toggle_callback,
@@ -44,6 +43,7 @@ from app.services.quick_switches import (
     OWNER_SWITCHES,
     SHOP_SWITCHES,
     QuickSwitch,
+    needs_confirmation,
     recent_switch_changes,
 )
 from app.services.reseller_access import load_reseller_actor

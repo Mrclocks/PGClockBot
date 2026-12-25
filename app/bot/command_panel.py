@@ -15,7 +15,7 @@ from aiogram.types import InlineKeyboardButton
 
 from app.services.admin_counters import PendingCounts, format_queue_summary
 from app.services.numbers import to_fa_digits
-from app.services.quick_switches import PAYMENT_METHOD_KEYS, QuickSwitch, SwitchChange, switch_alerts
+from app.services.quick_switches import QuickSwitch, SwitchChange, switch_alerts
 from app.services.users import on
 
 TITLE = "⚡ مرکز فرمان"
@@ -151,14 +151,3 @@ def panel_rows(
     if change is not None and change.switch.key in {switch.key for switch in switches}:
         rows.append([InlineKeyboardButton(text=UNDO_TEXT, callback_data=f"{UNDO_PREFIX}{change.record_id}")])
     return rows
-
-
-def needs_confirmation(switch: QuickSwitch, enabled: bool, ui: dict[str, str]) -> str | None:
-    """Why this change deserves a second tap, or None: closing the shop or its last way to pay."""
-    if switch.key == "shop_maintenance_enabled" and enabled:
-        return "با روشن شدن حالت تعمیرات، خرید جدید برای همهٔ مشتری‌ها بسته می‌شود. تمدید و پشتیبانی باز می‌ماند."
-    if switch.key in PAYMENT_METHOD_KEYS and not enabled:
-        others_on = [key for key in PAYMENT_METHOD_KEYS if key != switch.key and on(ui.get(key))]
-        if not others_on:
-            return "این آخرین روش پرداخت روشن است. با خاموش شدنش هیچ مشتری‌ای نمی‌تواند پرداخت کند."
-    return None

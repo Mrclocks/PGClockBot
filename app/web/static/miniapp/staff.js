@@ -11,8 +11,7 @@
   /* ---------- the web panel's pages ---------- */
 
   const PAGE_TILES = {
-    resellers: ["users", "orange"],
-    plans: "plans", discounts: "tag", gift_codes: "gift", broadcast: "megaphone", nodes: "activity",
+    resellers: ["users", "orange"], plans: "plans", gift_codes: "gift", broadcast: "megaphone", nodes: "activity",
     payment: "card", texts: "pencil", backup: "download",
   };
 
@@ -21,6 +20,11 @@
     return listHtml(title, (pages || []).map((page) => rowHtml({
       title: page.label, tile: PAGE_TILES[page.id] || "external", action: "open-panel", attrs: { path: page.path }, goIcon: "external",
     })));
+  }
+
+  /** The part of one of the shop's pages that stays in the web panel, as its last row. */
+  function webPageHtml(ops, id) {
+    return webPagesHtml("در پنل وب", (((ops || {}).pages || {}).store || []).filter((page) => page.id === id));
   }
 
   const NO_PANEL = "آدرس پنل وب ثبت نشده است؛ این بخش از خود پنل باز می‌شود.";
@@ -115,23 +119,36 @@
     ], "وضعیت فروشگاه");
   }
 
-  /** ``canBuy``: this person may buy a service here (a reseller; never the platform admin). */
-  const SHORTCUTS_SHOWN = 4;
+  // Where each shortcut leads; one with a ``path`` is a page of the web panel.
+  const SHORTCUTS = {
+    receipts: { tile: "receipt", action: "finance-tab", attrs: { tab: "waiting" }, needs: "can_review" },
+    tickets: { tile: "chat", action: "customers-tab", attrs: { tab: "support" }, needs: "can_tickets" },
+    user: { tile: ["users", "blue"], action: "staff-customer-new" },
+    reports: { tile: "chart", action: "finance-tab", attrs: { tab: "report" } },
+    orders: { tile: ["shop", "orange"], action: "finance-tab", attrs: { tab: "orders" } },
+    plan: { tile: "plans", action: "goto", attrs: { view: "plans" } },
+    broadcast: { tile: "megaphone", action: "staff-broadcast-new" },
+    gift_code: { tile: "gift", action: "staff-code-new" },
+    discount: { tile: "tag", action: "staff-discount-new" },
+    sale: { tile: "coins" }, pg_users: { tile: ["account", "cyan"] }, backup: { tile: "download" },
+  };
 
-  function shortcuts(ops, canBuy) {
-    return [
-      ops.can_review && { label: "رسیدها", tile: "receipt", action: "finance-tab", attrs: { tab: "waiting" } },
-      ops.can_tickets && { label: "پشتیبانی", tile: "chat", action: "customers-tab", attrs: { tab: "support" } },
-      (ops.rights || {}).customers && { label: "کاربر جدید", tile: ["users", "blue"], action: "staff-customer-new" },
-      { label: "گزارش", tile: "chart", action: "finance-tab", attrs: { tab: "report" } },
-      canBuy ? { label: "خرید", tile: "shop", action: "goto", attrs: { view: "shop" } }
-        : { label: "فروشگاه", tile: "shop", action: "goto", attrs: { view: "store" } },
-    ].filter(Boolean).slice(0, SHORTCUTS_SHOWN);
+  /** The tiles this person chose, in their order. */
+  function shortcuts(ops) {
+    return (ops.shortcuts || []).map(({ id, label, path }) => {
+      const known = SHORTCUTS[id];
+      if (!known || (known.needs && !ops[known.needs]) || (path && !ops.panel_base)) return null;
+      return path ? { label, tile: known.tile, action: "open-panel", attrs: { path } } : { ...known, label };
+    }).filter(Boolean);
   }
 
-  function homeHtml({ ops, capacity, canBuy }) {
-    return waitingHtml(ops) + salesCardHtml(ops, { link: true }) + capacityHtml(capacity) + shopFactsHtml(ops.shop)
-      + rows.groupHtml("میان‌بر", shortcutsHtml(shortcuts(ops, canBuy), "میان‌بر"));
+  function shortcutsGroupHtml(ops) {
+    if (!ops.shortcuts) return "";
+    return rows.groupHtml("میان‌بر", shortcutsHtml(shortcuts(ops), "میان‌بر") || R.emptyHtml("میان‌بری انتخاب نشده است."), "", toolHtml("ویرایش", "staff-shortcuts", { iconName: "pencil" }));
+  }
+
+  function homeHtml({ ops, capacity }) {
+    return waitingHtml(ops) + salesCardHtml(ops, { link: true }) + capacityHtml(capacity) + shopFactsHtml(ops.shop) + shortcutsGroupHtml(ops);
   }
 
   /* ---------- the other areas ---------- */
@@ -142,15 +159,11 @@
     return listHtml("کارهای دیگر", workRowsHtml({ ...ops, work: others }));
   }
 
-  function storeHtml(ops) {
-    return webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).store) || R.emptyHtml(NO_PANEL);
-  }
-
   /** ``mine``: the reseller's own account rows; the platform admin buys nothing here and has none. */
   function settingsHtml(ops, mine) {
     const own = listHtml("حساب من", (mine || []).map((row) => rowHtml({ ...row, action: "goto" })));
     return own + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml(NO_PANEL);
   }
 
-  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, storeHtml, settingsHtml });
+  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, webPageHtml, settingsHtml });
 })(typeof window === "object" ? window : globalThis);

@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  const { core, render: R, rows, people: P, money: M } = root.PGMini;
+  const { core, render: R, rows, people: P, money: M, office: O } = root.PGMini;
   const { num } = core;
 
   const BASE = "/api/mini/staff/";
@@ -20,6 +20,11 @@
       view: "customers", url: BASE + "customers", next: (list) => ({ page: list.page + 1 }), rows: P.customerRowsHtml,
       search: "نام، آیدی، شماره…", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
     },
+    resellers: {
+      view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
+      empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
+    },
+    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, empty: "هنوز زیرنماینده‌ای ندارید." },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
       search: "نام یا مبلغ", empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
@@ -33,6 +38,11 @@
       search: "نام یا شماره", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
     },
   };
+
+  // The tabs of «مشتری‌ها» that show one of the lists.
+  const PEOPLE_LISTS = { users: "customers", resellers: "resellers", children: "children" };
+  // Lists with an order to choose, and how their count reads.
+  const SORTED = { customers: "کاربر", resellers: "نماینده" };
 
   function lastId(list) {
     const last = list.items[list.items.length - 1];
@@ -49,7 +59,7 @@
   function createDesk(host) {
     const desk = {
       lists: {}, peopleTab: "users", moneyTab: "waiting", period: "week", report: null,
-      cards: new Map(), services: new Map(), found: null, theirOrders: [], image: null,
+      cards: new Map(), services: new Map(), resellers: new Map(), found: null, theirOrders: [], image: null,
       // The change being filled in: what it is about and the text typed so far.
       form: null,
     };
@@ -103,7 +113,7 @@
       if (list.status === "error") return R.errorHtml(list.error, "staff-list-retry");
       if (!list.data) return R.loadingHtml(3);
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
-      const line = name === "customers" ? P.countLineHtml(`${num(list.total)} کاربر`, pickLabel(list, "sorts", "sort"))
+      const line = SORTED[name] ? P.countLineHtml(`${num(list.total)} ${SORTED[name]}`, pickLabel(list, "sorts", "sort"))
         : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`) : "";
       if (!list.items.length) return R.emptyHtml(filtered ? spec.none : spec.empty);
       return `<div class="group">${line}${spec.rows(list.items)}</div>`
@@ -121,7 +131,8 @@
       if (!list.status) load(name);
       const filter = name === "customers" && list.data
         ? { label: pickLabel(list, "colors", "color") || pickLabel(list, "filters", "filter") || "همه", action: "staff-filter" } : null;
-      return rows.searchHtml({ name, value: list.q, label: LISTS[name].search, filter }) + `<div id="staff-list" class="svc-stack">${listBodyHtml(name)}</div>`;
+      const search = LISTS[name].search ? rows.searchHtml({ name, value: list.q, label: LISTS[name].search, filter }) : "";
+      return search + `<div id="staff-list" class="svc-stack">${listBodyHtml(name)}</div>`;
     }
 
     function drawList(name) {
@@ -133,7 +144,7 @@
     }
 
     function currentList() {
-      return host.state.view === "customers" ? "customers" : desk.moneyTab;
+      return host.state.view === "customers" ? PEOPLE_LISTS[desk.peopleTab] || "customers" : desk.moneyTab;
     }
 
     /* ---------- the two areas ---------- */
@@ -144,7 +155,12 @@
     }
 
     function peopleTabs(ops) {
-      return [rights().customers && { id: "users", label: "کاربران" }, ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") }].filter(Boolean);
+      return [
+        rights().customers && { id: "users", label: "کاربران" },
+        ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
+        rights().resellers && { id: "resellers", label: "نمایندگان" },
+        ops.has_children && { id: "children", label: "زیرنمایندگان" },
+      ].filter(Boolean);
     }
 
     function workOf(ops, key) {
@@ -166,7 +182,7 @@
       const tabs = peopleTabs(ops);
       desk.peopleTab = openTab(tabs, desk.peopleTab);
       if (!tabs.length) return R.emptyHtml("این بخش برای شما باز نیست.");
-      return tabsHtml(tabs, desk.peopleTab, "customers-tab", "بخش‌های مشتری‌ها") + (desk.peopleTab === "support" ? supportHtml() : listHtml("customers"));
+      return tabsHtml(tabs, desk.peopleTab, "customers-tab", "بخش‌های مشتری‌ها") + (desk.peopleTab === "support" ? supportHtml() : listHtml(PEOPLE_LISTS[desk.peopleTab]));
     }
 
     function moneyTabs(ops) {
@@ -189,7 +205,7 @@
     }
 
     function openPeopleTab(tab) {
-      if (tab !== "users" && tab !== "support") return;
+      if (tab !== "support" && !Object.prototype.hasOwnProperty.call(PEOPLE_LISTS, tab)) return;
       desk.peopleTab = tab;
       if (host.state.view === "customers") host.render();
       else host.go("customers");
@@ -242,15 +258,15 @@
     }
 
     function openSort() {
-      const { data } = listOf("customers");
-      if (data) openWindow("staff-sort", "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
+      const name = currentList();
+      const { data } = listOf(name);
+      if (data && SORTED[name]) openWindow("staff-sort", name === "resellers" ? "ترتیب نمایندگان" : "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
     }
 
-    function pick(changes) {
-      const list = listOf("customers");
-      Object.assign(list.picks, changes);
+    function pick(changes, name = "customers") {
+      Object.assign(listOf(name).picks, changes);
       host.closeSheet();
-      load("customers");
+      load(name);
     }
 
     /* ---------- windows ---------- */
@@ -301,6 +317,19 @@
         kind: "staff-service", title: "سرویس", cache: desk.services, id, path: "services/" + id, html: P.serviceHtml,
         reopen: () => openService(id, back), back,
       });
+    }
+
+    function openReseller(id, back) {
+      if (!id) return undefined;
+      return openRecord({
+        kind: "staff-reseller", title: "نماینده", cache: desk.resellers, id, path: "resellers/" + id, html: O.resellerHtml,
+        reopen: () => openReseller(id, back), back,
+      });
+    }
+
+    function openChild(id) {
+      const child = listOf("children").items.find((item) => Number(item.id) === id);
+      if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
     }
 
     async function openOrdersOf(id, back) {
@@ -481,6 +510,7 @@
     function changed(...names) {
       names.forEach(forget);
       desk.report = null;
+      store.forget();
       host.changed();
     }
 
@@ -518,6 +548,7 @@
       });
     }
 
+    /** ``modes``: the two ways of a form that is not an increase or a decrease; ``draft`` starts it filled in. */
     function openForm(form, draw) {
       desk.form = { draft: { mode: "credit" }, ...form, draw };
       draw();
@@ -694,10 +725,15 @@
     }
 
     function switchMode(mode) {
-      if (!desk.form || !["credit", "debit"].includes(mode) || desk.form.draft.mode === mode) return;
+      if (!desk.form || !(desk.form.modes || ["credit", "debit"]).includes(mode) || desk.form.draft.mode === mode) return;
       desk.form.draft.mode = mode;
       desk.form.draw();
     }
+
+    const store = root.PGMini.createStoreDesk({
+      host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form,
+      webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
+    });
 
     /* ---------- what app.js routes here ---------- */
 
@@ -718,7 +754,7 @@
       "staff-filter-pick": (el) => pick({ only: pickOf(el), color: "" }),
       "staff-color-pick": (el) => pick({ only: "", color: pickOf(el) }),
       "staff-sort": () => openSort(),
-      "staff-sort-pick": (el) => pick({ sort: pickOf(el) }),
+      "staff-sort-pick": (el) => pick({ sort: pickOf(el) }, currentList()),
       "staff-period": () => openPeriods(),
       "staff-period-pick": (el) => pickPeriod(pickOf(el)),
       "staff-customer": (el) => openCustomer(idOf(el), opener()),
@@ -747,18 +783,23 @@
       "review-approve": (el) => approveReview(idOf(el), el),
       "review-reject": (el) => pickRejectReason(idOf(el), opener()),
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
+      "staff-reseller": (el) => openReseller(idOf(el), opener()),
+      "staff-child": (el) => openChild(idOf(el)),
+      ...store.actions,
     };
 
     const withButton = (submit) => (form) => submit(form, form.querySelector("button[type=submit]"));
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
       "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-void": withButton(submitVoid),
+      ...Object.fromEntries(Object.entries(store.forms).map(([name, submit]) => [name, withButton(submit)])),
     };
 
     const inputs = { "staff-search": typeSearch, "staff-form": typeForm };
 
     function retry() {
       if (host.state.view === "finance" && desk.moneyTab === "report") desk.report = null;
+      else if (host.state.view !== "customers" && host.state.view !== "finance") store.forget();
       else forget(currentList());
       host.render();
     }
@@ -769,6 +810,8 @@
       desk.report = null;
       desk.cards.clear();
       desk.services.clear();
+      desk.resellers.clear();
+      store.forget();
     }
 
     /** The list of tickets is the open part of «مشتری‌ها», so the way back from a ticket leads to it. */
@@ -785,7 +828,8 @@
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 
-    return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed });
+    return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
+      storeHtml: store.storeHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
   }
 
   root.PGMini.createStaffDesk = createDesk;

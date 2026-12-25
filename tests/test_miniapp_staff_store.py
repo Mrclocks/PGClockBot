@@ -1,0 +1,247 @@
+"""The shop's own pages in the Mini App: whose plans, codes, discounts and messages they are, who may change them, and
+that one window makes one of each."""
+
+from __future__ import annotations
+
+import time
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from sqlalchemy import select, update
+
+from app.db.models import BotUser, BroadcastLog, CatalogDiscount, ChargeCode, Plan, ResellerProfile, ShopStaffAction
+from app.services.home_shortcuts import load_home_shortcuts
+from app.services.miniapp_shop import PLATFORM_SCOPE, SHOP_ROUTES
+from app.services.miniapp_staff import mini_staff
+from app.services.miniapp_staff_actor import desk_staff
+from tests.test_miniapp_staff_customers import ADMIN, CUSTOMER, KEY, OTHER_OWNER, OWNER, PLAIN_OWNER, MiniAppStaffCase
+
+PAGES = ("plans", "gift-codes", "discounts", "broadcasts", "broadcasts/audience?segment=all")
+CODE = {"kind": "wallet", "value": "5000", "key": KEY}
+DISCOUNT = {"title": "Winter", "kind": "percent", "value": "10", "scope": "fixed", "hours": "24", "key": "c" * 32}
+
+
+class StaffStoreCase(MiniAppStaffCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.queue = patch("app.services.miniapp_broadcast.shop_can_send_broadcast", AsyncMock(return_value=True))
+        self.bot = patch("app.services.shop_broadcast.shop_can_send_broadcast", AsyncMock(return_value=True))
+        for item in (self.queue, self.bot):
+            item.start()
+            self.addCleanup(item.stop)
+
+    async def ok(self, path: str, **body) -> bool:
+        answer = await self.post(path, **body)
+        self.assertEqual(answer.status_code, 200, f"{path}: {answer.text}")
+        return answer.json()["changed"]
+
+    async def plan(self) -> Plan:
+        return await self.session.get(Plan, 50, populate_existing=True)
+
+    async def actions(self) -> list[tuple[str, int | None, int | None]]:
+        columns = (ShopStaffAction.action, ShopStaffAction.shop_id, ShopStaffAction.target_id)
+        return [tuple(row) for row in await self.session.execute(select(*columns).order_by(ShopStaffAction.id))]
+
+
+class AccessTests(StaffStoreCase):
+    async def test_a_person_without_the_right_opens_and_changes_nothing(self) -> None:
+        self.caller = PLAIN_OWNER
+        for path in (*PAGES, "nodes", "resellers", f"resellers/{OWNER}", "children"):
+            with self.subTest(path=path):
+                self.assertEqual((await self.get(path)).status_code, 403)
+        for path, body in {
+            "plans/50": {"price": "1"}, "plans/50/switch": {"on": False}, "plans/50/copy": {"key": KEY}, "gift-codes": CODE,
+            "gift-codes/1/switch": {"on": True}, "discounts": DISCOUNT, "discounts/1/stop": {}, "broadcasts": {"text": "x", "segment": "all", "key": KEY},
+            "broadcasts/1/stop": {}, "nodes/1/reconnect": {}, "store/switches/mt": {"on": True},
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual((await self.post(path, **body)).status_code, 403)
+        self.assertEqual((await self.get("store")).json(), {"counts": {}, "broadcast": False, "nodes": False, "switches": []})
+
+    async def test_a_shops_owner_sees_and_changes_only_their_own_shop(self) -> None:
+        self.assertTrue(await self.ok("gift-codes", **CODE))
+        self.assertTrue(await self.ok("discounts", **DISCOUNT))
+        code = await self.session.scalar(select(ChargeCode.id))
+        discount = await self.session.scalar(select(CatalogDiscount.id))
+        for caller in (OTHER_OWNER, ADMIN):
+            self.caller = caller
+            with self.subTest(caller=caller):
+                for page in ("plans", "gift-codes", "discounts"):
+                    self.assertEqual(await self.ids(page), [], page)
+                for path, body in {
+                    "plans/50": {"price": "1"}, "plans/50/switch": {"on": False}, "plans/50/copy": {"key": "b" * 32},
+                    f"gift-codes/{code}/switch": {"on": False}, f"discounts/{discount}/stop": {},
+                }.items():
+                    self.assertEqual((await self.post(path, **body)).status_code, 404, path)
+        self.assertEqual(((await self.plan()).price, (await self.plan()).is_active), (100_000, True))
+        self.assertTrue(await self.session.scalar(select(ChargeCode.is_active)))
+
+    async def test_a_window_opened_long_ago_changes_nothing(self) -> None:
+        self.launched = int(time.time()) - 2 * 3600
+        self.assertEqual((await self.get("plans")).status_code, 200)
+        for path, body in {"plans/50/switch": {"on": False}, "gift-codes": CODE, "discounts": DISCOUNT, "store/switches/mt": {"on": True}}.items():
+            self.assertEqual((await self.post(path, **body)).status_code, 403, path)
+        self.assertTrue((await self.plan()).is_active)
+
+    async def test_a_shops_own_bot_opens_its_pages_but_not_the_platforms(self) -> None:
+        shop = {"store", "plans", "gift-codes", "discounts", "broadcasts", "children", "shortcuts"}
+        self.assertLessEqual({f"/api/mini/staff/{name}" for name in shop}, set(SHOP_ROUTES))
+        for name in ("nodes", "resellers", "nodes/{node_id}/reconnect", "resellers/{reseller_id}"):
+            self.assertNotIn(f"/api/mini/staff/{name}", SHOP_ROUTES)
+
+
+class PlanTests(StaffStoreCase):
+    async def test_an_edit_saves_the_given_fields_and_is_recorded(self) -> None:
+        self.assertTrue(await self.ok("plans/50", price="۱۲۰٬۰۰۰", sort="4"))
+        plan = await self.plan()
+        self.assertEqual((plan.price, plan.sort_order, plan.name), (120_000, 4, "Month"))
+        self.assertEqual(await self.actions(), [("plan_edit", OWNER, 50)])
+
+    async def test_a_wrong_field_saves_none_of_them(self) -> None:
+        for fields in ({"price": "90000", "days": "abc"}, {"price": "-1"}, {"name": " ", "price": "5"}):
+            with self.subTest(fields=fields):
+                self.assertEqual((await self.post("plans/50", **fields)).status_code, 400)
+        plan = await self.plan()
+        self.assertEqual((plan.price, plan.name, await self.actions()), (100_000, "Month", []))
+
+    async def test_a_plan_is_turned_off_once_and_copied_once(self) -> None:
+        self.assertEqual([await self.ok("plans/50/switch", on=False) for _ in range(2)], [True, False])
+        self.assertFalse((await self.plan()).is_active)
+        self.assertEqual([await self.ok("plans/50/copy", key=KEY) for _ in range(2)], [True, False])
+        copy = await self.session.scalar(select(Plan.id).where(Plan.id != 50))
+        made = await self.session.get(Plan, copy)
+        self.assertEqual((made.owner_reseller_id, made.price, made.is_active), (OWNER, 100_000, False))
+        self.assertEqual(await self.actions(), [("plan_off", OWNER, 50), ("plan_copy", OWNER, copy)])
+
+
+class OfferTests(StaffStoreCase):
+    async def test_one_window_makes_one_code_and_an_empty_limit_is_no_limit(self) -> None:
+        self.assertEqual([await self.ok("gift-codes", **CODE) for _ in range(2)], [True, False])
+        self.assertEqual(await self.count(ChargeCode), 1)
+        item = (await self.get("gift-codes")).json()["items"][0]
+        self.assertEqual((item["amount"], item["max_uses"], item["ends_at"], item["state"]), (5000, None, None, ""))
+        self.assertTrue(await self.ok(f"gift-codes/{item['id']}/switch", on=False))
+        self.assertEqual((await self.get("gift-codes")).json()["items"][0]["state"], "خاموش")
+
+    async def test_numbers_out_of_range_are_refused(self) -> None:
+        for bad in ({"value": "0"}, {"kind": "discount", "value": "101"}, {"max_uses": "-1"}, {"days": "1.5"}):
+            with self.subTest(bad=bad):
+                self.assertEqual((await self.post("gift-codes", **{**CODE, **bad})).status_code, 400)
+        for bad in ({"value": "101"}, {"hours": "x"}, {"title": ""}, {"scope": "plan"}):
+            with self.subTest(bad=bad):
+                self.assertEqual((await self.post("discounts", **{**DISCOUNT, **bad})).status_code, 400)
+        self.assertEqual((await self.count(ChargeCode), await self.count(CatalogDiscount)), (0, 0))
+
+    async def test_a_discount_starts_once_and_stops_once(self) -> None:
+        self.assertEqual([await self.ok("discounts", **DISCOUNT) for _ in range(2)], [True, False])
+        item = (await self.get("discounts")).json()["items"][0]
+        self.assertEqual((item["title"], item["value"], item["on"]), ("Winter", 10, True))
+        self.assertEqual((await self.get("store")).json()["counts"]["discounts"], 1)
+        self.assertEqual([await self.ok(f"discounts/{item['id']}/stop") for _ in range(2)], [True, False])
+        self.assertFalse((await self.get("discounts")).json()["items"][0]["on"])
+        self.assertEqual([name for name, _shop, _target in await self.actions()], ["discount_create", "discount_stop"])
+
+    async def test_a_discount_for_another_shops_plan_is_refused(self) -> None:
+        self.session.add(Plan(id=51, name="Theirs", price=1, duration_days=1, owner_reseller_id=OTHER_OWNER, is_active=True))
+        await self.session.commit()
+        self.assertEqual((await self.post("discounts", **{**DISCOUNT, "scope": "plan", "target": 51})).status_code, 400)
+        self.assertEqual(await self.count(CatalogDiscount), 0)
+
+
+class BroadcastTests(StaffStoreCase):
+    async def test_a_message_is_queued_once_for_this_shops_people_only(self) -> None:
+        self.assertEqual((await self.get("broadcasts/audience?segment=all")).json(), {"count": 1})
+        body = {"text": "سلام <b>", "segment": "all", "key": KEY}
+        self.assertEqual([await self.ok("broadcasts", **body) for _ in range(2)], [True, False])
+        self.assertEqual(await self.count(BroadcastLog), 1)
+        item = (await self.get("broadcasts")).json()["items"][0]
+        self.assertEqual((item["text"], item["active"]), ("سلام <b>", True))
+        self.caller = OTHER_OWNER
+        self.assertEqual(await self.ids("broadcasts"), [])
+        self.assertFalse(await self.ok(f"broadcasts/{item['id']}/stop"))
+        self.caller = OWNER
+        self.assertEqual([await self.ok(f"broadcasts/{item['id']}/stop") for _ in range(2)], [True, False])
+
+    async def test_an_empty_message_or_an_unknown_group_is_refused(self) -> None:
+        for body in ({"text": "  ", "segment": "all"}, {"text": "x", "segment": "nobody"}):
+            self.assertEqual((await self.post("broadcasts", key=KEY, **body)).status_code, 400)
+        self.assertEqual(await self.count(BroadcastLog), 0)
+
+
+class SwitchTests(StaffStoreCase):
+    async def test_a_switch_changes_this_shop_only_and_asks_before_a_dangerous_one(self) -> None:
+        page = (await self.get("store")).json()
+        maintenance = next(s for s in page["switches"] if s["code"] == "mt")
+        self.assertFalse(maintenance["on"])
+        self.assertTrue(maintenance["ask"])
+        self.assertEqual([await self.ok("store/switches/mt", on=True) for _ in range(2)], [True, False])
+        self.assertTrue(next(s for s in (await self.get("store")).json()["switches"] if s["code"] == "mt")["on"])
+        self.caller = OTHER_OWNER
+        self.assertFalse(next(s for s in (await self.get("store")).json()["switches"] if s["code"] == "mt")["on"])
+
+
+class NodeTests(StaffStoreCase):
+    def _panel(self, **calls):
+        self.caller = ADMIN
+        return patch("app.services.miniapp_nodes.get_pg", return_value=type("Panel", (), calls)())
+
+    async def test_nodes_in_trouble_come_first_and_connecting_is_recorded(self) -> None:
+        nodes = [{"id": 1, "name": "A", "status": "connected"}, {"id": 2, "name": "B", "status": "error"}]
+        reconnect = AsyncMock()
+        with self._panel(get_nodes=AsyncMock(return_value=nodes), reconnect_node=reconnect):
+            page = (await self.get("nodes")).json()
+            self.assertEqual(([n["id"] for n in page["items"]], page["down"]), ([2, 1], 1))
+            self.assertTrue(await self.ok("nodes/2/reconnect"))
+        reconnect.assert_awaited_once_with(2)
+        self.assertEqual(await self.actions(), [("node_reconnect", None, 2)])
+
+    async def test_a_silent_panel_gives_a_safe_message(self) -> None:
+        with self._panel(get_nodes=AsyncMock(side_effect=httpx.ConnectError("10.0.0.1 secret"))):
+            answer = await self.get("nodes")
+        self.assertGreaterEqual(answer.status_code, 400)
+        self.assertNotIn("secret", answer.text)
+
+
+class ResellerTests(StaffStoreCase):
+    async def test_the_admin_sees_the_shops_with_their_figures(self) -> None:
+        self.caller = ADMIN
+        page = (await self.get("resellers?sort=s")).json()
+        self.assertEqual((page["items"][0]["id"], page["items"][0]["sales"], page["total"]), (OWNER, 100_000, 3))
+        self.assertNotIn("نماینده", [tag["text"] for item in page["items"] for tag in item["tags"]])
+        card = (await self.get(f"resellers/{OWNER}")).json()
+        self.assertEqual((card["customers"], card["sales"], card["state"], card["has_package"]), (1, 100_000, "", False))
+        self.assertEqual((await self.get(f"resellers/{CUSTOMER}")).status_code, 404, "a customer is not a reseller")
+
+    async def test_a_stopped_shop_is_marked(self) -> None:
+        await self.session.execute(update(ResellerProfile).where(ResellerProfile.user_id == OWNER).values(is_active=False))
+        await self.session.commit()
+        self.caller = ADMIN
+        self.assertEqual((await self.get(f"resellers/{OWNER}")).json()["state"], "غیرفعال")
+
+    async def test_a_representative_reads_only_their_own_children(self) -> None:
+        with patch("app.services.miniapp_resellers.list_children", AsyncMock(return_value=())) as children:
+            self.assertEqual((await self.get("children")).json(), {"items": []})
+        self.assertEqual(children.await_args.args[1]["bot_user_id"], OWNER)
+        self.assertEqual((await self.get("children")).status_code, 403, "making representatives is not open for this account")
+
+
+class ShortcutTests(StaffStoreCase):
+    async def test_a_choice_is_kept_for_its_owner_and_never_goes_beyond_their_rights(self) -> None:
+        self.assertEqual([s["id"] for s in (await self.get("shortcuts")).json()["chosen"]][:1], ["receipts"])
+        self.assertTrue(await self.ok("shortcuts", keys=["plan", "gift_code"]))
+        self.assertEqual([s["id"] for s in (await self.get("shortcuts")).json()["chosen"]], ["plan", "gift_code"])
+        self.assertEqual((await self.post("shortcuts", keys=["backup"])).status_code, 400)
+        self.caller = OTHER_OWNER
+        self.assertNotIn("plan", [s["id"] for s in (await self.get("shortcuts")).json()["chosen"]])
+
+    async def test_the_choice_of_the_panels_home_is_another_one(self) -> None:
+        self.assertTrue(await self.ok("shortcuts", keys=["plan"]))
+        owner = await self.session.get(BotUser, OWNER)
+        staff = await desk_staff(self.session, await mini_staff(self.session, owner, PLATFORM_SCOPE))
+        chosen = (await load_home_shortcuts(self.session, staff)).chosen
+        self.assertNotEqual([shortcut.key for shortcut in chosen], ["plan"])
+
+
+if __name__ == "__main__":
+    unittest.main()
