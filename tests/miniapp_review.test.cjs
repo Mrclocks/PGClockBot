@@ -60,10 +60,10 @@ const test = (name, fn) => tests.push([name, fn]);
 
 test("pending receipts open in the app when the account may review, else the panel", async () => {
   let env = await boot("admin");
-  assert.match(env.element("root").innerHTML, /data-action="goto" data-view="finance"/);
+  assert.match(env.element("root").innerHTML, /data-action="finance-tab" data-tab="waiting"/);
   env = await boot("admin", [], { canReview: false });
   const html = env.element("root").innerHTML;
-  assert.ok(!html.includes('data-view="finance"') && html.includes('data-action="open-panel" data-path="/finance?tab=waiting"'));
+  assert.ok(!html.includes('data-tab="waiting"') && html.includes('data-action="open-panel" data-path="/finance?tab=waiting"'));
 });
 
 test("the queue escapes payer and plan names and is part of «مالی»", async () => {
@@ -158,6 +158,19 @@ test("a lost answer is never retried; the queue is read again", async () => {
   await settle();
   assert.equal(posts(env).length, 1);
   assert.equal(queueReads(env), 2);
+});
+
+test("closing the reasons goes back to the receipt, closing the receipt closes the window", async () => {
+  const env = await boot("admin");
+  await openQueue(env);
+  await env.mini.app.ACTIONS["open-review"](trigger({ "data-id": 11 }));
+  env.mini.app.ACTIONS["review-reject"](trigger({ "data-id": 11 }));
+  assert.equal(env.element("sheet-title").textContent, "علت رد رسید");
+  env.back.handler();
+  await settle();
+  assert.equal(env.element("sheet-title").textContent, "رسید ۲ از ۲");
+  env.mini.app.ACTIONS["close-sheet"](trigger({}));
+  assert.equal(env.mini.app.state.sheet, null);
 });
 
 test("rejecting asks for a reason first, sends that reason and escapes the shop's texts", async () => {

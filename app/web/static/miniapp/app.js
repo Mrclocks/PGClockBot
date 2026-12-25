@@ -52,8 +52,6 @@
     deskTab: "waiting",
     // Which screen each one below a tab was opened from, so Back returns there.
     openedFrom: new Map(),
-    // The open part of «مالی»: the receipts that wait, or the report.
-    financeTab: "waiting",
     deskTicketId: null,
     deskTicket: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
@@ -61,7 +59,6 @@
     onboardingCode: "",
     // The person tapped «افزودن به صفحهٔ اصلی»; Telegram's "added" then gets a confirmation.
     homeScreenAsked: false,
-    reviewImage: null,
     sheet: null,
     sheetSeq: 0,
     // The screen the page shows now; a redraw of it does not replay the slide-in.
@@ -250,7 +247,6 @@
     wheel: () => core.api("/api/mini/club/wheel"),
     cashback: () => core.api("/api/mini/cashback"),
     gifts: () => core.api("/api/mini/gifts"),
-    review: () => core.api("/api/mini/review"),
     resub: () => core.api("/api/mini/reseller/subscription"),
   };
 
@@ -376,6 +372,8 @@
     if (next === "orders") state.orders = null;
     if (next === "servers") state.servers = null;
     if (next === "customers") state.desk = null;
+    if (next === "customers" || next === "finance") desk.reset();
+    if (next === "desk-ticket") desk.showSupport();
     state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
     state.deskTicket = null;
     if (next === "service" && !state.serviceId) state.view = "services";
@@ -401,7 +399,7 @@
 
   function closeOpenOverlays() {
     if (!state.sheet) return false;
-    closeSheet();
+    leaveSheet();
     return true;
   }
 
@@ -454,6 +452,8 @@
     els.sheetBody.innerHTML = bodyHtml;
     setPopTone(ctx && ctx.pop);
     els.sheet.hidden = false;
+    // A window opened from another starts at its top, wherever the last one was scrolled to.
+    if (els.sheetBody.parentElement) els.sheetBody.parentElement.scrollTop = 0;
     doc.body.classList.add("has-sheet");
     // Focus goes to the close button, never a field: a field would raise the keyboard while the
     // sheet slides in, and the resize makes the opening stutter.
@@ -472,6 +472,13 @@
     else delete els.sheet.dataset.pop;
   }
 
+  /** The person's own way out of a window: one step back when another window opened it, else closed. */
+  function leaveSheet() {
+    const back = state.sheet && state.sheet.back;
+    if (back) back();
+    else closeSheet();
+  }
+
   /** Replace the sheet body only if the same sheet is still open. */
   function setSheetBody(seq, html) {
     if (seq !== state.sheetSeq || !state.sheet) return false;
@@ -488,7 +495,7 @@
     state.addonPreview = null;
     state.topupCurrent = null;
     state.wheelResult = null;
-    dropReviewImage();
+    desk.windowClosed();
     els.sheet.hidden = true;
     els.sheetBody.innerHTML = "";
     setPopTone("");
@@ -576,26 +583,27 @@
     const count = S.workCount(ops && ops.status === "ready" ? ops.data : null);
     const bell = R.headButtonHtml("bell", "منتظر شما", "staff-work", { count });
     const ownPackage = hasSubscription() ? resource("resub") : null;
-    return staffView(R.brandHeaderHtml(brand(), bell), (data) => S.homeHtml({
+    return staffView(R.brandHeaderHtml(brand(), bell, desk.searchButtonHtml()), (data) => S.homeHtml({
       ops: data, capacity: ownPackage && ownPackage.status === "ready" ? ownPackage.data : null, canBuy: commerce() && can("shop"),
     }));
   }
 
+  /** The areas' header: the search of the whole shop at the right of the title, ``endHtml`` at the other side. */
+  function areaHead(title, endHtml) {
+    return R.headHtml({ title, startHtml: desk.searchButtonHtml(), endHtml });
+  }
+
   function customersViewHtml() {
-    return staffView(viewHead("مشتری‌ها"), (ops) =>
-      S.customersHtml(ops, ops.can_tickets ? pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab)) : ""));
+    return staffView(areaHead("مشتری‌ها", desk.addButtonHtml()), (ops) =>
+      desk.customersHtml(ops, () => pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab))));
   }
 
   function financeViewHtml() {
-    return staffView(viewHead("مالی"), (ops) => {
-      const tab = state.financeTab;
-      const review = ops.can_review && tab === "waiting" ? resource("review") : null;
-      return S.financeHtml({ ops, tab, queueHtml: review ? settled(review, 3, "retry") || R.reviewQueueHtml(review.data) : "" });
-    });
+    return staffView(areaHead("مالی"), (ops) => desk.financeHtml(ops, S.otherWorkHtml(ops)));
   }
 
   function storeViewHtml() {
-    return staffView(viewHead("فروشگاه"), S.storeHtml);
+    return staffView(areaHead("فروشگاه"), S.storeHtml);
   }
 
   /** What a shop's owner has here as a customer of their own; the platform admin buys nothing in the Mini App. */
@@ -611,22 +619,12 @@
   }
 
   function settingsViewHtml() {
-    return staffView(viewHead("تنظیمات"), (ops) => S.settingsHtml(ops, ownAccountRows()));
-  }
-
-  const FINANCE_TABS = new Set(["waiting", "report"]);
-
-  /** Open one part of «مالی», from its own strip or from another screen. */
-  function openFinanceTab(tab) {
-    if (!FINANCE_TABS.has(tab)) return;
-    state.financeTab = tab;
-    if (state.view === "finance") renderView();
-    else go("finance");
+    return staffView(areaHead("تنظیمات"), (ops) => S.settingsHtml(ops, ownAccountRows()));
   }
 
   function showWaitingWork() {
     const ops = state.resources.ops;
-    if (ops && ops.status === "ready") openSheet("work", "منتظر شما", S.allWorkHtml(ops.data));
+    if (ops && ops.status === "ready") openSheet("work", "منتظر شما", S.allWorkHtml(ops.data), { reopen: showWaitingWork });
   }
 
   function servicesViewHtml() {
@@ -2448,83 +2446,6 @@
     });
   }
 
-  /* ---------- receipt review ---------- */
-
-  function dropReviewImage() {
-    if (state.reviewImage && root.URL && root.URL.revokeObjectURL) root.URL.revokeObjectURL(state.reviewImage);
-    state.reviewImage = null;
-  }
-
-  function findReviewItem(id) {
-    const r = state.resources.review;
-    return r && r.status === "ready" ? (r.data.items || []).find((item) => item.id === id) || null : null;
-  }
-
-  async function openReview(id) {
-    const item = findReviewItem(id);
-    if (!item) return;
-    const queue = state.resources.review.data;
-    const place = `رسید ${core.num(queue.items.indexOf(item) + 1)} از ${core.num(Math.max(Number(queue.total) || 0, queue.items.length))}`;
-    const seq = openSheet("review", place, R.reviewSheetHtml(item, "", ""), { paymentId: id });
-    if (item.has_photo === false) return;
-    let url = "";
-    let error = "";
-    try {
-      const blob = await core.api(`/api/mini/review/${id}/receipt`, { blob: true });
-      url = root.URL.createObjectURL(blob);
-    } catch (err) {
-      error = err.message;
-    }
-    if (seq !== state.sheetSeq) {
-      if (url) root.URL.revokeObjectURL(url);
-      return;
-    }
-    state.reviewImage = url || null;
-    setSheetBody(seq, R.reviewSheetHtml(item, url, error));
-  }
-
-  function approveReview(id, trigger) {
-    const confirm = "این پرداخت تأیید شود؟ مبلغ به حساب مشتری منظور یا سفارش تحویل داده می‌شود.";
-    return reviewAction({ kind: "approve", id, trigger, confirm, done: "پرداخت تأیید شد", body: {} });
-  }
-
-  function reviewReasons() {
-    const r = state.resources.review;
-    return (r && r.status === "ready" && r.data.reasons) || [];
-  }
-
-  function pickRejectReason(id) {
-    if (!findReviewItem(id)) return;
-    openSheet("review-reject", "علت رد رسید", R.rejectReasonsHtml(id, reviewReasons()), { paymentId: id });
-  }
-
-  function rejectReview(id, ref, trigger) {
-    const reason = reviewReasons().find((r) => r.ref === ref);
-    if (!reason) return undefined;
-    const warning = reason.confirm ? " این دلیل در سابقهٔ مشتری می‌ماند." : "";
-    const confirm = `پرداخت با دلیل «${reason.title}» رد شود؟${warning}`;
-    return reviewAction({ kind: "reject", id, trigger, confirm, done: "پرداخت رد شد", body: { reason: ref } });
-  }
-
-  /** One request per tap and no automatic retry: the queue is read again either way. */
-  async function reviewAction({ kind, id, trigger, confirm, done, body }) {
-    if (!findReviewItem(id)) return;
-    if (!(await core.confirmAction(confirm))) return;
-    await guarded("review:" + id, trigger, async () => {
-      try {
-        const res = await core.api(`/api/mini/review/${id}/${kind}`, { method: "POST", body });
-        core.haptic("ok");
-        core.toast(res.message || done);
-      } catch (err) {
-        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ فهرست رسیدها دوباره خوانده شد." : err.message, "err");
-      }
-      closeSheet();
-      invalidate("review");
-      invalidate("ops");
-      if (state.view === "finance") renderView();
-    });
-  }
-
   /* ---------- discount and gift codes ---------- */
 
   const PAY_UNKNOWN_OUTCOME = "نتیجهٔ پرداخت مشخص نشد. دوباره «پرداخت» را بزنید؛ مبلغ فقط یک بار کسر می‌شود.";
@@ -2664,6 +2585,20 @@
     renderView();
   }
 
+  // The staff's customers and money (staff-desk.js) draw on this page and this window.
+  const desk = root.PGMini.createStaffDesk({
+    doc, state, go, guarded, openSheet, setSheetBody, closeSheet, render: renderView,
+    ops: () => (state.resources.ops && state.resources.ops.status === "ready" ? state.resources.ops.data : null),
+    changed: () => {
+      // The page keeps the counts it shows until the new ones land.
+      const shown = state.resources.ops;
+      invalidate("ops");
+      ensure("ops");
+      if (shown && shown.status === "ready") state.resources.ops = shown;
+      renderView();
+    },
+  });
+
   const ACTIONS = {
     goto: (el) => {
       // A tab tap gets the same light tick as other selections.
@@ -2700,7 +2635,6 @@
     "services-more": () => loadServices(false),
     "orders-more": () => loadPage("orders", false),
     "servers-more": () => loadPage("servers", false),
-    "finance-tab": (el) => openFinanceTab(el.getAttribute("data-tab")),
     "staff-work": () => showWaitingWork(),
     "plan-tab": (el) => openPlanTab(el.getAttribute("data-tab")),
     "discount-open": () => openSheet("discount", "کد تخفیف", R.discountFormHtml()),
@@ -2740,7 +2674,7 @@
       invalidate("activity");
       renderView();
     },
-    "close-sheet": () => closeSheet(),
+    "close-sheet": () => leaveSheet(),
     back: () => onTelegramBack(),
     topup: () => openTopup(),
     "topup-receipt": (el) => openReceiptSheet(intAttr(el, "data-id"), el.getAttribute("data-mode")),
@@ -2756,10 +2690,6 @@
     "open-guide-link": (el) => openGuideLink(el.getAttribute("data-guide"), Number(el.getAttribute("data-index"))),
     "send-guide": (el) => sendGuide(el.getAttribute("data-guide"), el),
     "share-invite": () => shareInvite(),
-    "open-review": (el) => openReview(intAttr(el, "data-id")),
-    "review-approve": (el) => approveReview(intAttr(el, "data-id"), el),
-    "review-reject": (el) => pickRejectReason(intAttr(el, "data-id")),
-    "review-reject-with": (el) => rejectReview(intAttr(el, "data-id"), el.getAttribute("data-ref"), el),
     "redeem-reward": (el) => chooseReward(intAttr(el, "data-id"), el),
     "redeem-reward-service": (el) => {
       const reward = findReward(intAttr(el, "data-id"));
@@ -2785,6 +2715,7 @@
     "ticket-close": (el) => closeTicket(intAttr(el, "data-id"), el),
     "open-contact": (el) => openContact(Number(el.getAttribute("data-index"))),
     retry: () => retryCurrentView(),
+    ...desk.actions,
   };
 
   function onClick(event) {
@@ -2840,7 +2771,7 @@
 
   const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
-    "custom-plan": submitCustomPlan };
+    "custom-plan": submitCustomPlan, ...desk.forms };
 
   function formHandler(form) {
     const kind = form.getAttribute && form.getAttribute("data-form");
@@ -2861,6 +2792,11 @@
 
   function onInput(event) {
     const el = event.target;
+    const kind = el.getAttribute && el.getAttribute("data-input");
+    if (kind && Object.prototype.hasOwnProperty.call(desk.inputs, kind)) {
+      desk.inputs[kind](el);
+      return;
+    }
     if (el.matches && el.matches("[data-input=service-name]")) {
       state.serviceName = String(el.value || "");
       return;
@@ -2897,7 +2833,7 @@
     doc.addEventListener("submit", onSubmit);
     doc.addEventListener("input", onInput);
     els.sheet.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeSheet();
+      if (event.key === "Escape") leaveSheet();
     });
     root.addEventListener("hashchange", () => {
       if (!state.me) return;
@@ -3094,6 +3030,7 @@
     state.servers = null;
     state.desk = null;
     state.deskTicket = null;
+    desk.reset();
     try {
       await reloadMe();
       core.haptic("ok");

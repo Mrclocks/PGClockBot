@@ -61,6 +61,11 @@
     pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     play: '<path d="M8 5v14l11-7z"/>',
     swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+    sort: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+    shield: '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
 
@@ -99,6 +104,30 @@
     return `<span class="badge${WORD_TONES.has(tone) ? " is-" + tone : ""}">${esc(text)}</span>`;
   }
 
+  function tagHtml(word, inner, label) {
+    const tone = WORD_TONES.has(word.tone) ? ` is-${word.tone}` : "";
+    return `<span class="person-tag${tone}${word.kind === "trust" ? " is-trust" : ""}"${label ? ` title="${esc(label)}"` : ""}>${inner}</span>`;
+  }
+
+  /**
+   * Who the person is, right after the name in a list: the first state (the others are counted), then risk and trust.
+   * The same order and shapes as the panel's ``person_tag``.
+   */
+  function tagsHtml(words) {
+    const list = words || [];
+    const states = list.filter((w) => w.kind === "state");
+    const first = states[0];
+    const isBad = !!first && first.tone === "danger";
+    return (first ? tagHtml(first, `${esc(first.text)}${states.length > 1 ? ` <bdi>+${num(states.length - 1)}</bdi>` : ""}`, states.map((w) => w.text).join("، ")) : "")
+      + list.filter((w) => w.kind === "risk" && !(w.tone === "ok" && isBad)).map((w) => tagHtml(w, esc(w.text))).join("")
+      + list.filter((w) => w.kind === "trust").map((w) => tagHtml(w, `${icon("shield", 14)}<span class="visually-hidden">اعتماد </span>${esc(faDigits(w.short))}`)).join("");
+  }
+
+  /** All the tags with their whole words, under a name. */
+  function tagLineHtml(words) {
+    return (words || []).length ? `<span class="person-tags">${words.map((w) => tagHtml(w, esc(faDigits(w.text)))).join("")}</span>` : "";
+  }
+
   /** A red count that asks for work («۳», or «۹۹+»); nothing for zero or a bad value. */
   function countHtml(count, className = "count") {
     const n = Math.floor(Number(count));
@@ -132,11 +161,11 @@
     const sub = r.subHtml || (r.sub ? esc(r.sub) : "");
     const word = r.word ? badge(r.word, r.wordTone) : "";
     const value = r.valueHtml || (r.value === undefined || r.value === "" ? "" : esc(r.value));
-    const tone = WORD_TONES.has(r.valueTone) ? ` is-${r.valueTone}` : "";
+    const tone = WORD_TONES.has(r.valueTone) || r.valueTone === "muted" ? ` is-${r.valueTone}` : "";
     const end = `${value ? `<span class="row-value${tone}">${value}</span>` : ""}${word}`;
     const lead = r.tile ? tileHtml(r.tile) : r.fact ? factIcon(r.title) : "";
     const body = `${lead}
-      <span class="row-text"><span class="row-name"><span class="row-title"${dir}>${r.titleHtml || esc(r.title)}</span>${r.tagsHtml || ""}</span>${sub ? `<span class="row-sub">${sub}</span>` : ""}</span>
+      <span class="row-text"><span class="row-name"><span class="row-title"${dir}>${r.titleHtml || esc(r.title)}</span>${r.tagsHtml ? `<span class="row-tags">${r.tagsHtml}</span>` : ""}</span>${sub ? `<span class="row-sub">${sub}</span>` : ""}</span>
       ${end || r.endHtml ? `<span class="row-end">${end}${r.endHtml || ""}</span>` : ""}${countHtml(r.count)}`;
     const cls = `list-row${sub ? " is-two" : ""}${r.fact ? " is-fact" : ""}${r.tile ? " has-tile" : ""}${r.danger ? " is-danger" : ""}`;
     if (!r.action) return `<div class="${cls}">${body}</div>`;
@@ -191,6 +220,22 @@
   function tabsHtml(items, active, action, label) {
     return `<div class="seg" role="group" aria-label="${esc(label)}">${items.map((item) =>
       `<button type="button" data-action="${esc(action)}" data-tab="${esc(item.id)}" aria-pressed="${item.id === active}">${esc(item.label)}${countHtml(item.count)}</button>`).join("")}</div>`;
+  }
+
+  /** The search of a list and, beside it, the button of its filter. ``filter``: { label, action }. */
+  function searchHtml({ name, value, label, filter }) {
+    const field = `<label class="search-field">${icon("search", 18)}<span class="visually-hidden">${esc(label)}</span>
+      <input type="search" data-input="staff-search" data-list="${esc(name)}" maxlength="64" placeholder="${esc(label)}" value="${esc(value || "")}" autocomplete="off" dir="auto"></label>`;
+    if (!filter) return field;
+    return `<div class="list-tools">${field}<button type="button" class="filter-btn" data-action="${esc(filter.action)}" aria-label="فیلتر: ${esc(filter.label)}">${icon("filter", 18)}${esc(filter.label)}</button></div>`;
+  }
+
+  /** One of several, as rows; the chosen one has the check. ``items``: { id, label, count }. */
+  function choicesHtml(title, items, current, action) {
+    return listHtml(title, (items || []).map((item) => {
+      const on = String(item.id) === String(current);
+      return `<button type="button" class="list-row choice-row" data-action="${esc(action)}" data-id="${esc(item.id)}" aria-pressed="${on}"><span class="row-text"><span class="row-title">${esc(item.label)}</span></span>${item.count == null ? "" : `<span class="row-end"><span class="row-value">${num(item.count)}</span></span>`}${on ? icon("check", 18) : ""}</button>`;
+    }), title || "گزینه‌ها");
   }
 
   /** Up to four things to do, each a coloured square over its name. ``items``: { label, tile, action, attrs, count }. */
@@ -257,17 +302,20 @@
       <span class="ring-words"><strong class="${figureClass(figure, 4, 6).trim()}"><bdi>${esc(figure)}</bdi></strong>${unit ? `<small>${esc(unit)}</small>` : ""}</span></span><span class="ring-label">${esc(label)}</span></span>`;
   }
 
-  /** Seven days as columns, today in the brand colour. ``days``: [{ weekday, revenue }]; the words are for readers. */
+  const WEEK = 7;
+
+  /** Days as columns, today in the brand colour. ``days``: [{ weekday, revenue }]; more than a week has no letters. */
   function weekChartHtml(days, label) {
     const list = days || [];
     const top = Math.max(0, ...list.map((d) => Number(d.revenue) || 0));
     if (!top) return "";
+    const isWeek = list.length <= WEEK;
     const columns = list.map((d, i) => {
       const height = Math.max(4, Math.round((72 * (Number(d.revenue) || 0)) / top));
-      return `<span class="week-day${i === list.length - 1 ? " is-today" : ""}"><span class="week-plot"><i style="height:${height}px"></i></span>${esc(String(d.weekday || "").charAt(0))}</span>`;
+      return `<span class="week-day${i === list.length - 1 ? " is-today" : ""}"><span class="week-plot"><i style="height:${height}px"></i></span>${isWeek ? esc(String(d.weekday || "").charAt(0)) : ""}</span>`;
     }).join("");
     const words = list.map((d) => `${d.weekday} ${core.money(d.revenue)}`).join("، ");
-    return `<span class="week" role="img" aria-label="${esc(`${label}: ${words}`)}">${columns}</span>`;
+    return `<span class="week${isWeek ? "" : " is-long"}" role="img" aria-label="${esc(`${label}: ${words}`)}">${columns}</span>`;
   }
 
   /** «۲۲ از ۳۰ گیگ» as its figure and the rest; a text without a figure stays whole. */
@@ -277,7 +325,7 @@
   }
 
   root.PGMini.rows = Object.freeze({
-    icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
+    icon, factIcon, badge, tagsHtml, tagLineHtml, searchHtml, choicesHtml, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
     tabsHtml, shortcutsHtml, figuresHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, splitAmount,
   });
 })(typeof window === "object" ? window : globalThis);

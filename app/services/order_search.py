@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, cast, func, or_, select
+from sqlalchemy import ColumnElement, Select, String, cast, func, or_, select
+from sqlalchemy.orm import selectinload
 
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.list_query import ilike_pattern
@@ -59,3 +60,11 @@ def payment_search_clause(search: str) -> ColumnElement[bool]:
     if "خرید" in needle:
         parts.append(Payment.is_wallet_topup.is_(False))
     return or_(*parts)
+
+
+def order_list_query(shop_id: int | None, search: str = "") -> Select[Any]:
+    """The orders of one shop (None = platform), newest first, with their plan and customer loaded."""
+    query = select(Order).where(Order.reseller_id.is_(None) if shop_id is None else Order.reseller_id == int(shop_id))
+    if search:
+        query = query.where(order_search_clause(search))
+    return query.options(selectinload(Order.plan), selectinload(Order.user)).order_by(Order.id.desc())

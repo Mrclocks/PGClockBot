@@ -304,6 +304,7 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .who { padding: var(--space-0) var(--space-2) 0; text-align: center; }
 .who h1 { font-size: var(--fs-who); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .who h1[dir="ltr"] { direction: ltr; }
+.who-name { margin: 0; font-size: var(--fs-who); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .who p { color: var(--muted-fg); font-size: var(--fs-2); }
 /* The usual state with its dot; any other state is its coloured word. */
 .state { display: inline-flex; align-items: center; gap: var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); }
@@ -339,6 +340,10 @@ button.sales-card { cursor: pointer; }
 .week-plot { height: 72px; display: flex; align-items: flex-end; }
 .week-plot i { width: 22px; border-radius: var(--r-bar) var(--r-bar) 0 0; background: var(--fill); }
 .week-day.is-today i { background: var(--accent); }
+/* A month: the same columns, thinner and without letters. */
+.week.is-long { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-hair); }
+.week.is-long .week-plot { width: 100%; }
+.week.is-long .week-plot i { width: 100%; border-radius: var(--space-hair) var(--space-hair) 0 0; }
 
 /* ---------- shortcuts and figures: small cards of 22 ---------- */
 .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
@@ -515,6 +520,8 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 .row-end { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-0); text-align: end; }
 .row-value { font-size: var(--fs-row); font-weight: 700; overflow-wrap: anywhere; }
 .row-value small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+/* «بدون سرویس»: nothing to read, so it does not stand out. */
+.row-value.is-muted { color: var(--muted-fg); font-weight: 400; }
 .row-value.is-ok { color: var(--ok); }
 .row-value.is-warn { color: var(--warn); }
 .row-value.is-danger { color: var(--danger); }
@@ -529,6 +536,26 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 /* The chevron's drawing, not its empty box, ends at the row's edge. */
 :is(.list-row, .plan-option) > svg[width="16"]:last-child:not(:has(path + path)) { margin-inline-end: var(--chev-pull); }
 .copy-row { min-height: var(--tile2-h); }
+.copy-row.is-fact { min-height: var(--fact-h); padding-block: calc(var(--space-1) - 1px); }
+.copy-row.is-fact .row-text { flex: 0 0 auto; }
+.copy-row.is-fact .row-value { flex: 1 1 0; min-width: 0; direction: ltr; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.choice-row .row-title { font-weight: 400; }
+.choice-row[aria-pressed="true"] .row-title { font-weight: 700; }
+.choice-row > svg:last-child { color: var(--link); }
+/* Who the person is: small tinted capsules right after the name, the panel's own (panel-rows.css). */
+.person-tag {
+  height: 22px; flex-shrink: 0; padding: 0 var(--space-1); display: inline-flex; align-items: center; gap: var(--space-0);
+  border-radius: var(--control-radius); background: color-mix(in srgb, currentColor 11%, transparent); color: var(--muted-fg);
+  font-size: var(--fs-1); font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.person-tag svg { stroke-width: 2.2; }
+.person-tag.is-ok { color: var(--ok); }
+.person-tag.is-warn { color: var(--warn); }
+.person-tag.is-danger { color: var(--danger); }
+/* Beside a name in a row a tag is whole or not there: what does not fit falls to a second line that is cut away. */
+.row-tags { flex: 1 1 0; min-width: 0; height: 22px; display: flex; flex-wrap: wrap; gap: var(--space-0); overflow: hidden; }
+.row-name:has(> .row-tags) > .row-title { max-width: calc(100% - 70px); }
+.person-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin-block: var(--space-0); }
 .copy-row > .copy-cap { pointer-events: none; }
 .receipt-photo { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--inner-radius); background: var(--card-2); }
 .receipt-text { margin: 0; padding: var(--space-2); border-radius: var(--inner-radius); background: var(--card-2); overflow-wrap: anywhere; }
@@ -670,6 +697,18 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
   color: var(--muted-fg);
 }
 .search-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--fg); }
+/* An empty box that follows its text's direction has none yet: its hint reads as Persian. */
+:is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
+/* How many and in what order stand close under the search they belong to. */
+#staff-list:has(> .group > .group-head) { margin-top: calc(-1 * var(--space-1_5)); }
+/* The search of a staff list and its filter, in one line. */
+.list-tools { display: flex; gap: var(--space-1); }
+.list-tools .search-field { flex: 1; min-width: 0; }
+.filter-btn {
+  height: var(--ctl-h); max-width: 45%; flex-shrink: 0; padding: 0 var(--space-1_5); display: inline-flex; align-items: center; gap: var(--space-1_5);
+  border: 0; border-radius: var(--control-radius); background: var(--card); color: var(--fg);
+  font-size: var(--fs-3); font-weight: 600; white-space: nowrap; overflow: hidden; cursor: pointer;
+}
 .search-field:focus-within { box-shadow: 0 0 0 2px var(--accent-line); }
 
 /* ---------- plans and checkout ---------- */
@@ -740,6 +779,10 @@ form { display: flex; flex-direction: column; gap: var(--space-2_5); }
 /* Words outside a card start where the words inside it do. */
 .inline-error { padding-inline: var(--space-2); }
 :is(.form-field, .code-line, .stepper) :is(input, textarea):focus { box-shadow: inset 0 0 0 2px var(--accent-line); outline: none; }
+/* A figure and its unit in one capsule. */
+.unit-field { position: relative; display: block; }
+.unit-field input { padding-inline: var(--space-2) calc(var(--space-3) * 3); text-align: right; }
+.unit-field small { position: absolute; inset-inline-end: var(--space-2); top: 0; height: 100%; display: flex; align-items: center; color: var(--muted-fg); font-size: var(--fs-2); pointer-events: none; }
 .check-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-h); }
 /* The panel's own round (one of many) and square (on or off) marks instead of the phone's. */
 input:is([type="radio"], [type="checkbox"]) {
@@ -1029,6 +1072,10 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 }
 @media (max-width: 359px) {
   :root { --ring: 112px; }
+  /* Four parts of a strip, one with its count, stay in one line. */
+  .seg button { padding-inline: var(--space-1); }
+  /* The name first: an ordinary trust figure is on the card. */
+  .row-name .person-tag.is-trust:not(.is-warn, .is-danger) { display: none; }
   /* The price takes a line of its own under the name, so neither is squeezed. */
   .plan-card, .plan-option { flex-wrap: wrap; }
   :is(.plan-card, .plan-option) > .plan-price { flex: 1 1 100%; min-width: 0; flex-direction: row; flex-wrap: wrap; gap: 0 var(--space-1); }

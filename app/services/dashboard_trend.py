@@ -51,6 +51,8 @@ class SalesTrend(TypedDict):
     days: list[TrendDay]
     total: int
     previous_total: int
+    previous_orders: int
+    previous_renewals: int
     change_pct: int | None
     today: int
     yesterday: int
@@ -81,7 +83,7 @@ def empty_trend(days: int = 7) -> SalesTrend:
     labels = _labels(days)
     return {
         "days": [{"date": d, "weekday": w, "revenue": 0, "orders": 0, "renewals": 0, "new_users": 0} for d, w in labels],
-        "total": 0, "previous_total": 0, "change_pct": None,
+        "total": 0, "previous_total": 0, "previous_orders": 0, "previous_renewals": 0, "change_pct": None,
         "today": 0, "yesterday": 0, "today_change_pct": None, "has_data": False,
     }
 
@@ -155,6 +157,7 @@ async def sales_trend(
     today, yesterday = revenue[-1], revenue[-2]
     result: SalesTrend = {
         "days": current, "total": total, "previous_total": previous_total,
+        "previous_orders": sum(orders[:days]), "previous_renewals": sum(renewals[:days]),
         "change_pct": change_percent(total, previous_total),
         "today": today, "yesterday": yesterday, "today_change_pct": change_percent(today, yesterday),
         "has_data": total > 0,

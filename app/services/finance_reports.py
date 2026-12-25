@@ -50,6 +50,11 @@ def normalize_report_period(raw: str | None) -> ReportPeriod:
     return "week"
 
 
+def report_period_start(period: ReportPeriod) -> datetime:
+    """The UTC moment the chosen period of the report starts."""
+    return _period_since_utc()[period]
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 

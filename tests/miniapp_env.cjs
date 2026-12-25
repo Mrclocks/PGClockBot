@@ -3,9 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
 
 const STATIC = path.join(__dirname, "../app/web/static");
 const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
+  "miniapp/staff-people.js", "miniapp/staff-money.js", "miniapp/staff-desk.js",
   "miniapp/onboarding.js", "miniapp/pull.js", "miniapp/app.js"];
 
 function fakeElement(id) {
@@ -75,7 +77,7 @@ function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => t
     close() { calls.push({ method: "CLOSE" }); },
   } : null;
   const context = {
-    console, URL, URLSearchParams, Promise, Map, Set, Intl, Date, JSON, Math, Number, String, Object, Array, Error,
+    console, URL, URLSearchParams, Promise, Map, Set, Intl, Date, JSON, Math, Number, String, Object, Array, Error, Uint8Array, crypto: webcrypto,
     location,
     history: { replaceState: (_a, _b, hash) => { location.hash = hash; } },
     scrollTo() {},
@@ -127,8 +129,8 @@ function staffDesk({ pending = 0, tickets = 0, label = "پرداخت‌ها" } =
     { key: "tickets", count: tickets, title: "تیکت باز", detail: "پشتیبانی کاربران", path: "/tickets", tone: "info" },
   ].filter((row) => row.count > 0);
   const page = (id, path) => [{ id, label, path }];
-  return { work, trend: [], panel_base: "https://panel.example.com", pages: {
-    customers: page("users", "/users"), finance: page("payments", "/finance"), store: page("plans", "/plans"), settings: page("texts", "/texts"),
+  return { work, trend: [], panel_base: "https://panel.example.com", rights: { customers: true, orders: true, payments: true, report: true }, pages: {
+    store: page("plans", "/plans"), settings: page("texts", "/texts"),
   } };
 }
 
