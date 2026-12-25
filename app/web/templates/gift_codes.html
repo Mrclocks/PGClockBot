@@ -46,7 +46,7 @@
           <td class="li-sub">
             <span>{{ 'تخفیف خرید' if c.kind == 'discount' else 'شارژ کیف پول' }}</span>
             <span class="li-only">{% if c.max_uses is not none %}{{ c.used_count | fa }} از {{ c.max_uses | fa }} بار{% else %}{{ c.used_count | fa }} بار مصرف{% endif %}</span>
-            {% if c.kind == 'discount' and c.first_purchase_only %}<span>فقط خرید اول</span>{% elif c.kind == 'discount' and c.plan_ids %}<span>{{ d.get('plans_label', '') }}</span>{% endif %}
+            {% if c.kind == 'discount' and c.first_purchase_only %}<span>فقط خرید اول</span>{% elif c.kind == 'discount' and (c.plan_ids or c.category_ids) %}<span>{{ d.get('plans_label', '') }}</span>{% endif %}
             {% if c.note %}<span><bdi dir="auto">{{ c.note }}</bdi></span>{% endif %}
           </td>
           <td class="li-wide"><bdi dir="auto">{{ d.get('expiry_label', 'بدون انقضا') | fa }}</bdi></td>
@@ -79,7 +79,7 @@
 <form method="post" action="/plans/gift-codes" class="form-stack ds-body gift-code-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="ds-card">
-  {{ gift_code_fields(plans=gift_code_plans or [], expiry_bounds=gift_code_expiry_bounds or {}) }}
+  {{ gift_code_fields(plans=gift_code_plans or [], categories=gift_code_categories or [], expiry_bounds=gift_code_expiry_bounds or {}) }}
   </div>
   {{ ds_foot('ساخت کد') }}
 </form>
@@ -89,7 +89,7 @@
 <form method="post" action="/plans/gift-codes/{{ c.id }}/edit" class="form-stack ds-body gift-code-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="ds-card">
-  {{ gift_code_fields(c, (gift_code_details or {}).get(c.id, {}), plans=gift_code_plans or [], expiry_bounds=gift_code_expiry_bounds or {}) }}
+  {{ gift_code_fields(c, (gift_code_details or {}).get(c.id, {}), plans=gift_code_plans or [], categories=gift_code_categories or [], expiry_bounds=gift_code_expiry_bounds or {}) }}
   </div>
   {{ ds_foot('ذخیره') }}
 </form>

@@ -207,12 +207,12 @@
   </div>
 
   <aside class="bc-side ds-page-stack">
-    {% call ds_sec('پیش‌نمایش در تلگرام') %}
-      <div class="bc-media-preview" data-bc-media-preview hidden>
+    {% set media_preview %}<div class="bc-media-preview" data-bc-media-preview hidden>
         <img alt="پیش‌نمایش عکس" data-bc-media-img hidden />
         <video muted playsinline controls preload="metadata" aria-label="پیش‌نمایش ویدیو" data-bc-media-video hidden></video>
-      </div>
-      {{ message_preview('#bc-text', id='bc-preview') }}
+      </div>{% endset %}
+    {% call ds_sec('پیش‌نمایش در تلگرام', flush=true) %}
+      {{ message_preview('#bc-text', id='bc-preview', media=media_preview) }}
     {% endcall %}
     <div class="bc-send">
       <button class="btn bc-send-btn" type="submit" data-bc-send>{{ icon('send', 'btn-ico') }}ارسال پیام</button>

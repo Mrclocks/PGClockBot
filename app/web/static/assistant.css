@@ -5,7 +5,8 @@
 .asst-dim {
   position: fixed;
   inset: 0;
-  z-index: 56;
+  /* Over the page's header (56) too: the whole page behind the window is dimmed and blurred alike. */
+  z-index: 57;
   display: none;
   visibility: hidden;
   transition: visibility 0s linear var(--sheet-out);
@@ -31,7 +32,7 @@
   --asst-send: var(--btn-h);
   direction: rtl;
   position: fixed;
-  z-index: 57;
+  z-index: 58;
   inset-inline-end: var(--asst-inline);
   bottom: calc(var(--asst-bottom) + var(--asst-size) + var(--space-1));
   display: flex;
@@ -171,7 +172,7 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
   .asst-win {
     --asst-ox: calc(100% - var(--asst-size) / 2);
     inset-inline: var(--asst-inline);
-    top: calc(var(--hdr-top) + var(--dock-h) + var(--space-1));
+    top: var(--hdr-top);
     width: auto;
     height: auto;
   }

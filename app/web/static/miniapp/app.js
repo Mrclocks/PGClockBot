@@ -1678,16 +1678,38 @@
     setSheetBody(state.sheetSeq, R.reservationConfirmHtml(saved, id, planId));
   }
 
+  async function quoteReservation(form) {
+    const id = intAttr(form, "data-id");
+    const planId = intAttr(form, "data-plan");
+    const code = textField(form, "code");
+    const saved = state.reservation && state.reservation.serviceId === id ? state.reservation.data : null;
+    if (!saved || !planId) return;
+    if (!code) {
+      core.toast("کد تخفیف را بنویسید", "err");
+      return;
+    }
+    await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const quote = await core.api(`/api/mini/service/${id}/reservation/quote`, { method: "POST", body: { plan_id: planId, code } });
+        core.haptic("ok");
+        if (state.sheet && state.sheet.kind === "reservation") setSheetBody(state.sheetSeq, R.reservationConfirmHtml(saved, id, planId, quote));
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
   async function submitReservation(form) {
     const id = intAttr(form, "data-id");
     const planId = intAttr(form, "data-plan");
     const price = Number(form.getAttribute("data-price"));
+    const code = form.getAttribute("data-code") || "";
     if (!id || !planId || !Number.isInteger(price) || price < 0) return;
     await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
       const ok = await core.confirmAction("مبلغ همین حالا از کیف پول کم شود و این پلن برای بعد از تمام شدن سرویس رزرو شود؟");
       if (!ok) return;
       try {
-        await core.api(`/api/mini/service/${id}/reservation`, { method: "POST", body: { plan_id: planId, price } });
+        await core.api(`/api/mini/service/${id}/reservation`, { method: "POST", body: code ? { plan_id: planId, price, code } : { plan_id: planId, price } });
         core.toast("رزرو شد");
         if (state.sheet && state.sheet.kind === "reservation") showReservation(id);
       } catch (err) {
@@ -2789,7 +2811,7 @@
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
     "custom-plan": submitCustomPlan };
 

@@ -12,13 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerProfile
 from app.services.authz import authz_from_staff, can_shop
+from app.services.finance_tabs import EMERGENCY_PERMISSION
 from app.services.payg_charges import count_review_charges
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.usage_alert_messages import alerts_off_settings_page
 
 logger = logging.getLogger(__name__)
 
-EMPTY_ACTION = {"pending": 0, "tickets": 0, "failures": 0, "expiring": 0, "entries": [], "has_items": False}
+EMPTY_ACTION = {"pending": 0, "tickets": 0, "failures": 0, "cancellations": 0, "emergency": 0, "expiring": 0, "entries": [], "has_items": False}
 _EMPTY_PAYG = {"suspended": [], "low": [], "threshold": 0, "review": 0, "has_items": False}
 
 # Soft cache for the header badge — avoid rebuilding the action center on every navigation.
@@ -173,6 +174,20 @@ def _customer_alerts_off_page(staff: dict, ui: dict, *, is_owner: bool) -> str |
     return alerts_off_settings_page(ui, is_owner=is_owner, can_edit_shop=can_edit_shop)
 
 
+# The work a shop's staff may handle; a row whose page they cannot open is not theirs to see.
+_WORK_PERMISSIONS = {"cancellations": "orders", "emergency": EMERGENCY_PERMISSION}
+
+
+def _within_reach(action_center: dict, staff: dict) -> dict:
+    """``action_center`` without the work the viewer has no access to."""
+    authz = authz_from_staff(staff)
+    denied = {key for key, need in _WORK_PERMISSIONS.items() if not can_shop(authz, need)}
+    if not denied:
+        return action_center
+    entries = [entry for entry in action_center.get("entries") or [] if entry.get("key") not in denied]
+    return {**action_center, **dict.fromkeys(denied, 0), "entries": entries, "has_items": bool(entries)}
+
+
 async def build_inbox_context(
     session: AsyncSession,
     request,
@@ -251,6 +266,8 @@ async def build_inbox_context(
             await rollback_quiet(session)
             action_center = dict(EMPTY_ACTION)
             action_center_ok = False
+
+    action_center = _within_reach(action_center, staff)
 
     shop_maintenance = on(ui.get("shop_maintenance_enabled"))
     customer_alerts_off = _customer_alerts_off_page(staff, ui, is_owner=admin_scope)

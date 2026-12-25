@@ -296,6 +296,10 @@
   /* The colours Telegram gives a bot's button, as the settings page previews them: fill and text. */
   --tone-primary: rgb(42 171 238 / 0.16); --tone-success: rgb(49 181 69 / 0.16); --tone-danger: rgb(229 57 53 / 0.16);
   --tone-primary-fg: #7dd3fc; --tone-default-fg: var(--muted-fg);
+  /* A Telegram chat drawn in the panel (message_preview): the chat, a message, a plain and a coloured button. */
+  --chat-bg: #161618; --chat-bubble: #2c2c2e; --chat-key: rgb(255 255 255 / 0.14);
+  --chat-key-primary: #1f6fc9; --chat-key-success: #237a3c; --chat-key-danger: #c0353a;
+  --run-ring: 112px;
   /* A customer's coloured tag that has no colour of its own. */
   --tag-default: #22c55e;
   --scroll-thumb: #3f3f46;
@@ -1112,6 +1116,8 @@ button.cell-user-link { padding: 0; border: 0; border-radius: 0; background: non
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A help line is 13 wherever it stands: page, card or window. */
+p.muted { font-size: var(--fs-2); }
 .card > p.muted, .card > .hint, .update-card-caption {
   margin: 0;
   line-height: 1.5;
@@ -1256,6 +1262,8 @@ textarea::placeholder {
   text-align: right;
   direction: rtl;
 }
+/* An empty dir="auto" field reads left to right, which put the «…» of its example at the wrong end. */
+:is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
 /* LTR fields: type LTR, but keep placeholder example right-aligned + muted */
 input[dir="ltr"]::placeholder,
 textarea[dir="ltr"]::placeholder {
@@ -2234,16 +2242,6 @@ a.btn.btn-danger {
 }
 @media (hover: hover) and (pointer: fine) {
   .icon-btn.icon-fixed:hover { filter: none; }
-}
-.icon-btn.icon-add {
-  color: var(--ok-fg);
-  border-color: var(--edge);
-  background: var(--ok-wash);
-}
-.icon-btn.icon-remove {
-  color: var(--destructive-fg);
-  border-color: var(--edge);
-  background: var(--danger-wash);
 }
 @media (hover: hover) and (pointer: fine) {
   .icon-btn:hover { filter: brightness(1.12); opacity: 1; }
@@ -3657,52 +3655,6 @@ form.settings-form > .sticky-actions,
   align-items: center;
   flex: 0 0 auto;
 }
-/* shadcn-style dashed “add” tile beside (mobile: below) channel cards */
-.force-channel-add {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: 168px;
-  width: 100%;
-  padding: var(--space-2);
-  box-sizing: border-box;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted-fg);
-  font: inherit;
-  font-size: var(--fs-3);
-  font-weight: 550;
-  cursor: pointer;
-  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  .force-channel-add:hover {
-    background: var(--bg-hover);
-    border-color: var(--edge);
-    color: var(--foreground);
-    opacity: 1;
-  }
-}
-.force-channel-add-plus {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  font-size: var(--fs-5);
-  font-weight: 400;
-  line-height: 1;
-}
-@media (hover: hover) and (pointer: fine) {
-  .force-channel-add:hover .force-channel-add-plus {
-    border-color: var(--edge);
-  }
-}
 @media (max-width: 720px) {
   .force-channels-list {
     grid-template-columns: 1fr;
@@ -4709,41 +4661,6 @@ form.settings-form > .actions.sticky-actions,
     width: 100%;
     flex: 1 1 auto;
   }
-  .ticket-status-form {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-  }
-  .ticket-status-form .form-field {
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-  .ticket-status-form > .btn,
-  .ticket-status-form > button,
-  .ticket-status-form select,
-  .ticket-status-form .ui-select {
-    width: 100%;
-    max-width: 100%;
-    display: block;
-  }
-  .ticket-status-form .ui-select-toggle {
-    width: 100%;
-  }
-  .ticket-status-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .ticket-close-form,
-  .ticket-status-actions > .ticket-close-form {
-    width: 100%;
-    margin-inline-start: 0;
-  }
-  .ticket-close-form > .btn,
-  .ticket-close-form > button {
-    width: 100%;
-    justify-content: center;
-  }
 }
 
 @media (min-width: 901px) {
@@ -5164,7 +5081,7 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   min-width: 0;
   grid-column: 1 / -1;
 }
-/* Tag-like mode chips (same language as .color-tag-option), full control height */
+/* «کاهش» and «افزایش»: grey capsules like every second button; only the sign carries its colour. */
 .wallet-mode-btn {
   --mode-color: var(--border);
   display: inline-flex;
@@ -5177,8 +5094,8 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   margin: 0;
   padding: 0 var(--space-2);
   border-radius: var(--control-radius);
-  border: 1px solid var(--edge);
-  background: color-mix(in srgb, var(--mode-color) 12%, var(--bg-elevated, var(--control-bg)));
+  border: 0;
+  background: var(--fill);
   color: var(--foreground);
   font: inherit;
   font-size: var(--fs-3);
@@ -5188,36 +5105,14 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   appearance: none;
   -webkit-appearance: none;
 }
-.wallet-mode-btn--credit { --mode-color: var(--ok); }
-.wallet-mode-btn--debit { --mode-color: var(--destructive); }
-/* Label and icon share the mode colour; no separate dot. */
+.wallet-mode-btn--credit { --mode-color: var(--ok-text); }
+.wallet-mode-btn--debit { --mode-color: var(--destructive-fg); }
 .wallet-mode-btn .wallet-mode-label { white-space: nowrap; }
-.wallet-mode-btn .wallet-mode-label,
-.wallet-mode-btn .btn-ico {
-  color: color-mix(in srgb, var(--mode-color) 50%, var(--foreground));
-}
+.wallet-mode-btn .btn-ico { color: var(--mode-color); }
 @media (hover: hover) and (pointer: fine) {
-  .wallet-mode-btn:hover {
-    background: color-mix(in srgb, var(--mode-color) 18%, var(--bg-elevated, var(--control-bg)));
-    border-color: var(--edge);
-  }
+  .wallet-mode-btn:hover { background: var(--bg-hover); }
 }
-.wallet-mode-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mode-color) 40%, transparent);
-}
-html[data-theme="light"] .wallet-mode-btn {
-  background: color-mix(in srgb, var(--mode-color) 10%, var(--card));
-}
-html[data-theme="light"] .wallet-mode-btn .wallet-mode-label,
-html[data-theme="light"] .wallet-mode-btn .btn-ico {
-  color: color-mix(in srgb, var(--mode-color) 55%, var(--foreground));
-}
-@media (hover: hover) and (pointer: fine) {
-  html[data-theme="light"] .wallet-mode-btn:hover {
-    background: color-mix(in srgb, var(--mode-color) 16%, var(--card));
-  }
-}
+.wallet-mode-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 html[data-theme="light"] .user-edit-wallet-pill.is-positive {
   background: color-mix(in srgb, var(--ok) 10%, var(--card));
 }
@@ -5595,6 +5490,7 @@ td.byte-size {
   font-size: var(--fs-3);
   line-height: 1.5;
 }
+.ui-modal-panel p.muted,
 .ui-modal-panel small,
 .ui-modal-panel small.muted,
 .ui-modal-panel .muted small {
@@ -6208,6 +6104,7 @@ html[data-theme="light"] {
   --ok-wash: rgb(22 163 74 / 0.1); --warn-wash: rgb(202 138 4 / 0.1); --danger-wash: rgb(220 38 38 / 0.08); --info-wash: rgb(37 99 235 / 0.08);
   --tone-primary: rgb(14 165 233 / 0.12); --tone-success: rgb(22 163 74 / 0.12); --tone-danger: rgb(220 38 38 / 0.1);
   --tone-primary-fg: #0369a1; --tone-default-fg: #52525b;
+  --chat-bg: #e4e8ee; --chat-bubble: #ffffff; --chat-key: rgb(255 255 255 / 0.66);
   --scroll-thumb: #d4d4d8;
   --shadow-ink: rgb(0 0 0 / 0.14);
   --chart-up: #2563eb;
@@ -6284,16 +6181,6 @@ html[data-theme="light"] .icon-btn.icon-fixed {
   background: var(--wash-2);
   border-color: var(--edge);
   color: var(--foreground);
-}
-html[data-theme="light"] .icon-btn.icon-add {
-  color: var(--ok-text);
-  border-color: var(--edge);
-  background: var(--ok-wash);
-}
-html[data-theme="light"] .icon-btn.icon-remove {
-  color: var(--danger-text);
-  border-color: var(--edge);
-  background: var(--danger-wash);
 }
 
 html[data-theme="light"] input,
@@ -6975,28 +6862,12 @@ html[data-theme="light"] .home-gauge.is-exhausted {
 }
 .ticket-tg-section { margin-top: var(--section-gap); }
 tr.is-unread td { background: var(--warn-wash); }
-/* The ticket subject opens the body: a header carries only its title. */
-.ticket-subject {
-  margin: var(--space-3) 0 var(--space-2);
-  font-size: var(--fs-3);
-  font-weight: 600;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.ticket-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  margin-bottom: var(--space-2);
-}
 /* The talk itself: the customer's messages at the start of the line, the shop's answers at its end. */
 .ticket-thread {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  margin-bottom: var(--space-2);
 }
 .ticket-msg {
   align-self: flex-start;
@@ -7024,37 +6895,8 @@ tr.is-unread td { background: var(--warn-wash); }
   font-size: var(--fs-3);
   line-height: 1.55;
 }
-.ticket-reply { margin-top: var(--space-1); }
-.ticket-closed-note { margin: var(--space-2) 0; }
-.ticket-status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: flex-end; /* RTL: left side */
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
-}
-.ticket-status-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: flex-end;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-}
-.ticket-status-form .form-field { margin: 0; min-width: 160px; flex: 1; }
-.ticket-close-form {
-  display: flex;
-  margin: 0;
-  margin-inline-start: auto; /* RTL: pin close to the left */
-}
-.ticket-close-form > .btn,
-.ticket-close-form > button {
-  margin: 0;
-}
+/* A ticket's window: what it is about, the talk, the answer and what can be done, one gap between the parts. */
+.ticket-body { display: flex; flex-direction: column; gap: var(--section-gap); }
 html[data-theme="light"] tr.is-unread td {
   background: var(--warn-wash);
 }
@@ -7666,26 +7508,6 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"].active {
   width: 100%;
   justify-content: center;
 }
-.pay-dest-add-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted-fg);
-  cursor: pointer;
-  width: 100%;
-}
-@media (hover: hover) and (pointer: fine) {
-  .pay-dest-add-row:hover {
-    border-color: var(--edge);
-    color: var(--foreground);
-  }
-}
-
 .pay-dest-color {
   grid-column: 1 / -1;
 }
@@ -7721,8 +7543,6 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"].active {
 /* Labels lose the global bottom margin here, so the field and the remove circle share the row's bottom edge. */
 .guides-link-row > label { margin-bottom: 0; }
 .guides-link-row > .guides-link-remove { margin: 0; }
-.guides-links > .guides-link-add { padding: var(--space-1) var(--space-2); }
-.guides-links > .guides-link-add[hidden] { display: none; }
 .guides-link-row + .guides-link-row {
   border-top: 1px solid var(--border);
   padding-top: var(--space-2);
@@ -7786,97 +7606,15 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"].active {
 .colors-tab-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--section-gap);
 }
 .colors-tab-panel[hidden] {
   display: none !important;
 }
 .colors-tab-caption {
   margin: 0;
-  font-size: var(--fs-3);
-}
-.colors-groups-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--section-gap);
-}
-/* Kill .card flex/gap/padding — those push summary content off true center */
-.colors-groups-stack > .colors-group-details.card,
-details.colors-group-details.card {
-  display: block !important;
-  padding: 0 !important;
-  gap: 0 !important;
-  margin: 0 !important;
-  overflow: hidden;
-}
-.colors-group-details > summary.colors-group-summary {
-  display: block;
-  list-style: none;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-}
-.colors-group-details > summary.colors-group-summary::-webkit-details-marker,
-.colors-group-details > summary.colors-group-summary::marker {
-  display: none;
-  content: "";
-}
-/* Inner wrapper: Safari/WebKit ignores flex/grid on <summary> itself */
-.colors-group-summary-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  justify-items: stretch;
-  column-gap: var(--space-2);
-  min-height: 44px;
-  height: 44px;
-  padding: 0 var(--card-pad);
-  box-sizing: border-box;
-  width: 100%;
-}
-.colors-group-summary-inner h2 {
-  margin: 0;
-  padding: 0;
-  font-size: var(--title-size);
-  font-weight: 700;
-  line-height: 1;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  align-self: center;
-}
-.colors-group-chevron {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--control-radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted-fg);
-  align-self: center;
-  box-sizing: border-box;
-  transition: border-color var(--motion-fast) ease, color var(--motion-fast) ease;
-}
-.colors-chevron-ico {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform var(--motion-fast) ease;
-}
-.colors-group-details[open] > summary .colors-group-chevron {
-  border-color: var(--edge);
-  color: var(--brand-fg);
-}
-.colors-group-details[open] > summary .colors-chevron-ico {
-  transform: rotate(180deg);
+  padding-inline: var(--card-pad);
+  font-size: var(--fs-2);
 }
 .colors-group-grid {
   padding: 0 var(--card-pad) var(--card-pad);
@@ -8305,10 +8043,9 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 :is(.fin-share-seg, .fin-dot)[data-tone="4"] { background: var(--warn); }
 :is(.fin-share-seg, .fin-dot)[data-tone="5"] { background: var(--muted-fg); }
 .sc-svg { position: absolute; inset: 0; overflow: visible; }
-.sc-line { fill: none; stroke: var(--foreground); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.sc-area { fill: color-mix(in srgb, var(--foreground) 10%, transparent); stroke: none; }
-.sc-dot { fill: var(--foreground); stroke: var(--card); stroke-width: 2; }
-.sc-halo { fill: var(--foreground); }
+/* One day is brand: today, or the day under the pointer. */
+.sc-bar { fill: color-mix(in srgb, var(--muted-fg) 28%, var(--bg-card)); transition: fill var(--motion-fast) var(--ease-standard); }
+.sc-bar.is-shown { fill: var(--brand); }
 .sc-grid {
   position: absolute;
   left: 0;
@@ -8336,14 +8073,6 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 }
 .sc-xtick.is-start { right: 0; transform: none; }
 .sc-xtick.is-end { left: 0; transform: none; }
-.sc-guide {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-right: 1px solid color-mix(in srgb, var(--muted-fg) 55%, transparent);
-  pointer-events: none;
-}
 .sc-tip {
   position: absolute;
   top: 0;
@@ -8388,10 +8117,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }
 .ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-fg) 22%, transparent); }
 .ov-live.is-stale i { background: var(--muted-fg); box-shadow: none; }
-.ov-more { color: var(--muted-fg); font-size: var(--fs-2); text-decoration: none; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) {
-  .ov-more:hover { color: var(--foreground); }
-}
 .ov-empty { margin: var(--space-2) 0; text-align: center; }
 
 .ov-server-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
@@ -8523,11 +8248,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   font-size: var(--fs-2);
   color: var(--muted-fg);
 }
-.order-purge-tags {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-}
 .order-purge-options {
   /* The auto-delete switch and the grace period: one full-width column, like every switch list. */
   display: grid;
@@ -8535,9 +8255,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   gap: var(--space-2);
   margin-top: var(--space-1);
   align-items: end;
-}
-@media (max-width: 640px) {
-  .order-purge-tags { grid-template-columns: 1fr; }
 }
 .cleanup-run-actions {
   display: flex;
@@ -8854,7 +8571,7 @@ td.cell-wrap { white-space: normal; }
   border: 0;
   border-radius: var(--control-radius);
   background: var(--bg-card);
-  color: var(--accent-fg);
+  color: var(--foreground);
   font: inherit;
   font-size: var(--fs-3);
   font-weight: var(--btn-fw);
@@ -8896,7 +8613,6 @@ td.cell-wrap { white-space: normal; }
 .plan-cat-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A short note after a chip's name: «خاموش» on a category, or a category custom plan's state («روشن · بالا»). */
 .plan-cat-chip-off, .plan-cat-chip-note { font-size: var(--fs-1); color: var(--muted-fg); white-space: nowrap; }
-.ds .plan-cat-chips > .plan-cat-chip-new { color: var(--sel-fg); }
 .ds .plan-cat-chips svg { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* Adding a category in the form: name, bot colour and a round «+», one row at field height. */
 .plan-cat-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }

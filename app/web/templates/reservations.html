@@ -26,7 +26,7 @@
     {% set closed = closed_labels.get(r.closed_reason) if r.closed_reason else none %}
     <tr>
       <td class="li-title">{{ user_card_link(u.id if u else none, (u.full_name or u.username or u.telegram_id) if u else 'رزرو ' ~ (r.id | fa), 'finance') }}{{ person_tag((person_tags or {}).get(r.user_id)) }}</td>
-      <td class="li-sub"><span>{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %}</span>{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
+      <td class="li-sub"><span>{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %}</span>{% if r.discount_code %}<span>با کد <bdi dir="ltr">{{ r.discount_code }}</bdi></span>{% endif %}{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
       <td class="li-wide">{% if s %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% endif %}</td>
       <td class="li-wide">{% if r.order_id %}{{ r.order_id | fa }}{% endif %}</td>
       <td class="li-value">{{ r.amount | money }} تومان</td>

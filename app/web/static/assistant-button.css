@@ -73,7 +73,7 @@
 .asst-btn .asst-x { opacity: 0; transform: rotate(-90deg) scale(.6); }
 
 /* Open: a × on the same glass, like the close button of a window. The waves rest behind it. */
-.asst-open .asst-btn { z-index: 58; }
+.asst-open .asst-btn { z-index: 59; }
 .asst-open .asst-waves { opacity: 0; }
 /* Under a window's blurred backdrop a moving wave would be blurred again on every frame. */
 :is(.asst-open, .modal-open) .asst-waves svg:nth-child(n) { animation-play-state: paused; }

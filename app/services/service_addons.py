@@ -15,18 +15,20 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.pg_read_resilience import outside_web_read_budget
-from app.services.catalog_pricing import annotate_prices, assert_expected_price, quote_product
 from app.db.models import (
     BotUser,
     Order,
     OrderStatus,
-    delivered_stamp,
     Plan,
+    ResellerCharge,
     ServiceAddonPack,
     UserService,
-    ResellerCharge,
+    delivered_stamp,
 )
+from app.services.account_hold_guard import assert_service_not_held
+from app.services.cashback import grant_after_delivery
+from app.services.catalog_pricing import annotate_prices, assert_expected_price, quote_product
+from app.services.discount_rules import apply_automatic_discounts
 from app.services.formatting import (
     format_bytes,
     format_expire_short,
@@ -35,12 +37,6 @@ from app.services.formatting import (
     parse_expire,
 )
 from app.services.numbers import to_fa_digits
-from app.services.account_hold_guard import assert_service_not_held
-from app.services.service_freeze_guard import assert_not_frozen
-from app.services.plans_catalog import require_catalog_owner_id
-from app.services.cashback import grant_after_delivery
-from app.services.referral_rewards import reward_after_delivery
-from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -51,10 +47,15 @@ from app.services.payg_gate import (
     shop_charges_at_creation,
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
+from app.services.pg_read_resilience import outside_web_read_budget
+from app.services.plans_catalog import require_catalog_owner_id
 from app.services.provision_gate import ProvisionError, hold_limit_change, new_hold_key
-from app.services.discount_rules import apply_automatic_discounts
-from app.services.service_live_info import validate_service_info
+from app.services.referral_rewards import reward_after_delivery
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.service_addon_eligibility import addon_refusal, ended_from_cache, ended_from_panel
+from app.services.service_freeze_guard import assert_not_frozen
+from app.services.service_live_info import validate_service_info
+from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
 from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
@@ -62,7 +63,6 @@ from app.services.volume_allocation import (
     is_hard_panel_rejection,
     release_volume_hold,
 )
-from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
 
 log = logging.getLogger(__name__)
 
@@ -836,7 +836,7 @@ async def replace_plan_scoped_packs_from_form(
     vol_amounts = _form_getlist(form, "plan_vol_amount")
     vol_styles = _form_getlist(form, "plan_vol_style")
     if len(vol_amounts) > MAX_PLAN_SCOPED_PACKS_PER_KIND:
-        raise ValueError(f"حداکثر {MAX_PLAN_SCOPED_PACKS_PER_KIND} بسته حجم مجاز است")
+        raise ValueError(f"حداکثر {to_fa_digits(MAX_PLAN_SCOPED_PACKS_PER_KIND)} بسته حجم مجاز است")
     for index, raw_amount in enumerate(vol_amounts):
         style = _pack_style_from_raw(
             vol_styles[index] if index < len(vol_styles) else "inherit"
@@ -877,7 +877,7 @@ async def replace_plan_scoped_packs_from_form(
     dur_amounts = _form_getlist(form, "plan_dur_amount")
     dur_styles = _form_getlist(form, "plan_dur_style")
     if len(dur_amounts) > MAX_PLAN_SCOPED_PACKS_PER_KIND:
-        raise ValueError(f"حداکثر {MAX_PLAN_SCOPED_PACKS_PER_KIND} بسته زمان مجاز است")
+        raise ValueError(f"حداکثر {to_fa_digits(MAX_PLAN_SCOPED_PACKS_PER_KIND)} بسته زمان مجاز است")
     for index, raw_months in enumerate(dur_amounts):
         style = _pack_style_from_raw(
             dur_styles[index] if index < len(dur_styles) else "inherit"

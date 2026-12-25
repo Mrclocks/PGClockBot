@@ -7,7 +7,7 @@ import re
 import secrets
 import string
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
@@ -51,6 +51,7 @@ from app.db.models import (
     WalletTransaction,
     ResellerCharge,
 )
+from app.services.order_payment_claims import SUPERSEDED_NOTE, close_unpaid_payments, reopen_undelivered_order
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
 from app.services.deposit_ledger import DepositReuse, assert_deposit_unused, count_deposit, uncount_deposit
@@ -1315,8 +1316,9 @@ async def _claim_payable_order(
     order: Order,
     *,
     payment_method: str,
+    statuses: Iterable[str] = _PAYABLE_ORDER_STATUSES,
 ) -> Order:
-    """Atomically claim a payable order → PAID. Prevents double wallet/free pay."""
+    """Atomically claim an order in one of ``statuses`` → PAID. Prevents double wallet/free pay."""
     if order.status == OrderStatus.DELIVERED.value:
         return order
     order_id = int(order.id)
@@ -1325,7 +1327,7 @@ async def _claim_payable_order(
             update(Order)
             .where(
                 Order.id == order_id,
-                Order.status.in_(tuple(_PAYABLE_ORDER_STATUSES)),
+                Order.status.in_(tuple(statuses)),
             )
             .values(status=OrderStatus.PAID.value, payment_method=payment_method)
             .execution_options(synchronize_session=False)
@@ -1335,6 +1337,22 @@ async def _claim_payable_order(
         if fresh and fresh.status == OrderStatus.DELIVERED.value:
             return fresh
         raise ValueError("این سفارش قابل پرداخت نیست")
+    await session.refresh(order)
+    return order
+
+
+async def claim_order_awaiting_approval(session: AsyncSession, order: Order) -> Order:
+    """Staff approval of an order that waits without an open receipt; refused once its status changed."""
+    result = await session.execute(
+        update(Order)
+        .where(Order.id == int(order.id), Order.status == OrderStatus.AWAITING_APPROVAL.value)
+        .values(status=OrderStatus.PAID.value)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        await session.refresh(order)
+        raise ValueError("این سفارش قابل تأیید نیست")
+    await session.commit()
     await session.refresh(order)
     return order
 
@@ -1363,7 +1381,8 @@ async def manual_fulfill_unpaid_order(
         raise ValueError("این سفارش قابل تأیید نیست")
 
     method = (order.payment_method or PaymentMethod.CARD.value).strip() or PaymentMethod.CARD.value
-    order = await _claim_payable_order(session, order, payment_method=method)
+    # Only from the status staff saw: an order somebody rejected meanwhile is not delivered.
+    order = await _claim_payable_order(session, order, payment_method=method, statuses=(order.status,))
     if order.status == OrderStatus.DELIVERED.value:
         # Concurrent path already finished
         pay = (
@@ -1488,7 +1507,20 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
     if existing.review_note == UNKNOWN_DELIVERY_NOTE:
         # The panel may already hold this buyer's account; staff decide, not a re-tap.
         raise DeliveryOutcomeUnknown()
-    resumed = await _resume_paid_wallet_order(session, order, user)
+    from app.services.service_renewals import RenewalPendingReview  # local: it imports this module
+
+    attempt = DeliveryAttempt()
+    try:
+        resumed = await _resume_paid_wallet_order(session, order, user, attempt=attempt)
+    except Exception as exc:
+        await _reload_after_failed_checkout(session, exc, order, user)
+        if attempt.panel_may_hold_account:
+            unknown = await hold_unknown_delivery_for_review(session, order, error=str(exc))
+            if isinstance(exc, RenewalPendingReview):
+                raise
+            raise unknown from exc
+        await _list_paid_undelivered_order(session, order, existing, exc)
+        raise
     if resumed.status == OrderStatus.DELIVERED.value:
         # Local import: delivery_failures imports this module.
         from app.services.delivery_failures import resolve_delivery_failure
@@ -1496,6 +1528,22 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
         await resolve_delivery_failure(session, int(resumed.id))
         await session.commit()
     return resumed
+
+
+async def _list_paid_undelivered_order(
+    session: AsyncSession, order: Order, payment: Payment | None, exc: Exception
+) -> None:
+    """List an order that kept its money but has no delivery, for the retry job and staff.
+
+    Nothing is listed while another request still delivers the order or already settled it.
+    """
+    await session.refresh(order)
+    if order.status != OrderStatus.PAID.value:
+        return
+    # Local import: delivery_failures imports this module.
+    from app.services.delivery_failures import note_delivery_send_failure
+
+    await note_delivery_send_failure(session, order=order, payment=payment, error=str(exc))
 
 
 @outside_web_read_budget
@@ -1521,6 +1569,7 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
 
     payment: Payment | None = None
     debited = False
+    committed = False
     attempt = DeliveryAttempt()
     order = await _claim_payable_order(
         session, order, payment_method=PaymentMethod.WALLET.value
@@ -1550,7 +1599,9 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
             wallet_shop_id=shop_id,
         )
         session.add(payment)
+        await close_unpaid_payments(session, int(order.id))
         await session.commit()
+        committed = True
         debited = will_debit
         await session.refresh(order)
         await session.refresh(payment)
@@ -1569,10 +1620,16 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if attempt.panel_may_hold_account:
             # The panel may have created the account: refunding now would sell it for free.
             raise await hold_unknown_delivery_for_review(session, order, error=str(exc)) from exc
-        await _refund_failed_wallet_checkout(
+        if not committed:
+            await _reopen_unpaid_wallet_checkout(session, order, exc)
+            raise
+        refunded = await _refund_failed_wallet_checkout(
             session, order, user, payment=payment, payment_id=payment_id, payment_note=payment_note,
             debited=debited,
         )
+        if not refunded:
+            await _list_paid_undelivered_order(session, order, payment, exc)
+            raise ValueError(WALLET_CHECKOUT_BUSY) from exc
         raise
 
 
@@ -1590,6 +1647,15 @@ async def _reload_after_failed_checkout(session: AsyncSession, exc: Exception, o
         await session.refresh(user)
 
 
+async def _reopen_unpaid_wallet_checkout(session: AsyncSession, order: Order, exc: Exception) -> None:
+    """Undo the order claim of a checkout that failed before the money was taken."""
+    if isinstance(exc, SQLAlchemyError):
+        # The rollback already undid the claim, and another request may hold the order now.
+        return
+    order.status = OrderStatus.PENDING.value
+    await session.commit()
+
+
 async def _refund_failed_wallet_checkout(
     session: AsyncSession,
     order: Order,
@@ -1599,12 +1665,17 @@ async def _refund_failed_wallet_checkout(
     payment_id: int | None,
     payment_note: str | None,
     debited: bool,
-) -> None:
+) -> bool:
     """Reject the payment, credit the debit back and reopen the order, in one transaction.
 
-    Rejecting the payment is a status claim, so a refund that already took it (staff, a
-    concurrent call) is not credited a second time.
+    Both rows are claimed by status. A refund that already took the payment (staff, a concurrent
+    call) is not credited a second time. False, with nothing changed, when another request delivers
+    the order or has delivered it: its money must not go back then.
     """
+    if not await reopen_undelivered_order(session, int(order.id), payment_id=payment_id):
+        # Nothing was changed; end the transaction before the caller reads the order again.
+        await session.commit()
+        return False
     note = payment_note or WALLET_REFUND_NOTE
     claimed = payment_id is None or await _claim_payment_rejection(session, int(payment_id), note=note)
     if claimed and payment is not None:
@@ -1617,6 +1688,7 @@ async def _refund_failed_wallet_checkout(
         )
     order.status = OrderStatus.PENDING.value
     await session.commit()
+    return True
 
 
 async def mark_order_free_paid(session: AsyncSession, order: Order, user_id: int) -> Order:
@@ -1659,6 +1731,9 @@ class DeliveryAttempt:
 
 UNKNOWN_DELIVERY_NOTE = "delivery_outcome_unknown"
 WALLET_REFUND_NOTE = "delivery_failed_refunded"
+WALLET_CHECKOUT_BUSY = (
+    "این سفارش با یک درخواست دیگر در حال انجام است یا انجام شده؛ چند لحظه بعد «سرویس‌های من» را ببینید"
+)
 
 
 async def _claim_payment_rejection(session: AsyncSession, payment_id: int, *, note: str) -> bool:
@@ -2149,7 +2224,7 @@ async def _resume_approved_payment(
             )
             .values(
                 status=PaymentStatus.REJECTED.value,
-                review_note="superseded by approved payment",
+                review_note=SUPERSEDED_NOTE,
             )
             .execution_options(synchronize_session=False)
         )
@@ -2322,7 +2397,7 @@ async def approve_payment(
         )
         .values(
             status=PaymentStatus.REJECTED.value,
-            review_note="superseded by approved payment",
+            review_note=SUPERSEDED_NOTE,
         )
         .execution_options(synchronize_session=False)
     )
@@ -2413,7 +2488,7 @@ async def reject_payment(
             await _sync_payment_review_messages(session, payment_id, bot=bot)
         raise ValueError("این پرداخت قابل رد نیست")
     if payment.order_id:
-        await session.execute(
+        rejected = await session.execute(
             update(Order)
             .where(
                 Order.id == payment.order_id,
@@ -2429,7 +2504,8 @@ async def reject_payment(
             .execution_options(synchronize_session=False)
         )
         rejected_order = await session.get(Order, int(payment.order_id))
-        if rejected_order is not None:
+        # An order another payment already paid keeps its price and its discount code.
+        if rejected_order is not None and rejected.rowcount == 1:
             await release_rejected_order_holds(session, rejected_order)
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
     decided_by = await record_payment_decision(

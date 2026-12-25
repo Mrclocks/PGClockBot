@@ -246,7 +246,7 @@ def _shop_settings_rule(v: NavViewer) -> bool:
     return not v.is_owner and "shop_settings" in v.perms
 
 
-_DASHBOARD = _ItemSpec("home", "امروز", "/home", "home", lambda v: True, _exact("/home"))
+_DASHBOARD = _ItemSpec("home", "خانه", "/home", "home", lambda v: True, _exact("/home"))
 _INBOX = _ItemSpec("inbox", "مرکز اقدام", "/inbox", "inbox", lambda v: True, _starts("/inbox"), DOT_INBOX)
 
 # Placeholder: visibility comes from tools_nav (see _tools_item).

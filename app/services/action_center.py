@@ -10,12 +10,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
-    DeliveryFailure,
     Plan,
     Ticket,
     UserService,
 )
 from app.services.link_errors import pasarguard_error_text
+from app.services.nav_work_counts import count_queries
 from app.services.numbers import to_fa_digits
 from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
@@ -102,32 +102,49 @@ async def check_pg_connection(
         }
 
 
+# The work beside «مالی», in the order it is shown: key, words after the number, second line, page, tone.
+_MONEY_WORK = (
+    ("pending", "رسید در انتظار", "تأیید یا رد پرداخت‌ها", "/finance?tab=waiting", "warn"),
+    ("delivery", "تحویل ناموفق", "پرداخت شده، ولی سرویس به مشتری نرسیده", "/finance?tab=delivery", "err"),
+    ("cancellations", "درخواست لغو", "تأیید یا رد لغو سرویس", "/finance?tab=cancellations", "warn"),
+    ("emergency", "سرویس اضطراری", "درخواست منتظر جواب", "/emergency", "warn"),
+)
+
+
+async def _money_work(session: AsyncSession, reseller_id: int | None) -> dict[str, int]:
+    """The counts of ``_MONEY_WORK`` for one shop, by the same queries as the menu."""
+    queries = count_queries(reseller_id)
+    counts = {"pending": await count_pending_receipts(session, shop_id=reseller_id)}
+    for key in ("delivery", "cancellations", "emergency"):
+        _need, query = queries[key]
+        counts[key] = int((await session.execute(query)).scalar() or 0)
+    return counts
+
+
+def _money_work_entries(counts: dict[str, int]) -> list[dict[str, Any]]:
+    return [
+        {"key": key, "title": f"{to_fa_digits(counts[key])} {words}", "detail": detail, "href": href, "tone": tone}
+        for key, words, detail, href, tone in _MONEY_WORK if counts[key]
+    ]
+
+
 async def build_action_center(
     session: AsyncSession,
     *,
     reseller_id: int | None = None,
     expire_days: int = 3,
 ) -> dict[str, Any]:
-    """Daily ops shortcuts: receipts, tickets, failed deliveries, expiring soon."""
+    """What waits for a person: receipts, deliveries, cancellations, emergencies, tickets, services about to end.
+
+    Each count is the one the menu shows beside «مالی» (``nav_work_counts.count_queries``), so the two never disagree.
+    """
     expire_days = max(1, min(30, int(expire_days or 3)))
 
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)
     )
-    fail_q = (
-        select(func.count())
-        .select_from(DeliveryFailure)
-        .where(DeliveryFailure.resolved_at.is_(None))
-    )
-
-    if reseller_id is None:
-        fail_q = fail_q.where(DeliveryFailure.reseller_id.is_(None))
-    else:
-        fail_q = fail_q.where(DeliveryFailure.reseller_id == int(reseller_id))
-
-    pending = await count_pending_receipts(session, shop_id=reseller_id)
+    work = await _money_work(session, reseller_id)
     tickets = int((await session.execute(tickets_q)).scalar() or 0)
-    failures = int((await session.execute(fail_q)).scalar() or 0)
 
     # Expiring: only scan services that could expire in-window (created within
     # max plan length), instead of loading the full service table.
@@ -188,27 +205,7 @@ async def build_action_center(
     )
     expiring += int((await session.execute(synced_q)).scalar() or 0)
 
-    items: list[dict[str, Any]] = []
-    if pending:
-        items.append(
-            {
-                "key": "pending",
-                "title": f"{to_fa_digits(pending)} رسید در انتظار",
-                "detail": "تأیید یا رد پرداخت‌ها",
-                "href": "/finance?tab=waiting",
-                "tone": "warn",
-            }
-        )
-    if failures:
-        items.append(
-            {
-                "key": "delivery",
-                "title": f"{to_fa_digits(failures)} تحویل ناموفق",
-                "detail": "صف تلاش مجدد",
-                "href": "/finance?tab=delivery",
-                "tone": "err",
-            }
-        )
+    items = _money_work_entries(work)
     if tickets:
         items.append(
             {
@@ -273,9 +270,11 @@ async def build_action_center(
         )
 
     return {
-        "pending": pending,
+        "pending": work["pending"],
         "tickets": tickets,
-        "failures": failures,
+        "failures": work["delivery"],
+        "cancellations": work["cancellations"],
+        "emergency": work["emergency"],
         "expiring": expiring,
         "low_volume": low_volume,
         "shop_review": shop_review,

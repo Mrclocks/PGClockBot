@@ -762,6 +762,8 @@
       </div>`;
   }
 
+  const OTHER_CATEGORY_NOTE = "با پلن دستهٔ دیگر، سرویس از نو شروع می‌شود و حجم و زمان مانده منتقل نمی‌شود.";
+
   function automationHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const actions = (data && data.actions) || [];
@@ -770,7 +772,8 @@
       ${actions.map((a) => `<form class="auto-form" data-form="automation" data-id="${sid}" data-auto-action="${esc(a.action)}">
         <label class="check-row"><input type="checkbox" name="enabled"${a.enabled ? " checked" : ""}><span>${esc(a.label)}</span></label>
         ${pickList("choice_id", `انتخاب پلن یا بسته برای ${a.label}`, (a.choices || []).map((c) =>
-          ({ value: Number(c.id) || 0, label: `${c.name}، ${money(c.price)}`, on: Number(c.id) === Number(a.choice_id) })))}
+          ({ value: Number(c.id) || 0, label: `${c.name}، ${money(c.price)}${c.other_category ? "، دستهٔ دیگر" : ""}`, on: Number(c.id) === Number(a.choice_id) })))}
+        ${(a.choices || []).some((c) => c.other_category) ? `<p class="muted sm">${esc(OTHER_CATEGORY_NOTE)}</p>` : ""}
         ${a.unavailable ? '<p class="inline-error">گزینهٔ قبلی حذف یا غیرفعال شده؛ پلن یا بستهٔ جدید انتخاب کنید.</p>' : ""}
         <button type="submit" class="btn block">${icon("save", 18)}ذخیره</button>
       </form>`).join("")}`;
@@ -825,6 +828,7 @@
         </form>` : "";
       return `<div class="card inset"><strong>${esc(r.plan_name)}</strong>
           <p class="sm">مبلغ پرداخت‌شده: ${esc(money(r.amount))}</p>
+          ${Number(r.discount) > 0 ? `<p class="muted sm">تخفیف ${esc(money(r.discount))} با کد <bdi dir="ltr">${esc(r.discount_code)}</bdi></p>` : ""}
           <p class="muted sm">${esc(r.status_label)}</p>${warning}</div>${cancel}`;
     }
     if (d.blocked_reason) {
@@ -840,20 +844,28 @@
   }
 
   // The confirm step for one plan of the sheet; the form carries the price shown so a change is refused.
-  function reservationConfirmHtml(data, serviceId, planId) {
+  // ``quote`` is the server's answer for a discount code: its price, the reduction and the code.
+  function reservationConfirmHtml(data, serviceId, planId, quote) {
     const sid = Number(serviceId) || 0;
     const d = data || {};
     const plan = (Array.isArray(d.plans) ? d.plans : []).find((p) => Number(p.id) === Number(planId));
     if (!plan) return errorHtml("این پلن برای رزرو در دسترس نیست.");
     const pid = Number(plan.id) || 0;
-    const price = Math.max(Number(plan.price) || 0, 0);
+    const price = Math.max(Number((quote || plan).price) || 0, 0);
+    const code = quote ? String(quote.code || "") : "";
+    const codeForm = d.discount_code_enabled && !quote ? `<form class="code-form" data-form="reservation-code" data-id="${sid}" data-plan="${pid}">
+        <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
+          <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
+          <button type="submit" class="btn ghost">${icon("tag", 18)}اعمال</button></span></label>
+      </form>` : "";
     const warning = plan.other_category ? `<p class="sm" role="alert">${esc(d.other_category_warning || "")}</p>` : "";
     return `<div class="card inset"><strong>${esc(plan.name)}</strong>
         <p class="sm">مبلغ: ${esc(money(price))} (همین حالا از کیف پول)</p>
+        ${quote ? `<p class="muted sm">${esc(money(quote.discount))} تخفیف با کد <bdi dir="ltr">${esc(code)}</bdi></p>` : ""}
         <p class="muted sm">موجودی کیف پول: ${esc(money(Math.max(Number(d.wallet) || 0, 0)))}</p></div>
-      ${warning}
+      ${warning}${codeForm}
       <p class="muted sm">با تمام شدن حجم یا زمان سرویس، این پلن یک بار خودکار فعال می‌شود.</p>
-      <form data-form="reservation" data-id="${sid}" data-plan="${pid}" data-price="${price}">
+      <form data-form="reservation" data-id="${sid}" data-plan="${pid}" data-price="${price}" data-code="${esc(code)}">
         <button type="submit" class="btn block">${icon("check", 18)}پرداخت و رزرو</button>
       </form>
       <button type="button" class="btn ghost block" data-action="reservation" data-id="${sid}">${icon("swap", 18)}انتخاب پلن دیگر</button>`;

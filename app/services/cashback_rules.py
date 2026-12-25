@@ -18,6 +18,7 @@ from app.db.models import CashbackBudget, CashbackRule
 from app.services.authz import authz_from_staff, can_shop
 from app.services.cashback import MODE_SERVICE
 from app.services.gift_plans import gift_plan
+from app.services.numbers import to_fa_digits
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import get_setting_values, set_setting
 
@@ -98,7 +99,7 @@ async def save_rule(session: AsyncSession, shop_id: int | None, data: RuleInput,
         await gift_plan(session, shop_id, data.gift_amount)  # the shop's own active plan, or ValueError
     if rule_id is None:
         if len(await list_rules(session, shop_id)) >= RULE_LIMIT:
-            raise ValueError(f"حداکثر {RULE_LIMIT} قانون کش‌بک مجاز است")
+            raise ValueError(f"حداکثر {to_fa_digits(RULE_LIMIT)} قانون کش‌بک مجاز است")
         rule = CashbackRule(shop_id=shop_id, enabled=True, name=data.name)
         session.add(rule)
     else:
