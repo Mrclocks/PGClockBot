@@ -30,7 +30,7 @@
         <label class="form-field"><span>کد معرف</span>
           <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters" required value="${esc(code)}"></label>
         ${errorLine(error)}
-        <button type="submit" class="btn block">ثبت‌نام</button>
+        <button type="submit" class="btn block">${R.icon("check", 18)}ثبت‌نام</button>
       </form>
     </section>`;
   }
@@ -54,7 +54,7 @@
       </section>
       <section class="card list-card" aria-label="کانال‌ها">${channels.map(channelRowHtml).join("")}</section>
       ${errorLine(error)}
-      <button type="button" class="btn block" data-action="onboarding-join-check">${esc(step.check_label || "عضو شدم")}</button>`;
+      <button type="button" class="btn block" data-action="onboarding-join-check">${R.icon("check", 18)}${esc(step.check_label || "عضو شدم")}</button>`;
   }
 
   function termsHtml(step, error) {
@@ -63,7 +63,7 @@
         <p class="pre-line">${esc(step.text)}</p>
       </section>
       ${errorLine(error)}
-      <button type="button" class="btn block" data-action="onboarding-terms">${esc(step.button || "موافقم")}</button>`;
+      <button type="button" class="btn block" data-action="onboarding-terms">${R.icon("check", 18)}${esc(step.button || "موافقم")}</button>`;
   }
 
   const STEP_VIEWS = { referral: referralHtml, force_join: forceJoinHtml, terms: termsHtml };
@@ -98,7 +98,7 @@
     return `<div class="error-box" role="alert">
         <p>این صفحه فقط داخل تلگرام کار می‌کند؛ ورود شما را خود تلگرام تأیید می‌کند.</p>
         ${link
-          ? `<a class="btn sm" href="${esc(link)}" rel="noopener">باز کردن در تلگرام</a>
+          ? `<a class="btn sm" href="${esc(link)}" rel="noopener">${R.icon("external", 18)}باز کردن در تلگرام</a>
              <p class="muted sm" dir="ltr">@${esc(name)}</p>`
           : "<p>مینی‌اپ را از دکمهٔ «Open» ربات در تلگرام باز کنید.</p>"}
         ${sdkBlocked ? `<p class="muted sm">${esc(VPN_HINT)}</p>` : ""}

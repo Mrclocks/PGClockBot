@@ -219,7 +219,9 @@
     input.addEventListener('input', schedule);
 
     var results = field.querySelector('[data-panel-search-results]');
-    document.addEventListener('touchmove', function (event) {
+    // Only while the search has the keyboard: a listener that may stop a scroll makes every touch on the page wait
+    // for the script first.
+    var hold = function (event) {
       var inResults = Boolean(results && results.contains(event.target));
       var state = {
         searching: field.contains(document.activeElement),
@@ -227,7 +229,9 @@
         resultsScroll: inResults && results.scrollHeight > results.clientHeight,
       };
       if (event.cancelable && holdsPageScroll(state)) event.preventDefault();
-    }, { passive: false });
+    };
+    field.addEventListener('focusin', function () { document.addEventListener('touchmove', hold, { passive: false }); });
+    field.addEventListener('focusout', function () { document.removeEventListener('touchmove', hold); });
   }
 
   function init() {

@@ -14,7 +14,7 @@
         <option value="">— انتخاب ادمین —</option>
         {% for name in change.candidates %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
       </select>
-      <small class="muted">نماینده‌ها در این فهرست نیستند، چون ظرفیتشان از پلن نمایندگی می‌آید</small>
+      <small class="muted">نماینده‌ها در این فهرست نیستند.</small>
     </label>
     <label class="form-field">علت
       <input name="reason" required minlength="3" maxlength="200" autocomplete="off" />

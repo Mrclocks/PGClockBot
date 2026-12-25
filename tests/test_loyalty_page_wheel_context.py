@@ -31,7 +31,7 @@ def _jinja_env() -> Environment:
     )
     env.filters["gb"] = lambda v: str(v)
     env.filters["money"] = format_money
-    env.filters.update({name: WEB_NUMBER_FILTERS[name] for name in ("date", "datetime", "month")})
+    env.filters.update({name: WEB_NUMBER_FILTERS[name] for name in ("date", "datetime", "month", "fa")})
     env.globals["template_variable_specs"] = template_variable_specs
     return env
 
@@ -171,8 +171,7 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("باشگاه مشتریان", html)
         self.assertIn("چرخ شانس", html)
-        self.assertIn("بخش", html)
-        self.assertIn("چرخش", html)
+        self.assertIn("2 بخش · 5 چرخش", html)
 
     def test_loyalty_template_safe_without_wheel_metrics(self):
         env = _jinja_env()
@@ -208,10 +207,8 @@ class PanelStatusPageTests(unittest.TestCase):
     def test_status_css_tokens(self):
         css = CSS.read_text(encoding="utf-8")
         self.assertIn(".panel-status {", css)
-        self.assertIn(".panel-status-card", css)
-        self.assertIn(".panel-status-watermark", css)
-        self.assertIn(".panel-status-badge", css)
-        self.assertIn("panel-status-card-in", css)
+        self.assertIn(".panel-status-brand {", css)
+        self.assertIn("@keyframes panel-status-in", css)
 
 
 if __name__ == "__main__":

@@ -21,13 +21,13 @@ ASSISTANT_TAB = SettingsTab("assistant", "دستیار هوشمند", "/settings
 
 # One line per settings page: what you change there, in the words of its own fields.
 TAB_DESCRIPTIONS: dict[str, str] = {
-    "identity": "پیام خوش‌آمد، نام و پروفایل ربات در تلگرام",
+    "identity": "خوش‌آمد، نام و عکس ربات",
     "welcome": "پیام خوش‌آمد و نام فروشگاه",
     "appearance": "نام، توضیح و عکس ربات در تلگرام",
     "brand": "رنگ و لوگوی فروشگاه",
     "menu": "چیدمان و ترتیب دکمه‌های منوی اصلی",
     "miniapp": "ظاهر و فعال بودن مینی‌اپ",
-    "links": "لینک مستقیم تمدید، کیف پول، پشتیبانی، کانفیگ و کد هدیه برای فرستادن به مشتری",
+    "links": "لینک آمادهٔ هر بخش ربات برای مشتری",
     "messages": "متن پیام‌هایی که ربات می‌فرستد",
     "buttons": "متن و رنگ دکمه‌های ربات",
     "colors": "رنگ دکمه‌های ربات",
@@ -38,12 +38,12 @@ TAB_DESCRIPTIONS: dict[str, str] = {
     "qr": "QR لینک اشتراک",
     "guides": "آموزش اتصال برای هر سیستم‌عامل",
     "limits": "قوانین خرید و محدودیت‌های فروش",
-    "faq": "سوال‌هایی که مشتری زیر «پشتیبانی» می‌بیند، هر کدام یک دکمه",
+    "faq": "سوال و جواب آماده زیر «پشتیبانی»",
     "service_import": "افزودن سرویس‌های قبلی کاربران",
-    "service_actions": "کارهایی که مشتری خودش روی سرویسش انجام می‌دهد: تمدید خودکار، توقف، انتقال، رزرو، تغییر لینک، سرویس اضطراری و لغو",
-    "customer_services": "افزودن سرویس قبلی، توقف موقت، انتقال و لغو سرویس توسط مشتری",
-    "notifications": "پیام‌هایی که ربات دربارهٔ رویدادها برای شما در تلگرام می‌فرستد",
-    "customer_alerts": "هشدار حجم و زمان، تمدید خودکار و پیام‌هایی که مشتری دربارهٔ سرویسش می‌گیرد",
+    "service_actions": "تمدید خودکار، توقف، انتقال، رزرو و لغو",
+    "customer_services": "افزودن، توقف، انتقال و لغو سرویس",
+    "notifications": "خبرهایی که در تلگرام می‌گیرید",
+    "customer_alerts": "خبر حجم، زمان و تمدید به مشتری",
     "daily_report": "گزارش روزانهٔ فروش",
     "bot": "توکن و اتصال ربات اختصاصی فروشگاه",
 }
@@ -80,14 +80,14 @@ TAB_ICONS: dict[str, str] = {
 
 SYSTEM_DESCRIPTIONS: dict[str, str] = {
     "general": "پورت و نشانی وب‌پنل و تنظیمات پایه",
-    "backup": "ساخت و زمان‌بندی بکاپ، ریستور و انتقال به سرور جدید",
+    "backup": "ساخت، برگرداندن و انتقال سرور",
     "pwa": "نوار موبایل، نام و رنگ برند وب‌پنل",
-    "ssl": "دامنهٔ وب‌پنل و مینی‌اپ و وضعیت گواهی",
-    "bot": "توکن ربات، دریافت پیام و اتصال پاسارگارد",
+    "ssl": "دامنه و گواهی پنل و مینی‌اپ",
+    "bot": "توکن ربات و اتصال پاسارگارد",
     "update": "نسخهٔ نصب‌شده و به‌روزرسانی پنل",
     "security": "هویت ادمین وب و تلگرام، نام کاربری و رمز",
-    "proxy": "اتصال تلگرام، پاسارگارد و درگاه‌ها از راه پروکسی",
-    "assistant": "روشن و خاموش، مدل‌های هوش مصنوعی و مصرف ماه",
+    "proxy": "تلگرام، پاسارگارد و درگاه‌ها",
+    "assistant": "مدل هوش مصنوعی و مصرف ماه",
 }
 SYSTEM_ICONS: dict[str, str] = {
     "general": "gear",
@@ -108,20 +108,14 @@ class HubRow:
     href: str
     description: str
     icon: str
+    # A short state at the end of the row («۳ روشن»); empty shows none.
+    value: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class HubSection:
     label: str
     rows: tuple[HubRow, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class SettingsNav:
-    """The menu beside a settings page: the area's rows and the one that is open (``""`` on the list itself)."""
-
-    sections: tuple[HubSection, ...]
-    active_href: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,44 +177,3 @@ def system_hub_sections() -> tuple[HubSection, ...]:
     return hub_sections(
         system_settings_groups(), "/settings", area_icon="gear", descriptions=SYSTEM_DESCRIPTIONS, icons=SYSTEM_ICONS
     )
-
-
-def settings_nav(
-    groups: tuple[SettingsTabGroup, ...],
-    base: str,
-    active: str,
-    *,
-    area_icon: str,
-    descriptions: dict[str, str] | None = None,
-    icons: dict[str, str] | None = None,
-) -> SettingsNav:
-    """The area's rows for the desktop menu, with the entry of ``active`` (a tab or a section of it) marked."""
-    place = settings_place(groups, active)
-    return SettingsNav(
-        sections=hub_sections(groups, base, area_icon=area_icon, descriptions=descriptions, icons=icons),
-        active_href=tab_href(place.tab, base) if place else "",
-    )
-
-
-def system_settings_nav(active: str) -> SettingsNav:
-    return settings_nav(
-        system_settings_groups(active), "/settings", active,
-        area_icon="gear", descriptions=SYSTEM_DESCRIPTIONS, icons=SYSTEM_ICONS,
-    )
-
-
-def area_nav(sections: tuple[HubSection, ...], active_href: str) -> SettingsNav:
-    """The desktop menu of an area whose list rows are pages of their own (marketing, tools).
-
-    ``active_href`` is the open page's own row href; one that is not a row (a page reached another way) marks none.
-    """
-    hrefs = {row.href for section in sections for row in section.rows}
-    return SettingsNav(sections=sections, active_href=active_href if active_href in hrefs else "")
-
-
-def first_settings_href(sections: tuple[HubSection, ...]) -> str:
-    """The page a desktop opens instead of the list: the first row of the first group, if any."""
-    for section in sections:
-        for row in section.rows:
-            return row.href
-    return ""

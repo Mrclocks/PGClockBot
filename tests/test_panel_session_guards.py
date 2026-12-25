@@ -135,8 +135,8 @@ class SignInOutTests(PanelSessionCase):
 
     async def test_the_panel_signs_out_with_a_post_form(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
-        home = await self.client.get("/home", headers={"cookie": cookie})
-        self.assertRegex(home.text, r'<form method="post" action="/logout"')
+        settings = await self.client.get("/panel-settings", headers={"cookie": cookie})
+        self.assertRegex(settings.text, r'<form method="post" action="/logout"')
         response = await self.client.post("/logout", headers={"cookie": cookie, "x-csrf-token": "token",
                                                               "origin": "http://panel.test"})
         self.assertEqual((response.status_code, response.headers["location"]), (303, "/login"))

@@ -69,10 +69,9 @@ class PgHomeBundlePermissionTests(unittest.IsolatedAsyncioTestCase):
 class SurfaceContractTests(unittest.TestCase):
     def test_home_shows_wallet_and_limit_board_for_hybrid(self):
         home = (ROOT / "app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        ops = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
         widgets = (ROOT / "app/web/templates/_home_widgets.html").read_text(encoding="utf-8")
-        self.assertIn("wallet_card", ops)
-        self.assertIn("کیف پول همین حساب", widgets)
+        self.assertIn("account_card(wallet_card)", home)
+        self.assertIn("macro account_card", widgets)
         self.assertIn("pg_overview_limit_board", home)
         self.assertNotIn("pg_quota_exhausted_banners", home)
 
@@ -90,7 +89,6 @@ class SurfaceContractTests(unittest.TestCase):
     def test_setup_hides_probe_and_writes_env_inline(self):
         html = (ROOT / "app/web/templates/setup.html").read_text(encoding="utf-8")
         self.assertIn("setup-audit-limits", html)
-        self.assertIn("فایل env را امن نگه دارید", html)
         self.assertIn("progress.hidden = (n >= 4)", html)
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn(".setup-probe[hidden]", css)

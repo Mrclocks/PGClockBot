@@ -84,7 +84,7 @@ def test_refund_display_and_retry_form_preserve_the_same_amount(template_env: En
 def test_gift_code_amount_example_is_grouped(template_env: Environment) -> None:
     gift_fields = template_env.get_template("_gift_code_fields.html").module.gift_code_fields()
     gift_amount = next(field for field in RenderedHtml(str(gift_fields)).inputs if field.get("name") == "amount")
-    assert gift_amount["placeholder"] == "50,000"
+    assert gift_amount["placeholder"] == "۵۰٬۰۰۰"
     assert gift_amount["value"] == ""
 
 

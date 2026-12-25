@@ -47,7 +47,7 @@ BAR_SPREAD = """async (src) => {
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0);
   const bar = document.querySelector('.bottom-dock-bar').getBoundingClientRect();
-  const row = ctx.getImageData(Math.round(bar.left + 20), Math.round(bar.top + 4), 30, 1).data;
+  const row = ctx.getImageData(Math.round(bar.left + 20), Math.round(bar.top + 2), 30, 1).data;
   let lo = 255, hi = 0, sum = 0;
   for (let i = 0; i < row.length; i += 4) { lo = Math.min(lo, row[i]); hi = Math.max(hi, row[i]); sum += row[i]; }
   return {

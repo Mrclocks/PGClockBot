@@ -61,11 +61,11 @@ class CardRowTests(unittest.TestCase):
         for width in (320, 390, 1280):
             with self.subTest(width=width):
                 seen = self._measure(width)
-                self.assertEqual(seen["rows"], [["none", 0], ["dashed", 12], ["dashed", 12]])
+                self.assertEqual(seen["rows"], [["none", 0], ["solid", 12], ["solid", 12]])
                 self.assertAlmostEqual(seen["above"], seen["below"], delta=1)
                 self.assertAlmostEqual(seen["left"], seen["right"], delta=0.5)
                 self.assertGreater(seen["left"], 8)
-                self.assertEqual(seen["next"], "dashed")
+                self.assertEqual(seen["next"], "solid")
 
 
 if __name__ == "__main__":

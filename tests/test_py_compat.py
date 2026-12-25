@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import hashlib
 import io
 import time
 import unittest
+from pathlib import Path
 
 from app.py_compat import StrEnum, file_digest, gather_or_cancel, timeout
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Colour(StrEnum):
@@ -50,6 +54,28 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(ProxyRoute.TELEGRAM, "telegram")
         self.assertEqual(f"{ProxyRoute.PAYMENT}", "payment")
         self.assertIs(ProxyRoute("panel"), ProxyRoute.PANEL)
+
+    def test_connection_fault_loads_and_reads_as_its_value(self) -> None:
+        from app.services.link_errors import LinkFault
+
+        self.assertEqual(LinkFault.TIMEOUT, "timeout")
+        self.assertEqual(f"{LinkFault.LOGIN}", "login")
+        self.assertIs(LinkFault("address"), LinkFault.ADDRESS)
+
+
+class NewerNamesTests(unittest.TestCase):
+    def test_no_module_imports_a_name_python_310_does_not_have(self) -> None:
+        # Servers on 3.10 stop at the first such import, and it hides the next one.
+        newer = {"enum": {"StrEnum"}, "datetime": {"UTC"}, "asyncio": {"timeout", "TaskGroup"},
+                 "hashlib": {"file_digest"}, "typing": {"Self", "Never", "assert_never", "LiteralString"}}
+        found = []
+        for path in sorted((ROOT / "app").rglob("*.py")):
+            if path.name == "py_compat.py":
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and node.module in newer:
+                    found += [f"{path.name}: {a.name}" for a in node.names if a.name in newer[node.module]]
+        self.assertEqual(found, [])
 
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):

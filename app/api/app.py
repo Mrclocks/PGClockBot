@@ -44,6 +44,7 @@ from app.api.login_brand import register_login_brand
 from app.api.login_guard import client_ip as _client_ip
 from app.api.maintenance_pages import register_maintenance_pages
 from app.api.marketing_pages import register_marketing_pages
+from app.api.nav_pages import nav_for_request, register_nav_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.notify_bot_pages import register_notify_bot_pages
 from app.api.order_purge_pages import register_order_purge_pages
@@ -87,6 +88,8 @@ from app.api.user_list_pages import register_user_list_pages
 from app.api.web_login import LoginFinisher, register_login_step_pages
 from app.config import DATA_DIR, get_settings
 from app.db.session import SessionLocal
+from app.services.nav_work_counts import NO_WORK
+from app.services.panel_sidebar_counts import attach_sidebar_counts
 from app.services.bot_admins import (
     BOT_ADMIN_SETTINGS_HREF,
     is_bot_admin,
@@ -95,7 +98,8 @@ from app.services.bot_admins import (
 from app.services.button_styles import STYLE_OPTIONS
 from app.services.crypto_rate_rules import web_view as crypto_rate_web_view
 from app.services.csp_nonce import ScriptNonceExtension, set_request_nonce
-from app.services.marketing_nav import marketing_area_nav, marketing_tabs
+from app.services.guide_links import guide_topic_id
+from app.services.marketing_nav import marketing_tabs
 from app.services.message_buttons import target_groups as message_button_target_groups
 from app.services.message_variables import template_variable_specs
 from app.services.miniapp_branding import ACCENT_PRESETS
@@ -127,13 +131,10 @@ from app.services.security_policy import (
     request_host_allowed,
 )
 from app.services.settings_hub import (
-    first_settings_href,
     hub_sections,
-    settings_nav,
     settings_place,
     system_hub_sections,
     system_settings_groups,
-    system_settings_nav,
 )
 from app.services.settings_tab_groups import (
     settings_area,
@@ -152,7 +153,7 @@ from app.services.setup_wizard import (
 )
 from app.services.shop_scope import is_platform_admin
 from app.services.shop_ended import SHOP_ENDED_WEB, shop_has_ended
-from app.services.tools_nav import tool_sections, tools_area_nav, tools_first_page
+from app.services.tools_nav import tool_sections
 from app.services.updates import local_version
 from app.services.user_card import can_open_user_card
 from app.services.users import (
@@ -207,15 +208,9 @@ templates.env.globals["settings_area_for"] = lambda tab, base, title: settings_a
     settings_area_of(tab), base=base, bot_title=title
 )
 templates.env.globals["settings_place"] = settings_place
-templates.env.globals["settings_nav"] = settings_nav
-templates.env.globals["system_settings_nav"] = system_settings_nav
-templates.env.globals["first_settings_href"] = first_settings_href
 templates.env.globals["system_settings_groups"] = system_settings_groups
 templates.env.globals["system_hub_sections"] = system_hub_sections
-templates.env.globals["marketing_area_nav"] = marketing_area_nav
 templates.env.globals["marketing_tabs"] = marketing_tabs
-templates.env.globals["tools_area_nav"] = tools_area_nav
-templates.env.globals["tools_first_page"] = tools_first_page
 # Request context overrides these; they keep templates that render without a signed-in person working.
 templates.env.globals["panel_brand"] = DEFAULT_BRAND
 templates.env.globals["panel_brand_css"] = BRAND_PRESET_CSS
@@ -269,7 +264,7 @@ def render_panel_status(
     message: str,
     ref: str | None = None,
     primary_href: str | None = "/home",
-    primary_label: str = "بازگشت به داشبورد",
+    primary_label: str = "صفحهٔ اول",
     secondary_href: str | None = "/logout",
     secondary_label: str = "خروج",
     guide_heading: str | None = None,
@@ -408,10 +403,16 @@ def render(request: Request, name: str, context: dict | None = None, status_code
         ctx["inbox_alert"] = ctx["inbox_badge_count"] > 0
     if "cancel_alert" not in ctx:
         ctx["cancel_alert"] = bool(getattr(request.state, "panel_cancel_alert", False))
+    if "work_counts" not in ctx:
+        ctx["work_counts"] = getattr(request.state, "panel_work_counts", NO_WORK)
+        ctx["nav_counts"] = ctx["work_counts"].by_flag(unread_tickets=ctx["tickets_unread"])
     # Keep env global fresh too — macros import without ``with context``.
     topics = _load_guide_topics()
     templates.env.globals["guide_topics"] = topics
     ctx.setdefault("guide_topics", topics)
+    if "page_guide" not in ctx:
+        topic_id = guide_topic_id(request.url.path, request.query_params.get("tab") or "")
+        ctx["page_guide"] = {**topics[topic_id], "id": topic_id} if topic_id in topics else None
     if ctx.get("staff") and "identity" not in ctx:
         try:
             from app.services.identity_chrome import hierarchy_identity
@@ -436,6 +437,8 @@ def render(request: Request, name: str, context: dict | None = None, status_code
             ctx["marketing_sections"] = ()
     if ctx.get("staff") and "tool_sections" not in ctx:
         ctx["tool_sections"] = tool_sections(ctx.get("staff"))
+    if ctx.get("staff") and "nav" not in ctx:
+        ctx["nav"] = nav_for_request(request, ctx["staff"])
     response = templates.TemplateResponse(request, name, ctx, status_code=status_code)
     try:
         from app.services.csrf import CSRF_COOKIE, ensure_csrf_token
@@ -846,56 +849,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 user, principal, visible_principal_ids=visible
             )
         user = await attach_family_rights(session, user)
-        # Skip unread COUNT on mutations / JSON polls that never render the sidebar.
-        try:
-            from app.services.panel_tickets import should_skip_unread_count, sidebar_unread_count
-
-            if should_skip_unread_count(request.url.path, request.method):
-                request.state.panel_tickets_unread = 0
-                request.state.panel_inbox_count = 0
-                request.state.panel_cancel_alert = False
-            else:
-                from app.services.panel_sidebar_cache import (
-                    peek_sidebar_counts,
-                    sidebar_cache_key,
-                    store_sidebar_counts,
-                )
-
-                cache_key = sidebar_cache_key(user)
-                cached = peek_sidebar_counts(cache_key)
-                if cached is not None:
-                    request.state.panel_tickets_unread = cached[0]
-                    request.state.panel_inbox_count = cached[1]
-                    request.state.panel_cancel_alert = cached[2]
-                else:
-                    unread = await sidebar_unread_count(session, user)
-                    from app.services.panel_inbox import sidebar_inbox_count
-
-                    inbox_count = await sidebar_inbox_count(session, request, user)
-                    cancel_alert = False
-                    try:
-                        from app.services.authz import authz_from_staff, can_shop
-                        from app.services.service_cancellations import has_pending_cancellations
-                        from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
-
-                        if can_shop(authz_from_staff(user), "orders"):
-                            scope = resolve_shop_scope_id(user)
-                            cancel_alert = await has_pending_cancellations(session, scope)
-                    except ShopScopeError:
-                        cancel_alert = False
-                    except Exception:
-                        cancel_alert = False
-                    store_sidebar_counts(cache_key, unread, inbox_count, cancel_alert)
-                    request.state.panel_tickets_unread = unread
-                    request.state.panel_inbox_count = inbox_count
-                    request.state.panel_cancel_alert = cancel_alert
-        except Exception:
-            from app.services.db_safe import rollback_quiet
-
-            await rollback_quiet(session)
-            request.state.panel_tickets_unread = 0
-            request.state.panel_inbox_count = 0
-            request.state.panel_cancel_alert = False
+        await attach_sidebar_counts(session, request, user)
         from app.services.db_safe import recover_session
 
         await recover_session(session)
@@ -1375,7 +1329,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         message: str,
         ref: str | None = None,
         primary_href: str = "/home",
-        primary_label: str = "بازگشت به داشبورد",
+        primary_label: str = "صفحهٔ اول",
         secondary_href: str = "/logout",
         secondary_label: str = "خروج",
     ):
@@ -1411,7 +1365,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 title="صفحه پیدا نشد",
                 message="این آدرس وجود ندارد یا جابه‌جا شده است.",
                 primary_href="/home",
-                primary_label="بازگشت به داشبورد",
+                primary_label="صفحهٔ اول",
                 secondary_href="/login",
                 secondary_label="صفحه ورود",
             )
@@ -1472,7 +1426,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             title="خطا",
             message=msg,
             primary_href="/home",
-            primary_label="بازگشت به داشبورد",
+            primary_label="صفحهٔ اول",
         )
 
     @app.exception_handler(Exception)
@@ -1750,6 +1704,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_funnel_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_search_pages(app, require_staff=require_staff)
     register_marketing_pages(app, render=render, require_staff=require_staff)
+    register_nav_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_tools_pages(
         app, render=render, require_staff=require_staff, require_admin=require_admin, get_db=get_db
     )

@@ -1,0 +1,44 @@
+{# «تنظیمات پشتیبانی» as pages of /tickets: the list (?supports=1) or one section of it (&stab=…) with a way back
+   to the list (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). #}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, act_label %}
+{% from "_settings_hub.html" import area_section_rows, area_section, area_section_title %}
+{% set rows = [
+  {'key': 'contacts', 'label': 'پشتیبان‌های تلگرام', 'icon': 'users', 'href': '/tickets?supports=1&stab=contacts'},
+  {'key': 'text', 'label': 'متن پشتیبانی', 'icon': 'message', 'href': '/tickets?supports=1&stab=text'},
+  {'key': 'canned', 'label': 'پاسخ‌های آماده', 'icon': 'bolt', 'href': '/tickets?supports=1&stab=canned'},
+  {'key': 'categories', 'label': 'دسته‌های تیکت', 'icon': 'tag', 'href': '/tickets?supports=1&stab=categories'},
+  {'key': 'rules', 'label': 'قوانین تیکت', 'icon': 'limits', 'href': '/tickets?supports=1&stab=rules'},
+] %}
+{% set shown = area_section(rows, request.query_params.get('stab', '') if request is defined else '') %}
+<div class="ds ds-settings">
+{% if shown %}
+{% call(slot) page_header('tickets', area_section_title(rows, shown, 'تنظیمات پشتیبانی'), help='tickets', back='/tickets?supports=1', back_label='تنظیمات پشتیبانی') %}
+  {%- if slot == 'primary' and shown == 'canned' %}<button type="button" class="btn" data-modal-open="modal-canned-new">{{ act_label('پاسخ جدید', 'پاسخ') }}</button>
+  {%- elif slot == 'primary' and shown == 'categories' %}<button type="button" class="btn" data-modal-open="modal-ticket-category-new">{{ act_label('دستهٔ جدید', 'دسته') }}</button>
+  {%- endif %}
+{% endcall %}
+{% else %}
+{{ page_header('tickets', 'تنظیمات پشتیبانی', help='tickets', back='/tickets', back_label='پشتیبانی') }}
+{% endif %}
+{% if not shown %}
+{{ area_section_rows(rows) }}
+{% elif shown == 'contacts' %}
+  {% set supports_save = supports_save_action %}
+  {% include "_settings_supports.html" %}
+{% elif shown == 'text' %}
+  {% set settings_form_action = support_text_action %}
+  {% set tab_groups = support_text_tab_groups %}
+  {% set groups = support_text_groups %}
+  {% include "_domain_settings_form.html" %}
+{% elif shown == 'canned' %}
+  {% include "_ticket_canned_editor.html" %}
+{% elif shown == 'categories' %}
+  {% include "_ticket_categories_editor.html" %}
+{% elif shown == 'rules' %}
+  {% set settings_form_action = ticket_rules_action %}
+  {% set tab_groups = ticket_rules_tab_groups %}
+  {% set groups = ticket_rules_groups %}
+  {% include "_domain_settings_form.html" %}
+{% endif %}
+</div>

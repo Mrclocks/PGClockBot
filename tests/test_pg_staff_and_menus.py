@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 
 class MapPgRoleTests(unittest.TestCase):
@@ -55,7 +54,7 @@ class SidebarMenuOrderTests(unittest.TestCase):
         self.assertEqual(nav["shop"][0][1], "/dashboard")
         self.assertNotIn("تیکت‌ها", labels(nav["shop"]))
         self.assertEqual(labels(nav["system"]),
-                         ["داشبورد", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
+                         ["امروز", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
 
     def test_pg_sidebar_order_and_labels(self):
         from tests.sidebar_view import labels, owner_sidebar
@@ -65,15 +64,13 @@ class SidebarMenuOrderTests(unittest.TestCase):
             ["نمای کلی پاسارگارد", "کاربران", "ادمین‌ها", "نودها", "گروه‌ها", "هاست‌ها", "قالب‌ها", "اینباندها"],
         )
 
-    def test_pg_tabs_macro_order(self):
-        src = Path("app/web/templates/macros.html").read_text(encoding="utf-8")
-        start = src.find("macro pg_tabs")
-        end = src.find("endmacro", start)
-        chunk = src[start:end] if end > start else src[start:]
-        labels = ["نمای کلی", "کاربران", "ادمین", "نود", "گروه", "هاست", "قالب", "اینباند"]
-        positions = [chunk.find(f">{l}</a>") for l in labels]
-        self.assertTrue(all(p >= 0 for p in positions), positions)
-        self.assertEqual(positions, sorted(positions))
+    def test_pg_tabs_order(self):
+        from app.services.nav_areas import pg_tabs
+        from app.services.panel_nav import build_sidebar
+        from tests.test_panel_nav import OWNER
+
+        tabs = pg_tabs(build_sidebar(OWNER, path="/pg"), path="/pg")
+        self.assertEqual([tab.label for tab in tabs], ["نمای کلی", "کاربران", "نودها", "ساختار"])
 
 
 class PgStaffAccessServiceTests(unittest.TestCase):

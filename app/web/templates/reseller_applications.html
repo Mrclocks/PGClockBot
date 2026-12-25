@@ -1,24 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state %}
-{% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}درخواست‌های نمایندگی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('applications', 'درخواست‌های نمایندگی', help='reseller-applications') }}
-
-<div class="section-tabs">
-  {% for t in tabs %}
-  <a href="{{ t.href }}" class="{% if tab == t.id %}active{% endif %}">{{ t.label }}</a>
-  {% endfor %}
-</div>
-
+{{ page_header('applications', 'درخواست‌های نمایندگی', help='reseller-applications', back='/resellers', back_label='نمایندگان') }}
 <div class="card card-flush">
   {{ table_bulk_bar('/resellers/applications/bulk-action', [
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} درخواست تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} درخواست رد شوند؟ هزینهٔ پرداخت‌شده به کیف پول متقاضی برمی‌گردد.', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
   ]) }}
-  {{ user_card_hint() }}
   <div class="table-wrap">
   <table class="table-compact table-list-sm" data-bulk-select>
     <thead>
@@ -27,7 +19,7 @@
     <tbody>
     {% for a in apps %}
       <tr data-bulk-ops="{% if a.status == 'awaiting_approval' %}approve,reject{% elif a.status == 'pending_payment' %}reject{% endif %}">
-        {{ table_select_cell(a.id) }}
+        {{ table_select_cell(a.id, ((a.user.full_name or a.user.username or '؟') if a.user else '؟')|trim|first) }}
         <td class="mono">{{ a.id }}</td>
         <td class="li-title">
           {{ user_card_link(a.user.id if a.user else none, (a.user.full_name or a.user.username or '—') if a.user else '—', 'applications', context='درخواست ' ~ (a.id | num)) }}

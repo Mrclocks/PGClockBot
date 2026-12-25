@@ -1,4 +1,4 @@
-/* Phone list layout for tables marked .table-list-sm (styles in panel.css).
+/* List layout for tables marked .table-list-sm (styles in panel.css).
    - «N سرویس» buttons open the row's nested list (aria-expanded / aria-controls).
    - The header sort menu offers only the columns a template marks with
      data-list-sort-label (one direction each, data-list-sort-dir) and drives the table's
@@ -50,10 +50,34 @@
     return row ? Array.prototype.slice.call(row.cells) : [];
   }
 
+  /* A list whose template marks no order still offers its sortable columns once it is long enough to need one. */
+  var MIN_ROWS_FOR_SORT = 6;
+  function ownSortSelect(table, heads) {
+    var home = table.querySelector('th.li-head');
+    if (!home || !table.tBodies[0] || table.tBodies[0].rows.length < MIN_ROWS_FOR_SORT) return null;
+    if (table.querySelector('.plan-cat-head')) return null;
+    heads.forEach(function (th) {
+      var type = th.getAttribute('data-sort-type');
+      var name = th.textContent.trim();
+      if (!type || !name || th === home) return;
+      th.setAttribute('data-list-sort-label', name);
+      th.setAttribute('data-list-sort-dir', type === 'text' ? 'ascending' : 'descending');
+    });
+    var select = document.createElement('select');
+    select.className = 'select-sm li-sort';
+    select.setAttribute('data-list-sort', '');
+    select.setAttribute('aria-label', 'مرتب‌سازی');
+    select.hidden = true;
+    home.appendChild(select);
+    return select;
+  }
+
   function buildSortMenu(table) {
-    var select = table.querySelector('[data-list-sort]');
-    if (!select) return;
     var heads = headerCells(table);
+    var select = table.querySelector('[data-list-sort]') || ownSortSelect(table, heads);
+    if (!select) return;
+    /* The control is a round button; its menu is as wide as its choices need. */
+    select.parentElement.setAttribute('data-menu-min-width', '176');
     var options = sortOptions(heads.map(function (th) {
       return {
         listLabel: (th.getAttribute('data-list-sort-label') || '').trim(),
@@ -96,6 +120,29 @@
       th.setAttribute('aria-sort', pick.direction === 'ascending' ? 'descending' : 'ascending');
       th.click();
     });
+  }
+
+  /* The cells a wide screen adds to a row (.li-wide, up to MAX_WIDE): numbered, and named after their column. */
+  var MAX_WIDE = 3;
+  function markWide(table) {
+    var heads = headerCells(table);
+    var most = 0;
+    Array.prototype.forEach.call(table.tBodies, function (body) {
+      Array.prototype.forEach.call(body.rows, function (row) {
+        var n = 0;
+        Array.prototype.forEach.call(row.cells, function (cell) {
+          if (!cell.classList.contains('li-wide') || n >= MAX_WIDE) return;
+          n += 1;
+          var head = heads[cell.cellIndex];
+          var text = cell.textContent.trim();
+          cell.classList.add('li-x' + n);
+          cell.classList.toggle('is-empty', !text || text === '—');
+          cell.setAttribute('data-label', head ? head.textContent.trim() : '');
+        });
+        most = Math.max(most, n);
+      });
+    });
+    if (most) table.classList.add('li-cols-' + most);
   }
 
   function toggleChildren(button) {
@@ -158,24 +205,27 @@
   });
 
   /* .has-more on a second line that runs past its edge and is not scrolled to the end. */
-  function markOverflow(cell) {
-    var hidden = cell.scrollWidth - cell.clientWidth - Math.abs(cell.scrollLeft);
-    cell.classList.toggle('has-more', hidden > 1);
+  function markOverflow(cells) {
+    // Every width is read before the first class is written, so a long list is laid out once.
+    var more = cells.map(function (cell) { return cell.scrollWidth - cell.clientWidth - Math.abs(cell.scrollLeft) > 1; });
+    cells.forEach(function (cell, i) { cell.classList.toggle('has-more', more[i]); });
   }
 
   function watchOverflow(table) {
-    var cells = table.querySelectorAll('td.li-sub');
+    var cells = Array.from(table.querySelectorAll('td.li-sub'));
+    if (!cells.length) return;
+    markOverflow(cells);
     cells.forEach(function (cell) {
-      markOverflow(cell);
-      cell.addEventListener('scroll', function () { markOverflow(cell); }, { passive: true });
+      cell.addEventListener('scroll', function () { markOverflow([cell]); }, { passive: true });
     });
     if (typeof ResizeObserver !== 'undefined') {
-      var ro = new ResizeObserver(function () { cells.forEach(markOverflow); });
+      var ro = new ResizeObserver(function () { markOverflow(cells); });
       ro.observe(table);
     }
   }
 
   document.querySelectorAll('table.table-list-sm').forEach(function (table) {
+    markWide(table);
     buildSortMenu(table);
     watchOverflow(table);
   });

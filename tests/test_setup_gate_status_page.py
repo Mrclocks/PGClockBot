@@ -77,8 +77,7 @@ class SetupGateStatusPageTests(unittest.TestCase):
         css = CSS.read_text(encoding="utf-8")
         self.assertIn(".panel-status-guide", css)
         self.assertIn(".panel-status-code", css)
-        self.assertIn('.panel-status[data-status="403"]', css)
-        self.assertIn(".panel-status--guided", css)
+        self.assertIn('[data-status="403"]', css)
 
     def test_middleware_html_errors_use_panel_status(self):
         src = APP_PY.read_text(encoding="utf-8")

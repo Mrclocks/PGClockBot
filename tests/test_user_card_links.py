@@ -9,7 +9,6 @@ from typing import Any
 OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
 SHOP_USERS = {"role": "reseller", "bot_user_id": 10, "permissions": ["dashboard"]}
 SHOP_FINANCE_ONLY = {"role": "reseller", "bot_user_id": 10, "permissions": ["finance"]}
-HINT = "با کلیک روی نام هر کاربر اطلاعات نمایش داده می‌شود"
 
 
 def macros(staff: dict[str, Any] | None) -> Any:
@@ -82,16 +81,9 @@ class UserCardButtonTests(unittest.TestCase):
         self.assertEqual(str(macros(SHOP_FINANCE_ONLY).user_card_button(42, "مشاهده کاربر", "cleanup")).strip(), "")
 
 
-class UserCardHintTests(unittest.TestCase):
-    def test_the_hint_has_the_alert_icon_and_the_sentence(self) -> None:
-        html = str(macros(OWNER).user_card_hint())
-        self.assertIn('class="user-card-hint"', html)
-        self.assertIn('class="user-card-hint-ico"', html)
-        self.assertIn(HINT, html)
-
-    def test_no_hint_and_no_modal_without_the_users_right(self) -> None:
+class UserCardModalTests(unittest.TestCase):
+    def test_no_modal_without_the_users_right(self) -> None:
         module = macros(SHOP_FINANCE_ONLY)
-        self.assertEqual(str(module.user_card_hint()).strip(), "")
         self.assertEqual(str(module.user_card_modals(return_page="finance")).strip(), "")
 
     def test_the_modals_carry_the_page_and_load_the_message_script(self) -> None:
@@ -120,7 +112,6 @@ class ApplicationsPageTests(unittest.TestCase):
         self.assertIn('data-modal-load="/users/7/card?from=applications"', html)
         self.assertIn('data-card-context="درخواست ۵"', html)
         self.assertIn('id="modal-user-card"', html)
-        self.assertIn(HINT, html)
 
 
 class UserCardPageTests(unittest.TestCase):

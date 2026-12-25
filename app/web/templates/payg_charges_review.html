@@ -4,12 +4,12 @@
 {% block title %}بازبینی هزینه‌های PAYG{% endblock %}
 {% set events = {'create': 'ساخت', 'renew': 'تمدید', 'add_volume': 'افزایش حجم', 'add_days': 'افزایش روز', 'reset': 'ریست ترافیک', 'reactivate': 'فعال‌سازی دوباره', 'child_share': 'حجم زیرمجموعه'} %}
 {% block content %}
-{{ page_header('receipt', 'بازبینی هزینه‌های PAYG', 'neutral') }}
+{{ page_header('receipt', 'بازبینی هزینه‌های PAYG', 'neutral', help='payg', back='/finance?tab=payg', back_label='مالی') }}
 
 <div class="card card-flush">
   <div class="card-flush-head">
     <h2>در انتظار بازبینی</h2>
-    <p class="muted">پنل به این تغییرها پاسخ روشن نداد؛ مبلغ از کیف پول نماینده کم شده و نگه داشته شده است.</p>
+    <p class="muted">پاسخ پنل معلوم نیست؛ مبلغ فعلاً نگه داشته شده.</p>
   </div>
   <div class="table-wrap">
     <table class="table-compact table-list-sm">
@@ -34,8 +34,8 @@
             <span>{{ event }}{% if c.quantity and c.quantity > 1 %} × <bdi dir="ltr">{{ c.quantity }}</bdi>{% endif %}</span>
             <span class="li-only">· <bdi dir="ltr">{{ c.pg_username or '—' }}</bdi></span>
           </td>
-          <td class="col-hide-sm"><bdi dir="ltr">{{ c.pg_username or '—' }}</bdi></td>
-          <td class="col-hide-sm mono"><bdi dir="ltr">{{ c.created_at | datetime }}</bdi></td>
+          <td class="li-wide col-hide-sm"><bdi dir="ltr">{{ c.pg_username or '—' }}</bdi></td>
+          <td class="li-wide col-hide-sm mono"><bdi dir="ltr">{{ c.created_at | datetime }}</bdi></td>
           <td class="cell-tight li-value"><span dir="ltr">{{ c.amount | money }}</span></td>
           <td class="col-actions">
             {% call row_actions() %}

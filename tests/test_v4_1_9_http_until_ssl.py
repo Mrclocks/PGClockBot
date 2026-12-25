@@ -32,7 +32,7 @@ class HttpUntilSslTests(unittest.TestCase):
     def test_ssl_template_success_modal(self):
         html = (ROOT / "app/web/templates/_settings_ssl.html").read_text(encoding="utf-8")
         self.assertIn("ssl-done-modal", html)
-        self.assertIn("ورود به پنل (HTTPS)", html)
+        self.assertIn("ورود با HTTPS", html)
         self.assertNotIn("location.href = url + '/settings", html)
         self.assertNotIn("restarting') == '1'", html)
 

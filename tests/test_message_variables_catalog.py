@@ -44,17 +44,12 @@ class MessageVariablesCatalogTests(unittest.TestCase):
         self.assertNotIn("/message-variables", hrefs(shop))
         self.assertNotIn("متغیرهای پیام", labels(shop))
 
-    def test_page_template_panel_aligned(self):
+    def test_each_group_folds_open_to_copy_buttons(self):
         html = (ROOT / "app/web/templates/message_variables.html").read_text(encoding="utf-8")
-        self.assertIn("card card-flush", html)
-        self.assertIn("table-compact", html)
-        self.assertIn("msg-vars-token-box", html)
+        self.assertIn("fold=", html)
         self.assertIn('data-copy="{{ v.token }}"', html)
         self.assertIn("data-copy-idle", html)
         self.assertIn("g.settings_href", html)
-        self.assertNotIn("page-sub", html)
-        self.assertNotIn("msg-vars-intro", html)
-        self.assertNotIn("msg-vars-toast", html)
 
     def test_domain_settings_deep_links(self):
         self.assertEqual(

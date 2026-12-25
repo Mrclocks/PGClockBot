@@ -182,11 +182,20 @@ class BrowserTests(AppPagesCase):
                 "() => new Set([...document.querySelectorAll('.color-tag-option')].map(e => Math.round(e.getBoundingClientRect().top))).size"
             )
             self.assertEqual(rows, 1)
-            colours = page.evaluate(
-                "() => [...document.querySelectorAll('.color-tag-label')].map(e => getComputedStyle(e).color)"
+            found = page.evaluate(
+                """() => { const px = document.createElement('canvas').getContext('2d');
+                  const rgb = (...layers) => { px.clearRect(0, 0, 1, 1); layers.forEach((c) => { px.fillStyle = c; px.fillRect(0, 0, 1, 1); });
+                    return [...px.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+                  const light = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+                    return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+                  return [...document.querySelectorAll('.color-tag-option')].map((option) => {
+                    const back = rgb(getComputedStyle(document.body).backgroundColor, getComputedStyle(option).backgroundColor);
+                    const text = rgb(getComputedStyle(option.querySelector('.color-tag-label')).color);
+                    const [a, b] = [light(back), light(text)].sort((x, y) => y - x);
+                    return { text: text.join(), contrast: (a + 0.05) / (b + 0.05) }; }); }"""
             )
-            expected = ["rgb(%d, %d, %d)" % tuple(int(t.hex[i : i + 2], 16) for i in (1, 3, 5)) for t in COLOR_TAGS]
-            self.assertEqual(colours, expected)
+            self.assertEqual(len({one["text"] for one in found}), len(COLOR_TAGS), "each tag has its own colour")
+            self.assertGreaterEqual(min(one["contrast"] for one in found), 4.5, found)
 
         self._with_browser({"/picker": _picker_page()}, check)
 

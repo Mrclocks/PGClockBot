@@ -76,7 +76,8 @@ async def prior_refund_count(session: AsyncSession, *, user_id: int, shop_id: in
     return int(count or 0)
 
 
-def _elapsed_label(moment: datetime, now: datetime) -> str:
+def elapsed_label(moment: datetime, now: datetime) -> str:
+    """«۲ ساعت پیش», for a time in the past."""
     elapsed = max(timedelta(0), now - moment)
     if elapsed < timedelta(hours=1):
         return "کمتر از یک ساعت پیش"
@@ -91,7 +92,7 @@ def moment_label(moment: datetime | None, now: datetime) -> str:
         return NEVER_LABEL
     local = moment.astimezone(_DISPLAY_ZONE)
     stamp = to_fa_digits(f"{date_parts(local)['date']} {local.strftime('%H:%M')}")
-    return f"{stamp} ({_elapsed_label(moment, now)})"
+    return f"{stamp} ({elapsed_label(moment, now)})"
 
 
 def usage_label(used_bytes: int | None, data_limit_bytes: int | None) -> str:

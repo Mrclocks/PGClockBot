@@ -24,6 +24,7 @@ from app.services.web_numbers import persian_display
 
 _persian_number = persian_display(format_number)
 
+_VOLUME = "حجم"
 _BADGE_TONES = {"ok": "ok", "warn": "warn", "pending": "warn"}
 
 
@@ -59,9 +60,17 @@ def package_card(overview: PackageOverview, now: datetime) -> SubscriptionCard:
     tone, caption, headline, status = _period(overview, now)
     total, usage = total_of(overview.sub), overview.usage
     meters = [
-        ("حجم", traffic_meter(usage.used_bytes, total.gb * GB)), ("کاربران", users_meter(usage.users, total.users)),
+        (_VOLUME, traffic_meter(usage.used_bytes, total.gb * GB)), ("کاربران", users_meter(usage.users, total.users)),
     ] if usage is not None else []
     return SubscriptionCard(tone, caption, headline, status, overview.expires_at_iso, meters, total)
+
+
+def volume_left(card: SubscriptionCard) -> str:
+    """The volume still in the package, as text; ``""`` while the panel has not said how much is used."""
+    meter = next((meter for label, meter in card.meters if label == _VOLUME), None)
+    if meter is None:
+        return ""
+    return f"{persian_display(str)(meter['remain_text'])} مانده" if meter["has_limit"] else "حجم نامحدود"
 
 
 def share_card(share: OwnShare) -> SubscriptionCard:

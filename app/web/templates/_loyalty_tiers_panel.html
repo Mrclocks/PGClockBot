@@ -1,48 +1,35 @@
 {% from "_icons.html" import icon as btn_icon %}
-{# Tiers editor — the club's «سطوح» page #}
-{% from "macros.html" import switch %}
-<div class="loyalty-stack">
-  <div class="card settings-card">
-    <h2>سطوح باشگاه</h2>
-    {% if not is_platform_admin %}
-    <p class="muted update-card-caption">سطوح سراسری هستند و فقط ادمین اصلی می‌تواند آن‌ها را ویرایش کند.</p>
-    {% else %}
-    <p class="muted update-card-caption">بازه امتیاز و ضریب پاداش هر سطح را تنظیم کنید. ضریب بر حسب bps است (۱۰۰۰۰ = ۱×).</p>
-    {% endif %}
-  </div>
+{# Tiers — the club's «سطوح» page: one row per tier; only the platform's owner may edit them. #}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "macros.html" import empty_state %}
+{% if tiers %}
+<p class="li-count todo-count">{{ tiers | length | fa }} سطح{% if not is_platform_admin %} · فقط مالک می‌تواند تغییر دهد{% endif %}</p>
+<div class="item-list">
   {% for tier in tiers %}
-  {% if is_platform_admin %}
-  <div class="card settings-card loyalty-editor">
-    <div class="loyalty-editor-head">
-      <div class="loyalty-editor-title">
-        <strong>{{ tier.name }}</strong>
-        {% if tier.enabled %}
-        <span class="badge ok">فعال</span>
-        {% else %}
-        <span class="badge neutral">غیرفعال</span>
-        {% endif %}
-      </div>
-    </div>
-    <form method="post" action="/loyalty/tiers/{{ tier.id }}/save" class="form-stack">
-      <label class="form-field">نام<input name="name" value="{{ tier.name }}" required /></label>
-      <div class="form-row">
-        <label class="form-field">حداقل امتیاز<input name="min_points" type="number" min="0" value="{{ tier.min_points }}" dir="ltr" /></label>
-        <label class="form-field">حداکثر (خالی=بدون سقف)<input name="max_points" type="number" min="0" value="{{ tier.max_points if tier.max_points is not none else '' }}" dir="ltr" /></label>
-        <label class="form-field">ضریب (bps)<input name="multiplier_bps" type="number" min="0" value="{{ tier.multiplier_bps }}" dir="ltr" /></label>
-      </div>
-      <div class="ui-switch-list">
-        {{ switch('enabled', 'فعال', checked=tier.enabled) }}
-      </div>
-      <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره سطح</button></div>
-    </form>
-  </div>
+  {% set span %}{% if tier.max_points is not none %}{{ tier.min_points | num }} تا {{ tier.max_points | num }} امتیاز{% else %}از {{ tier.min_points | num }} امتیاز{% endif %}{% endset %}
+  {% set factor = ('%g' % (tier.multiplier_bps / 10000)) | fa ~ ' برابر' %}
+  {% if is_platform_admin %}{{ item_row('modal-tier-' ~ tier.id, loop.index | fa, tier.name, span, factor, tier.enabled) }}
   {% else %}
-  <div class="card loyalty-tier-readonly">
-    <strong>{{ tier.name }}</strong>
-    <span class="muted">از {{ tier.min_points | num }}{% if tier.max_points is not none %} تا {{ tier.max_points | num }}{% else %}+{% endif %} · ضریب {{ (tier.multiplier_bps / 10000) }}×</span>
-  </div>
+  <div class="item-row"><div class="item-open"><span class="li-mark" aria-hidden="true">{{ loop.index | fa }}</span><span class="item-copy"><strong>{{ tier.name }}</strong><small>{{ span }}</small></span><span class="item-end"><b>{{ factor }}</b></span></div></div>
   {% endif %}
-  {% else %}
-  <div class="card"><p class="muted">سطحی تعریف نشده.</p></div>
   {% endfor %}
 </div>
+{% if is_platform_admin %}{% for tier in tiers %}
+{% call ds_modal('modal-tier-' ~ tier.id, 'stats', 'سطح ' ~ tier.name) %}
+<form method="post" action="/loyalty/tiers/{{ tier.id }}/save" class="form-stack ds-body">
+  <div class="ds-card">
+  <label class="form-field">نام<input name="name" value="{{ tier.name }}" required /></label>
+  <div class="form-row">
+    <label class="form-field">از<span class="ds-unit"><input name="min_points" type="number" min="0" value="{{ tier.min_points }}" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span></label>
+    <label class="form-field">تا<span class="ds-unit"><input name="max_points" type="number" min="0" value="{{ tier.max_points if tier.max_points is not none else '' }}" placeholder="بی‌سقف" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span></label>
+  </div>
+  <label class="form-field">ضریب امتیاز<input name="multiplier_bps" type="number" min="0" value="{{ tier.multiplier_bps }}" dir="ltr" /><small class="muted">۱۰۰۰۰ یعنی یک برابر، ۱۵۰۰۰ یعنی یک‌ونیم برابر.</small></label>
+  <div class="ds-rows">{{ ds_switch('enabled', 'روشن', checked=tier.enabled) }}</div>
+  </div>
+  {{ ds_foot('ذخیره') }}
+</form>
+{% endcall %}
+{% endfor %}{% endif %}
+{% else %}
+<div class="card">{{ empty_state('سطحی نیست.', 'stats') }}</div>
+{% endif %}

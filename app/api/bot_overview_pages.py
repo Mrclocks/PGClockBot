@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services import bot_overview as overview
 from app.services.dashboard_trend import empty_trend, sales_trend
 from app.services.db_safe import rollback_quiet
+from app.services.finance_tabs import opens_reports
 from app.services.host_gauges import empty_host_gauges, gauges_json, local_host_gauges
 from app.services.job_metrics import job_metrics
 from app.services.resource_cost import HEAVY_LABEL, job_usage_rows
@@ -70,6 +71,7 @@ def register_bot_overview_pages(app, *, render, require_perm, require_admin, get
             "job_usage": [],
             "bot_setup_needed": False,
             "stats": empty_shop_stats(),
+            "in_finance": opens_reports(staff),
         }
         if viewer.has_shop and await overview.shop_needs_bot(session, viewer):
             ctx["bot_setup_needed"] = True

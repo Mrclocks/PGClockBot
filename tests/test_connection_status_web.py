@@ -182,7 +182,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("کاربر تست", response.text)
         self.assertIn("شروع تست‌ها", response.text)
-        self.assertIn("داخل ایران", response.text)
+        self.assertIn("نه از اینترنت مشتری", response.text)
         self.assertIn('href="/connection-status"', response.text)
         self.assertIn('name="csrf_token"', response.text)
         self.assertIn("هنوز کانفیگی", response.text)
@@ -395,7 +395,6 @@ class MonitorWebTests(MonitorDatabaseCase):
             response = await self.client.get("/connection-status")
         self.assertEqual(response.status_code, 200)
         self.assertIn("bash pgclock.sh xray", response.text)
-        self.assertIn("خودکار آماده می‌کند", response.text)
         self.assertRegex(response.text, r'disabled>(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?شروع تست‌ها')
 
     async def test_web_rechecks_owner_after_the_panel_request(self) -> None:

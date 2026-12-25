@@ -38,15 +38,20 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("/help/plans/", more)
         self.assertIn('class="page-help-btn" href="/help/plans/"', html.split("</h1>", 1)[1])
 
-    def test_a_page_without_actions_or_help_has_no_menu(self) -> None:
+    def test_a_page_without_actions_has_only_the_panel_search(self) -> None:
         html = render("{{ page_header('users', 'گزارش کارکنان') }}")
         self.assertNotIn("page-more", html)
-        self.assertNotIn("page-head-actions", html)
+        actions = html.split('class="page-head-actions page-head-actions--search"', 1)[1]
+        self.assertEqual(actions.count("<button"), 1)
+        self.assertIn('aria-label="جستجو در پنل" data-panel-search-open', actions)
+
+    def test_the_dashboard_title_leaves_the_search_to_the_dashboard_header(self) -> None:
+        self.assertNotIn("data-panel-search-open", render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
 
     def test_help_alone_is_a_small_question_mark_and_no_menu(self) -> None:
         html = render("{{ page_header('plans', 'پلن‌ها', help='plans') }}")
         self.assertNotIn("data-page-more-toggle", html)
-        self.assertNotIn("page-head-actions", html)
+        self.assertIn("page-head-actions--search", html)
         self.assertIn('class="page-help-btn" href="/help/plans/" aria-label="راهنمای پلن‌ها"', html)
 
     def test_a_primary_action_alone_has_no_menu(self) -> None:
@@ -73,6 +78,12 @@ class PageHeaderTests(unittest.TestCase):
 
     def test_the_dashboard_keeps_its_title_out_of_the_capsule(self) -> None:
         self.assertIn('data-page-head="flow"', render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
+
+    def test_a_header_kept_off_phones_is_a_capsule_everywhere_else(self) -> None:
+        html = render("{{ page_header('home', 'امروز', phone=false, note='پنج‌شنبه') }}")
+        self.assertIn('data-page-head="capsule" data-phone-brand', html)
+        self.assertRegex(html, r'(?s)<div class="page-title">.*<h1>امروز</h1>.*پنج‌شنبه.*</div>')
+        self.assertNotIn("data-phone-brand", render("{{ page_header('users', 'کاربران') }}"))
 
     def test_titles_and_back_labels_are_escaped(self) -> None:
         html = render("{{ page_header('users', '<b>x</b>', back='/s', back_label='<u>z</u>') }}")

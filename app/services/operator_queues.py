@@ -325,7 +325,7 @@ async def open_cancellations_page(
     return QueuePage([tuple(r) for r in rows.all()], total, page, pages)
 
 
-def _delivery_order_ids(shop_id: int | None):
+def delivery_order_ids(shop_id: int | None):
     """Orders with an open delivery failure, plus paid orders still without their delivery."""
     failure_scope = (
         DeliveryFailure.reseller_id.is_(None)
@@ -345,7 +345,7 @@ def _delivery_order_ids(shop_id: int | None):
 
 
 async def count_delivery_queue(session: AsyncSession, *, shop_id: int | None) -> int:
-    ids = _delivery_order_ids(shop_id)
+    ids = delivery_order_ids(shop_id)
     q = select(func.count()).select_from(Order).where(Order.id.in_(select(ids.c.order_id)))
     return int(await session.scalar(q) or 0)
 
@@ -356,7 +356,7 @@ async def delivery_queue_page(
     """Items are ``Order`` rows, newest first."""
     total = await count_delivery_queue(session, shop_id=shop_id)
     page, pages = _clamp(total, page, page_size)
-    ids = _delivery_order_ids(shop_id)
+    ids = delivery_order_ids(shop_id)
     rows = await session.scalars(
         select(Order)
         .where(Order.id.in_(select(ids.c.order_id)))

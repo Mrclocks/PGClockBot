@@ -22,7 +22,7 @@
   padding-block: 0;
   padding-inline: var(--space-2);
   box-sizing: border-box;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: var(--control-radius);
   background: var(--control-bg);
   color: var(--foreground);
@@ -63,7 +63,7 @@
   white-space: nowrap;
   padding: 0 var(--space-1_5);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: var(--control-radius);
   font-size: var(--fs-2);
 }
@@ -88,7 +88,7 @@
   margin-top: var(--space-1);
   padding: var(--space-2);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: var(--inner-radius);
 }
 .list-editor-panel > * { margin: 0; }
@@ -163,7 +163,7 @@
   padding-block: 0;
   padding-inline: var(--space-2) var(--space-0);
   background: var(--control-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: var(--control-radius);
 }
 .list-editor-row.is-confirming {

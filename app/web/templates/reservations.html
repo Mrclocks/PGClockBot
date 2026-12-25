@@ -1,46 +1,34 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, row_actions, empty_state %}
-{% from "_finance_tabs.html" import finance_tabs %}
+{% from "macros.html" import page_header, empty_state, todo_row %}
+{% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
 {% block title %}رزرو بسته{% endblock %}
 {% block content %}
-{{ page_header('orders', 'مالی', help='finance') }}
-{{ finance_tabs('reservations', finance_access) }}
+{{ page_header('coins', 'مالی', help='customer-services') }}
+{{ finance_tabs('reservations', finance_access, waiting=work_counts.finance) }}
+{{ waiting_tools('reservations', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
-<p class="muted">مشتری پلن را همان لحظهٔ رزرو از کیف پول پرداخت کرده است و با تمام شدن حجم یا زمان سرویس، یک بار خودکار فعال می‌شود. رزروی که هنوز فعال نشده را می‌توانید لغو کنید؛ مبلغ به کیف پول همان مشتری برمی‌گردد. رزرو در حال فعال‌سازی، مثل هر سفارش تمدید، در «تحویل ناموفق» پیگیری می‌شود.</p>
-<div class="card card-flush">
-  <table class="table">
-    <thead><tr><th>شماره</th><th>مشتری</th><th class="col-hide-sm">سرویس</th><th>پلن</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th></tr></thead>
-    <tbody>
-    {% for r in rows %}
-      {% set u = users.get(r.user_id) %}
-      {% set s = services.get(r.service_id) if r.service_id else none %}
-      <tr>
-        <td><bdi dir="ltr">#{{ r.id|num }}</bdi></td>
-        <td>{{ (u.full_name or u.username) if u else '—' }}</td>
-        <td class="col-hide-sm"><bdi dir="ltr">{{ s.pg_username if s else '—' }}</bdi></td>
-        <td>{{ r.plan_name }}{% if r.other_category %}<small class="muted text-block">از دستهٔ دیگر</small>{% endif %}</td>
-        <td><bdi dir="ltr">{{ r.amount|money }}</bdi> تومان</td>
-        <td><span class="badge {{ status_tones.get(r.status, 'pending') }}">{{ status_labels.get(r.status, r.status) }}</span>
-          {% if r.closed_reason %}<small class="muted text-block">{{ closed_labels.get(r.closed_reason, '') }}</small>{% endif %}
-          {% if r.order_id %}<small class="muted text-block">سفارش <bdi dir="ltr">#{{ r.order_id|num }}</bdi></small>{% endif %}</td>
-        <td class="col-actions">
-          {% if r.status == 'reserved' %}
-          {% call row_actions() %}
-            <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو و برگشت مبلغ</button>
-            </form>
-          {% endcall %}
-          {% else %}<span class="muted li-hide">—</span>{% endif %}
-        </td>
-      </tr>
-    {% else %}
-      {{ empty_state('رزرو بسته‌ای ثبت نشده است', 'clock', colspan=7) }}
-    {% endfor %}
-    </tbody>
-  </table>
+{% if rows %}
+<p class="li-count todo-count">{{ rows | length | fa }} رزرو</p>
+<div class="todo-list" id="waiting-list">
+{% for r in rows %}
+  {% set u = users.get(r.user_id) %}
+  {% set s = services.get(r.service_id) if r.service_id else none %}
+  {% set line %}{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %} · {{ status_labels.get(r.status, r.status) }}{% if r.closed_reason and closed_labels.get(r.closed_reason) %} · {{ closed_labels.get(r.closed_reason) }}{% endif %}{% if s %} · {{ s.pg_username }}{% endif %}{% if r.order_id %} · سفارش {{ r.order_id | fa }}{% endif %}{% endset %}
+  {% call todo_row('cart', (u.full_name or u.username) if u else 'رزرو ' ~ (r.id | fa), line, r.amount | money, 'تومان', tone='blue' if r.status == 'reserved' else 'gray') %}
+    {% if r.status == 'reserved' %}
+    <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}لغو و برگشت مبلغ</button>
+    </form>
+    {% endif %}
+  {% endcall %}
+{% endfor %}
 </div>
-{% if next_before %}<a class="btn btn-ghost" href="/reservations?before={{ next_before }}">قدیمی‌ترها</a>{% endif %}
+{% else %}
+<div class="card">{{ empty_state('رزروی ثبت نشده است.', 'cart') }}</div>
+{% endif %}
+{% if next_before %}<a class="btn btn-ghost" href="/reservations?before={{ next_before }}">{{ icon('chev', 'btn-ico') }}قدیمی‌ترها</a>{% endif %}
+<script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endblock %}

@@ -10,6 +10,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import pg_link_health
+from app.services.pg_read_resilience import circuit_status
 from app.services.stuck_work import RERUN_PATH, request_rerun, stuck_group
 from app.services.system_health import collect_health
 from app.services.tools_nav import HEALTH_HREF, TOOLS_LIST_HREF, tool_sections, tools_hub_sections
@@ -35,7 +37,10 @@ def register_tools_pages(
             forwarded_for=request.headers.get("x-forwarded-for") or "",
         )
         groups = (*health, await stuck_group(session))
-        return render(request, "system_health.html", {"staff": staff, "groups": groups})
+        return render(request, "system_health.html", {
+            "staff": staff, "groups": groups,
+            "pg_link_health": await pg_link_health.load_persisted_snapshot(session, circuit_status()),
+        })
 
     @app.post(RERUN_PATH + "/{key}")
     async def system_health_rerun(

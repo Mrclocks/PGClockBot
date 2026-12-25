@@ -10,13 +10,12 @@
 <div class="loyalty-stack">
   <form method="post" action="/loyalty/settings" class="settings-form">
     <div class="card settings-card">
-      <h2>باشگاه مشتریان</h2>
       <div class="settings-grid">
         <div class="setting-item full">
           <label class="toggle-row ui-switch-row">
             <span class="ui-switch-copy">
               <strong>فعال بودن سیستم امتیاز</strong>
-              <small class="muted">با خاموش کردن، امتیاز جدید صادر نمی‌شود و فروشگاه جوایز در ربات مخفی می‌ماند.</small>
+              <small class="muted">خاموش: امتیاز تازه داده نمی‌شود و جایزه‌ها پنهان می‌شوند.</small>
             </span>
             <span class="ui-switch">
               <input type="checkbox" name="loyalty_enabled" value="1" {% if loyalty_enabled in ['1','true','yes','on'] %}checked{% endif %} />
@@ -25,26 +24,23 @@
           </label>
         </div>
         <div class="setting-item full">
-          <label>نرخ تبدیل امتیاز به کیف پول (تومان به‌ازای هر امتیاز)
+          <label class="setting-line"><span class="setting-copy">ارزش هر امتیاز (تومان)<small class="muted">برای جایزه‌های کیف پولی</small></span>
             <input name="points_to_wallet_rate" type="number" data-money min="0" value="{{ wallet_rate }}" dir="ltr" />
-            <small class="muted">مرجع جوایز نوع کیف‌پول. پاداش کیف‌پولی دعوت در صفحهٔ «پاداش و متن دعوت» است.</small>
           </label>
         </div>
       </div>
     </div>
     <div class="card settings-card">
-      <h2>ترتیب زیرمنوی باشگاه</h2>
-      <p class="muted">ترتیب و نمایش دکمه‌های باشگاه در ربات. دکمه‌ای که از لیست حذف شود در ربات پنهان می‌شود. «چرخ شانس» فقط وقتی دیده می‌شود که چرخ هم در صفحهٔ خودش روشن باشد.</p>
+      <h2>دکمه‌های باشگاه در ربات</h2>
       <input type="hidden" name="loyalty_submenu_order" id="loyalty_submenu_order" value="{{ loyalty_submenu_order }}" />
       <div class="dnd-cols">
-        <div class="card dnd-card">
-          <h4>فعال در زیرمنو</h4>
+        <div class="dnd-card">
+          <h4>نمایش داده می‌شود</h4>
           <ul class="dnd-list" id="loyalty-submenu-list" data-zone="active">
             {% for key in loyalty_submenu_active %}
             <li class="dnd-item" data-key="{{ key }}">
               <div class="meta">
                 <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
               </div>
               <div class="dnd-actions">
                 <button type="button" class="icon-btn icon-move btn-up" title="بالا" aria-label="بالا">{{ icon('chev-up', 'ico') }}</button>
@@ -55,21 +51,20 @@
             {% endfor %}
           </ul>
         </div>
-        <div class="card dnd-card">
-          <h4>مخفی / مخزن</h4>
+        <div class="dnd-card">
+          <h4>پنهان</h4>
           <ul class="dnd-list" id="loyalty-submenu-pool" data-zone="pool">
             {% for key in loyalty_submenu_pool %}
             <li class="dnd-item" data-key="{{ key }}">
               <div class="meta">
                 <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
               </div>
               <div class="dnd-actions">
                 <button type="button" class="icon-btn icon-add btn-add" title="افزودن" aria-label="افزودن">{{ icon('plus', 'ico') }}</button>
               </div>
             </li>
             {% endfor %}
-            <li class="pool-empty" id="loyalty-submenu-pool-empty"{% if loyalty_submenu_pool %} hidden{% endif %}>همه دکمه‌ها در زیرمنو هستند</li>
+            <li class="pool-empty" id="loyalty-submenu-pool-empty"{% if loyalty_submenu_pool %} hidden{% endif %}>چیزی پنهان نیست</li>
           </ul>
         </div>
       </div>

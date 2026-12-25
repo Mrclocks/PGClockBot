@@ -140,11 +140,11 @@ test("a prize is announced above its name with chips for its type and cost; «پ
   let html = env.element("sheet-body").innerHTML;
   assert.ok(html.includes("تبریک، برنده شدید"));
   assert.ok(html.includes('class="badge">ترافیک (گیگ)<') && html.includes('class="badge">هزینه: ۱۰ امتیاز<'));
-  assert.ok(html.includes('class="btn block" data-action="close-sheet">عالی<'));
+  assert.ok(/class="btn block" data-action="close-sheet"><svg[^>]*>.*?<\/svg>عالی</.test(html));
   ({ env } = await boot([[result({ won: false, prize_type: "none", prize_label: "پوچ" }), wheelRow()]]));
   await spin(env);
   html = env.element("sheet-body").innerHTML;
-  assert.ok(html.includes('class="btn ghost block" data-action="close-sheet">باشه<'));
+  assert.ok(/class="btn ghost block" data-action="close-sheet"><svg[^>]*>.*?<\/svg>باشه</.test(html));
   assert.ok(!html.includes("ترافیک (گیگ)"), "a lost spin shows no prize type");
 });
 

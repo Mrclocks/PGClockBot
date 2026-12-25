@@ -1,5 +1,5 @@
-{# Panel footer: the project's links (GitHub, Telegram channel and group, the MrClock support bot) in one quiet
-   capsule, and the brand line with the installed version (below the capsule on phones). #}
+{# The end of every page: the guide of this page, the project's links and the installed version. ``page_guide`` is the
+   page's guide topic (app/services/guide_links.py); a page without one shows only the links. #}
 {% from "_icons.html" import icon %}
 {% set FOOTER_LINKS = [
   {'href': 'https://github.com/Mrclocks/PGClockBot', 'label': 'گیت‌هاب', 'icon': 'github'},
@@ -8,19 +8,13 @@
   {'href': 'https://t.me/MrClockSupportBot', 'label': 'ارتباط با کلاک', 'icon': 'message'}
 ] %}
 <footer class="site-footer">
-  <div class="footer-meta">
-    <span>© ۲۰۲۶ <span dir="ltr">MrClock</span></span>
-    {%- if app_version is defined and app_version %}
-    <span class="footer-meta-sep" aria-hidden="true"></span>
-    <span>نسخهٔ <span dir="ltr">{{ app_version }}</span></span>
-    {%- endif %}
-  </div>
+  {%- if page_guide is defined and page_guide %}
+  <a class="btn btn-ghost btn-sm footer-guide" href="{{ page_guide.href }}">{{ icon('help', 'btn-ico') }}راهنمای این صفحه</a>
+  {%- endif %}
   <nav class="footer-links" aria-label="پیوندهای پروژه">
-    {% for link in FOOTER_LINKS %}
-    <a class="footer-link" href="{{ link.href }}" target="_blank" rel="noopener noreferrer">
-      {{ icon(link.icon) }}
-      <span>{{ link.label }}</span>
-    </a>
-    {% endfor %}
+    {%- for link in FOOTER_LINKS %}
+    <a class="footer-link" href="{{ link.href }}" target="_blank" rel="noopener noreferrer">{{ icon(link.icon) }}<span>{{ link.label }}</span></a>
+    {%- endfor %}
   </nav>
+  <p class="footer-meta">© ۲۰۲۶ <span dir="ltr">MrClock</span>{% if app_version is defined and app_version %} · نسخهٔ <span dir="ltr">{{ app_version }}</span>{% endif %}</p>
 </footer>

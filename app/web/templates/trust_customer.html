@@ -7,7 +7,7 @@
 {% block title %}اعتماد مشتری{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'اعتماد مشتری', back='/trust', back_label='اعتماد مشتریان') %}
+{% call(slot) page_header('payments', 'اعتماد مشتری', help='trust', back='/trust', back_label='اعتماد مشتریان') %}
   {%- if slot == 'primary' and can_change %}
   <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', 'امتیاز', icon_name='edit') }}</button>
   {%- endif %}
@@ -24,13 +24,12 @@
     <div><dt>شناسهٔ تلگرام</dt><dd><small><bdi dir="ltr">{{ customer.telegram_id or '—' }}</bdi></small></dd></div>
   </dl></section></div>
   {% if fakes_elsewhere %}
-  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر هم {{ fakes_elsewhere | num }} رسید جعلی از این مشتری ثبت کرده‌اند. فقط مدیر پلتفرم این را می‌بیند و در امتیاز حساب نمی‌شود.</span></div>
+  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر {{ fakes_elsewhere | num }} رسید جعلی از او ثبت کرده‌اند.</span></div>
   {% endif %}
 </div>
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>سابقه</h2></div>
-  <p class="muted card-flush-note">موردی که مهلتش تمام یا برگردانده شده باشد در امتیاز حساب نمی‌شود.</p>
   <div class="table-wrap"><table class="table-compact table-list-sm">
     <thead><tr>
       <th>مورد</th><th>اثر</th><th>ثبت</th><th class="col-hide-sm">توضیح</th><th class="col-status">وضعیت</th>
@@ -44,7 +43,7 @@
         <td class="li-title"><span dir="auto">{{ e.title }}</span>{% if e.payment_id %} <span class="muted">پرداخت {{ e.payment_id | num }}</span>{% endif %}</td>
         <td class="li-value">{{ trust_delta(e.delta) }}</td>
         <td class="li-sub"><span><bdi>{{ e.actor }}</bdi>، <bdi dir="ltr">{{ e.created_at | date }}</bdi></span></td>
-        <td class="col-hide-sm cell-wrap"><span dir="auto">{{ e.reversal_note or e.note or '—' }}</span></td>
+        <td class="li-wide col-hide-sm cell-wrap"><span dir="auto">{{ e.reversal_note or e.note or '—' }}</span></td>
         <td class="cell-tight li-badge">
           {%- if state == 'reversed' %}<span class="badge neutral">برگردانده شد</span>
           {%- elif state == 'expired' %}<span class="badge neutral">مهلت تمام</span>
@@ -85,11 +84,11 @@
         </div>
         <div class="form-field"><span>امتیاز</span>
           {{ num_stepper('points', 10, 5, 1, adjust_max, aria_label='امتیاز') }}
-          <small class="muted">هر بار حداکثر {{ adjust_max | num }} امتیاز. این تغییر تا وقتی برگردانده نشود می‌ماند.</small>
+          <small class="muted">هر بار حداکثر {{ adjust_max | num }} امتیاز</small>
         </div>
         <label class="form-field">علت
           <input name="note" required minlength="3" maxlength="200" placeholder="مثلاً: مشتری قدیمی و شناخته‌شده" />
-          <small class="muted">فقط همکاران می‌بینند و در گزارش کارکنان ثبت می‌شود.</small>
+          <small class="muted">فقط همکاران می‌بینند.</small>
         </label>
       {% endcall %}
       {{ ds_foot('ذخیرهٔ تغییر') }}
@@ -107,10 +106,10 @@
         <p class="ds-desc" data-trust-reverse-summary dir="auto"></p>
         <label class="form-field">علت
           <input name="note" required minlength="3" maxlength="200" placeholder="مثلاً: اشتباه ثبت شده بود" />
-          <small class="muted">مورد در سابقه می‌ماند ولی دیگر در امتیاز حساب نمی‌شود.</small>
+          <small class="muted">در سابقه می‌ماند ولی حساب نمی‌شود.</small>
         </label>
       {% endcall %}
-      {{ ds_foot('برگرداندن اثر', primary_class='btn btn-warn') }}
+      {{ ds_foot('برگرداندن اثر') }}
     </form>
   </div>
 </div>

@@ -362,7 +362,7 @@ class CleanupTabTemplateTests(PurgeDbHarness):
         self.assertNotIn("t_order:delivering", html)
         self.assertNotIn("s_pending_order", html)
         self.assertNotIn("cancel-pending-orders", html)
-        self.assertEqual(html.count("ui-modal-sticky-save"), 1)
+        self.assertEqual(html.count('action="/finance/cleanup/save"'), 1)
         self.assertEqual(html.count("/finance/cleanup/purge-run"), 1)
         self.assertIn("حذف از پایگاه الان", html)
         self.assertIn("برای همیشه از پایگاه داده حذف", html)

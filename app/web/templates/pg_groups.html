@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, load_failed %}
+{% from "macros.html" import switch, switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, load_failed, nav_tabs %}
 {% block title %}گروه‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('groups', 'گروه‌ها', 'pg', help='pg-groups') %}
+{% call(slot) page_header('groups', 'گروه‌ها', 'pg', help='pg-groups', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-group-create">{{ act_label('ساخت گروه', 'گروه') }}</button>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 
 <div class="card card-flush">
-  <h2>گروه‌های موجود</h2>
+  <h2 class="sr-only">گروه‌های موجود</h2>
   {% if load_err and not groups %}
   {{ load_failed(load_err, '/pg/groups') }}
   {% elif not groups %}
@@ -32,7 +33,7 @@
         <td class="li-title"><span dir="auto">{{ g.get('name') }}</span> <span class="li-only li-id" dir="ltr">(#{{ g.get('id') }})</span></td>
         <td class="mono muted col-hide-sm li-sub">{% set group_tags = g.get('inbound_tags') or [] %}<bdi dir="ltr">{{ (group_tags if group_tags is string else group_tags|join(' · ')) or '—' }}</bdi></td>
         <td class="mono col-hide-sm li-value">{{ g.get('total_users') | num if g.get('total_users') is not none else '—' }}<span class="li-only"> کاربر</span></td>
-        <td class="li-badge">{% if g.get('is_disabled') %}<span class="badge warn">خاموش</span>{% else %}<span class="badge active">فعال</span>{% endif %}</td>
+        <td class="li-badge">{% if g.get('is_disabled') %}<span class="badge neutral">خاموش</span>{% else %}<span class="badge active">روشن</span>{% endif %}</td>
         <td class="col-actions">
           {% if (can_update or can_delete) and g.get('id') %}
           {% call row_actions() %}

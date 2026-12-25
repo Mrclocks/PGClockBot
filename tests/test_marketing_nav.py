@@ -41,11 +41,11 @@ from app.services.marketing_nav import (
     TRIAL_USERS,
     MarketingSection,
     marketing_groups,
-    marketing_area_nav,
     marketing_hub_sections,
     marketing_tabs,
     marketing_sections,
 )
+from tests.nav_marks import assert_area_page_open
 
 # Every club page a role with the loyalty permission opens; the referral texts need shop settings too.
 CLUB_PAGES = [CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_TRANSACTIONS]
@@ -272,7 +272,6 @@ class MarketingGroupsTests(unittest.TestCase):
         self.assertEqual([tab.href for tab in tabs],
                          ["/catalog-discounts", "/discount-rules", "/random-discounts", "/gift-codes"])
         self.assertEqual([tab.href for tab in tabs if tab.is_active], ["/random-discounts"])
-        self.assertEqual(marketing_area_nav(sections, "/random-discounts").active_href, "/catalog-discounts")
 
     def test_a_lone_page_of_a_shared_row_keeps_its_own_name_and_no_strip(self):
         sections = marketing_sections(_reseller(["random_discounts"]))
@@ -334,13 +333,12 @@ def _page(name: str, path: str, staff: dict, **extra) -> str:
 class MarketingNavRenderedPageTests(unittest.TestCase):
     """The real ``render()`` path: the sidebar entry and the way back to the list follow the role."""
 
-    def test_owner_gets_both_sidebar_entries_and_broadcast_is_a_top_level_page(self):
+    def test_group_messages_light_the_store_and_lead_back_to_it(self):
         html = _page("broadcast.html", "/broadcast", OWNER)
-        self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('<a href="/broadcast" class="nav-item', html)
-        self.assertNotIn('aria-label="بازگشت به بازاریابی"', html)
+        assert_area_page_open(self, html, "/store", "/broadcast")
+        self.assertIn('href="/store" aria-label="بازگشت به فروشگاه"', html)
 
-    def test_reseller_with_campaigns_only_returns_to_the_marketing_list(self):
+    def test_reseller_with_campaigns_only_returns_to_the_store_list(self):
         staff = _reseller(["campaigns"])
         html = _page(
             "customer_features.html",
@@ -357,7 +355,7 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
             optout_label_limit=LABEL_LIMIT,
             group_page=group_message_page(staff),
         )
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
+        self.assertIn('href="/store" aria-label="بازگشت به فروشگاه"', html)
         self.assertNotIn('href="/shop-broadcast"', html)
         self.assertNotIn('href="/broadcast"', html)
 
@@ -392,7 +390,7 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
 
 
 class MarketingNavDiscountsPageTests(unittest.TestCase):
-    def test_discounts_page_keeps_its_sidebar_entry_and_way_back(self):
+    def test_discounts_page_keeps_its_way_back(self):
         staff = _reseller(["catalog_discounts", "loyalty"])
         html = _page(
             "catalog_discounts.html",
@@ -408,6 +406,5 @@ class MarketingNavDiscountsPageTests(unittest.TestCase):
             modes={},
             request_key="k",
         )
-        self.assertIn('<a href="/marketing" class="nav-item', html)
-        self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
+        self.assertIn('href="/store" aria-label="بازگشت به فروشگاه"', html)
         self.assertNotIn('href="/broadcast"', html)

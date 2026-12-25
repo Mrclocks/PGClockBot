@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed %}
+{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu %}
 {% from "_ds.html" import ds_fragment_modal %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
@@ -24,28 +24,25 @@ data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == cod
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 {% block content %}
-{% call(slot) page_header('user', 'کاربران پاسارگارد', 'pg', help='pg-users') %}
+{% call(slot) page_header('user', 'پاسارگارد', 'pg', help='pg-users', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('ساخت کاربر', 'کاربر') }}</button>
   {%- elif slot == 'more' and can_run_bulk %}
   <a class="btn btn-ghost" href="/pg/users/bulk">{{ icon('sliders', 'more-ico') }}عملیات گروهی</a>
   {%- endif %}
 {% endcall %}
-<nav class="section-tabs" aria-label="وضعیت کاربران">
-  {% for tab in status_tabs %}
-  <a class="{% if tab.active %}active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
-  {% endfor %}
-</nav>
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
   <form method="get" action="/pg/users" class="search-bar">
     {% for name, value in [('status', query.status), ('group', query.group), ('admin', query.admin), ('sort', query.sort if query.sort != 'n' else '')] if value %}
     <input type="hidden" name="{{ name }}" value="{{ value }}" />
     {% endfor %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام کاربری یا بخشی از آن…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام کاربری…" autocomplete="off" />
     </label>
     {{ search_submit() }}
-    <button type="button" class="search-submit" aria-label="فیلتر" title="فیلتر" data-modal-open="modal-pg-user-filter"
+    {{ filter_menu([{'title': 'وضعیت', 'options': status_tabs}], 'وضعیت کاربران') }}
+    <button type="button" class="search-tool" aria-label="گروه و ادمین مالک" title="گروه و ادمین مالک" data-modal-open="modal-pg-user-filter"
       data-modal-load="{{ query.href() | replace('/pg/users', '/pg/users/filter', 1) }}" data-modal-load-target="modal-pg-user-filter-body">{{ icon('sliders') }}</button>
   </form>
   {% if query.is_narrowed %}
@@ -63,7 +60,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% else %}
   {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}
   {{ table_bulk_bar('/pg/users/bulk-action', [
-    {'key': 'disable', 'label': 'غیرفعال', 'class': 'btn-warn', 'confirm': '{n} کاربر غیرفعال شوند؟', 'confirm_title': 'غیرفعال‌سازی گروهی', 'confirm_label': 'غیرفعال', 'warn': true, 'reason': true, 'reason_label': 'علت غیرفعال‌سازی'},
+    {'key': 'disable', 'label': 'غیرفعال', 'class': 'btn-ghost', 'confirm': '{n} کاربر غیرفعال شوند؟', 'confirm_title': 'غیرفعال‌سازی گروهی', 'confirm_label': 'غیرفعال', 'warn': true, 'reason': true, 'reason_label': 'علت غیرفعال‌سازی'},
     {'key': 'enable', 'label': 'فعال', 'confirm': '{n} کاربر فعال شوند؟', 'confirm_title': 'فعال‌سازی گروهی', 'confirm_label': 'فعال', 'reason': true, 'reason_label': 'علت فعال‌سازی'},
     {'key': 'reset', 'label': 'ریست', 'confirm': 'مصرف {n} کاربر ریست شود؟', 'confirm_title': 'ریست گروهی', 'confirm_label': 'ریست', 'warn': true, 'reason': true, 'reason_label': 'علت ریست مصرف'},
     {'key': 'revoke', 'label': 'ابطال ساب', 'confirm': 'سابسکرایب {n} کاربر ابطال شود؟', 'confirm_title': 'ابطال گروهی', 'confirm_label': 'ابطال', 'warn': true, 'reason': true, 'reason_label': 'علت ابطال اشتراک'},
@@ -100,7 +97,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         {% if can_delete %}{% set ns.ops = ns.ops + 'delete,' %}{% endif %}
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
-        {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
+        {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid, (u.get('username') or '؟')|first) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
         <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}">
           {%- if can_modify and uid -%}
           <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ u.get('username') or uid }}" {{ edit_opener(u, uid, gids) }}>{{ u.get('username') or '—' }}</button>
@@ -110,7 +107,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         </td>
         <td class="li-badge" data-sort-value="{{ '0' if disabled else '1' }}">
           {% if disabled %}
-          <span class="badge warn">غیرفعال</span>
+          <span class="badge neutral">غیرفعال</span>
           {% elif u.get('status') == 'on_hold' %}
           <span class="badge warn">در انتظار اتصال</span>
           {% else %}
@@ -135,7 +132,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         {% if is_admin %}
         {% set adm = u.get('admin') %}
         {% set adm_name = adm.get('username') if adm is mapping else (adm or u.get('owner_username') or '') %}
-        <td class="mono muted col-hide-sm" data-sort-value="{{ adm_name or '' }}">
+        <td class="li-wide mono muted col-hide-sm" data-sort-value="{{ adm_name or '' }}">
           <bdi dir="ltr">{{ adm_name or '—' }}</bdi>
         </td>
         {% endif %}
@@ -198,12 +195,12 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% if pager.has_prev %}
       <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.prev_page) }}">{{ icon('back', 'btn-ico') }}قبلی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">قبلی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('back', 'btn-ico') }}قبلی</span>
       {% endif %}
       {% if pager.has_next %}
       <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.next_page) }}">{{ icon('chev', 'btn-ico') }}بعدی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">بعدی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('chev', 'btn-ico') }}بعدی</span>
       {% endif %}
     </div>
   </nav>
@@ -226,7 +223,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     </div>
     <form method="post" action="/pg/users" class="form-stack ds-body" id="pg-user-create-form">
       {% if payg_rates %}
-      <div class="ds-note" role="note"><span>هزینهٔ این کار از کیف پول شما کم می‌شود:
+      <div class="ds-note" role="note">{{ icon('info') }}<span>هزینهٔ این کار از کیف پول شما کم می‌شود:
         {% for line in payg_rates.lines %}{{ line }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
       {% endif %}
         <input type="hidden" name="mode" value="template" />
@@ -240,7 +237,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <input name="username" id="pg-create-username" required autocomplete="off" placeholder="user_01"
                maxlength="128" dir="ltr"
                title="حروف انگلیسی (بزرگ و کوچک)، عدد و - _ @ ." />
-        <small class="muted">۳ تا ۱۲۸ کاراکتر: حروف انگلیسی (بزرگ و کوچک)، عدد و - _ @ . — نمادها پشت‌سرهم نباشند</small>
+        <small class="muted">۳ تا ۱۲۸ نویسهٔ انگلیسی، عدد و <span dir="ltr">- _ @ .</span></small>
       </label>
 
       <label class="form-field">حالت ساخت
@@ -264,17 +261,17 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       <div id="pg-user-mode-custom" class="form-stack"{% if default_mode != 'custom' %} hidden{% endif %}>
         <div class="form-row">
           <label class="form-field">حجم (گیگابایت)
-            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً 50" inputmode="decimal" />
+            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" />
             <small class="muted">۰ یا خالی = نامحدود</small>
           </label>
           <label class="form-field">مدت (روز)
-            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً 30" inputmode="numeric" />
+            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
             <small class="muted">از الان محاسبه می‌شود — خالی = بدون انقضا</small>
           </label>
         </div>
         <label class="form-field">سقف دستگاه (HWID)
-          <input name="hwid_limit" type="number" min="0" max="100" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
-          <small class="muted">خالی = پیش‌فرض پنل (قالب، نقش یا تنظیمات) · ۰ = بدون محدودیت دستگاه</small>
+          <input name="hwid_limit" type="number" min="0" max="100" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />
+          <small class="muted">خالی: پیش‌فرض پنل · ۰: بدون محدودیت</small>
         </label>
         {% if groups %}
         <div class="form-field">
@@ -329,7 +326,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     </div>
     <form method="post" action="/pg/users/0/edit" class="form-stack ds-body" id="pg-user-edit-form">
       {% if payg_rates %}
-      <div class="ds-note" role="note"><span>هزینهٔ این کار از کیف پول شما کم می‌شود:
+      <div class="ds-note" role="note">{{ icon('info') }}<span>هزینهٔ این کار از کیف پول شما کم می‌شود:
         {% for line in payg_rates.lines %}{{ line }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
       {% endif %}
       <section class="ds-sec ds-sec-first"><div class="ds-card">
@@ -340,23 +337,23 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% endif %}
       <label class="form-field">نام کاربری
         <input id="pg-edit-username" type="text" readonly disabled dir="ltr" />
-        <small class="muted">در پاسارگارد امکان تغییر نام کاربری وجود ندارد</small>
+        <small class="muted">نام کاربری عوض نمی‌شود</small>
       </label>
       <div class="form-row">
         <label class="form-field">حجم (گیگابایت)
-          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً 50" inputmode="decimal" />
+          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" />
           <input type="hidden" name="data_limit_gb_was" id="pg-edit-gb-was" />
           <small class="muted">۰ یا خالی = نامحدود</small>
         </label>
         <label class="form-field">مدت (روز)
-          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً 30" inputmode="numeric" />
+          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
           <input type="hidden" name="duration_days_was" id="pg-edit-days-was" />
-          <small class="muted" id="pg-edit-days-help">از الان محاسبه می‌شود — ۰ یا خالی = بدون انقضا. تا عدد را عوض نکنید، انقضا همان می‌ماند.</small>
+          <small class="muted" id="pg-edit-days-help">از الان حساب می‌شود. خالی یا ۰: بدون انقضا</small>
         </label>
       </div>
       <label class="form-field">سقف دستگاه (HWID)
-        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
-        <small class="muted">خالی = پیش‌فرض پنل (قالب، نقش یا تنظیمات) · ۰ = بدون محدودیت دستگاه</small>
+        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />
+        <small class="muted">خالی: پیش‌فرض پنل · ۰: بدون محدودیت</small>
       </label>
       <label class="form-field">یادداشت
         <textarea name="note" id="pg-edit-note" rows="2" maxlength="500"></textarea>

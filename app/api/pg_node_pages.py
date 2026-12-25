@@ -238,17 +238,18 @@ def register_pg_node_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         from app.services.pg_read import PgReadDenied, staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         inbounds = []
         try:
             pg = await staff_pg_read_client(session, staff)
             inbounds = await load_inbounds(pg)
         except PgReadDenied as e:
-            err = e.message
+            load_err = e.message
         except Exception as e:
             logger.warning("pg inbounds page failed", exc_info=True)
-            err = user_safe_error(e, fallback="خطا در خواندن اینباندها")
+            load_err = user_safe_error(e, fallback="خطا در خواندن اینباندها")
         return render(
             request,
             "pg_inbounds.html",
-            _pg_ctx(staff, inbounds=inbounds, flash_err=err, active="pg_inbounds"),
+            _pg_ctx(staff, inbounds=inbounds, flash_err=err, load_err=load_err, active="pg_inbounds"),
         )

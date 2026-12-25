@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.services.numbers import to_fa_digits
+
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
 
 JALALI_MONTH_NAMES = (
@@ -73,3 +75,13 @@ def format_jalali(moment: datetime, *, with_time: bool = False) -> str:
     jy, jm, jd = gregorian_to_jalali(local.year, local.month, local.day)
     date = f"{jy:04d}/{jm:02d}/{jd:02d}"
     return f"{date} {local:%H:%M}" if with_time else date
+
+
+_WEEKDAY_NAMES = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنج‌شنبه", "جمعه", "شنبه", "یکشنبه")
+
+
+def today_label(now: datetime | None = None) -> str:
+    """Today in Tehran as people say it, e.g. «شنبه، ۷ مهر»."""
+    local = (now or datetime.now(timezone.utc)).astimezone(DISPLAY_ZONE)
+    _, month, day = gregorian_to_jalali(local.year, local.month, local.day)
+    return f"{_WEEKDAY_NAMES[local.weekday()]}، {to_fa_digits(day)} {JALALI_MONTH_NAMES[month - 1]}"

@@ -113,30 +113,15 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
 
     def test_appearance_and_pwa_hints_below_upload(self):
         ap = (ROOT / "app/web/templates/_settings_appearance.html").read_text(encoding="utf-8")
-        self.assertIn('class="muted"', ap)
-        self.assertNotIn(r'class=\"muted\"', ap)
         self.assertIn("image-setting", ap)
-        # Profile photo: upload box before the JPG caption
-        self.assertRegex(
-            ap,
-            r'(?s)upload-box.*<small class="muted">فقط JPG — از API',
-        )
-        # Caption must not sit alone under the title before the upload control
-        self.assertNotRegex(
-            ap,
-            r'(?s)<strong>عکس پروفایل</strong>\s*<small class="muted">',
-        )
+        # The profile photo says its one limit inside the upload box, and only there.
+        self.assertRegex(ap, r'(?s)<strong>عکس پروفایل</strong>\s*<label class="file-label upload-box">.*فقط JPG')
+        self.assertEqual(ap.count("فقط JPG"), 1)
 
         pwa = (ROOT / "app/web/templates/_settings_pwa.html").read_text(encoding="utf-8")
         self.assertIn("image-setting", pwa)
-        self.assertRegex(
-            pwa,
-            r'(?s)upload-box.*<small class="muted">خالی = لوگوی پنل',
-        )
-        self.assertNotRegex(
-            pwa,
-            r'(?s)<strong>آیکن وب‌اپ</strong>\s*<small class="muted">',
-        )
+        self.assertRegex(pwa, r'(?s)upload-box.*<small class="muted">خالی = لوگوی پنل')
+        self.assertNotRegex(pwa, r'(?s)<strong>آیکن وب‌اپ</strong>\s*<small class="muted">')
 
     def test_css_cache_busted_by_app_version(self) -> None:
         from app.services.panel_assets import get_panel_asset_cache_key
@@ -149,32 +134,18 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
         self.assertIn(f'src="/static/panel_ok_flash.js?v={get_panel_asset_cache_key("panel_ok_flash.js")}"', html)
 
 class DeleteButtonAndKebabTests(unittest.TestCase):
-    def test_btn_danger_matches_soft_tint_style(self):
+    def test_buttons_have_flat_bodies_without_borders(self):
         css = CSS.read_text(encoding="utf-8")
-        block = re.search(r"(?ms)^\.btn-danger\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(block)
-        body = block.group(1)
-        self.assertIn("background: color-mix(in srgb, var(--destructive) 7%, transparent)", body)
-        self.assertIn("color: var(--destructive-fg)", body)
-        self.assertNotIn("0.92", body)
-
-    def test_btn_ok_matches_soft_tint_style(self):
-        css = CSS.read_text(encoding="utf-8")
-        block = re.search(r"(?ms)^\.btn-ok\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(block)
-        body = block.group(1)
-        # Approve actions follow the panel brand colour like the other main actions, unless a coloured notice
-        # hands them its own (behaviour covered by test_notice_button_tone_browser_e2e).
-        self.assertIn("background: color-mix(in srgb, var(--btn-tone, var(--brand)) 8%, transparent)", body)
-        self.assertIn("color: var(--btn-fg, var(--brand-fg))", body)
-
-    def test_btn_warn_matches_soft_tint_style(self):
-        css = CSS.read_text(encoding="utf-8")
-        block = re.search(r"(?ms)^\.btn-warn\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(block)
-        body = block.group(1)
-        self.assertIn("background: color-mix(in srgb, var(--warn) 7%, transparent)", body)
-        self.assertIn("color: var(--warn-fg)", body)
+        for name, body in (
+            ("btn-ghost", "background: var(--fill)"),
+            ("btn-danger", "background: color-mix(in srgb, var(--destructive) 14%, transparent)"),
+            ("btn-warn", "background: var(--btn-main)"),
+        ):
+            with self.subTest(button=name):
+                block = re.search(rf"(?ms)^\.{name}(?:,\s*a\.btn\.{name})?\s*\{{([^}}]+)\}}", css).group(1)
+                self.assertIn(body, block)
+                self.assertIn("border: 0", block)
+                self.assertNotIn("gradient", block)
 
     def test_modal_above_chrome(self):
         css = CSS.read_text(encoding="utf-8")
@@ -207,15 +178,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIsNotNone(shared)
         self.assertNotRegex(shared.group(1), r"(?m)^\s*padding\s*:")
 
-    def test_theme_caret_not_over_label(self):
-        css = CSS.read_text(encoding="utf-8")
-        caret = re.search(r"(?ms)^\.side-theme-caret\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(caret)
-        body = caret.group(1)
-        self.assertIn("margin-inline-start: auto", body)
-        self.assertNotIn("position: absolute", body)
-        self.assertNotIn("inset-inline-end", body)
-
     def test_kebab_covers_tablet_and_overflow(self):
         css = CSS.read_text(encoding="utf-8")
         self.assertIn("@media (max-width: 1100px)", css)
@@ -235,9 +197,10 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("force-kebab", js)
         self.assertIn("is-ported", js)
         self.assertIn("rowMenuHomes", js)
-        # Flip up when full height does not fit below; never clamp with scroll maxHeight
-        self.assertIn("spaceAbove >= mh", js)
-        self.assertIn("maxHeight = 'none'", js)
+        # Which side it opens to is one shared rule for every menu (its own node test: menu_place): natural height, above
+        # when there is no room below, and a scroll only when it fits on neither side.
+        self.assertIn("window.panelMenus.place(menu, anchor", js)
+        self.assertIn("window.panelMenus.place(menu, toggle", js)
         self.assertNotIn("Math.min(mh, 140)", js)
 
     def test_update_warns_stay_on_page(self):
@@ -253,8 +216,7 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
             local_version="0.4.0",
         )
         self.assertIn("upd-stay-warn", html)
-        self.assertIn("خارج نشوید", html)
-        self.assertIn("رفرش نکنید", html)
+        self.assertIn("صفحه را نبندید و تازه نکنید", html)
         self.assertIn("چند دقیقه", html)
         self.assertNotIn("۲ تا ۳ دقیقه", html)
         # The leave guard lives in panel.js now, not in the partial.
@@ -286,32 +248,14 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         js = JS.read_text(encoding="utf-8")
         self.assertIn("ui-modal-panel", js)
 
-    def test_site_footer_compact_sidebar_footer_restored(self):
+    def test_site_footer_stays_at_the_page_bottom_without_a_box(self):
         css = CSS.read_text(encoding="utf-8")
-        foot = re.search(r"(?ms)^\.site-footer\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(foot)
-        body = foot.group(1)
+        body = re.search(r"(?ms)^\.site-footer\s*\{([^}]+)\}", css).group(1)
         self.assertIn("margin-top: auto", body)
-        # Align with .side-foot baseline
-        self.assertIn("padding-top: var(--page-title-gap)", body)
-        # Same matte glass as modal sticky chrome
-        self.assertIn("background: var(--modal-frost-bg);", body)
-        self.assertIn("backdrop-filter: var(--modal-frost-blur);", body)
-        self.assertIn("border-top: 1px solid var(--modal-frost-line);", body)
-        # star button uses the compact tier, shorter than the primary --btn-h
-        self.assertIn("min-height: var(--ctl-sm-h)", css)
-        # sidebar footer must stay at the pre-compact sizing
-        side = re.search(r"(?ms)^\.side-foot\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(side)
-        side_body = side.group(1)
-        self.assertIn("padding-top: var(--page-title-gap)", side_body)
-        self.assertIn("background: var(--modal-frost-bg);", side_body)
-        self.assertIn("backdrop-filter: var(--modal-frost-blur);", side_body)
-        logout = re.search(r"(?ms)^\.logout-link\s*\{([^}]+)\}", css)
-        self.assertIsNotNone(logout)
-        self.assertIn("font-size: var(--fs-3)", logout.group(1))
-        self.assertIn("height: var(--ctl-sm-h)", logout.group(1))
-        self.assertIn("padding: 0 var(--space-1)", logout.group(1))
+        # The same air above and below; on a phone the room below also clears the bar.
+        self.assertIn("padding: var(--space-2_5) 0 var(--foot-room, calc(var(--space-2_5) + var(--safe-bottom)))", body)
+        for boxed in ("background:", "border:", "backdrop-filter:"):
+            self.assertNotIn(boxed, body)
 
     def test_shell_chrome_matches_modal_frost(self):
         """Mobile topbar / drawer use the same frost tokens."""
@@ -330,16 +274,12 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertNotIn("topbar-pad-top", top_body)
         self.assertIn("--topbar-pad-bottom: var(--space-1_5);", css)
         self.assertIn("--topbar-content-h: 58px;", css)
-        self.assertRegex(
-            css,
-            r"(?ms)\.side-panel\s*\{[^}]*backdrop-filter:\s*var\(--modal-frost-blur\);",
-        )
 
-    def test_block_button_is_warn_update_is_ok(self):
+    def test_block_and_update_buttons(self):
         users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("btn-warn", users)
-        inbox = (ROOT / "app/web/templates/inbox.html").read_text(encoding="utf-8")
-        self.assertRegex(inbox, r'btn-ok[^>]*>\s*(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?\s*آپدیت\s*<')
+        # Blocking is a neutral item of the menu; only deleting is red (DESIGN_SYSTEM.md, «منوی بازشو»).
+        self.assertNotIn("btn-warn", users)
+        self.assertIn("btn-danger", users)
         upd = (ROOT / "app/web/templates/_settings_update.html").read_text(encoding="utf-8")
         self.assertIn('id="upd-start"', upd)
 

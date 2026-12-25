@@ -55,7 +55,7 @@
 
 {# Shown in place of the role form for a bot admin: the role comes from ADMIN_IDS, so the form would be undone. #}
 {% macro bot_admin_role_lock() -%}
-<div class="ds-note" role="note">{{ icon('info') }}<span>نقش «ادمین ربات» از «آیدی ادمین‌ها» در تنظیمات ربات می‌آید و از این فرم عوض نمی‌شود. برای برداشتن دسترسی، آیدی تلگرام این شخص را از همان‌جا پاک کنید.</span></div>
+<div class="ds-note" role="note">{{ icon('info') }}<span>ادمین ربات از «آیدی ادمین‌ها» در تنظیمات ربات عوض می‌شود.</span></div>
 <div class="actions">
   <a class="btn btn-ghost" href="{{ bot_admin_settings_href }}">{{ icon('gear', 'btn-ico') }}رفتن به تنظیمات ربات</a>
 </div>

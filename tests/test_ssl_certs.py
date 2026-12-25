@@ -163,7 +163,7 @@ class SslDomainSwitchSafetyTests(unittest.TestCase):
         html = Path("app/web/templates/_settings_ssl.html").read_text(encoding="utf-8")
         self.assertIn("st.pending_domain or st.domain", html)
         self.assertIn("st.pending_email or st.email", html)
-        self.assertIn("دامنهٔ فعال همان", html)
+        self.assertIn("فعلاً <code dir=\"ltr\">{{ st.domain }}</code> فعال است.", html)
 
     def test_dns_failure_hint_ignores_certbot_boilerplate(self):
         from app.services.ssl_certs import _dns_failure_hint

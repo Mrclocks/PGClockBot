@@ -12,6 +12,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault, link_fault
 from app.services.pasarguard import PasarGuardError, is_panel_outage
 from app.services.pg_read_cache import (
     CAPABILITY_OUTAGE_HOLD_SEC,
@@ -22,7 +23,6 @@ from app.services.pg_read_cache import (
     cache_put,
 )
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.redact import user_safe_error
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url
 import logging
 
@@ -556,13 +556,15 @@ async def resolve_platform_pg_capabilities(
         empty["error"] = str(e)
         return empty
     except PasarGuardError as e:
-        empty["error"] = e.user_message(fallback=str(e))
+        empty["fault"] = link_fault(e).value
+        empty["error"] = e.user_message(fallback=PASARGUARD_ERRORS[link_fault(e)])
         _hold_outage(cache_ident, e, empty, shared_cache=shared_cache)
         return empty
     except Exception as e:
         # Transport errors carry internal hosts and ports; show a mapped Persian cause only.
         logger.warning("PasarGuard capability probe failed", exc_info=True)
-        empty["error"] = user_safe_error(e, fallback="خطا در خواندن نقش پاسارگارد")
+        empty["fault"] = link_fault(e).value
+        empty["error"] = PASARGUARD_ERRORS[link_fault(e)]
         _hold_outage(cache_ident, e, empty, shared_cache=shared_cache)
         return empty
     finally:
@@ -574,7 +576,7 @@ async def resolve_platform_pg_capabilities(
 
 
 PG_CHECK_TIMEOUT_SEC = 8.0
-PG_CHECK_TIMEOUT_MSG = "پنل در زمان مقرر پاسخ نداد؛ آدرس و اتصال پنل را بررسی کنید"
+PG_CHECK_TIMEOUT_MSG = PASARGUARD_ERRORS[LinkFault.TIMEOUT]
 
 
 async def check_pg_credentials(

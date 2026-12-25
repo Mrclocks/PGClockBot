@@ -11,10 +11,7 @@
 <form method="post" action="/settings?tab=ssl" class="form-stack settings-form" id="ssl-form">
   <div class="card settings-card">
     <h2>دامنهٔ پنل وب</h2>
-    <p class="muted update-card-caption">
-      دامنهٔ پنل را وارد کنید. پس از دریافت موفق گواهی SSL، HTTPS به‌صورت خودکار فعال می‌شود.
-      تا قبل از آن همه آدرس‌ها با <code dir="ltr">http</code> باز می‌شوند.
-    </p>
+    <p class="muted update-card-caption">با وارد کردن دامنه، گواهی گرفته و HTTPS روشن می‌شود.</p>
 
     <div class="flash {% if st.certbot %}ok{% else %}warn{% endif %}">
       {% if st.certbot %}
@@ -31,7 +28,7 @@
       <div class="ssl-progress-label">
         پیشرفت:
         <span id="ssl-progress-msg">{{ st.progress.message if st.progress else 'در حال آماده‌سازی…' }}</span>
-        <span class="muted" id="ssl-progress-pct" dir="ltr">{{ st.progress.pct if st.progress else 0 }}%</span>
+        <span class="muted" id="ssl-progress-pct" >{{ (st.progress.pct if st.progress else 0) | fa }}٪</span>
       </div>
       <div class="ssl-progress-track" aria-hidden="true">
         <i id="ssl-progress-bar" style="--p: {{ st.progress.pct if st.progress else 0 }}"></i>
@@ -44,7 +41,7 @@
           <input name="domain" value="{{ st.pending_domain or st.domain }}" dir="ltr" required placeholder="bot.example.com" autocomplete="off" />
         <small class="muted">DNS باید به IP همین سرور اشاره کند</small>
         {% if st.pending_domain and st.domain and st.pending_domain != st.domain %}
-        <small class="muted">در حال دریافت برای <code dir="ltr">{{ st.pending_domain }}</code> — تا موفقیت، دامنهٔ فعال همان <code dir="ltr">{{ st.domain }}</code> می‌ماند.</small>
+        <small class="muted">در حال دریافت برای <code dir="ltr">{{ st.pending_domain }}</code>؛ فعلاً <code dir="ltr">{{ st.domain }}</code> فعال است.</small>
         {% endif %}
         </label>
       </div>
@@ -60,16 +57,13 @@
   {% set own_miniapp = st.pending_miniapp_domain or st.miniapp_domain %}
   <div class="card settings-card" id="miniapp-domain">
     <h2>مینی‌اپ</h2>
-    <p class="muted update-card-caption">
-      مینی‌اپ تلگرام می‌تواند روی دامنهٔ جدای خودش باز شود (مثلاً <code dir="ltr">app.example.com</code>).
-      هر دو دامنه روی یک گواهی SSL قرار می‌گیرند و با همان دکمهٔ پایین صادر می‌شوند؛ دکمهٔ «Open» ربات و ربات‌های فروشگاه نمایندگان خودکار به آدرس جدید می‌روند.
-    </p>
+    <p class="muted update-card-caption">مینی‌اپ می‌تواند دامنهٔ جدا داشته باشد، مثل <code dir="ltr">app.example.com</code>.</p>
     <div class="settings-grid">
       <div class="setting-item full">
         <label class="toggle-row ui-switch-row">
           <span class="ui-switch-copy">
             <strong>همان دامنهٔ پنل</strong>
-            <small class="muted">روشن = مینی‌اپ روی دامنهٔ پنل باز می‌شود و فیلد زیر نادیده گرفته می‌شود.</small>
+            <small class="muted">مینی‌اپ روی دامنهٔ پنل باز می‌شود.</small>
           </span>
           <span class="ui-switch">
             <input type="checkbox" name="miniapp_same_domain" value="1" {% if not own_miniapp %}checked{% endif %} />
@@ -80,9 +74,9 @@
       <div class="setting-item full">
         <label>دامنهٔ مینی‌اپ
           <input name="miniapp_domain" value="{{ own_miniapp }}" dir="ltr" placeholder="app.example.com" autocomplete="off" />
-          <small class="muted">DNS این دامنه هم باید به IP همین سرور اشاره کند. پس از تغییر، «صدور مجدد گواهی» را بزنید.</small>
+          <small class="muted">DNS را به IP همین سرور وصل کنید و گواهی را دوباره بگیرید.</small>
           {% if st.pending_miniapp_domain and st.pending_miniapp_domain != st.miniapp_domain %}
-          <small class="muted">در حال دریافت برای <code dir="ltr">{{ st.pending_miniapp_domain }}</code> — تا موفقیت، آدرس فعلی مینی‌اپ می‌ماند.</small>
+          <small class="muted">در حال دریافت برای <code dir="ltr">{{ st.pending_miniapp_domain }}</code></small>
           {% endif %}
         </label>
       </div>
@@ -143,11 +137,7 @@
   <p class="muted ssl-status-line">صدور: <span dir="ltr">{{ st.issued_at | datetime }}</span></p>
   {% endif %}
   {% if st.auto_renew %}
-  <p class="muted ssl-status-line">
-    <span class="badge approved">تمدید خودکار فعال</span>
-    هر ۱۲ ساعت بررسی می‌شود و از ۳۰ روز مانده به انقضا تمدید می‌شود.
-    {% if st.renewed_at %}آخرین تمدید: <span dir="ltr">{{ st.renewed_at | datetime }}</span>{% endif %}
-  </p>
+  <p class="muted ssl-status-line"><span class="badge approved">تمدید خودکار فعال</span>{% if st.renewed_at %} آخرین تمدید: <span dir="ltr">{{ st.renewed_at | datetime }}</span>{% endif %}</p>
   {% if st.renew_error %}
   <p class="ssl-status-line"><span class="badge rejected">تمدید خودکار ناموفق</span> {{ st.renew_error }}</p>
   {% endif %}
@@ -170,10 +160,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
     پورت پنل: <code dir="ltr">{{ st.web_port }}</code>
     {% if st.mode %}<span class="muted"> · حالت: <code dir="ltr">{{ st.mode }}</code></span>{% endif %}
   </p>
-  <p class="muted ssl-status-line">
-    ۱) DNS دامنه → IP سرور · ۲) پورت <code dir="ltr">80</code> آزاد · ۳) دریافت گواهی (HTTPS خودکار فعال می‌شود) ·
-    ۴) ورود با آدرس HTTPS بالا (پورت <code dir="ltr">{{ st.web_port }}</code>)
-  </p>
+  <p class="muted ssl-status-line">۱) دامنه را به IP سرور وصل کنید · ۲) پورت <code dir="ltr">80</code> باز باشد · ۳) گواهی بگیرید · ۴) با آدرس HTTPS وارد شوید (پورت <code dir="ltr">{{ st.web_port }}</code>)</p>
 </div>
 
 <div class="ui-modal ds" id="ssl-done-modal" hidden>
@@ -186,14 +173,11 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
       </div>
     </div>
     <div class="form-stack">
-      <p class="confirm-message">
-        دریافت گواهی و فعال‌سازی HTTPS با موفقیت انجام شد.
-        از این لحظه پنل روی آدرس امن دامنه در دسترس است.
-      </p>
+      <p class="confirm-message">HTTPS روشن شد. از این به بعد با آدرس دامنه وارد شوید.</p>
       <p class="muted" dir="ltr" id="ssl-done-url"></p>
       <div class="actions">
-        <a class="btn" id="ssl-open-panel" href="#" target="_self" rel="noopener">{{ icon('login', 'btn-ico') }}ورود به پنل (HTTPS)</a>
-        <button type="button" class="btn btn-ghost" data-ssl-modal-close>{{ icon('gear', 'btn-ico') }}بمان در تنظیمات</button>
+        <a class="btn" id="ssl-open-panel" href="#" target="_self" rel="noopener">{{ icon('login', 'btn-ico') }}ورود با HTTPS</a>
+        <button type="button" class="btn btn-ghost" data-ssl-modal-close>{{ icon('gear', 'btn-ico') }}ماندن</button>
       </div>
     </div>
   </div>
@@ -287,7 +271,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
         box.hidden = false;
         if (bar) bar.style.setProperty('--p', String((d.pct || 0)));
         if (msg) msg.textContent = d.message || '';
-        if (pctEl) pctEl.textContent = (d.pct || 0) + '%';
+        if (pctEl) pctEl.textContent = PanelNumbers.faNumber(d.pct || 0) + '٪';
         if (d.done && !finished) {
           finished = true;
           clearInterval(timer);
@@ -322,7 +306,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
         if (box) box.hidden = false;
         if (msg) msg.textContent = action === 'renew' ? 'در حال تمدید…' : 'در حال دریافت گواهی…';
         if (bar) bar.style.setProperty('--p', '6');
-        if (pctEl) pctEl.textContent = '6%';
+        if (pctEl) pctEl.textContent = '۶٪';
         timer = setInterval(function () { if (!document.hidden) poll(); }, 800);
       }
     });

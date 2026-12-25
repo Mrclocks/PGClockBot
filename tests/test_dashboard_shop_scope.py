@@ -15,6 +15,7 @@ from app.api.home_pages import _shop_bot_probe
 from app.config import get_settings
 from app.db import Base
 from app.db.models import BotUser, Order, Payment, ResellerProfile
+from app.services.bot_link import SHARED_TOKEN, TOKEN_MISSING
 from app.services.bot_overview import recent_rows, shop_bot_token, shop_totals, viewer_of
 from app.services.home_overview import check_bot_connection
 from app.services.secret_box import seal_bot_token
@@ -95,7 +96,7 @@ class BotProbeTests(unittest.IsolatedAsyncioTestCase):
         self.probe.assert_not_awaited()
 
     async def test_a_shop_using_the_platform_token_is_shown_invalid_without_a_probe(self) -> None:
-        for sealed, error in ((seal_bot_token(PLATFORM_TOKEN), "توکن نامعتبر"), (None, "توکن تنظیم نشده")):
+        for sealed, error in ((seal_bot_token(PLATFORM_TOKEN), SHARED_TOKEN), (None, TOKEN_MISSING)):
             with self.subTest(error=error):
                 result = await _shop_bot_probe(SimpleNamespace(bot_token=sealed))
                 self.assertEqual((result["ok"], result["error"]), (False, error))

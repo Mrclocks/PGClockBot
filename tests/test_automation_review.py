@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.services.finance_tabs import finance_tab_access
+from app.services.nav_work_counts import NO_WORK
 from app.api.automation_review_pages import register_automation_review_pages
 from app.bot.handlers import automation_review as bot
 from app.db.models import Base, BotUser, Order, Plan, ResellerProfile, ServiceAutomation, UserService, WalletTransaction
@@ -198,12 +199,15 @@ class AutomationReviewRouteTests(ReviewCase):
 
 
 class AutomationReviewTemplateTests(ReviewCase):
-    async def test_the_payments_tab_links_to_the_reject_reasons_and_customer_trust(self):
+    async def test_the_reject_reasons_and_customer_trust_are_in_the_finance_settings_only(self):
         allowed = {"can_payments": True, "can_receipt_reasons": True, "can_view_trust": True}
-        html = await self.render(tab="payments", **allowed)
-        for href in ('href="/receipt-reasons"', 'href="/trust"'):
-            self.assertIn(href, html)
-            self.assertNotIn(href, await self.render(tab="payments", can_payments=True))
+        gear = await self.render(tab="payments", open_finance_settings="list", **allowed)
+        page = await self.render(tab="payments", **allowed)
+        self.assertIn('href="/finance?tab=payments&settings=list"', page)
+        for href, name in (("/receipt-reasons", "دلیل‌های رد رسید"), ("/trust", "اعتماد مشتریان")):
+            self.assertRegex(gear, rf'(?s)<a class="hub-row" href="{href}">.*?{name}')
+            self.assertNotIn(f'href="{href}"', page)
+            self.assertNotIn(f'href="{href}"', await self.render(tab="payments", open_finance_settings="list", can_payments=True))
 
     async def render(self, shop_id=2, missing=(), tab="automation", **flags):
         from app.api.app import templates
@@ -215,7 +219,7 @@ class AutomationReviewTemplateTests(ReviewCase):
         request = SimpleNamespace(url=SimpleNamespace(path="/finance"), query_params={}, state=SimpleNamespace(), cookies={}, headers={})
         return templates.env.get_template("finance.html").render(
             request=request, staff=OWNER, finance_tab=tab, csrf_token="TOK",
-            finance_access=finance_tab_access(OWNER),
+            finance_access=finance_tab_access(OWNER), work_counts=NO_WORK,
             automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_actions=LABELS,
             automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
             can_finance_settings=False, q="", pager=None, csp_nonce="n", payments=[],

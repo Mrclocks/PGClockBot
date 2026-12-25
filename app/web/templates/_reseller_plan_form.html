@@ -8,29 +8,19 @@
   <input type="hidden" name="billing_mode" id="reseller-billing-mode" value="fixed" />
   <input type="hidden" name="plan_kind" id="reseller-plan-kind" value="subscription" />
 
-  {% call ds_sec('مشخصات', sid='rp-sec-basic') %}
-    <p class="ds-hint" id="reseller-mode-hint">اشتراک ثابت — گروه پاسارگارد الزامی است.</p>
+  {% call ds_sec('', sid='rp-sec-basic', extra_class='ds-lines') %}
     <label class="form-field"><span class="ds-label-text">نام پلن <span class="ds-req" aria-hidden="true">*</span></span>
       <input name="name" required placeholder="نمایندگی نقره‌ای" id="reseller-plan-name" data-ds-label="نام پلن" />
     </label>
-    <label class="form-field"><span id="reseller-price-label">قیمت ورود (تومان)</span>
+    <label class="form-field"><span class="ds-label-text" id="reseller-price-label">قیمت ورود</span>
       <span class="ds-unit"><input name="price" type="number" data-money value="0" min="0" inputmode="numeric" dir="ltr" id="reseller-plan-price" /><span class="ds-unit-label">تومان</span></span>
-      <small class="muted" id="reseller-price-hint">هزینه خرید پکیج نمایندگی — ۰ = رایگان؛ فقط تأیید ادمین</small>
     </label>
     <div id="reseller-price-per-gb-field" class="form-stack" hidden>
       <label class="form-field">نرخ هر گیگ
         <span class="ds-unit"><input name="price_per_gb" id="reseller-price-per-gb-input" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted">فقط برای PAYG — هر پلن می‌تواند نرخ جدا داشته باشد</small>
       </label>
       {{ payg_pricing_fields('rp') }}
     </div>
-    <button type="button" class="ds-link-btn" data-ds-reveal="#reseller-desc-field">{{ ico('plus') }}افزودن توضیح برای نماینده</button>
-    <label class="form-field" id="reseller-desc-field" hidden>توضیح
-      <textarea name="description" rows="2"></textarea>
-    </label>
-  {% endcall %}
-
-  {% call ds_sec('مدت و ظرفیت', sid='rp-sec-cap') %}
     {% if pg_limit_cards %}
     <div class="ds-note" role="note">{{ ico('info') }}<span>ظرفیت آزاد شما:
       {% for c in pg_limit_cards %}{{ c.label }} <b dir="ltr">{{ c.value }}</b>{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
@@ -60,9 +50,7 @@
     </div>
   {% endcall %}
 
-  <section class="ds-sec" id="reseller-renew-fields">
-    <div class="ds-sec-head"><h3 class="ds-sec-title">تمدید</h3></div>
-    <div class="ds-card">
+  {% call ds_sec('تمدید', sid='reseller-renew-fields', fold='قیمت تمدید، روز و ظرفیت مانده') %}
       <div class="form-field">
         <span class="ds-label-text">محاسبهٔ قیمت تمدید</span>
         <select name="renew_pricing_mode" id="reseller-renew-pricing-mode" data-ui-select="1" hidden>
@@ -73,25 +61,22 @@
           <button type="button" role="radio" data-value="fixed">مبلغ ثابت</button>
           <button type="button" role="radio" data-value="from_capacity">بر اساس ظرفیت</button>
         </div>
-        <small class="muted" id="reseller-renew-mode-hint">اگر خرید حجم و کاربر اضافه روشن باشد، تمدید همیشه بر اساس ظرفیت (پایه + اضافه‌ها) حساب می‌شود.</small>
+        <small class="muted" id="reseller-renew-mode-hint">تمدید با کل ظرفیت، پایه و اضافه، حساب می‌شود.</small>
       </div>
       <label class="form-field">قیمت تمدید
         <span class="ds-unit"><input name="renew_price" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
         <small class="muted">۰ = همان قیمت ورود پلن</small>
       </label>
       <div class="ds-rows" id="reseller-renew-carry-block">
-        {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده', 'مدت جدید به تاریخ انقضای فعلی اضافه می‌شود؛ خاموش: دوره از همین الان شروع می‌شود', true) }}
-        {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه', 'حجم خریداری‌شده به دورهٔ بعد منتقل می‌شود؛ خاموش: با تمدید پاک می‌شود', true) }}
-        {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه', 'کاربر خریداری‌شده به دورهٔ بعد منتقل می‌شود؛ خاموش: با تمدید پاک می‌شود', true) }}
+        {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
+        {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
+        {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
       </div>
-    </div>
-  </section>
+  {% endcall %}
 
   <div id="reseller-subscription-extras">
-    <section class="ds-sec" id="reseller-buy-extra-block">
-      <div class="ds-sec-head"><h3 class="ds-sec-title">فروش حجم و کاربر اضافه</h3></div>
-      <div class="ds-card">
-        {{ ds_switch('allow_buy_extra', 'نماینده بتواند ظرفیت اضافه بخرد', 'بسته‌ها فقط برای همین پلن در ربات و «اشتراک من» دیده می‌شوند', false, id='reseller-allow-buy-extra') }}
+    {% call ds_sec('فروش حجم و کاربر اضافه', sid='reseller-buy-extra-block', fold='قیمت هر گیگ و هر کاربر، بسته‌ها') %}
+        {{ ds_switch('allow_buy_extra', 'نماینده بتواند ظرفیت اضافه بخرد', 'فقط برای خریداران همین پلن', false, id='reseller-allow-buy-extra') }}
         <div class="ds-grid-2" id="reseller-extra-prices" hidden>
           <label class="form-field">قیمت هر گیگ
             <span class="ds-unit"><input name="extra_gb_price" id="reseller-extra-gb-price" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -104,26 +89,24 @@
         {% set packs_hidden = true %}
         {% set pack_style_options = pack_style_options if pack_style_options is defined else plan_style_options %}
         {% include "_reseller_extra_packs_editor.html" %}
-      </div>
-    </section>
+    {% endcall %}
 
-    {% call ds_sec('اتصال پاسارگارد', sid='rp-sec-pg') %}
+    {% call ds_sec('اتصال پاسارگارد', sid='rp-sec-pg', fold='گروه‌ها، نقش، ورود به پنل') %}
       <div class="form-field" id="reseller-groups">
         <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
         <div class="ds-tags" data-ds-require-one data-ds-label="گروه‌های پاسارگارد">
           {% for g in groups %}
-          <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}" />{{ ico('check') }}{{ g.get('name') or g.get('id') }}</label>
+          <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}" />{{ ico('check') }}<bdi>{{ g.get('name') or g.get('id') }}</bdi></label>
           {% else %}
-          <span class="muted">گروهی از پاسارگارد لود نشد — اتصال پاسارگارد را بررسی کنید.</span>
+          <span class="muted">گروه‌ها نیامد؛ اتصال پاسارگارد را بررسی کنید.</span>
           {% endfor %}
         </div>
-        <small class="muted">حداقل یک گروه</small>
       </div>
       <div class="ds-rows">
-        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'پاسارگارد به نماینده و زیرمجموعه‌هایش فقط همین گروه‌ها را می‌دهد؛ نقش آن خودکار ساخته می‌شود. خاموش: همهٔ گروه‌هایی که نقش اجازه می‌دهد', true) }}
+        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'خاموش: همهٔ گروه‌های مجاز نقش', true) }}
         {% if can_set_children_right %}
         <input type="hidden" name="children_right_shown" value="1" />
-        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'نماینده‌هایی که از این به بعد با این پلن ساخته می‌شوند می‌توانند زیرنماینده بسازند؛ حجم آن از بستهٔ خودشان کم می‌شود و در PAYG از کیف پولشان. برای PAYG با قیمت هر کاربر اثری ندارد', false) }}
+        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از بستهٔ خودشان کم می‌شود', false) }}
         {% endif %}
       </div>
       <details class="ds-acc" id="reseller-pg-more">
@@ -136,32 +119,33 @@
             <option value="{{ r.id }}">{{ r.label }}</option>
             {% endfor %}
           </select>
-          <small class="muted">نقش آماده فقط به کاربران خود نماینده دسترسی دارد و خودکار ساخته می‌شود.</small>
+          <small class="muted">نقش آماده فقط به کاربران خود نماینده دسترسی دارد.</small>
           <small class="muted">{{ role_capacity_hint }}</small>
           <small class="muted">{{ role_capacity_hint_payg }}</small>
         </label>
         <div class="ds-rows" id="reseller-provision-switches">
-          {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', true) }}
-          {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', false) }}
-          {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', false) }}
+          {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: صفحه‌های پاسارگارد برایش پنهان می‌شود', true) }}
+          {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', false) }}
+          {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'وقتی ورود به پاسارگارد روشن است', false) }}
         </div>
         </div>
       </details>
     {% endcall %}
 
-    <section class="ds-sec" id="reseller-perms-section">
-      <div class="ds-sec-head"><h3 class="ds-sec-title">دسترسی‌های نماینده</h3>
-        <button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
-      <div class="ds-card ds-card-flush" id="reseller-perms-box" data-ds-perms>
-        <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span><small>در پنل وب و ربات یکسان؛ هنگام تأیید درخواست اعمال می‌شود</small></div>
-        {{ ds_perm_groups(feature_perm_groups(), open_first=true) }}
+    {% call ds_sec('دسترسی‌های نماینده', sid='reseller-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true) %}
+      <div id="reseller-perms-box" data-ds-perms>
+        <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span>
+          <button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
+        {{ ds_perm_groups(feature_perm_groups()) }}
       </div>
-    </section>
+    {% endcall %}
   </div>
 
-  {% call ds_sec('نمایش در ربات', sid='rp-sec-show') %}
+  {% call ds_sec('نمایش در ربات', sid='rp-sec-show', fold='توضیح، دسته، رنگ و ترتیب') %}
+    <label class="form-field">توضیح
+      <textarea name="description" rows="2"></textarea>
+    </label>
     <div class="ds-rows">{{ ds_switch('is_active', 'پلن فعال باشد', 'خاموش: در ربات نمایش داده نمی‌شود', true) }}</div>
-    <div class="ds-divider"></div>
     <label class="form-field" id="reseller-category-field">برچسب دسته
       <select name="category_id" data-plan-category-select data-category-audience="resellers">
         <option value="">بدون برچسب</option>
@@ -171,7 +155,6 @@
           {% endif %}
         {% endfor %}
       </select>
-      <small class="muted" id="reseller-category-hint">برچسب نمایش برای پلن‌های نمایندگی — از «برچسب دسته» با مخاطب نمایندگان بسازید</small>
     </label>
     <div class="ds-grid-2">
       {% set plan_button_style = 'inherit' %}
@@ -191,7 +174,7 @@
     {{ ds_foot_warn() }}
     <p class="ds-summary" id="reseller-plan-summary" aria-live="polite"></p>
     <div class="ds-foot-btns">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره پلن</button>
+      <button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ساختن</button>
 
     </div>
   </div>

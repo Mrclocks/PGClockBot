@@ -279,87 +279,7 @@ function readCsrfToken() {
       };
     }
 
-    const side = document.getElementById('sidebar');
-    const back = document.getElementById('side-backdrop');
-    /* Safari 26 colours its bottom toolbar from the fixed element at the bottom edge of the screen and looks
-       again only when a fixed element is added or removed: a dim that is merely faded out keeps the toolbar
-       dark after the menu closes. Once the fade has ended the dim leaves the layout (display:none); before it
-       is shown again it comes back with a reflow, so the fade still runs on the compositor. */
-    var backGoneTimer = 0;
-    function backdropFadeMs() {
-      var raw = getComputedStyle(document.documentElement).getPropertyValue('--drawer-motion');
-      return (parseFloat(raw) || 240) + 60;
-    }
-    function setBackdrop(open, instant) {
-      if (!back) return;
-      clearTimeout(backGoneTimer);
-      if (open) {
-        if (back.classList.contains('is-gone')) {
-          back.classList.remove('is-gone');
-          void back.offsetWidth;
-        }
-        back.classList.add('show');
-      } else {
-        back.classList.remove('show');
-        if (instant) back.classList.add('is-gone');
-        else backGoneTimer = setTimeout(function () {
-          if (!back.classList.contains('show')) back.classList.add('is-gone');
-        }, backdropFadeMs());
-      }
-      back.setAttribute('aria-hidden', open ? 'false' : 'true');
-    }
-    function setOpen(v, instant){
-      if (!side) return;
-      var open = !!v;
-      if (instant) {
-        side.classList.add('side-nav-closing');
-        void side.offsetWidth;
-      }
-      side.classList.toggle('open', open);
-      setBackdrop(open, instant);
-      document.body.classList.toggle('nav-open', open);
-      document.querySelectorAll('[data-drawer-open]').forEach(function (el) {
-        el.setAttribute('aria-expanded', open ? 'true' : 'false');
-      });
-      moveMenuFocus(open);
-      /* Ported ui-select / kebab menus sit at z-index 5000; drawer is ~50.
-         Close them when opening so they cannot paint over the sidebar. */
-      if (open) {
-        try { if (typeof closeUiSelects === 'function') closeUiSelects(); } catch (_) {}
-        try { if (typeof closeRowActions === 'function') closeRowActions(); } catch (_) {}
-      }
-      if (instant) {
-        /* Re-enable transition after paint so the next manual open still animates */
-        requestAnimationFrame(function () {
-          requestAnimationFrame(function () {
-            side.classList.remove('side-nav-closing');
-          });
-        });
-      }
-    }
-    /* Keyboard use moves focus into the menu (onto its ×) and back to «منو» on close. A touch moves no focus:
-       iOS paints a ring on a programmatically focused button, which would stay on × or «منو». Either way a
-       field left focused in the closed menu is released, which drops the phone keyboard. */
-    var keyboardUse = false;
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') keyboardUse = true;
-    }, true);
-    document.addEventListener('pointerdown', function () { keyboardUse = false; }, true);
-    function moveMenuFocus(open) {
-      var opener = document.querySelector('.bottom-dock [data-drawer-open]');
-      var closer = document.querySelector('.bottom-dock [data-drawer-close]');
-      var current = document.activeElement;
-      var inMenu = current && (side.contains(current) || current === closer || current === opener);
-      var canMove = keyboardUse && opener && closer && opener.getClientRects().length;
-      if (open && canMove) {
-        closer.focus({ preventScroll: true });
-      } else if (!open && inMenu) {
-        if (canMove) opener.focus({ preventScroll: true });
-        else current.blur();
-      }
-    }
-    setOpen(false);
-    /* click alone waits for iOS momentum scroll to settle on fixed chrome (bottom bar, drawer head).
+    /* click alone waits for iOS momentum scroll to settle on fixed chrome (the bottom bar).
        pointerup acts immediately; click still covers mouse / keyboard. */
     function bindTap(el, action) {
       var ignoreClick = false;
@@ -368,9 +288,8 @@ function readCsrfToken() {
         e.stopPropagation();
         action();
       }
-      /* A touch acts on pointerup, which may open or close the drawer over this spot. The tap's follow-up
-         mouse events and click would then land on whatever is there now (the drawer, its backdrop or the
-         page) and act a second time. */
+      /* A touch acts on pointerup, which may open or close a window over this spot. The tap's follow-up
+         mouse events and click would then land on whatever is there now and act a second time. */
       el.addEventListener('pointerdown', function (e) {
         if (e.pointerType !== 'mouse') e.preventDefault();
       });
@@ -394,30 +313,15 @@ function readCsrfToken() {
       });
     }
     window.PanelTap = { bind: bindTap };
-    /* Bottom bar «منو» opens the drawer; the × in the drawer head closes it. */
-    document.querySelectorAll('[data-drawer-open]').forEach(function (el) {
-      bindTap(el, function () { setOpen(!side.classList.contains('open')); });
-    });
-    document.querySelectorAll('[data-drawer-close]').forEach(function (el) {
-      bindTap(el, function () { setOpen(false); });
-    });
-    if (back) back.addEventListener('click', function () { setOpen(false); });
-    window.addEventListener('pageshow', function () {
-      setOpen(false, true);
-    });
-
     /* Lightweight nav clock — fixed, pointer-events:none, no layout reflow.
        Show IMMEDIATELY on arm (no CSS animation-delay — WebKit freezes it during
        MPA nav; no setTimeout delay — slow navigations often unload before 140ms
        if the click→nav path is busy). Fast-nav flicker is preferable to never
        painting. Matte is CSS on .panel-nav-clock.
 
-       For real internal navigations we preventDefault, close the drawer, arm the
-       clock, then location.assign on the next frame. Closing the drawer in the
-       same turn as a default click (off-screen slide + pointer-events:none on
-       .side) cancelled or skipped the paint on WebKit — Plans and other heavy
-       MPA targets often never showed the clock. Explicit assign after one rAF
-       keeps closed+loading together for PWA/Safari and guarantees a paint. */
+       For real internal navigations we preventDefault, arm the clock, then
+       location.assign on the next frame: with a default click WebKit often skipped
+       the paint and heavy pages never showed the clock. */
     (function () {
       const clock = document.getElementById('panel-nav-clock');
       if (!clock) return;
@@ -454,13 +358,8 @@ function readCsrfToken() {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
         if (!a) return;
-        const inSide = side && side.contains(a);
-        if (!isRealInternalNavAnchor(a)) {
-          if (inSide) setOpen(false, true);
-          return;
-        }
+        if (!isRealInternalNavAnchor(a)) return;
         e.preventDefault();
-        if (inSide) setOpen(false, true);
         arm();
         var href = a.href;
         requestAnimationFrame(function () {
@@ -476,7 +375,6 @@ function readCsrfToken() {
         /* data-confirm forms only open the shared modal — real POST is via
            submitFormPost after OK. Arming here left the clock stuck on cancel. */
         if (form.hasAttribute('data-confirm') || form.id === 'confirm-form') return;
-        if (side && side.contains(form)) setOpen(false, true);
         arm();
         /* Listeners after this one (the Persian validator, upload XHR) may still
            cancel the submit; then no navigation follows and the clock would
@@ -529,18 +427,8 @@ function readCsrfToken() {
     (function(){
       const KEY = 'panel-theme';
       const root = document.documentElement;
-      const wrap = document.getElementById('side-theme');
-      const toggle = document.getElementById('theme-toggle');
+      /* The choice itself is a row of the settings page (panel_settings.html); every page applies it. */
       const menu = document.getElementById('theme-menu');
-      const label = document.getElementById('theme-label');
-      const ico = document.querySelector('#theme-ico svg');
-      const labels = { system: 'تم · سیستم', light: 'تم · روشن', dark: 'تم · تیره' };
-      /* The drawing of each choice comes from its own row in the menu (icon() in base.html), not a second copy here. */
-      const icons = {};
-      if (menu) menu.querySelectorAll('[data-theme-pref]').forEach((opt) => {
-        const svg = opt.querySelector('svg');
-        if (svg) icons[opt.getAttribute('data-theme-pref')] = svg.innerHTML;
-      });
       function resolve(pref){
         if (pref === 'light' || pref === 'dark') return pref;
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -550,45 +438,26 @@ function readCsrfToken() {
         if (pref !== 'light' && pref !== 'dark') pref = 'system';
         localStorage.setItem(KEY, pref);
         root.setAttribute('data-theme', resolve(pref));
-        if (label) label.textContent = labels[pref] || labels.system;
-        if (ico) ico.innerHTML = icons[pref] || icons.system;
         if (menu) {
           menu.querySelectorAll('[data-theme-pref]').forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-theme-pref') === pref);
+            const chosen = b.getAttribute('data-theme-pref') === pref;
+            b.classList.toggle('on', chosen);
+            b.setAttribute('aria-checked', chosen ? 'true' : 'false');
           });
         }
         const dark = resolve(pref) === 'dark';
         const metaColor = document.getElementById('meta-theme-color');
         const metaScheme = document.getElementById('meta-color-scheme');
-        if (metaColor) metaColor.setAttribute('content', dark ? '#09090b' : '#fafafa');
+        if (metaColor) metaColor.setAttribute('content', dark ? '#000000' : '#f2f2f7');
         if (metaScheme) metaScheme.setAttribute('content', dark ? 'dark' : 'light');
       }
-      function setMenu(open){
-        if (!menu || !toggle) return;
-        menu.hidden = !open;
-        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        wrap && wrap.classList.toggle('open', open);
-      }
       apply();
-      if (toggle) {
-        toggle.addEventListener('click', (e) => {
-          e.stopPropagation();
-          setMenu(menu && menu.hidden);
-        });
-      }
       if (menu) {
         menu.addEventListener('click', (e) => {
           const b = e.target.closest('[data-theme-pref]');
-          if (!b) return;
-          e.preventDefault();
-          apply(b.getAttribute('data-theme-pref'));
-          setMenu(false);
+          if (b) apply(b.getAttribute('data-theme-pref'));
         });
       }
-      document.addEventListener('click', () => setMenu(false));
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') setMenu(false);
-      });
       try {
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
           if ((localStorage.getItem(KEY) || 'system') === 'system') apply('system');
@@ -607,6 +476,8 @@ function readCsrfToken() {
          Default CSS is kebab-stable; only opt into .allow-inline-actions when
          a single short action fits — avoids FOUC / row-height jumps. */
       document.querySelectorAll('.table-wrap').forEach(el => {
+        /* A list row always keeps its round «⋯». */
+        if (el.querySelector(':scope > .table-list-sm')) return;
         let need = false;
         el.querySelectorAll('.row-actions-menu').forEach(menu => {
           if (need) return;
@@ -686,6 +557,8 @@ function readCsrfToken() {
 
     /* Mobile row action menus (three-dot) — ported overlay, corner-aligned, inward */
     const rowMenuHomes = new WeakMap();
+    /* Where the open menu's button was: once it has moved, the page is scrolling and the menu closes. */
+    let openMenuAt = null;
     function restoreRowMenu(menu){
       if (!menu) return;
       const home = rowMenuHomes.get(menu);
@@ -695,8 +568,9 @@ function readCsrfToken() {
       menu.removeAttribute('aria-hidden');
       [
         'top', 'left', 'right', 'bottom', 'maxHeight', 'height', 'overflow',
-        'visibility', 'position', 'width', 'minWidth', 'zIndex',
+        'overflowY', 'visibility', 'position', 'width', 'minWidth', 'zIndex',
       ].forEach((p) => { menu.style[p] = ''; });
+      menu.removeAttribute('data-drop-up');
       if (home && home.parent) {
         if (home.next && home.next.parentNode === home.parent) {
           home.parent.insertBefore(menu, home.next);
@@ -735,6 +609,11 @@ function readCsrfToken() {
         rowMenuHomes.set(menu, { parent: menu.parentNode, next: menu.nextSibling });
       }
       menu.dataset.owner = wrap.dataset.raId;
+      if (menu.parentNode === document.body) {
+        /* Already open: only follow the button. Taking it out and in again would restart its motion. */
+        window.panelMenus.place(menu, anchor, { align: 'left' });
+        return;
+      }
       /* Hide until final coords are set — avoids 0,0 flash and in-cell ghost paint.
          Keep `hidden` until after body-port + is-ported so in-cell never paints chrome. */
       menu.style.visibility = 'hidden';
@@ -753,65 +632,16 @@ function readCsrfToken() {
       });
       menu.style.setProperty('z-index', String(raZ), 'important');
 
-      const gap = 8; /* --space-1 */
-      const pad = 8;
-      const rect = anchor.getBoundingClientRect();
-      /* Full natural height — never scroll / clamp with max-height */
-      menu.style.top = '0px';
-      menu.style.left = '0px';
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-      menu.style.maxHeight = 'none';
-      menu.style.height = 'auto';
-      menu.style.overflow = 'visible';
-      /* The menu is as wide as its longest item (CSS width: max-content, 128px floor). */
-      const mw = menu.offsetWidth || 128;
-      const mh = menu.offsetHeight || 120;
-      /* getBoundingClientRect = visual viewport; position:fixed = layout viewport.
-         Convert with visualViewport.offset* so the menu stays glued to the toggle
-         when the soft keyboard resizes/shifts the visual viewport. */
-      const vv = window.visualViewport;
-      const vvH = (vv && vv.height) || window.innerHeight;
-      const vvW = (vv && vv.width) || window.innerWidth;
-      const offTop = (vv && typeof vv.offsetTop === 'number') ? vv.offsetTop : 0;
-      const offLeft = (vv && typeof vv.offsetLeft === 'number') ? vv.offsetLeft : 0;
-
-      const spaceBelow = Math.max(0, vvH - rect.bottom - gap - pad);
-      const spaceAbove = Math.max(0, rect.top - gap - pad);
-      let openDown;
-      if (spaceBelow >= mh) openDown = true;
-      else if (spaceAbove >= mh) openDown = false;
-      else openDown = spaceBelow >= spaceAbove;
-
-      /* Horizontal: prefer toggle's inline-end; keep within visual width */
-      let leftVis = rect.left;
-      if (leftVis + mw > vvW - pad) leftVis = rect.right - mw;
-      if (leftVis < pad) leftVis = pad;
-      if (leftVis + mw > vvW - pad) leftVis = Math.max(pad, vvW - pad - mw);
-
-      let topVis;
-      if (openDown) {
-        topVis = rect.bottom + gap;
-      } else {
-        topVis = rect.top - gap - mh;
-      }
-      /* Stay attached to the toggle — never pin to the screen edge away from it */
-
-      menu.style.top = Math.round(topVis + offTop) + 'px';
-      menu.style.left = Math.round(leftVis + offLeft) + 'px';
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-      menu.style.maxHeight = 'none';
-      menu.style.overflow = 'visible';
+      window.panelMenus.place(menu, anchor, { align: 'left' });
       menu.style.visibility = '';
+      openMenuAt = anchor.getBoundingClientRect();
     }
 
     /* Custom selects — replace native OS pickers with panel-styled menus.
        Menu is ported to document.body (like kebab) so modal overflow/transform
-       cannot pin it flush to the toggle. Gap + smart up/down stay in JS. */
+       cannot pin it flush to the toggle. Where it goes: menu-place.js. */
     const uiSelectMenuHomes = new WeakMap();
-    const UI_SELECT_GAP = 8; /* --space-1 — small air between toggle and menu */
-    const UI_SELECT_PAD = 8;
+    const UI_SELECT_MAX = 280; /* about seven options, then the list scrolls */
 
     function restoreUiSelectMenu(menu){
       if (!menu) return;
@@ -819,9 +649,10 @@ function readCsrfToken() {
       menu.classList.remove('is-fixed-pos', 'is-ported');
       [
         'position', 'inset', 'inset-inline', 'inset-inline-start', 'inset-inline-end',
-        'top', 'left', 'right', 'bottom', 'width', 'min-width', 'max-height', 'z-index',
+        'top', 'left', 'right', 'bottom', 'width', 'min-width', 'max-width', 'max-height', 'z-index',
         'overflow', 'overflow-x', 'overflow-y', '-webkit-overflow-scrolling',
       ].forEach((p) => menu.style.removeProperty(p));
+      menu.removeAttribute('data-drop-up');
       if (home && home.parent) {
         if (home.next && home.next.parentNode === home.parent) {
           home.parent.insertBefore(menu, home.next);
@@ -837,19 +668,7 @@ function readCsrfToken() {
       let menu = wrap.querySelector('.ui-select-menu') || wrap._portedMenu;
       if (!toggle || !menu || menu.hidden) return;
 
-      const gap = UI_SELECT_GAP;
-      const pad = UI_SELECT_PAD;
       const rect = toggle.getBoundingClientRect();
-      /* getBoundingClientRect is visual-viewport-relative; position:fixed is
-         layout-viewport-relative. Add visualViewport.offset* so the menu stays
-         glued to the toggle when the soft keyboard is open. Shrink height to
-         fit — never jump the menu to the top/bottom of the screen. */
-      const vv = window.visualViewport;
-      const vvW = (vv && vv.width) || window.innerWidth || document.documentElement.clientWidth;
-      const vvH = (vv && vv.height) || window.innerHeight || document.documentElement.clientHeight;
-      const offTop = (vv && typeof vv.offsetTop === 'number') ? vv.offsetTop : 0;
-      const offLeft = (vv && typeof vv.offsetLeft === 'number') ? vv.offsetLeft : 0;
-
       if (!wrap.dataset.uiSelectId) {
         wrap.dataset.uiSelectId = 'us-' + Math.random().toString(36).slice(2, 9);
       }
@@ -865,8 +684,6 @@ function readCsrfToken() {
 
       const set = (prop, val) => menu.style.setProperty(prop, val, 'important');
       set('position', 'fixed');
-      set('right', 'auto');
-      set('bottom', 'auto');
       set('inset-inline', 'auto');
       set('inset-inline-start', 'auto');
       set('inset-inline-end', 'auto');
@@ -874,56 +691,17 @@ function readCsrfToken() {
       set('z-index', '5000');
       set('overflow-x', 'hidden');
       set('overflow-y', 'auto');
-      set('-webkit-overflow-scrolling', 'touch');
 
-      /* Compact toggles (e.g. a colour dot) ask for a wider menu than themselves. */
+      /* As wide as its longest option, never narrower than 128 (compact toggles may ask for more) and never wider
+         than the screen. */
       const minHost = wrap.closest('[data-menu-min-width]');
-      const minW = minHost ? Number(minHost.getAttribute('data-menu-min-width')) || 0 : 0;
-      let width = Math.max(rect.width, 120, minW);
-      let leftVis = rect.left;
-      const maxW = Math.max(120, vvW - pad * 2);
-      if (width > maxW) width = maxW;
-      if (leftVis < pad) leftVis = pad;
-      if (leftVis + width > vvW - pad) leftVis = Math.max(pad, vvW - pad - width);
-      if (rect.width >= minW && rect.width <= maxW && rect.left >= pad - 0.5 && rect.right <= vvW - pad + 0.5) {
-        leftVis = rect.left;
-        width = rect.width;
-      }
-      set('left', Math.round(leftVis + offLeft) + 'px');
-      set('width', Math.round(width) + 'px');
-
-      const roomBelow = Math.max(0, vvH - rect.bottom - gap - pad);
-      const roomAbove = Math.max(0, rect.top - gap - pad);
-      set('max-height', Math.min(280, Math.max(48, Math.max(roomBelow, roomAbove, 48))) + 'px');
-      let mh = menu.offsetHeight || 120;
-
-      let openUp;
-      if (wrap.closest('.ticket-status-form, .ticket-status-actions')) {
-        openUp = true;
-      } else if (roomBelow >= mh) {
-        openUp = false;
-      } else if (roomAbove >= mh) {
-        openUp = true;
-      } else {
-        openUp = roomAbove > roomBelow;
-      }
-      wrap.classList.toggle('drop-up', openUp);
-      if (openUp) menu.setAttribute('data-drop-up', '1');
-      else menu.removeAttribute('data-drop-up');
-
-      if (openUp) {
-        const maxH = Math.min(280, Math.max(48, roomAbove));
-        set('max-height', maxH + 'px');
-        mh = menu.offsetHeight || Math.min(mh, maxH);
-        /* Anchor to toggle bottom-edge going up — do not clamp away from field */
-        set('top', Math.round(rect.top - gap - mh + offTop) + 'px');
-        set('bottom', 'auto');
-      } else {
-        const maxH = Math.min(280, Math.max(48, roomBelow));
-        set('max-height', maxH + 'px');
-        set('top', Math.round(rect.bottom + gap + offTop) + 'px');
-        set('bottom', 'auto');
-      }
+      const minW = Math.max(128, (minHost && Number(minHost.getAttribute('data-menu-min-width'))) || 0);
+      set('max-width', 'calc(100vw - 16px)');
+      set('width', 'max-content');
+      set('min-width', minW + 'px');
+      const box = window.panelMenus.place(menu, toggle, { align: 'right', limit: UI_SELECT_MAX });
+      wrap.classList.toggle('drop-up', box.up);
+      openMenuAt = rect;
     }
 
     function clearUiSelectMenuPos(wrap){
@@ -954,6 +732,8 @@ function readCsrfToken() {
       });
     }
     function enhanceSelect(sel){
+      /* Added and taken out again before the observer below ran: there is no place left for its menu. */
+      if (!sel || !sel.parentNode) return;
       if (!sel || sel.dataset.uiSelect === '1' || sel.multiple || sel.size > 1) return;
       if (sel.classList.contains('ui-select-native')) return;
       if (sel.closest('.ui-select')) return;
@@ -1111,7 +891,11 @@ function readCsrfToken() {
             btn.appendChild(optLabel);
             btn.classList.add('color-tag-menu-option');
           } else {
-            btn.textContent = opt.textContent;
+            const optLabel = document.createElement('span');
+            optLabel.className = 'ui-select-option-label';
+            optLabel.textContent = opt.textContent;
+            btn.appendChild(optLabel);
+            btn.title = opt.textContent.trim();
           }
           if (opt.disabled) btn.disabled = true;
           if (opt.value === sel.value) {
@@ -1131,6 +915,7 @@ function readCsrfToken() {
             sel.dispatchEvent(new Event('change', { bubbles: true }));
             syncLabel();
             closeUiSelects();
+            toggle.focus({ preventScroll: true });
           });
           menu.appendChild(btn);
         });
@@ -1171,7 +956,9 @@ function readCsrfToken() {
           toggle.setAttribute('aria-expanded', 'true');
           menu.hidden = false;
           placeUiSelectMenu(wrap);
-          requestAnimationFrame(() => placeUiSelectMenu(wrap));
+          /* A long list opens at the chosen option, not at its start. */
+          const chosen = menu.querySelector('button.active');
+          if (chosen) menu.scrollTop = chosen.offsetTop - (menu.clientHeight - chosen.offsetHeight) / 2;
         }
       });
       /* Stop label-associated native activation (desktop + mobile) */
@@ -1211,9 +998,14 @@ function readCsrfToken() {
       scope.querySelectorAll('select').forEach(enhanceSelect);
     }
     /* Reposition open menus when the soft keyboard resizes the visual viewport */
+    let menusFrame = 0;
     function repositionOpenUiMenus(){
-      document.querySelectorAll('.ui-select.open').forEach((wrap) => placeUiSelectMenu(wrap));
-      document.querySelectorAll('.row-actions.open').forEach((wrap) => placeRowMenu(wrap));
+      if (menusFrame) return;
+      menusFrame = requestAnimationFrame(() => {
+        menusFrame = 0;
+        document.querySelectorAll('.ui-select.open').forEach((wrap) => placeUiSelectMenu(wrap));
+        document.querySelectorAll('.row-actions.open').forEach((wrap) => placeRowMenu(wrap));
+      });
     }
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', repositionOpenUiMenus);
@@ -1255,32 +1047,57 @@ function readCsrfToken() {
         e.stopPropagation();
       }
     }, true);
+    /* The keyboard walks an open menu: arrows, Home and End move, Escape closes and goes back to the button, Tab
+       closes. An arrow on a closed list opens it. */
+    function openMenu(){
+      const list = document.querySelector('.ui-select.open');
+      if (list) return { menu: list._portedMenu, button: list.querySelector('.ui-select-toggle') };
+      const row = document.querySelector('.row-actions.open');
+      if (!row) return null;
+      const button = [...row.querySelectorAll('.row-actions-toggle')].find((b) => b.offsetParent);
+      return { menu: document.querySelector('.row-actions-menu.is-ported'), button };
+    }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeUiSelects();
-    });
-    /* Soft keyboard fires window resize — reposition instead of closing so the
-       menu stays glued to the field inside modals. */
-    window.addEventListener('resize', () => {
-      if (document.querySelector('.ui-select.open, .row-actions.open')) {
-        repositionOpenUiMenus();
+      const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+      let at = openMenu();
+      if (!at) {
+        const button = arrow && e.target.closest && e.target.closest('.ui-select-toggle, .row-actions-toggle');
+        if (!button || button.disabled) return;
+        button.click();
+        at = openMenu();
+      }
+      if (!at || !at.menu) return;
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        closeUiSelects();
+        closeRowActions();
+        if (at.button) at.button.focus({ preventScroll: true });
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); }
         return;
       }
-      closeUiSelects();
-    });
+      if (!arrow && e.key !== 'Home' && e.key !== 'End') return;
+      if (e.target.matches && e.target.matches('input, textarea')) return;
+      const items = [...at.menu.querySelectorAll('button, a.btn')].filter((b) => !b.disabled && b.offsetParent);
+      if (!items.length) return;
+      e.preventDefault();
+      const now = items.indexOf(document.activeElement);
+      const chosen = Math.max(0, items.findIndex((b) => b.classList.contains('active')));
+      let next = now < 0 ? chosen : (now + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      if (e.key === 'Home') next = 0;
+      if (e.key === 'End') next = items.length - 1;
+      items[next].focus();
+    }, true);
+    /* The keyboard and a turned phone resize the window: the menu stays with its button. */
+    window.addEventListener('resize', repositionOpenUiMenus);
+    /* A page or a window that scrolls under an open menu closes it: a menu that follows from script trails the
+       finger by a frame. Its own scroll, and the last pixels of a scroll it was opened in, do not count. */
     window.addEventListener('scroll', (e) => {
-      const openSel = document.querySelector('.ui-select.open');
-      const openRow = document.querySelector('.row-actions.open');
-      if (!openSel && !openRow) return;
+      const at = openMenuAt && openMenu();
+      if (!at || !at.button) return;
       if (e.target && e.target.closest && e.target.closest('.ui-select-menu, .row-actions-menu')) return;
-      const host = openSel || openRow;
-      const modal = host && host.closest('.ui-modal, .modal, dialog, [role="dialog"]');
-      if (modal && e.target && (e.target === modal || modal.contains(e.target))) {
-        repositionOpenUiMenus();
-        return;
-      }
+      if (!window.panelMenus.hasMoved(openMenuAt, at.button.getBoundingClientRect())) return;
       closeUiSelects();
       closeRowActions();
-    }, true);
+    }, { capture: true, passive: true });
 
     document.addEventListener('click', (e) => {
       const toggle = e.target.closest('.row-actions-toggle');
@@ -1298,7 +1115,6 @@ function readCsrfToken() {
           });
           /* Port immediately so fixed menu is not trapped by .table-wrap overflow */
           placeRowMenu(wrap);
-          requestAnimationFrame(() => placeRowMenu(wrap));
         }
         return;
       }
@@ -1312,16 +1128,6 @@ function readCsrfToken() {
         closeUiSelects();
       }
     });
-    window.addEventListener('resize', closeRowActions);
-    window.addEventListener('scroll', (e) => {
-      if (!document.querySelector('.row-actions.open')) return;
-      /* ignore scrolls inside the open menu or a nested select popup */
-      if (e.target && e.target.closest && (
-        e.target.closest('.row-actions-menu') || e.target.closest('.ui-select-menu')
-      )) return;
-      closeRowActions();
-    }, true);
-
     /* Lightweight modals — always render on document.body above sidebar */
     const modalHomes = new WeakMap();
     let modalScrollLockDepth = 0;
@@ -1446,7 +1252,15 @@ function readCsrfToken() {
       return modal.contains(scroller);
     }
 
+    /* One gesture asks for the same place many times; reading styles on every move would hold the scroll back. */
+    let scrollerOf = { start: null, node: null };
     function findScrollableAncestor(start, modal){
+      if (scrollerOf.start !== start || !scrollerOf.node || !scrollerOf.node.isConnected) {
+        scrollerOf = { start, node: scrollableAncestor(start, modal) };
+      }
+      return scrollerOf.node;
+    }
+    function scrollableAncestor(start, modal){
       let node = start;
       while (node && node !== modal && node !== document.body) {
         if (node.nodeType === 1) {
@@ -1500,6 +1314,7 @@ function readCsrfToken() {
       const onTouchStart = (e) => {
         if (!e.touches || !e.touches.length) return;
         touchStartY = e.touches[0].clientY;
+        scrollerOf.start = null;
       };
       modalTouchGuard = (e) => {
         if (!document.body.classList.contains('modal-open')) return;
@@ -4574,111 +4389,6 @@ const root = document.getElementById('upd-root');
     boot();
   }
 })();
-
-/* === Sidebar section accordion (no work-mode tabs) ===
-   Web panel and bot sections start open together; the PasarGuard section is exclusive
-   with them (rules in nav-accordion.js). A page inside PasarGuard opens only that section. */
-(function initNavWorkModes() {
-  function boot() {
-    var nav = document.querySelector('[data-side-nav]');
-    if (!nav) return;
-
-    function sectionFromPath(pathname, search) {
-      var path = pathname || '/';
-      var q = search || '';
-      if (path.indexOf('/help') === 0) return ''; /* help is a bottom chip, not an accordion */
-      if (path.indexOf('/pg') === 0) return 'pg';
-      if (path === '/home' || path.indexOf('/inbox') === 0 || path.indexOf('/security') === 0) {
-        return 'system';
-      }
-      if (path.indexOf('/settings') === 0) {
-        var tab = 'welcome';
-        try { tab = new URLSearchParams(q).get('tab') || 'welcome'; } catch (_) {}
-        if (['backup', 'pwa', 'ssl', 'update'].indexOf(tab) >= 0) return 'system';
-        return 'shop';
-      }
-      if (path.indexOf('/shop-settings') === 0) return 'shop';
-      var shopPrefixes = [
-        '/dashboard', '/users', '/finance', '/orders', '/payments', '/plans',
-        '/broadcast', '/loyalty', '/message-variables', '/resellers', '/tickets'
-      ];
-      for (var i = 0; i < shopPrefixes.length; i++) {
-        if (path === shopPrefixes[i] || path.indexOf(shopPrefixes[i] + '/') === 0) return 'shop';
-      }
-      return 'system';
-    }
-
-    function activeSectionKey() {
-      var active = nav.querySelector('.nav-item.active');
-      if (active) {
-        var parent = active.closest('.nav-section[data-nav-mode]');
-        if (parent) return parent.getAttribute('data-nav-mode');
-      }
-      return sectionFromPath(location.pathname, location.search);
-    }
-
-    /* Fallback keeps the sidebar usable when a cached page and an older script mix. */
-    var rules = window.PGClockNavAccordion || {
-      defaultOpenKeys: function (active, all) { return all; },
-      afterToggle: function (open, key) {
-        return open.indexOf(key) < 0 ? open.concat(key) : open.filter(function (k) { return k !== key; });
-      }
-    };
-
-    function sectionKeys() {
-      var keys = [];
-      nav.querySelectorAll('.nav-section[data-nav-mode]').forEach(function (section) {
-        keys.push(section.getAttribute('data-nav-mode'));
-      });
-      return keys;
-    }
-
-    function openSectionKeys() {
-      var keys = [];
-      nav.querySelectorAll('.nav-section[data-nav-mode]:not(.is-collapsed)').forEach(function (section) {
-        keys.push(section.getAttribute('data-nav-mode'));
-      });
-      return keys;
-    }
-
-    function setOpenSections(openKeys, scrollToActive) {
-      nav.querySelectorAll('.nav-section[data-nav-mode]').forEach(function (section) {
-        var btn = section.querySelector('[data-nav-collapse]');
-        var collapsed = openKeys.indexOf(section.getAttribute('data-nav-mode')) < 0;
-        section.classList.toggle('is-collapsed', collapsed);
-        if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-      });
-      /* Only scroll when the active link is in an *open* section — scrolling a
-         display:none item in a just-collapsed accordion caused sidebar jump/lag. */
-      if (!scrollToActive) return;
-      var active = nav.querySelector('.nav-section[data-nav-mode]:not(.is-collapsed) .nav-item.active');
-      if (active && typeof active.scrollIntoView === 'function') {
-        try { active.scrollIntoView({ block: 'nearest' }); } catch (_) {}
-      }
-    }
-
-    setOpenSections(rules.defaultOpenKeys(activeSectionKey(), sectionKeys()), true);
-
-    nav.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-nav-collapse]');
-      if (!btn || !nav.contains(btn)) return;
-      e.preventDefault();
-      var key = btn.getAttribute('data-nav-collapse');
-      var section = btn.closest('.nav-section');
-      if (!section || !key) return;
-      setOpenSections(rules.afterToggle(openSectionKeys(), key, sectionKeys()), false);
-      /* Drop sticky focus chrome after tap (iOS/PWA) */
-      if (typeof btn.blur === 'function') btn.blur();
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
-})();
-
 
 /* Risk-color tag picker — reliable radio selection inside fragment modals
    (WebKit previously dropped zero-size radios so saves looked like no-ops). */

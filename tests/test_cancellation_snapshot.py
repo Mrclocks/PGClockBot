@@ -189,7 +189,7 @@ class CancellationsPageTests(RoutesHarness):
         response = await self.client.get("/finance?tab=cancellations", headers={"cookie": cookie})
         self.assertEqual(response.status_code, 200)
         body = response.text
-        for expected in ("آخرین اتصال", "۴ روز پیش", "&lt;i&gt;Streisand&lt;/i&gt;", "(۲۵٪)", "لغو قبلی: ۱ بار"):
+        for expected in ("آخرین اتصال", "۴ روز پیش", "&lt;i&gt;Streisand&lt;/i&gt;", "(۲۵٪)", "<dt>لغو قبلی</dt><dd>۱ بار"):
             self.assertIn(expected, body)
         self.assertNotIn("<i>Streisand</i>", body)
         self.assertNotIn("OtherShopClient", body)

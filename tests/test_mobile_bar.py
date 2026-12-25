@@ -194,12 +194,13 @@ class RouteTests(StoreTestCase):
         self.assertEqual(await self.stored(), "plans,pg_users,home")
 
     async def test_the_bar_on_every_page_follows_the_saved_order(self) -> None:
-        # This probe's owner has no PasarGuard login, so pg_nodes is skipped and the default order fills in.
+        # This probe's owner has no PasarGuard login, so pg_nodes is skipped and the panel's areas fill the bar;
+        # «تنظیمات», whose list holds everything else, always closes it.
         await self.post(OWNER, bar_slot_1="plans", bar_slot_2="pg_nodes", bar_slot_3="tickets")
         page = (await self.client.get("/probe")).text
         bar_html = page.split("data-bottom-dock>")[1].split("</nav>")[0]
         self.assertEqual(re.findall(r'<a href="([^"]+)" class="bottom-dock-item', bar_html),
-                         ["/plans", "/tickets", "/home", "/finance"])
+                         ["/plans", "/tickets", "/home", "/users", "/panel-settings"])
 
     async def test_reset_returns_to_the_default_order(self) -> None:
         await self.post(OWNER, bar_slot_1="plans")

@@ -2,7 +2,7 @@
 {# «Back to defaults» for one settings tab. Expects: tab, reset_action, reset_tabs; optional reset_confirm. #}
 {% if reset_tabs and tab in reset_tabs %}
 <form method="post" action="{{ reset_action }}" class="settings-reset-form"
-      data-confirm="{{ reset_confirm|default('همهٔ متن‌ها و رنگ‌های همین بخش به پیش‌فرض ربات برمی‌گردد و تغییرهای شما در این بخش پاک می‌شود. ادامه می‌دهید؟') }}"
+      data-confirm="{{ reset_confirm|default('متن‌ها و رنگ‌های این بخش به پیش‌فرض برگردد؟ تغییرهای شما پاک می‌شود.') }}"
       data-confirm-title="بازگردانی به پیش‌فرض" data-confirm-danger="1" data-confirm-label="بازگردانی">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
   <input type="hidden" name="reset_defaults" value="1">

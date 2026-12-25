@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from app.services.numbers import to_fa_digits
 from app.services import pg_access
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
 from app.services.pg_access import PG_CHECK_TIMEOUT_MSG
 from app.services.setup_wizard import web_port_matches_pg_url
 
@@ -133,6 +134,9 @@ async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
         raise PgConnectionError(PG_CHECK_TIMEOUT_MSG) from None
     if not caps.get("ok"):
         detail = caps.get("error") or "نامعتبر"
+        if caps.get("fault") not in (None, LinkFault.LOGIN.value, LinkFault.UNKNOWN.value):
+            # The panel never judged the login, so blaming the password would send the admin the wrong way.
+            raise PgConnectionError(PASARGUARD_ERRORS[LinkFault(caps["fault"])])
         cause = "آدرس یا کلید API اشتباه" if credentials.api_key else "آدرس، نام کاربری یا رمز اشتباه"
         raise PgConnectionError(
             f"ورود به پاسارگارد ناموفق بود: {detail}. علت محتمل: {cause}. "

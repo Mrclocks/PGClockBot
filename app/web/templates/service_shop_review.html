@@ -4,10 +4,10 @@
 {% block title %}سرویس‌های در انتظار تعیین فروشگاه{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('users', 'سرویس‌های در انتظار تعیین فروشگاه', help='shop-isolation') }}
+{{ page_header('users', 'سرویس‌های در انتظار تعیین فروشگاه', help='shop-isolation', back='/home', back_label='امروز') }}
 
 <div class="card">
-  <p class="muted">فروشندهٔ این سرویس‌ها از روی سفارش معلوم نشد: مشتری به یک فروشگاه منتسب است ولی از جای دیگر هم خرید کرده. تا فروشگاه تعیین نشود، سرویس به هیچ‌کس نشان داده نمی‌شود و عملی روی آن انجام نمی‌شود.</p>
+  <p class="muted">معلوم نیست کدام فروشگاه این سرویس‌ها را فروخته. تا تعیین نکنید، کسی آن‌ها را نمی‌بیند.</p>
 </div>
 
 <div class="card card-flush">
@@ -24,7 +24,7 @@
           <td class="li-title"><bdi dir="ltr">{{ row.pg_username }}</bdi> <span class="muted">#{{ row.service_id }}</span></td>
           <td class="li-value"><span class="li-only">مشتری </span>{{ row.customer_id }}</td>
           <td class="li-sub"><span class="li-only">منتسب به</span> {{ 'پلتفرم' if row.attributed_shop is none else row.attributed_shop }} <span class="li-only">· خرید از {% for s in row.order_shops %}{{ 'پلتفرم' if s is none else s }}{% if not loop.last %}، {% endif %}{% else %}—{% endfor %}</span></td>
-          <td>{% for s in row.order_shops %}{{ 'پلتفرم' if s is none else s }}{% if not loop.last %}، {% endif %}{% else %}—{% endfor %}</td>
+          <td class="li-wide">{% for s in row.order_shops %}{{ 'پلتفرم' if s is none else s }}{% if not loop.last %}، {% endif %}{% else %}—{% endfor %}</td>
           <td class="col-actions">
             {% call row_actions() %}
             <form method="post" action="/service-shop-review/{{ row.service_id }}/assign" class="form-inline"

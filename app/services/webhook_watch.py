@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import ResellerProfile
 from app.services.home_overview import check_bot_connection
+from app.services.link_errors import LinkFault
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 from app.services.secret_box import hash_bot_token
@@ -64,6 +65,7 @@ RESULT_TEXT = {
 }
 
 TOKEN_FORMAT_INVALID = "قالب توکن درست نیست؛ توکن کامل را از @BotFather کپی کنید."
+TOKEN_KEPT = "توکن قبلی دست نخورد."
 TOKEN_REFUSED = "تلگرام این توکن را نپذیرفت؛ توکن قبلی دست نخورد."
 TOKEN_OF_A_SHOP = "این توکن مال ربات یکی از فروشگاه‌هاست و نمی‌تواند ربات اصلی باشد."
 
@@ -224,5 +226,6 @@ async def verify_main_bot_token(session: AsyncSession, token: str) -> str:
         raise ValueError(TOKEN_OF_A_SHOP)
     probe = await check_bot_connection(token)
     if not probe.get("ok") or not probe.get("username"):
-        raise ValueError(TOKEN_REFUSED)
+        unreachable = probe.get("fault") not in (None, LinkFault.LOGIN.value)
+        raise ValueError(f"{probe['error']} {TOKEN_KEPT}" if unreachable else TOKEN_REFUSED)
     return str(probe["username"])

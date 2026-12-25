@@ -7,7 +7,7 @@
 {% block title %}پست {{ post.id }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('send', 'پست ' ~ (post.id | fa), back=page_path, back_label='کانال‌ها') %}
+{% call(slot) page_header('send', 'پست ' ~ (post.id | fa), help='channels', back=page_path, back_label='کانال‌ها') %}
   {%- if slot == 'more' %}
   {% if row.status == 'scheduled' %}
   <form method="post" action="{{ page_path }}/posts/{{ post.id }}/cancel"
@@ -41,17 +41,17 @@
       {% if post.button_mode == 'tap' or row.stats.taps %}
       <li><span class="bc-line-copy"><strong>لمس دکمه‌ها</strong><small>هر لمس شمرده می‌شود؛ {{ row.stats.tappers | num }} نفر لمس کردند</small></span><span class="bc-line-value">{{ row.stats.taps | num }}</span></li>
       {% endif %}
-      <li><span class="bc-line-copy"><strong>ورود از دکمه‌ها</strong><small>هر نفر یک بار؛ لمسی که به ربات نرسد شمرده نمی‌شود</small></span><span class="bc-line-value">{{ row.stats.visitors | num }}</span></li>
-      <li><span class="bc-line-copy"><strong>تازه به ربات آمده</strong><small>بعد از انتشار این پست اولین بار وارد ربات شدند</small></span><span class="bc-line-value">{{ row.stats.new_people | num }}</span></li>
+      <li><span class="bc-line-copy"><strong>ورود از دکمه‌ها</strong><small>هر نفر یک بار</small></span><span class="bc-line-value">{{ row.stats.visitors | num }}</span></li>
+      <li><span class="bc-line-copy"><strong>تازه به ربات آمده</strong><small>مشتری‌های تازه از این پست</small></span><span class="bc-line-value">{{ row.stats.new_people | num }}</span></li>
       <li><span class="bc-line-copy"><strong>خریدار</strong><small>بعد از ورود از این پست خرید تحویل‌شده داشتند</small></span><span class="bc-line-value">{{ row.stats.buyers | num }}</span></li>
       <li><span class="bc-line-copy"><strong>سفارش</strong></span><span class="bc-line-value">{{ row.stats.orders | num }}</span></li>
       <li><span class="bc-line-copy"><strong>وضعیت</strong><small><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}{% if post.source_message_id %} · ارسال با فوروارد{% endif %} · <bdi dir="ltr">{{ post.created_at | datetime }}</bdi></small></span><span class="bc-line-value">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</span></li>
     </ul>
     {% if post.error == 'buttons_missing' %}
-    <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>پست فوروارد شد ولی دکمه‌ها زیرش نیامدند. دکمه‌ها را در بخش «دکمه‌های پست» دوباره ذخیره کنید.</span></div>
+    <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>پست رفت ولی دکمه ندارد. دکمه‌ها را دوباره ذخیره کنید.</span></div>
     {% endif %}
     {% if row.status == 'review' %}
-    <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>معلوم نیست تلگرام این پست را منتشر کرد یا نه. پیش از انتشار دوباره، کانال را نگاه کنید تا پست دو بار منتشر نشود.</span></div>
+    <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>معلوم نیست پست منتشر شده باشد. اول کانال را ببینید.</span></div>
     {% endif %}
   {% endcall %}
 

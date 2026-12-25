@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed %}
+{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}هاست‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('hosts', 'هاست‌ها', 'pg', help='pg-hosts') %}
+{% call(slot) page_header('hosts', 'هاست‌ها', 'pg', help='pg-hosts', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-host-create" data-modal-load="/pg/hosts/new" data-modal-load-target="modal-pg-host-create-body">{{ act_label('ساخت هاست', 'هاست') }}</button>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
-  <h2>لیست هاست‌ها</h2>
+  <h2 class="sr-only">لیست هاست‌ها</h2>
   {% if load_err and not hosts %}
   {{ load_failed(load_err, '/pg/hosts') }}
   {% elif not hosts %}
@@ -39,9 +40,9 @@
         <td class="mono"><bdi dir="ltr">{{ h.get('id') or '—' }}</bdi></td>
         <td class="li-title"><span dir="auto">{{ h.get('remark') or h.get('name') or '—' }}</span> <span class="li-only li-id" dir="ltr">(#{{ h.get('id') or '—' }})</span></td>
         <td class="mono col-hide-sm li-sub"><bdi dir="ltr">{{ addr_text or '—' }}<span class="li-only">{% if h.get('port') %}:{{ h.get('port') }}{% endif %}</span></bdi><span class="li-only">· <bdi dir="ltr">{{ h.get('inbound_tag') or '—' }}</bdi></span></td>
-        <td class="mono col-hide-sm"><bdi dir="ltr">{{ h.get('port') or '—' }}</bdi></td>
-        <td class="mono col-hide-sm"><bdi dir="ltr">{{ h.get('inbound_tag') or '—' }}</bdi></td>
-        <td class="li-badge">{% if h.get('is_disabled') %}<span class="badge warn">خاموش</span>{% else %}<span class="badge active">فعال</span>{% endif %}</td>
+        <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ h.get('port') or '—' }}</bdi></td>
+        <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ h.get('inbound_tag') or '—' }}</bdi></td>
+        <td class="li-badge">{% if h.get('is_disabled') %}<span class="badge neutral">خاموش</span>{% else %}<span class="badge active">روشن</span>{% endif %}</td>
         <td class="col-actions">
           {% if (can_update or can_delete) and h.get('id') %}
           {% call row_actions() %}

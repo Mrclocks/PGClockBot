@@ -10,7 +10,7 @@
 <div class="ui-modal ds{% if is_open %} open{% endif %}" id="{{ mid }}"{% if not is_open %} hidden{% endif %}>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ mid }}-title">
-    {{ ds_modal_head('message', 'دلیل تازه' if key == 'new' else (title if is_system else 'ویرایش دلیل'), mid ~ '-title') }}
+    {{ ds_modal_head('message', 'دلیل جدید' if key == 'new' else (title if is_system else 'ویرایش دلیل'), mid ~ '-title') }}
     <form method="post" action="/receipt-reasons/{{ key }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
@@ -18,18 +18,18 @@
         {% if not is_system %}
         <label class="form-field">عنوان
           <input name="title" required maxlength="{{ title_max }}" value="{{ d.title if d else '' }}" placeholder="مثلاً: واریز از کارت شخص دیگر" />
-          <small class="muted">فقط شما و همکارانتان این را روی دکمهٔ دلیل می‌بینید.</small>
+          <small class="muted">فقط همکاران می‌بینند.</small>
         </label>
         {% endif %}
         <label class="form-field">پیام مشتری
           <textarea name="customer_text" required maxlength="{{ customer_text_max }}" rows="3">{{ d.customer_text if d else '' }}</textarea>
-          <small class="muted">زیر متن «رد پرداخت» برای مشتری فرستاده می‌شود؛ محترمانه و بدون اتهام بنویسید.</small>
+          <small class="muted">همین متن برای مشتری می‌رود.</small>
         </label>
       {% endcall %}
       {% call ds_sec('امتیاز اعتماد') %}
         <div class="form-field"><span>کسر امتیاز</span>
           {{ num_stepper('penalty', d.penalty if d else 0, 5, 0, penalty_max, aria_label='کسر امتیاز') }}
-          <small class="muted">با این دلیل، این مقدار از امتیاز اعتماد مشتری کم می‌شود. صفر یعنی بی‌اثر.</small>
+          <small class="muted">۰ یعنی بی‌اثر</small>
         </div>
         {% set days = d.duration_days if d and d.duration_days is integer else none %}
         <label class="form-field">مدت اثر
@@ -41,7 +41,7 @@
         </label>
       {% endcall %}
       {% call ds_sec('نمایش') %}
-        <div class="ds-rows">{{ ds_switch('is_enabled', 'نمایش در فهرست رد', 'خاموش: دلیل می‌ماند ولی موقع رد رسید دیده نمی‌شود.', d.is_enabled if d else true, id=mid ~ '-enabled') }}</div>
+        <div class="ds-rows">{{ ds_switch('is_enabled', 'نمایش در فهرست رد', 'خاموش: موقع رد رسید دیده نمی‌شود', d.is_enabled if d else true, id=mid ~ '-enabled') }}</div>
       {% endcall %}
       {{ ds_foot('افزودن دلیل' if key == 'new' else 'ذخیرهٔ دلیل') }}
     </form>
@@ -52,21 +52,14 @@
 {% block title %}دلیل‌های رد رسید{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'دلیل‌های رد رسید', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
+{% call(slot) page_header('payments', 'دلیل‌های رد رسید', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
   {%- if slot == 'primary' and can_add %}
-  <button type="button" class="btn" data-modal-open="modal-reason-new">{{ act_label('دلیل تازه', 'دلیل') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-reason-new">{{ act_label('دلیل جدید', 'دلیل') }}</button>
   {%- endif %}
 {% endcall %}
 
-<div class="card">
-  <h2>امتیاز اعتماد چطور حساب می‌شود؟</h2>
-  {% for paragraph in score_explainer %}<p class="muted">{{ paragraph }}</p>
-  {% endfor %}
-</div>
-
 <div class="card card-flush">
-  <div class="card-flush-head"><h2>دلیل‌ها</h2></div>
-  <p class="muted card-flush-note">موقع رد رسید یکی از این‌ها انتخاب می‌شود و متنش برای مشتری می‌رود. تا {{ max_custom | num }} دلیل اختصاصی می‌توانید اضافه کنید.</p>
+  <h2 class="sr-only">دلیل‌ها</h2>
   <div class="table-wrap"><table class="table-compact table-list-sm">
     <thead><tr>
       <th>دلیل</th><th class="col-hide-sm">پیام مشتری</th><th>کسر امتیاز</th><th class="col-status">وضعیت</th>
@@ -106,6 +99,11 @@
     </tbody>
   </table></div>
 </div>
+
+{% call ds_sec('امتیاز اعتماد چیست؟', fold='چطور کم و زیاد می‌شود') %}
+  {% for paragraph in score_explainer %}<p class="muted text-flush">{{ paragraph }}</p>
+  {% endfor %}
+{% endcall %}
 </div>
 
 {% if can_add %}{{ reason_modal('new', reopen_draft if reopen_key == 'new' else none, reopen_key == 'new') }}{% endif %}

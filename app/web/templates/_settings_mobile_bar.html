@@ -1,20 +1,17 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Phone bottom bar settings (System settings → «ظاهر و برند»). Expects: mobile_bar (slots, groups).
-   Each slot is a page from the sidebar or «خودکار»; «منو» always closes the bar. #}
+   Each slot is a page from the sidebar or «خودکار»; «تنظیمات» always closes the bar. #}
 {% set bar = mobile_bar %}
 {% set slot_names = ['جایگاه اول (راست)', 'جایگاه دوم', 'جایگاه سوم', 'جایگاه چهارم'] %}
 <form method="post" action="/settings/mobile-bar" class="settings-form" id="mobile-bar">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <div class="card settings-card">
     <h2>نوار موبایل</h2>
-    <p class="muted update-card-caption">
-      صفحه‌های نوار پایین گوشی، از راست به چپ؛ «منو» همیشه آخر است. جایگاه «خودکار»، و صفحه‌ای که کسی اجازه‌اش را
-      ندارد، با ترتیب پیش‌فرض پر می‌شود: داشبورد، مرکز اقدام، مالی، کاربران.
-    </p>
+    <p class="muted update-card-caption">از راست به چپ؛ «تنظیمات» همیشه آخر است.</p>
     <div class="settings-grid">
       {% for current in bar.slots %}
       <div class="setting-item">
-        <label>{{ slot_names[loop.index0] }}
+        <label class="setting-line"><span class="setting-copy">{{ slot_names[loop.index0] }}</span>
           <select name="bar_slot_{{ loop.index }}">
             <option value=""{% if not current %} selected{% endif %}>خودکار</option>
             {% for section, choices in bar.groups %}

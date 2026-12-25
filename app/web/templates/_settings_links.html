@@ -2,12 +2,9 @@
 <div class="card settings-card">
   <h2>لینک‌های سریع ربات</h2>
   {% if bot_username %}
-  <p class="muted update-card-caption">
-    ربات: <span dir="ltr">@{{ bot_username }}</span> — لینک را برای کاربر بفرستید تا مستقیم وارد همان بخش شود.
-    لینک تمدید یک سرویس مشخص در کارت همان مشتری، و لینک هر کد هدیه در صفحهٔ کدهای هدیه است.
-  </p>
+  <p class="muted update-card-caption">مشتری با این لینک‌ها مستقیم به همان بخش <span dir="ltr">@{{ bot_username }}</span> می‌رود.</p>
   {% else %}
-  <p class="flash warn">یوزرنیم ربات مشخص نیست — اول اتصال ربات را در تنظیمات سیستم › «اتصال ربات و پاسارگارد» درست کنید.</p>
+  <p class="flash warn">اول ربات را در تنظیمات وصل کنید.</p>
   {% endif %}
   <div class="form-stack magic-links-stack">
     {% for link in quick_links or [] %}

@@ -1,5 +1,5 @@
 {# Shared Persian labels — works even if Python filters are not registered yet #}
-{% from "_icons.html" import icon, label_icon %}
+{% from "_icons.html" import icon, icon_tile, label_icon %}
 
 {# Capsule numeric stepper: [ − ] [ input ] [ + ] (dir=ltr). Negatives allowed unless min set. #}
 {% macro num_stepper(name, value=0, step=1, min=None, max=None, inputmode='numeric', aria_label='', class_name='') -%}
@@ -88,7 +88,7 @@
 {%- endmacro %}
 
 {% macro oversell_create_switch() -%}
-{{ switch('allow_volume_oversell', 'اجازه فروش بیش از سقف حجم', checked=false, help='خاموش: فروش این نماینده از سقف حجم اشتراکش بیشتر نمی‌شود. روشن: محدودیتی نیست. برای پلن PAYG اثری ندارد. بعداً از صفحهٔ ویرایش نماینده هم قابل تغییر است.') }}
+{{ switch('allow_volume_oversell', 'اجازه فروش بیش از سقف حجم', checked=false, help='خاموش: تا سقف حجم اشتراکش می‌فروشد') }}
 {%- endmacro %}
 
 {# The owner's choice for one new representative; empty follows its package. ``show_when``: _ds.html. #}
@@ -99,7 +99,7 @@
     <option value="on">دارد</option>
     <option value="off">ندارد</option>
   </select>
-  <small class="muted">حجم زیرنماینده‌ها از بستهٔ همین نماینده کم می‌شود؛ در PAYG از کیف پولش. برای PAYG با قیمت هر کاربر اثری ندارد. بعداً از ویرایش نماینده هم عوض می‌شود.</small>
+  <small class="muted">حجم زیرنماینده‌ها از همین بسته یا کیف پول کم می‌شود.</small>
 </label>
 {%- endmacro %}
 
@@ -117,7 +117,7 @@
 {% macro row_actions() -%}
 <div class="row-actions">
   <button type="button" class="row-actions-toggle row-actions-toggle--icon" aria-label="عملیات" aria-expanded="false" aria-haspopup="true">
-    {{ icon('dots-v', 'ico') }}
+    {{ icon('dots', 'ico') }}
   </button>
   <button type="button" class="row-actions-toggle row-actions-toggle--label" aria-label="عملیات" aria-expanded="false" aria-haspopup="true">
     <span>عملیات</span>
@@ -134,22 +134,93 @@
         class="btn btn-sm btn-ghost inbox-dismiss-btn"
         data-inbox-dismiss="{{ alert_key }}"
         {% if entity_id %}data-inbox-entity="{{ entity_id }}"{% endif %}
-        aria-label="حذف اعلان">{{ icon('trash', 'btn-ico') }}حذف</button>
+        >{{ icon('eye-off', 'btn-ico') }}پنهان کن</button>
 {%- endmacro %}
 
-{# A row of page counters (DESIGN_SYSTEM.md §6): one compact cell per figure, three across on phones. Each cell is a
-   filter link: ``cells`` holds dicts with label, value (already formatted, e.g. ``n | num``), icon, href and active.
-   This file uses no filters, so it renders in any environment that imports it. #}
-{% macro stat_strip(cells, label) -%}
-<nav class="stat-strip" aria-label="{{ label }}">
-  {%- for cell in cells %}
-  <a class="stat-cell{% if cell.active %} is-active{% endif %}" href="{{ cell.href }}"{% if cell.active %} aria-current="true"{% endif %}>
-    <span class="stat-cell-ico" aria-hidden="true">{{ icon(cell.icon) }}</span>
-    <span class="stat-cell-label">{{ cell.label }}</span>
-    <strong class="stat-cell-value">{{ cell.value }}</strong>
+{# The one or two states of a list that call for action, with how many rows each has: a link that shows only those
+   rows, and all rows again when it is on. A state no row is in is left out. ``items``: {label, icon, count, count_text, href, active}. #}
+{% macro attention_chips(items, label) -%}
+{%- set shown = namespace(any=false) -%}
+{%- for item in items if item.count or item.active %}{% set shown.any = true %}{% endfor -%}
+{%- if shown.any %}
+<nav class="attention-chips" aria-label="{{ label }}">
+  {%- for item in items if item.count or item.active %}
+  <a class="attention-chip{% if item.active %} is-active{% endif %}" href="{{ item.href }}"{% if item.active %} aria-current="true"{% endif %}>
+    {{- icon(item.icon, 'btn-ico') }}{{ item.label }} <b>{{ item.count_text }}</b>
+    {%- if item.active %}{{ icon('close', 'btn-ico') }}<span class="sr-only">، نمایش همه</span>{% endif -%}
   </a>
   {%- endfor %}
 </nav>
+{%- endif %}
+{%- endmacro %}
+
+{# The one filter control of a list: a capsule with the filter in effect, opening the panel's popup menu. ``groups`` is a
+   list of ``{title, options}``; the first option of a group is its «همه». An option is ``{label, href, active, count}``.
+   The page keeps its filters as links, so it also works without a script (DESIGN_SYSTEM.md §۵). #}
+{% macro filter_menu(groups, label='فیلتر') -%}
+{%- set ns = namespace(text='', on=false) -%}
+{%- for group in groups %}{% for option in group.options %}{% if option.active and not loop.first and not ns.on %}{% set ns.text = option.label %}{% set ns.on = true %}{% endif %}{% endfor %}{% endfor -%}
+<div class="row-actions filter-menu{% if ns.on %} is-on{% endif %}">
+  <button type="button" class="row-actions-toggle filter-menu-toggle" aria-label="{{ label }}: {{ ns.text or groups[0].options[0].label }}" aria-expanded="false" aria-haspopup="true">
+    {{ icon('filter') }}<span>{{ ns.text or groups[0].options[0].label }}</span>{{ icon('chev-down', 'ico-caret') }}
+  </button>
+  <nav class="row-actions-menu filter-menu-list" aria-label="{{ label }}">
+    {%- for group in groups %}
+    {%- if groups | length > 1 %}<p class="filter-menu-title">{{ group.title }}</p>{% endif %}
+    {%- for option in group.options %}
+    <a class="btn btn-ghost btn-sm" href="{{ option.href }}"{% if option.active %} aria-current="page"{% endif %}>{{ icon('check', 'btn-ico') }}<span>{{ option.label }}</span>{% if option.count is defined and option.count is not none %}<small>{{ option.count | num }}</small>{% endif %}</a>
+    {%- endfor %}
+    {%- endfor %}
+  </nav>
+</div>
+{%- endmacro %}
+
+{# Rows that lead to a neighbour page, above a list («گزارش قطعی» on the tickets page): never a second tab strip.
+   ``rows`` are dicts with label, href, icon and an optional value shown at the end of the row. #}
+{% macro page_links(rows) -%}
+{%- if rows %}
+<div class="ds page-links"><div class="hub-list">
+  {%- for row in rows %}
+  <a class="hub-row" href="{{ row.href }}">{{ icon_tile(row.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+  {%- endfor %}
+</div></div>
+{%- endif %}
+{%- endmacro %}
+
+{# One piece of work that waits for a decision: its subject, one muted line, an amount, and what can be done about it
+   as buttons under the row (the caller). ``sub`` and ``value`` may be markup. #}
+{% macro todo_row(icon_name, title, sub='', value='', unit='', tone=None) -%}
+<article class="todo-row">
+  {{ icon_tile(icon_name, tone, class_name='hub-ico') }}
+  <div class="todo-copy"><strong dir="auto" data-find-text>{{ title }}</strong>{% if sub %}<small>{{ sub }}</small>{% endif %}</div>
+  {%- if value %}<div class="todo-value"><b>{{ value }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}</div>{% endif %}
+  <div class="todo-acts">{{ caller() }}</div>
+</article>
+{%- endmacro %}
+
+{# Search and «روشن / خاموش» for a list that is already whole on the page (list-find.js). ``target`` is the id of the
+   element that holds the rows; a row says ``data-state="on|off"``. Hidden until the script runs. #}
+{% macro list_find(target, placeholder, states=true) -%}
+<div class="search-bar" data-list-find="{{ target }}" role="search" hidden>
+  <label class="search-bar-field"><input type="search" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" autocomplete="off" /></label>
+  <span class="search-submit" aria-hidden="true">{{ icon('search') }}</span>
+  {%- if states %}
+  <div class="row-actions filter-menu">
+    <button type="button" class="row-actions-toggle filter-menu-toggle" aria-label="فیلتر وضعیت" aria-expanded="false" aria-haspopup="true">{{ icon('filter') }}<span data-find-label>همه</span>{{ icon('chev-down', 'ico-caret') }}</button>
+    <div class="row-actions-menu filter-menu-list">
+      {%- for value, label in [('', 'همه'), ('on', 'روشن'), ('off', 'خاموش')] %}
+      <button type="button" class="btn btn-ghost btn-sm" data-find-state="{{ value }}"{% if not value %} aria-current="true"{% endif %}>{{ icon('check', 'btn-ico') }}<span>{{ label }}</span></button>
+      {%- endfor %}
+    </div>
+  </div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{# «روشن / خاموش» of anything the shop can switch: green and grey, the same words everywhere. #}
+{% macro on_off(is_on) -%}
+<span class="badge {{ 'active' if is_on else 'neutral' }}">{{ 'روشن' if is_on else 'خاموش' }}</span>
 {%- endmacro %}
 
 {# An empty list (DESIGN_SYSTEM.md §6-3): the icon of its subject in a tinted square, one sentence saying why it is
@@ -184,14 +255,17 @@
 <th class="col-select" scope="col">
   <label class="table-select-all" title="انتخاب همه">
     <input type="checkbox" class="table-bulk-check table-select-all-input" aria-label="انتخاب همه" />
+    <span class="table-select-all-text" aria-hidden="true">{{ icon('check-all') }}انتخاب همه</span>
   </label>
 </th>
 {%- endmacro %}
 
-{% macro table_select_cell(row_id) -%}
+{# ``mark`` is a letter or a short number for the row (a name's first letter, a plan's volume): the select circle shows
+   it and turns into a check when it is chosen, so one circle is both the row's picture and its select box. #}
+{% macro table_select_cell(row_id, mark='') -%}
 <td class="col-select">
   <label class="table-select-row">
-    <input type="checkbox" class="table-bulk-check table-select-input" value="{{ row_id }}" aria-label="انتخاب ردیف" />
+    <input type="checkbox" class="table-bulk-check table-select-input" value="{{ row_id }}" aria-label="انتخاب ردیف"{% if mark %} data-mark="{{ mark }}"{% endif %} />
   </label>
 </td>
 {%- endmacro %}
@@ -203,7 +277,7 @@
   <div class="table-bulk-actions">
     {% for action in actions %}
     <button type="button"
-            class="btn btn-sm table-bulk-op {{ action.class if action.class else ('btn-warn' if action.warn else 'btn-ghost') }}"
+            class="btn btn-sm table-bulk-op {{ action.class or 'btn-ghost' }}"
             data-bulk-op="{{ action.key }}"
             hidden
             disabled
@@ -239,15 +313,16 @@
 </h2>
 {%- endmacro %}
 
-{% macro page_title(name, text, tone='brand', help=None) -%}
+{% macro page_title(name, text, tone='brand', help=None, note='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
   <h1>{{ text }}</h1>
+  {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
   {% if help %}
   {% set topic = (guide_topics or {}).get(help) %}
   {% if topic %}
   <a class="page-help-btn" href="{{ topic.href }}" aria-label="راهنمای {{ text }}" title="راهنما">
-    <span aria-hidden="true">؟</span>
+    {{ icon('help') }}
   </a>
   {% endif %}
   {% endif %}
@@ -265,21 +340,26 @@
    Help is the small «؟» right after the title, never a menu item, so a page with no extra actions has no «⋯».
    ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
-   ``capsule=false`` keeps the title row out of the phone header (the dashboard keeps the brand there). #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true) -%}
+   ``note`` is one short word group beside the title (the date on «امروز»).
+   ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true) -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
-<div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}">
+<div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
     <a class="page-back" href="{{ back }}" aria-label="بازگشت به {{ back_label or 'صفحهٔ قبل' }}">{{ icon('back') }}</a>
     {%- endif %}
-    {{ page_title(icon_name, title, tone, help) }}
+    {{ page_title(icon_name, title, tone, help, note) }}
   </div>
-  {%- if has_primary or has_more %}
-  <div class="page-head-actions">
+  {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
+  {%- if has_primary or has_more or capsule %}
+  <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
+    {%- if capsule %}
+    <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
+    {%- endif %}
     {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
@@ -306,18 +386,9 @@
 {{ icon(icon_name, 'act-ico') }}<span class="act-long" dir="auto">{{ label }}</span>{% if short %}<span class="act-short" dir="auto" aria-hidden="true">{{ short }}</span>{% endif %}
 {%- endmacro %}
 
-{# Long field helps collapse behind «راهنما»; short ones stay inline. #}
+{# The help of a setting: one short plain line under its name (DESIGN_SYSTEM.md, «متن‌ها»). #}
 {% macro setting_help(help, class_name='') -%}
-{% if help %}
-  {% if help|length > 70 %}
-  <details class="setting-help{% if class_name %} {{ class_name }}{% endif %}">
-    <summary class="setting-help-summary">راهنما</summary>
-    <div class="setting-help-body muted">{{ help }}</div>
-  </details>
-  {% else %}
-  <small class="muted{% if class_name %} {{ class_name }}{% endif %}">{{ help }}</small>
-  {% endif %}
-{% endif %}
+{% if help %}<small class="muted{% if class_name %} {{ class_name }}{% endif %}">{{ help }}</small>{% endif %}
 {%- endmacro %}
 
 {# Settings switches taught by a guide page (setting key → guide topic). Their «راهنما» opens that page
@@ -347,40 +418,19 @@
 </div>
 {%- endmacro %}
 
-{# Action center row icons — keyed by ux20 build_action_center entry key #}
-{% macro action_center_icon(key) -%}
-<span class="home-action-ico" aria-hidden="true">{{ icon(key) }}</span>
-{%- endmacro %}
-
-{# PasarGuard sub-nav — live pg_permissions only (never web is_admin) #}
-{% macro pg_tabs(active='') -%}
-{% set perms = pg_perms if pg_perms is defined else (staff.get('pg_permissions') if staff is defined else []) %}
-<nav class="section-tabs pg-tabs" aria-label="بخش‌های پاسارگارد">
-  {% if 'pg_overview' in perms %}
-  <a href="/pg" class="{% if active=='pg' %}active{% endif %}">نمای کلی</a>
-  {% endif %}
-  {% if 'pg_users' in perms %}
-  <a href="/pg/users" class="{% if active=='pg_users' %}active{% endif %}">کاربران</a>
-  {% endif %}
-  {% if 'pg_admins' in perms %}
-  <a href="/pg/admins" class="{% if active=='pg_admins' %}active{% endif %}">ادمین</a>
-  {% endif %}
-  {% if 'pg_nodes' in perms %}
-  <a href="/pg/nodes" class="{% if active=='pg_nodes' %}active{% endif %}">نود</a>
-  {% endif %}
-  {% if 'pg_groups' in perms %}
-  <a href="/pg/groups" class="{% if active=='pg_groups' %}active{% endif %}">گروه</a>
-  {% endif %}
-  {% if 'pg_hosts' in perms %}
-  <a href="/pg/hosts" class="{% if active=='pg_hosts' %}active{% endif %}">هاست</a>
-  {% endif %}
-  {% if 'pg_templates' in perms %}
-  <a href="/pg/templates" class="{% if active=='pg_templates' %}active{% endif %}">قالب</a>
-  {% endif %}
-  {% if 'pg_inbounds' in perms %}
-  <a href="/pg/inbounds" class="{% if active=='pg_inbounds' %}active{% endif %}">اینباند</a>
-  {% endif %}
+{# The strip above the pages of one area (app/services/nav_areas.py): ``nav.customer_tabs`` or ``nav.pg_tabs``.
+   Nothing when the viewer has one page there. #}
+{% macro nav_tabs(tabs, label, dots={}, counts={}) -%}
+{%- if tabs %}
+<nav class="section-tabs area-tabs" aria-label="{{ label }}">
+  {%- for tab in tabs %}
+  {%- set has_dot = tab.dots | select('in', dots) | list %}
+  <a class="{% if tab.active %}active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}
+    {%- set ns = namespace(waiting=0) %}{% for flag in tab.dots if flag in counts %}{% set ns.waiting = ns.waiting + counts[flag] %}{% endfor %}
+    {%- if ns.waiting %} <b class="nav-count">{{ ns.waiting | num }}</b>{% elif has_dot %}<i class="nav-dot" aria-label="تازه"></i>{% endif %}</a>
+  {%- endfor %}
 </nav>
+{%- endif %}
 {%- endmacro %}
 
 {# Warning icon drawn in the markup for alerts shown later by script: some mobile browsers

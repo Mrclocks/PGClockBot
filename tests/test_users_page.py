@@ -157,6 +157,35 @@ class WholeListTests(UsersPageCase):
         self.assertEqual(page.focus_uid, 1)
 
 
+class ColumnSortTests(UsersPageCase):
+    """The service and volume columns of the wide table sort every customer, by the figure their row shows."""
+
+    async def seed_volumes(self) -> None:
+        small, big = service(11, 1), service(12, 1)
+        small.quota_data_limit_bytes, big.quota_data_limit_bytes = 40 * 1024**3, 90 * 1024**3
+        unlimited, planned = service(21, 2), service(31, 3, synced=False, plan_id=2)
+        unlimited.quota_data_limit_bytes = 0
+        await self.seed(Plan(id=2, name="کم‌حجم", price=100, duration_days=30, data_limit_gb=10),
+                        user(1), user(2), user(3), user(4), small, big, unlimited, planned)
+
+    async def test_volume_goes_from_the_smallest_and_leaves_unlimited_last(self) -> None:
+        await self.seed_volumes()
+        page = await self.page(sort=parse_web_sort("v"))
+        self.assertEqual([int(r.user.id) for r in page.rows], [3, 1, 4, 2])
+        self.assertEqual([r.volume_text for r in page.rows][:2], ["10 گیگ", "40 گیگ"])
+
+    async def test_services_go_from_the_most(self) -> None:
+        await self.seed_volumes()
+        page = await self.page(sort=parse_web_sort("s"))
+        self.assertEqual([(int(r.user.id), r.service_count) for r in page.rows], [(1, 2), (3, 1), (2, 1), (4, 0)])
+
+    async def test_another_shops_services_do_not_move_a_shops_customer(self) -> None:
+        await self.seed(user(1, shop=SHOP), user(2, shop=SHOP), service(21, 2, shop=SHOP),
+                        service(11, 1, shop=OTHER_SHOP), service(12, 1, shop=OTHER_SHOP))
+        page = await self.page(shop_id=SHOP, sort=parse_web_sort("s"))
+        self.assertEqual([int(r.user.id) for r in page.rows], [2, 1])
+
+
 class ShopIsolationTests(UsersPageCase):
     async def test_a_shop_lists_counts_and_flags_only_its_own(self) -> None:
         await self.seed(

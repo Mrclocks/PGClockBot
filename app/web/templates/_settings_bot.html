@@ -31,10 +31,10 @@
         {{ icon('shield-check', 'bot-conn-ico') }}
         <span class="bot-conn-text">
           <span class="bot-conn-k">ربات</span>
-          <span class="bot-conn-cap muted" dir="ltr" id="bot-status-flash">
+          <span class="bot-conn-cap muted" dir="auto" id="bot-status-flash">
             {% if bot_status %}
               {% if bot_ok %}
-                @{{ bot_status.username or '—' }}{% if bot_status.id %} · id={{ bot_status.id }}{% endif %}
+                @{{ bot_status.username or bot_status.id }}
               {% else %}
                 {{ bot_status.error or 'آفلاین' }}
               {% endif %}
@@ -81,7 +81,7 @@
       </div>
       {% endif %}
     </div>
-    <p class="muted">هر {{ webhook_check_minutes }} دقیقه بررسی می‌شود که تلگرام پیام‌ها را به همین سرور بفرستد؛ اگر آدرس در تلگرام جا مانده باشد، خودکار درست می‌شود و به ادمین‌ها خبر داده می‌شود.</p>
+    <p class="muted">هر {{ webhook_check_minutes }} دقیقه بررسی و در صورت خرابی خودکار درست می‌شود.</p>
     <div class="actions">
       <button type="submit" form="bot-webhook-check-form" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}بررسی همین حالا</button>
     </div>
@@ -90,7 +90,6 @@
   {# —— Telegram identity —— #}
   <div class="card settings-card">
     <h2>ربات تلگرام</h2>
-    <p class="muted update-card-caption">توکن و هویت ربات اصلی. تغییر این بخش معمولاً ری‌استارت می‌خواهد؛ قبل از اعمال تأیید می‌گیریم.</p>
 
     <div class="settings-grid">
       <div class="setting-item full">
@@ -102,17 +101,17 @@
             </button>
           </div>
           <small class="muted">خالی بماند تا توکن فعلی حفظ شود{% if bot_token_masked %} · فعلی: <span dir="ltr">{{ bot_token_masked }}</span>{% endif %}</small>
-          <small class="muted">توکن را از <code dir="ltr">@BotFather</code> بگیرید (<code dir="ltr">/mybots</code> ← ربات ← API Token) و کامل، بدون فاصله وارد کنید.</small>
+          <small class="muted">از <code dir="ltr">@BotFather</code> بگیرید.</small>
         </label>
       </div>
       <div class="setting-item">
         <label>نام کاربری (بدون @)
           <input name="BOT_USERNAME" value="{{ env_values.get('BOT_USERNAME','') }}" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <small class="muted">همان نامی که به BotFather دادید، مثل <code dir="ltr">MyShopBot</code>.</small>
+          <small class="muted">مثل <code dir="ltr">MyShopBot</code></small>
         </label>
       </div>
       <div class="setting-item">
-        {{ list_input('ADMIN_IDS', 'آیدی ادمین‌ها', env_values.get('ADMIN_IDS',''), kind='telegram', required=true, placeholder='123456789', help='آیدی عددی تلگرام هر ادمین را جداگانه اضافه کنید (نه @نام‌کاربری)؛ از ربات @userinfobot بگیرید.') }}
+        {{ list_input('ADMIN_IDS', 'آیدی ادمین‌ها', env_values.get('ADMIN_IDS',''), kind='telegram', required=true, placeholder='123456789', help='آیدی عددی؛ از @userinfobot بگیرید.') }}
       </div>
     </div>
   </div>
@@ -120,7 +119,6 @@
   {# —— Update mode —— #}
   <div class="card settings-card">
     <h2>دریافت پیام تلگرام</h2>
-    <p class="muted update-card-caption">پیش‌فرض Long Polling است. Webhook برای بار بالاتر مناسب‌تر است و به HTTPS عمومی نیاز دارد.</p>
 
     <input type="hidden" name="BOT_UPDATE_MODE" id="bot-update-mode-value" value="{{ 'webhook' if update_mode == 'webhook' else 'polling' }}" />
 
@@ -128,7 +126,7 @@
       <label class="ui-switch-row" id="bot-webhook-switch-row">
         <span class="ui-switch-copy">
           <strong>Webhook</strong>
-          <small>تلگرام پیام‌ها را به آدرس HTTPS پنل می‌فرستد. خاموش = Long Polling (بدون دامنه عمومی).</small>
+          <small>به دامنه و HTTPS نیاز دارد. بدون آن هم ربات کار می‌کند.</small>
         </span>
         <span class="ui-switch">
           <input type="checkbox" id="bot-webhook-switch" value="1" {% if update_mode == 'webhook' %}checked{% endif %} />
@@ -139,7 +137,7 @@
 
     <div class="bot-webhook-block" data-webhook-fields {% if update_mode != 'webhook' %}hidden{% endif %}>
       <h3 class="ssl-subhead">تنظیمات Webhook</h3>
-      <p class="muted update-card-caption">آدرس پایه فقط ریشهٔ HTTPS است؛ مسیر جدا وارد می‌شود. سکرت به‌صورت خودکار ساخته می‌شود.</p>
+      <p class="muted update-card-caption">فقط ریشهٔ آدرس را بنویسید.</p>
       <div class="settings-grid">
         <div class="setting-item full">
           <label>آدرس پایه
@@ -151,7 +149,7 @@
               placeholder="https://bot.example.com"
               autocomplete="off"
             />
-            <small class="muted">اگر خالی باشد از «آدرس عمومی» پایین استفاده می‌شود</small>
+            <small class="muted">خالی: همان آدرس عمومی</small>
           </label>
         </div>
         <div class="setting-item full">
@@ -183,20 +181,19 @@
   {% set key_mode = pg_api_key_ready %}
   <div class="card settings-card">
     <h2>پاسارگارد</h2>
-    <p class="muted update-card-caption">آدرس اصلی API و مشخصات ادمین متصل را وارد کنید، نه آدرس داشبورد. این ادمین لازم نیست مالک پاسارگارد باشد.</p>
-    <div class="ds-note" role="note">{{ ico('info') }}<span>یک روش ورود انتخاب کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>؛ فقط یکی را پر کنید، نه هر دو. با ذخیره، روش دیگر پاک می‌شود.</span></div>
+    <div class="ds-note" role="note">{{ ico('info') }}<span>فقط یکی را پر کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>.</span></div>
     <div class="settings-grid">
       <div class="setting-item full">
         <label>آدرس پنل (PG_BASE_URL)
           <input name="PG_BASE_URL" value="{{ env_values.get('PG_BASE_URL','') }}" dir="ltr" required placeholder="https://panel.example.com:8443/base" autocomplete="off" />
-          <small class="muted">با پورت و path وارد کنید — مثال: <code dir="ltr">https://panel.example.com:8443/base</code>. بدون پورت، ۴۴۳ برای https و ۸۰ برای http حساب می‌شود.</small>
-          <small class="muted">مسیرهایی مثل <code dir="ltr">/dashboard</code> فقط UI هستند و باعث خطای ۴۰۵ می‌شوند</small>
+          <small class="muted">مثل <code dir="ltr">https://panel.example.com:8443</code></small>
+          <small class="muted">آدرس داشبورد را ننویسید.</small>
         </label>
       </div>
       <div class="setting-item full">
         <label>مسیر سابسکریپشن
           <input name="PG_SUBSCRIPTION_PATH" value="{{ env_values.get('PG_SUBSCRIPTION_PATH','/sub') }}" dir="ltr" placeholder="/sub/" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <small class="muted">مسیر لینک اشتراک در پاسارگارد؛ پیش‌فرض <code dir="ltr">/sub/</code>. اگر لینک شما با <code dir="ltr">/apilog/</code> شروع می‌شود، همان مسیر را وارد کنید. آدرس دامنه و توکن را وارد نکنید.</small>
+          <small class="muted">مسیر لینک اشتراک؛ معمولاً <code dir="ltr">/sub/</code></small>
         </label>
       </div>
       <div class="setting-item full form-field" role="group" aria-labelledby="pg-auth-title">
@@ -208,12 +205,12 @@
         <div class="ds-types ds-types-2" role="radiogroup" aria-labelledby="pg-auth-title" data-ds-choice data-ds-target="#pg-auth-method">
           <button type="button" class="ds-type" role="radio" data-value="api_key">
             <span class="ds-type-ico" aria-hidden="true">{{ ico('lock') }}</span>
-            <span class="ds-type-copy"><strong>کلید API</strong><small>پیشنهادی؛ بدون رمز، و نام کاربری خودکار خوانده می‌شود.</small></span>
+            <span class="ds-type-copy"><strong>کلید API</strong><small>پیشنهادی</small></span>
             <span class="ds-radio" aria-hidden="true"></span>
           </button>
           <button type="button" class="ds-type" role="radio" data-value="password">
             <span class="ds-type-ico" aria-hidden="true">{{ ico('user') }}</span>
-            <span class="ds-type-copy"><strong>نام کاربری و رمز</strong><small>همان یوزر و رمزی که با آن وارد داشبورد پاسارگارد می‌شوید.</small></span>
+            <span class="ds-type-copy"><strong>نام کاربری و رمز</strong><small>همان ورود داشبورد پاسارگارد</small></span>
             <span class="ds-radio" aria-hidden="true"></span>
           </button>
         </div>
@@ -223,7 +220,7 @@
           <span data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>نام کاربری ادمین — اختیاری</span>
           <span data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>نام کاربری</span>
           <input name="PG_USERNAME" value="{{ env_values.get('PG_USERNAME','') }}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <small class="muted" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>می‌توانید خالی بگذارید؛ نام ادمین این کلید از پاسارگارد خوانده می‌شود.</small>
+          <small class="muted" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>می‌توانید خالی بگذارید.</small>
           <small class="muted" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>یوزر همان ادمین متصل در پاسارگارد</small>
         </label>
       </div>
@@ -236,10 +233,7 @@
               {{ icon('eye', 'pw-ico') }}
             </button>
           </div>
-          <small class="muted">
-            در داشبورد پاسارگارد، بخش ادمین‌ها، برای همین ادمین کلید API بسازید و کامل کپی کنید. با کلید، رمز ذخیره نمی‌شود.
-            {% if pg_api_key_ready %}<span class="badge approved">کلید API ذخیره‌شده</span>{% endif %}
-          </small>
+          <small class="muted">از بخش ادمین‌های پاسارگارد بسازید. {% if pg_api_key_ready %}<span class="badge approved">ذخیره شده</span>{% endif %}</small>
         </label>
       </div>
       <div class="setting-item full" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>
@@ -250,12 +244,12 @@
               {{ icon('eye', 'pw-ico') }}
             </button>
           </div>
-          <small class="muted">رمز همان ادمین. با نام کاربری و رمز، کلید API ذخیره نمی‌شود{% if pg_api_key_ready %} و کلید فعلی پاک می‌شود{% endif %}.</small>
+          <small class="muted">{% if pg_api_key_ready %}با ذخیرهٔ رمز، کلید فعلی پاک می‌شود.{% else %}رمز همان ادمین{% endif %}</small>
         </label>
       </div>
       <div class="setting-item full pg-port-warn" id="pg-port-warn" data-pg-port-warn data-port-value="{{ env_values.get('WEB_PORT','9000') }}" data-url-input='[name="PG_BASE_URL"]' data-url-saved="{{ env_values.get('PG_BASE_URL','') }}" hidden>
-        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت این آدرس با پورت وب‌پنل یکی است. اگر ربات و پاسارگارد روی یک سرورند، یکی بالا نمی‌آید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
-        {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='pg-allow-same-port') }}
+        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت با وب‌پنل یکی است. فقط وقتی مشکلی ندارد که پاسارگارد روی سرور دیگری باشد.</span></div>
+        {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'پاسارگارد روی سرور دیگری است', id='pg-allow-same-port') }}
       </div>
     </div>
   </div>
@@ -275,12 +269,12 @@
     <div class="ds-body">
       <div class="ds-confirm">
         <span class="ds-confirm-ico" aria-hidden="true">{{ ico('warn') }}</span>
-        <p>برای اعمال این تغییرات سرویس یک‌بار ری‌استارت می‌شود. چند ثانیه قطعی طبیعی است؛ پیام‌های در صف تلگرام ممکن است از دست بروند. پس از تأیید در همین صفحه می‌مانید.</p>
+        <p>سرویس یک بار دوباره راه‌اندازی می‌شود و چند ثانیه قطع است.</p>
       </div>
     </div>
     <div class="ds-foot">
       <div class="ds-foot-btns">
-        <button type="button" class="btn" id="bot-restart-confirm-btn">{{ icon('check', 'btn-ico') }}تأیید و ری‌استارت</button>
+        <button type="button" class="btn" id="bot-restart-confirm-btn">{{ icon('check', 'btn-ico') }}ری‌استارت</button>
         <button type="button" class="btn btn-ghost" data-modal-close>{{ icon('close', 'btn-ico') }}انصراف</button>
       </div>
     </div>
@@ -292,7 +286,7 @@
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="bot-restart-progress-title">
     <div class="ui-modal-head ds-head">
       <div class="ds-head-row">
-        {{ modal_title('bot-settings', 'در حال اعمال تغییرات', tone='neutral', heading='h3', heading_id='bot-restart-progress-title') }}
+        {{ modal_title('bot-settings', 'در حال اعمال تغییرات', tone='neutral', heading_id='bot-restart-progress-title') }}
       </div>
     </div>
     <div class="flash warn update-stay-warn flash-has-ico" role="status">

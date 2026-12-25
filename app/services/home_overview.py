@@ -24,7 +24,9 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.bot_link import no_token_status, read_bot_identity
 from app.services.demo_users import non_demo_customer
+from app.services.link_errors import TELEGRAM_ERRORS, link_fault, pasarguard_error_text
 from app.services.pg_read_cache import (
     DASHBOARD_COUNT_MAX_AGE_SEC,
     NODE_LIST_MAX_AGE_SEC,
@@ -92,30 +94,8 @@ async def close_bot_probe_client() -> None:
         await client.aclose()
 
 
-BOT_REFUSED_MESSAGE = "توکن نامعتبر است یا تلگرام ربات را نپذیرفت"
-
-
 async def _probe_bot(token: str) -> dict[str, Any]:
-    try:
-        resp = await _telegram_http().get(f"https://api.telegram.org/bot{token}/getMe")
-        data = resp.json()
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
-        # The request URL carries the token, so only the error type is logged and nothing is returned.
-        _log.warning("Telegram getMe failed: %s", type(exc).__name__)
-        return {"ok": False, "error": "عدم اتصال به تلگرام", "username": None, "name": None}
-    if isinstance(data, dict) and data.get("ok") and isinstance(data.get("result"), dict):
-        me = data["result"]
-        return {
-            "ok": True,
-            "error": None,
-            "username": me.get("username"),
-            "name": me.get("first_name"),
-            "id": me.get("id"),
-        }
-    # Telegram's own description is provider text: it is logged, and the dashboard shows a fixed reason.
-    description = data.get("description") if isinstance(data, dict) else None
-    _log.warning("Telegram getMe refused: %s", str(description or "")[:120])
-    return {"ok": False, "error": BOT_REFUSED_MESSAGE, "username": None, "name": None}
+    return await read_bot_identity(_telegram_http(), token)
 
 
 async def check_bot_connection(token: str | None = None) -> dict[str, Any]:
@@ -126,7 +106,7 @@ async def check_bot_connection(token: str | None = None) -> dict[str, Any]:
     """
     token = (token or "").strip()
     if not token:
-        return {"ok": False, "error": "توکن تنظیم نشده", "username": None, "name": None}
+        return no_token_status()
     key = hashlib.sha256(token.encode("utf-8")).hexdigest()
     now = time.monotonic()
     hit = _bot_probe_cache.get(key)
@@ -310,8 +290,10 @@ async def pg_home_bundle(*, include_nodes: bool = True) -> tuple[dict[str, Any],
             ver = stats.get("version")
             if ver:
                 summary["version"] = str(ver)
-    except Exception:
-        summary["error"] = "اتصال به پاسارگارد برقرار نشد"
+    except Exception as exc:
+        # The exception text may name the panel's internal address, so only its type is logged.
+        _log.warning("PasarGuard home summary failed: %s", type(exc).__name__)
+        summary["error"] = pasarguard_error_text(exc)
         nodes_status["error"] = summary["error"]
         nodes_status["overall"] = "err"
     return summary, nodes_status
@@ -528,7 +510,7 @@ async def build_home_overview(
 
     if isinstance(bot, Exception):
         log.exception("home bot probe failed: %s", bot)
-        out["bot"] = {**_empty_bot(), "error": "بررسی ربات ناموفق"}
+        out["bot"] = {**_empty_bot(), "error": TELEGRAM_ERRORS[link_fault(bot)]}
     elif isinstance(bot, dict):
         out["bot"] = bot
 
@@ -543,7 +525,7 @@ async def build_home_overview(
         log.exception("home pg_home_bundle failed: %s", pg_pair)
         out["pg_summary"] = {
             **_empty_pg_summary(),
-            "error": "اتصال به پاسارگارد برقرار نشد",
+            "error": pasarguard_error_text(pg_pair),
         }
         out["nodes"] = {**_empty_nodes(), "overall": "err", "error": out["pg_summary"]["error"]}
     elif isinstance(pg_pair, tuple) and len(pg_pair) == 2:

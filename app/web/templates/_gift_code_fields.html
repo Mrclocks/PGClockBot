@@ -22,11 +22,11 @@
   </label>
   <div class="form-field" data-gift-kind="wallet">
     <span class="ds-label-text">مبلغ شارژ</span>
-    <span class="ds-unit"><input name="amount" type="number" data-money min="1" max="50000000" step="1" value="{{ c.amount if c and kind == 'wallet' else '' }}" data-gift-required placeholder="50,000" inputmode="numeric" dir="ltr" aria-label="مبلغ شارژ (تومان)" /><span class="ds-unit-label">تومان</span></span>
+    <span class="ds-unit"><input name="amount" type="number" data-money min="1" max="50000000" step="1" value="{{ c.amount if c and kind == 'wallet' else '' }}" data-gift-required placeholder="۵۰٬۰۰۰" inputmode="numeric" dir="ltr" aria-label="مبلغ شارژ (تومان)" /><span class="ds-unit-label">تومان</span></span>
   </div>
   <div class="form-field" data-gift-kind="discount" {% if kind != 'discount' %}hidden{% endif %}>
     <span class="ds-label-text">درصد تخفیف</span>
-    <span class="ds-unit"><input name="percent" type="number" min="1" max="100" value="{{ c.percent if c and kind == 'discount' else '' }}" data-gift-required placeholder="20" inputmode="numeric" dir="ltr" aria-label="درصد تخفیف" /><span class="ds-unit-label">درصد</span></span>
+    <span class="ds-unit"><input name="percent" type="number" min="1" max="100" value="{{ c.percent if c and kind == 'discount' else '' }}" data-gift-required placeholder="۲۰" inputmode="numeric" dir="ltr" aria-label="درصد تخفیف" /><span class="ds-unit-label">درصد</span></span>
   </div>
   <div class="form-field" data-gift-kind="discount" {% if kind != 'discount' %}hidden{% endif %}>
     {{ unlimited_label('سقف تخفیف', '#' ~ uid ~ '-max-discount', 50000) }}
@@ -65,7 +65,7 @@
 <div class="form-stack" data-gift-kind="discount" {% if kind != 'discount' %}hidden{% endif %}>
   <div class="form-field">
     {{ switch('first_purchase_only', 'فقط خرید اول', checked=c and c.first_purchase_only) }}
-    <small class="muted">فقط برای کاربرانی که در این فروشگاه هنوز خرید موفقی ندارند. تست رایگان و سفارش لغوشده حساب نمی‌شود.</small>
+    <small class="muted">کاربرانی که هنوز خریدی در این فروشگاه ندارند.</small>
   </div>
   <div class="form-field">
     <span class="ds-label-text">قابل استفاده برای</span>
@@ -74,7 +74,7 @@
       {{ switch_chip('purchase_types', label, checked=c and key in (c.purchase_types or '').split(','), value=key) }}
       {% endfor %}
     </div>
-    <small class="muted">بدون انتخاب = همه نوع خرید. می‌توانید چند مورد را انتخاب کنید.</small>
+    <small class="muted">بدون انتخاب: همهٔ خریدها</small>
   </div>
   {% if plans %}
   {% set chosen = (c.plan_ids or '').split(',') if c else [] %}
@@ -85,9 +85,8 @@
       {{ switch_chip('plan_ids', name if active else name ~ ' (غیرفعال)', checked=plan_id|string in chosen, value=plan_id) }}
       {% endfor %}
     </div>
-    <small class="muted">بدون انتخاب = همه پلن‌ها. کد محدود به پلن فقط روی خرید جدید و تمدید همان پلن‌ها اعمال می‌شود، نه افزایش حجم یا زمان.</small>
+    <small class="muted">بدون انتخاب: همهٔ پلن‌ها</small>
   </div>
   {% endif %}
-  <p class="muted">کاربر کد تخفیف را هنگام پرداخت وارد می‌کند. سقف تخفیف روی مجموع مبلغ سفارش اعمال می‌شود.</p>
 </div>
 {% endmacro %}

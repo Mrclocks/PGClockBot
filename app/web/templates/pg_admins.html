@@ -1,19 +1,20 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, modal_title, page_header, act_label, load_failed %}
+{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, modal_title, page_header, act_label, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% macro edit_opener(uname) -%}
 data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
 {%- endmacro %}
 {% block title %}ادمین‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('admins', 'ادمین‌های پاسارگارد', 'pg', help='pg-admins') %}
+{% call(slot) page_header('admins', 'ادمین‌ها', 'pg', help='pg-admins', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-admin-create">{{ act_label('ساخت ادمین', 'ادمین') }}</button>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
-  <h2>لیست ادمین‌ها</h2>
+  <h2 class="sr-only">لیست ادمین‌ها</h2>
   {% if load_err and not admins %}
   {{ load_failed(load_err, '/pg/admins') }}
   {% elif not admins %}
@@ -60,18 +61,18 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           {% if a.get('is_sudo') %}دسترسی کامل · {% endif %}
           {% if a.get('status') %}<bdi dir="auto">{{ a.get('status') | pg_user_status }}</bdi>{% endif %}
           {% if a.get('note') %}<br class="li-hide"><small class="muted li-hide">{{ a.get('note') }}</small>{% endif %}
-          <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
+          <span class="li-only">· کاربران <bdi dir="ltr">{{ (usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</bdi></span>
         </td>
-        <td class="mono" title="مصرف / سقف کاربران"><bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></td>
+        <td class="li-wide mono" title="مصرف / سقف کاربران"><bdi dir="ltr">{{ (usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</bdi></td>
         <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}">
           <div class="reseller-quota byte-stack">
-            <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '—' }}</span>
+            <span class="reseller-quota-line byte-size">{{ (usage.get('traffic_text') or '—')|string|replace('.', '٫')|fa }}</span>
             {% if usage.get('lifetime_text') %}
             <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
             {% endif %}
           </div>
         </td>
-        <td>
+        <td class="li-wide">
           {% if src == 'reseller' %}
           <div class="web-access-cell">
             <span class="badge approved">نماینده</span>
@@ -223,8 +224,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
     </div>
     <form method="post" action="/pg/admins/{{ uname }}/web-access/staff" class="form-stack ds-body js-busy-form" data-busy-label="در حال ذخیره…">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">ادمین پاسارگارد: <strong dir="ltr">{{ uname }}</strong>
-        — فقط منوی پاسارگارد؛ فروشگاه/ربات ساخته نمی‌شود.</p>
+      <p class="muted">ادمین پاسارگارد: <strong dir="ltr">{{ uname }}</strong>. فروشگاه و ربات ساخته نمی‌شود.</p>
       {% if src == 'pg_staff' and st.get('username_aligned') is sameas false %}
       <div class="flash warn">
         نام کاربری وب فعلی (<span class="mono" dir="ltr">{{ st.get('web_username') }}</span>)
@@ -235,7 +235,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       <label class="form-field">نام کاربری وب‌پنل
         <input name="web_username" required autocomplete="off" dir="ltr" readonly
           value="{{ uname|lower }}" />
-        <small class="muted">باید دقیقاً همان نام ادمین پاسارگارد باشد (ورود یکپارچه)</small>
+        <small class="muted">همان نام ادمین پاسارگارد</small>
       </label>
       {% if src == 'pg_staff' and st.get('username_aligned') is sameas false %}
       <label class="form-field">
@@ -249,13 +249,13 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       <label class="form-field">رمز عبور وب‌پنل
         <input name="web_password" type="password" {% if src == 'none' %}required{% endif %} autocomplete="new-password" dir="ltr"
           placeholder="{% if src == 'pg_staff' %}خالی = حفظ رمز فعلی (اگر اعتبارنامه ذخیره شده){% else %}رمز قوی{% endif %}" />
-        <small class="muted">{% if src == 'pg_staff' %}اگر اعتبارنامه پاسارگارد ذخیره نشده، رمز الزامی است — {% endif %}طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ/کوچک و کاراکتر خاص</small>
+        <small class="muted">{% if src == 'pg_staff' %}اگر رمزی ذخیره نشده، لازم است. {% endif %}حداقل ۱۲ نویسه با عدد، حرف بزرگ و کوچک و نماد</small>
       </label>
       {% if src == 'pg_staff' or src == 'none' %}
       <label class="form-field">کلید API پاسارگارد
         <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
           placeholder="{% if st.get('api_key_ready') %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API پاسارگارد{% endif %}" />
-        <small class="muted">ترجیح بر رمز برای API (<code dir="ltr">X-Api-Key</code>){% if st.get('api_key_ready') %} · <span class="badge approved">ذخیره‌شده</span>{% endif %}</small>
+        <small class="muted">بهتر از رمز{% if st.get('api_key_ready') %} · <span class="badge approved">ذخیره شده</span>{% endif %}</small>
       </label>
       {% if st.get('api_key_ready') %}
       <label class="form-field">
@@ -283,7 +283,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           {% endif %}
           {% endfor %}
         </select>
-        <small class="muted">با انقضا، ادمین و کاربرانش موقتاً غیرفعال می‌شوند</small>
+        <small class="muted">بعد از انقضا، ادمین و کاربرانش غیرفعال می‌شوند</small>
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
@@ -297,7 +297,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       <section class="ds-sec ds-sec-first"><div class="ds-card">
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}تمدید اشتراک زمانی (بدون کسر کیف پول)</button>
+        <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}تمدید بدون کسر کیف پول</button>
       </div></div>
     </form>
     {% endif %}
@@ -316,11 +316,9 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
     </div>
     <form method="post" action="/pg/admins/{{ uname }}/convert-to-reseller" class="form-stack ds-body js-busy-form" data-busy-label="در حال تبدیل…">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">ادمین پاسارگارد: <strong dir="ltr">{{ uname }}</strong>
-        — دسترسی «ادمین فرعی» حذف می‌شود و مسیر «نماینده» (پنل ربات + فروشگاه) جایگزین می‌شود.
-        هر ادمین فقط یکی از این دو مسیر را می‌تواند داشته باشد. محدودیت‌های نقش پاسارگارد و پلن نمایندگی همچنان اعمال می‌شوند.</p>
+      <p class="muted"><strong dir="ltr">{{ uname }}</strong> از «ادمین فرعی» به «نماینده» با ربات و فروشگاه تبدیل می‌شود.</p>
       {% set live_usage = (admin_usage or {}).get(uname|lower) or {} %}
-      <p class="muted">سقف فعلی این ادمین در پاسارگارد (مصرف/سقف): کاربران <strong dir="ltr">{{ live_usage.get('users_text') or '—' }}</strong> · حجم <strong dir="ltr">{{ live_usage.get('traffic_text') or '—' }}</strong>. با پلن «ظرفیت فعلی» همین سقف ثبت می‌شود؛ اگر خوانده نشود، اعطا انجام نمی‌شود.</p>
+      <p class="muted">سقف فعلی: کاربران <strong dir="ltr">{{ (live_usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</strong> · حجم <strong dir="ltr">{{ (live_usage.get('traffic_text') or '—')|string|replace('.', '٫')|fa }}</strong></p>
       {% set grant_plans = (reseller_plans or [])|selectattr('plan_kind', 'in', ['subscription', 'current_capacity'])|list %}
       {% if not grant_plans %}
       {% set grant_plans = (reseller_plans or [])|rejectattr('plan_kind', 'in', ['addon_volume', 'addon_users'])|list %}
@@ -337,19 +335,19 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
-        <small class="muted">دسترسی‌های داشبورد، پلن، سفارش، تنظیمات ربات و… از این پلن می‌آید</small>
+        <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
       </label>
       <div class="ui-switch-list">
-        {{ switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', checked=false, help='فقط اگر این ادمین از قبل نماینده است و نوع پلن جدید فرق دارد') }}
+        {{ switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', checked=false, help='وقتی از قبل نماینده است و نوع پلن فرق دارد') }}
         {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
       </div>
       {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
-      <div class="flash warn">پلن پیش‌فرض «ظرفیت فعلی» سقف حجم/کاربر همین ادمین در پاسارگارد را حفظ می‌کند و صفر نمی‌کند. برای سقف ثابت پلن دیگری انتخاب کنید.</div>
+      <div class="flash warn">پلن «ظرفیت فعلی» سقف همین ادمین را نگه می‌دارد.</div>
       <label class="form-field">رمز عبور مشترک
         <input name="web_password" type="password" autocomplete="new-password" dir="ltr"
           placeholder="{% if st.get('password_ready') %}خالی = استفاده از رمز ذخیره‌شده{% else %}رمز الزامی است{% endif %}"
           {% if not st.get('password_ready') %}required{% endif %} />
-        <small class="muted">رمز وب و پاسارگارد یکی است. اگر رمز ذخیره‌شده دارید، خالی بگذارید (کلید API به‌تنهایی کافی نیست).</small>
+        <small class="muted">اگر رمز ذخیره شده، خالی بگذارید.</small>
       </label>
       <label class="form-field">یادداشت
         <input name="note" placeholder="تبدیل از ادمین فرعی" />
@@ -376,11 +374,9 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
     </div>
     <form method="post" action="/pg/admins/{{ uname }}/web-access/reseller" class="form-stack ds-body js-busy-form" data-busy-label="در حال ذخیره…">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">ادمین پاسارگارد: <strong dir="ltr">{{ uname }}</strong>
-        — منوی پاسارگارد از نقش ادمین؛ فروشگاه/ربات از پلن نمایندگی.
-        اگر این ادمین قبلاً ادمین فرعی باشد، ابتدا آن دسترسی را حذف کنید.</p>
+      <p class="muted">ادمین پاسارگارد: <strong dir="ltr">{{ uname }}</strong>. اگر ادمین فرعی است، اول آن دسترسی را حذف کنید.</p>
       {% set live_usage = (admin_usage or {}).get(uname|lower) or {} %}
-      <p class="muted">سقف فعلی این ادمین در پاسارگارد (مصرف/سقف): کاربران <strong dir="ltr">{{ live_usage.get('users_text') or '—' }}</strong> · حجم <strong dir="ltr">{{ live_usage.get('traffic_text') or '—' }}</strong>. با پلن «ظرفیت فعلی» همین سقف ثبت می‌شود؛ اگر خوانده نشود، اعطا انجام نمی‌شود.</p>
+      <p class="muted">سقف فعلی: کاربران <strong dir="ltr">{{ (live_usage.get('users_text') or '—')|string|replace('.', '٫')|fa }}</strong> · حجم <strong dir="ltr">{{ (live_usage.get('traffic_text') or '—')|string|replace('.', '٫')|fa }}</strong></p>
       {% set grant_plans = (reseller_plans or [])|selectattr('plan_kind', 'in', ['subscription', 'current_capacity'])|list %}
       {% if not grant_plans %}
       {% set grant_plans = (reseller_plans or [])|rejectattr('plan_kind', 'in', ['addon_volume', 'addon_users'])|list %}
@@ -397,9 +393,9 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
-        <small class="muted">دسترسی‌های داشبورد، پلن، سفارش، تنظیمات ربات و… از این پلن کپی می‌شود</small>
+        <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
       </label>
-      <div class="flash warn">پلن پیش‌فرض «ظرفیت فعلی» سقف حجم/کاربر همین ادمین در پاسارگارد را حفظ می‌کند و صفر نمی‌کند. برای سقف ثابت پلن دیگری انتخاب کنید.</div>
+      <div class="flash warn">پلن «ظرفیت فعلی» سقف همین ادمین را نگه می‌دارد.</div>
       <label class="form-field">نام کاربری وب‌پنل
         <input name="web_username" required autocomplete="off" dir="ltr" readonly
           value="{{ uname|lower }}" />
@@ -407,7 +403,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       </label>
       <label class="form-field">رمز عبور وب‌پنل
         <input name="web_password" type="password" required autocomplete="new-password" dir="ltr" placeholder="رمز قوی" />
-        <small class="muted">طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ/کوچک و کاراکتر خاص</small>
+        <small class="muted">حداقل ۱۲ نویسه با عدد، حرف بزرگ و کوچک و نماد</small>
       </label>
       <label class="form-field">یادداشت
         <input name="note" placeholder="نماینده فروش" />
@@ -441,13 +437,13 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <div>
           <label class="form-field">نام کاربری
             <input name="username" required autocomplete="off" placeholder="admin_name" dir="ltr" minlength="3" maxlength="128" pattern="[a-zA-Z0-9\-_@.]+" title="۳ تا ۱۲۸ کاراکتر؛ فقط حروف انگلیسی، عدد و - _ @ ." />
-            <small class="muted">۳ تا ۱۲۸ کاراکتر از a-z، 0-9 و - _ @ . بدون دو نماد پشت‌سرهم. همین نام برای ورود به وب هم استفاده می‌شود.</small>
+            <small class="muted">۳ تا ۱۲۸ نویسهٔ انگلیسی، عدد و <span dir="ltr">- _ @ .</span></small>
           </label>
         </div>
         <div>
           <label class="form-field">رمز عبور
             <input name="password" type="password" required autocomplete="new-password" dir="ltr" placeholder="رمز قوی" minlength="12" />
-            <small class="muted">حداقل ۱۲ کاراکتر شامل دو رقم، دو حرف بزرگ، دو حرف کوچک و یک نماد. برای پاسارگارد و وب یکی است.</small>
+            <small class="muted">حداقل ۱۲ نویسه با دو عدد، دو حرف بزرگ، دو حرف کوچک و یک نماد</small>
           </label>
         </div>
         <div>
@@ -460,16 +456,16 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
               {% endif %}
               {% endfor %}
             </select>
-            <small class="muted">منوها و کارهای مجاز از این نقش می‌آید؛ فقط پاسارگاردهای قدیمی بدون نقش کار می‌کنند.</small>
+            <small class="muted">کارهای مجاز از این نقش می‌آید.</small>
           </label>
         </div>
       </div>
       <div class="ui-switch-list">
-        {{ switch('as_reseller', 'این ادمین نماینده شود (ربات شخصی + پنل فروشگاه)', checked=false, help='با روشن کردن، پلن و دسترسی‌های پنل نماینده نمایش داده می‌شود', id='create-as-reseller') }}
+        {{ switch('as_reseller', 'این ادمین نماینده شود', checked=false, help='با ربات و فروشگاه خودش', id='create-as-reseller') }}
       </div>
       <div id="create-reseller-fields" class="create-reseller-fields" hidden>
         {% if not reseller_plans %}
-        <div class="flash warn">برای ساخت نماینده ابتدا از بخش پلن‌ها یک پلن فعال بسازید — یا سوییچ بالا را خاموش بگذارید.</div>
+        <div class="flash warn">اول از پلن‌ها یک پلن نماینده بسازید.</div>
         {% endif %}
         <label class="form-field">پلن نمایندگی
           <select name="plan_id" id="create-plan-id" disabled {% if not reseller_plans %}data-no-plans="1"{% endif %}>
@@ -480,11 +476,10 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
             {% endif %}
             {% endfor %}
           </select>
-          <small class="muted">ثابت یا PAYG — پلن «ظرفیت فعلی» اینجا نیست (فقط برای ادمین موجود)</small>
         </label>
         <div class="ui-switch-section">
           <span class="ui-switch-section-title">سطح دسترسی پنل ربات (وب = بات)</span>
-          <p class="ui-switch-section-hint">هر سوییچ هم‌زمان برای وب‌پنل و ربات اعمال می‌شود — مثل مودال افزودن نماینده.</p>
+          <p class="ui-switch-section-hint">در ربات و وب یکسان است.</p>
           <div class="ui-switch-list" id="create-reseller-perms">
             {% for key, label in feature_perms or [] %}
             {{ switch('perm_' ~ key, label, checked=true) }}
@@ -492,7 +487,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           </div>
         </div>
         <div class="ui-switch-list">
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند', id='create-share-pg') }}
+          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='خاموش: فقط از وب‌پنل ربات', id='create-share-pg') }}
           {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
         </div>
         {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
@@ -525,10 +520,10 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <small class="muted">اختیاری — در پاسارگارد ذخیره می‌شود</small>
       </label>
       <div class="ui-switch-list" id="create-staff-web-wrap">
-        {{ switch('grant_web', 'دسترسی وب ادمین فرعی (فقط پاسارگارد)', checked=true, help='بدون فروشگاه/ربات — فقط منوی پاسارگارد مطابق نقش', id='create-grant-web') }}
+        {{ switch('grant_web', 'دسترسی وب ادمین فرعی (فقط پاسارگارد)', checked=true, help='بدون فروشگاه و ربات', id='create-grant-web') }}
       </div>
       <div class="ui-switch-list">
-        {{ switch('is_sudo', 'دسترسی کامل (قدیمی)', help='فقط پنل‌های قدیمی؛ در نسخه‌های جدید از نقش استفاده کنید') }}
+        {{ switch('is_sudo', 'دسترسی کامل (قدیمی)', help='فقط برای پاسارگارد قدیمی') }}
       </div>
       </div>
       </details>

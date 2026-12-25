@@ -4,12 +4,11 @@
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <div class="card settings-card">
     <h2>وب و عمومی</h2>
-    <p class="muted update-card-caption">پورت پنل، واحد پول، و آدرس عمومی برای مینی‌اپ و پیش‌فرض Webhook.</p>
     <div class="settings-grid">
       <div class="setting-item">
         <label>پورت وب‌پنل
-          <input name="WEB_PORT" value="{{ env_values.get('WEB_PORT','9000') }}" dir="ltr" required inputmode="numeric" autocomplete="off" />
-          <small class="muted">نباید با پورت پاسارگارد یکی باشد؛ اگر هر دو روی یک سرورند، یکی بالا نمی‌آید. پورت باید در فایروال باز باشد.</small>
+          <input name="WEB_PORT" data-latin value="{{ env_values.get('WEB_PORT','9000') }}" dir="ltr" required inputmode="numeric" autocomplete="off" />
+          <small class="muted">نباید با پورت پاسارگارد یکی باشد.</small>
         </label>
       </div>
       <div class="setting-item">
@@ -18,13 +17,13 @@
         </label>
       </div>
       <div class="setting-item full pg-port-warn" data-pg-port-warn data-port-input='[name="WEB_PORT"]' data-port-saved="{{ env_values.get('WEB_PORT','9000') }}" data-url-value="{{ env_values.get('PG_BASE_URL','') }}"{% if request.query_params.get('confirm') != 'same_port' %} hidden{% endif %}>
-        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>این پورت با پورت پاسارگارد (<span dir="ltr">{{ env_values.get('PG_BASE_URL','') }}</span>) یکی است. اگر ربات و پاسارگارد روی یک سرورند، یکی بالا نمی‌آید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
-        {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='general-allow-same-port') }}
+        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>این پورت با پاسارگارد (<span dir="ltr">{{ env_values.get('PG_BASE_URL','') }}</span>) یکی است. روی یک سرور، فقط یکی بالا می‌آید.</span></div>
+        {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'پاسارگارد روی سرور دیگری است', id='general-allow-same-port') }}
       </div>
       <div class="setting-item full">
         <label>آدرس عمومی (اختیاری)
           <input name="PUBLIC_BASE_URL" id="public-base-input" value="{{ env_values.get('PUBLIC_BASE_URL','') }}" dir="ltr" placeholder="https://bot.example.com" autocomplete="off" />
-          <small class="muted">برای مینی‌اپ، لینک‌های عمومی و پیش‌فرض Webhook — با HTTPS فعال، دکمه Open تلگرام خودکار ست می‌شود</small>
+          <small class="muted">برای مینی‌اپ و لینک‌های عمومی</small>
         </label>
       </div>
     </div>

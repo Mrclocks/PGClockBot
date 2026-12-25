@@ -5,12 +5,7 @@
 {% block auth %}
 {% set st = restore_status or {} %}
 {% set levels = {'ok': ('ok', 'آماده'), 'info': ('neutral', 'اطلاع'), 'warn': ('warn', 'توجه'), 'block': ('danger', 'مانع')} %}
-<div class="auth-wrap auth-wrap--atmo">
-  <div class="auth-atmosphere" aria-hidden="true">
-    <span class="auth-orb auth-orb-a"></span>
-    <span class="auth-orb auth-orb-b"></span>
-    <span class="auth-grid"></span>
-  </div>
+<div class="auth-wrap">
   <div class="auth-panel auth-panel--stage setup-panel ds">
     <div class="auth-brand">
       <span class="brand-logo" aria-hidden="true"><img src="/static/logo-64.png" alt="" /></span>
@@ -44,13 +39,13 @@
     {# —— Done: the script shows this once the restored panel answers —— #}
     <div class="auth-form auth-form--card" id="setup-restore-done" hidden>
       <h2 class="setup-title">ریستور کامل شد</h2>
-      <p class="muted setup-lead">همهٔ اطلاعات منتقل شد و پنل با تنظیمات بکاپ راه‌اندازی شد. با نام کاربری و رمز وب‌پنل سرور قبلی وارد شوید.</p>
-      <div class="flash warn">اگر سرور قبلی هنوز روشن است، سرویس ربات آن را خاموش کنید تا پیام‌ها و تمدیدها دوبار اجرا نشوند.</div>
+      <p class="muted setup-lead">همه‌چیز منتقل شد. با رمز وب‌پنل سرور قبلی وارد شوید.</p>
+      <div class="flash warn">اگر سرور قبلی روشن است، رباتش را خاموش کنید.</div>
       <a class="btn btn-block" id="setup-restore-login" href="/login">{{ icon('login', 'btn-ico') }}ورود به وب‌پنل</a>
     </div>
     <div class="auth-form auth-form--card" id="setup-restore-continue" hidden>
       <h2 class="setup-title">اطلاعات منتقل شد</h2>
-      <p class="muted setup-lead">این بکاپ تنظیمات ربات (.env) را نداشت؛ داده‌ها بازیابی شد. توکن ربات و اتصال پاسارگارد را در ادامهٔ راه‌اندازی وارد کنید.</p>
+      <p class="muted setup-lead">داده‌ها برگشت. توکن ربات و اتصال پاسارگارد را وارد کنید.</p>
       <a class="btn btn-block" id="setup-restore-next" href="/setup?step=2">{{ icon('chev', 'btn-ico') }}ادامهٔ راه‌اندازی</a>
     </div>
 
@@ -75,7 +70,7 @@
         {% endfor %}
       </ul>
       {% if report.can_restore %}
-      <div class="ds-rows">{{ ds_switch('restore_env', 'بازیابی .env و گواهی SSL', 'توکن ربات، اتصال پاسارگارد و آدرس پنل از بکاپ می‌آیند؛ اتصال دیتابیس و پورت این سرور دست نمی‌خورد.', checked=report.facts.include_env) }}</div>
+      <div class="ds-rows">{{ ds_switch('restore_env', 'بازیابی .env و گواهی SSL', 'توکن ربات، پاسارگارد و آدرس پنل از بکاپ می‌آید.', checked=report.facts.include_env) }}</div>
       <label>برای شروع، کلمهٔ «{{ restore_confirm_phrase }}» را بنویسید
         <input name="confirm_phrase" id="setup-restore-phrase" type="text" required autocomplete="off" spellcheck="false" />
       </label>
@@ -93,21 +88,21 @@
       <h2 class="setup-title">آپلود بکاپ</h2>
       {% if missing_backup %}<div class="flash err">فایل بکاپ پیدا نشد؛ دوباره آپلود کنید.</div>{% endif %}
       <ul class="setup-hint">
-        <li>بکاپ «شامل .env» از سرور قبلی بگیرید تا توکن ربات، اتصال پاسارگارد، آدرس پنل و گواهی SSL هم منتقل شوند.</li>
-        <li>اگر پنل قبلی دامنه داشت، رکورد A دامنه را به IP این سرور تغییر دهید؛ بررسی بکاپ وضعیت دامنه را نشان می‌دهد.</li>
-        <li>قبل از ریستور، هیچ چیزی تغییر نمی‌کند؛ اول نتیجهٔ بررسی را می‌بینید.</li>
-        <li>برای فایل بزرگ‌تر از ۵۰۰ مگابایت، از گزینهٔ ریستور در منوی <code dir="ltr">pgclock.sh</code> روی سرور استفاده کنید.</li>
+        <li>از سرور قبلی بکاپ «شامل .env» بگیرید.</li>
+        <li>دامنه را در DNS به IP این سرور وصل کنید.</li>
+        <li>تا تأیید نکنید چیزی عوض نمی‌شود.</li>
+        <li>فایل بزرگ‌تر از ۵۰۰ مگابایت را از منوی <code dir="ltr">pgclock.sh</code> برگردانید.</li>
       </ul>
       <label class="upload-box">
         <input type="file" name="file" accept=".zip,.enc,application/zip" required />
         <span class="upload-box-plus" aria-hidden="true">+</span>
         <span class="upload-box-title">انتخاب فایل بکاپ</span>
-        <span class="upload-box-hint muted">فایل بکاپ (‎.zip یا ‎.zip.enc) را انتخاب کنید</span>
+        <span class="upload-box-hint muted"><span dir="ltr">.zip</span> یا <span dir="ltr">.zip.enc</span></span>
         <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
       </label>
       <label>رمز بکاپ
         <input name="passphrase" type="password" dir="ltr" maxlength="200" autocomplete="off" />
-        <small class="muted">فقط برای فایل رمزدار (‎.zip.enc)؛ همان رمزی که در پنل قبلی گذاشته‌اید.</small>
+        <small class="muted">فقط برای فایل رمزدار</small>
       </label>
       <div class="setup-actions">
         <a class="btn btn-ghost" href="/setup">{{ icon('back', 'btn-ico') }}قبلی</a>

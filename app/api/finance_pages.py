@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,10 +20,14 @@ from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
+from app.services.cancellation_snapshot import elapsed_label
 from app.services.dashboard_trend import sales_trend_or_empty
+from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
+from app.services.finance_payment_list import count_of, payment_list_query
+from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -32,6 +37,7 @@ from app.services.list_query import (
     parse_list_page,
 )
 from app.services import customer_trust as trust
+from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
 from app.services.receipt_texts import texts_of_payments
@@ -121,6 +127,15 @@ async def _authorize_receipt_access(
     return order, int(tenant_rid)
 
 
+async def _orders_with_plans(session: AsyncSession, payments: list[Payment]) -> dict[int, Order]:
+    """The orders of these payments, each with its plan, by order id."""
+    ids = {int(p.order_id) for p in payments if p.order_id}
+    if not ids:
+        return {}
+    query = select(Order).options(selectinload(Order.plan)).where(Order.id.in_(ids))
+    return {int(order.id): order for order in (await session.scalars(query)).all()}
+
+
 def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     tab_groups = TAB_SETTING_GROUPS.get(tab, [])
     groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
@@ -153,7 +168,7 @@ def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> st
 async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: str) -> list[dict]:
     """The reasons of the «رد رسید» dialog; none where this person cannot reject a receipt."""
     shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
-    if tab not in {"orders", "payments"} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
+    if tab not in {"orders", "payments", WAITING} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
         return []
     return picker_items(await list_reasons(session, shop_id))
 
@@ -190,20 +205,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         if tab == "behavior":
             # The customer-behaviour panel moved to the marketing section.
             return RedirectResponse("/funnel", status_code=303)
-        if tab not in {"reports", "orders", "payments", "delivery", "cancellations", "automation"}:
-            tab = "reports" if (can_orders or can_payments) else "payments"
-        if tab == "reports" and not (can_orders or can_payments):
-            tab = "payments"
-        if tab == "orders" and not can_orders:
-            tab = "reports" if can_payments else "payments"
-        if tab == "payments" and not can_payments:
-            tab = "reports" if can_orders else "orders"
-        if tab == "delivery" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
-        if tab == "cancellations" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
-        if tab == "automation" and not can_orders:
-            tab = "reports" if (can_orders or can_payments) else "payments"
+        tab = resolve_finance_tab(tab, orders=can_orders, payments=can_payments)
+        await refresh_work_counts(session, request, staff)
 
         report_period = (request.query_params.get("period") or "week").strip().lower()
         if report_period not in {"day", "week", "month"}:
@@ -248,6 +251,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "stuck_only_order_ids": [],
             "orders_by_id": {},
             "delivery_diag_by_order": {},
+            "failure_reasons": {},
             "stuck_reasons": {},
             "delivery_payments_by_order": {},
             "pager": None,
@@ -285,6 +289,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
             "finance_access": await visible_finance_tabs(session, staff),
+            "overview_href": OVERVIEW_PATH if can_shop(authz, "dashboard") else "",
         }
         ctx.update(export_ctx)
 
@@ -337,6 +342,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             ctx["can_pending_orders"] = ctx["purge"] is not None
             if open_settings == "cleanup" and not ctx["can_pending_orders"]:
                 ctx["open_finance_settings"] = "payment" if can_finance_settings else ""
+
+        if ctx["open_finance_settings"]:
+            # A settings page of its own at this address; the tab behind it is not read.
+            return render(request, "finance.html", ctx)
 
         page = parse_list_page(request.query_params.get("page"))
         page_size = DEFAULT_LIST_PAGE_SIZE
@@ -440,62 +449,18 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 if o.status in {"paid", "delivering"} and o.service_id is None
             }
 
-        elif tab == "payments" and can_payments:
+        elif tab in {"payments", WAITING} and can_payments:
             search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
             needle = search_q.casefold() if search_q else ""
 
-            if is_platform_admin(staff):
-                # Platform scope only — never list reseller-tenant wallet topups/orders.
-                scope = or_(
-                    and_(
-                        Payment.is_wallet_topup.is_(True),
-                        Payment.wallet_shop_id.is_(None),
-                    ),
-                    and_(
-                        Payment.is_wallet_topup.is_(False),
-                        Order.reseller_id.is_(None),
-                    ),
-                )
-                count_q = (
-                    select(func.count())
-                    .select_from(Payment)
-                    .outerjoin(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(scope)
-                )
-                list_q = (
-                    select(Payment)
-                    .outerjoin(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(scope)
-                )
-            else:
-                rid = shop_owner_id(staff)
-                if not rid:
-                    ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
-                    return render(request, "finance.html", ctx)
-                scope_filters = (
-                    Order.reseller_id == rid,
-                    Payment.is_wallet_topup.is_(False),
-                )
-                count_q = (
-                    select(func.count())
-                    .select_from(Payment)
-                    .join(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(*scope_filters)
-                )
-                list_q = (
-                    select(Payment)
-                    .join(Order, Order.id == Payment.order_id)
-                    .outerjoin(BotUser, BotUser.id == Payment.user_id)
-                    .where(*scope_filters)
-                )
-
+            shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if shop_id is None and not is_platform_admin(staff):
+                ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
+                return render(request, "finance.html", ctx)
+            list_q = payment_list_query(shop_id, waiting=tab == WAITING)
             if search_q:
-                clause = _payment_search_clause(search_pat, needle)
-                count_q = count_q.where(clause)
-                list_q = list_q.where(clause)
+                list_q = list_q.where(_payment_search_clause(search_pat, needle))
+            count_q = count_of(list_q)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -505,7 +470,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             payments = list(
                 (
                     await session.execute(
-                        list_q.order_by(Payment.id.desc())
+                        list_q
                         .offset(list_offset(page, page_size))
                         .limit(page_size)
                     )
@@ -530,6 +495,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     ).scalars().all()
                 }
             ctx["payments"] = payments
+            if tab == WAITING:
+                ctx["waiting_orders"] = await _orders_with_plans(session, payments)
+                now = datetime.now(timezone.utc)
+                ctx["waiting_since"] = {int(p.id): elapsed_label(p.receipt_at or p.created_at, now) for p in payments}
             ctx["payers"] = payers
             ctx.update(await _receipt_ctx(session, list(payments)))
             ctx["pager"] = pager
@@ -621,6 +590,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 )
                 ctx["delivery_diag_by_order"] = diag_by_order
                 ctx["delivery_payments_by_order"] = payments_by_order
+                ctx["failure_reasons"] = failure_reasons(failures)
                 ctx["stuck_reasons"] = await describe_stuck_orders(session, stuck)
                 ctx["renewal_services"] = await renewal_service_labels(session, list(orders_by_id.values()))
             except Exception:
@@ -633,6 +603,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["orders_by_id"] = {}
                 ctx["delivery_diag_by_order"] = {}
                 ctx["delivery_payments_by_order"] = {}
+                ctx["failure_reasons"] = {}
                 ctx["stuck_reasons"] = {}
 
         elif tab == "cancellations" and can_orders:

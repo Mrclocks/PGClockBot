@@ -17,6 +17,7 @@
     {% set tag = color_tag_meta(marks.tag) if (color_tag_meta is defined and marks is defined) else none %}
     {% if tag %}<span class="badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
     {%- elif part == 'after' -%}
+    <div class="user-facts">
     <div class="user-edit-wallet-pill{% if wallet_amt > 0 %} is-positive{% elif wallet_amt < 0 %} is-negative{% endif %}"
          dir="ltr">
       <span class="user-edit-wallet-label muted">کیف پول</span>
@@ -32,309 +33,25 @@
       <strong class="user-edit-wallet-amt user-edit-trust">{{ trust.score | num }} {{ trust_badge(trust) }}</strong>
     </div>
     {% endif %}
+    </div>
     {%- endif -%}
   {% endcall %}
 </section>
 
 {% set manage_user = can_manage_users if can_manage_users is defined else false %}
-{% if can_manage_demo_users %}
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>کاربر دمو</h3>
-    <p class="muted">برای حساب‌های آزمایشی ادمین. سفارش‌ها و پرداخت‌های این کاربر در آمار و گزارش مالی حساب نمی‌شوند، ولی سوابق و موجودی کیف پول می‌ماند. با غیرفعال‌کردن دمو دوباره حساب می‌شوند.</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/demo" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <label class="form-field">وضعیت کاربر
-      <select name="is_demo" class="select-block">
-        <option value="0" {% if not user.is_demo %}selected{% endif %}>عادی — محاسبه در گزارش‌ها</option>
-        <option value="1" {% if user.is_demo %}selected{% endif %}>دمو — حذف از محاسبات گزارش‌ها</option>
-      </select>
-    </label>
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره وضعیت دمو</button></div>
-  </form>
-</section>
-{% endif %}
-{% if can_edit_private_marks|default(false) %}
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>تگ ریسک</h3>
-    <p class="muted">چهار سطح ثابت — دیفالت «مطمئن». فقط کارکنان می‌بینند.</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/color-tag" class="form-stack" data-color-tag-form>
-    {% set selected_color = marks.tag if marks is defined else 'green' %}
-    {% include "_color_tag_picker.html" %}
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تگ ریسک</button>
-    </div>
-  </form>
-</section>
-{% endif %}
-
-{% if can_edit_private_marks|default(false) %}
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>یادداشت داخلی</h3>
-    <p class="muted">فقط کارکنان همین فروشگاه می‌بینند — برای پشتیبانی</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/staff-note" class="form-stack">
-    <label class="form-field">یادداشت داخلی
-      <textarea name="note" rows="3" placeholder="مثلاً دیر کرد، کارت فلان…">{{ marks.note if marks is defined else '' }}</textarea>
-    </label>
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره یادداشت</button>
-    </div>
-  </form>
-</section>
-{% endif %}
-
-{% if manage_user %}
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>تغییر نقش</h3>
-    <p class="muted">نقش فعلی: {{ role_label(user) }}</p>
-  </header>
-  {% if shows_bot_admin(user) | trim %}
-  {{ bot_admin_role_lock() }}
-  {% else %}
-  <form method="post" action="/users/{{ user.id }}/role" class="form-stack user-edit-role-form"
-        data-confirm="نقش این کاربر تغییر کند؟"
-        data-confirm-title="تأیید تغییر نقش"
-        data-confirm-label="اعمال نقش">
-    <label class="form-field">نقش جدید
-      <select name="role" id="user-{{ user.id }}-role" class="select-block">
-        <option value="user" {% if user.role=='user' %}selected{% endif %}>کاربر</option>
-        <option value="reseller" {% if user.role=='reseller' %}selected{% endif %}>نماینده</option>
-      </select>
-    </label>
-    {% if user.role != 'reseller' %}
-    {# Only a new reseller takes a package, so the field shows right under the role once «نماینده» is picked. #}
-    <label class="form-field" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>پلن نمایندگی
-      <select name="reseller_plan_id" class="select-block">
-        <option value="">— بدون پلن —</option>
-        {% for p in reseller_plans or [] %}
-        <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}</option>
-        {% endfor %}
-      </select>
-      <small class="muted">نقش پاسارگارد، سقف‌ها و دسترسی‌ها از همین پلن گرفته می‌شود؛ اگر پنل چند نقش دارد، انتخاب پلن لازم است.</small>
-    </label>
-    {% if can_set_children_right %}{{ children_right_field(show_when='#user-' ~ user.id ~ '-role:reseller') }}{% endif %}
-    {% endif %}
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>
-    </div>
-  </form>
-  {% endif %}
-</section>
-
-<section class="edit-section" id="user-wallet">
-  <header class="edit-section-head">
-    <h3>تنظیم کیف پول</h3>
-    <p class="muted">مبلغ را وارد کنید، سپس افزایش یا کاهش را بزنید. موجودی منفی مجاز نیست. علت الزامی است و فقط در گزارش کارکنان/دفترکل ثبت می‌شود؛ برای مشتری ارسال نمی‌شود.</p>
-  </header>
-  {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
-  {{ wallet_adjust_form('/users/' ~ user.id ~ '/wallet-credit', 'موجودی کیف پول این کاربر مطابق مبلغ و نوع انتخاب‌شده تغییر کند؟', nonce=wallet_nonce, note_label='علت', note_required=true) }}
-</section>
-
-<section class="edit-section" id="user-points">
-  <header class="edit-section-head">
-    <h3>تنظیم امتیاز</h3>
-    <p class="muted">امتیاز پلتفرم این کاربر. علت الزامی است و فقط در دفترکل ثبت می‌شود؛ برای مشتری ارسال نمی‌شود.</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/points-adjust" class="form-stack"
-        data-confirm="امتیاز این کاربر مطابق مقدار و نوع انتخاب‌شده تغییر کند؟"
-        data-confirm-title="تأیید تغییر امتیاز"
-        data-confirm-label="اعمال">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <input type="hidden" name="nonce" value="{{ points_nonce }}" />
-    <div class="user-edit-fields">
-      <label class="form-field">امتیاز
-        <input name="points" type="number" min="1" required dir="ltr" inputmode="numeric" placeholder="مثلاً ۱۰۰" />
-      </label>
-      <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم امتیاز">
-        <button class="wallet-mode-btn wallet-mode-btn--debit" type="submit" name="mode" value="debit">{{ btn_icon('minus', 'btn-ico') }}
-          <span class="wallet-mode-label">کاهش</span>
-        </button>
-        <button class="wallet-mode-btn wallet-mode-btn--credit" type="submit" name="mode" value="credit">{{ btn_icon('plus', 'btn-ico') }}
-          <span class="wallet-mode-label">افزایش</span>
-        </button>
-      </div>
-      <label class="form-field">علت
-        <input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" />
-      </label>
-    </div>
-  </form>
-</section>
-
-{% endif %}
-{% if can_block_in_shop|default(false) %}
-<section class="edit-section" id="user-shop-block">
-  <header class="edit-section-head">
-    <h3>مسدودسازی در این فروشگاه</h3>
-    <p class="muted">فقط ربات و مینی‌اپ همین فروشگاه برای این مشتری بسته می‌شود؛ سرویس‌های فعلی‌اش قطع نمی‌شوند و در فروشگاه‌های دیگر اثری ندارد.</p>
-  </header>
-  {% if shop_blocked %}
-  <p><span class="badge blocked">مسدود در این فروشگاه</span>{% if shop_blocked_reason %} <span class="muted" dir="auto">{{ shop_blocked_reason }}</span>{% endif %}</p>
-  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
-        data-confirm="مسدودی این مشتری در فروشگاه شما برداشته شود؟" data-confirm-title="رفع مسدودی" data-confirm-label="رفع مسدودی">
-    <input type="hidden" name="action" value="unblock" />
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('unlock', 'btn-ico') }}رفع مسدودی</button></div>
-  </form>
-  {% else %}
-  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
-        data-confirm="این مشتری در ربات و مینی‌اپ فروشگاه شما مسدود شود؟ سرویس‌های فعلی‌اش قطع نمی‌شوند." data-confirm-title="مسدود کردن مشتری" data-confirm-label="مسدود کن" data-confirm-danger="1">
-    <input type="hidden" name="action" value="block" />
-    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
-    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('ban', 'btn-ico') }}مسدود کردن در این فروشگاه</button></div>
-  </form>
-  {% endif %}
-</section>
-{% endif %}
-{% if account_hold_panel %}
-{% set hold = account_hold_panel.hold %}
-<section class="edit-section" id="user-account-hold">
-  <header class="edit-section-head">
-    <h3>غیرفعال‌سازی حساب</h3>
-    <p class="muted">{% if account_hold_platform %}دسترسی این کاربر به همهٔ ربات‌ها بسته و همهٔ سرویس‌هایش در پاسارگارد خاموش می‌شود.{% else %}دسترسی این مشتری به فروشگاه شما بسته و سرویس‌هایش در فروشگاه شما در پاسارگارد خاموش می‌شود.{% endif %} با فعال‌سازی دوباره فقط سرویس‌هایی روشن می‌شوند که همین‌جا خاموش شده‌اند.</p>
-  </header>
-  {% if hold %}
-  {% include "_account_hold_state.html" %}
-  {% if hold.releasable and hold.status in ('applying', 'held') %}
-  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
-        data-confirm="حساب دوباره فعال شود؟ سرویس‌هایی که با این غیرفعال‌سازی خاموش شده‌اند روشن می‌شوند؛ سرویس‌های متوقف یا منقضی خاموش می‌مانند."
-        data-confirm-title="فعال‌سازی دوبارهٔ حساب" data-confirm-label="فعال کن">
-    <input type="hidden" name="action" value="enable" />
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ حساب</button></div>
-  </form>
-  {% endif %}
-  {% else %}
-  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
-        data-confirm="حساب غیرفعال و همهٔ سرویس‌های آن در پاسارگارد خاموش شوند؟ تا فعال‌سازی دوباره، مشتری به ربات دسترسی ندارد."
-        data-confirm-title="غیرفعال‌سازی حساب" data-confirm-label="غیرفعال کن" data-confirm-danger="1">
-    <input type="hidden" name="action" value="disable" />
-    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
-    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی حساب و سرویس‌ها</button></div>
-  </form>
-  {% endif %}
-</section>
-{% endif %}
-{% if can_adjust_shop_wallet|default(false) %}
-<section class="edit-section" id="user-shop-wallet">
-  <header class="edit-section-head">
-    <h3>تنظیم کیف پول در این فروشگاه</h3>
-    <p class="muted">فقط کیف پول همین فروشگاه تغییر می‌کند. هر بار حداکثر {{ shop_wallet_max | money }} تومان و روزانه برای کل فروشگاه {{ shop_wallet_daily | money }} تومان. علت در گزارش کارکنان ثبت می‌شود.</p>
-  </header>
-  {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
-  {{ wallet_adjust_form('/users/' ~ user.id ~ '/shop-wallet', 'کیف پول این مشتری در فروشگاه شما مطابق مبلغ و نوع انتخاب‌شده تغییر کند؟ این کار در گزارش کارکنان ثبت می‌شود.', nonce=shop_wallet_nonce, note_label='علت', note_required=true) }}
-</section>
-{% endif %}
-{% if can_adjust_shop_points|default(false) %}
-<section class="edit-section" id="user-shop-points">
-  <header class="edit-section-head">
-    <h3>تغییر امتیاز در این فروشگاه</h3>
-    <p class="muted">فقط امتیاز همین فروشگاه تغییر می‌کند. هر بار حداکثر {{ shop_points_max | num }} امتیاز و روزانه برای کل فروشگاه {{ shop_points_daily | num }} امتیاز. علت در گزارش کارکنان ثبت می‌شود.</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/shop-points" class="form-stack"
-        data-confirm="امتیاز این مشتری در فروشگاه شما تغییر کند؟ این کار در گزارش کارکنان ثبت می‌شود."
-        data-confirm-title="تأیید تغییر امتیاز"
-        data-confirm-label="اعمال">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <input type="hidden" name="nonce" value="{{ shop_points_nonce }}" />
-    <div class="user-edit-fields">
-      <label class="form-field">امتیاز
-        <input name="points" type="number" min="1" max="{{ shop_points_max }}" required dir="ltr" inputmode="numeric" />
-      </label>
-      <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم امتیاز فروشگاه">
-        <button class="wallet-mode-btn wallet-mode-btn--debit" type="submit" name="mode" value="debit">{{ btn_icon('minus', 'btn-ico') }}
-          <span class="wallet-mode-label">کاهش</span>
-        </button>
-        <button class="wallet-mode-btn wallet-mode-btn--credit" type="submit" name="mode" value="credit">{{ btn_icon('plus', 'btn-ico') }}
-          <span class="wallet-mode-label">افزایش</span>
-        </button>
-      </div>
-      <label class="form-field">علت
-        <input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" />
-      </label>
-    </div>
-  </form>
-</section>
-{% endif %}
-
-{% if can_pg_create %}
-<section class="edit-section">
-  <header class="edit-section-head">
-    <h3>اختصاص پلن جدید</h3>
-    <p class="muted">ساخت سرویس پاسارگارد و لینک اشتراک — بدون سفارش و پرداخت</p>
-  </header>
-  {% if plans %}
-  <form method="post" action="/users/{{ user.id }}/services" class="form-stack"
-        data-confirm="پلن انتخابی برای این کاربر فعال شود؟ کاربر پاسارگارد جدید ساخته می‌شود."
-        data-confirm-title="تأیید اختصاص پلن"
-        data-confirm-label="اختصاص پلن">
-    <div class="user-edit-inline-row">
-      <label class="form-field user-edit-grow">پلن
-        <select name="plan_id" required class="select-block">
-          <option value="" disabled selected>انتخاب پلن…</option>
-          {% for p in plans %}
-          <option value="{{ p.id }}">
-            {{ p.name }} · {{ (p.duration_days or "∞") | fa }} روز · {% if p.data_limit_gb is not none %}{{ p.data_limit_gb | gb }}{% else %}نامحدود{% endif %}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
-      <button class="btn" type="submit">{{ btn_icon('plans', 'btn-ico') }}اختصاص پلن</button>
-    </div>
-  </form>
-  {% else %}
-  <p class="muted user-edit-empty">پلن فعالی در کاتالوگ این فروشگاه نیست.</p>
-  {% endif %}
-</section>
-
-{% endif %}
-{% if can_assign_existing_services|default(false) %}
-<section class="edit-section" id="user-import-service">
-  <header class="edit-section-head">
-    <h3>افزودن سرویس قبلی</h3>
-    <p class="muted">سرویسی که مشتری از قبل در پنل دارد با لینک اشتراک یا نام کاربری پنل به «سرویس‌های من» او وصل می‌شود. چیزی در پنل تغییر نمی‌کند؛ سرویس قابل تمدید است ولی لغو و بازگشت وجه ندارد.</p>
-  </header>
-  <form method="post" action="/users/{{ user.id }}/import-service" class="form-stack"
-        data-si-assign data-si-preview-url="/users/{{ user.id }}/import-service/preview"
-        data-confirm="سرویس بررسی‌شده به سرویس‌های این مشتری اضافه شود؟ در پنل چیزی تغییر نمی‌کند."
-        data-confirm-title="افزودن سرویس قبلی"
-        data-confirm-reason="1"
-        data-confirm-reason-label="علت افزودن"
-        data-confirm-reason-name="reason"
-        data-confirm-label="افزودن سرویس">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <input type="hidden" name="reason" value="" />
-    <input type="hidden" name="panel_user_id" value="" data-si-assign-id />
-    <label class="form-field">نوع ورودی
-      <select name="kind" class="select-block" data-si-assign-input>
-        <option value="link" selected>لینک اشتراک</option>
-        <option value="username">نام کاربری پنل</option>
-      </select>
-    </label>
-    <div class="user-edit-inline-row">
-      <label class="form-field user-edit-grow">لینک یا نام کاربری
-        <input type="text" name="value" required maxlength="2048" dir="ltr" autocomplete="off" spellcheck="false"
-               data-si-assign-input />
-      </label>
-      <button class="btn btn-ghost" type="button" data-si-assign-check>{{ btn_icon('eye', 'btn-ico') }}بررسی</button>
-    </div>
-    <div data-si-assign-result role="status" aria-live="polite" hidden></div>
-    <div class="ds-rows">{{ ds_switch('notify', 'پیام به مشتری', 'بعد از افزودن، ربات با ذکر علت به مشتری خبر می‌دهد', checked=true) }}</div>
-    <div class="actions"><button class="btn" type="submit" data-si-assign-submit disabled>{{ btn_icon('plus', 'btn-ico') }}افزودن سرویس</button></div>
-  </form>
-</section>
-{% endif %}
+{% if can_view_services|default(false) or can_pg_create or can_assign_existing_services|default(false) %}
+<div class="fold-group">
+<h2 class="hub-group-title">سرویس</h2>
+<div class="fold-list">
 {% if can_view_services|default(false) %}
 {% from "_service_hold_actions.html" import service_hold_state, service_hold_button %}
 {% from "_pg_quota_gauges.html" import quota_bar %}
-<section class="edit-section" id="user-services">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold" id="user-services" open>
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>سرویس‌ها</h3>
     {% if services %}<p class="muted">{{ services|length | num }} سرویس</p>{% endif %}
-  </header>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   {% if not services %}
   <p class="muted user-edit-empty">سرویسی برای این کاربر ثبت نشده است.</p>
   {% else %}
@@ -491,16 +208,184 @@
     {% endfor %}
   </ul>
   {% endif %}
-</section>
+  </div>
+</details>
 {% endif %}
+{% if can_pg_create %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>اختصاص پلن جدید</h3>
+    <p class="muted">بدون سفارش و پرداخت</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% if plans %}
+  <form method="post" action="/users/{{ user.id }}/services" class="form-stack"
+        data-confirm="پلن انتخابی برای این کاربر فعال شود؟ کاربر پاسارگارد جدید ساخته می‌شود."
+        data-confirm-title="تأیید اختصاص پلن"
+        data-confirm-label="اختصاص پلن">
+    <div class="user-edit-inline-row">
+      <label class="form-field user-edit-grow">پلن
+        <select name="plan_id" required class="select-block">
+          <option value="" disabled selected>انتخاب پلن…</option>
+          {% for p in plans %}
+          <option value="{{ p.id }}">
+            {{ p.name }} · {{ (p.duration_days or "∞") | fa }} روز · {% if p.data_limit_gb is not none %}{{ p.data_limit_gb | gb }}{% else %}نامحدود{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="btn" type="submit">{{ btn_icon('plans', 'btn-ico') }}اختصاص پلن</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted user-edit-empty">پلن فعالی در کاتالوگ این فروشگاه نیست.</p>
+  {% endif %}
+  </div>
+</details>
 
+{% endif %}
+{% if can_assign_existing_services|default(false) %}
+<details class="edit-section ds-fold" id="user-import-service">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>افزودن سرویس قبلی</h3>
+    <p class="muted">سرویسی که از قبل در پنل هست به «سرویس‌های من» اضافه می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/import-service" class="form-stack"
+        data-si-assign data-si-preview-url="/users/{{ user.id }}/import-service/preview"
+        data-confirm="سرویس بررسی‌شده به سرویس‌های این مشتری اضافه شود؟ در پنل چیزی تغییر نمی‌کند."
+        data-confirm-title="افزودن سرویس قبلی"
+        data-confirm-reason="1"
+        data-confirm-reason-label="علت افزودن"
+        data-confirm-reason-name="reason"
+        data-confirm-label="افزودن سرویس">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="reason" value="" />
+    <input type="hidden" name="panel_user_id" value="" data-si-assign-id />
+    <label class="form-field">نوع ورودی
+      <select name="kind" class="select-block" data-si-assign-input>
+        <option value="link" selected>لینک اشتراک</option>
+        <option value="username">نام کاربری پنل</option>
+      </select>
+    </label>
+    <div class="user-edit-inline-row">
+      <label class="form-field user-edit-grow">لینک یا نام کاربری
+        <input type="text" name="value" required maxlength="2048" dir="ltr" autocomplete="off" spellcheck="false"
+               data-si-assign-input />
+      </label>
+      <button class="btn btn-ghost" type="button" data-si-assign-check>{{ btn_icon('eye', 'btn-ico') }}بررسی</button>
+    </div>
+    <div data-si-assign-result role="status" aria-live="polite" hidden></div>
+    <div class="ds-rows">{{ ds_switch('notify', 'پیام به مشتری', 'ربات دلیل را به مشتری می‌گوید', checked=true) }}</div>
+    <div class="actions"><button class="btn" type="submit" data-si-assign-submit disabled>{{ btn_icon('plus', 'btn-ico') }}افزودن سرویس</button></div>
+  </form>
+  </div>
+</details>
+{% endif %}
+</div>
+</div>
+{% endif %}
+{% if manage_user or can_adjust_shop_wallet|default(false) or can_adjust_shop_points|default(false) or wallet_txs %}
+<div class="fold-group">
+<h2 class="hub-group-title">کیف پول و امتیاز</h2>
+<div class="fold-list">
+{% if manage_user %}
+<details class="edit-section ds-fold" id="user-wallet">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تنظیم کیف پول</h3>
+    <p class="muted">دلیل لازم است و فقط کارکنان آن را می‌بینند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
+  {{ wallet_adjust_form('/users/' ~ user.id ~ '/wallet-credit', 'موجودی این کاربر تغییر کند؟', nonce=wallet_nonce, note_label='علت', note_required=true) }}
+  </div>
+</details>
+
+<details class="edit-section ds-fold" id="user-points">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تنظیم امتیاز</h3>
+    <p class="muted">دلیل لازم است و فقط کارکنان آن را می‌بینند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/points-adjust" class="form-stack"
+        data-confirm="امتیاز این کاربر مطابق مقدار و نوع انتخاب‌شده تغییر کند؟"
+        data-confirm-title="تأیید تغییر امتیاز"
+        data-confirm-label="اعمال">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="nonce" value="{{ points_nonce }}" />
+    <div class="user-edit-fields">
+      <label class="form-field">امتیاز
+        <input name="points" type="number" min="1" required dir="ltr" inputmode="numeric" placeholder="مثلاً ۱۰۰" />
+      </label>
+      <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم امتیاز">
+        <button class="wallet-mode-btn wallet-mode-btn--debit" type="submit" name="mode" value="debit">{{ btn_icon('minus', 'btn-ico') }}
+          <span class="wallet-mode-label">کاهش</span>
+        </button>
+        <button class="wallet-mode-btn wallet-mode-btn--credit" type="submit" name="mode" value="credit">{{ btn_icon('plus', 'btn-ico') }}
+          <span class="wallet-mode-label">افزایش</span>
+        </button>
+      </div>
+      <label class="form-field">علت
+        <input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" />
+      </label>
+    </div>
+  </form>
+  </div>
+</details>
+
+{% endif %}
+{% if can_adjust_shop_wallet|default(false) %}
+<details class="edit-section ds-fold" id="user-shop-wallet">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تنظیم کیف پول در این فروشگاه</h3>
+    <p class="muted">هر بار تا {{ shop_wallet_max | money }} و روزانه تا {{ shop_wallet_daily | money }} تومان. دلیل ثبت می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
+  {{ wallet_adjust_form('/users/' ~ user.id ~ '/shop-wallet', 'موجودی این مشتری تغییر کند؟', nonce=shop_wallet_nonce, note_label='علت', note_required=true) }}
+  </div>
+</details>
+{% endif %}
+{% if can_adjust_shop_points|default(false) %}
+<details class="edit-section ds-fold" id="user-shop-points">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تغییر امتیاز در این فروشگاه</h3>
+    <p class="muted">هر بار تا {{ shop_points_max | num }} و روزانه تا {{ shop_points_daily | num }} امتیاز. دلیل ثبت می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/shop-points" class="form-stack"
+        data-confirm="امتیاز این مشتری در فروشگاه شما تغییر کند؟ این کار در گزارش کارکنان ثبت می‌شود."
+        data-confirm-title="تأیید تغییر امتیاز"
+        data-confirm-label="اعمال">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="nonce" value="{{ shop_points_nonce }}" />
+    <div class="user-edit-fields">
+      <label class="form-field">امتیاز
+        <input name="points" type="number" min="1" max="{{ shop_points_max }}" required dir="ltr" inputmode="numeric" />
+      </label>
+      <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم امتیاز فروشگاه">
+        <button class="wallet-mode-btn wallet-mode-btn--debit" type="submit" name="mode" value="debit">{{ btn_icon('minus', 'btn-ico') }}
+          <span class="wallet-mode-label">کاهش</span>
+        </button>
+        <button class="wallet-mode-btn wallet-mode-btn--credit" type="submit" name="mode" value="credit">{{ btn_icon('plus', 'btn-ico') }}
+          <span class="wallet-mode-label">افزایش</span>
+        </button>
+      </div>
+      <label class="form-field">علت
+        <input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" />
+      </label>
+    </div>
+  </form>
+  </div>
+</details>
+{% endif %}
 {% if wallet_txs %}
-<section class="edit-section">
-  <div class="wallet-tx-block">
-    <header class="edit-section-head">
+<details class="edit-section wallet-tx-block ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
       <h3>تراکنش‌های کیف پول</h3>
       <p class="muted">آخرین {{ wallet_txs|length }} مورد</p>
-    </header>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
     <ul class="wallet-tx-list">
       {% for tx in wallet_txs %}
       <li class="wallet-tx-item">
@@ -516,15 +401,180 @@
       {% endfor %}
     </ul>
   </div>
-</section>
+</details>
 {% endif %}
-
+</div>
+</div>
+{% endif %}
+{% if manage_user or can_edit_private_marks|default(false) or can_manage_demo_users %}
+<div class="fold-group">
+<h2 class="hub-group-title">پرونده</h2>
+<div class="fold-list">
+{% if can_edit_private_marks|default(false) %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>یادداشت داخلی</h3>
+    <p class="muted">فقط کارکنان این فروشگاه می‌بینند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/staff-note" class="form-stack">
+    <label class="form-field">یادداشت داخلی
+      <textarea name="note" rows="3" placeholder="مثلاً دیر کرد، کارت فلان…">{{ marks.note if marks is defined else '' }}</textarea>
+    </label>
+    <div class="actions">
+      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره یادداشت</button>
+    </div>
+  </form>
+  </div>
+</details>
+{% endif %}
+{% if can_edit_private_marks|default(false) %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تگ ریسک</h3>
+    <p class="muted">فقط کارکنان می‌بینند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/color-tag" class="form-stack" data-color-tag-form>
+    {% set selected_color = marks.tag if marks is defined else 'green' %}
+    {% include "_color_tag_picker.html" %}
+    <div class="actions">
+      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تگ ریسک</button>
+    </div>
+  </form>
+  </div>
+</details>
+{% endif %}
+{% if manage_user %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>تغییر نقش</h3>
+    <p class="muted">نقش فعلی: {{ role_label(user) }}</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% if shows_bot_admin(user) | trim %}
+  {{ bot_admin_role_lock() }}
+  {% else %}
+  <form method="post" action="/users/{{ user.id }}/role" class="form-stack user-edit-role-form"
+        data-confirm="نقش این کاربر تغییر کند؟"
+        data-confirm-title="تأیید تغییر نقش"
+        data-confirm-label="اعمال نقش">
+    <label class="form-field">نقش جدید
+      <select name="role" id="user-{{ user.id }}-role" class="select-block">
+        <option value="user" {% if user.role=='user' %}selected{% endif %}>کاربر</option>
+        <option value="reseller" {% if user.role=='reseller' %}selected{% endif %}>نماینده</option>
+      </select>
+    </label>
+    {% if user.role != 'reseller' %}
+    {# Only a new reseller takes a package, so the field shows right under the role once «نماینده» is picked. #}
+    <label class="form-field" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>پلن نمایندگی
+      <select name="reseller_plan_id" class="select-block">
+        <option value="">— بدون پلن —</option>
+        {% for p in reseller_plans or [] %}
+        <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}</option>
+        {% endfor %}
+      </select>
+      <small class="muted">نقش، سقف‌ها و دسترسی‌ها از این پلن می‌آید.</small>
+    </label>
+    {% if can_set_children_right %}{{ children_right_field(show_when='#user-' ~ user.id ~ '-role:reseller') }}{% endif %}
+    {% endif %}
+    <div class="actions">
+      <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>
+    </div>
+  </form>
+  {% endif %}
+  </div>
+</details>
+{% endif %}
+{% if can_manage_demo_users %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>کاربر دمو</h3>
+    <p class="muted">خرید و پرداخت این کاربر در آمار و گزارش مالی حساب نمی‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  <form method="post" action="/users/{{ user.id }}/demo" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label class="form-field">وضعیت کاربر
+      <select name="is_demo" class="select-block">
+        <option value="0" {% if not user.is_demo %}selected{% endif %}>عادی — محاسبه در گزارش‌ها</option>
+        <option value="1" {% if user.is_demo %}selected{% endif %}>دمو — حذف از محاسبات گزارش‌ها</option>
+      </select>
+    </label>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره وضعیت دمو</button></div>
+  </form>
+  </div>
+</details>
+{% endif %}
+</div>
+</div>
+{% endif %}
+{% if can_block_in_shop|default(false) or account_hold_panel or user.role != 'admin' %}
+<div class="fold-group">
+<h2 class="hub-group-title">مسدود کردن و حذف</h2>
+<div class="fold-list">
+{% if can_block_in_shop|default(false) %}
+<details class="edit-section ds-fold" id="user-shop-block">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>مسدودسازی در این فروشگاه</h3>
+    <p class="muted">فقط ربات این فروشگاه بسته می‌شود. سرویس‌ها وصل می‌مانند.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% if shop_blocked %}
+  <p><span class="badge blocked">مسدود در این فروشگاه</span>{% if shop_blocked_reason %} <span class="muted" dir="auto">{{ shop_blocked_reason }}</span>{% endif %}</p>
+  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
+        data-confirm="مسدودی این مشتری در فروشگاه شما برداشته شود؟" data-confirm-title="رفع مسدودی" data-confirm-label="رفع مسدودی">
+    <input type="hidden" name="action" value="unblock" />
+    <div class="actions"><button class="btn btn-ghost" type="submit">{{ btn_icon('unlock', 'btn-ico') }}رفع مسدودی</button></div>
+  </form>
+  {% else %}
+  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
+        data-confirm="این مشتری در ربات و مینی‌اپ فروشگاه شما مسدود شود؟ سرویس‌های فعلی‌اش قطع نمی‌شوند." data-confirm-title="مسدود کردن مشتری" data-confirm-label="مسدود کن" data-confirm-danger="1">
+    <input type="hidden" name="action" value="block" />
+    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
+    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('ban', 'btn-ico') }}مسدود کردن در این فروشگاه</button></div>
+  </form>
+  {% endif %}
+  </div>
+</details>
+{% endif %}
+{% if account_hold_panel %}
+{% set hold = account_hold_panel.hold %}
+<details class="edit-section ds-fold" id="user-account-hold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>غیرفعال‌سازی حساب</h3>
+    <p class="muted">{% if account_hold_platform %}دسترسی به همهٔ ربات‌ها بسته و همهٔ سرویس‌ها خاموش می‌شود.{% else %}دسترسی به فروشگاه شما بسته و سرویس‌هایش خاموش می‌شود.{% endif %}</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+  {% if hold %}
+  {% include "_account_hold_state.html" %}
+  {% if hold.releasable and hold.status in ('applying', 'held') %}
+  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
+        data-confirm="حساب دوباره فعال شود؟ سرویس‌هایی که با این غیرفعال‌سازی خاموش شده‌اند روشن می‌شوند؛ سرویس‌های متوقف یا منقضی خاموش می‌مانند."
+        data-confirm-title="فعال‌سازی دوبارهٔ حساب" data-confirm-label="فعال کن">
+    <input type="hidden" name="action" value="enable" />
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ حساب</button></div>
+  </form>
+  {% endif %}
+  {% else %}
+  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
+        data-confirm="حساب غیرفعال و همهٔ سرویس‌های آن در پاسارگارد خاموش شوند؟ تا فعال‌سازی دوباره، مشتری به ربات دسترسی ندارد."
+        data-confirm-title="غیرفعال‌سازی حساب" data-confirm-label="غیرفعال کن" data-confirm-danger="1">
+    <input type="hidden" name="action" value="disable" />
+    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
+    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی حساب و سرویس‌ها</button></div>
+  </form>
+  {% endif %}
+  </div>
+</details>
+{% endif %}
 {% if user.role != 'admin' %}
-<section class="edit-section">
-  <header class="edit-section-head">
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
     <h3>حذف کاربر</h3>
-    <p class="muted">حساب و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های او حذف می‌شود و برگشت ندارد. اگر دوباره به ربات پیام بدهد، حساب خالی جدیدی ساخته می‌شود.</p>
-  </header>
+    <p class="muted">حساب و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌ها برای همیشه حذف می‌شود.</p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
   {% if wallet_amt > 0 %}
   <div class="flash warn user-edit-wallet-delete-warn">
     <div class="flash-copy">
@@ -545,5 +595,9 @@
     <input type="hidden" name="reason" value="" />
     <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف کاربر</button>
   </form>
-</section>
+  </div>
+</details>
+{% endif %}
+</div>
+</div>
 {% endif %}

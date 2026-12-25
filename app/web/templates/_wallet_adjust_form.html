@@ -9,7 +9,7 @@
   {% if nonce %}<input type="hidden" name="nonce" value="{{ nonce }}" />{% endif %}
   <div class="user-edit-fields">
     <label class="form-field">مبلغ (تومان)
-      <input name="amount" type="number" data-money min="1000" step="1000" value="{{ amount_value }}" required placeholder="مثلاً ۵۰,۰۰۰" inputmode="numeric" />
+      <input name="amount" type="number" data-money min="1000" step="1000" value="{{ amount_value }}" required placeholder="مثلاً ۵۰٬۰۰۰" inputmode="numeric" />
       {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
     </label>
     <div class="wallet-adjust-modes" role="group" aria-label="نوع تنظیم کیف پول">

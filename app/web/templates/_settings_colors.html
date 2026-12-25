@@ -1,16 +1,6 @@
 {% from "_icons.html" import icon %}
 {# Telegram button colors — section tabs + tone-aware selects. #}
 <form method="post" action="{{ settings_action|default('/settings?tab=colors') }}" class="settings-form" id="settings-form">
-  <div class="card settings-card">
-    <h2>رنگ دکمه‌ها</h2>
-    <p class="muted update-card-caption">
-      تلگرام فقط سفید، آبی، سبز و قرمز را پشتیبانی می‌کند.
-      رنگ دکمه‌های ثابت را اینجا تنظیم کنید؛
-      رنگ <strong>پلن‌ها</strong>، <strong>پشتیبان‌ها</strong> و <strong>مقاصد پرداخت</strong>
-      در همان بخش مربوطه (ساخت/ویرایش) تعیین می‌شود.
-    </p>
-  </div>
-
   {% if colors_page_sections %}
   <nav class="section-tabs settings-tabs colors-page-tabs" data-colors-subtabs role="tablist" aria-label="بخش‌های رنگبندی">
     {% for tab_id, tab_label, _tab_caption, _tab_groups in colors_page_sections %}
@@ -78,9 +68,7 @@
     {% if tab_dynamic %}
     <div class="card settings-card colors-dynamic-card">
       <h2>رنگ‌های تعریف‌شده در بخش‌های دیگر</h2>
-      <p class="muted update-card-caption">
-        این موارد در فرم خودشان ویرایش می‌شوند — اینجا فقط خلاصه نمایش داده می‌شود.
-      </p>
+      <p class="muted update-card-caption">در صفحهٔ خودشان ویرایش می‌شوند.</p>
       <ul class="colors-dynamic-list">
         {% for row in tab_dynamic %}
         <li class="colors-dynamic-row">

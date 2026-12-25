@@ -21,11 +21,11 @@ from app.services.pg_access import (
     admins_page_hint,
 )
 from app.services.pg_overview_view import overview_view, owner_user_counts
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault, pasarguard_error_text
 from app.services.pg_read_cache import DASHBOARD_COUNT_MAX_AGE_SEC, NODE_LIST_MAX_AGE_SEC
 
 logger = logging.getLogger(__name__)
 
-PG_STATS_ERROR = "دریافت آمار پاسارگارد ممکن نشد؛ چند لحظهٔ دیگر صفحه را تازه کنید."
 
 def _is_pg_owner_principal(staff: dict) -> bool:
     """True PasarGuard owner (Hybrid) — not merely web Owner session."""
@@ -91,6 +91,7 @@ def register_pg_pages(
         from app.services.pg_overview import build_reseller_pg_overview
 
         err = None
+        silent_fault = LinkFault.UNKNOWN  # why the owner's figures are missing when nothing was raised
         system_stats: dict | None = None
         nodes: list = []
         nodes_overview = None
@@ -125,7 +126,7 @@ def register_pg_pages(
                     counts["users"] = owner_user_counts(raw).total
                 elif isinstance(raw, Exception):
                     logger.warning("pg system stats failed", exc_info=raw)
-                    err = PG_STATS_ERROR
+                    err = pasarguard_error_text(raw)
                 nodes = nodes_raw if isinstance(nodes_raw, list) else []
                 rt = realtime if not isinstance(realtime, Exception) else None
                 try:
@@ -143,13 +144,14 @@ def register_pg_pages(
             await asyncio.wait_for(_load(), timeout=3.0)
         except asyncio.TimeoutError:
             logger.info("pg display widgets timed out after 3.0s — serving partial data")
-        except Exception:
+            silent_fault = LinkFault.TIMEOUT
+        except Exception as exc:
             logger.warning("pg display widgets failed", exc_info=True)
-            err = PG_STATS_ERROR
+            err = pasarguard_error_text(exc)
 
         owner = _is_pg_owner_principal(staff)
         if owner and system_stats is None:
-            err = err or PG_STATS_ERROR  # a timeout raises nothing here
+            err = err or PASARGUARD_ERRORS[silent_fault]
         return {
             "err": err,
             "view": overview_view(

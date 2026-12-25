@@ -10,10 +10,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import ResellerProfile
 from app.services.mobile_bar import parse_bar_order
+from tests.nav_marks import assert_area_page_open
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 ROW_HREF = re.compile(r'<a class="hub-row" href="([^"]+)"')
-ROW_LINK = re.compile(r'<a class="settings-nav-item" href="([^"]+)"')
 OWNER_TOOLS = ["/service-cleanup", "/finance?tab=orders&amp;settings=cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/settings?tab=backup",
                "/connection-status"]
 
@@ -68,14 +68,12 @@ class ToolsListTests(ToolsAreaHarness):
 
 
 class ToolsNavigationTests(ToolsAreaHarness):
-    async def test_the_sidebar_entry_opens_the_list_and_lights_on_a_tool_page(self) -> None:
-        listing = await self.get(OWNER_SESSION, "/tools")
-        entry = re.search(r'<a href="/tools" class="nav-item[^"]*"[^>]*>', listing.text)
-        self.assertIsNotNone(entry)
-        self.assertIn('aria-current="page"', entry.group(0))
-        cleanup = await self.get(OWNER_SESSION, "/service-cleanup")
-        entry = re.search(r'<a href="/tools" class="nav-item[^"]*"[^>]*>', cleanup.text)
-        self.assertIn('aria-current="page"', entry.group(0))
+    async def test_the_list_is_a_settings_row_and_settings_stays_lit_on_its_pages(self) -> None:
+        self.assertIn('<a class="hub-row" href="/tools">', (await self.get(OWNER_SESSION, "/panel-settings")).text)
+        for path in ("/tools", "/service-cleanup", "/tools/health", "/connection-status"):
+            with self.subTest(path=path):
+                page = (await self.get(OWNER_SESSION, path)).text
+                assert_area_page_open(self, page, "/panel-settings", "/tools")
 
     async def test_a_tool_page_leads_back_to_the_list(self) -> None:
         page = await self.get(OWNER_SESSION, "/service-cleanup")
@@ -90,36 +88,3 @@ class ToolsNavigationTests(ToolsAreaHarness):
 
     def test_a_bar_saved_with_the_old_cleanup_entry_keeps_its_place(self) -> None:
         self.assertEqual(parse_bar_order("service_cleanup,home"), ("tools", "home"))
-
-
-class ToolsMenuTests(ToolsAreaHarness):
-    """On a desktop the tools list is a menu beside every tool page, like the settings areas (DESIGN_SYSTEM.md §6-2)."""
-
-    @staticmethod
-    def menu(html: str) -> str:
-        return html.split('<nav class="settings-nav', 1)[1].split("</nav>", 1)[0]
-
-    async def test_a_tool_page_has_the_menu_after_its_header_with_the_page_marked(self) -> None:
-        for path in ("/service-cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/connection-status"):
-            with self.subTest(path=path):
-                html = (await self.get(OWNER_SESSION, path)).text
-                self.assertLess(html.index('class="page-head'), html.index('<nav class="settings-nav'))
-                menu = self.menu(html)
-                self.assertEqual(ROW_LINK.findall(menu), OWNER_TOOLS)
-                self.assertEqual(menu.count('aria-current="page"'), 1)
-                self.assertIn(f'href="{path}" aria-current="page"', menu)
-
-    async def test_a_shop_menu_lists_only_its_own_tools(self) -> None:
-        await self.grant_shop("dashboard", "service_cleanup")
-        html = (await self.get(SHOP_SESSION, "/service-cleanup")).text
-        self.assertEqual(ROW_LINK.findall(self.menu(html)), ["/service-cleanup"])
-
-    async def test_the_list_opens_the_first_tool_page_on_a_desktop(self) -> None:
-        html = (await self.get(OWNER_SESSION, "/tools")).text
-        self.assertIn('data-settings-first="/service-cleanup"', html)
-        self.assertNotIn('<nav class="settings-nav', html)
-
-    async def test_the_list_never_opens_the_finance_modal_in_its_place(self) -> None:
-        await self.grant_shop("dashboard", "orders", "payments", "shop_settings", "orders_purge")
-        html = (await self.get(SHOP_SESSION, "/tools")).text
-        self.assertNotIn("data-settings-first", html)

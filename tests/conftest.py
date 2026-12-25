@@ -39,6 +39,10 @@ _silence_opentelemetry_logs()
 if os.environ.get("TEST_DATABASE_URL", "").strip():
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"].strip()
 
+# Without a key the app writes a new one to .env. Parallel workers of a fresh checkout did that at the same moment,
+# each replacing the key another had already signed its sessions with. A key a developer or CI sets is kept.
+os.environ.setdefault("WEB_SECRET", "one-key-for-every-worker-of-this-test-run")
+
 try:
     from tests import postgres_support  # must follow the DATABASE_URL override
 except ModuleNotFoundError:
@@ -47,6 +51,18 @@ except ModuleNotFoundError:
     postgres_support = None
 else:
     postgres_support.freeze_template_name()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_return_limits() -> None:
+    """Start every test with an unused allowance of bank returns.
+
+    The limit counts calls per address and settlement for a minute, in the process. Every payment test uses
+    settlement 1 from the same address, so tests that land on one worker used up each other's allowance.
+    """
+    limits = sys.modules.get("app.services.return_limits")
+    if limits is not None:
+        limits._calls.clear()
 
 
 @pytest.fixture(autouse=True)

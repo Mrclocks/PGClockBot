@@ -3,29 +3,12 @@
    data-inbox-count is the fresh visible count; inbox-badge.js writes it back to the header badge. #}
 {% from "macros.html" import empty_state %}
 {% from "_icons.html" import icon %}
+{% from "_inbox_rows.html" import inbox_rows %}
 <div class="inbox-panel" data-inbox-count="{{ visible_count }}">
   {% if entries %}
-  <div class="hub-list inbox-list">
-    {% for entry in entries %}
-    <div class="inbox-row tone-{{ entry.tone }}">
-      <a class="hub-row inbox-row-link" href="{{ entry.href }}">
-        <span class="hub-ico" aria-hidden="true">{{ icon(entry.icon) }}</span>
-        <span class="hub-text">
-          <span class="hub-label">{{ entry.title | fa }}</span>
-          {%- if entry.detail %}<span class="hub-desc">{{ entry.detail | fa }}</span>{% endif %}
-        </span>
-      </a>
-      {% if entry.dismiss_key %}
-      <button type="button" class="inbox-row-dismiss" data-inbox-dismiss="{{ entry.dismiss_key }}"
-              {% if entry.entity_id %}data-inbox-entity="{{ entry.entity_id }}" {% endif %}aria-label="حذف اعلان: {{ entry.title | fa }}">
-        {{ icon('close') }}
-      </button>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
+  {{ inbox_rows(entries) }}
   {% else %}
-  <div class="hub-list inbox-list">{{ empty_state('کاری منتظر شما نیست؛ اعلان تازه همین‌جا می‌آید.', 'inbox') }}</div>
+  <div class="hub-list inbox-list">{{ empty_state('کاری منتظر شما نیست.', 'inbox') }}</div>
   {% endif %}
   {% if hidden_count %}
   <a class="inbox-hidden-link" href="/inbox">

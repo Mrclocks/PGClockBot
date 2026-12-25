@@ -1,6 +1,6 @@
 """REAL browser E2E for panel-wide layout rules, against the shipped stylesheets.
 
-- A stack of boxes (a page stack, a settings stack) spaces its boxes by its gap only: 16 apart, never touching.
+- A stack of boxes (a page stack, a settings stack) spaces its boxes by its gap only: 20 apart, never touching.
 - A Latin label in a capsule is trimmed to its cap height so the capsule centres its letters; Persian is not.
 - A custom select sits where a plain field does, so fields side by side line up.
 """
@@ -15,14 +15,14 @@ from tests.test_delete_reason_browser_e2e import _launch
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "app" / "web" / "static"
-SHEETS = ("panel.css", "list-inputs.css", "panel-nav-modes.css", "panel-ds.css")
+SHEETS = ("panel.css", "list-inputs.css", "panel-nav-modes.css", "panel-ds.css", "panel-look.css")
 PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="dark"><head><meta charset="utf-8" />{links}</head>
 <body><main class="main ds" id="main"><div class="main-body">
 <div class="user-edit-page ds-page-stack">
   <section class="edit-section" id="s1"><h3>یک</h3></section>
   <section class="edit-section" id="s2"><h3>دو</h3></section>
 </div>
-<div class="msg-vars-stack">
+<div class="form-stack ds-body">
   <section class="card card-flush" id="c1"><h2>الف</h2></section>
   <section class="card card-flush" id="c2"><h2>ب</h2></section>
 </div>
@@ -74,11 +74,11 @@ class UiConsistencyTests(unittest.TestCase):
                 finally:
                     browser.close()
 
-    def test_boxes_in_a_page_stack_are_16_apart(self) -> None:
-        self.assertAlmostEqual(self.found["pageGap"], 16, delta=0.5)
+    def test_boxes_in_a_page_stack_are_20_apart(self) -> None:
+        self.assertAlmostEqual(self.found["pageGap"], 20, delta=0.5)
 
-    def test_boxes_in_a_settings_stack_are_16_apart(self) -> None:
-        self.assertAlmostEqual(self.found["stackGap"], 16, delta=0.5)
+    def test_boxes_in_a_settings_stack_are_20_apart(self) -> None:
+        self.assertAlmostEqual(self.found["stackGap"], 20, delta=0.5)
 
     def test_a_custom_select_lines_up_with_a_plain_field(self) -> None:
         plain, custom = self.found["fieldTops"]

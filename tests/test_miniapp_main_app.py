@@ -135,8 +135,8 @@ class GuideCardTests(unittest.TestCase):
 
     def test_a_shop_is_warned_not_to_paste_the_platform_address(self) -> None:
         guide = MainAppGuide(url=URL + "s/abc/", bot_username="ShopBot", enabled=False)
-        self.assertIn("آدرس مینی‌اپ پلتفرم را در ربات فروشگاه وارد نکنید", self.render(guide, shop_mode=True))
-        self.assertNotIn("آدرس مینی‌اپ پلتفرم را در ربات فروشگاه وارد نکنید", self.render(guide))
+        self.assertIn("فقط آدرس همین فروشگاه را بگذارید", self.render(guide, shop_mode=True))
+        self.assertNotIn("فقط آدرس همین فروشگاه را بگذارید", self.render(guide))
 
     def test_no_guide_renders_nothing(self) -> None:
         self.assertEqual(self.render(None).strip(), "")

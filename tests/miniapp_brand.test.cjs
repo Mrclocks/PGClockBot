@@ -75,12 +75,9 @@ test("only a saved profile photo is used as the logo", async () => {
   }
 });
 
-test("a valid accent colour is applied with readable text, anything else keeps the default", async () => {
+test("a valid accent colour is applied, anything else keeps the default", async () => {
   let env = await boot(me("user", { brand: { name: "a", accent: "#f97316" } }));
   assert.equal(env.props.get("--brand-custom"), "#f97316");
-  assert.equal(env.props.get("--accent-ink"), "#1c1007", "dark text on a light orange");
-  env = await boot(me("user", { brand: { name: "a", accent: "#1e3a8a" } }));
-  assert.equal(env.props.get("--accent-ink"), "#ffffff", "white text on a dark blue");
   for (const bad of ["red", "#fff", "#123456;background:url(x)", "", null]) {
     env = await boot(me("user", { brand: { name: "a", accent: bad } }));
     assert.ok(!env.props.has("--brand-custom"), String(bad));
@@ -212,7 +209,7 @@ test("ticket numbers and reward amounts keep their direction; reward rows do not
   const club = R.clubHtml({ enabled: true, points: 10, month_points: 0, tier: {}, referral: {}, discounts: [], history: [],
     rewards: [{ id: 1, name: "اعتبار کیف پول", type: "wallet_credit", value: 50000, cost: 2000, affordable: false }] }, { items: [], hasMore: false });
   assert.equal(club.split("اعتبار کیف پول").length - 1, 1, "the reward name appears once");
-  assert.ok(club.includes("<bdi>۵۰٬۰۰۰ تومان</bdi>"));
+  assert.ok(club.includes("<bdi>۵۰٬۰۰۰\u00a0تومان</bdi>"));
 });
 
 test("tapping a tab gives a selection tick; other buttons that switch screens do not", async () => {

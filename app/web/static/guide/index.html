@@ -3,688 +3,714 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="راهنمای PGClockBot" />
   <title>راهنمای PGClockBot</title>
-  <meta name="description" content="آموزش ساده وب‌پنل و ربات PGClockBot برای همه نقش‌ها" />
+  <meta name="description" content="راهنمای ساده و کوتاه وب‌پنل و ربات PGClockBot" />
+  <script src="./guide-theme.js"></script>
   <link rel="stylesheet" href="./fonts.css" />
   <link rel="stylesheet" href="./guide.css" />
   <link rel="icon" href="./logo-64.png" type="image/png" />
 </head>
 <body>
-  <div class="guide-shell" id="guide-shell">
-    <div class="guide-atmosphere" aria-hidden="true">
-      <span class="guide-orb guide-orb-a"></span>
-      <span class="guide-orb guide-orb-b"></span>
-      <span class="guide-grid"></span>
+  <header class="guide-topbar">
+    <a class="guide-round" href="./index.html" aria-label="فهرست راهنما" title="فهرست راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
+    <div class="guide-search">
+      <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="guide-search-input" placeholder="جستجو در راهنما" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="guide-search-panel" aria-label="جستجو در راهنما" />
+      <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
     </div>
-
-    <header class="guide-topbar">
-      <a class="guide-brand" href="./index.html">
-        <span class="guide-brand-mark" aria-hidden="true">PG</span>
-        <span class="guide-brand-text">
-          <span class="guide-brand-name">راهنمای PGClockBot</span>
-          <span class="guide-brand-sub">آموزش وب‌پنل و ربات</span>
-        </span>
-      </a>
-      <div class="guide-topbar-actions">
-        <a class="guide-panel-link" href="/home">بازگشت به پنل</a>
-        <button type="button" class="guide-icon-btn guide-menu-btn" id="guide-menu-toggle" aria-label="باز کردن فهرست" aria-expanded="false" aria-controls="guide-sidebar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
+    <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></a>
+  </header>
+  <div class="guide-layout">
+    <nav class="guide-nav" aria-label="بخش‌های راهنما">
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">شروع</p>
+        
+        <a class="guide-nav-link" href="./start/index.html">راه‌اندازی از صفر</a>
+        
+        <a class="guide-nav-link" href="./menu/index.html">هر چیز کجاست</a>
+        
+        <a class="guide-nav-link" href="./roles/index.html">چه کسی چه می‌بیند</a>
+        
       </div>
-    </header>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">کار روزانه</p>
+        
+        <a class="guide-nav-link" href="./home/index.html">امروز</a>
+        
+        <a class="guide-nav-link" href="./inbox/index.html">مرکز اقدام</a>
+        
+        <a class="guide-nav-link" href="./users/index.html">کاربران</a>
+        
+        <a class="guide-nav-link" href="./held-services/index.html">سرویس‌های غیرفعال‌شده</a>
+        
+        <a class="guide-nav-link" href="./service-import/index.html">افزودن سرویس قبلی</a>
+        
+        <a class="guide-nav-link" href="./tickets/index.html">پشتیبانی</a>
+        
+        <a class="guide-nav-link" href="./outage-reports/index.html">گزارش قطعی</a>
+        
+        <a class="guide-nav-link" href="./finance/index.html">مالی</a>
+        
+        <a class="guide-nav-link" href="./delivery-failed/index.html">پول داد، سرویس نگرفت</a>
+        
+        <a class="guide-nav-link" href="./deposits/index.html">واریزها و فروش دستی</a>
+        
+        <a class="guide-nav-link" href="./trust/index.html">رد رسید و اعتماد مشتری</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">فروشگاه</p>
+        
+        <a class="guide-nav-link" href="./store/index.html">فروشگاه</a>
+        
+        <a class="guide-nav-link" href="./plans/index.html">پلن‌ها</a>
+        
+        <a class="guide-nav-link" href="./trial-users/index.html">کاربران تست</a>
+        
+        <a class="guide-nav-link" href="./broadcast/index.html">پیام گروهی</a>
+        
+        <a class="guide-nav-link" href="./channels/index.html">کانال‌ها</a>
+        
+        <a class="guide-nav-link" href="./discounts/index.html">تخفیف‌ها</a>
+        
+        <a class="guide-nav-link" href="./auto-discounts/index.html">تخفیف خودکار</a>
+        
+        <a class="guide-nav-link" href="./random-discounts/index.html">تخفیف تصادفی</a>
+        
+        <a class="guide-nav-link" href="./gift-codes/index.html">کد هدیه</a>
+        
+        <a class="guide-nav-link" href="./loyalty/index.html">باشگاه مشتریان</a>
+        
+        <a class="guide-nav-link" href="./referral/index.html">دعوت دوستان</a>
+        
+        <a class="guide-nav-link" href="./cashback/index.html">کش‌بک</a>
+        
+        <a class="guide-nav-link" href="./funnel/index.html">رفتار کاربر</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">نمایندگان</p>
+        
+        <a class="guide-nav-link" href="./resellers/index.html">نمایندگان</a>
+        
+        <a class="guide-nav-link" href="./reseller-plans/index.html">پلن نماینده</a>
+        
+        <a class="guide-nav-link" href="./payg/index.html">پرداخت به اندازهٔ مصرف (PAYG)</a>
+        
+        <a class="guide-nav-link" href="./reseller-applications/index.html">درخواست‌های نمایندگی</a>
+        
+        <a class="guide-nav-link" href="./shop-isolation/index.html">جدا بودن فروشگاه‌ها</a>
+        
+        <a class="guide-nav-link" href="./for-resellers/index.html">اگر نماینده هستید</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">تنظیمات ربات</p>
+        
+        <a class="guide-nav-link" href="./settings-bot/index.html">تنظیمات ربات</a>
+        
+        <a class="guide-nav-link" href="./bot-menu/index.html">منو، دکمه‌ها و رنگ‌ها</a>
+        
+        <a class="guide-nav-link" href="./message-variables/index.html">متن‌ها و متغیرها</a>
+        
+        <a class="guide-nav-link" href="./telegram-alerts/index.html">هشدارها در تلگرام</a>
+        
+        <a class="guide-nav-link" href="./miniapp/index.html">مینی‌اپ</a>
+        
+        <a class="guide-nav-link" href="./payment-gateways/index.html">روش‌های پرداخت</a>
+        
+        <a class="guide-nav-link" href="./customer-rules/index.html">ورود، قوانین و تقلب</a>
+        
+        <a class="guide-nav-link" href="./customer-services/index.html">کارهایی که مشتری خودش می‌کند</a>
+        
+        <a class="guide-nav-link" href="./customer-alerts/index.html">اعلان‌های مشتری</a>
+        
+        <a class="guide-nav-link" href="./delivery/index.html">تحویل و آموزش اتصال</a>
+        
+        <a class="guide-nav-link" href="./faq/index.html">سوالات متداول و لینک‌های سریع</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">پنل و سرور</p>
+        
+        <a class="guide-nav-link" href="./settings-panel/index.html">تنظیمات</a>
+        
+        <a class="guide-nav-link" href="./bot-connection/index.html">اتصال ربات و پاسارگارد</a>
+        
+        <a class="guide-nav-link" href="./backup/index.html">بکاپ و ریستور</a>
+        
+        <a class="guide-nav-link" href="./update/index.html">آپدیت</a>
+        
+        <a class="guide-nav-link" href="./domains/index.html">دامنه و HTTPS</a>
+        
+        <a class="guide-nav-link" href="./appearance/index.html">ظاهر و برند پنل</a>
+        
+        <a class="guide-nav-link" href="./security/index.html">رمز و امنیت</a>
+        
+        <a class="guide-nav-link" href="./assistant/index.html">دستیار هوشمند</a>
+        
+        <a class="guide-nav-link" href="./proxy/index.html">پروکسی خروجی</a>
+        
+        <a class="guide-nav-link" href="./tools/index.html">ابزار و پاکسازی</a>
+        
+        <a class="guide-nav-link" href="./service-cleanup/index.html">پاکسازی سرویس‌ها</a>
+        
+        <a class="guide-nav-link" href="./staff-actions/index.html">گزارش کارکنان</a>
+        
+        <a class="guide-nav-link" href="./bot-dashboard/index.html">نمای کلی فروشگاه</a>
+        
+        <a class="guide-nav-link" href="./connection-status/index.html">تست اتصال سرویس</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">پاسارگارد</p>
+        
+        <a class="guide-nav-link" href="./pg-overview/index.html">پاسارگارد</a>
+        
+        <a class="guide-nav-link" href="./pg-users/index.html">کاربران پاسارگارد</a>
+        
+        <a class="guide-nav-link" href="./pg-nodes/index.html">نودها</a>
+        
+        <a class="guide-nav-link" href="./pg-groups/index.html">گروه‌ها</a>
+        
+        <a class="guide-nav-link" href="./pg-hosts/index.html">هاست‌ها</a>
+        
+        <a class="guide-nav-link" href="./pg-templates/index.html">قالب‌های کاربر</a>
+        
+        <a class="guide-nav-link" href="./pg-inbounds/index.html">اینباندها</a>
+        
+        <a class="guide-nav-link" href="./pg-admins/index.html">ادمین‌های پاسارگارد</a>
+        
+        <a class="guide-nav-link" href="./pg-roles/index.html">نقش ادمین‌ها</a>
+        
+      </div>
+      
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">کمک</p>
+        
+        <a class="guide-nav-link" href="./troubleshooting/index.html">ربات یا پنل کار نمی‌کند</a>
+        
+        <a class="guide-nav-link" href="./deploy-docs/index.html">راهنما روی دامنهٔ خودتان</a>
+        
+      </div>
+      
+    </nav>
+    <main class="guide-main">
+      
+<header class="guide-head">
+  <h1 class="guide-title">راهنما</h1>
+  <div class="guide-lead"><p>موضوع را جستجو کنید یا از فهرست زیر انتخاب کنید. هر صفحه کوتاه است و همان نام‌هایی را دارد که در پنل می‌بینید.</p></div>
+</header>
+<nav class="guide-chips" aria-label="پرکاربردها">
+  
+  <a class="guide-chip" href="./start/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/></svg>راه‌اندازی از صفر</a>
+  
+  <a class="guide-chip" href="./menu/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>هر چیز کجاست</a>
+  
+  <a class="guide-chip" href="./finance/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 6.5V12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6.5M4.5 12v5.5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V12"/></svg>مالی</a>
+  
+  <a class="guide-chip" href="./delivery-failed/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>پول داد، سرویس نگرفت</a>
+  
+  <a class="guide-chip" href="./plans/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg>پلن‌ها</a>
+  
+  <a class="guide-chip" href="./resellers/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7.5" r="3.4"/><path d="M3.5 19.5a6.5 6.5 0 0 1 10-5.5"/><path d="M18 13l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg>نمایندگان</a>
+  
+  <a class="guide-chip" href="./backup/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>بکاپ و ریستور</a>
+  
+  <a class="guide-chip" href="./troubleshooting/index.html"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.3-.4-.4-2.3 2.6-2.6z"/></svg>ربات یا پنل کار نمی‌کند</a>
+  
+</nav>
 
-    <div class="guide-scrim" id="guide-scrim" hidden></div>
+<section class="guide-group" aria-label="شروع">
+  <h2 class="guide-group-title">شروع</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./start/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/></svg></span>
+  <span class="guide-row-copy"><strong>راه‌اندازی از صفر</strong><span>از نصب روی سرور تا اولین فروش، قدم‌به‌قدم.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-    <div class="guide-layout">
-      <aside class="guide-sidebar" id="guide-sidebar" aria-label="فهرست راهنما">
-        <div class="guide-sidebar-head">
-          <span class="guide-sidebar-title">فهرست راهنما</span>
-          <button type="button" class="guide-icon-btn" id="guide-side-close" aria-label="بستن فهرست">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-        </div>
+<a class="guide-row" href="./menu/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></span>
+  <span class="guide-row-copy"><strong>هر چیز کجاست</strong><span>پنج بخش پنل و جای هر صفحه.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-        <div class="guide-search">
-          <label class="guide-search-label" for="guide-search-input">جستجو</label>
-          <input type="search" id="guide-search-input" placeholder="مثلاً رسید، پلن، نود…" autocomplete="off" aria-label="جستجو در راهنما" />
-          <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
-        </div>
+<a class="guide-row" href="./roles/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
+  <span class="guide-row-copy"><strong>چه کسی چه می‌بیند</strong><span>فرق مالک، نماینده، زیرنماینده و ادمین پاسارگارد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-        <nav class="guide-nav" aria-label="بخش‌ها">
-          
-          <div class="guide-nav-group">
-            <div class="guide-nav-group-title">
-              <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c1.5 2 4 4 7 4"/><path d="M9 19c0-3 2-5 4-6"/><path d="M14 13c3-1 5-4 6-8-3 1-6 3-8 6"/><path d="M9 15l-3 3"/><path d="M12 9l1.5-1.5"/></svg>
-              <span>شروع</span>
-            </div>
-            
-            <a class="guide-nav-link" href="./start/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c1.5 2 4 4 7 4"/><path d="M9 19c0-3 2-5 4-6"/><path d="M14 13c3-1 5-4 6-8-3 1-6 3-8 6"/><path d="M9 15l-3 3"/><path d="M12 9l1.5-1.5"/></svg></span>
-              <span class="guide-nav-text">شروع سریع</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./roles/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-              <span class="guide-nav-text">نقش‌ها و دسترسی‌ها</span>
-            </a>
-            
-          </div>
-          
-          <div class="guide-nav-group">
-            <div class="guide-nav-group-title">
-              <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg>
-              <span>سیستم</span>
-            </div>
-            
-            <a class="guide-nav-link" href="./home/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></span>
-              <span class="guide-nav-text">داشبورد</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./inbox/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
-              <span class="guide-nav-text">مرکز اقدام</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./settings-panel/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 5.5V21.5"/></svg></span>
-              <span class="guide-nav-text">تنظیمات سیستم</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./telegram-alerts/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
-              <span class="guide-nav-text">هشدارهای پنل در تلگرام</span>
-            </a>
-            
-          </div>
-          
-          <div class="guide-nav-group guide-nav-group--bot">
-            <div class="guide-nav-group-title">
-              <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/></svg>
-              <span>فروشگاه</span>
-            </div>
-            
-            <a class="guide-nav-link" href="./bot-dashboard/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-              <span class="guide-nav-text">نمای کلی فروشگاه</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./users/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.6 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.2 14.3A6.5 6.5 0 0 1 20.5 20"/></svg></span>
-              <span class="guide-nav-text">کاربران ربات</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./finance/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-              <span class="guide-nav-text">مالی</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./payment-gateways/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-              <span class="guide-nav-text">درگاه‌های پرداخت</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./plans/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">پلن‌ها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./tickets/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg></span>
-              <span class="guide-nav-text">پشتیبانی</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./broadcast/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l5 4V6L7 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M18.8 6.2a8.5 8.5 0 0 1 0 11.6"/></svg></span>
-              <span class="guide-nav-text">پیام گروهی</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./loyalty/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z"/></svg></span>
-              <span class="guide-nav-text">باشگاه مشتریان</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./message-variables/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10H7z"/><path d="M10 10h4M10 14h2"/><path d="M4 12h2M18 12h2"/></svg></span>
-              <span class="guide-nav-text">متغیرهای پیام</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./settings-bot/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/></svg></span>
-              <span class="guide-nav-text">تنظیمات ربات</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./resellers/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.8 19a5.2 5.2 0 0 1 10.4 0M10.8 19a5.2 5.2 0 0 1 10.4 0"/></svg></span>
-              <span class="guide-nav-text">نمایندگان</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./reseller-applications/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 8z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg></span>
-              <span class="guide-nav-text">درخواست‌های نمایندگی</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./funnel/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16l-5.5 7v5l-5 2v-7L4 6z"/></svg></span>
-              <span class="guide-nav-text">رفتار کاربر</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./shop-isolation/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-              <span class="guide-nav-text">جداسازی فروشگاه‌ها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./discounts/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-              <span class="guide-nav-text">تخفیف‌ها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./gift-codes/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z"/></svg></span>
-              <span class="guide-nav-text">کد هدیه</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./service-import/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6M8.5 9.5 12 6l3.5 3.5"/><path d="M5 18h14"/></svg></span>
-              <span class="guide-nav-text">افزودن سرویس قبلی</span>
-            </a>
-            
-          </div>
-          
-          <div class="guide-nav-group guide-nav-group--pg">
-            <div class="guide-nav-group-title">
-              <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg>
-              <span>پاسارگارد</span>
-            </div>
-            
-            <a class="guide-nav-link" href="./connection-status/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-              <span class="guide-nav-text">تست اتصال سرویس</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-overview/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg></span>
-              <span class="guide-nav-text">نمای کلی پاسارگارد</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-users/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 19a7 7 0 0 1 14 0"/></svg></span>
-              <span class="guide-nav-text">کاربران پاسارگارد</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-admins/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-              <span class="guide-nav-text">ادمین پاسارگارد</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-nodes/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg></span>
-              <span class="guide-nav-text">نودها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-groups/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/></svg></span>
-              <span class="guide-nav-text">گروه‌ها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-inbounds/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="3"/></svg></span>
-              <span class="guide-nav-text">اینباندها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-hosts/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>
-              <span class="guide-nav-text">هاست‌ها</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./pg-templates/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">قالب‌های کاربر</span>
-            </a>
-            
-          </div>
-          
-          <div class="guide-nav-group">
-            <div class="guide-nav-group-title">
-              <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg>
-              <span>کمک</span>
-            </div>
-            
-            <a class="guide-nav-link" href="./troubleshooting/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 1 4 4L12 16l-3-3 6.5-6.5z"/><path d="M9 13 5 17l2 2 4-4"/></svg></span>
-              <span class="guide-nav-text">عیب‌یابی سریع</span>
-            </a>
-            
-            <a class="guide-nav-link" href="./deploy-docs/index.html">
-              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6M8.5 9.5 12 6l3.5 3.5"/><path d="M5 18h14"/></svg></span>
-              <span class="guide-nav-text">انتشار راهنما روی دامنه خودتان</span>
-            </a>
-            
-          </div>
-          
-        </nav>
-      </aside>
+  </div>
+</section>
 
-      <main class="guide-main">
-        <div class="guide-home">
-          <header class="guide-hero guide-home-hero">
-            <div class="guide-hero-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 5.5V21.5"/></svg>
-            </div>
-            <p class="guide-home-kicker">مستندات رسمی</p>
-            <h1 class="guide-home-title">راهنمای PGClockBot</h1>
-            <p class="guide-home-lead">آموزش ساده و مرتب برای مالک، نماینده، ادمین پاسارگارد و بقیه نقش‌ها. از جستجو یا فهرست کناری موضوع را پیدا کنید.</p>
-          </header>
+<section class="guide-group" aria-label="کار روزانه">
+  <h2 class="guide-group-title">کار روزانه</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./home/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></span>
+  <span class="guide-row-copy"><strong>امروز</strong><span>کارهای منتظر شما، فروش امروز و ساختن سریع در یک صفحه.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-          
-          <div class="guide-content" style="margin-bottom: 1.5rem;">
-            <h2 id="راهنمای-pgclockbot-چیست؟">راهنمای PGClockBot چیست؟</h2>
-<p>این مجموعه آموزش‌های کوتاه برای <strong>ربات فروشگاهی تلگرام</strong> و <strong>وب‌پنل</strong> متصل به پاسارگارد است. هدف این است که بدون حدس زدن، همان صفحه‌ای را که در پنل می‌بینید، اینجا هم قدم‌به‌قدم یاد بگیرید.</p>
-<h2 id="این-راهنما-برای-چه-کسانی-است؟">این راهنما برای چه کسانی است؟</h2>
-<div class="guide-table-wrap" role="region" aria-label="جدول" tabindex="0"><table><thead><tr><th>نقش نشست / هویت</th><th>برچسب رایج در پاورقی منو</th><th>چه کمکی می‌گیرد؟</th></tr></thead><tbody><tr><td><code>admin</code> (هویت عمق ۰ → «مالک»)</td><td>مالک / ادمین</td><td>نصب، فروشگاه، مالی، نمایندگان، پاسارگارد، بکاپ و آپدیت</td></tr><tr><td><code>reseller</code></td><td>نماینده / زیرنماینده</td><td>فروشگاه خودش، مشتریان، پلن، تیکت و <code>/shop-settings</code></td></tr><tr><td><code>pg_staff</code></td><td>ادمین پاسارگارد</td><td>بخش‌های PG و تیکت داخلی با مالک</td></tr><tr><td><code>principal</code> (سلسله‌مراتب)</td><td>نماینده / زیرنماینده (بر اساس سطح)</td><td>پاسارگارد و در صورت اجازه «نمایندگان من» — معمولاً بدون منوی CRM فروشگاه</td></tr></tbody></table></div>
-<div class="guide-callout guide-callout--info"><strong class="guide-callout-label">راهنما</strong><p>«مالک» برچسب هویتی است، نه نقش جدا در کوکی. ورود وب مالک معمولاً با <code>role=admin</code> است. «نماینده ارشد» برچسب واقعی منو نیست؛ در پاورقی معمولاً «نماینده» یا «زیرنماینده» می‌بینید.</p></div>
-<p>هر صفحه فقط موضوع‌هایی را پوشش می‌دهد که در کاتالوگ راهنما برای همان نقش تعریف شده است. اگر بخشی را در منوی کناری نمی‌بینید، معمولاً <strong>دسترسی ندارید</strong> — نه اینکه صفحه خراب باشد.</p>
-<h2 id="چطور-شروع-کنید؟">چطور شروع کنید؟</h2>
-<ol><li>از <strong>جستجو</strong> بالای فهرست، کلمه‌ای ساده مثل «رسید»، «پلن»، «نماینده» یا «پاسارگارد» را بزنید.</li><li>یا از کارت‌های صفحهٔ اصلی و فهرست کناری، گروه موردنظر را باز کنید: شروع، سیستم، فروشگاه، پاسارگارد، کمک.</li><li>داخل هر صفحه، لینک <strong>مسیر پنل</strong> را می‌بینید تا همان صفحه را مستقیم در وب‌پنل باز کنید.</li></ol>
-<h3 id="ترتیب-پیشنهادی-برای-تازهواردها">ترتیب پیشنهادی برای تازه‌واردها</h3>
-<ol><li><a href="../start/index.html">شروع سریع</a> — نصب و اولین ورود</li><li><a href="../roles/index.html">نقش‌ها و دسترسی‌ها</a> — بفهمید منوی شما چرا این‌شکلی است</li><li><a href="../plans/index.html">پلن‌ها</a> و <a href="../settings-bot/index.html">تنظیمات ربات</a> — فروشگاه را زنده کنید</li><li><a href="../finance/index.html">مالی</a> — رسید و سفارش را بلد شوید</li><li><a href="../troubleshooting/index.html">عیب‌یابی سریع</a> — اگر چیزی جواب نداد</li></ol>
-<h3 id="مسیرهای-تنظیمات-را-قاطی-نکنید">مسیرهای تنظیمات را قاطی نکنید</h3>
-<div class="guide-table-wrap" role="region" aria-label="جدول" tabindex="0"><table><thead><tr><th>مسیر</th><th>معمولاً برای کی؟</th></tr></thead><tbody><tr><td><code>/settings</code> (تب‌های فروشگاه + تب‌های بکاپ/SSL/آپدیت)</td><td>مالک / ادمین</td></tr><tr><td><code>/shop-settings</code></td><td>نماینده فروشگاه</td></tr><tr><td><code>/security</code></td><td>نقش‌های غیرمالک برای امنیت حساب</td></tr></tbody></table></div>
-<div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>آیکون دایره‌ای <strong>؟</strong> کنار تیتر صفحات وب‌پنل، خلاصهٔ همان بخش را نشان می‌دهد و به همین آموزش کامل وصل است. اگر <code>DOCS_BASE_URL</code> تنظیم شده باشد، لینک‌ها به دامنهٔ راهنمای شما می‌روند؛ وگرنه همان <code>/help</code> روی سرور استفاده می‌شود.</p></div>
-<div class="guide-callout guide-callout--info"><strong class="guide-callout-label">راهنما</strong><p>متن‌های کوتاه داخل پنل فقط «یادآوری» هستند. جزئیات، مثال و عیب‌یابی در همین صفحات مارک‌داون نوشته شده‌اند.</p></div>
-          </div>
-          
+<a class="guide-row" href="./inbox/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
+  <span class="guide-row-copy"><strong>مرکز اقدام</strong><span>فهرست کامل کارهایی که منتظر شماست.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-          <section aria-label="موضوعات پیشنهادی">
-            <div class="guide-section-head">
-              <h2>شروع از اینجا</h2>
-              <span class="guide-section-note">پرکاربردترین بخش‌ها</span>
-            </div>
-            <div class="guide-feature-grid">
-              
-              <a class="guide-feature-card" href="./start/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c1.5 2 4 4 7 4"/><path d="M9 19c0-3 2-5 4-6"/><path d="M14 13c3-1 5-4 6-8-3 1-6 3-8 6"/><path d="M9 15l-3 3"/><path d="M12 9l1.5-1.5"/></svg></span>
-                <h3>شروع سریع</h3>
-                <p>نصب، ویزارد اولیه و اولین ورود به وب‌پنل را قدم‌به‌قدم یاد بگیرید.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-              <a class="guide-feature-card" href="./users/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.6 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.2 14.3A6.5 6.5 0 0 1 20.5 20"/></svg></span>
-                <h3>کاربران ربات</h3>
-                <p>مشتریان تلگرام، موجودی کیف پول، سرویس‌ها و فیلترهای انقضا/حجم کم.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-              <a class="guide-feature-card" href="./finance/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-                <h3>مالی</h3>
-                <p>سفارش‌ها، رسید کارت‌به‌کارت، درگاه و تأیید/رد پرداخت‌ها.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-              <a class="guide-feature-card" href="./plans/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-                <h3>پلن‌ها</h3>
-                <p>ساخت و ویرایش پلن فروش، اتصال به قالب پاسارگارد و بسته‌های حجم و زمان.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-              <a class="guide-feature-card" href="./resellers/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.8 19a5.2 5.2 0 0 1 10.4 0M10.8 19a5.2 5.2 0 0 1 10.4 0"/></svg></span>
-                <h3>نمایندگان</h3>
-                <p>ساخت نماینده، پلن نمایندگی، دسترسی وب و ربات شخصی نماینده.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-              <a class="guide-feature-card" href="./troubleshooting/index.html">
-                <span class="guide-feature-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 1 4 4L12 16l-3-3 6.5-6.5z"/><path d="M9 13 5 17l2 2 4-4"/></svg></span>
-                <h3>عیب‌یابی سریع</h3>
-                <p>ربات جواب نمی‌دهد، لاگین وب، پورت ۹۰۰۰، پاسارگارد و خطاهای رایج دیگر.</p>
-                <span class="guide-feature-cta">مطالعه ←</span>
-              </a>
-              
-            </div>
-          </section>
+<a class="guide-row" href="./users/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.6 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.2 14.3A6.5 6.5 0 0 1 20.5 20"/></svg></span>
+  <span class="guide-row-copy"><strong>کاربران</strong><span>پیدا کردن مشتری، سرویس‌ها، کیف پول، پیام و تمدید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
 
-          <section aria-label="همه موضوعات">
-            <div class="guide-section-head">
-              <h2>همه موضوعات</h2>
-              <span class="guide-section-note">دسته‌بندی‌شده</span>
-            </div>
-            
-            <div class="guide-group-block">
-              <h3 class="guide-group-title">
-                <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c1.5 2 4 4 7 4"/><path d="M9 19c0-3 2-5 4-6"/><path d="M14 13c3-1 5-4 6-8-3 1-6 3-8 6"/><path d="M9 15l-3 3"/><path d="M12 9l1.5-1.5"/></svg>
-                <span>شروع</span>
-              </h3>
-              <div class="guide-topic-list">
-                
-                <a class="guide-topic-link" href="./start/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c1.5 2 4 4 7 4"/><path d="M9 19c0-3 2-5 4-6"/><path d="M14 13c3-1 5-4 6-8-3 1-6 3-8 6"/><path d="M9 15l-3 3"/><path d="M12 9l1.5-1.5"/></svg></span>
-                  <span>
-                    <strong>شروع سریع</strong>
-                    <span>نصب، ویزارد اولیه و اولین ورود به وب‌پنل را قدم‌به‌قدم یاد بگیرید.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./roles/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-                  <span>
-                    <strong>نقش‌ها و دسترسی‌ها</strong>
-                    <span>مالک، نماینده، ادمین پاسارگارد و نمایندهٔ زیرمجموعه چه چیزی می‌بینند.</span>
-                  </span>
-                </a>
-                
-              </div>
-            </div>
-            
-            <div class="guide-group-block">
-              <h3 class="guide-group-title">
-                <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg>
-                <span>سیستم</span>
-              </h3>
-              <div class="guide-topic-list">
-                
-                <a class="guide-topic-link" href="./home/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></span>
-                  <span>
-                    <strong>داشبورد</strong>
-                    <span>نمای کلی وضعیت سرور، هشدارهای مهم و میانبرهای روزمره از صفحهٔ داشبورد.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./inbox/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
-                  <span>
-                    <strong>مرکز اقدام</strong>
-                    <span>رسیدهای منتظر، تیکت‌ها و هشدارهای انقضا/حجم را از یک جا ببینید و جمع کنید.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./settings-panel/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 5.5V21.5"/></svg></span>
-                  <span>
-                    <strong>تنظیمات سیستم</strong>
-                    <span>اتصال ربات و پاسارگارد، بکاپ، امنیت ورود، PWA، دامنه‌ها و آپدیت — تنظیمات خودِ پنل، نه ربات فروشگاه.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./telegram-alerts/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
-                  <span>
-                    <strong>هشدارهای پنل در تلگرام</strong>
-                    <span>اعلان نسخهٔ جدید، پر شدن ظرفیت و تحویل ناموفق؛ هر کدام جدا قابل خاموش‌کردن است.</span>
-                  </span>
-                </a>
-                
-              </div>
-            </div>
-            
-            <div class="guide-group-block">
-              <h3 class="guide-group-title">
-                <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/></svg>
-                <span>فروشگاه</span>
-              </h3>
-              <div class="guide-topic-list">
-                
-                <a class="guide-topic-link" href="./bot-dashboard/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-                  <span>
-                    <strong>نمای کلی فروشگاه</strong>
-                    <span>آمار فروشگاه، سفارش‌ها و سلامت ربات تلگرام را یک‌جا ببینید.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./users/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.6 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.2 14.3A6.5 6.5 0 0 1 20.5 20"/></svg></span>
-                  <span>
-                    <strong>کاربران ربات</strong>
-                    <span>مشتریان تلگرام، موجودی کیف پول، سرویس‌ها و فیلترهای انقضا/حجم کم.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./finance/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-                  <span>
-                    <strong>مالی</strong>
-                    <span>سفارش‌ها، رسید کارت‌به‌کارت، درگاه و تأیید/رد پرداخت‌ها.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./payment-gateways/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-                  <span>
-                    <strong>درگاه‌های پرداخت</strong>
-                    <span>راه‌اندازی درگاه آنلاین هر فروشگاه: کلیدها، وب‌هوک، واحد مبلغ و تأیید خودکار پرداخت.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./plans/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-                  <span>
-                    <strong>پلن‌ها</strong>
-                    <span>ساخت و ویرایش پلن فروش، اتصال به قالب پاسارگارد و بسته‌های حجم و زمان.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./tickets/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg></span>
-                  <span>
-                    <strong>پشتیبانی</strong>
-                    <span>تیکت‌های کاربران ربات و گفتگوی داخلی نماینده با مالک.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./broadcast/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l5 4V6L7 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M18.8 6.2a8.5 8.5 0 0 1 0 11.6"/></svg></span>
-                  <span>
-                    <strong>پیام گروهی</strong>
-                    <span>ارسال پیام همگانی به کاربران ربات با فیلتر مخاطب.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./loyalty/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z"/></svg></span>
-                  <span>
-                    <strong>باشگاه مشتریان</strong>
-                    <span>امتیاز، سطح، پاداش و گردونه — و بخش بازاریابی (تخفیف‌ها، کد هدیه، کمپین) که کنار آن است.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./message-variables/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10H7z"/><path d="M10 10h4M10 14h2"/><path d="M4 12h2M18 12h2"/></svg></span>
-                  <span>
-                    <strong>متغیرهای پیام</strong>
-                    <span>جایگزین‌هایی مثل {name} و {amount} که در متن‌های ربات پر می‌شوند.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./settings-bot/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/></svg></span>
-                  <span>
-                    <strong>تنظیمات ربات</strong>
-                    <span>ظاهر، متن‌ها و دکمه‌ها، فروش و تحویل سرویس، و هشدارهای ربات تلگرام؛ برای نماینده «تنظیمات فروشگاه».</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./resellers/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.8 19a5.2 5.2 0 0 1 10.4 0M10.8 19a5.2 5.2 0 0 1 10.4 0"/></svg></span>
-                  <span>
-                    <strong>نمایندگان</strong>
-                    <span>ساخت نماینده، پلن نمایندگی، دسترسی وب و ربات شخصی نماینده.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./reseller-applications/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 8z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg></span>
-                  <span>
-                    <strong>درخواست‌های نمایندگی</strong>
-                    <span>بررسی و تأیید درخواست‌هایی که کاربر از داخل ربات فرستاده است.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./funnel/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16l-5.5 7v5l-5 2v-7L4 6z"/></svg></span>
-                  <span>
-                    <strong>رفتار کاربر</strong>
-                    <span>مسیر کاربر از ورود تا خرید را ببینید و نقاط ریزش را پیدا کنید.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./shop-isolation/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-                  <span>
-                    <strong>جداسازی فروشگاه‌ها</strong>
-                    <span>هر فروشگاه ایزوله است: سرویس، تیکت، پرداخت و امتیاز هر ربات فقط در همان ربات دیده می‌شود.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./discounts/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-                  <span>
-                    <strong>تخفیف‌ها</strong>
-                    <span>تخفیف زمان‌دار یا کاهش دائمی قیمت برای همهٔ پلن‌ها، یک پلن یا یک دسته.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./gift-codes/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z"/></svg></span>
-                  <span>
-                    <strong>کد هدیه</strong>
-                    <span>کد شارژ کیف پول یا تخفیف درصدی با سقف مصرف و تاریخ انقضا برای مشتریان فروشگاه.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./service-import/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6M8.5 9.5 12 6l3.5 3.5"/><path d="M5 18h14"/></svg></span>
-                  <span>
-                    <strong>افزودن سرویس قبلی</strong>
-                    <span>اتصال سرویس موجود مشتری با لینک اشتراک، فوری یا با تأیید ادمین.</span>
-                  </span>
-                </a>
-                
-              </div>
-            </div>
-            
-            <div class="guide-group-block">
-              <h3 class="guide-group-title">
-                <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg>
-                <span>پاسارگارد</span>
-              </h3>
-              <div class="guide-topic-list">
-                
-                <a class="guide-topic-link" href="./connection-status/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-                  <span>
-                    <strong>تست اتصال سرویس</strong>
-                    <span>تست خودکار کانفیگ‌ها از سمت سرور و نمایش وضعیت آن‌ها به ادمین و مشتریان.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-overview/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg></span>
-                  <span>
-                    <strong>نمای کلی پاسارگارد</strong>
-                    <span>وضعیت اتصال به پنل پاسارگارد و میانبر بخش‌های زیرمجموعه.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-users/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 19a7 7 0 0 1 14 0"/></svg></span>
-                  <span>
-                    <strong>کاربران پاسارگارد</strong>
-                    <span>مدیریت یوزرهای VPN روی پاسارگارد از داخل وب‌پنل ربات.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-admins/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
-                  <span>
-                    <strong>ادمین پاسارگارد</strong>
-                    <span>ساخت ادمین فرعی، اعطای وب‌پنل و تبدیل به نماینده فروشگاه.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-nodes/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg></span>
-                  <span>
-                    <strong>نودها</strong>
-                    <span>مشاهده و مدیریت نودهای پاسارگارد و وضعیت سلامت آن‌ها.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-groups/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/></svg></span>
-                  <span>
-                    <strong>گروه‌ها</strong>
-                    <span>گروه‌های اینباند پاسارگارد برای اتصال پلن‌ها و محدودیت دسترسی.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-inbounds/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="3"/></svg></span>
-                  <span>
-                    <strong>اینباندها</strong>
-                    <span>فهرست اینباندها و ارتباطشان با گروه‌ها و قالب‌ها.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-hosts/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>
-                  <span>
-                    <strong>هاست‌ها</strong>
-                    <span>هاست‌های نمایشی اشتراک و تنظیمات مرتبط در پاسارگارد.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./pg-templates/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-                  <span>
-                    <strong>قالب‌های کاربر</strong>
-                    <span>قالب‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.</span>
-                  </span>
-                </a>
-                
-              </div>
-            </div>
-            
-            <div class="guide-group-block">
-              <h3 class="guide-group-title">
-                <svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg>
-                <span>کمک</span>
-              </h3>
-              <div class="guide-topic-list">
-                
-                <a class="guide-topic-link" href="./troubleshooting/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 1 4 4L12 16l-3-3 6.5-6.5z"/><path d="M9 13 5 17l2 2 4-4"/></svg></span>
-                  <span>
-                    <strong>عیب‌یابی سریع</strong>
-                    <span>ربات جواب نمی‌دهد، لاگین وب، پورت ۹۰۰۰، پاسارگارد و خطاهای رایج دیگر.</span>
-                  </span>
-                </a>
-                
-                <a class="guide-topic-link" href="./deploy-docs/index.html">
-                  <span class="guide-topic-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6M8.5 9.5 12 6l3.5 3.5"/><path d="M5 18h14"/></svg></span>
-                  <span>
-                    <strong>انتشار راهنما روی دامنه خودتان</strong>
-                    <span>چطور خروجی راهنما را روی سرور و دامنه شخصی بالا بیاورید.</span>
-                  </span>
-                </a>
-                
-              </div>
-            </div>
-            
-          </section>
-        </div>
-      </main>
-    </div>
+<a class="guide-row" href="./held-services/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></svg></span>
+  <span class="guide-row-copy"><strong>سرویس‌های غیرفعال‌شده</strong><span>سرویس‌هایی که شما با نوشتن علت خاموش کرده‌اید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./service-import/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
+  <span class="guide-row-copy"><strong>افزودن سرویس قبلی</strong><span>وصل کردن سرویسی که مشتری از قبل دارد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./tickets/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg></span>
+  <span class="guide-row-copy"><strong>پشتیبانی</strong><span>جواب دادن به تیکت مشتری و تنظیم پشتیبان‌ها.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./outage-reports/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg></span>
+  <span class="guide-row-copy"><strong>گزارش قطعی</strong><span>مشتری‌ها می‌گویند کدام کانفیگ، با کدام اینترنت و در کدام استان وصل نمی‌شود.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./finance/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 6.5V12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6.5M4.5 12v5.5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V12"/></svg></span>
+  <span class="guide-row-copy"><strong>مالی</strong><span>رسیدها، سفارش‌ها، تحویل‌های ناموفق و گزارش فروش.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./delivery-failed/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></span>
+  <span class="guide-row-copy"><strong>پول داد، سرویس نگرفت</strong><span>تحویل ناموفق را پیدا و درست کنید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./deposits/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4"/></svg></span>
+  <span class="guide-row-copy"><strong>واریزها و فروش دستی</strong><span>ثبت فروش بیرون از ربات و جلوگیری از رسید تکراری.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./trust/index.html">
+  <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
+  <span class="guide-row-copy"><strong>رد رسید و اعتماد مشتری</strong><span>دلیل‌های آمادهٔ رد رسید و امتیازی که مشتری بدحساب را نشان می‌دهد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="فروشگاه">
+  <h2 class="guide-group-title">فروشگاه</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./store/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/></svg></span>
+  <span class="guide-row-copy"><strong>فروشگاه</strong><span>هر چیزی که می‌فروشید و هر کاری که فروش را بیشتر می‌کند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./plans/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
+  <span class="guide-row-copy"><strong>پلن‌ها</strong><span>ساختن پلن، دسته، بستهٔ حجم و زمان، تست، دلخواه و فروش عمده.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./trial-users/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 1.5M9 3h6"/></svg></span>
+  <span class="guide-row-copy"><strong>کاربران تست</strong><span>چه کسانی تست گرفته‌اند و کدامشان خرید کرده‌اند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./broadcast/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 3.5 3.5 10.6l6.6 2.8 2.8 6.6z"/><path d="M10.1 13.4l4.3-4.3"/></svg></span>
+  <span class="guide-row-copy"><strong>پیام گروهی</strong><span>پیام به گروهی از کاربران، با عکس، دکمه و زمان‌بندی.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./channels/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4.5 2.8 11.3c-.9.4-.9 1.6.1 1.9l4.5 1.4 1.7 5.3c.3.8 1.3 1 1.9.4l2.5-2.4 4.6 3.4c.7.5 1.7.1 1.9-.7L23 5.7c.2-.9-.8-1.6-2-1.2z"/><path d="M7.4 14.6 17.5 8l-7.4 7.5"/></svg></span>
+  <span class="guide-row-copy"><strong>کانال‌ها</strong><span>پست با دکمهٔ خرید در کانال، از داخل پنل.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./discounts/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.6 6.6a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.4"/></svg></span>
+  <span class="guide-row-copy"><strong>تخفیف‌ها</strong><span>تخفیف زمان‌دار یا کاهش دائمی قیمت.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./auto-discounts/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5"/><path d="M12 8.5V20"/><path d="M12 8.5C10.5 5.5 7 5.5 7 7.3c0 1.4 3 1.2 5 1.2zM12 8.5c1.5-3 5-3 5-1.2 0 1.4-3 1.2-5 1.2z"/></svg></span>
+  <span class="guide-row-copy"><strong>تخفیف خودکار</strong><span>تخفیف بدون کد، برای اولین خرید، مشتری قدیمی یا برگشتی.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./random-discounts/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+  <span class="guide-row-copy"><strong>تخفیف تصادفی</strong><span>کمی تفاوت در مبلغ هر سفارش تا رسیدها با هم قاطی نشوند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./gift-codes/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5"/><path d="M12 8.5V20"/><path d="M12 8.5C10.5 5.5 7 5.5 7 7.3c0 1.4 3 1.2 5 1.2zM12 8.5c1.5-3 5-3 5-1.2 0 1.4-3 1.2-5 1.2z"/></svg></span>
+  <span class="guide-row-copy"><strong>کد هدیه</strong><span>کد شارژ کیف پول یا کد تخفیف درصدی.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./loyalty/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z"/></svg></span>
+  <span class="guide-row-copy"><strong>باشگاه مشتریان</strong><span>امتیاز خرید، جایزه، سطح و چرخ شانس.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./referral/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.6 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.2 14.3A6.5 6.5 0 0 1 20.5 20"/></svg></span>
+  <span class="guide-row-copy"><strong>دعوت دوستان</strong><span>پاداش کسی که دوستش را می‌آورد و هدیهٔ هر دو طرف.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./cashback/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h5"/></svg></span>
+  <span class="guide-row-copy"><strong>کش‌بک</strong><span>بخشی از خرید به کیف پول مشتری برمی‌گردد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./funnel/index.html">
+  <span class="guide-tile guide-tile--orange" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span>
+  <span class="guide-row-copy"><strong>رفتار کاربر</strong><span>مشتری در کدام قدم خرید را رها می‌کند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="نمایندگان">
+  <h2 class="guide-group-title">نمایندگان</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./resellers/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7.5" r="3.4"/><path d="M3.5 19.5a6.5 6.5 0 0 1 10-5.5"/><path d="M18 13l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg></span>
+  <span class="guide-row-copy"><strong>نمایندگان</strong><span>ساختن نماینده، پلنش، دسترسی‌هایش و ربات خودش.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./reseller-plans/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
+  <span class="guide-row-copy"><strong>پلن نماینده</strong><span>اشتراک ثابت، پرداخت به اندازهٔ مصرف و بستهٔ اضافه برای نماینده‌ها.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./payg/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></span>
+  <span class="guide-row-copy"><strong>پرداخت به اندازهٔ مصرف (PAYG)</strong><span>نماینده کیف پولش را شارژ می‌کند و هزینهٔ مصرف از آن کم می‌شود.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./reseller-applications/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg></span>
+  <span class="guide-row-copy"><strong>درخواست‌های نمایندگی</strong><span>تأیید یا رد کسی که از ربات درخواست داده است.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./shop-isolation/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14.5v1.5"/></svg></span>
+  <span class="guide-row-copy"><strong>جدا بودن فروشگاه‌ها</strong><span>هر ربات فقط مشتری و سرویس خودش را می‌بیند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./for-resellers/index.html">
+  <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/></svg></span>
+  <span class="guide-row-copy"><strong>اگر نماینده هستید</strong><span>فروشگاه خودتان را راه بیندازید و اشتراکتان را تمدید کنید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="تنظیمات ربات">
+  <h2 class="guide-group-title">تنظیمات ربات</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./settings-bot/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/></svg></span>
+  <span class="guide-row-copy"><strong>تنظیمات ربات</strong><span>نام، خوش‌آمد، منو، متن‌ها، رنگ‌ها و هشدارهای ربات.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./bot-menu/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+  <span class="guide-row-copy"><strong>منو، دکمه‌ها و رنگ‌ها</strong><span>ترتیب دکمه‌های ربات، نوشته و رنگ هر کدام.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./message-variables/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg></span>
+  <span class="guide-row-copy"><strong>متن‌ها و متغیرها</strong><span>عوض کردن متن پیام‌ها و پر شدن خودکار نام و مبلغ.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./telegram-alerts/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg></span>
+  <span class="guide-row-copy"><strong>هشدارها در تلگرام</strong><span>کدام خبرها به تلگرام شما بیاید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./miniapp/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/></svg></span>
+  <span class="guide-row-copy"><strong>مینی‌اپ</strong><span>فروشگاه داخل خود تلگرام، با رنگ دلخواه شما.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./payment-gateways/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h3"/></svg></span>
+  <span class="guide-row-copy"><strong>روش‌های پرداخت</strong><span>کارت به کارت، درگاه آنلاین، رمزارز، کیف پول و استارز.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./customer-rules/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+  <span class="guide-row-copy"><strong>ورود، قوانین و تقلب</strong><span>کانال اجباری، ورود با تأیید، قوانین و جلوگیری از رسید جعلی.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./customer-services/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 5v4M19 7h1"/><path d="M4 12h3M11 10v4M13 12h7"/><path d="M4 17h11M19 15v4M21 17h-1"/></svg></span>
+  <span class="guide-row-copy"><strong>کارهایی که مشتری خودش می‌کند</strong><span>تمدید خودکار، توقف موقت، انتقال، رزرو، تغییر لینک، اضطراری و لغو.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./customer-alerts/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+  <span class="guide-row-copy"><strong>اعلان‌های مشتری</strong><span>یادآوری پایان حجم و زمان و خبرهای سرویس به مشتری.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./delivery/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/></svg></span>
+  <span class="guide-row-copy"><strong>تحویل و آموزش اتصال</strong><span>نام سرویس، QR اشتراک و آموزش وصل شدن.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./faq/index.html">
+  <span class="guide-tile guide-tile--cyan" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg></span>
+  <span class="guide-row-copy"><strong>سوالات متداول و لینک‌های سریع</strong><span>جواب آماده برای سؤال پرتکرار و لینک مستقیم به هر بخش ربات.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="پنل و سرور">
+  <h2 class="guide-group-title">پنل و سرور</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./settings-panel/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.8 10.3 21.1 10.6v2.8l-2.3.3-.8 1.9 1.4 1.9-2 1.9-1.9-1.4-1.9.8-.3 2.3h-2.8l-.3-2.3-1.9-.8-1.9 1.4-1.9-1.9 1.4-1.9-.8-1.9-2.3-.3v-2.8l2.3-.3.8-1.9-1.4-1.9 1.9-1.9 1.9 1.4 1.9-.8.3-2.3h2.8l.3 2.3 1.9.8 1.9-1.4 1.9 1.9-1.4 1.9z"/><circle cx="12" cy="12" r="3"/></svg></span>
+  <span class="guide-row-copy"><strong>تنظیمات</strong><span>فهرست همهٔ تنظیمات و جای هر کدام.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./bot-connection/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/></svg></span>
+  <span class="guide-row-copy"><strong>اتصال ربات و پاسارگارد</strong><span>توکن ربات، ادمین‌ها و ورود به پاسارگارد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./backup/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
+  <span class="guide-row-copy"><strong>بکاپ و ریستور</strong><span>نگه داشتن اطلاعات و برگرداندن آن.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./update/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></span>
+  <span class="guide-row-copy"><strong>آپدیت</strong><span>گرفتن نسخهٔ تازه بدون از دست رفتن اطلاعات.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./domains/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></span>
+  <span class="guide-row-copy"><strong>دامنه و HTTPS</strong><span>نشانی امن پنل و مینی‌اپ.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./appearance/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2s-.8-1.5-.8-2.4c0-1 .8-1.6 1.8-1.6h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01"/></svg></span>
+  <span class="guide-row-copy"><strong>ظاهر و برند پنل</strong><span>نام، لوگو، رنگ، نوار گوشی و نصب پنل مثل اپ.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./security/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2 19.5 4M16 7.5l2.8 2.8M13.4 10.1l1.8 1.8"/></svg></span>
+  <span class="guide-row-copy"><strong>رمز و امنیت</strong><span>رمز پنل، ورود دومرحله‌ای و دستگاه‌های واردشده.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./assistant/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z"/><path d="M18.5 16v4.5M16.25 18.25h4.5"/></svg></span>
+  <span class="guide-row-copy"><strong>دستیار هوشمند</strong><span>پرسیدن از پنل به‌جای گشتن.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./proxy/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></span>
+  <span class="guide-row-copy"><strong>پروکسی خروجی</strong><span>وقتی سرور به تلگرام، پاسارگارد یا درگاه نمی‌رسد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./tools/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.3-.4-.4-2.3 2.6-2.6z"/></svg></span>
+  <span class="guide-row-copy"><strong>ابزار و پاکسازی</strong><span>سلامت سیستم، نگهداری سرور و پاک کردن چیزهای مانده.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./service-cleanup/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
+  <span class="guide-row-copy"><strong>پاکسازی سرویس‌ها</strong><span>سرویس تمام‌شده‌ای که تمدید نشده، بعد از مهلت خودش حذف می‌شود.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./staff-actions/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4"/></svg></span>
+  <span class="guide-row-copy"><strong>گزارش کارکنان</strong><span>چه کسی، کی، چه کاری کرده است.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./bot-dashboard/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+  <span class="guide-row-copy"><strong>نمای کلی فروشگاه</strong><span>فروش، کاربران و وضعیت سرور ربات در یک نگاه.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./connection-status/index.html">
+  <span class="guide-tile guide-tile--gray" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+  <span class="guide-row-copy"><strong>تست اتصال سرویس</strong><span>ربات خودش کانفیگ‌ها را آزمایش می‌کند و سالم بودنشان را نشان می‌دهد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="پاسارگارد">
+  <h2 class="guide-group-title">پاسارگارد</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./pg-overview/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/></svg></span>
+  <span class="guide-row-copy"><strong>پاسارگارد</strong><span>سلامت سرور و راه رسیدن به کاربران، نودها و ساختار.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-users/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 19a7 7 0 0 1 14 0"/></svg></span>
+  <span class="guide-row-copy"><strong>کاربران پاسارگارد</strong><span>حجم، انقضا، دستگاه و لینک هر حساب روی سرور.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-nodes/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
+  <span class="guide-row-copy"><strong>نودها</strong><span>وصل بودن سرورهای خروجی و اتصال دوباره.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-groups/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16v10H4z"/><path d="M8 7V5h8v2"/></svg></span>
+  <span class="guide-row-copy"><strong>گروه‌ها</strong><span>کدام اینباندها برای کاربر باز باشد.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-hosts/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></span>
+  <span class="guide-row-copy"><strong>هاست‌ها</strong><span>نشانی‌ای که در کانفیگ مشتری دیده می‌شود.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-templates/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg></span>
+  <span class="guide-row-copy"><strong>قالب‌های کاربر</strong><span>الگوی آمادهٔ حجم، مدت و گروه.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-inbounds/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="3"/></svg></span>
+  <span class="guide-row-copy"><strong>اینباندها</strong><span>فهرست ورودی‌های هستهٔ پاسارگارد؛ فقط برای دیدن.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-admins/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2 19.5 4M16 7.5l2.8 2.8M13.4 10.1l1.8 1.8"/></svg></span>
+  <span class="guide-row-copy"><strong>ادمین‌های پاسارگارد</strong><span>چه کسی وارد پاسارگارد شود و با چه سقفی.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./pg-roles/index.html">
+  <span class="guide-tile guide-tile--blue" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z"/></svg></span>
+  <span class="guide-row-copy"><strong>نقش ادمین‌ها</strong><span>هر نقش چه کارهایی می‌تواند بکند.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+<section class="guide-group" aria-label="کمک">
+  <h2 class="guide-group-title">کمک</h2>
+  <div class="guide-list">
+    
+<a class="guide-row" href="./troubleshooting/index.html">
+  <span class="guide-tile guide-tile--red" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.3-.4-.4-2.3 2.6-2.6z"/></svg></span>
+  <span class="guide-row-copy"><strong>ربات یا پنل کار نمی‌کند</strong><span>از کجا شروع کنم؛ به ترتیب.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+<a class="guide-row" href="./deploy-docs/index.html">
+  <span class="guide-tile guide-tile--red" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></span>
+  <span class="guide-row-copy"><strong>راهنما روی دامنهٔ خودتان</strong><span>همین راهنما را روی یک سایت جدا بگذارید.</span></span>
+  <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</a>
+
+  </div>
+</section>
+
+
+      <footer class="guide-footer">
+        <a href="https://github.com/Mrclocks/PGClockBot" target="_blank" rel="noopener noreferrer"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.71.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.31.1-2.73 0 0 .84-.27 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85.004 1.71.12 2.51.35 1.9-1.32 2.74-1.05 2.74-1.05.55 1.42.2 2.47.1 2.73.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.48A10.01 10.01 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>گیت‌هاب</a>
+        <a href="https://t.me/MrClockHub" target="_blank" rel="noopener noreferrer"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4.5 2.8 11.3c-.9.4-.9 1.6.1 1.9l4.5 1.4 1.7 5.3c.3.8 1.3 1 1.9.4l2.5-2.4 4.6 3.4c.7.5 1.7.1 1.9-.7L23 5.7c.2-.9-.8-1.6-2-1.2z"/><path d="M7.4 14.6 17.5 8l-7.4 7.5"/></svg>کانال</a>
+        <a href="https://t.me/MrClock_Chat" target="_blank" rel="noopener noreferrer"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-4 3.5V6a1 1 0 0 1 1-1z"/><path d="M16 9h3a1 1 0 0 1 1 1v9.5L16.5 17H10a1 1 0 0 1-1-1v-2"/></svg>گروه</a>
+        <a href="https://t.me/MrClockSupportBot" target="_blank" rel="noopener noreferrer"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-4 4V6a1 1 0 0 1 1-1z"/></svg>ارتباط با کلاک</a>
+      </footer>
+    </main>
   </div>
   <script src="./guide.js" defer></script>
 </body>

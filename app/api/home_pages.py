@@ -12,18 +12,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
 from app.services.authz import authz_from_staff, can_shop
+from app.services.bot_link import SHARED_TOKEN, no_token_status, shop_bot_status
 from app.services.dashboard_trend import empty_trend, own_account_summary, sales_trend
+from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
+from app.services.identity_chrome import hierarchy_identity
 from app.services.inbox_entries import inbox_entries
+from app.services.jalali_date import today_label
+from app.services.nav_areas import HubRow, create_links, panel_nav
 from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
 from app.services.pg_read_resilience import circuit_status
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.quick_links import quick_links_page
 from app.services.shop_scope import empty_shop_stats, is_platform_admin, shop_owner_id
+from app.services.home_subscription import load_home_subscription
 from app.services.secret_box import reveal_bot_token
+from app.services.setup_steps import load_setup_card
 
 # Same freshness as the node list on this page.
 PG_REACHABILITY_MAX_AGE_SEC = NODE_LIST_MAX_AGE_SEC
@@ -117,7 +125,19 @@ def _header_links(ctx: dict, staff: dict | None) -> dict:
     """Links the dashboard header offers this staff member: KPI cards and the quick links page."""
     ctx["kpi_links"] = kpi_links(staff)
     ctx["quick_links_page"] = quick_links_page(staff)
+    ctx["create_links"] = home_create_links(staff)
+    ctx["today_label"] = today_label()
     return ctx
+
+
+def home_create_links(staff: dict | None) -> tuple[HubRow, ...]:
+    """The «ساختن» tiles this staff member may use."""
+    if not staff:
+        return ()
+    authz = authz_from_staff(staff)
+    sections = panel_nav(staff, hierarchy_identity(staff), is_owner=bool(is_explicit_owner_staff(staff))).sections
+    in_shop = staff.get("role") in ("admin", "reseller")
+    return create_links(sections, can_record_sale=in_shop and can_shop(authz, DEPOSITS_PERMISSION))
 
 
 def kpi_links(staff: dict | None) -> dict[str, bool]:
@@ -274,15 +294,27 @@ async def _safe_settings(session: AsyncSession, *, reseller_id: int | None) -> d
     return ui if isinstance(ui, dict) else {}
 
 
-async def _visible_action_center(session: AsyncSession, staff: dict, action_center: dict) -> dict:
-    """The action center without the items this staff member dismissed."""
-    try:
-        from app.services.inbox_dismissals import filter_action_center_for_staff
+async def _with_inbox(session: AsyncSession, request, staff: dict, ctx: dict) -> dict:
+    """The page's context with the work that waits for the viewer: the same list the bell opens, and its count.
 
-        return await filter_action_center_for_staff(session, staff, action_center)
+    Customers who wait come first. A new version is left to the bar above the card, which already tells it.
+    """
+    from app.services.db_safe import rollback_quiet
+
+    known = {} if ctx.get("dashboard_degraded") else {
+        key: ctx[key] for key in ("action_center", "pg_limits") if key in ctx
+    }
+    try:
+        inbox = await build_inbox_context(session, request, staff, known=known)
     except Exception:
-        logger.exception("home action_center dismiss filter failed")
-        return action_center
+        logger.exception("home inbox failed")
+        await rollback_quiet(session)
+        return {**ctx, "waiting": inbox_entries({"action_center": ctx.get("action_center")}), "inbox_count": 0}
+    waiting = [entry for entry in inbox_entries(inbox) if entry.dismiss_key != "update"]
+    waiting.sort(key=lambda entry: not entry.dismiss_key.startswith(("ac:", "ticket_alert")))
+    return {
+        **ctx, "action_center": inbox["action_center"], "waiting": waiting, "inbox_count": int(inbox["inbox_count"] or 0),
+    }
 
 
 async def _safe_home_overview(session: AsyncSession, *, include_nodes: bool) -> dict:
@@ -367,7 +399,6 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
         _safe_trend(reseller_id=None),
         hybrid_limits(),
     )
-    action_center = await _visible_action_center(session, staff, action_center)
     wallet_card = None
     try:
         wallet_card = await _staff_wallet_card(session, staff)
@@ -381,6 +412,7 @@ async def _owner_home_context(staff: dict, session: AsyncSession):
             "overview": overview,
             "pg_health": pg_health,
             "pg_link_health": await pg_link_health.load_persisted_snapshot(session, circuit_status()),
+            "setup_card": await load_setup_card(session, staff, ui, bot=overview.get("bot") or {}, pg=pg_health),
             "funnel_enabled": funnel_enabled,
             "funnel": funnel,
             "periods": periods,
@@ -430,14 +462,10 @@ async def _shop_bot_probe(profile) -> dict:
     bot_token = ((reveal_bot_token(profile.bot_token) if profile else None) or "").strip()
     main_token = (get_settings().bot_token or "").strip()
     if not bot_token or (main_token and bot_token == main_token):
-        return {
-            "ok": False,
-            "error": "توکن تنظیم نشده" if not bot_token else "توکن نامعتبر",
-            "username": None,
-            "name": None,
-        }
+        return no_token_status() if not bot_token else {**no_token_status(), "error": SHARED_TOKEN}
     unchecked_bot = {"ok": None, "error": None, "username": None, "name": None, "unchecked": True}
-    return await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
+    status = await display_await(check_bot_connection(bot_token), fallback=unchecked_bot, label="reseller_bot_probe")
+    return shop_bot_status(status)
 
 
 async def _shop_billing_card(session: AsyncSession, profile, rid: int) -> dict | None:
@@ -501,7 +529,6 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
     )
     await _warn_capacity(session, profile, pg_limits)
     billing_card = await _shop_billing_card(session, profile, rid)
-    action_center = await _visible_action_center(session, staff, action_center)
     return (
         "reseller_home.html",
         {
@@ -512,6 +539,7 @@ async def _shop_home_context(staff: dict, session: AsyncSession, rid: int):
             "bot_setup_needed": bot_setup_needed,
             "bot": bot,
             "billing_card": billing_card,
+            "subscription": await load_home_subscription(session, staff, profile, pg_limits),
             "pg_health": pg_health,
             "funnel_enabled": funnel_enabled,
             "funnel": funnel,
@@ -566,6 +594,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
         mark(request, "handler")
         ctx = await build_inbox_context(session, request, staff)
         mark(request, "page_data")
+        ctx["entries"] = inbox_entries(ctx)
         return render(request, "inbox.html", _flash_from_query(request, ctx))
 
     @app.get("/inbox/panel", response_class=HTMLResponse)
@@ -716,6 +745,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
         ctx = dict(ctx)
         _header_links(ctx, staff)
         ctx["widgets_deferred"] = False
+        ctx = await _with_inbox(session, request, staff, ctx)
         return render(request, template, _flash_from_query(request, ctx))
 
     @app.get("/home/body", response_class=HTMLResponse)
@@ -740,6 +770,8 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
             logger.exception("home_dashboard body build failed; serving degraded shell")
             await rollback_quiet(session)
             result = _degraded_home_shell(staff)
+        if not isinstance(result, RedirectResponse):
+            result = (result[0], await _with_inbox(session, request, staff, result[1]))
         mark(request, "page_data")
         return await _render_home_result(request, result, as_body_fragment=True)
 

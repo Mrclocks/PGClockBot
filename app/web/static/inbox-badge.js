@@ -1,6 +1,6 @@
 /* The header's action-center badge follows the list the modal just loaded. The page renders the badge from a
    briefly cached count, so an item resolved since then would keep showing «۱» over an empty list; the modal body
-   (/inbox/panel) carries the fresh count in data-inbox-count and this script writes it back to the badge. */
+   (/inbox/panel) and the home page's body carry the fresh count in data-inbox-count and this script writes it back to the badge. */
 (function (root) {
   'use strict';
 
@@ -48,13 +48,19 @@
     return;
   }
 
-  document.addEventListener('panel:fragment-loaded', function (e) {
-    var body = e.target;
-    if (!body || body.id !== 'inbox-modal-body' || !(e.detail && e.detail.ok)) return;
-    var panel = body.querySelector('[data-inbox-count]');
+  function follow(scope) {
+    var panel = scope && scope.querySelector('[data-inbox-count]');
     var count = panel ? readCount(panel.getAttribute('data-inbox-count')) : null;
     var link = document.querySelector('.topbar-inbox');
     if (count === null || !link) return;
     applyCount(link, count);
+  }
+
+  document.addEventListener('panel:fragment-loaded', function (e) {
+    var body = e.target;
+    if (!body || body.id !== 'inbox-modal-body' || !(e.detail && e.detail.ok)) return;
+    follow(body);
   });
+  /* The home page's body arrives after its header; its «همهٔ … مورد» and the bell show one number. */
+  document.addEventListener('panel-widgets-ready', function () { follow(document.getElementById('home-dash')); });
 })(typeof window !== 'undefined' ? window : this);

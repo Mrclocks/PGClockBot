@@ -113,8 +113,8 @@ class MiniAppSourceTests(unittest.TestCase):
 
     def test_css_matches_panel_brand_tokens(self):
         css = (ROOT / "app/web/static/miniapp.css").read_text(encoding="utf-8")
-        self.assertIn("--brand: #f97316", css)
-        self.assertIn("--background: #09090b", css)
+        self.assertIn("--brand: #0071e3", css)
+        self.assertIn("--background: #000000", css)
         self.assertIn("Vazirmatn", css)
 
     def test_api_routes_registered(self):

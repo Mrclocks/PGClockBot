@@ -13,7 +13,7 @@
   <div class="asst-log" data-assistant-log aria-live="polite">
     {% if customer_name %}<div class="asst-note asst-page">{{ icon('user') }}این صفحه: <bdi>{{ customer_name }}</bdi></div>{% endif %}
     <div data-assistant-lines>{% include "_assistant_lines.html" %}</div>
-    <div class="asst-msg asst-ai" data-assistant-hello{% if lines %} hidden{% endif %}>سلام. هر چه از فروشگاه می‌خواهید بپرسید: مشتری، سرویس، پلن، فروش، تنظیمات یا وضعیت پاسارگارد. تغییرها را آماده می‌کنم و فقط با تأیید شما انجام می‌شوند.</div>
+    <div class="asst-msg asst-ai" data-assistant-hello{% if lines %} hidden{% endif %}>سلام. دربارهٔ مشتری، سرویس، فروش یا تنظیمات بپرسید. تغییرها فقط با تأیید شما انجام می‌شود.</div>
     {% if not model %}{% with needs_setup = true, lines = [] %}{% include "_assistant_lines.html" %}{% endwith %}{% endif %}
   </div>
   <div class="asst-chips" data-assistant-chips>

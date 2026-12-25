@@ -16,8 +16,7 @@ _ON = {"1", "true", "yes", "on"}
 GROUP_TITLE = "تمدید سرویس"
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
     (OTHER_CATEGORY_KEY, "تمدید از دسته‌های دیگر", "toggle",
-     "روشن: تمدید با پلن هر دسته‌ای؛ با پلن دستهٔ دیگر، سرویس روی گروه‌های پلن جدید از نو شروع می‌شود و "
-     "مانده منتقل نمی‌شود. خاموش: فقط پلن‌های دستهٔ خود سرویس."),
+     "با پلن دستهٔ دیگر، سرویس از نو شروع می‌شود."),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 

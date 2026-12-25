@@ -19,24 +19,18 @@
      data-global-prefix="{{ gp }}"
      data-global-suffix="{{ gs }}"
      data-global-pattern="{{ gpat }}">
-  <h3 class="plan-naming-title">نام‌گذاری این پلن</h3>
-  <p class="muted update-card-caption">
-    اختیاری — اگر خالی بگذارید از «قالب نام‌گذاری» در تنظیمات ربات استفاده می‌شود.
-    متغیرها: <code dir="ltr">{prefix}</code> <code dir="ltr">{random}</code> <code dir="ltr">{suffix}</code> <code dir="ltr">{id}</code> <code dir="ltr">{plan_volume}</code> <code dir="ltr">{plan_unit}</code> <code dir="ltr">{username}</code>
-    حجم و واحد جدا هستند؛ یوزرنیم تلگرام بدون @ است. برای کاربر بدون یوزرنیم، آیدی عددی جایگزین می‌شود.
-  </p>
   <div class="form-row">
     <label class="form-field">پیشوند
-      <input name="{{ nk_p }}" value="{{ np or '' }}" dir="ltr" placeholder="مثلاً vip — خالی = پیش‌فرض سراسری" maxlength="64" data-naming-prefix autocomplete="off" />
+      <input name="{{ nk_p }}" value="{{ np or '' }}" dir="ltr" placeholder="vip" maxlength="64" data-naming-prefix autocomplete="off" />
     </label>
     <label class="form-field">پسوند
-      <input name="{{ nk_s }}" value="{{ ns or '' }}" dir="ltr" placeholder="اختیاری — خالی = پیش‌فرض سراسری" maxlength="64" data-naming-suffix autocomplete="off" />
+      <input name="{{ nk_s }}" value="{{ ns or '' }}" dir="ltr" placeholder="اختیاری" maxlength="64" data-naming-suffix autocomplete="off" />
     </label>
   </div>
   <label class="form-field">الگوی نام
-    <input name="{{ nk_pat }}" value="{{ npat or '' }}" dir="ltr" placeholder="{prefix}_{random}{suffix}" maxlength="255" data-naming-pattern autocomplete="off" />
+    <input name="{{ nk_pat }}" value="{{ npat or '' }}" dir="ltr" placeholder="{prefix}_{random}{suffix}" maxlength="255" data-naming-pattern autocomplete="off" /><small class="muted">خالی یعنی مثل بقیهٔ پلن‌ها. متغیرها: <code dir="ltr">{prefix}</code> <code dir="ltr">{random}</code> <code dir="ltr">{suffix}</code> <code dir="ltr">{id}</code> <code dir="ltr">{plan_volume}</code> <code dir="ltr">{plan_unit}</code> <code dir="ltr">{username}</code></small>
   </label>
   <div class="naming-preview plan-naming-preview">
-    نمونه نام: <strong class="mono" data-naming-sample id="{{ nprev }}" dir="ltr">—</strong>
+    نمونه: <strong class="mono" data-naming-sample id="{{ nprev }}" dir="ltr">—</strong>
   </div>
 </div>

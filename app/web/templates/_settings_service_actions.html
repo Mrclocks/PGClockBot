@@ -9,66 +9,66 @@
 <form method="post" action="{{ settings_action }}" class="form-stack ds-page-form" id="settings-form">
   {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 
-  {% call ds_toggle_sec('تمدید خودکار', 'مشتری برای سرویسش پلن یا بسته‌ای انتخاب می‌کند و هنگام تمام شدن، هزینه از کیف پولش برداشته می‌شود.', 's_auto_renew_enabled', 'ar-enabled', is_on('auto_renew_enabled'), sid='auto-renew') %}
-    <p class="ds-desc">از «🔂 تمدید خودکار» کارت سرویس روشن می‌شود. با خاموش کردن، گزینه از منوی سرویس مشتری برداشته می‌شود و خریدی انجام نمی‌شود؛ مشتری‌هایی که آن را روشن کرده بودند یک بار باخبر می‌شوند و انتخابشان برای روشن شدن دوباره می‌ماند.</p>
+  {% call ds_toggle_sec('تمدید خودکار', 'با تمام شدن سرویس، هزینه از کیف پول مشتری کم می‌شود.', 's_auto_renew_enabled', 'ar-enabled', is_on('auto_renew_enabled'), sid='auto-renew') %}
+    <p class="ds-desc">مشتری از کارت سرویس روشنش می‌کند.</p>
     <div class="ds-rows">
       {{ ds_switch('s_auto_renew_renew_enabled', 'تمدید خودکار با پلن', help='سرویس با پلن انتخابی مشتری تمدید می‌شود.', checked=is_on('auto_renew_renew_enabled'), id='ar-renew') }}
-      {{ ds_switch('s_auto_renew_duration_enabled', 'افزایش خودکار زمان', help='با تمام شدن زمان، بستهٔ زمان انتخابی خریده می‌شود.', checked=is_on('auto_renew_duration_enabled'), id='ar-duration') }}
-      {{ ds_switch('s_auto_renew_volume_enabled', 'افزایش خودکار حجم', help='با تمام شدن حجم، بستهٔ حجم انتخابی خریده می‌شود.', checked=is_on('auto_renew_volume_enabled'), id='ar-volume') }}
+      {{ ds_switch('s_auto_renew_duration_enabled', 'افزایش خودکار زمان', help='بستهٔ زمان، با تمام شدن زمان', checked=is_on('auto_renew_duration_enabled'), id='ar-duration') }}
+      {{ ds_switch('s_auto_renew_volume_enabled', 'افزایش خودکار حجم', help='بستهٔ حجم، با تمام شدن حجم', checked=is_on('auto_renew_volume_enabled'), id='ar-volume') }}
     </div>
     <div class="ds-grid-2">
-      {{ number_field('auto_renew_ahead_hours', 'تمدید پیش از انقضا', 'ساعت', 'فقط برای پلنی که باقی‌مانده را منتقل می‌کند و بستهٔ زمان؛ ۰ یعنی هنگام انقضا') }}
+      {{ number_field('auto_renew_ahead_hours', 'تمدید پیش از انقضا', 'ساعت', '۰ یعنی هنگام انقضا') }}
       {{ number_field('auto_renew_reminder_first_hours', 'یادآوری اول کمبود موجودی', 'ساعت مانده', '۰ یعنی خاموش') }}
       {{ number_field('auto_renew_reminder_last_hours', 'یادآوری آخر کمبود موجودی', 'ساعت مانده', '۰ یعنی خاموش') }}
     </div>
-    <div class="ds-rows">{{ ds_switch('s_auto_renew_offer_enabled', 'پیشنهاد تمدید خودکار', help='بعد از دومین تمدید دستی یک سرویس، یک بار پیشنهاد روشن کردن تمدید خودکار برای مشتری می‌رود.', checked=is_on('auto_renew_offer_enabled'), id='ar-offer') }}</div>
+    <div class="ds-rows">{{ ds_switch('s_auto_renew_offer_enabled', 'پیشنهاد تمدید خودکار', help='بعد از دومین تمدید دستی، یک بار پیشنهاد می‌شود.', checked=is_on('auto_renew_offer_enabled'), id='ar-offer') }}</div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تمدید خودکار</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('تمدید از دسته‌های دیگر', 'مشتری سرویسش را با پلن هر دسته‌ای تمدید می‌کند، نه فقط با پلن‌های دستهٔ خود سرویس.', 's_renewal_other_category', 'rc-other', is_on('renewal_other_category'), sid='renewal-category') %}
-    <p class="ds-desc">با پلنی از دستهٔ دیگر، سرویس روی گروه‌های پلن جدید از نو شروع می‌شود و مانده حجم و زمان قبلی منتقل نمی‌شود؛ مشتری پیش از پرداخت این را در پیش‌نمایش تمدید می‌بیند. پلنی که گروهش را پنل تعیین می‌کند از دستهٔ دیگر انتخاب نمی‌شود. تمدید خودکار همچنان فقط با پلن‌های دستهٔ خود سرویس انجام می‌شود.</p>
+  {% call ds_toggle_sec('تمدید از دسته‌های دیگر', 'تمدید با پلن هر دسته‌ای ممکن می‌شود.', 's_renewal_other_category', 'rc-other', is_on('renewal_other_category'), sid='renewal-category') %}
+    <p class="ds-desc">سرویس از نو شروع می‌شود و حجم و زمان مانده منتقل نمی‌شود.</p>
   {% endcall %}
 
-  {% call ds_toggle_sec('پیشنهاد پلن هنگام تمدید', 'در صفحهٔ تمدید، پلنی که با مصرف واقعی مشتری جور است پیشنهاد می‌شود.', 's_renewal_suggestion_enabled', 'rs-enabled', is_on('renewal_suggestion_enabled'), sid='renewal-suggestion') %}
-    <p class="ds-desc">از روی مصرف همین دوره، ارزان‌ترین پلن هم‌مدتِ همان دسته که کافی است پیشنهاد می‌شود. گاهی از پلن فعلی بزرگ‌تر و گاهی کوچک‌تر است. اگر کمتر از پنج روز گذشته باشد یا پنل جواب ندهد، پیشنهادی نمی‌آید.</p>
+  {% call ds_toggle_sec('پیشنهاد پلن هنگام تمدید', 'هنگام تمدید، پلن مناسب مصرف مشتری پیشنهاد می‌شود.', 's_renewal_suggestion_enabled', 'rs-enabled', is_on('renewal_suggestion_enabled'), sid='renewal-suggestion') %}
+    <p class="ds-desc">از روی مصرف، ارزان‌ترین پلن مناسب پیشنهاد می‌شود.</p>
   {% endcall %}
 
-  {% call ds_toggle_sec('توقف موقت سرویس', 'مشتری سرویسش را چند روز متوقف می‌کند و روزهای باقی‌مانده‌اش حفظ می‌شود.', 's_service_freeze_enabled', 'sf-enabled', is_on('service_freeze_enabled')) %}
-    <p class="ds-desc">از «⚙️ بیشتر» سرویس متوقف می‌شود؛ با «ادامهٔ سرویس» یا در پایان مهلت، با همان روزها دوباره فعال می‌شود.</p>
+  {% call ds_toggle_sec('توقف موقت سرویس', 'روزهای باقی‌مانده حفظ می‌شود.', 's_service_freeze_enabled', 'sf-enabled', is_on('service_freeze_enabled')) %}
+    <p class="ds-desc">روزهای مانده بعد از ادامه برمی‌گردد.</p>
     {{ plan_scope_field('service_freeze_plans', 'sf-plans') }}
     <div class="ds-grid-2">
-      {{ number_field('service_freeze_max_days', 'حداکثر مدت توقف', 'روز', 'در پایان این مهلت سرویس خودکار فعال می‌شود') }}
+      {{ number_field('service_freeze_max_days', 'حداکثر مدت توقف', 'روز', 'بعد از آن خودکار روشن می‌شود') }}
       {{ number_field('service_freeze_per_period', 'تعداد توقف در ۳۰ روز', 'بار') }}
       {{ number_field('service_freeze_min_days_left', 'حداقل زمان باقی‌مانده', 'روز', '۰ یعنی بدون حداقل') }}
     </div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ توقف موقت</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('انتقال سرویس', 'مشتری سرویسش را با یک لینک یک‌بارمصرف به کاربر دیگری در همین ربات می‌دهد.', 's_service_transfer_enabled', 'st-enabled', is_on('service_transfer_enabled')) %}
-    <p class="ds-desc">لینک از «⚙️ بیشتر» سرویس ساخته می‌شود و کسی که آن را بپذیرد صاحب سرویس می‌شود. تمدید خودکار سرویس خاموش می‌شود تا از کیف پول گیرنده بدون رضایتش برداشت نشود.</p>
+  {% call ds_toggle_sec('انتقال سرویس', 'مشتری با یک لینک، سرویسش را به کس دیگری می‌دهد.', 's_service_transfer_enabled', 'st-enabled', is_on('service_transfer_enabled')) %}
+    <p class="ds-desc">کسی که لینک را بپذیرد صاحب سرویس می‌شود.</p>
     {{ plan_scope_field('service_transfer_plans', 'st-plans') }}
     <div class="ds-grid-2">
       {{ number_field('service_transfer_link_hours', 'اعتبار لینک انتقال', 'ساعت', 'بعد از این مدت لینک کار نمی‌کند') }}
       {{ number_field('service_transfer_per_period', 'تعداد انتقال در ۳۰ روز', 'بار') }}
     </div>
-    <div class="ds-rows">{{ ds_switch('s_service_transfer_new_link', 'عوض شدن لینک اشتراک بعد از انتقال', help='پیشنهادی: روشن. لینک قبلی از کار می‌افتد تا صاحب قبلی دیگر به سرویس وصل نشود.', checked=is_on('service_transfer_new_link'), id='st-new-link') }}</div>
-    <div class="ds-note" data-tone="danger" role="note" data-ds-show-when="#st-new-link:0"{% if is_on('service_transfer_new_link') %} hidden{% endif %}>{{ ico('shield-alert') }}<span>بدون عوض شدن لینک، فرستنده بعد از انتقال هنوز با لینک قبلی به سرویس وصل می‌شود.</span></div>
+    <div class="ds-rows">{{ ds_switch('s_service_transfer_new_link', 'عوض شدن لینک اشتراک بعد از انتقال', help='پیشنهادی؛ صاحب قبلی دیگر وصل نمی‌شود.', checked=is_on('service_transfer_new_link'), id='st-new-link') }}</div>
+    <div class="ds-note" data-tone="danger" role="note" data-ds-show-when="#st-new-link:0"{% if is_on('service_transfer_new_link') %} hidden{% endif %}>{{ ico('shield-alert') }}<span>اگر لینک عوض نشود، فرستنده هنوز وصل می‌ماند.</span></div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ انتقال سرویس</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('رزرو بسته', 'مشتری پلنی را برای بعد از تمام شدن سرویس رزرو می‌کند و همان لحظه از کیف پول می‌پردازد.', 's_service_reservation_enabled', 'sr-enabled', is_on('service_reservation_enabled')) %}
-    <p class="ds-desc">از کارت سرویس رزرو می‌شود و با تمام شدن حجم یا زمان، یک بار خودکار فعال می‌شود. تا پیش از فعال شدن، مشتری رزرو را لغو می‌کند و مبلغ به کیف پولش برمی‌گردد. با تمدید خودکار روشن، رزرو ممکن نیست. رزروها در «مالی › ⋯ › رزرو بسته» دیده می‌شوند.</p>
+  {% call ds_toggle_sec('رزرو بسته', 'مشتری پلن بعدی را از حالا می‌خرد.', 's_service_reservation_enabled', 'sr-enabled', is_on('service_reservation_enabled')) %}
+    <p class="ds-desc">با تمام شدن سرویس، خودکار فعال می‌شود. تا آن موقع لغو دارد و پول برمی‌گردد.</p>
     {{ plan_scope_field('service_reservation_plans', 'sr-plans') }}
-    <div class="ds-rows">{{ ds_switch('s_service_reservation_other_category', 'رزرو از دسته‌های دیگر', help='روشن: پلن هر دسته‌ای رزرو می‌شود و سرویس با گروه‌های پلن جدید از نو شروع می‌شود؛ باقی‌ماندهٔ قبلی منتقل نمی‌شود. خاموش: فقط پلن‌های دستهٔ خود سرویس.', checked=is_on('service_reservation_other_category'), id='sr-other') }}</div>
+    <div class="ds-rows">{{ ds_switch('s_service_reservation_other_category', 'رزرو از دسته‌های دیگر', help='روشن: پلن هر دسته‌ای · خاموش: فقط دستهٔ خود سرویس', checked=is_on('service_reservation_other_category'), id='sr-other') }}</div>
     <div class="ds-grid-2">
-      {{ number_field('service_reservation_ahead_hours', 'فعال‌سازی پیش از انقضا', 'ساعت', 'فقط پلن همان دسته که مانده را منتقل می‌کند؛ ۰ یعنی هنگام اتمام') }}
+      {{ number_field('service_reservation_ahead_hours', 'فعال‌سازی پیش از انقضا', 'ساعت', '۰ یعنی هنگام تمام شدن') }}
       {{ number_field('service_reservation_reminder_hours', 'یادآوری پیش از فعال شدن', 'ساعت', '۰ یعنی بدون یادآوری') }}
     </div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ رزرو بسته</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('تغییر لینک اشتراک', 'مشتری وقتی لینکش به دست کس دیگری افتاده، خودش لینک اشتراک را عوض می‌کند.', 's_service_link_reset_enabled', 'slr-enabled', is_on('service_link_reset_enabled')) %}
-    <p class="ds-desc">از «⚙️ بیشتر» سرویس عوض می‌شود. لینک قبلی همان لحظه از کار می‌افتد و همهٔ دستگاه‌ها باید لینک جدید را وارد کنند. سرویس آزمایشی، متوقف، در حال انتقال یا با سفارش باز شامل نمی‌شود.</p>
+  {% call ds_toggle_sec('تغییر لینک اشتراک', 'مشتری خودش لینکش را عوض می‌کند.', 's_service_link_reset_enabled', 'slr-enabled', is_on('service_link_reset_enabled')) %}
+    <p class="ds-desc">لینک قبلی همان لحظه قطع می‌شود.</p>
     {{ plan_scope_field('service_link_reset_plans', 'slr-plans') }}
     <div class="ds-grid-2">
       {{ number_field('service_link_reset_per_period', 'تعداد تغییر لینک در ۳۰ روز', 'بار', 'فقط تغییرهای انجام‌شده شمرده می‌شوند') }}
@@ -76,36 +76,36 @@
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تغییر لینک</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('سرویس اضطراری', 'مشتری‌ای که حجم یا زمان سرویسش تمام شده، کمی حجم و زمان رایگان می‌گیرد تا تمدید کند.', 's_service_emergency_enabled', 'se-enabled', is_on('service_emergency_enabled')) %}
-    <p class="ds-desc">از «⚙️ بیشتر» همان سرویس درخواست می‌شود و فقط وقتی پنل بگوید حجم یا زمان تمام شده پذیرفته می‌شود. پلن تست شامل نمی‌شود. درخواست‌ها در «مالی › ⋯ › سرویس‌های اضطراری» و در هشدار ربات تأیید یا رد می‌شوند.</p>
-    <div class="ds-rows">{{ ds_switch('s_service_emergency_auto', 'تأیید خودکار', help='روشن: درخواستی که شرط‌ها را دارد بی‌درنگ اعمال می‌شود. خاموش: منتظر تأیید ادمین می‌ماند.', checked=is_on('service_emergency_auto'), id='se-auto') }}</div>
+  {% call ds_toggle_sec('سرویس اضطراری', 'کمی حجم و زمان رایگان تا وقت تمدید', 's_service_emergency_enabled', 'se-enabled', is_on('service_emergency_enabled')) %}
+    <p class="ds-desc">برای سرویس تمام‌شده. از «مالی ← سرویس‌های اضطراری» تأیید می‌کنید.</p>
+    <div class="ds-rows">{{ ds_switch('s_service_emergency_auto', 'تأیید خودکار', help='خاموش: منتظر تأیید شما می‌ماند.', checked=is_on('service_emergency_auto'), id='se-auto') }}</div>
     {{ plan_scope_field('service_emergency_plans', 'se-plans') }}
     <div class="ds-grid-2">
       {{ number_field('service_emergency_gb', 'حجم اضطراری', 'گیگ', 'به حجم مصرف‌شدهٔ همان لحظه اضافه می‌شود') }}
-      {{ number_field('service_emergency_hours', 'زمان اضطراری', 'ساعت', 'از همین حالا یا از انقضای فعلی، هر کدام دیرتر') }}
+      {{ number_field('service_emergency_hours', 'زمان اضطراری', 'ساعت', 'از حالا یا از انقضا، هر کدام دیرتر') }}
       {{ number_field('service_emergency_cooldown_days', 'فاصلهٔ دو درخواست هر سرویس', 'روز') }}
       {{ number_field('service_emergency_min_orders', 'حداقل خرید موفق مشتری', 'خرید', '۰ یعنی بدون حداقل') }}
       {{ number_field('service_emergency_daily_cap', 'سقف روزانهٔ فروشگاه', 'سرویس') }}
-      {{ number_field('service_emergency_price', 'هزینه', 'تومان', '۰ یعنی رایگان؛ هنگام تأیید از کیف پول مشتری کم می‌شود') }}
+      {{ number_field('service_emergency_price', 'هزینه', 'تومان', '۰ یعنی رایگان') }}
     </div>
     {% if not settings_action.startswith('/shop-settings') %}
-    <div class="ds-rows">{{ ds_switch('s_service_emergency_shops', 'اجازه به فروشگاه‌های نماینده', help='خاموش: سرویس اضطراری فقط در ربات اصلی کار می‌کند، حتی اگر نماینده آن را روشن کرده باشد.', checked=is_on('service_emergency_shops'), id='se-shops') }}</div>
+    <div class="ds-rows">{{ ds_switch('s_service_emergency_shops', 'اجازه به فروشگاه‌های نماینده', help='خاموش: فقط در ربات اصلی', checked=is_on('service_emergency_shops'), id='se-shops') }}</div>
     {% endif %}
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ سرویس اضطراری</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('لغو سرویس', 'مشتری با نوشتن دلیل، لغو سرویسش را درخواست می‌کند و مبلغ برگشتی به کیف پول همین فروشگاه واریز می‌شود.', 's_service_cancel_enabled', 'sc-enabled', is_on('service_cancel_enabled')) %}
-    <p class="ds-desc">از «⚙️ بیشتر» سرویس ثبت می‌شود و مشتری پیش از ثبت، مبلغ برگشتی را می‌بیند. با لغو، سرویس در پنل غیرفعال و تمدید خودکارش خاموش می‌شود.</p>
+  {% call ds_toggle_sec('لغو سرویس', 'مبلغ به کیف پول مشتری برمی‌گردد.', 's_service_cancel_enabled', 'sc-enabled', is_on('service_cancel_enabled')) %}
+    <p class="ds-desc">سرویس غیرفعال و مبلغ به کیف پول برمی‌گردد.</p>
     {{ plan_scope_field('service_cancel_plans', 'sc-plans') }}
 
     {% call choice_field('service_cancel_approval', 'روش تأیید', 'sc-approval') %}
-      <small class="muted" data-ds-show-when="#sc-approval:manual"{% if values.get('service_cancel_approval') == 'auto' %} hidden{% endif %}>درخواست در «مالی ← درخواست‌های لغو» و ربات ادمین می‌ماند؛ ادمین مبلغ پیشنهادی را می‌بیند و می‌تواند عوضش کند.</small>
-      <small class="muted" data-ds-show-when="#sc-approval:auto"{% if values.get('service_cancel_approval') != 'auto' %} hidden{% endif %}>سرویس همان لحظه لغو و مبلغ محاسبه‌شده به کیف پول واریز می‌شود. اگر پنل پاسخ ندهد یا مبلغ از سقف بیشتر باشد، درخواست برای ادمین می‌ماند.</small>
+      <small class="muted" data-ds-show-when="#sc-approval:manual"{% if values.get('service_cancel_approval') == 'auto' %} hidden{% endif %}>شما مبلغ را می‌بینید و تأیید می‌کنید.</small>
+      <small class="muted" data-ds-show-when="#sc-approval:auto"{% if values.get('service_cancel_approval') != 'auto' %} hidden{% endif %}>همان لحظه لغو می‌شود و پول برمی‌گردد. بیشتر از سقف، منتظر شما می‌ماند.</small>
     {% endcall %}
 
     {% call choice_field('service_cancel_refund', 'مبلغ برگشتی', 'sc-refund') %}
       {% set refund = values.get('service_cancel_refund', 'remaining') %}
-      <small class="muted" data-ds-show-when="#sc-refund:remaining"{% if refund != 'remaining' %} hidden{% endif %}>مبلغ دورهٔ فعلی (خرید یا آخرین تمدید و بسته‌های بعد از آن) ضرب در سهم باقی‌مانده؛ از زمان و حجم، هر کدام کمتر مانده باشد.</small>
+      <small class="muted" data-ds-show-when="#sc-refund:remaining"{% if refund != 'remaining' %} hidden{% endif %}>به اندازهٔ حجم یا زمان مانده، هر کدام کمتر باشد.</small>
       <small class="muted" data-ds-show-when="#sc-refund:full"{% if refund != 'full' %} hidden{% endif %}>کل مبلغ دورهٔ فعلی، بدون توجه به مصرف.</small>
       <small class="muted" data-ds-show-when="#sc-refund:none"{% if refund != 'none' %} hidden{% endif %}>سرویس لغو می‌شود و مبلغی برنمی‌گردد.</small>
     {% endcall %}
@@ -114,10 +114,10 @@
       {{ number_field('service_cancel_fee_percent', 'کارمزد لغو', 'درصد', '۰ یعنی بدون کارمزد') }}
       {{ number_field('service_cancel_window_days', 'مهلت لغو پس از خرید یا تمدید', 'روز', '۰ یعنی بدون مهلت') }}
       <div data-ds-show-when="#sc-approval:auto"{% if values.get('service_cancel_approval') != 'auto' %} hidden{% endif %}>
-        {{ number_field('service_cancel_auto_max', 'سقف بازگشت خودکار', 'تومان', 'بیشتر از این، تأیید ادمین لازم است. ۰ یعنی بدون سقف') }}
+        {{ number_field('service_cancel_auto_max', 'سقف بازگشت خودکار', 'تومان', '۰ یعنی بدون سقف') }}
       </div>
     </div>
-    <div class="ds-note" data-tone="danger" role="note" data-ds-show-when="#sc-approval:auto"{% if values.get('service_cancel_approval') != 'auto' %} hidden{% endif %}>{{ ico('shield-alert') }}<span>در حالت خودکار لغو بدون بررسی ادمین انجام می‌شود و برگشت‌پذیر نیست. با سقف بازگشت خودکار و مهلت لغو، خطر را محدود کنید.</span></div>
+    <div class="ds-note" data-tone="danger" role="note" data-ds-show-when="#sc-approval:auto"{% if values.get('service_cancel_approval') != 'auto' %} hidden{% endif %}>{{ ico('shield-alert') }}<span>لغو خودکار برگشت ندارد. سقف و مهلت بگذارید.</span></div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ لغو سرویس</button></div>
   {% endcall %}
 </form>

@@ -253,7 +253,7 @@
     host.setAttribute("data-tone", (opt && opt.getAttribute("data-tone")) || "default");
   }
 
-  /* ---------- Missing required fields: footer warning + section bar state ---------- */
+  /* ---------- Missing required fields: footer warning ---------- */
   function isShown(el, form) {
     for (let node = el; node && node !== form.parentNode; node = node.parentElement) {
       if (node.hidden) return false;
@@ -289,7 +289,8 @@
       const warn = foot.querySelector(".ds-foot-warn");
       const summary = foot.querySelector(".ds-summary");
       if (warn) {
-        warn.hidden = missing.length === 0;
+        // Quiet until «ساختن» is pressed: an empty new form is not a mistake.
+        warn.hidden = missing.length === 0 || !form.hasAttribute("data-ds-tried");
         const label = warn.querySelector("[data-ds-missing]");
         if (label && missing.length) label.textContent = fieldLabel(missing[0]);
         const count = warn.querySelector("[data-ds-missing-count]");
@@ -298,25 +299,42 @@
       }
       if (summary) summary.hidden = missing.length > 0;
     }
-    panel.querySelectorAll(`.ds-steps[data-ds-form="${form.id}"] a[href^="#"]`).forEach((link) => {
-      const section = document.getElementById(link.getAttribute("href").slice(1));
-      const visible = section && isShown(section, form);
-      link.hidden = !visible;
-      const need = visible && missing.some((el) => section.contains(el));
-      link.classList.toggle("need", need);
-      link.classList.toggle("done", Boolean(visible && !need));
-    });
-    const steps = panel.querySelector(`.ds-steps[data-ds-form="${form.id}"]`);
-    if (steps) steps.style.setProperty("--ds-steps", String(steps.querySelectorAll("a:not([hidden])").length || 1));
+  }
+
+  /* A field inside a closed section («نام سرویس», «ساخت سرویس») cannot be seen or focused: open every one around it. */
+  function openFolds(el) {
+    for (let fold = el.closest("details"); fold; fold = fold.parentElement && fold.parentElement.closest("details")) fold.open = true;
   }
 
   function goToMissing(warn) {
     const el = warn._dsFirst;
     if (!el) return;
+    openFolds(el);
     const section = el.closest(".ds-sec") || el;
     section.scrollIntoView({ behavior: "smooth", block: "start" });
     const focusable = el.matches("input, select, textarea") ? el : el.querySelector("input, button");
     if (focusable && focusable.focus) setTimeout(() => focusable.focus({ preventScroll: true }), 250);
+  }
+
+  /** The first shown group of tags that needs one chosen and has none; the browser's own check knows only single fields. */
+  function emptyChoice(form) {
+    return [...form.querySelectorAll("[data-ds-require-one]")]
+      .find((box) => isShown(box, form) && !box.querySelector('input[type="checkbox"]:checked')) || null;
+  }
+
+  /** Open the closed part the empty group sits in, say what is missing under it, and stay on the form. */
+  function askForChoice(box) {
+    openFolds(box);
+    let note = box.nextElementSibling;
+    if (!note || !note.classList.contains("ds-need")) {
+      note = document.createElement("small");
+      note.className = "ds-need";
+      note.setAttribute("role", "alert");
+      box.after(note);
+    }
+    note.textContent = "حداقل یک گروه انتخاب کنید.";
+    box.addEventListener("change", () => note.remove(), { once: true });
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   /* Long tab rows scroll sideways on phones: bring the active tab into view. */
@@ -353,9 +371,20 @@
       if (reset) { const box = qs(document, reset.getAttribute("data-ds-perms-reset")); if (box) { resetPerms(box); refreshForm(box); } return; }
       const rev = t.closest("[data-ds-reveal]");
       if (rev) { reveal(rev); return; }
+      const send = t.closest("button[type='submit']");
+      // The footer of a modal is pinned outside its form, so the form is the button's, not its ancestor.
+      if (send && send.form && send.form.matches("[data-ds-form]")) { send.form.setAttribute("data-ds-tried", ""); syncForm(send.form); return; }
       const warn = t.closest(".ds-foot-warn");
       if (warn) { event.preventDefault(); goToMissing(warn); }
     });
+    // Before any other listener, so the form neither locks its button nor leaves the page.
+    document.addEventListener("submit", (event) => {
+      const box = event.target && event.target.querySelectorAll ? emptyChoice(event.target) : null;
+      if (!box) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      askForChoice(box);
+    }, true);
     const onEdit = (event) => {
       const t = event.target;
       if (!t || !t.closest) return;
@@ -372,6 +401,8 @@
       }
     };
     document.addEventListener("change", onEdit);
+    // The browser refuses to send a form whose invalid field it cannot show.
+    document.addEventListener("invalid", (event) => { if (event.target && event.target.closest) openFolds(event.target); }, true);
     document.addEventListener("input", onEdit);
     document.addEventListener("focusin", (event) => unlockUnlimited(event.target));
     document.addEventListener("input", (event) => editUnlimited(event.target));
@@ -384,6 +415,17 @@
     });
     syncAll(document);
     revealActiveTabs(document);
+    openAddressed();
+    root.addEventListener("hashchange", openAddressed);
+  }
+
+  /* A link to «…/edit#user-wallet» opens that closed section and brings it into view. */
+  function openAddressed() {
+    const id = (root.location.hash || "").slice(1);
+    const el = id && document.getElementById(id);
+    if (!el || !el.closest("details")) return;
+    openFolds(el);
+    el.scrollIntoView({ block: "start" });
   }
 
   function refreshForm(el) {
@@ -391,7 +433,7 @@
     if (form) syncForm(form);
   }
 
-  const api = { syncAll, syncChoice, syncUnlimited, toggleUnlimited, unlockUnlimited, editUnlimited, settleUnlimited, syncForm, missingFields, faDigits, resetPerms, syncPerms, showWhenMatches, unpairedCells };
+  const api = { syncAll, syncChoice, syncUnlimited, toggleUnlimited, unlockUnlimited, editUnlimited, settleUnlimited, syncForm, missingFields, emptyChoice, faDigits, resetPerms, syncPerms, openFolds, showWhenMatches, unpairedCells };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

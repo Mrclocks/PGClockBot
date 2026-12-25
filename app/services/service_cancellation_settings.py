@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.services.plan_scope import PlanScope, parse_plan_scope
-from app.services.reject_reasons import CANCELLATION_REASONS_KEY, MAX_REASONS
+from app.services.reject_reasons import CANCELLATION_REASONS_KEY
 
 ENABLED_KEY = "service_cancel_enabled"
 PLANS_KEY = "service_cancel_plans"
@@ -49,20 +49,19 @@ AUTO_ACTOR = "auto"
 GROUP_TITLE = "لغو سرویس"
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
     (ENABLED_KEY, "لغو سرویس توسط مشتری", "toggle",
-     "مشتری از «⚙️ بیشتر» سرویس با نوشتن دلیل درخواست لغو می‌دهد؛ پس از تأیید، سرویس در پنل غیرفعال و "
-     "مبلغ برگشتی به کیف پول همین فروشگاه واریز می‌شود."),
+     "بعد از تأیید، سرویس بسته و مبلغ به کیف پول برمی‌گردد."),
     (PLANS_KEY, "پلن‌ها", "plans",
-     "فقط سرویس‌هایی که پلنشان این‌جا انتخاب شده لغو می‌شوند. «همهٔ پلن‌ها» پلن‌هایی را هم که بعداً می‌سازید شامل می‌شود."),
+     "فقط سرویس‌های این پلن‌ها لغو می‌شوند."),
     (APPROVAL_KEY, "روش تأیید", "select",
-     "دستی: ادمین مبلغ را می‌بیند و تأیید یا رد می‌کند. خودکار: سرویس همان لحظه لغو و مبلغ محاسبه‌شده واریز می‌شود."),
+     "دستی: ادمین تأیید می‌کند. خودکار: همان لحظه لغو می‌شود."),
     (REFUND_KEY, "مبلغ برگشتی", "select",
-     "درصد باقی‌مانده: سهم زمان یا حجم باقی‌مانده (هر کدام کمتر) از مبلغ دورهٔ فعلی. در تأیید دستی فقط پیشنهاد است."),
+     "در تأیید دستی فقط پیشنهاد است."),
     (FEE_PERCENT_KEY, "کارمزد لغو (درصد)", "number", "این درصد از مبلغ برگشتی کم می‌شود. ۰ = بدون کارمزد."),
     (WINDOW_DAYS_KEY, "مهلت لغو پس از خرید یا تمدید (روز)", "number", "بعد از این مدت درخواست لغو پذیرفته نمی‌شود. ۰ = بدون مهلت."),
     (AUTO_MAX_KEY, "سقف بازگشت خودکار (تومان)", "number",
-     "در حالت خودکار، مبلغ بیشتر از این سقف برای تأیید ادمین می‌ماند. ۰ = بدون سقف."),
+     "بیشتر از این، ادمین تأیید می‌کند. ۰ = بدون سقف"),
     (CANCELLATION_REASONS_KEY, "دلایل آمادهٔ رد درخواست", "textarea",
-     f"هر خط یک دلیل، حداکثر {MAX_REASONS} دلیل. ادمین هنگام رد یکی را انتخاب می‌کند و به مشتری نمایش داده می‌شود."),
+     "هر خط یک دلیل، حداکثر 8 دلیل."),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 

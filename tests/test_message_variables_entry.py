@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import unittest
 
-
 from starlette.requests import Request
 
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.users import DEFAULT_SETTINGS, SETTINGS_TABS
+from tests.nav_marks import assert_area_page_open
 
 OWNER = {
     "role": "admin",
@@ -81,7 +81,9 @@ class MessageVariablesEntryTests(unittest.TestCase):
 
     def test_variables_page_links_back_to_the_right_settings(self):
         from app.services.settings_tab_groups import (
-            MESSAGE_VARIABLES_TAB_KEY, group_settings_tabs, tabs_with_message_variables,
+            MESSAGE_VARIABLES_TAB_KEY,
+            group_settings_tabs,
+            tabs_with_message_variables,
         )
 
         for staff, tabs, base, other in (
@@ -95,10 +97,9 @@ class MessageVariablesEntryTests(unittest.TestCase):
             self.assertIn(f'href="{base}" aria-label="بازگشت به', head)
             self.assertNotIn(other, head)
 
-    def test_settings_sidebar_item_stays_active_on_the_variables_page(self):
+    def test_the_settings_area_stays_active_on_the_variables_page(self):
         html = _page("message_variables.html", "/message-variables", OWNER, groups=[], settings_base="/settings")
-        item = _sidebar(html).split('href="/settings"', 1)[1].split("</a>", 1)[0]
-        self.assertIn("active", item)
+        assert_area_page_open(self, html, "/panel-settings", "/settings")
 
 
 if __name__ == "__main__":

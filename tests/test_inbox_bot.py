@@ -85,7 +85,7 @@ class ActionCenterTests(BotCase):
         await self.sim.type("/start")
         await self.callback("nv:adm:reports")
         await self.sim.tap("مرکز اقدام")
-        self.assertIn("هشدار کمبود سرویس", self.last())
+        self.assertIn("یادآوری تمام شدن سرویس خاموش است", self.last())
         await self.sim.tap("یک روز پنهان")
         self.assertIn("کاری در انتظار شما نیست", self.last())
 

@@ -237,24 +237,24 @@ class FinanceExportRouteTests(RoutesHarness):
             await session.commit()
         return {**SHOP_SESSION, "permissions": list(perms)}
 
-    async def test_the_finance_settings_open_on_the_export_and_link_the_receipt_pages(self) -> None:
+    async def test_the_finance_settings_open_on_the_export(self) -> None:
         for query in ("?export=1", "?settings=export"):
             page = await self.finance(OWNER_SESSION, query)
-            self.assertIn('data-modal-tab-panel="export" >', page)
-            self.assertIn('<a class="hub-row" href="/receipt-reasons">', page)
-            self.assertIn('<a class="hub-row" href="/trust">', page)
+            self.assertIn("data-finance-export", page)
+            self.assertRegex(page, r'<a class="page-back" href="/finance\?tab=[a-z]+(&amp;|&)settings=list"')
 
-    async def test_the_list_address_opens_the_settings_on_their_list(self) -> None:
+    async def test_the_list_address_opens_the_settings_list_with_the_receipt_pages(self) -> None:
         page = await self.finance(OWNER_SESSION, "?settings=list")
-        self.assertIn('class="ui-modal ds ds-settings open" id="modal-finance-settings"', page)
-        self.assertNotIn("data-modal-list-rows hidden", page)
+        self.assertIn('<a class="hub-row" href="/receipt-reasons">', page)
+        self.assertIn('<a class="hub-row" href="/trust">', page)
+        self.assertNotIn("data-finance-export", page)
 
     async def test_an_exporter_without_shop_settings_reaches_only_the_export(self) -> None:
         shop = await self.shop_with("dashboard", "orders", "finance_export")
+        self.assertIn("data-finance-export", await self.finance(shop, "?settings=export"))
+        self.assertIn("data-finance-export", await self.finance(shop, "?settings=list"), "one section opens at once")
         page = await self.finance(shop, "?settings=payment")
-        self.assertIn('data-modal-open="modal-finance-settings"', page)
-        self.assertIn("data-finance-export", page)
-        self.assertNotIn('data-modal-tab-panel="payment"', page)
+        self.assertNotIn('name="s_pay_card_enabled"', page)
         self.assertNotIn('href="/receipt-reasons"', page)
         self.assertNotIn('href="/trust"', page)
 

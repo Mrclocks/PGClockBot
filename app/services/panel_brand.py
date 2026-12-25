@@ -71,17 +71,18 @@ class BrandPreset:
     light_text: str
 
 
-# The orange default is the stylesheet's own and has no entry. Red and amber are left out: the
-# panel already uses them for errors and warnings.
+# The default is the stylesheet's own blue and has no entry. Orange was the default of earlier releases and is a
+# choice now. Red and amber are left out: the panel already uses them for errors and warnings.
 PRESETS: tuple[BrandPreset, ...] = (
+    BrandPreset("orange", "نارنجی", "#f97316", "#fb923c", "#ea580c", "#b83c06"),
     BrandPreset("blue", "آبی", "#3b82f6", "#60a5fa", "#2563eb", "#1d4ed8"),
     BrandPreset("green", "سبز", "#22c55e", "#4ade80", "#16a34a", "#15803d"),
     BrandPreset("purple", "بنفش", "#a855f7", "#c084fc", "#9333ea", "#7e22ce"),
     BrandPreset("pink", "صورتی", "#ec4899", "#f472b6", "#db2777", "#be185d"),
     BrandPreset("teal", "فیروزه‌ای", "#14b8a6", "#2dd4bf", "#0d9488", "#0f766e"),
 )
-DEFAULT_COLOR_LABEL = "پیش‌فرض (نارنجی)"
-DEFAULT_COLOR_HEX = "#f97316"
+DEFAULT_COLOR_LABEL = "پیش‌فرض"
+DEFAULT_COLOR_HEX = "#0071e3"
 PRESET_KEYS = frozenset(preset.key for preset in PRESETS)
 
 
@@ -89,7 +90,7 @@ def _theme_block(preset: BrandPreset, *, light: bool) -> str:
     """Variables a preset overrides for one theme.
 
     ``--brand-base`` (washes, logo tile) keeps the lighter hue in both themes and ``--brand-deep`` the
-    darker one, as the orange default does. ``--accent*`` are re-declared because custom properties
+    darker one, as the default does. ``--accent*`` are re-declared because custom properties
     computed on <html> do not follow a later override on the same or a nested element.
     """
     brand = preset.light_brand if light else preset.dark_brand
@@ -122,7 +123,7 @@ BRAND_PRESET_CSS = Markup(preset_css())
 
 @dataclass(frozen=True, slots=True)
 class PanelBrand:
-    """What the header shows. ``color`` is a preset key or "" for the default orange."""
+    """What the header shows. ``color`` is a preset key or "" for the default."""
 
     name: str = DEFAULT_NAME
     logo_url: str = DEFAULT_LOGO_URL

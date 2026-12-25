@@ -95,8 +95,8 @@ class PageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         context = self.rendered[-1]
         self.assertEqual([row.grant.id for row in context["rows"]], [1])
-        values = {cell["label"]: cell["value"] for cell in context["filter_cells"]}
-        self.assertEqual((values["نیاز به بررسی"], values["آمادهٔ استفاده"]), ("۱", "۱"))
+        values = {cell["label"]: cell["count"] for cell in context["filter_cells"]}
+        self.assertEqual((values["نیاز به بررسی"], values["آمادهٔ استفاده"]), (1, 1))
 
     async def test_unknown_filter_falls_back_to_review(self) -> None:
         await self.request("GET", "/referral-gifts?filter=drop")

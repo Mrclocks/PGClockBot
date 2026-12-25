@@ -13,7 +13,7 @@
     <option value="{{ selected }}" selected>پلن فعلی (غیرفعال یا حذف‌شده)</option>
     {% endif %}
   </select>
-  {% set note = hint if plans else 'پلن فعالی برای هدیه ندارید؛ ابتدا یک پلن فعال بسازید.' %}
+  {% set note = hint if plans else 'اول یک پلن فعال بسازید.' %}
   {% if note %}<small class="muted">{{ note }}</small>{% endif %}
 </label>
 {% endmacro %}

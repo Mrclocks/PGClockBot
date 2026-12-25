@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed %}
+{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}قالب‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('templates', 'قالب‌های کاربر', 'pg', help='pg-templates') %}
+{% call(slot) page_header('templates', 'قالب‌های کاربر', 'pg', help='pg-templates', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-template-create" data-modal-load="/pg/templates/new" data-modal-load-target="modal-pg-template-create-body">{{ act_label('ساخت قالب', 'قالب') }}</button>
   {%- endif %}
 {% endcall %}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
-  <h2>قالب‌های موجود</h2>
+  <h2 class="sr-only">قالب‌های موجود</h2>
   {% if load_err and not templates %}
   {{ load_failed(load_err, '/pg/templates') }}
   {% elif not templates %}
@@ -53,7 +54,7 @@
           <span>{% if t.get('is_disabled') %}<span class="li-only">غیرفعال · </span>{% endif %}{% if t.get('expire_duration') %}{{ (t.get('expire_duration') / 86400) | round(0) | int | num }} روز{% if t.get('status') == 'on_hold' %} از اولین اتصال{% endif %}{% else %}بدون مدت{% endif %}</span>
           <span class="li-only">· گروه {{ group_text | fa }}</span>
         </td>
-        <td class="mono col-hide-sm">{{ group_text | fa }}</td>
+        <td class="li-wide mono col-hide-sm">{{ group_text | fa }}</td>
         <td class="col-actions">
           {% if (can_update or can_delete) and t.get('id') %}
           {% call row_actions() %}

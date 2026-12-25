@@ -12,7 +12,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" id="meta-color-scheme" />
-  <meta name="theme-color" content="#09090b" id="meta-theme-color" />
+  <meta name="theme-color" content="#000000" id="meta-theme-color" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -26,17 +26,20 @@
   (function () {
     try {
       var d = document.documentElement;
-      /* Single consumer: html.ios .side.side-nav-closing (instant drawer close). */
       var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       if (isIOS) d.classList.add("ios");
+      /* A weak phone, or an owner who asked for less transparency, gets the plain look (panel-look.css, .lite). */
+      var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+      if ((mem && (mem <= 2 || (mem <= 4 && cores && cores <= 4))) ||
+          window.matchMedia("(prefers-reduced-transparency: reduce)").matches) d.classList.add("lite");
       var pref = localStorage.getItem("panel-theme") || "system";
       var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       var theme = pref === "light" ? "light" : pref === "dark" ? "dark" : dark ? "dark" : "light";
       d.setAttribute("data-theme", theme);
       var meta = document.getElementById("meta-theme-color");
       var scheme = document.getElementById("meta-color-scheme");
-      if (meta) meta.setAttribute("content", theme === "light" ? "#fafafa" : "#09090b");
+      if (meta) meta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#000000");
       if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : "dark");
     } catch (e) {}
   })();
@@ -46,8 +49,8 @@
   {# Minimal FOUC guard only — hide the desk brand + set canvas colour if
      panel.css is late. No second drawer/shell model (that fought panel.css). #}
   <style id="panel-critical-boot">
-    html, body { margin: 0; background: #09090b; }
-    html[data-theme="light"], html[data-theme="light"] body { background: #fafafa; }
+    html, body { margin: 0; background: #000000; }
+    html[data-theme="light"], html[data-theme="light"] body { background: #f2f2f7; }
     @media (max-width: 900px) {
       .desk-only { display: none !important; }
     }
@@ -63,6 +66,7 @@
   <link rel="stylesheet" href="/static/list-inputs.css?v={{ asset_v('list-inputs.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-nav-modes.css?v={{ asset_v('panel-nav-modes.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
   {% block head %}{% endblock %}
@@ -78,12 +82,28 @@
   {% set is_pg_staff = staff.role == 'pg_staff' %}
   {% set ident = identity if identity is defined and identity else {} %}
   {% set nav_dots = {'inbox_alert': inbox_alert, 'tickets_unread': tickets_unread, 'cancel_alert': cancel_alert} %}
-  {# Environments built outside the panel app (template unit tests) have no registry global. #}
-  {% set nav_sections = panel_sidebar(staff, ident, is_owner, marketing_sections if marketing_sections is defined else (), path, request.query_params.get('tab') or '') if panel_sidebar is defined else () %}
+  {# The menu of this viewer on this page (app/services/nav_areas.py). It is missing in an environment built outside the
+     panel app and, for the moment between an update writing these files and the restart, in the running process:
+     then the sidebar falls back to the plain list of pages and there is no phone bar. #}
+  {% set nav_view = nav if nav is defined and nav else none %}
+  {# How much work waits under an entry (app/services/nav_work_counts.py): a number, never a zero. A flag without a
+     number of its own is a dot. #}
+  {% set nav_work = nav_counts if nav_counts is defined and nav_counts else {} %}
+  {%- macro nav_dots_of(flags) -%}
+  {%- set counted = flags | select('in', nav_work) | list -%}
+  {%- set ns = namespace(waiting=0) -%}
+  {%- for flag in counted %}{% set ns.waiting = ns.waiting + nav_work[flag] %}{% endfor -%}
+  {%- if ns.waiting %}<b class="nav-count"><span aria-hidden="true">{% if ns.waiting > 99 %}{{ 99 | num }}+{% else %}{{ ns.waiting | num }}{% endif %}</span><span class="sr-only">{{ ns.waiting | num }} کار منتظر</span></b>
+  {%- elif not counted -%}
+  {%- for flag in flags if nav_dots[flag] -%}
+  {%- if loop.first %}<i class="nav-dot" aria-label="{{ nav_dot_labels[flag] if nav_dot_labels is defined else 'تازه' }}"></i>{% endif -%}
+  {%- endfor -%}
+  {%- endif -%}
+  {%- endmacro %}
   <div class="shell">
-    {# Phone header: logo, brand and version, the action center and the panel search. The menu opens from «منو» in the bottom bar. #}
+    {# Phone header: logo, brand and version, the action center and the panel search. Shown on «امروز» only; every other page has its own title there. #}
     <header class="topbar mobile-only">
-      <a class="topbar-brand" href="/home" aria-label="داشبورد">
+      <a class="topbar-brand" href="/home" aria-label="امروز">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <span class="topbar-brand-text">
           <strong dir="auto">{{ brand_name }}</strong>
@@ -101,7 +121,7 @@
       <div class="side-search topbar-search" data-panel-search role="search">
         <label class="sr-only" for="panel-search-input-top">جستجو در پنل</label>
         {{ icon('search', 'nav-ico') }}
-        <input id="panel-search-input-top" type="search" autocomplete="off" maxlength="60" placeholder="جستجو…"
+        <input id="panel-search-input-top" type="search" autocomplete="off" maxlength="60" placeholder="جستجو در همهٔ پنل…"
                aria-controls="panel-search-results-top" aria-expanded="false" data-panel-search-input />
         {# Takes the magnifier's place while the field is open: clears it and folds it back into the circle. #}
         <button type="button" class="topbar-search-close" aria-label="بستن جستجو" data-panel-search-clear>
@@ -121,7 +141,7 @@
 
     <aside class="side" id="sidebar" aria-label="منوی اصلی">
       <div class="side-panel">
-      <a class="brand desk-only" href="/home" aria-label="داشبورد">
+      <a class="brand desk-only" href="/home" aria-label="امروز">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <div>
           <strong dir="auto">{{ brand_name }}</strong>
@@ -142,115 +162,53 @@
         <kbd class="side-search-key" aria-hidden="true">/</kbd>
         <div id="panel-search-results" class="side-search-results" role="listbox" aria-label="نتیجه‌های جستجو" hidden data-panel-search-results></div>
       </div>
-      <div class="side-theme" id="side-theme">
-        <button type="button" class="side-theme-btn" id="theme-toggle" aria-haspopup="listbox" aria-expanded="false" aria-label="انتخاب تم">
-          <span class="side-theme-main">
-            <span class="side-theme-ico-wrap" id="theme-ico">{{ icon('monitor', 'side-theme-ico') }}</span>
-            <span class="side-theme-text" id="theme-label">تم · سیستم</span>
-          </span>
-          {{ icon('updown', 'side-theme-caret') }}
-        </button>
-        <div class="side-theme-menu" id="theme-menu" role="listbox" hidden>
-          <button type="button" role="option" data-theme-pref="system">
-            {{ icon('monitor') }}
-            <span>سیستم</span>
-          </button>
-          <button type="button" role="option" data-theme-pref="light">
-            {{ icon('sun') }}
-            <span>روشن</span>
-          </button>
-          <button type="button" role="option" data-theme-pref="dark">
-            {{ icon('moon') }}
-            <span>تیره</span>
-          </button>
-        </div>
-      </div>
-      <nav class="side-nav" data-side-nav>
-        {% for section in nav_sections %}
-        <div class="nav-section is-collapsed nav-section-{{ section.tone }}" data-nav-mode="{{ section.key }}" id="nav-panel-{{ section.key }}">
-          <button type="button" class="nav-label nav-label-{{ section.tone }} nav-label-toggle" data-nav-collapse="{{ section.key }}" aria-expanded="false">
-            <span>{{ section.label }}</span>
-            {{ icon('chev-down', 'nav-label-caret') }}
-          </button>
-          {% if section.key != 'system' %}<p class="nav-empty muted">در این بخش آیتمی برای دسترسی شما نیست.</p>{% endif %}
-          {% for item in section.items %}
-          <a href="{{ item.href }}" class="nav-item nav-item-{{ section.tone }}{% if item.active %} active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
-            {{ nav_icon(item.icon) }}
-            {% if item.dot %}<span class="nav-item-label"><span>{{ item.label }}</span>{% if nav_dots[item.dot] %}<i class="nav-dot" aria-label="{{ nav_dot_labels[item.dot] }}"></i>{% endif %}</span>{% else %}<span>{{ item.label }}</span>{% endif %}
+      <nav class="area-nav" aria-label="بخش‌های پنل" data-side-nav>
+        {%- if nav_view %}
+        {%- for area in nav_view.areas %}
+        {%- set area_pages = nav_view.pages.get(area.key, ()) %}
+        {%- set page_here = area_pages | selectattr('active') | list | length > 0 %}
+        <div class="area-group">
+          <a class="area-item{% if area.active %} is-active{% endif %}{% if page_here %} has-page{% endif %}" href="{{ area.href }}"{% if area.active %} aria-current="{{ 'true' if page_here else 'page' }}"{% endif %}>
+            <span class="tile tile--{{ area.tone }}" aria-hidden="true">{{ icon(area.icon) }}</span>
+            <span class="area-label">{{ area.label }}</span>
+            {{ nav_dots_of(area.dots) }}
           </a>
-          {% endfor %}
-        </div>
-        {% endfor %}
-      </nav>
-
-      <a href="/help/" class="side-help-btn {% if path.startswith('/help') %}is-active{% endif %}" aria-label="راهنمای پنل">
-        {{ icon('help', 'nav-ico') }}
-        <span>راهنما</span>
-      </a>
-
-      <div class="side-foot">
-        <div class="side-foot-user">
-          <span class="side-foot-name">{{ staff.username }}</span>
-          <div class="side-foot-identity">
-            {% if ident.kind == 'owner' %}
-            <span class="role-tag role-tag-owner">مالک</span>
-            {% elif ident.kind == 'l1' or ident.kind == 'l2' %}
-            <span class="role-tag role-tag-principal">{{ ident.label }}</span>
-            {% if ident.show_pg_role and ident.pg_role_name %}
-            <span class="identity-pg-role">نقش پاسارگارد: {{ ident.pg_role_name }}</span>
-            {% endif %}
-            {% if ident.chips %}
-            <span class="identity-chips">
-              {% for chip in ident.chips %}
-              <span class="identity-chip">{{ chip }}</span>
-              {% endfor %}
-            </span>
-            {% endif %}
-            {% elif is_owner %}
-            <span class="role-tag role-tag-admin">ادمین</span>
-            {% elif is_reseller %}
-            <span class="role-tag role-tag-reseller">نماینده</span>
-            {% elif is_pg_staff %}
-            <span class="role-tag role-tag-pg">ادمین پاسارگارد</span>
-            {% elif ident.label %}
-            <span class="role-tag">{{ ident.label }}</span>
-            {% endif %}
+          {%- if area_pages %}
+          <button type="button" class="area-toggle" aria-expanded="{{ 'true' if area.active else 'false' }}" aria-controls="area-pages-{{ area.key }}" aria-label="صفحه‌های {{ area.label }}" data-area-toggle>{{ icon('chev-down') }}</button>
+          <div class="area-pages" id="area-pages-{{ area.key }}" role="group" aria-label="{{ area.label }}"{% if not area.active %} hidden{% endif %}>
+            {%- for page in area_pages %}
+            <a class="area-page{% if page.active %} is-active{% endif %}" href="{{ page.href }}"{% if page.active %} aria-current="page"{% endif %}><span class="area-label">{{ page.label }}</span>{{ nav_dots_of(page.dots) }}</a>
+            {%- endfor %}
           </div>
+          {%- endif %}
         </div>
-        <form method="post" action="/logout" class="logout-form">
-          {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
-          <button type="submit" class="logout-link">
-          {{ icon('logout', 'nav-ico') }}
-          خروج
-          </button>
-        </form>
-      </div>
+        {%- endfor %}
+        {%- elif panel_sidebar is defined %}
+        {%- for section in panel_sidebar(staff, ident, is_owner, marketing_sections if marketing_sections is defined else (), path, request.query_params.get('tab') or '') %}
+        {%- for item in section.items %}
+        <a class="area-item{% if item.active %} is-active{% endif %}" href="{{ item.href }}"{% if item.active %} aria-current="page"{% endif %}>
+          <span class="tile tile--gray" aria-hidden="true">{{ icon(item.icon) }}</span>
+          <span class="area-label">{{ item.label }}</span>
+        </a>
+        {%- endfor %}
+        {%- endfor %}
+        {%- endif %}
+      </nav>
       </div>
     </aside>
 
-    <div class="side-backdrop" id="side-backdrop" aria-hidden="true"></div>
-
-    {# Phone bottom bar: sidebar items in the owner's order (default: the most used) plus «منو» (the full sidebar as a drawer); it becomes the drawer's close button. #}
-    {% set dock = panel_dock(nav_sections, mobile_bar_order|default(())) if (nav_sections and panel_dock is defined) else none %}
-    {% if dock and dock.items %}
+    {# Phone bottom bar: the panel's areas, or the pages the owner chose for it (app/services/mobile_bar.py). #}
+    {% if nav_view %}
     <div class="bottom-dock" data-bottom-dock>
-      <nav class="bottom-dock-bar" aria-label="دسترسی سریع">
-        {% for item in dock.items %}
+      <nav class="bottom-dock-bar" aria-label="بخش‌های پنل">
+        {%- for item in nav_view.bar['items'] %}
         <a href="{{ item.href }}" class="bottom-dock-item{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
           {{ nav_icon(item.icon) }}
-          <span class="bottom-dock-label">{{ item.short_label }}</span>
-          {% if item.dot and nav_dots[item.dot] %}<i class="nav-dot" aria-label="{{ nav_dot_labels[item.dot] }}"></i>{% endif %}
+          <span class="bottom-dock-label">{{ item.label }}</span>
+          {{ nav_dots_of(item.dots) }}
         </a>
-        {% endfor %}
-        <button type="button" class="bottom-dock-item{% if dock.more_active %} is-active{% endif %}" data-drawer-open aria-controls="sidebar" aria-expanded="false">
-          {{ nav_icon('menu') }}
-          <span class="bottom-dock-label">منو</span>
-        </button>
+        {%- endfor %}
       </nav>
-      {# While the drawer is open the bar folds into this button at its inline end. #}
-      <button type="button" class="bottom-dock-close" data-drawer-close aria-controls="sidebar" aria-label="بستن منو">
-        {{ icon('close', 'nav-ico') }}
-      </button>
     </div>
     {% endif %}
 
@@ -260,10 +218,9 @@
       <div class="main-body">
         {# Page flashes stay above the title. When an edit/domain/catalog modal
            is reopening, the same message is shown inside the modal instead. #}
-        {% set _domain_modal_open = open_supports_modal or open_loyalty_settings or (open_finance_settings|default('')|string|length > 0) %}
         {% set _principal_modal_open = open_detail|default(false) %}
-        {% if flash_ok and not open_edit and not _domain_modal_open and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-        {% if flash_err and not open_edit and not _domain_modal_open and not _principal_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+        {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_err and not open_edit and not _principal_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
         {% include "_pg_connection_notice.html" %}
         {% block content %}{% endblock %}
       </div>
@@ -294,7 +251,7 @@
   <div class="ui-modal ds ds-dialog" id="modal-inbox-dismiss" hidden>
     <div class="ui-modal-backdrop" data-modal-close></div>
     <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="inbox-dismiss-title">
-      {{ ds_modal_head('inbox', 'حذف اعلان', 'inbox-dismiss-title', tone='neutral') }}
+      {{ ds_modal_head('inbox', 'پنهان کردن اعلان', 'inbox-dismiss-title', tone='neutral') }}
       <form method="post" action="/inbox/dismiss" class="form-stack" id="form-inbox-dismiss" data-panel-validate="0" novalidate>
         {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
         <input type="hidden" name="alert_key" id="inbox-dismiss-key" value="" />
@@ -303,14 +260,14 @@
         {# Explicit mode field — WebKit may omit zero-size radios from native submit #}
         <input type="hidden" name="mode" id="inbox-dismiss-mode" value="24h" />
         <div class="ds-body ds-stack">
-        <p class="ds-desc" id="inbox-dismiss-hint">مدت مخفی‌سازی را انتخاب کنید، سپس تأیید کنید.</p>
+        <p class="ds-desc" id="inbox-dismiss-hint">تا کی پنهان بماند؟</p>
         <div class="inbox-dismiss-options" role="radiogroup" aria-labelledby="inbox-dismiss-hint">
           <label class="inbox-dismiss-option is-selected">
             <input type="radio" name="dismiss_choice" value="24h" checked data-inbox-mode="24h" />
             <span class="inbox-dismiss-radio" aria-hidden="true"></span>
             <span class="inbox-dismiss-copy">
               <strong>۲۴ ساعت</strong>
-              <small>بعد از ۲۴ ساعت اگر هنوز برقرار باشد دوباره نمایش داده می‌شود</small>
+              <small>اگر مشکل بماند، فردا دوباره می‌آید.</small>
             </span>
           </label>
           <label class="inbox-dismiss-option">
@@ -318,7 +275,7 @@
             <span class="inbox-dismiss-radio" aria-hidden="true"></span>
             <span class="inbox-dismiss-copy">
               <strong>برای همیشه</strong>
-              <small>تا وقتی مورد جدیدی اضافه نشود نمایش داده نمی‌شود؛ با برطرف شدن مشکل کاملاً حذف می‌شود</small>
+              <small>تا مورد تازه‌ای پیش نیاید</small>
             </span>
           </label>
         </div>
@@ -360,10 +317,11 @@
   </div>
   <script src="/static/flash-icons.js?v={{ asset_v('flash-icons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/money-inputs.js?v={{ money_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/nav-accordion.js?v={{ asset_v('nav-accordion.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-search.js?v={{ asset_v('panel-search.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/side-nav.js?v={{ asset_v('side-nav.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/page-head.js?v={{ asset_v('page-head.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/modal-list.js?v={{ asset_v('modal-list.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/menu-place.js?v={{ asset_v('menu-place.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/date-field.js?v={{ asset_v('date-field.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-keyboard.js?v={{ asset_v('panel-keyboard.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/psp-fields.js?v={{ asset_v('psp-fields.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel.js?v={{ panel_script_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
@@ -374,6 +332,7 @@
   <script src="/static/modal-unsaved.js?v={{ asset_v('modal-unsaved.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/inbox-badge.js?v={{ asset_v('inbox-badge.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/header-motion.js?v={{ asset_v('header-motion.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  {% if request is defined and request.url.path == '/home' %}<script src="/static/home-deck.js?v={{ asset_v('home-deck.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endif %}
   {% if assistant_button %}<script src="/static/assistant-button.js?v={{ asset_v('assistant-button.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endif %}
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs(daily_report_actor|default('shop' if shop_mode|default(false) else 'owner', true))|tojson }}</script>

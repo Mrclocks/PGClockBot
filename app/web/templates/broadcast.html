@@ -1,22 +1,94 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state %}
+{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state, act_label %}
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_sec, ds_switch, ico %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
 {% block title %}پیام گروهی{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast') %}
-  {%- if slot == 'more' %}
+{% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast', back='/store', back_label='فروشگاه') %}
+  {%- if slot == 'primary' %}
+  <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید', 'پیام') }}</button>
+  {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-msg-presets">{{ icon('template', 'more-ico') }}قالب‌های دکمه</button>
-  <a class="btn btn-ghost" href="#bc-history">{{ icon('receipt', 'more-ico') }}تاریخچهٔ ارسال</a>
   {% if campaigns_page %}<a class="btn btn-ghost" href="{{ campaigns_page }}">{{ icon('megaphone', 'more-ico') }}کمپین‌ها</a>{% endif %}
   {% if channels_page %}<a class="btn btn-ghost" href="{{ channels_page }}">{{ icon('telegram', 'more-ico') }}کانال‌ها</a>{% endif %}
+  {% if history %}
+  <form method="post" action="{{ page_path }}/history/clear"
+          data-confirm="همهٔ تاریخچهٔ پیام‌های گروهی پاک شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
+          data-confirm-title="پاک کردن تاریخچه"
+          data-confirm-danger="1"
+          data-confirm-label="پاک کردن">
+      <button class="btn btn-danger" type="submit">{{ icon('trash', 'more-ico') }}پاک کردن تاریخچه</button>
+    </form>
+  {% endif %}
   {%- endif %}
 {% endcall %}
 
-<form method="post" action="{{ page_path }}" class="bc-compose ds-page-form" id="bc-form" data-bc-form
+<div class="card card-flush" id="bc-history">
+  <h2 class="sr-only">پیام‌های فرستاده‌شده</h2>
+  {% if is_platform %}
+  {{ table_bulk_bar('/broadcast/history/bulk-action', [
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} رکورد تاریخچه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
+  ]) }}
+  {% endif %}
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm"{% if is_platform %} data-bulk-select{% endif %}>
+    {% if history %}
+    <thead>
+      <tr>{% if is_platform %}{{ table_select_head() }}{% endif %}<th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">مخاطب</th><th class="col-text">متن</th><th class="col-status">نتیجه</th><th class="col-hide-sm col-user">توسط</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پیام</span></th></tr>
+    </thead>
+    {% endif %}
+    <tbody>
+    {% for row in history %}
+      {% set scheduled_for = (schedule_labels or {}).get(row.id) %}
+      <tr{% if is_platform %} data-bulk-ops="delete"{% endif %}>
+        {% if is_platform %}{{ table_select_cell(row.id) }}{% endif %}
+        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id }}</bdi></td>
+        <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi></td>
+        <td class="col-hide-sm li-sub">
+          {#- On phones line two: audience · time · sender. -#}
+          {% if row.retry_of_id %}<span>ارسال دوباره به ناموفق‌های {{ row.retry_of_id | fa }} ·</span> {% endif %}<span dir="auto">{{ (history_labels or {}).get(row.id, row.audience) }}</span>
+          <span class="li-only">· <bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
+        </td>
+        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span></td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide">{% if row.fail_count %} · ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %} · نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block">{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
+        <td class="li-wide muted col-hide-sm"><bdi dir="auto">{{ row.created_by or '—' }}</bdi></td>
+        <td class="col-actions">
+          {% call row_actions() %}
+          <a class="btn btn-ghost btn-sm" href="{{ page_path }}/history/{{ row.id }}">{{ icon('eye', 'btn-ico') }}جزئیات و علت ناموفق‌ها</a>
+          {% if row.status in ['queued', 'running'] %}
+          <form method="post" action="{{ page_path }}/history/{{ row.id }}/cancel"
+                data-confirm="ارسال متوقف شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
+                data-confirm-title="توقف ارسال"
+                data-confirm-danger="1"
+                data-confirm-label="توقف">
+            <button class="btn btn-danger btn-sm" type="submit">{{ icon('pause', 'btn-ico') }}توقف</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ page_path }}/history/{{ row.id }}/delete"
+                data-confirm="این رکورد حذف شود؟"
+                data-confirm-title="تأیید حذف"
+                data-confirm-danger="1"
+                data-confirm-label="حذف">
+            <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+          </form>
+          {% endif %}
+          {% endcall %}
+        </td>
+        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% call ds_modal('modal-bc-new', 'broadcast', 'پیام جدید', wide=true) %}
+<form method="post" action="{{ page_path }}" class="bc-compose ds-body" id="bc-form" data-bc-form
       enctype="multipart/form-data"
       data-audience-url="{{ page_path }}/audience"
       data-test-url="{{ page_path }}/test"
@@ -74,7 +146,7 @@
 
       {% if is_platform %}
       <div class="ds-rows">
-        {{ ds_switch('notice', 'اطلاعیهٔ سرویس', 'به کسانی هم می‌رسد که پیام تبلیغاتی را خاموش کرده‌اند؛ فقط برای قطعی، تغییر مهم یا خبر ضروری.', id='bc-notice') }}
+        {{ ds_switch('notice', 'اطلاعیهٔ سرویس', 'به همه می‌رسد؛ فقط برای خبر ضروری', id='bc-notice') }}
       </div>
       {% endif %}
 
@@ -86,14 +158,14 @@
         </span>
       </div>
       {% if recipient_limit %}
-      <div class="ds-note">{{ ico('info') }}<span>هر پیام حداکثر به {{ recipient_limit | num }} نفر می‌رسد. پیام به «همه» یا «سرویس فعال» برای هر فروشگاه روزی یک بار است؛ گروه‌های دیگر این محدودیت را ندارند. مشتریانی که پیام تبلیغاتی را خاموش کرده‌اند پیامی نمی‌گیرند.</span></div>
+      <div class="ds-note">{{ ico('info') }}<span>هر پیام تا {{ recipient_limit | num }} نفر. پیام به «همه» یا «سرویس فعال» روزی یک بار است.</span></div>
       {% endif %}
     {% endcall %}
 
     {% call ds_sec('متن پیام') %}
       <label class="form-field">
         <textarea name="text" id="bc-text" rows="7" required maxlength="4000" dir="auto" placeholder="متن پیام…" aria-label="متن پیام" data-bc-text></textarea>
-        <small class="muted">{% if is_platform %}برچسب‌های ساده تلگرام مثل <code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> مجازند؛ علامت «&lt;» تنها هم بی‌خطر است.{% else %}متن همان‌طور که نوشته‌اید فرستاده می‌شود.{% endif %} ارسال به‌تدریج انجام می‌شود.</small>
+        <small class="muted">{% if is_platform %}<code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> کار می‌کنند.{% else %}همان‌طور که نوشته‌اید فرستاده می‌شود.{% endif %}</small>
       </label>
     {% endcall %}
 
@@ -103,12 +175,12 @@
         <input name="media" id="bc-media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" data-bc-media />
         <span class="upload-box-plus" aria-hidden="true">+</span>
         <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
-        <span class="upload-box-hint muted">JPG، PNG، WebP تا ۱۰ مگابایت · MP4 تا ۵۰ مگابایت</span>
+        <span class="upload-box-hint muted">عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت</span>
         <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
         <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
       </label>
       <button type="button" class="btn btn-ghost btn-sm" data-bc-media-clear hidden>{{ icon('trash', 'btn-ico') }}حذف فایل</button>
-      <small class="muted">با فایل، متن پیام زیرنویس آن می‌شود: اختیاری و حداکثر {{ caption_max|default(1024) | fa }} نویسه.</small>
+      <small class="muted">متن زیر فایل می‌آید؛ حداکثر {{ caption_max|default(1024) | fa }} حرف.</small>
     {% endcall %}
 
     {% set buttons_side %}<span class="ds-meta">اختیاری · تا {{ button_max | fa }} دکمه</span>{% endset %}
@@ -116,13 +188,13 @@
       {{ preset_chips(button_presets) }}
       {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#bc-preview') }}
       <div class="ds-rows">
-        {{ ds_switch('share_buttons', 'دکمه‌ها با فوروارد هم بمانند', 'دکمه‌ها لینک ربات می‌شوند: اگر کسی پیام را در کانال یا گروه فوروارد کند، دکمه‌ها هم می‌آیند و با لمس، گفتگوی خود او با ربات روی همان بخش باز می‌شود. دکمهٔ «تمدید سرویس» این حالت را ندارد.', id='bc-share') }}
+        {{ ds_switch('share_buttons', 'دکمه‌ها با فوروارد هم بمانند', 'با فوروارد پیام هم دکمه‌ها می‌مانند.', id='bc-share') }}
       </div>
     {% endcall %}
 
     {% call ds_sec('زمان ارسال') %}
       <div class="ds-rows">
-        {{ ds_switch('schedule', 'ارسال در زمان دیگر', 'پیام در صف می‌ماند و در روز و ساعت انتخاب‌شده به وقت تهران فرستاده می‌شود؛ مخاطبان همان موقع دوباره شمرده می‌شوند.', id='bc-schedule') }}
+        {{ ds_switch('schedule', 'ارسال در زمان دیگر', 'به وقت تهران فرستاده می‌شود.', id='bc-schedule') }}
       </div>
       <div class="ds-grid-2" data-ds-show-when="#bc-schedule:1">
         <label class="form-field">روز
@@ -152,78 +224,7 @@
     </div>
   </aside>
 </form>
-
-<div class="card card-flush" id="bc-history">
-  <div class="card-flush-head">
-    <h2>تاریخچهٔ ارسال</h2>
-    {% if history %}
-    <form method="post" action="{{ page_path }}/history/clear"
-          data-confirm="همهٔ تاریخچهٔ پیام‌های گروهی پاک شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
-          data-confirm-title="پاک کردن تاریخچه"
-          data-confirm-danger="1"
-          data-confirm-label="پاک کردن">
-      <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف تاریخچه</button>
-    </form>
-    {% endif %}
-  </div>
-  {% if is_platform %}
-  {{ table_bulk_bar('/broadcast/history/bulk-action', [
-    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} رکورد تاریخچه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
-  ]) }}
-  {% endif %}
-  <div class="table-wrap">
-  <table class="table-compact table-list-sm"{% if is_platform %} data-bulk-select{% endif %}>
-    {% if history %}
-    <thead>
-      <tr>{% if is_platform %}{{ table_select_head() }}{% endif %}<th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">مخاطب</th><th class="col-text">متن</th><th class="col-status">نتیجه</th><th class="col-hide-sm col-user">توسط</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پیام</span></th></tr>
-    </thead>
-    {% endif %}
-    <tbody>
-    {% for row in history %}
-      {% set scheduled_for = (schedule_labels or {}).get(row.id) %}
-      <tr{% if is_platform %} data-bulk-ops="delete"{% endif %}>
-        {% if is_platform %}{{ table_select_cell(row.id) }}{% endif %}
-        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id }}</bdi></td>
-        <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi></td>
-        <td class="col-hide-sm li-sub">
-          {#- On phones line two: audience · time · sender. -#}
-          {% if row.retry_of_id %}<span>ارسال دوباره به ناموفق‌های {{ row.retry_of_id | fa }} ·</span> {% endif %}<span dir="auto">{{ (history_labels or {}).get(row.id, row.audience) }}</span>
-          <span class="li-only">· <bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
-        </td>
-        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span></td>
-        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide">{% if row.fail_count %} · ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %} · نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block">{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
-        <td class="muted col-hide-sm"><bdi dir="auto">{{ row.created_by or '—' }}</bdi></td>
-        <td class="col-actions">
-          {% call row_actions() %}
-          <a class="btn btn-ghost btn-sm" href="{{ page_path }}/history/{{ row.id }}">{{ icon('eye', 'btn-ico') }}جزئیات و علت ناموفق‌ها</a>
-          {% if row.status in ['queued', 'running'] %}
-          <form method="post" action="{{ page_path }}/history/{{ row.id }}/cancel"
-                data-confirm="ارسال متوقف شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
-                data-confirm-title="توقف ارسال"
-                data-confirm-danger="1"
-                data-confirm-label="توقف">
-            <button class="btn btn-danger btn-sm" type="submit">{{ icon('pause', 'btn-ico') }}توقف</button>
-          </form>
-          {% else %}
-          <form method="post" action="{{ page_path }}/history/{{ row.id }}/delete"
-                data-confirm="این رکورد حذف شود؟"
-                data-confirm-title="تأیید حذف"
-                data-confirm-danger="1"
-                data-confirm-label="حذف">
-            <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
-          </form>
-          {% endif %}
-          {% endcall %}
-        </td>
-        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
-      </tr>
-    {% else %}
-      {{ empty_state('هنوز پیامی ارسال نشده', 'broadcast', colspan=9) }}
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-</div>
+{% endcall %}
 
 {{ presets_modal(button_presets, button_target_groups, button_styles, button_plans, button_preset_limit | fa, button_max) }}
 </div>

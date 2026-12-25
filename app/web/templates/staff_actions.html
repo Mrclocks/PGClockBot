@@ -4,8 +4,8 @@
 {% block title %}گزارش کارکنان{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('receipt', 'گزارش کارکنان', 'neutral') }}
-<p class="muted page-intro">کارهای مهم کارکنان همین فروشگاه، تازه‌ترین در بالا. این فهرست قابل ویرایش یا حذف نیست.</p>
+{{ page_header('receipt', 'گزارش کارکنان', 'neutral', help='staff-actions', back='/panel-settings', back_label='تنظیمات') }}
+<p class="muted page-intro">این فهرست حذف یا ویرایش نمی‌شود.</p>
 
 <div class="card card-flush">
   <div class="table-wrap">
@@ -29,7 +29,7 @@
           <td class="li-title"><span class="cell-name-text">{{ a.action }}</span></td>
           <td><bdi dir="ltr">{{ a.target }}</bdi></td>
           <td class="li-value">{% if a.amount is not none %}<span class="mono" dir="ltr">{{ a.amount | money }}</span>{% else %}<span class="li-hide">—</span>{% endif %}</td>
-          <td class="col-hide-sm"><span dir="auto">{{ a.reason or '—' }}</span></td>
+          <td class="li-wide col-hide-sm"><span dir="auto">{{ a.reason or '—' }}</span></td>
         </tr>
       {% else %}
         {% if is_older_page %}

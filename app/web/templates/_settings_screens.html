@@ -1,0 +1,34 @@
+{# «تیتر و توضیح منوها»: a closed row per menu that opens to its title and its text. The fields come in pairs from
+   screen_titles.screen_text_setting_groups (title, then the text when the menu has one). #}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "_ds.html" import ds_sec %}
+<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form">
+  {% for group_name in tab_groups %}
+  {% set fields = groups[group_name] %}
+  {% if fields and fields[0][2] == 'toggle' %}
+  <div class="card settings-card"><div class="settings-grid">
+    {% for field in fields %}{% include "_settings_field.html" %}{% endfor %}
+  </div></div>
+  {% else %}
+  <div class="fold-group">
+    <h2 class="hub-group-title">{{ group_name | replace('تیتر و توضیح ', '') }}</h2>
+    <div class="fold-list">
+    {% for field in fields if field[2] == 'text' %}
+      {% set menu = field[1] | replace(' — تیتر', '') %}
+      {% set text_key = field[0] | replace('screen_title_', 'screen_caption_') %}
+      {% set changed = values.get(field[0]) not in [none, '', menu] %}
+      {% call ds_sec(menu, fold=values.get(field[0]) if changed else 'پیش‌فرض') %}
+        <div class="settings-grid">
+        {% include "_settings_field.html" %}
+        {% for field in fields if field[0] == text_key %}{% include "_settings_field.html" %}{% endfor %}
+        </div>
+      {% endcall %}
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% endfor %}
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
+  </div>
+</form>

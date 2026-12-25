@@ -11,18 +11,18 @@
   {% if dashboard_degraded %}
   <div class="flash warn home-update-banner">
     <div class="home-update-copy">
-      <strong>بارگذاری ناقص داشبورد</strong>
+      <strong>صفحه کامل بار نشد</strong>
       <span class="muted">بعضی بخش‌ها خوانده نشدند. صفحه را تازه کنید یا لاگ سرویس را ببینید.</span>
     </div>
     <a class="btn btn-sm btn-ghost" href="/home">{{ icon('refresh', 'btn-ico') }}تلاش دوباره</a>
   </div>
   {% endif %}
 
-  {% call(slot) page_header('home', 'داشبورد', 'neutral', help='home', capsule=false) %}
+  {% call(slot) page_header('home', 'امروز', help='home', phone=false, note=today_label|default('')) %}
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
 
-  {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner %}
+  {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}
 
   {% set tiles = [] %}
@@ -43,12 +43,23 @@
   {% set node_detail = 'بررسی نشده' if nodes.unchecked else ((node_active_detail ~ node_disabled_note) if (nodes.ok and nodes.total) else (nodes.error or 'ثبت‌نشده')) %}
   {% set _ = tiles.append({'name': 'نود', 'detail': node_detail, 'state': node_state, 'icon': 'nodes', 'href': '/pg/nodes'}) %}
   {% endif %}
-  {{ connection_banner(tiles) }}
-  {{ kpi_strip(periods, action_center, trend if trend is defined else none, kpi_links if kpi_links is defined else none) }}
+  {#- What the setup card asks for is not told a second time as a warning. -#}
+  {% set setup = setup_card | default(none) %}
+  {% set asked = setup.open_keys if setup else () %}
+  {{ connection_banner(tiles | rejectattr('icon', 'in', asked) | list) }}
+  {% if setup %}{{ setup_steps_card(setup, csrf_token | default('')) }}{% endif %}
   {% include "_home_ops.html" %}
+  {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
+  {{ create_tiles(create_links|default(())) }}
+  <h2 class="hub-group-title home-group-title">یک نگاه</h2>
+  {{ kpi_strip(periods, action_center, kpi_links if kpi_links is defined else none) }}
 
   {{ status_tiles(tiles) }}
-  {% if pg_link_health %}{% include "_pg_link_health.html" %}{% endif %}
+  {% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}
+  {% if pg_link_health %}
+  {% from "_pg_link_state.html" import link_health_line %}
+  {{ link_health_line(pg_link_health, '/tools/health#link-health') }}
+  {% endif %}
   {% if pg_limits and pg_limits.ready %}
   {% from "_pg_limit_cards.html" import pg_overview_limit_board %}
   {{ pg_overview_limit_board(pg_limits) }}

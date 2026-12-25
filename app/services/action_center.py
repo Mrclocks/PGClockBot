@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -14,12 +15,15 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.link_errors import pasarguard_error_text
 from app.services.numbers import to_fa_digits
 from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
 from app.services.service_scope import shop_services_clause
 from app.services.ticket_scope import ticket_shop_clause
+
+logger = logging.getLogger(__name__)
 
 
 async def resolve_pg_open_url(session: AsyncSession, *, is_admin: bool) -> str:
@@ -87,10 +91,12 @@ async def check_pg_connection(
             "version": None,
             "base_url": None,
         }
-    except Exception:
+    except Exception as exc:
+        # The exception text may name the panel's internal address, so only its type is logged.
+        logger.warning("PasarGuard connection check failed: %s", type(exc).__name__)
         return {
             "ok": False,
-            "error": "اتصال به پاسارگارد برقرار نشد",
+            "error": pasarguard_error_text(exc),
             "version": None,
             "base_url": None,
         }
@@ -189,7 +195,7 @@ async def build_action_center(
                 "key": "pending",
                 "title": f"{to_fa_digits(pending)} رسید در انتظار",
                 "detail": "تأیید یا رد پرداخت‌ها",
-                "href": "/finance?tab=payments",
+                "href": "/finance?tab=waiting",
                 "tone": "warn",
             }
         )
@@ -220,21 +226,22 @@ async def build_action_center(
             {
                 "key": "expiring",
                 "title": f"{to_fa_digits(expiring)} سرویس نزدیک انقضا",
-                "detail": f"تا {expire_days} روز آینده",
+                "detail": f"تا {to_fa_digits(expire_days)} روز آینده",
                 "href": users_list_href(filter_key="expiring"),
                 "tone": "neutral",
             }
         )
 
+    shop_review = 0
     if reseller_id is None:
         from app.services.service_shop_review import count_services_under_review
 
-        waiting = await count_services_under_review(session)
-        if waiting:
+        shop_review = await count_services_under_review(session)
+        if shop_review:
             items.append(
                 {
                     "key": "shop_review",
-                    "title": f"{to_fa_digits(waiting)} سرویس در انتظار تعیین فروشگاه",
+                    "title": f"{to_fa_digits(shop_review)} سرویس در انتظار تعیین فروشگاه",
                     "detail": "تا تعیین نشود برای هیچ فروشگاهی نمایش داده نمی‌شود",
                     "href": "/service-shop-review",
                     "tone": "warn",
@@ -271,6 +278,7 @@ async def build_action_center(
         "failures": failures,
         "expiring": expiring,
         "low_volume": low_volume,
+        "shop_review": shop_review,
         # Key must NOT be named ``items`` — Jinja ``ac.items`` resolves to dict.items().
         "entries": items,
         "has_items": bool(items),

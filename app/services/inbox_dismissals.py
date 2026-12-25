@@ -18,8 +18,12 @@ MODE_FOREVER = "forever"
 SNOOZE_HOURS = 24
 MAX_SEEN_COUNT = 2_000_000_000
 
+# The «راه‌اندازی» card of the home page: hidden with the same memory as the alerts, though it is not one of them.
+HOME_SETUP_KEY = "home_setup"
+
 ALLOWED_ALERT_KEYS = frozenset(
     {
+        HOME_SETUP_KEY,
         "update",
         "ticket_alert",
         "shop_maintenance",
@@ -32,6 +36,7 @@ ALLOWED_ALERT_KEYS = frozenset(
         "ac:tickets",
         "ac:expiring",
         "ac:low_volume",
+        "ac:shop_review",
     }
 )
 
@@ -257,6 +262,7 @@ _AC_COUNT_FIELDS = {
     "ac:tickets": "tickets",
     "ac:expiring": "expiring",
     "ac:low_volume": "low_volume",
+    "ac:shop_review": "shop_review",
 }
 
 
@@ -310,7 +316,7 @@ async def cleanup_resolved_dismissals(
         if is_snooze_expired(row):
             stale_ids.append(int(row.id))
             continue
-        if row.mode != MODE_FOREVER:
+        if row.mode != MODE_FOREVER or row.alert_key == HOME_SETUP_KEY:
             continue
         if row.alert_key in counts and has_new_items(row, counts[row.alert_key]):
             stale_ids.append(int(row.id))

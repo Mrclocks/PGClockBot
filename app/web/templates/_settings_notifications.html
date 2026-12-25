@@ -10,8 +10,6 @@
 {% if section == 'alerts' %}
 <form method="post" action="/notifications" class="settings-form notify-form">
   <div class="card settings-card">
-    <h2>هشدارهای ادمین اصلی</h2>
-    <p class="muted update-card-caption">برای کدام رویدادها در تلگرام پیام بگیرید. این تنظیمات فقط برای ادمین اصلی است و روی نمایندگان اثر ندارد.</p>
     <div class="notify-list ui-switch-list">
     {% for key, title, help, default in notify_items %}
       <label class="notify-row ui-switch-row">
@@ -37,7 +35,7 @@
   {% for group_name in tab_groups %}
   {% set fields = groups[group_name] %}
   <div class="card settings-card">
-    <h2>{{ group_name }}</h2>
+    {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
     <div class="settings-grid">
     {% for field in fields %}
       {% include "_settings_field.html" %}
@@ -55,11 +53,11 @@
 {% call ds_sec('اتصال', sid='notify-bot-connection') %}
   <ul class="bc-lines">
     <li>
-      <span class="bc-line-copy"><strong>وضعیت</strong><small>{% if nb and nb.connected %}اعلان‌هایی که پایین انتخاب کنید از این ربات می‌آیند{% else %}همهٔ اعلان‌ها از ربات اصلی می‌آیند{% endif %}</small></span>
+      <span class="bc-line-copy"><strong>وضعیت</strong><small>{% if nb and nb.connected %}اعلان‌های زیر از این ربات می‌آید{% else %}اعلان‌ها از ربات اصلی می‌آید{% endif %}</small></span>
       <span class="bc-line-value">{% if nb and nb.connected %}<span class="badge ok">وصل</span> <span dir="ltr">@{{ nb.username }}</span>{% else %}<span class="badge neutral">وصل نیست</span>{% endif %}</span>
     </li>
   </ul>
-  <p class="ds-note">{{ ico('info') }}<span>یک ربات تازه در BotFather بسازید و توکنش را اینجا بگذارید. هر مدیر ({{ notify_admin_count|default(0)|fa }} نفر) باید یک بار آن ربات را در تلگرام استارت کند؛ اعلان مدیری که استارت نکرده از ربات اصلی می‌آید و گم نمی‌شود.</span></p>
+  <p class="ds-note">{{ ico('info') }}<span>در BotFather ربات بسازید و توکنش را بگذارید. هر مدیر ({{ notify_admin_count|default(0)|fa }} نفر) باید یک بار استارتش کند.</span></p>
   <form method="post" action="/notifications/bot/connect" class="form-stack" autocomplete="off">
     <label class="form-field">
       <span>{% if nb and nb.connected %}توکن تازه (برای عوض کردن ربات){% else %}توکن ربات اعلان{% endif %}</span>
@@ -84,7 +82,7 @@
 {% endcall %}
 
 {% call ds_sec('اعلان‌های این ربات', sid='notify-bot-routes') %}
-  <p class="ds-note">{{ ico('info') }}<span>فقط اعلان‌های خبری اینجا هستند. ربات اعلان دکمه‌هایی مثل «تأیید»، «پاسخ» یا «کاربر» را اجرا نمی‌کند، پس این اعلان‌ها فقط با دکمه‌های لینک می‌آیند؛ رسیدها و تیکت‌ها همیشه از ربات اصلی می‌آیند.</span></p>
+  <p class="ds-note">{{ ico('info') }}<span>رسید و تیکت همیشه از ربات اصلی می‌آید.</span></p>
   <form method="post" action="/notifications/bot/routes" class="form-stack">
     <div class="ui-switch-list">
     {% for item in notify_bot_items|default([]) %}

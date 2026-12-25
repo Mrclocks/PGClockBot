@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state, switch_chip %}
-{% from "_settings_hub.html" import area_tabs, settings_menu %}
+{% from "_settings_hub.html" import area_tabs %}
 {% from "_ds.html" import ds_switch, ds_sec, ds_modal_head, ds_foot %}
 {% set audience_labels = {'all': 'همهٔ مشتریان', 'first': 'اولین خرید', 'repeat': 'مشتریان قبلی', 'returning': 'مشتریان برگشتی', 'early_renewal': 'تمدید زودهنگام'} %}
-{% set event_labels = {'new': 'تازه', 'renew': 'تمدید', 'addon': 'اضافه'} %}
+{% set event_labels = {'new': 'خرید جدید', 'renew': 'تمدید', 'addon': 'اضافه'} %}
 
 {# Rule form body; key makes the ids unique when several rule modals share the page. #}
 {% macro rule_fields(r, key) %}
@@ -21,7 +21,7 @@
       <option value="{{ value }}"{% if audience == value %} selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <small class="muted" data-ds-show-when="#{{ audience_id }}:first"{% if audience != 'first' %} hidden{% endif %}>مشتری‌ای که در این فروشگاه هنوز خرید تحویل‌شده ندارد؛ هر مشتری فقط یک بار تخفیف اولین خرید می‌گیرد.</small>
+    <small class="muted" data-ds-show-when="#{{ audience_id }}:first"{% if audience != 'first' %} hidden{% endif %}>مشتری‌ای که هنوز خریدی ندارد؛ فقط یک بار.</small>
   </label>
   <label class="form-field" data-ds-show-when="#{{ audience_id }}:repeat"{% if audience != 'repeat' %} hidden{% endif %}>حداقل خرید قبلی
     <input name="min_purchases" type="number" min="1" inputmode="numeric" dir="ltr" value="{{ r.min_purchases if r and r.min_purchases else 1 }}" />
@@ -29,7 +29,7 @@
   </label>
   <label class="form-field" data-ds-show-when="#{{ audience_id }}:returning,early_renewal"{% if audience not in ('returning', 'early_renewal') %} hidden{% endif %}>تعداد روز
     <span class="ds-unit"><input name="audience_days" type="number" min="1" inputmode="numeric" dir="ltr" value="{{ r.audience_days if r and r.audience_days else 30 }}" /><span class="ds-unit-label">روز</span></span>
-    <small class="muted">مشتری برگشتی: این مدت از آخرین خریدش گذشته باشد · تمدید زودهنگام: تا این مدت به پایان سرویس مانده باشد</small>
+    <small class="muted">برگشتی: از آخرین خرید · تمدید زودهنگام: تا پایان سرویس</small>
   </label>
 {% endcall %}
 {% call ds_sec('مقدار تخفیف') %}
@@ -46,7 +46,7 @@
   </div>
   <div class="ds-grid-2">
     <label class="form-field" data-ds-show-when="#{{ mode_id }}:percent"{% if mode == 'fixed' %} hidden{% endif %}>درصد
-      <span class="ds-unit"><input name="percent" type="number" min="0" max="90" step="0.01" inputmode="decimal" dir="ltr" placeholder="10" value="{{ views[r.id].percent if r and mode != 'fixed' else '' }}" /><span class="ds-unit-label">٪</span></span>
+      <span class="ds-unit"><input name="percent" type="number" min="0" max="90" step="0.01" inputmode="decimal" dir="ltr" placeholder="۱۰" value="{{ views[r.id].percent if r and mode != 'fixed' else '' }}" /><span class="ds-unit-label">٪</span></span>
     </label>
     <label class="form-field" data-ds-show-when="#{{ mode_id }}:fixed"{% if mode != 'fixed' %} hidden{% endif %}>مبلغ ثابت
       <span class="ds-unit"><input name="fixed_amount" type="number" data-money min="0" inputmode="numeric" dir="ltr" value="{{ r.fixed_amount if r and mode == 'fixed' else '' }}" /><span class="ds-unit-label">تومان</span></span>
@@ -55,11 +55,11 @@
       <span class="ds-unit"><input name="max_per_order" type="number" data-money min="0" inputmode="numeric" dir="ltr" placeholder="بدون سقف" value="{{ r.max_per_order if r and r.max_per_order is not none else '' }}" /><span class="ds-unit-label">تومان</span></span>
     </label>
   </div>
-  <small class="muted">تخفیف خودکار هیچ‌وقت بیشتر از ۹۰٪ مبلغ سفارش نمی‌شود.</small>
+  <small class="muted">حداکثر ۹۰٪ مبلغ سفارش</small>
 {% endcall %}
 {% call ds_sec('خریدها') %}
   <div class="ds-rows">
-    {{ ds_switch('event_new', 'خرید تازه', '', ('new' in events) if r else true) }}
+    {{ ds_switch('event_new', 'خرید جدید', '', ('new' in events) if r else true) }}
     {{ ds_switch('event_renew', 'تمدید', '', ('renew' in events) if r else false) }}
     {{ ds_switch('event_addon', 'حجم یا زمان اضافه', '', ('addon' in events) if r else false) }}
   </div>
@@ -96,10 +96,10 @@
 {% endmacro %}
 
 {% set trigger_hints = {
-  'next_purchase': 'بعد از هر خرید یا تمدید تحویل‌شده، یک کوپن برای خرید بعدی به مشتری داده می‌شود.',
-  'referral_welcome': 'مشتری‌ای که با لینک دعوت وارد فروشگاه می‌شود، یک کوپن خوش‌آمد می‌گیرد.',
-  'referral_reward': 'بعد از اولین خرید تحویل‌شدهٔ دوست، معرف یک کوپن می‌گیرد.',
-  'win_back': 'مشتری‌ای که مدتی خرید نکرده، یک کوپن برای برگشت می‌گیرد؛ برای هر دورهٔ غیبت فقط یک بار.',
+  'next_purchase': 'بعد از هر خرید، یک کوپن برای خرید بعدی',
+  'referral_welcome': 'کوپن خوش‌آمد برای دوست دعوت‌شده',
+  'referral_reward': 'کوپن برای معرف، بعد از اولین خرید دوست',
+  'win_back': 'کوپن برای مشتری‌ای که مدتی خرید نکرده',
 } %}
 
 {% macro coupon_modal(trigger, label, p) %}
@@ -136,7 +136,7 @@
           {% endif %}
         </div>
       {% endcall %}
-      <div class="ds-note">کوپن شخصی و یک‌بارمصرف است و هنگام پرداخت در بخش «کد تخفیف» به مشتری نشان داده می‌شود.</div>
+      <div class="ds-note">{{ btn_icon('info') }}<span>کوپن یک‌بارمصرف است و مشتری هنگام پرداخت آن را می‌بیند.</span></div>
       {{ ds_foot('ذخیره') }}
     </form>
   </div>
@@ -148,11 +148,11 @@
 <div class="ui-modal ds" id="modal-dr-rule-{{ key }}" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-dr-rule-{{ key }}-title">
-    {{ ds_modal_head('gift', 'ویرایش تخفیف خودکار' if r else 'تخفیف خودکار تازه', 'modal-dr-rule-' ~ key ~ '-title') }}
+    {{ ds_modal_head('gift', 'ویرایش تخفیف خودکار' if r else 'تخفیف خودکار جدید', 'modal-dr-rule-' ~ key ~ '-title') }}
     <form method="post" action="{{ '/discount-rules/rules/' ~ r.id if r else '/discount-rules/rules' }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ rule_fields(r, key) }}
-      {% if r %}<div class="ds-note">تغییر فقط روی سفارش‌های بعدی اثر دارد؛ قیمت سفارش‌های ثبت‌شده عوض نمی‌شود.</div>{% endif %}
+      {% if r %}<div class="ds-note">{{ btn_icon('info') }}<span>فقط برای سفارش‌های بعدی</span></div>{% endif %}
       {{ ds_foot('ذخیرهٔ قانون' if r else 'ساخت قانون') }}
     </form>
   </div>
@@ -163,12 +163,11 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('gift', 'تخفیف خودکار', back='/marketing', back_label='بازاریابی') %}
+{% call(slot) page_header('gift', 'تخفیف خودکار', help='auto-discounts', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون تازه', 'قانون') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون جدید', 'قانون') }}</button>
   {%- endif %}
 {% endcall %}
-{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/discount-rules')) }}{% endif %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/discount-rules'), 'تخفیف‌ها') }}{% endif %}
 
 <form method="post" action="/discount-rules/budget" class="form-stack ds-page-form">
@@ -182,7 +181,7 @@
   {% endcall %}
 </form>
 
-<p class="muted">تخفیف خودکار بدون کد، هنگام ثبت سفارش روی قیمت اعمال می‌شود. اگر چند قانون بخورد، بیشترین تخفیف اعمال می‌شود. مشتری اگر کدی با تخفیف بیشتر وارد کند، کد جایگزین می‌شود.</p>
+<p class="muted page-intro">بدون کد حساب می‌شود. اگر چند تخفیف باشد، بیشترینش می‌ماند.</p>
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>قانون‌ها</h2></div>
@@ -200,7 +199,7 @@
         <td class="li-title"><span dir="auto">{{ r.name }}</span></td>
         <td class="cell-tight li-value"><bdi dir="ltr">{% if r.mode == 'fixed' %}{{ r.fixed_amount | money }}{% else %}{{ views[r.id].percent | fa }}%{% endif %}</bdi></td>
         <td class="col-hide-sm li-sub">{{ audience_labels.get(r.audience, r.audience) }} · {{ purchases }}</td>
-        <td class="col-hide-sm">{{ r.used_count | num }}{% if r.max_uses is not none %} از {{ r.max_uses | num }}{% endif %}</td>
+        <td class="li-wide col-hide-sm">{{ r.used_count | num }}{% if r.max_uses is not none %} از {{ r.max_uses | num }}{% endif %}</td>
         {% set result = rule_results.get(r.id) %}
         <td class="col-hide-sm li-sub">{% if result %}{{ result.orders | num }} خرید · تخفیف <bdi dir="ltr">{{ result.discount | money }}</bdi> · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% else %}—{% endif %}</td>
         <td class="cell-tight li-badge">
@@ -223,7 +222,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز تخفیف خودکاری ساخته نشده است.', 'gift', colspan=7, action_label='قانون تازه', action_modal='modal-dr-rule-new') }}
+      {{ empty_state('هنوز تخفیف خودکاری ساخته نشده است.', 'gift', colspan=7, action_label='قانون جدید', action_modal='modal-dr-rule-new') }}
     {% endfor %}
     </tbody>
   </table></div>

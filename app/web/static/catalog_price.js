@@ -16,9 +16,9 @@
     if (!hasOffer) return price;
     const end = new Date(quote.discount_ends_at);
     const deadline = Number.isFinite(end.getTime())
-      ? new Intl.DateTimeFormat(dateLocale(), {timeZone: "Asia/Tehran", dateStyle: "short", timeStyle: "short"}).format(end)
+      ? new Intl.DateTimeFormat(dateLocale(), {timeZone: "Asia/Tehran", dateStyle: "short", timeStyle: "short"}).format(end).replace(/,/g, "،")
       : "";
-    return '<s><bdi>' + esc(money(previous)) + '</bdi></s> ← ' + price +
+    return '<s><bdi>' + esc(money(previous)) + '</bdi></s> ' + price +
       (deadline ? '<div class="muted">تخفیف تا ' + esc(deadline) + '</div>' : "");
   }
   const api = Object.freeze({renderPrice});

@@ -123,7 +123,7 @@ class WizardFlowTests(WizardCase):
         self.assertNotIn(MAIN_TOKEN, (self.folder / "state.json").read_text(encoding="utf-8"))
         page = (await self.client.get(PAGE)).text
         self.assertIn("انتقال کامل شد", page)
-        self.assertIn("نماینده‌ها را همان اول تأیید کنید", page)
+        self.assertIn("نماینده‌ها را زود تأیید کنید", page)
         report = await self.client.get(f"{PAGE}/report")
         self.assertIn("gone_1", report.content.decode("utf-8-sig"))
 
@@ -246,7 +246,7 @@ class TransferTests(WizardCase):
         self.assertIn(f"--to http://203.0.113.9:9000 --code {self.code}", self.page)
 
     async def test_the_first_page_says_what_does_not_move(self) -> None:
-        self.assertIn("تیکت‌ها، پرداخت‌های تأییدنشده و موجودی منفی مشتری‌ها", self.page)
+        self.assertIn("تیکت‌ها، پرداخت‌های تأییدنشده و موجودی منفی.", self.page)
 
     async def test_the_command_uses_https_when_a_trusted_proxy_ends_it(self) -> None:
         settings = MagicMock(trust_proxy=True, web_port=9000)

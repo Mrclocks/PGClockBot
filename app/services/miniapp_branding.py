@@ -27,8 +27,9 @@ PLATFORM_TITLE_SETTING = "shop_title"
 NAME_MAX = 64
 CAPTION_MAX = 120
 NOTICE_MAX = 200
-# (colour, title) choices besides the default orange, which is stored as "".
+# (colour, title) choices besides the default blue, which is stored as "".
 ACCENT_PRESETS: tuple[tuple[str, str], ...] = (
+    ("#f97316", "نارنجی"),
     ("#2563eb", "آبی"),
     ("#16a34a", "سبز"),
     ("#9333ea", "بنفش"),

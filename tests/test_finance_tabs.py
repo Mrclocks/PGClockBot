@@ -3,6 +3,7 @@ keeps the pages that wait for a decision under one tab, and marks the page it is
 
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -24,6 +25,12 @@ def _render(active: str, access: FinanceTabAccess, *, cancel_alert: bool = False
     env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=select_autoescape(["html"]))
     source = '{% from "_finance_tabs.html" import finance_tabs %}{{ finance_tabs(active, access, cancel_alert) }}'
     return env.from_string(source).render(active=active, access=access, cancel_alert=cancel_alert)
+
+
+def _tools(active: str, access: FinanceTabAccess) -> str:
+    env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=select_autoescape(["html"]))
+    source = '{% from "_finance_tabs.html" import waiting_tools %}{{ waiting_tools(active, access) }}'
+    return env.from_string(source).render(active=active, access=access)
 
 
 class FinanceTabAccessTests(unittest.TestCase):
@@ -56,21 +63,20 @@ class FinanceTabAccessTests(unittest.TestCase):
 
 
 class FinanceTabStripTests(unittest.TestCase):
-    def test_the_desk_pages_are_tabs_of_the_strip_and_the_open_one_is_marked(self) -> None:
+    def test_the_desk_pages_belong_to_the_waiting_tab_and_its_menu_marks_the_open_one(self) -> None:
         access = finance_tab_access(OWNER)
         for key, href in (("emergency", "/emergency"), ("reservations", "/reservations")):
             with self.subTest(tab=key):
-                html = _render(key, access)
-                self.assertIn('href="/finance?tab=orders"', html)
-                self.assertIn(f'class="active" href="{href}" aria-current="page"', html)
-                self.assertIn('class="active" href="/finance?tab=delivery" aria-current="page"', html)
-                self.assertEqual(html.count('aria-current="page"'), 2)
+                strip = _render(key, access)
+                self.assertRegex(strip, r'class="active" href="/finance\?tab=waiting" aria-current="page">\s*منتظر')
+                self.assertEqual(strip.count('aria-current="page"'), 1)
+                menu = _tools(key, access)
+                self.assertRegex(menu, rf'<a[^>]*href="{href}"[^>]*aria-current="page"')
+                self.assertEqual(menu.count("aria-current"), 1)
 
-    def test_the_strip_has_five_tabs_and_the_waiting_work_is_one_of_them(self) -> None:
+    def test_the_strip_has_four_tabs_and_waiting_work_comes_first(self) -> None:
         html = _render("orders", finance_tab_access(OWNER))
-        self.assertEqual(html.count("<a "), 5)
-        self.assertNotIn("settings-subtabs", html)
-        self.assertIn('href="/finance?tab=delivery">نیازمند اقدام</a>', html)
+        self.assertEqual(re.findall(r">([^<>]+)</a>", html), ["منتظر", "سفارش‌ها", "پرداخت‌ها", "گزارش"])
 
     def test_a_waiting_cancellation_shows_on_the_tab_and_inside_it(self) -> None:
         access = finance_tab_access(OWNER)

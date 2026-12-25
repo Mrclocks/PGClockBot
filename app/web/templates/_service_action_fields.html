@@ -21,8 +21,8 @@
     <span class="muted">هنوز پلنی برای فروش ساخته نشده است.</span>
     {% endfor %}
   </div>
-  <small class="muted" data-ds-show-when="#{{ id_prefix }}-mode:some"{% if scope == 'all' %} hidden{% endif %}>فقط سرویس‌های پلن‌های انتخاب‌شده؛ تا پلنی انتخاب نکنید، برای هیچ سرویسی فعال نیست.</small>
-  <small class="muted" data-ds-show-when="#{{ id_prefix }}-mode:all"{% if scope != 'all' %} hidden{% endif %}>همهٔ پلن‌ها، از جمله پلن‌هایی که بعداً می‌سازید.</small>
+  <small class="muted" data-ds-show-when="#{{ id_prefix }}-mode:some"{% if scope == 'all' %} hidden{% endif %}>تا پلنی انتخاب نکنید، برای هیچ سرویسی فعال نیست.</small>
+  <small class="muted" data-ds-show-when="#{{ id_prefix }}-mode:all"{% if scope != 'all' %} hidden{% endif %}>پلن‌های بعدی هم</small>
 </div>
 {%- endmacro %}
 

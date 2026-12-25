@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket
 from app.services.ticket_scope import staff_ticket_in_scope, ticket_shop_clause
+from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.panel_tickets import (
     PRIORITY_BADGE,
     PRIORITY_LABELS,
@@ -43,7 +44,8 @@ from app.services.ticket_rules import (
     TAB_KEY as TICKET_RULES_TAB,
 )
 from app.services.shop_scope import is_platform_admin, runs_a_shop, shop_owner_id
-from app.services.support_nav import support_tabs
+from app.services.outage_reports import count_open_incidents
+from app.services.support_nav import can_open_outage_reports, support_tabs
 import logging
 
 logger = logging.getLogger(__name__)
@@ -60,6 +62,14 @@ _OK_FLASH = {
     "tg_closed": "تیکت کاربر بسته شد",
     "tg_noted": "یادداشت داخلی ثبت شد",
 }
+
+
+async def _open_incidents(session: AsyncSession, staff: dict) -> int:
+    """How many outages customers report right now, for the row that leads there; 0 for staff who may not open it."""
+    shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+    if not can_open_outage_reports(staff) or not (is_platform_admin(staff) or shop_id):
+        return 0
+    return await count_open_incidents(session, shop_id)
 
 
 def _staff_can_manage_bot_tickets(staff: dict) -> bool:
@@ -212,6 +222,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         tickets_unread = unread_from_tickets(panel_tickets, staff)
         request.state.panel_tickets_unread = tickets_unread
+        await refresh_work_counts(session, request, staff)
 
         ok_key = (request.query_params.get("ok") or "").strip()
         flash_ok = _OK_FLASH.get(ok_key, ok_key or None)
@@ -219,9 +230,6 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             flash_ok = "ذخیره شد."
 
         open_supports = request.query_params.get("supports") in {"1", "true", "yes"}
-        supports_modal_tab = (request.query_params.get("stab") or "contacts").strip()
-        if supports_modal_tab not in {"contacts", "text", "rules", "canned", "categories"}:
-            supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
             runs_a_shop(staff) and "shop_settings" in (staff.get("permissions") or [])
@@ -261,12 +269,12 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             "is_owner": is_platform_admin(staff),
             "can_create": actor_from_staff(staff)["is_opener"],
             "support_tabs": support_tabs(staff),
+            "open_incidents": await _open_incidents(session, staff),
             "flash_ok": flash_ok,
             "flash_err": request.query_params.get("err"),
             "tickets_unread": tickets_unread,
             "can_manage_supports": can_manage_supports,
             "open_supports_modal": open_supports and can_manage_supports,
-            "supports_modal_tab": supports_modal_tab,
             "support_contacts": [],
             "support_contacts_json": "[]",
             "values": {},

@@ -9,8 +9,7 @@ SUGGESTION_KEY = "renewal_suggestion_enabled"
 SUGGESTION_DEFAULTS = {SUGGESTION_KEY: "0"}
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
     (SUGGESTION_KEY, "پیشنهاد پلن هنگام تمدید", "toggle",
-     "روشن: در صفحهٔ تمدید، از روی مصرف واقعی دورهٔ فعلی ارزان‌ترین پلن هم‌مدتی که کافی است پیشنهاد می‌شود. "
-     "گاهی پلن بزرگ‌تر و گاهی کوچک‌تر از پلن فعلی است."),
+     "ارزان‌ترین پلن مناسب، از روی مصرف مشتری."),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 

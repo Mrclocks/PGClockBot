@@ -16,6 +16,7 @@
   }
   // Shared figure formatting (fa-number.js): a page global in the browser, a module in Node tests.
   var numbers = root.PanelNumbers || (typeof require === 'function' ? require('./fa-number.js') : null);
+  function faText(value) { return value != null && value !== '' ? numbers.faNumber(value) : '—'; }
   function fmtPct(value) {
     var p = clampPct(value);
     return p === null ? '—' : numbers.faNumber(Math.round(p)) + '٪';
@@ -125,9 +126,9 @@
   }
   function applyLive(card, live) {
     if (!card || !live) return;
-    setText(card.querySelector('[data-live-up-num]'), live.rate_up_num || '—');
+    setText(card.querySelector('[data-live-up-num]'), faText(live.rate_up_num));
     setText(card.querySelector('[data-live-up-unit]'), live.rate_up_unit || '');
-    setText(card.querySelector('[data-live-down-num]'), live.rate_down_num || '—');
+    setText(card.querySelector('[data-live-down-num]'), faText(live.rate_down_num));
     setText(card.querySelector('[data-live-down-unit]'), live.rate_down_unit || '');
     if (typeof live.rate_up === 'number' || typeof live.rate_down === 'number') record(live.rate_up, live.rate_down);
     drawChart(card);
@@ -138,8 +139,8 @@
       st.textContent = n.status || '—';
       st.className = badgeClass(n.status_kind);
     }
-    applyMeter(row.querySelector('[data-meter="cpu"]'), n.cpu_percent, n.cpu_text || '—', n.cpu_tone);
-    applyMeter(row.querySelector('[data-meter="mem"]'), n.mem_percent, n.mem_text || '—', n.mem_tone);
+    applyMeter(row.querySelector('[data-meter="cpu"]'), n.cpu_percent, faText(n.cpu_text), n.cpu_tone);
+    applyMeter(row.querySelector('[data-meter="mem"]'), n.mem_percent, faText(n.mem_text), n.mem_tone);
     row.querySelectorAll('[data-node-f]').forEach(function (el) {
       el.textContent = partsText(n[el.getAttribute('data-node-f')]);
     });
@@ -210,7 +211,7 @@
     });
   }
 
-  var api = { clampPct: clampPct, fmtPct: fmtPct, memHint: memHint, partsText: partsText,
+  var api = { clampPct: clampPct, fmtPct: fmtPct, faText: faText, memHint: memHint, partsText: partsText,
     pushSample: pushSample, sparkPoints: sparkPoints, areaPoints: areaPoints, fmtRate: fmtRate, badgeClass: badgeClass, SAMPLES: SAMPLES,
     backoffDelay: backoffDelay, POLL_MS: POLL_MS, MAX_BACKOFF_MS: MAX_BACKOFF_MS };
   if (typeof module !== 'undefined' && module.exports) {

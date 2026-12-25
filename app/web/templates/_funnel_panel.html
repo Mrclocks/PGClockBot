@@ -1,65 +1,25 @@
+{# «رفتار کاربر»: from opening the shop to delivery in the last seven days, one bar per step.
+   Expects the counts of funnel_summary as ``funnel``; optional: funnel_details_href, funnel_extra_class. #}
 {% from "_icons.html" import icon %}
-{# Shared «رفتار کاربر» panel — expects funnel count dict from funnel_summary.
-   Optional: funnel_details_href, funnel_extra_class. #}
 {% set funnel = funnel or {} %}
-<section class="home-panel home-panel-neutral{% if funnel_extra_class %} {{ funnel_extra_class }}{% endif %}">
-  <div class="home-panel-head">
-    <div class="home-panel-title">
-      {{ icon('plans', 'home-panel-ico') }}
-      <h2 class="home-panel-h">رفتار کاربر</h2>
-    </div>
-    {% if funnel_details_href %}
-    <div class="home-panel-actions">
-      <a class="btn btn-sm btn-ghost" href="{{ funnel_details_href }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>
-    </div>
-    {% endif %}
+{% set steps = [('shop_open', 'فروشگاه را باز کرد'), ('plan_view', 'پلن دید'), ('pay_start', 'رفت برای پرداخت'), ('receipt', 'رسید فرستاد'), ('delivered', 'سرویس گرفت')] %}
+{% set first = funnel.get('shop_open', 0) or 0 %}
+{% set done = funnel.get('delivered', 0) or 0 %}
+<section class="card funnel{% if funnel_extra_class %} {{ funnel_extra_class }}{% endif %}" aria-label="رفتار کاربر">
+  <div class="home-head">
+    <span class="home-today-title">خرید کامل · ۷ روز اخیر</span>
+    {% if funnel_details_href %}<a class="btn btn-sm btn-ghost" href="{{ funnel_details_href }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>{% endif %}
   </div>
-  <p class="muted funnel-panel-caption">۷ روز اخیر — از باز کردن فروشگاه تا تحویل</p>
-  <div class="home-panel-grid">
-    <div class="stat">
-      <div class="stat-top">
-        <span class="stat-ico" aria-hidden="true">
-          {{ icon('shop') }}
-        </span>
-        <span>فروشگاه</span>
-      </div>
-      <strong>{{ funnel.get('shop_open', 0) | num }}</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top">
-        <span class="stat-ico" aria-hidden="true">
-          {{ icon('shop') }}
-        </span>
-        <span>پلن</span>
-      </div>
-      <strong>{{ funnel.get('plan_view', 0) | num }}</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top">
-        <span class="stat-ico" aria-hidden="true">
-          {{ icon('card') }}
-        </span>
-        <span>پرداخت</span>
-      </div>
-      <strong>{{ funnel.get('pay_start', 0) | num }}</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top">
-        <span class="stat-ico" aria-hidden="true">
-          {{ icon('ticket') }}
-        </span>
-        <span>رسید</span>
-      </div>
-      <strong>{{ funnel.get('receipt', 0) | num }}</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top">
-        <span class="stat-ico" aria-hidden="true">
-          {{ icon('check') }}
-        </span>
-        <span>تحویل</span>
-      </div>
-      <strong>{{ funnel.get('delivered', 0) | num }}</strong>
-    </div>
-  </div>
+  <strong class="home-today-sum">{{ done | num }} <i>خرید</i></strong>
+  <span class="kpi-d flat">{% if first %}{{ (done * 100 / first) | round | int | fa }}٪ کسانی که فروشگاه را باز کردند{% else %}هنوز کسی فروشگاه را باز نکرده است.{% endif %}</span>
+  <ol class="funnel-steps">
+    {%- for key, label in steps %}
+    {%- set count = funnel.get(key, 0) or 0 %}
+    {%- set share = ((count * 100 / first) | round | int) if first else 0 %}
+    <li>
+      <span class="funnel-line"><span>{{ label }}</span><b>{{ count | num }}</b></span>
+      <svg class="funnel-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="funnel-track" width="100" height="8"/><rect class="funnel-fill" x="{{ 100 - ([share, 100] | min) }}" width="{{ [share, 100] | min }}" height="8"/></svg>
+    </li>
+    {%- endfor %}
+  </ol>
 </section>

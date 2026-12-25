@@ -55,6 +55,33 @@ test("the subscription screen escapes pack and plan names", async () => {
   assert.ok(html.includes('data-action="res-renew"'));
 });
 
+test("a screen opened while the one before still loads its data is filled when the data lands", async () => {
+  let land;
+  const held = new Promise((resolve) => { land = resolve; });
+  const env = loadMiniApp({ routes: async (method, url) => {
+    if (url === "/api/mini/me") {
+      const body = me("reseller");
+      body.nav.push({ id: "ops", label: "فروشگاه", icon: "store" });
+      return { status: 200, body };
+    }
+    if (url === "/api/mini/ops") {
+      await held;
+      return { status: 200, body: { stats: { revenue: 0 }, shop: { active: true }, panel_links: [], today: null } };
+    }
+    return { status: 404, body: { detail: "not found" } };
+  } });
+  env.mini.app.start();
+  await settle();
+  env.mini.app.go("ops");
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes("skeleton"));
+  land();
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(!html.includes("skeleton"), "the loading picture is replaced");
+  assert.ok(html.includes("آمار فروشگاه"));
+});
+
 test("a pack purchase is sent once with the generation of the loaded screen", async () => {
   const posts = [];
   const env = await boot("reseller", () => subscription(), posts);

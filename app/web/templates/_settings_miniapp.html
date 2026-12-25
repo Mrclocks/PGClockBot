@@ -6,7 +6,7 @@
 {% set presets = miniapp_accent_presets %}
 {% set saved = (values.get('miniapp_accent_color', '') or '')|lower %}
 {% set accent = saved if saved in presets|map('first')|list else '' %}
-{% set preview = accent or '#f97316' %}
+{% set preview = accent or '#0071e3' %}
 
 {% if shop_mode %}
   {% include "_shop_miniapp_switch.html" %}
@@ -17,16 +17,13 @@
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <div class="card settings-card">
     <h2>ظاهر مینی‌اپ</h2>
-    <p class="muted update-card-caption">
-      نام، کپشن و عکس پروفایل ربات (تب <a href="{{ settings_base }}?tab=appearance">هویت ربات</a>) نام، شعار و لوگوی فروشگاه در مینی‌اپ هستند.
-      اینجا رنگ اصلی و اطلاعیهٔ صفحهٔ خانه را تعیین می‌کنید.
-    </p>
+    <p class="muted update-card-caption">نام و لوگو از <a href="{{ settings_base }}?tab=appearance">هویت ربات</a> می‌آید.</p>
     <fieldset class="miniapp-accent" data-miniapp-accent>
       <legend>رنگ برند</legend>
       <div class="color-tag-picker" role="radiogroup" aria-label="رنگ برند مینی‌اپ">
-        <label class="color-tag-option" style="--tag-color: #f97316">
-          <input type="radio" name="miniapp_accent_color" value="" data-accent="#f97316" {% if not accent %}checked{% endif %} />
-          <span class="accent-dot" aria-hidden="true"></span><span class="color-tag-label">پیش‌فرض (نارنجی)</span>
+        <label class="color-tag-option" style="--tag-color: #0071e3">
+          <input type="radio" name="miniapp_accent_color" value="" data-accent="#0071e3" {% if not accent %}checked{% endif %} />
+          <span class="accent-dot" aria-hidden="true"></span><span class="color-tag-label">پیش‌فرض</span>
         </label>
         {% for hex, title in presets %}
         <label class="color-tag-option" style="--tag-color: {{ hex }}">
@@ -37,16 +34,14 @@
       </div>
       <div class="miniapp-accent-preview" style="--preview: {{ preview }}" data-accent-preview aria-hidden="true">
         <span class="miniapp-preview-hero"><small>موجودی کیف پول</small><strong>۲۴۵٬۰۰۰ تومان</strong></span>
-        <span class="miniapp-preview-btn">خرید سرویس</span>
-        <span class="miniapp-preview-tile"></span>
+        <span class="miniapp-preview-btn">{{ btn_icon('plus', 'btn-ico') }}شارژ</span>
       </div>
-      <small class="muted">پیش‌نمایش: کارت کیف پول، دکمه‌ها و میانبر اصلی با این رنگ نمایش داده می‌شوند.</small>
     </fieldset>
     <div class="settings-grid">
       <div class="setting-item full">
         <label>اطلاعیهٔ صفحهٔ خانه
           <textarea name="miniapp_notice" rows="2" maxlength="200">{{ values.get('miniapp_notice', '') }}</textarea>
-          <small class="muted">حداکثر ۲۰۰ کاراکتر، یک خط — مثلاً تخفیف یا خبر فروشگاه. خالی = بدون اطلاعیه.</small>
+          <small class="muted">حداکثر ۲۰۰ حرف. خالی: بدون اطلاعیه</small>
         </label>
       </div>
     </div>
@@ -60,7 +55,7 @@
         <label class="toggle-row ui-switch-row">
           <span class="ui-switch-copy">
             <strong>مینی‌اپ برای فروشگاه نمایندگان</strong>
-            <small class="muted">روشن = نماینده‌هایی که دسترسی «مینی‌اپ فروشگاه برای مشتریان» در بسته‌شان هست، می‌توانند از تنظیمات ربات خودشان مینی‌اپ فروشگاهشان را روشن کنند. مشتری هر فروشگاه فقط اطلاعات همان فروشگاه را می‌بیند. خاموش کردن، مینی‌اپ همهٔ فروشگاه‌ها را فوراً می‌بندد.</small>
+            <small class="muted">نماینده‌های دارای این دسترسی می‌توانند مینی‌اپ فروشگاهشان را روشن کنند.</small>
           </span>
           <span class="ui-switch">
             <input type="checkbox" name="miniapp_shops_enabled" value="1" {% if values.get('miniapp_shops_enabled', '0') in ['1','true','yes','on'] %}checked{% endif %} />
@@ -69,11 +64,7 @@
         </label>
       </div>
     </div>
-    <p class="muted update-card-caption">
-      آدرس مینی‌اپ:
-      {% if miniapp_url %}<code dir="ltr">{{ miniapp_url }}</code>{% else %}هنوز HTTPS فعال نیست{% endif %}
-      — دامنهٔ مینی‌اپ را در <a href="/settings?tab=ssl#miniapp-domain">تنظیمات وب پنل › دامنه‌ها</a> تعیین کنید.
-    </p>
+    <p class="muted update-card-caption">آدرس: {% if miniapp_url %}<code dir="ltr">{{ miniapp_url }}</code>{% else %}هنوز HTTPS فعال نیست{% endif %} · <a href="/settings?tab=ssl#miniapp-domain">تغییر دامنه</a></p>
   </div>
   {% endif %}
 

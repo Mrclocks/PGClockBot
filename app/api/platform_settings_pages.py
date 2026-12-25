@@ -19,6 +19,7 @@ from app.config import DATA_DIR, get_settings, normalize_pg_base_url, normalize_
 from app.services.alert_thresholds import normalize_threshold_form
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.bot_link import settings_bot_status
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.crypto_rate_rules import normalize_rules_form
@@ -371,7 +372,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             env_values = current_setup_values()
             ctx["env_values"] = env_values
             token = env_values.get("BOT_TOKEN") or ""
-            ctx["bot_status"] = await _bot_token_status(token)
+            ctx["bot_status"] = await settings_bot_status(token)
             ctx["bot_token_masked"] = (
                 ("••••" + token[-6:]) if len(token) > 8 else ("••••" if token else "")
             )
@@ -417,29 +418,6 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
 
         return render(request, "settings.html", ctx)
-
-    async def _bot_token_status(token: str) -> dict:
-        token = (token or "").strip()
-        if not token:
-            return {"ok": False, "error": "توکن تنظیم نشده"}
-        try:
-            from app.services.outbound_proxy import ProxyRoute, route_http_client
-
-            async with route_http_client(ProxyRoute.TELEGRAM, timeout=8.0) as client:
-                resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
-                data = resp.json()
-            if data.get("ok") and isinstance(data.get("result"), dict):
-                me = data["result"]
-                return {
-                    "ok": True,
-                    "username": me.get("username"),
-                    "id": me.get("id"),
-                    "name": me.get("first_name"),
-                }
-            return {"ok": False, "error": data.get("description") or "توکن نامعتبر"}
-        except Exception as exc:
-            from app.services.redact import redact
-            return {"ok": False, "error": f"عدم اتصال به تلگرام: {redact(exc)}"}
 
     @app.post("/settings")
     async def settings_save(  # noqa: C901 - moved unchanged; simplifying it is separate work

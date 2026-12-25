@@ -6,7 +6,7 @@
 {% block title %}بررسی واریز{% endblock %}
 {% block content %}
 <div class="ds">
-{{ page_header('receipt', 'بررسی واریز', back='/finance?tab=payments', back_label='پرداخت‌ها') }}
+{{ page_header('receipt', 'بررسی واریز', help='deposits', back='/finance?tab=payments', back_label='پرداخت‌ها') }}
 {% if not flash_err and request.query_params.get('refused') and review.is_waiting %}<div class="flash err" role="alert">پرداخت تأیید نشد: {% if is_used %}این واریز قبلاً مصرف شده است.{% elif review.needs_tracking %}اول شمارهٔ پیگیری رسید را وارد کنید.{% else %}واریز را دوباره ببینید و از همین‌جا تأیید کنید.{% endif %}</div>{% endif %}
 
 <div class="card">
@@ -14,7 +14,7 @@
   <p class="muted">{% if customer %}<bdi>{{ customer.full_name or customer.username or customer.telegram_id }}</bdi>، {% endif %}<bdi dir="ltr">{{ payment.created_at | date }}</bdi></p>
   {% for text in texts %}<p class="receipt-text" dir="auto">{{ text }}</p>{% endfor %}
   {% for line in review.text_warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('info') }}<span>{{ line }}</span></div>{% endfor %}
-  {% if not photos %}<p class="muted">این رسید عکس ندارد؛ واریز را در حساب بانک ببینید و بعد تأیید کنید.</p>{% endif %}
+  {% if not photos %}<p class="muted">این رسید عکس ندارد؛ واریز را در بانک ببینید.</p>{% endif %}
   <div class="deposit-photos">
     {% for n in range(photos) %}<a href="/payments/{{ payment.id }}/receipt?n={{ n }}" target="_blank" rel="noopener"><img src="/payments/{{ payment.id }}/receipt?n={{ n }}" alt="تصویر رسید {{ (n + 1) | fa }}" loading="lazy" /></a>{% endfor %}
   </div>
@@ -30,11 +30,11 @@
 <form method="post" action="/deposits/payment/{{ payment.id }}" class="form-stack">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('از روی رسید', extra_class='ds-sec-first') %}
-    <label class="form-field">شمارهٔ پیگیری <input name="tracking_number" value="{{ v.tracking_number }}" inputmode="numeric" dir="ltr" maxlength="40" autocomplete="off" />
-      <small class="muted">با این شماره، همین واریز حتی با عکس دیگر هم شناخته می‌شود.</small></label>
+    <label class="form-field">شمارهٔ پیگیری <input name="tracking_number" data-latin value="{{ v.tracking_number }}" inputmode="numeric" dir="ltr" maxlength="40" autocomplete="off" />
+      <small class="muted">با این شماره، واریز تکراری شناخته می‌شود.</small></label>
     <div class="ds-grid-2">
       <label class="form-field">تاریخ واریز <input name="paid_on" value="{{ v.paid_on }}" dir="ltr" class="deposit-date" maxlength="10" placeholder="1405/09/10" autocomplete="off" /></label>
-      <label class="form-field">۴ رقم آخر کارت شما <input name="card_last4" value="{{ v.card_last4 }}" inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" /></label>
+      <label class="form-field">۴ رقم آخر کارت شما <input name="card_last4" data-latin value="{{ v.card_last4 }}" inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" /></label>
     </div>
     {% if is_used and can_override %}{{ reuse_field() }}{% endif %}
     <div class="deposit-actions">
@@ -43,7 +43,7 @@
       {% endif %}
       <button type="submit" class="btn btn-ghost" name="do" value="save">{{ btn_icon('search', 'btn-ico') }}ذخیره و بررسی دوباره</button>
     </div>
-    {% if is_used and not can_override %}<p class="muted">برای پذیرفتن واریز تکراری دسترسی ندارید؛ رد پرداخت از فهرست پرداخت‌ها انجام می‌شود.</p>{% endif %}
+    {% if is_used and not can_override %}<p class="muted">دسترسی پذیرفتن واریز تکراری ندارید.</p>{% endif %}
   {% endcall %}
 </form>
 {% endif %}

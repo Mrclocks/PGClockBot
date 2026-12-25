@@ -1,68 +1,76 @@
 {% extends "base.html" %}
 {% from "_trust.html" import trust_badge %}
 {% from "_icons.html" import icon, label_icon %}
-{% from "macros.html" import ord_status, pay_status, row_actions, page_header, act_label, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state, search_submit %}
+{% from "macros.html" import ord_status, pay_status, row_actions, page_header, act_label, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state, search_submit, todo_row, page_links %}
 {% from "_stuck_order_actions.html" import stuck_close_actions %}
-{% from "_finance_tabs.html" import finance_tabs %}
-{% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
+{% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
+{% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_switch, ico %}
 {% block title %}
-{%- if finance_tab == 'reports' -%}گزارشات
+{%- if open_finance_settings -%}تنظیمات مالی
+{%- elif finance_tab == 'reports' -%}گزارش مالی
+{%- elif finance_tab == 'waiting' -%}رسیدهای منتظر
+{%- elif finance_tab == 'orders' -%}سفارش‌ها
 {%- elif finance_tab == 'payments' -%}پرداخت‌ها
 {%- elif finance_tab == 'delivery' -%}تحویل ناموفق
-{%- elif finance_tab == 'cancellations' -%}درخواست‌های لغو
+{%- elif finance_tab == 'cancellations' -%}درخواست لغو
 {%- else -%}مالی
 {%- endif -%}
 {% endblock %}
+{# How an order was paid, by name. #}
+{% macro method_name(method) %}{{ {'card': 'کارت به کارت', 'wallet': 'کیف پول', 'psp': 'درگاه آنلاین', 'bbc': 'بزن به کارت', 'cardpay': 'CardPay', 'gateway': 'درگاه لینک', 'crypto': 'رمزارز', 'stars': 'استارز'}.get(method, method) }}{% endmacro %}
 {# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
-{% macro receipt_opener(pay) %}
+{% macro receipt_opener(pay, class_name='btn-sm') %}
 {% set photos = (receipt_photos or {}).get(pay.id, 1) %}
-<button type="button" class="btn btn-ghost btn-sm" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ photos }}" data-receipt-text="{{ (receipt_texts or {}).get(pay.id, []) | join('\n\n') }}">{{ icon('eye', 'btn-ico') }}مشاهده رسید{% if photos > 1 %} ({{ photos | num }}){% endif %}</button>
+<button type="button" class="btn btn-ghost {{ class_name }}" data-receipt-open="/payments/{{ pay.id }}/receipt" data-receipt-count="{{ photos }}" data-receipt-text="{{ (receipt_texts or {}).get(pay.id, []) | join('\n\n') }}">{{ icon('eye', 'btn-ico') }}<span>مشاهده رسید{% if photos > 1 %} ({{ photos | num }}){% endif %}</span></button>
 {% endmacro %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
 {% set has_finance_settings = can_finance_settings or can_view_trust or can_use_deposits or export_datasets %}
-{% call(slot) page_header('orders', 'مالی', help='finance') %}
-  {%- if slot == 'primary' and has_finance_settings %}
-  <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
-  {%- elif slot == 'more' and finance_tab == 'payments' %}
-  {%- if can_receipt_reasons %}
-  <a class="btn btn-ghost" href="/receipt-reasons">{{ icon('receipt', 'more-ico') }}دلیل‌های رد رسید</a>
-  {%- endif %}
-  {%- if can_use_deposits %}
-  <a class="btn btn-ghost" href="/deposits">{{ icon('receipt', 'more-ico') }}واریزها</a>
-  {%- endif %}
-  {%- if can_view_trust %}
-  <a class="btn btn-ghost" href="/trust">{{ icon('shield-check', 'more-ico') }}اعتماد مشتری</a>
-  {%- endif %}
-  {%- endif %}
-{% endcall %}
+{% if has_finance_settings and open_finance_settings %}
 {% if export_datasets %}
 <script src="/static/finance-export.js?v={{ asset_v('finance-export.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endif %}
+{% include "_finance_settings.html" %}
+{% else %}
+{% call(slot) page_header('coins', 'مالی', help='finance') %}
+  {%- if slot == 'primary' and has_finance_settings %}
+  <a class="btn btn-ghost page-act-icon" href="/finance?tab={{ finance_tab }}&settings=list">{{ act_label('تنظیمات', icon_name='settings') }}</a>
+  {%- endif %}
+{% endcall %}
 
-{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert) }}
+{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, waiting=work_counts.finance) }}
+
+{% if finance_tab in finance_access.action_tabs() | map(attribute='key') | list %}
+{{ waiting_tools(finance_tab, finance_access, 'waiting-list', counts=work_counts) }}
+{% endif %}
 
 {% if finance_tab == 'reports' and (can_orders or can_payments) %}
+{% set report_links = [] %}
+{% if overview_href %}{% set _ = report_links.append({'label': 'نمای کلی فروشگاه', 'href': overview_href, 'icon': 'overview'}) %}{% endif %}
+{% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'نمایندگان مصرفی', 'href': '/finance/payg', 'icon': 'payg'}) %}{% endif %}
+{% if report_links %}{{ page_links(report_links) }}{% endif %}
 {% include "_finance_reports.html" %}
+
+{% elif finance_tab == 'waiting' and can_payments %}
+{% include "_finance_waiting.html" %}
 
 {% elif finance_tab == 'orders' and can_orders %}
 <div class="card card-flush">
   <form method="get" action="/finance" class="search-bar">
     <input type="hidden" name="tab" value="orders" />
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، پلن، وضعیت…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام، پلن یا شماره" autocomplete="off" />
     </label>
     {{ search_submit() }}
   </form>
   {{ table_bulk_bar('/finance/orders/bulk-action', [
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} سفارش تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} سفارش رد شوند؟', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
-    {'key': 'cancel', 'label': 'لغو', 'confirm': '{n} سفارش لغو شوند؟', 'confirm_title': 'لغو گروهی', 'confirm_label': 'لغو', 'warn': true},
+    {'key': 'cancel', 'label': 'لغو', 'class': 'btn-danger', 'confirm': '{n} سفارش لغو شوند؟', 'confirm_title': 'لغو گروهی', 'confirm_label': 'لغو', 'warn': true},
   ]) }}
-  {{ user_card_hint() }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-id-below" data-sortable data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -75,7 +83,7 @@
         <th class="col-hide-sm" data-sort-type="text">زمان</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ orders | length | num }} سفارش</span>
+          <span class="li-count">{{ (pager.total if pager and pager.total is not none else orders | length) | num }} سفارش</span>
           <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
         </th>
       </tr>
@@ -98,7 +106,7 @@
         {% set ns.ops = 'cancel' %}
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops }}">
-        {{ table_select_cell(o.id) }}
+        {{ table_select_cell(o.id, uname|string|trim|first) }}
         <td class="mono" data-sort-value="{{ o.id }}">{{ o.id }}</td>
         <td class="li-title" data-sort-value="{{ uname }}">
           {% if o.user and o.user.id %}
@@ -114,12 +122,12 @@
           {#- On phones line two: the tags that matter, then plan · method · time. -#}
           {% if o.user and o.user.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
           {% if o.id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
-          <span>{{ pname }}</span>
+          <span{% if not o.plan %} class="li-hide"{% endif %}>{{ pname }}</span>
           {% set renewed = (order_renewal_services or {}).get(o.id) %}
           {% if renewed %}<small class="muted text-block">تمدید سرویس <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
-          <span class="li-only">· {% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='cardpay' %}CardPay{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %} · <bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
+          <span class="li-only">{% if o.plan %}· {% endif %}{% if o.payment_method %}{{ method_name(o.payment_method) }} · {% endif %}<bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
         </td>
-        <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }}</td>
+        <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }} <span class="li-only">تومان</span></td>
         <td class="li-badge" data-sort-value="{{ o.status }}">
           <span class="badge {% if o.status=='delivered' %}delivered{% elif o.status=='paid' %}paid{% elif o.status in ['pending','awaiting_receipt','awaiting_approval'] %}pending{% elif o.status in ['rejected','cancelled','failed'] %}rejected{% else %}neutral{% endif %}">
             {{ ord_status(o.status) }}
@@ -128,7 +136,7 @@
           <span class="badge warn badge-inline li-hide" title="پرداخت شده بدون سرویس">گیرکرده</span>
           {% endif %}
         </td>
-        <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='cardpay' %}CardPay{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %}</td>
+        <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{{ method_name(o.payment_method) if o.payment_method else "—" }}</td>
         <td class="muted col-hide-sm" data-sort-value="{{ o.created_at }}">{{ o.created_at | datetime }}</td>
         <td class="col-actions">
           {% set has_receipt = pay and pay.receipt_file_id and not (pay.receipt_file_id|string).startswith('stars:') %}
@@ -212,12 +220,12 @@
       {% if pager.has_prev %}
       <a class="btn btn-ghost btn-sm" href="/finance?tab=orders&amp;page={{ pager.prev_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('back', 'btn-ico') }}قبلی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">قبلی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('back', 'btn-ico') }}قبلی</span>
       {% endif %}
       {% if pager.has_next %}
       <a class="btn btn-ghost btn-sm" href="/finance?tab=orders&amp;page={{ pager.next_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('chev', 'btn-ico') }}بعدی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">بعدی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('chev', 'btn-ico') }}بعدی</span>
       {% endif %}
     </div>
   </nav>
@@ -229,7 +237,7 @@
   <form method="get" action="/finance" class="search-bar">
     <input type="hidden" name="tab" value="payments" />
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، مبلغ، وضعیت…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام، مبلغ یا شماره" autocomplete="off" />
     </label>
     {{ search_submit() }}
   </form>
@@ -237,9 +245,8 @@
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} پرداخت تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} پرداخت رد شوند؟', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
   ]) }}
-  {{ user_card_hint() }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-id-below" data-sortable data-bulk-select>
     <thead><tr>
       {{ table_select_head() }}
       <th class="col-id" data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">#</th>
@@ -250,7 +257,7 @@
       <th class="col-hide-sm" data-sort-type="num">سفارش</th>
       <th class="col-actions"></th>
       <th class="li-head" scope="col">
-        <span class="li-count">{{ payments | length | num }} پرداخت</span>
+        <span class="li-count">{{ (pager.total if pager and pager.total is not none else payments | length) | num }} پرداخت</span>
         <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
       </th>
     </tr></thead>
@@ -262,7 +269,7 @@
       {% set can_void_row = can_void_payment and p.status == 'approved' and p.method in ['card', 'crypto'] %}
       {% set can_retry_void = can_void_payment and p.status == 'voided' and pv and pv.status == 'review' %}
       <tr data-bulk-ops="{% if p.status == 'pending' %}approve,reject{% endif %}">
-        {{ table_select_cell(p.id) }}
+        {{ table_select_cell(p.id, uname|string|trim|first) }}
         <td class="mono" data-sort-value="{{ p.id }}">{{ p.id }}</td>
         <td class="li-title" data-sort-value="{{ uname }}">
           {% if payer and payer.id %}
@@ -272,13 +279,13 @@
           <span dir="auto">{{ uname }}</span>
           {% endif %}
           {% set standing = (payer_trust or {}).get(p.user_id) %}
-          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
           <span class="li-only li-id" dir="ltr">(#{{ p.id }})</span>
         </td>
-        <td class="mono li-value" data-sort-value="{{ p.amount }}">{{ p.amount | money }}</td>
+        <td class="li-value" data-sort-value="{{ p.amount }}">{{ p.amount | money }} تومان</td>
         <td class="col-hide-sm li-sub" data-sort-value="{{ 'wallet' if p.is_wallet_topup else 'buy' }}">
           {#- On phones line two: the tags that matter, then kind · order. -#}
           {% if payer and payer.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
+          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
           <span>{{ "شارژ کیف" if p.is_wallet_topup else "خرید" }}</span>
           {% if p.order_id %}<span class="li-only">· سفارش <bdi dir="ltr">#{{ p.order_id }}</bdi></span>{% endif %}
         </td>
@@ -357,12 +364,12 @@
       {% if pager.has_prev %}
       <a class="btn btn-ghost btn-sm" href="/finance?tab=payments&amp;page={{ pager.prev_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('back', 'btn-ico') }}قبلی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">قبلی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('back', 'btn-ico') }}قبلی</span>
       {% endif %}
       {% if pager.has_next %}
       <a class="btn btn-ghost btn-sm" href="/finance?tab=payments&amp;page={{ pager.next_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('chev', 'btn-ico') }}بعدی</a>
       {% else %}
-      <span class="btn btn-ghost btn-sm" aria-disabled="true">بعدی</span>
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon('chev', 'btn-ico') }}بعدی</span>
       {% endif %}
     </div>
   </nav>
@@ -370,24 +377,22 @@
 </div>
 
 {% elif finance_tab == 'delivery' and can_orders %}
+{% if stuck_only_order_ids or delivery_failures %}
+<div class="ds-note">{{ ico('info') }}<span>«ادامه تحویل» سرویس را می‌سازد یا تمدید می‌کند. «ارسال مجدد پیام» فقط پیام را دوباره می‌فرستد. «حذف از لیست» فقط همین ردیف را برمی‌دارد و سفارش عوض نمی‌شود.</span></div>
+{% endif %}
 <div class="card card-flush">
-  <p class="muted card-flush-note">
-    اکشن هر ردیف مطابق تشخیص است: <strong>ادامه تحویل</strong> (سرویس ناقص) یا <strong>ارسال مجدد پیام</strong> (سرویس آماده، تلگرام ناموفق). تأیید دوباره انجام نمی‌شود. اگر تحویل دیگر لازم یا ممکن نیست (مثلاً سرویس حذف شده)، <strong>حذف از لیست</strong> فقط ردیف خطا را برمی‌دارد و چیزی ارسال نمی‌کند. سفارش پرداخت‌شده بدون سرویس («گیرکرده») فقط با <strong>لغو و بازگشت وجه</strong> یا <strong>تحویل دستی انجام شد</strong> بسته می‌شود.
-  </p>
   {{ table_bulk_bar('/finance/delivery/bulk-action', [
-    {'key': 'retry', 'label': 'اجرای اکشن تشخیص', 'class': 'btn-ok', 'confirm': 'برای {n} سفارش، اکشن تشخیص‌شده (ادامه تحویل / ارسال مجدد) اجرا شود؟', 'confirm_title': 'اجرای گروهی', 'confirm_label': 'اجرا'},
-    {'key': 'dismiss', 'label': 'حذف از لیست', 'class': 'btn-ghost', 'confirm': '{n} سفارش از لیست تحویل ناموفق حذف شود؟ چیزی ارسال نمی‌شود و خود سفارش تغییری نمی‌کند.', 'confirm_title': 'حذف از لیست', 'confirm_label': 'حذف از لیست'},
+    {'key': 'retry', 'label': 'اجرای اکشن تشخیص', 'class': 'btn-ok', 'confirm': 'برای {n} سفارش انجام شود؟', 'confirm_title': 'اجرای گروهی', 'confirm_label': 'اجرا'},
+    {'key': 'dismiss', 'label': 'حذف از لیست', 'class': 'btn-ghost', 'confirm': '{n} سفارش از لیست حذف شود؟ خود سفارش تغییری نمی‌کند.', 'confirm_title': 'حذف از لیست', 'confirm_label': 'حذف از لیست'},
   ]) }}
-  {{ user_card_hint() }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm" id="waiting-list" data-sortable data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
         <th data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">سفارش</th>
         <th data-sort-type="text">کاربر</th>
         <th data-sort-type="text">تشخیص</th>
-        <th class="col-hide-sm" data-sort-type="text">خطا</th>
         <th data-sort-type="num" data-list-sort-label="بیشترین تلاش" data-list-sort-dir="descending" data-list-sort-order="2">تلاش</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
@@ -404,7 +409,7 @@
       {% set act_label = diag.action_label_fa if diag else 'ادامه تحویل' %}
       {% set uname = (o.user.full_name or o.user.username or o.user_id) if o and o.user else (o.user_id if o else '—') %}
       <tr data-bulk-ops="retry">
-        {{ table_select_cell(oid) }}
+        {{ table_select_cell(oid, uname|string|trim|first) }}
         <td class="mono" data-sort-value="{{ oid }}">#{{ oid }} <span class="badge warn badge-inline">گیرکرده</span></td>
         <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (oid | num)) }} <span class="li-only li-id" dir="ltr">(#{{ oid }})</span></td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'stuck' }}">
@@ -417,8 +422,7 @@
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
-        <td class="col-hide-sm muted" data-sort-value="stuck">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</td>
-        <td class="mono li-value" data-sort-value="0">—</td>
+        <td class="mono li-value" data-sort-value="0"></td>
         <td class="col-actions">
           {% call row_actions() %}
             <form method="post" action="/orders/{{ oid }}/retry-delivery"
@@ -430,6 +434,7 @@
             {{ stuck_close_actions(oid, (stuck_reasons or {}).get(oid)) }}
           {% endcall %}
         </td>
+        <td class="li-more li-note">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</td>
       </tr>
     {% endfor %}
     {% for f in delivery_failures %}
@@ -439,7 +444,7 @@
       {% set act_label = diag.action_label_fa if diag else 'ادامه تحویل' %}
       {% set uname = (o.user.full_name or o.user.username or o.user_id) if o and o.user else (o.user_id if o else '—') %}
       <tr data-bulk-ops="retry,dismiss">
-        {{ table_select_cell(f.order_id) }}
+        {{ table_select_cell(f.order_id, uname|string|trim|first) }}
         <td class="mono" data-sort-value="{{ f.order_id }}">#{{ f.order_id }}{% if f.order_id in (stuck_order_ids or []) %} <span class="badge warn badge-inline">گیرکرده</span>{% endif %}</td>
         <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }} <span class="li-only li-id" dir="ltr">(#{{ f.order_id }})</span></td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'fail' }}">
@@ -459,8 +464,7 @@
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
-        <td class="col-hide-sm muted" data-sort-value="{{ f.error or '' }}">{{ (f.error or '—')[:120] }}</td>
-        <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts }}</td>
+        <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts | num }}</td>
         <td class="col-actions">
           {% call row_actions() %}
             <form method="post" action="/orders/{{ f.order_id }}/retry-delivery"
@@ -480,6 +484,8 @@
             {% endif %}
           {% endcall %}
         </td>
+        {#- A sentence of ours (delivery_failure_reasons.py); the stored error may name the panel or the database. -#}
+        <td class="li-more li-note">{{ (failure_reasons or {}).get(f.id) or 'علت مشخص نیست' }}</td>
       </tr>
     {% else %}
       {% if not (stuck_only_order_ids or []) %}
@@ -500,10 +506,6 @@
 {% include "_finance_automation.html" %}
 {% endif %}
 
-{% if has_finance_settings %}
-  {% include "_modal_finance_settings.html" %}
-{% endif %}
-
 <div class="ui-modal ds" id="modal-receipt" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel ui-modal-panel-receipt" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
@@ -520,13 +522,14 @@
       </div>
       {#- A payment with more than one photo steps through them; hidden for a single photo. -#}
       <div class="receipt-modal-nav" data-receipt-nav hidden>
-        <button type="button" class="btn btn-ghost btn-sm" data-receipt-step="-1">قبلی</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-receipt-step="-1">{{ icon('back', 'btn-ico') }}قبلی</button>
         <span class="receipt-modal-counter" data-receipt-counter aria-live="polite"></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-receipt-step="1">بعدی</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-receipt-step="1">{{ icon('chev', 'btn-ico') }}بعدی</button>
       </div>
     </div>
   </div>
 </div>
+<script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 <script src="/static/receipt-viewer.js?v={{ asset_v('receipt-viewer.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% if reject_reasons %}{% include "_modal_receipt_reject.html" %}{% endif %}
 {% if finance_tab == 'payments' and can_void_payment %}
@@ -537,7 +540,7 @@
     <form method="post" id="payment-void-form" class="form-stack ds-body" action="">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% call ds_sec('ابطال', extra_class='ds-sec-first') %}
-        <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>سرویس مربوط به این پرداخت غیرفعال می‌شود. این کار برگشت‌پذیر نیست.</span></div>
+        <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>سرویس این پرداخت غیرفعال می‌شود و برگشت ندارد.</span></div>
         <p class="ds-desc" id="payment-void-summary"></p>
         <label class="form-field"><span>علت ابطال <span class="ds-req" aria-hidden="true">*</span></span>
           <textarea name="reason" maxlength="500" required rows="3" placeholder="مثلاً رسید تکراری بود"></textarea>
@@ -547,9 +550,9 @@
           {{ ds_switch('refund_to_wallet', 'مبلغ به کیف پول مشتری برگردد') }}
         </div>
         <div class="ds-rows" id="payment-void-fake-field">
-          {{ ds_switch('is_fake', 'رسید جعلی بود', 'امتیاز اعتماد مشتری در این فروشگاه کم می‌شود. مشتری این را نمی‌بیند.') }}
+          {{ ds_switch('is_fake', 'رسید جعلی بود', 'امتیاز اعتماد مشتری کم می‌شود') }}
         </div>
-        <p class="ds-desc" id="payment-void-topup-note" hidden>مبلغ شارژ از کیف پول مشتری کم می‌شود؛ اگر مشتری آن را خرج کرده باشد ابطال انجام نمی‌شود.</p>
+        <p class="ds-desc" id="payment-void-topup-note" hidden>مبلغ از کیف پول مشتری کم می‌شود. اگر خرج شده باشد، انجام نمی‌شود.</p>
       {% endcall %}
       {{ ds_foot('ابطال پرداخت', primary_class='btn btn-danger', cancel=true) }}
     </form>
@@ -558,4 +561,5 @@
 <script src="/static/payment-void.js?v={{ asset_v('payment-void.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endif %}
 {{ user_card_modals(return_page='finance') }}
+{% endif %}
 {% endblock %}

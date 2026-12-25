@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% from "_settings_hub.html" import settings_hub %}
+{% from "_icons.html" import icon %}
+{% block title %}تنظیمات{% endblock %}
+{% block content %}
+<div class="ds ds-list-page">
+{{ page_header('gear', 'تنظیمات', help='settings-panel') }}
+<div class="side-search page-search" data-panel-search role="search">
+  <label class="sr-only" for="panel-search-input-page">جستجوی تنظیم</label>
+  {{ icon('search', 'nav-ico') }}
+  <input id="panel-search-input-page" type="search" autocomplete="off" maxlength="60" placeholder="جستجوی تنظیم…"
+         aria-controls="panel-search-results-page" aria-expanded="false" data-panel-search-input />
+  <div id="panel-search-results-page" class="side-search-results" role="listbox" aria-label="نتیجه‌های جستجو" hidden data-panel-search-results></div>
+</div>
+{%- set ident = identity if identity is defined and identity else {} %}
+{%- set card_tag = 'a' if is_owner else 'div' %}
+<{{ card_tag }} class="me-card"{% if is_owner %} href="/settings?tab=pwa"{% endif %}>
+  <span class="brand-logo{% if panel_brand.has_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ panel_brand.logo_url }}" alt="" width="46" height="46" /></span>
+  <span class="hub-text">
+    <strong class="hub-label" dir="auto">{{ panel_brand.name or pwa_name }}</strong>
+    <span class="hub-desc"><bdi>{{ staff.username }}</bdi> · {{ ident.label or 'همکار' }}{% if ident.show_pg_role and ident.pg_role_name %} · نقش پاسارگارد: <bdi>{{ ident.pg_role_name }}</bdi>{% endif %}{% if is_owner %} · نسخهٔ <bdi dir="ltr">{{ app_version }}</bdi>{% endif %}</span>
+    {%- if ident.chips %}
+    <span class="identity-chips">{% for chip in ident.chips %}<span class="identity-chip">{{ chip }}</span>{% endfor %}</span>
+    {%- endif %}
+  </span>
+  {%- if is_owner %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}
+</{{ card_tag }}>
+{{ settings_hub(hub) }}
+<section class="hub-group" aria-labelledby="hub-look">
+  <h2 class="hub-group-title" id="hub-look">نمایش و خروج</h2>
+  <div class="hub-list">
+    <div class="hub-row hub-row--static" id="side-theme">
+      <span class="tile tile--violet" aria-hidden="true">{{ icon('palette') }}</span>
+      <span class="hub-text"><span class="hub-label" id="theme-title">روشنایی</span></span>
+      <div class="ds-seg theme-seg" id="theme-menu" role="radiogroup" aria-labelledby="theme-title">
+        <button type="button" role="radio" data-theme-pref="system" aria-checked="false">{{ icon('monitor', 'btn-ico') }}<span>گوشی</span></button>
+        <button type="button" role="radio" data-theme-pref="light" aria-checked="false">{{ icon('sun', 'btn-ico') }}<span>روشن</span></button>
+        <button type="button" role="radio" data-theme-pref="dark" aria-checked="false">{{ icon('moon', 'btn-ico') }}<span>تیره</span></button>
+      </div>
+    </div>
+    <a class="hub-row" href="/help/">
+      <span class="tile tile--green" aria-hidden="true">{{ icon('help') }}</span>
+      <span class="hub-text"><span class="hub-label">راهنما</span><span class="hub-desc">هر صفحه با زبان ساده</span></span>
+      <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
+    </a>
+    <form method="post" action="/logout" class="hub-row-form">
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+      <button type="submit" class="hub-row hub-row--danger">
+        <span class="tile tile--red" aria-hidden="true">{{ icon('logout') }}</span>
+        <span class="hub-text"><span class="hub-label">خروج</span></span>
+      </button>
+    </form>
+  </div>
+</section>
+</div>
+{% endblock %}

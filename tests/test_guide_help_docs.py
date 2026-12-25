@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -41,29 +42,18 @@ class GuideCatalogTests(unittest.TestCase):
         self.assertIn("guide-search", html)
         self.assertIn("guide-nav-group-title", html)
         self.assertIn("guide-pager-btn", html)
-        self.assertIn("guide-hero-icon", html)
-        self.assertIn("guide-nav-group--bot", html)
-        self.assertIn("guide-nav-group--pg", html)
+        self.assertIn("guide-tile--orange", html)
+        self.assertIn('data-panel-path="/plans"', html)
+        # A question of the page opens its answer.
+        self.assertIn('<details class="guide-qa"', html)
         css = (guide / "guide.css").read_text(encoding="utf-8")
-        self.assertIn("--bot-line", css)
-        self.assertIn("--pg-line", css)
-        self.assertIn(".guide-hero--bot", css)
-        self.assertIn(".guide-hero--pg", css)
-        # Safe header/footer insets match web panel tokens
-        self.assertIn("--safe-top-extra", css)
-        self.assertIn("--bottom-inset", css)
-        self.assertIn("--page-title-gap", css)
-        self.assertIn("--foot-gap", css)
-        self.assertIn(
-            "--safe-top: calc(env(safe-area-inset-top, 0px) + var(--safe-top-extra));",
-            css,
-        )
-        self.assertIn("padding-bottom: var(--bottom-inset);", css)
-        self.assertIn(
-            "padding: var(--page-title-gap) var(--space-2) calc(var(--page-title-gap) + var(--bottom-inset));",
-            css,
-        )
-        self.assertIn('class="guide-callout guide-callout--error"', html)
+        # Light and dark, no gradients, clear of the phone's cut-outs, no motion when the visitor asked for none.
+        self.assertIn(':root[data-theme="dark"]', css)
+        self.assertIn("prefers-color-scheme: dark", css)
+        self.assertNotIn("gradient(", css)
+        self.assertIn("env(safe-area-inset-top", css)
+        self.assertIn("env(safe-area-inset-bottom", css)
+        self.assertIn("prefers-reduced-motion", css)
         self.assertNotIn("&lt;div", html)
         self.assertNotIn("{% for", html)
 
@@ -75,10 +65,16 @@ class GuideCatalogTests(unittest.TestCase):
         css = (guide / "guide.css").read_text(encoding="utf-8")
         self.assertIn(".guide-table-wrap", css)
         self.assertIn("overflow: auto", css)
-        self.assertNotIn("position: sticky;\n  right: 0;", css)
         js = (guide / "guide.js").read_text(encoding="utf-8")
         self.assertIn("resolveGuideHref", js)
-        self.assertIn("guide-table-wrap", js)
+
+    def test_the_guide_follows_the_theme_chosen_in_the_panel(self):
+        guide = ROOT / "app" / "web" / "static" / "guide"
+        base = (ROOT / "app" / "web" / "templates" / "base.html").read_text(encoding="utf-8")
+        self.assertIn("panel-theme", base)
+        self.assertIn("panel-theme", (guide / "guide-theme.js").read_text(encoding="utf-8"))
+        html = (guide / "plans" / "index.html").read_text(encoding="utf-8")
+        self.assertLess(html.index("guide-theme.js"), html.index("guide.css"))
 
     def test_search_index_hrefs_are_guide_root_relative(self):
         import json
@@ -129,24 +125,15 @@ class GuideCatalogTests(unittest.TestCase):
         self.assertIn("help_docs", src)
         self.assertIn("path.startswith(\"/help\")", src)
 
-    def test_sidebar_has_help_link(self):
-        base = (ROOT / "app" / "web" / "templates" / "base.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("side-help-btn", base)
-        self.assertIn('href="/help/"', base)
-        self.assertIn("راهنما", base)
-        self.assertNotIn("nav-section-help", base)
-        self.assertNotIn('data-nav-mode="help"', base)
-        # Footer no longer carries a second help entry
-        self.assertNotIn('href="/help/">راهنما</a>', base.split("site-footer", 1)[-1] if "site-footer" in base else "")
-        css = (ROOT / "app" / "web" / "static" / "panel.css").read_text(encoding="utf-8")
-        self.assertIn(".side-help-btn", css)
-        self.assertIn("rgba(34, 197, 94", css)
-        self.assertNotIn(".nav-section-help", css)
-        self.assertIn(".page-help-btn", css)
-        self.assertNotIn(".page-help-pop", css)
-        js = (ROOT / "app" / "web" / "static" / "panel.js").read_text(encoding="utf-8")
+    def test_every_page_leads_to_its_guide_and_settings_to_the_whole_guide(self):
+        web = ROOT / "app" / "web"
+        footer = (web / "templates" / "_site_footer.html").read_text(encoding="utf-8")
+        self.assertIn('href="{{ page_guide.href }}"', footer)
+        settings = (web / "templates" / "panel_settings.html").read_text(encoding="utf-8")
+        self.assertIn('<a class="hub-row" href="/help/">', settings)
+        # The guide opens as a page of its own, never as a box over the panel.
+        self.assertNotIn(".page-help-pop", (web / "static" / "panel.css").read_text(encoding="utf-8"))
+        js = (web / "static" / "panel.js").read_text(encoding="utf-8")
         self.assertNotIn("placeHelpPop", js)
         self.assertNotIn("details.page-help", js)
 
@@ -160,8 +147,6 @@ class GuideCoverageTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
 
     def test_every_help_link_in_templates_points_to_a_real_topic(self):
-        import re
-
         from app.services.guide_catalog import TOPICS
 
         used = set()
@@ -177,3 +162,33 @@ class GuideCoverageTests(unittest.TestCase):
                 self.assertTrue((self.ROOT / "docs/guide/pages" / f"{meta['slug']}.md").is_file())
                 self.assertTrue((self.ROOT / "app/web/static/guide" / meta["slug"] / "index.html").is_file())
                 self.assertIn(topic_id, NAV_ORDER)
+
+    def test_every_page_header_has_a_help_button(self):
+        for path in (self.ROOT / "app/web/templates").rglob("*.html"):
+            if path.name in ("macros.html", "_ds.html"):
+                continue
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "{# " not in line and re.search(r"[({ ]page_header\(", line) and "import" not in line:
+                    with self.subTest(path=path.name):
+                        self.assertIn("help=", line)
+
+    def test_every_menu_page_and_settings_tab_has_its_own_guide(self):
+        from app.services.guide_catalog import TOPICS
+        from app.services.guide_links import guide_topic_id
+        from app.services.users import SETTINGS_TABS
+
+        for topic_id, meta in TOPICS.items():
+            path, _, query = meta["panel"].partition("?")
+            if path == "/help/":
+                continue
+            with self.subTest(topic=topic_id):
+                self.assertIsNotNone(guide_topic_id(path, dict(re.findall(r"(\w+)=(\w+)", query)).get("tab", "")))
+        self.assertEqual(guide_topic_id("/users/12/edit"), "users")
+        self.assertEqual(guide_topic_id("/finance/payg"), "payg")
+        self.assertEqual(guide_topic_id("/finance", "delivery"), "delivery-failed")
+        self.assertEqual(guide_topic_id("/pg/users/bulk"), "pg-users")
+        self.assertIsNone(guide_topic_id("/setup"))
+        for tab in SETTINGS_TABS:
+            key = tab[0] if isinstance(tab, (tuple, list)) else tab
+            with self.subTest(tab=key):
+                self.assertIn(guide_topic_id("/settings", key), TOPICS)

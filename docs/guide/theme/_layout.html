@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="راهنمای PGClockBot" />
+  <title>{% if title %}{{ title }} · {% endif %}راهنمای PGClockBot</title>
+  <meta name="description" content="{{ summary or 'راهنمای ساده و کوتاه وب‌پنل و ربات PGClockBot' }}" />
+  <script src="{{ root }}guide-theme.js"></script>
+  <link rel="stylesheet" href="{{ root }}fonts.css" />
+  <link rel="stylesheet" href="{{ root }}guide.css" />
+  <link rel="icon" href="{{ root }}logo-64.png" type="image/png" />
+</head>
+<body>
+  <header class="guide-topbar">
+    <a class="guide-round" href="{{ root }}index.html" aria-label="فهرست راهنما" title="فهرست راهنما">{{ icon('menu') }}</a>
+    <div class="guide-search">
+      {{ icon('search') }}
+      <input type="search" id="guide-search-input" placeholder="جستجو در راهنما" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="guide-search-panel" aria-label="جستجو در راهنما" />
+      <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
+    </div>
+    <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل">{{ icon('home') }}</a>
+  </header>
+  <div class="guide-layout">
+    <nav class="guide-nav" aria-label="بخش‌های راهنما">
+      {% for group in nav_groups %}
+      <div class="guide-nav-group">
+        <p class="guide-nav-group-title">{{ group.title }}</p>
+        {% for item in group.topics %}
+        <a class="guide-nav-link{% if item.id == page_id %} is-active{% endif %}" href="{{ root }}{{ item.slug }}/index.html"{% if item.id == page_id %} aria-current="page"{% endif %}>{{ item.title }}</a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </nav>
+    <main class="guide-main">
+      {% block main %}{% endblock %}
+      <footer class="guide-footer">
+        <a href="https://github.com/Mrclocks/PGClockBot" target="_blank" rel="noopener noreferrer">{{ icon('github') }}گیت‌هاب</a>
+        <a href="https://t.me/MrClockHub" target="_blank" rel="noopener noreferrer">{{ icon('telegram') }}کانال</a>
+        <a href="https://t.me/MrClock_Chat" target="_blank" rel="noopener noreferrer">{{ icon('chat') }}گروه</a>
+        <a href="https://t.me/MrClockSupportBot" target="_blank" rel="noopener noreferrer">{{ icon('message') }}ارتباط با کلاک</a>
+      </footer>
+    </main>
+  </div>
+  <script src="{{ root }}guide.js" defer></script>
+</body>
+</html>

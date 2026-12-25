@@ -22,23 +22,19 @@ HEAVY_LABEL = "پر مصرف"
 # Settings key -> what runs in the background while the switch is on.
 HEAVY_SETTINGS: dict[str, str] = {
     "user_alert_low_enabled": (
-        f"هر {to_fa_digits(ALERT_CHECK_INTERVAL_HOURS)} ساعت وضعیت تک‌تک سرویس‌های فعال از پنل خوانده می‌شود؛ "
-        "با تعداد زیاد سرویس، بار پنل و شبکه بالا می‌رود."
+        f"هر {to_fa_digits(ALERT_CHECK_INTERVAL_HOURS)} ساعت همهٔ سرویس‌های فعال از پاسارگارد خوانده می‌شوند."
     ),
     "first_use_nudge_enabled": (
-        f"هر {to_fa_digits(FIRST_USE_CHECK_MINUTES)} دقیقه سرویس‌های تازه از پنل خوانده می‌شوند "
-        "تا مصرف نداشتنشان معلوم شود."
+        f"هر {to_fa_digits(FIRST_USE_CHECK_MINUTES)} دقیقه سرویس‌های تازه از پاسارگارد خوانده می‌شوند."
     ),
     "first_connect_notice_enabled": (
-        f"هر {to_fa_digits(FIRST_CONNECT_CHECK_MINUTES)} دقیقه سرویس‌های در انتظار اتصال از پنل خوانده می‌شوند "
-        "تا اولین اتصالشان معلوم شود."
+        f"هر {to_fa_digits(FIRST_CONNECT_CHECK_MINUTES)} دقیقه سرویس‌های منتظر اتصال از پاسارگارد خوانده می‌شوند."
     ),
 }
 
 # Connection monitoring has its own page and switch, not a settings key.
 CONNECTION_MONITOR_COST = (
-    "در هر دور بررسی هستهٔ xray روی همین سرور اجرا می‌شود و کانفیگ‌های انتخاب‌شده تست می‌شوند؛ "
-    "بیشترین مصرف پردازنده و رم را بین قابلیت‌ها دارد. با «فاصلهٔ بررسی» بیشتر، مصرف کمتر می‌شود."
+    "پردازنده و رم زیادی می‌گیرد. با «فاصلهٔ بررسی» بیشتر، سبک‌تر می‌شود."
 )
 
 

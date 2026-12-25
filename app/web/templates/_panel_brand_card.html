@@ -9,14 +9,7 @@
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
   <div class="card settings-card">
     <h2>برند وب‌پنل</h2>
-    <p class="muted update-card-caption">
-      {% if shop_mode %}
-      نام و لوگو بالای وب‌پنل و رنگ برند در تب‌ها و هایلایت‌ها فقط برای کارکنان فروشگاه شما نمایش داده می‌شود.
-      هر مورد را خالی بگذارید تا برند پلتفرم نشان داده شود.
-      {% else %}
-      نام و لوگو بالای وب‌پنل و رنگ برند در تب‌ها و هایلایت‌ها نمایش داده می‌شود. فروشگاه‌هایی که برند خودشان را نگذاشته‌اند هم همین را می‌بینند.
-      {% endif %}
-    </p>
+    <p class="muted update-card-caption">{% if shop_mode %}فقط کارکنان فروشگاه شما این برند را می‌بینند.{% else %}نام، لوگو و رنگ پنل. فروشگاه‌های بدون برند هم همین را می‌بینند.{% endif %}</p>
 
     <div class="brand-preview" data-brand="{{ own_color }}" data-brand-preview aria-hidden="true">
       <span class="brand-logo brand-logo--custom"><img src="{{ panel_brand.logo_url }}" alt="" width="40" height="40" data-brand-preview-logo /></span>
@@ -24,7 +17,7 @@
         <strong dir="auto" data-brand-preview-name>{{ own.get('name') or panel_brand.name }}</strong>
         <small class="muted">پیش‌نمایش هدر</small>
       </span>
-      <span class="brand-preview-chip">تب فعال</span>
+      <span class="brand-preview-chip">نمونه</span>
     </div>
 
     <div class="settings-grid">
@@ -32,7 +25,7 @@
         <label>نام برند
           <input name="panel_brand_name" type="text" maxlength="40" value="{{ own.get('name', '') }}"
                  placeholder="{{ fallback_name }}" dir="auto" autocomplete="off" data-brand-name-input />
-          <small class="muted">حداکثر ۴۰ کاراکتر — خالی = {{ fallback_name }}</small>
+          <small class="muted">تا ۴۰ حرف. خالی = {{ fallback_name }}</small>
         </label>
       </div>
 
@@ -43,21 +36,18 @@
             <input name="panel_brand_logo" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" data-brand-logo-input />
             <span class="upload-box-plus" aria-hidden="true">+</span>
             <span class="upload-box-title">انتخاب لوگو</span>
-            <span class="upload-box-hint muted">PNG، JPG یا WebP — حداکثر ۲ مگابایت</span>
+            <span class="upload-box-hint muted">PNG، JPG یا WebP مربعی، تا ۲ مگابایت</span>
             <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
             <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
           </label>
-          <small class="muted">لوگو در قاب مربع ۴۰ پیکسلی هدر، بدون برش و با همان نسبت نمایش داده می‌شود. پس‌زمینهٔ شفاف توصیه می‌شود.</small>
+          {% if own.get('logo') %}
           <div class="ap-photo-row">
-            {% if own.get('logo') %}
             <button type="submit" name="panel_brand_logo_clear" value="1" class="btn btn-danger btn-sm"
                     data-confirm="لوگوی سفارشی حذف شود؟" data-confirm-title="تأیید" data-confirm-danger="1" data-confirm-label="حذف">{{ btn_icon('trash', 'btn-ico') }}
               حذف لوگو
             </button>
-            {% else %}
-            <span class="muted">{% if panel_brand.has_custom_logo %}لوگوی پلتفرم نمایش داده می‌شود{% else %}لوگوی پیش‌فرض نمایش داده می‌شود{% endif %}</span>
-            {% endif %}
           </div>
+          {% endif %}
         </div>
       </div>
 
@@ -76,7 +66,6 @@
             </label>
             {% endfor %}
           </div>
-          <small class="muted">فقط رنگ برند عوض می‌شود؛ رنگ‌های موفق، خطا و هشدار ثابت می‌مانند.</small>
         </fieldset>
       </div>
     </div>

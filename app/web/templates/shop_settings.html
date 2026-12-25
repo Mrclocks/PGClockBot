@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_settings_hub.html" import settings_hub, settings_area_header, settings_menu, settings_open_first %}
+{% from "_settings_hub.html" import settings_hub, settings_area_header %}
 {% from "_shop_settings_tabs.html" import shop_settings_tabs %}
 {% block title %}{{ settings_area.title if settings_area is defined else 'تنظیمات فروشگاه' }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
@@ -8,13 +8,11 @@
 <div class="ds ds-settings">
 {% set is_hub = is_area_list|default(false) or not request.query_params.get('tab') %}
 {% set area = settings_area if settings_area is defined else settings_area_for(tab|default(''), '/shop-settings', 'تنظیمات فروشگاه') %}
-{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, help=area.help, is_hub=is_hub) }}
+{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, help=(page_guide|default({})).id or area.help, is_hub=is_hub) }}
 {% if is_hub %}
 {% set hub_rows = hub_sections(tab_nav, '/shop-settings', area_icon=area.icon) %}
-{{ settings_open_first(hub_rows, nonce=csp_nonce) }}
 {{ settings_hub(hub_rows) }}
 {% else %}
-{% if tab_nav is defined and tab_nav %}{{ settings_menu(settings_nav(tab_nav, '/shop-settings', tab, area_icon=area.icon)) }}{% endif %}
 {{ shop_settings_tabs(tab, tabs, "/shop-settings", request.url.path, tab_nav|default(none)) }}
 
 <div class="settings-layout">
@@ -35,23 +33,19 @@
     <form method="post" action="/shop-settings?tab=bot" class="settings-form">
       <div class="card settings-card">
         <h2>ربات اختصاصی شما</h2>
-        <p class="muted update-card-caption">
-          توکن را از @BotFather بگیرید. پس از ذخیره، ربات شما بدون ری‌استارت کل سرور وصل می‌شود.
-        </p>
+        <p class="muted update-card-caption">توکن را از <bdi dir="ltr">@BotFather</bdi> بگیرید.</p>
         <div class="settings-grid">
           <div class="setting-item full">
             <label>توکن ربات
-              
               <input name="BOT_TOKEN" type="text" value="" dir="ltr" autocomplete="off" required placeholder="123456:ABC..." />
-        <small class="muted">فعلی: {{ bot_token_masked or '—' }} · یوزرنیم: <span dir="ltr">@{{ bot_username or '—' }}</span></small>
+              {% if bot_token_masked %}<small class="muted">فعلی: <bdi dir="ltr">{{ bot_token_masked }}</bdi>{% if bot_username %} · <bdi dir="ltr">@{{ bot_username }}</bdi>{% endif %}</small>{% endif %}
             </label>
           </div>
         </div>
         {% if bot_status %}
         <div class="flash {{ 'ok' if bot_status.ok else 'err' }}">
-          وضعیت ربات:
           {% if bot_status.ok %}
-            آنلاین · <span dir="ltr">@{{ bot_status.username or '—' }}</span> (id=<span dir="ltr">{{ bot_status.id or '—' }}</span>)
+            ربات روشن است{% if bot_status.username %} · <bdi dir="ltr">@{{ bot_status.username }}</bdi>{% endif %}
           {% else %}
             {{ bot_status.error }}
           {% endif %}
@@ -81,10 +75,7 @@
   {% elif tab == 'menu' %}
     <div class="card menu-layout-intro">
       <h2>چیدمان و دکمه‌های کیبورد ربات</h2>
-      <p class="muted update-card-caption">
-        اینجا منوی ربات فروشگاه خودتان را کامل کنترل می‌کنید: حالت جفتی/تکی، افزودن/حذف دکمه‌ها و ترتیب نمایش.
-        تغییرات فقط روی ربات شما اعمال می‌شود و روی ربات ادمین اصلی اثر ندارد.
-      </p>
+      <p class="muted update-card-caption">دکمه‌ها و ترتیب منوی ربات شما.</p>
       <div class="settings-grid menu-layout-mode">
         <label class="setting-item">
           <span>حالت چیدمان کیبورد</span>
@@ -142,7 +133,7 @@
       </div>
     </form>
     {% set reset_action = '/shop-settings?tab=menu' %}
-    {% set reset_confirm = 'ترتیب و چیدمان دکمه‌های منو به حالت اولیهٔ ربات برمی‌گردد. ادامه می‌دهید؟' %}
+    {% set reset_confirm = 'چیدمان منو به حالت اول برگردد؟' %}
     {% include "_settings_reset_defaults.html" %}
 
   {% elif tab == 'colors' %}
@@ -151,6 +142,9 @@
     {% set reset_action = '/shop-settings?tab=colors' %}
     {% include "_settings_reset_defaults.html" %}
 
+  {% elif tab == 'screens' %}
+    {% set settings_action = '/shop-settings?tab=screens' %}
+    {% include "_settings_screens.html" %}
   {% elif tab == 'service_actions' %}
     {% set settings_action = '/shop-settings?tab=service_actions' %}
     {% include "_settings_service_actions.html" %}
@@ -165,7 +159,7 @@
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}
       <div class="card settings-card">
-        <h2>{{ group_name }}</h2>
+        {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
         {% include "_settings_group_notice.html" %}
         <div class="settings-grid">
         {% for field in fields %}

@@ -1,8 +1,7 @@
-"""REAL browser E2E: list-only pieces of a phone list stay out of the desktop table.
+"""REAL browser E2E: a list looks the same at every width, so its list-only pieces always show and its table-only ones never.
 
-The users table puts a person's role and risk tag in the service cell for the phone list only. Inside the
-``.ds`` scope a badge sets its own display at the same weight as the hide rule, so on desktop they showed up
-again in the service column and pushed the services menu off the row's centre.
+The users list puts a person's role and risk tag on the row's second line; the cells marked ``.li-hide`` belong to
+older markup and stay out on a phone and on a desktop alike.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from tests.test_delete_reason_browser_e2e import _launch
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "app" / "web" / "static"
-SHEETS = ("panel.css", "panel-ds.css", "panel-nav-modes.css")
+SHEETS = ("panel.css", "panel-ds.css", "panel-nav-modes.css", "panel-look.css")
 PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="light"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />{links}</head>
 <body><main class="main ds" id="main"><table class="table-list-sm"><tbody><tr>
@@ -47,16 +46,13 @@ class ListOnlyCellsTests(unittest.TestCase):
                 finally:
                     browser.close()
 
-    def test_the_desktop_table_hides_list_only_badges(self) -> None:
-        shown = self._displays(1280)
-        self.assertEqual(shown["role"], "none")
-        self.assertEqual(shown["risk"], "none")
-        self.assertNotEqual(shown["svc"], "none")
-
-    def test_the_phone_list_still_shows_them(self) -> None:
-        shown = self._displays(390)
-        self.assertNotEqual(shown["role"], "none")
-        self.assertNotEqual(shown["risk"], "none")
+    def test_the_list_shows_the_same_pieces_at_every_width(self) -> None:
+        for width in (390, 800, 1280):
+            with self.subTest(width=width):
+                shown = self._displays(width)
+                self.assertNotEqual(shown["role"], "none")
+                self.assertNotEqual(shown["risk"], "none")
+                self.assertEqual(shown["svc"], "none")
 
 
 if __name__ == "__main__":

@@ -2889,3 +2889,9 @@ async def notify_reseller_revoked(
             "notify_reseller_revoked failed telegram_id=%s", telegram_id
         )
         return False
+
+
+async def count_waiting_applications(session: AsyncSession) -> int:
+    """Requests to become a reseller that wait for a yes or a no."""
+    waiting = ResellerApplication.status == ResellerApplicationStatus.AWAITING_APPROVAL.value
+    return int(await session.scalar(select(func.count(ResellerApplication.id)).where(waiting)) or 0)

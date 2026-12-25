@@ -7,10 +7,6 @@
 <form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form">
   <div class="card settings-card">
     <h2>ارسال گزارش</h2>
-    <p class="muted update-card-caption">
-      گزارش روزانه فقط آمار همان فروشگاه/نقش شما را می‌فرستد.
-      گزارش نمایندگان فقط زیرمجموعه‌های مستقیم شما را خلاصه می‌کند؛ دادهٔ فروشگاه‌های دیگر نشت نمی‌کند.
-    </p>
     <div class="settings-grid">
       {% for field in groups.get('گزارش روزانه', []) %}
         {% if field[0] != 'admin_daily_report_template' %}
@@ -22,10 +18,7 @@
 
   <div class="card settings-card">
     <h2>آمار داخل گزارش</h2>
-    <p class="muted update-card-caption">
-      فقط موارد روشن در متن گزارش مقدار می‌گیرند؛ بقیه خالی می‌مانند.
-      {% if actor == 'owner' %}نمایندگان آمار سطح مالک سیستم را نمی‌بینند.{% endif %}
-    </p>
+    <p class="muted update-card-caption">فقط موارد روشن در گزارش می‌آید.{% if actor == 'owner' %} نمایندگان آمار مالک را نمی‌بینند.{% endif %}</p>
     {% for g in metric_groups %}
     <div class="ui-switch-section">
       <span class="ui-switch-section-title">{{ g.label }}</span>
@@ -50,10 +43,7 @@
 
   <div class="card settings-card">
     <h2>متن گزارش</h2>
-    <p class="muted update-card-caption">
-      از متغیرهای <span class="mono" dir="ltr">&#123;users_new&#125;</span> و بقیه استفاده کنید.
-      فهرست کامل: <a href="/message-variables">متغیرهای پیام</a>.
-    </p>
+    <p class="muted update-card-caption">متغیرها را در متن بگذارید. <a href="/message-variables">فهرست متغیرها</a></p>
     <div class="settings-grid">
       {% for field in groups.get('گزارش روزانه', []) %}
         {% if field[0] == 'admin_daily_report_template' %}

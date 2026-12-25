@@ -4,7 +4,8 @@
 {% from "_home_widgets.html" import delta %}
 {% block title %}نمای کلی فروشگاه{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard') %}
+{% set home_of = ('/finance?tab=reports', 'گزارش مالی') if in_finance | default(false) else ('/panel-settings', 'تنظیمات') %}
+{% call(slot) page_header('overview', 'نمای کلی فروشگاه', 'brand', help='bot-dashboard', back=home_of[0], back_label=home_of[1]) %}
   {%- if slot == 'primary' and viewer.can_settings %}
   <a class="btn btn-ghost page-act-icon" href="{{ '/settings?tab=bot' if viewer.shop_id is none else '/shop-settings' }}">{{ act_label('تنظیمات ربات', icon_name='bot-settings') }}</a>
   {%- endif %}
@@ -21,7 +22,7 @@
 <div class="flash err dash-bot-setup">
   <div class="dash-bot-setup-inner">
     <strong>ربات تلگرام شما هنوز تنظیم نشده</strong>
-    <p class="muted">برای راه‌اندازی فروشگاه، توکن ربات اختصاصی را در تنظیمات ثبت کنید.</p>
+    <p class="muted">اول توکن ربات فروشگاه را در تنظیمات بگذارید.</p>
     <a class="btn btn-sm" href="/shop-settings?tab=bot">{{ btn_icon('gear', 'btn-ico') }}تنظیمات ربات تلگرام</a>
   </div>
 </div>
@@ -84,7 +85,7 @@
 {% if viewer.can_payments or viewer.can_orders %}
 <div class="ov-tables">
   {% if viewer.can_payments %}
-  <section class="card card-flush" aria-label="آخرین پرداخت‌ها">
+  <section class="card card-flush ov-table" aria-label="آخرین پرداخت‌ها">
     <header class="card-flush-head">
       {{ card_title('payments', 'آخرین پرداخت‌ها') }}
       <a class="ov-more" href="/finance?tab=payments">همه</a>
@@ -112,7 +113,7 @@
   {% endif %}
 
   {% if viewer.can_orders %}
-  <section class="card card-flush" aria-label="آخرین سفارش‌ها">
+  <section class="card card-flush ov-table" aria-label="آخرین سفارش‌ها">
     <header class="card-flush-head">
       {{ card_title('orders', 'آخرین سفارش‌ها') }}
       <a class="ov-more" href="/finance?tab=orders">همه</a>
@@ -150,12 +151,12 @@
 {% if host_gauges %}
 {#- Last on the page: how the bot's own background work has run since it started (owner only). Same card as the
    other tables here: flush card, card title, compact table, one muted note. #}
-<section class="card card-flush" aria-label="کارهای پس‌زمینه">
+<section class="card card-flush ov-table" aria-label="کارهای پس‌زمینه">
   <header class="card-flush-head">
     {{ card_title('activity', 'کارهای پس‌زمینه') }}
   </header>
   {% if job_usage %}
-  <p class="muted card-flush-note">از آخرین راه‌اندازی ربات، پرکارترین‌ها بالاتر؛ زمان‌ها به میلی‌ثانیه است. «خطا» یعنی اجرایی که در آن خطایی ثبت شد، حتی اگر کار ادامه پیدا کرد.</p>
+  <p class="muted card-flush-note">از آخرین راه‌اندازی؛ پرکارترین‌ها بالا. زمان به میلی‌ثانیه.</p>
   <div class="table-wrap">
     <table class="table-compact">
       <thead><tr><th>کار</th><th class="col-count col-hide-sm">اجرا</th><th class="col-amount">میانگین</th><th class="col-amount col-hide-sm">بیشترین</th><th class="col-count">خطا</th></tr></thead>

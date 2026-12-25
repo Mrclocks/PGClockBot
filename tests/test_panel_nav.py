@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from app.api.app import create_api_app, templates
 from app.services.guide_catalog import TOPICS
 from app.services.marketing_nav import MarketingSection
-from app.services.tools_nav import ToolSection
+from app.services.nav_areas import build_areas, panel_nav
 from app.services.panel_nav import (
     DOCK_SLOTS,
     MINIAPP_OWNER_SHORTCUTS,
@@ -51,7 +51,7 @@ def active(v: NavViewer, path: str, tab: str = "") -> list[str]:
 class SidebarPerRoleTests(unittest.TestCase):
     def test_owner_sees_system_shop_and_pasarguard_sections_in_order(self) -> None:
         nav = labels(OWNER)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
+        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
         self.assertEqual(nav["shop"], ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی",
                                        "پیام گروهی", "بازاریابی", "مشتری و سرویس", "تنظیمات ربات"])
         self.assertLessEqual(len(nav["shop"]), 10)
@@ -62,7 +62,7 @@ class SidebarPerRoleTests(unittest.TestCase):
         sections = build_sidebar(RESELLER, path="/home")
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
+        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
         self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
@@ -92,7 +92,7 @@ class SidebarPerRoleTests(unittest.TestCase):
     def test_pasarguard_staff_sees_only_granted_pages(self) -> None:
         nav = labels(PG_STAFF)
         self.assertNotIn("shop", nav)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
+        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
         self.assertEqual(nav["pg"], ["کاربران", "هاست‌ها"])
 
     def test_no_item_appears_twice_for_any_role(self) -> None:
@@ -179,6 +179,18 @@ class RealRouteTests(unittest.TestCase):
             self.assertIn(path, self.routes, slug)
 
 
+class PasarguardColleagueAreaTests(unittest.TestCase):
+    def test_a_pasarguard_only_colleague_starts_at_pasarguard_and_keeps_the_action_center(self) -> None:
+        areas = build_areas(build_sidebar(PG_STAFF, path="/pg"), path="/pg")
+        self.assertEqual([area.label for area in areas], ["پاسارگارد", "پشتیبانی", "تنظیمات"])
+        self.assertIn("/inbox", [item.href for item in areas[-1].members])
+        self.assertNotIn("/home", [item.href for area in areas for item in area.members])
+
+    def test_a_shop_with_pasarguard_pages_keeps_its_home(self) -> None:
+        areas = build_areas(build_sidebar(OWNER, path="/home"), path="/home")
+        self.assertEqual((areas[0].href, areas[0].active), ("/home", True))
+
+
 class MiniAppShortcutTests(unittest.TestCase):
     def test_shortcuts_use_the_sidebar_labels_and_keep_their_ids(self) -> None:
         owner = miniapp_shortcuts(MINIAPP_OWNER_SHORTCUTS)
@@ -189,34 +201,39 @@ class MiniAppShortcutTests(unittest.TestCase):
                          [("home", "/home"), ("finance", "/finance"), ("tickets", "/tickets"), ("shop", "/shop-settings")])
 
 
+def _nav(staff: dict | None, identity: dict, is_owner: bool, path: str, ctx: dict):
+    return panel_nav(staff, identity, is_owner=is_owner, marketing_sections=ctx.get("marketing_sections", ()),
+                     tool_sections=ctx.get("tool_sections", ()), path=path) if staff else None
+
+
 class RenderedSidebarTests(unittest.TestCase):
     def render(self, staff: dict, identity: dict, *, is_owner: bool, path: str = "/home", **ctx) -> str:
         request = SimpleNamespace(query_params={}, url=SimpleNamespace(path=path), state=SimpleNamespace())
         return templates.env.get_template("base.html").render(
-            request=request, app_version="t", staff=staff, identity=identity, is_owner=is_owner, **ctx)
+            request=request, app_version="t", staff=staff, identity=identity, is_owner=is_owner, path=path,
+            nav=_nav(staff, identity, is_owner, path, ctx), **ctx)
 
-    def test_unread_dot_and_active_item_are_rendered(self) -> None:
+    def test_the_sidebar_shows_the_areas_with_the_open_one_and_its_unread_dot(self) -> None:
         html = self.render({"role": "admin", "permissions": []}, {"kind": "owner"}, is_owner=True, path="/inbox",
                            inbox_alert=True, marketing_sections=(MarketingSection("club", "باشگاه", "/loyalty"),))
-        link = re.search(r'<a href="/inbox" class="nav-item[^"]*"[^>]*>.*?</a>', html, re.S).group(0)
-        self.assertIn("active", link)
-        self.assertIn('aria-current="page"', link)
-        self.assertIn('aria-label="اعلان خوانده‌نشده"', link)
-        self.assertIn('href="/marketing"', html)
+        nav = html.split("data-side-nav>")[1].split("</nav>")[0]
+        self.assertEqual(re.findall(r'<a class="area-item[^"]*" href="([^"]+)"', nav),
+                         ["/home", "/users", "/finance", "/store", "/panel-settings"])
+        home = re.search(r'<a class="area-item is-active" href="/home" aria-current="page">.*?</a>', nav, re.S).group(0)
+        self.assertIn('aria-label="اعلان خوانده‌نشده"', home)
+        self.assertEqual(nav.count('aria-current="page"'), 1)
+        self.assertEqual(nav.count('class="tile tile--'), 5)
 
-    def test_sections_start_collapsed_and_keep_their_keys(self) -> None:
-        html = self.render({"role": "admin", "permissions": [], "pg_permissions": ["pg_users"]}, {"kind": "owner"},
-                           is_owner=True)
-        for key in ("system", "shop", "pg"):
-            self.assertIn(f'data-nav-collapse="{key}" aria-expanded="false"', html)
-            self.assertIn(f'id="nav-panel-{key}"', html)
-
-    def test_tools_sidebar_item_has_an_icon(self) -> None:
-        tools = (ToolSection("service_cleanup", "پاکسازی سرویس‌ها", "/service-cleanup", "", "trash"),)
-        html = self.render({"role": "admin", "permissions": []}, {"kind": "owner"}, is_owner=True, tool_sections=tools)
-        link = re.search(r'<a href="/tools" class="nav-item[^"]*"[^>]*>.*?</a>', html, re.S)
-        self.assertIsNotNone(link)
-        self.assertRegex(link.group(0), r'<svg class="nav-ico"[^>]*>\s*<path ')
+    def test_without_the_areas_the_sidebar_still_lists_every_page(self) -> None:
+        # New templates run for a moment with the previous release's Python, which does not send ``nav``.
+        request = SimpleNamespace(query_params={}, url=SimpleNamespace(path="/home"), state=SimpleNamespace())
+        html = templates.env.get_template("base.html").render(
+            request=request, app_version="t", staff={"role": "admin", "permissions": []}, identity={"kind": "owner"},
+            is_owner=True, path="/home")
+        nav = html.split("data-side-nav>")[1].split("</nav>")[0]
+        for href in ("/home", "/users", "/finance", "/plans", "/settings"):
+            self.assertIn(f'href="{href}"', nav)
+        self.assertNotIn("data-bottom-dock>", html)
 
 
 def dock_keys(v: NavViewer, path: str = "/home") -> list[str]:
@@ -227,7 +244,7 @@ class BottomBarTests(unittest.TestCase):
     def test_owner_bar_holds_dashboard_plans_finance_and_users(self) -> None:
         dock = build_dock(build_sidebar(OWNER, path="/home"))
         self.assertEqual([i.key for i in dock.items], ["home", "plans", "finance", "users"])
-        self.assertEqual([i.short_label for i in dock.items], ["داشبورد", "پلن‌ها", "مالی", "کاربران"])
+        self.assertEqual([i.short_label for i in dock.items], ["امروز", "پلن‌ها", "مالی", "کاربران"])
 
     def test_action_center_is_not_in_the_default_bar(self) -> None:
         for v in (OWNER, RESELLER, PG_STAFF, viewer("reseller", perms=("dashboard",)), viewer("staff")):
@@ -274,7 +291,8 @@ class BottomBarTests(unittest.TestCase):
 def _render_page(staff: dict | None, identity: dict, *, is_owner: bool, path: str = "/home", **ctx) -> str:
     request = SimpleNamespace(query_params={}, url=SimpleNamespace(path=path), state=SimpleNamespace())
     return templates.env.get_template("base.html").render(
-        request=request, app_version="t", staff=staff, identity=identity, is_owner=is_owner, **ctx)
+        request=request, app_version="t", staff=staff, identity=identity, is_owner=is_owner, path=path,
+        nav=_nav(staff, identity, is_owner, path, ctx), **ctx)
 
 
 class RenderedBottomBarTests(unittest.TestCase):
@@ -283,15 +301,15 @@ class RenderedBottomBarTests(unittest.TestCase):
     def bar(self, html: str) -> str:
         return html.split('data-bottom-dock>')[1].split("</nav>")[0]
 
-    def test_bar_renders_items_in_order_with_more_and_search(self) -> None:
+    def test_bar_renders_the_five_areas_in_order(self) -> None:
         html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)
         bar = self.bar(html)
         self.assertEqual(re.findall(r'<a href="([^"]+)" class="bottom-dock-item', bar),
-                         ["/home", "/plans", "/finance", "/users"])
-        self.assertIn('aria-current="page"', bar.split('href="/plans"')[0])
-        menu = re.search(r'<button[^>]*data-drawer-open[^>]*>.*?</button>', bar, re.S).group(0)
-        self.assertIn('aria-expanded="false"', menu)
-        self.assertIn("منو", menu)
+                         ["/home", "/users", "/finance", "/store", "/panel-settings"])
+        self.assertEqual(re.findall(r'class="bottom-dock-label">([^<]+)<', bar),
+                         ["امروز", "مشتری‌ها", "مالی", "فروشگاه", "تنظیمات"])
+        self.assertIn('aria-current="page"', bar.split('href="/users"')[0])
+        self.assertEqual(bar.count('aria-current="page"'), 1)
 
     def test_phone_header_has_brand_version_and_search_and_no_hamburger(self) -> None:
         html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)
@@ -310,12 +328,10 @@ class RenderedBottomBarTests(unittest.TestCase):
         self.assertRegex(header, r'<span class="topbar-search-glass" aria-hidden="true"></span>\s*<div class="side-search topbar-search"')
         self.assertRegex(html, r'<script src="/static/header-motion\.js\?v=[^"]+" defer[^>]*></script>')
 
-    def test_the_bar_carries_the_drawer_close_button(self) -> None:
+    def test_there_is_no_drawer_and_one_search_field_per_screen_size(self) -> None:
         html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)
-        dock = html.split("data-bottom-dock>")[1].split("{# ")[0].split("</div>")[0]
-        self.assertIn('class="bottom-dock-close" data-drawer-close aria-controls="sidebar" aria-label="بستن منو"', dock)
-        self.assertEqual(html.count("data-drawer-close"), 1)
-        # One search field per screen size: the sidebar keeps its own for desktop, with its own ids.
+        for gone in ("data-drawer-open", "data-drawer-close", "side-backdrop"):
+            self.assertNotIn(gone, html)
         self.assertEqual(html.count('id="panel-search-input"'), 1)
         self.assertEqual(html.count("data-panel-search-results"), 2)
 
@@ -326,10 +342,10 @@ class RenderedBottomBarTests(unittest.TestCase):
         quiet = self.bar(_render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True, cancel_alert=False))
         self.assertNotIn("nav-dot", re.search(r'<a href="/finance".*?</a>', quiet, re.S).group(0))
 
-    def test_menu_is_lit_on_a_page_outside_the_bar(self) -> None:
+    def test_settings_is_lit_on_a_page_no_other_area_holds(self) -> None:
         bar = self.bar(_render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True, path="/service-cleanup"))
-        self.assertIn('class="bottom-dock-item is-active" data-drawer-open', bar)
-        self.assertNotIn('aria-current="page"', bar)
+        self.assertIn('<a href="/panel-settings" class="bottom-dock-item is-active" aria-current="page">', bar)
+        self.assertEqual(bar.count('aria-current="page"'), 1)
 
     @staticmethod
     def header_inbox(html: str) -> str:

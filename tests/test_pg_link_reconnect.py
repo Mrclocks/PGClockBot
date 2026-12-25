@@ -18,6 +18,7 @@ from app.services import pg_link_health as health
 from app.services import pg_link_reconnect as reconnect
 from app.services import pg_read_resilience as resilience
 from app.services.csrf import CSRF_COOKIE, CSRF_FORM_FIELD, extract_csrf_from_request
+from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
 from app.services.pasarguard import PasarGuardError
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
@@ -165,7 +166,7 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "timeout")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["timeout"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.TIMEOUT])
         self.assertNotIn("SECRET", message)
         self.assertNotIn("evil.example", message)
 
@@ -181,7 +182,7 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "gateway")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["gateway"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.SERVER])
         self.assertNotIn(HOSTILE, message)
 
     async def test_http_401_maps_to_auth_without_polluting_link_health(self) -> None:
@@ -191,7 +192,7 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "auth")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["auth"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.LOGIN])
         self.assertEqual(health.snapshot()["recent_failure_count"], before)
 
     async def test_http_403_maps_to_auth_without_polluting_link_health(self) -> None:
@@ -201,7 +202,7 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "auth")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["auth"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.LOGIN])
         self.assertEqual(health.snapshot()["recent_failure_count"], before)
 
     async def test_http_404_maps_to_client_error_without_polluting_link_health(self) -> None:
@@ -211,7 +212,7 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "client_error")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["client_error"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.UNKNOWN])
         self.assertEqual(health.snapshot()["recent_failure_count"], before)
 
     async def test_http_503_maps_to_gateway_and_is_counted(self) -> None:
@@ -388,7 +389,7 @@ class RouteAuthzTests(unittest.IsolatedAsyncioTestCase):
         response = await self._post()
         self.assertEqual(response.status_code, 303)
         location = unquote(response.headers["location"])
-        self.assertTrue(location.startswith("/home?ok="))
+        self.assertTrue(location.startswith("/tools/health?ok="))
         self.assertIn("اتصال برقرار شد", location)
         self.assertIn("12 ms", location)
         self.reconnect_mock.assert_awaited_once()
@@ -451,8 +452,8 @@ class RouteAuthzTests(unittest.IsolatedAsyncioTestCase):
         self.staff = self._owner()
         response = await self._post()
         location = unquote(response.headers["location"])
-        self.assertTrue(location.startswith("/home?err="))
-        self.assertIn(health.KIND_LABELS["connect"], location)
+        self.assertTrue(location.startswith("/tools/health?err="))
+        self.assertIn(PASARGUARD_ERRORS[LinkFault.REFUSED], location)
         self.assertNotIn("SECRET", location)
         self.assertNotIn("evil", location)
         self.assertNotIn("Traceback", location)
@@ -484,7 +485,7 @@ class HostileLoginFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "gateway")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["gateway"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.SERVER])
         self.assertNotIn("SECRET", message)
         self.assertNotIn("evil.example", message)
 
@@ -503,7 +504,7 @@ class HostileLoginFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.failure_kind, "auth")
         _key, message = reconnect.flash_for_result(result)
-        self.assertEqual(message, health.KIND_LABELS["auth"])
+        self.assertEqual(message, PASARGUARD_ERRORS[LinkFault.LOGIN])
 
 
 if __name__ == "__main__":

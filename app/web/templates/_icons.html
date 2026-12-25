@@ -39,6 +39,8 @@
 {%- elif key == 'bot' -%}<rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V5H9"/><path d="M2 14h2M20 14h2"/><circle cx="9.5" cy="13.5" r="1.1"/><circle cx="14.5" cy="13.5" r="1.1"/><path d="M9.5 17h5"/>
 {%- elif key == 'card' -%}<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h3"/>
 {%- elif key == 'cart' -%}<path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/>
+{%- elif key == 'next' -%}<path d="M6 5v14"/><path d="M18 6l-8 6 8 6z"/>
+{%- elif key == 'check-all' -%}<path d="M2.5 12.8l4 4L14.5 8"/><path d="M11.5 15.8l1 1L21.5 7.5"/>
 {%- elif key == 'check' -%}<path d="M5 12.5l4.5 4.5L19 7.5"/>
 {%- elif key == 'copy' -%}<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/>
 {%- elif key == 'chev' -%}<path d="M15 6l-6 6 6 6"/>
@@ -47,11 +49,13 @@
 {%- elif key == 'device' -%}<rect x="4" y="6" width="16" height="12" rx="2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><path d="M2 14h2M20 14h2M12 4v2"/>
 {%- elif key == 'discounts' -%}<path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>
 {%- elif key == 'dots' -%}<circle cx="6" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+{%- elif key == 'eye-off' -%}<path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.1 3.9M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>
 {%- elif key == 'eye' -%}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
 {%- elif key == 'chev-down' -%}<path d="M6 9l6 6 6-6"/>
 {%- elif key == 'chev-up' -%}<path d="M6 15l6-6 6 6"/>
 {%- elif key == 'minus' -%}<path d="M5 12h14"/>
 {%- elif key == 'dots-v' -%}<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>
+{%- elif key == 'coins' -%}<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 6.5V12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6.5M4.5 12v5.5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V12"/>
 {%- elif key == 'money' -%}<path d="M12 3v18M7 7.5h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8"/>
 {%- elif key == 'monitor' -%}<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>
 {%- elif key == 'sun' -%}<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
@@ -103,6 +107,7 @@
 {%- elif key == 'shield-alert' -%}<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M12 8v4M12 15h.01"/>
 {%- elif key == 'shield-check' -%}<path d="M12 3 4.5 6.5v5.2c0 4.7 3.2 8 7.5 9.3 4.3-1.3 7.5-4.6 7.5-9.3V6.5L12 3z"/><path d="M9 12l2 2 4-4"/>
 {%- elif key == 'shop' -%}<path d="M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/>
+{%- elif key == 'filter' -%}<path d="M4 7h16M7 12h10M10 17h4"/>
 {%- elif key == 'sliders' -%}<path d="M4 7h9M17 5v4M19 7h1"/><path d="M4 12h3M11 10v4M13 12h7"/><path d="M4 17h11M19 15v4M21 17h-1"/>
 {%- elif key == 'tag' -%}<path d="M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.6 6.6a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.4"/>
 {%- elif key == 'telegram' -%}<path d="M21 4.5 2.8 11.3c-.9.4-.9 1.6.1 1.9l4.5 1.4 1.7 5.3c.3.8 1.3 1 1.9.4l2.5-2.4 4.6 3.4c.7.5 1.7.1 1.9-.7L23 5.7c.2-.9-.8-1.6-2-1.2z"/><path d="M7.4 14.6 17.5 8l-7.4 7.5"/>
@@ -138,17 +143,43 @@
 {# The icon a button's label names, for a label that arrives as data (a shared modal footer, an empty state, a
    bulk action). The first word found wins; ``fallback`` draws when the label names none. #}
 {% set LABEL_ICONS = [
-  ('حذف', 'trash'), ('ذخیره', 'save'), ('ارسال', 'send'), ('کپی', 'copy'), ('تلاش دوباره', 'refresh'),
+  ('رفع مسدودی', 'unlock'), ('ابطال ساب', 'key'), ('ریست', 'refresh'), ('مجدد', 'refresh'), ('دوباره', 'refresh'),
+  ('همگام', 'refresh'), ('برگرداندن', 'refresh'), ('تغییر وضعیت', 'power'), ('پیام', 'message'), ('اجرای', 'play'),
+  ('ادامه', 'play'), ('دادن دسترسی', 'key'),
+  ('حذف', 'trash'), ('ذخیره', 'save'), ('ارسال', 'send'), ('کپی', 'copy'),
   ('تمدید', 'refresh'), ('افزودن', 'plus'), ('ساخت', 'plus'), ('جدید', 'plus'), ('ویرایش', 'edit'),
   ('تأیید', 'check'), ('اعمال', 'check'), ('بازگشت', 'back'), ('ورود', 'login'), ('مسدود', 'ban'),
   ('خاموش', 'power'), ('روشن', 'power'), ('فعال', 'power'), ('لغو', 'close'), ('انصراف', 'close'),
-  ('بستن', 'close'), ('رد رسید', 'close'), ('پرداخت', 'card'), ('مشاهده', 'eye'), ('تنظیمات', 'gear'), ('خانه', 'home')
+  ('بستن', 'close'), ('رد رسید', 'close'), ('رد درخواست', 'close'), ('ابطال', 'close'), ('پرداخت', 'card'), ('مشاهده', 'eye'), ('تنظیمات', 'gear'), ('خانه', 'home')
 ] %}
 
 {% macro label_icon(label, class_name='btn-ico', fallback='check') -%}
-{%- set ns = namespace(name=fallback, found=false) -%}
+{#- «رد» alone is a whole word here: inside other words («برگرداندن») it means nothing. -#}
+{%- set ns = namespace(name='close' if label == 'رد' else fallback, found=label == 'رد') -%}
 {%- for word, name in LABEL_ICONS -%}
 {%- if not ns.found and word in (label|string) %}{% set ns.name = name %}{% set ns.found = true %}{% endif -%}
 {%- endfor -%}
 {{ icon(ns.name, class_name) }}
+{%- endmacro %}
+
+{# The coloured square an icon sits on in lists, titles and the sidebar (DESIGN_SYSTEM.md §2-2). The colour belongs to
+   the icon, so one subject looks the same on every page; ``tone`` overrides it. Gray is the tone of plain tools. #}
+{% set ICON_TONES = {
+  'shop': 'violet', 'home': 'orange', 'receipt': 'orange', 'applications': 'orange', 'pulse': 'orange', 'trial': 'orange',
+  'time': 'orange', 'plan-edit': 'orange', 'warn': 'orange', 'reseller': 'orange', 'reseller-edit': 'orange', 'key': 'orange',
+  'coins': 'green', 'card': 'green', 'cart': 'green', 'wallet': 'green', 'payg': 'green', 'money': 'green',
+  'check': 'green', 'check-circle': 'green', 'refresh': 'green', 'phone': 'green', 'traffic': 'green', 'sales': 'green',
+  'lock': 'green', 'help': 'green', 'qr': 'green',
+  'megaphone': 'red', 'inbox': 'red', 'alert': 'red', 'gift': 'red', 'trash': 'red', 'shield-alert': 'red', 'logout': 'red',
+  'plans': 'violet', 'palette': 'violet', 'spark': 'violet', 'template': 'violet', 'connection': 'violet', 'group': 'violet',
+  'menu': 'violet', 'queue': 'violet',
+  'ticket': 'pink', 'tag': 'pink', 'discounts': 'pink', 'loyalty': 'pink', 'fixed': 'pink',
+  'telegram': 'cyan', 'globe': 'cyan', 'send': 'cyan', 'external': 'cyan', 'server': 'cyan', 'hosts': 'cyan', 'inbound': 'cyan',
+  'nodes': 'cyan', 'download': 'cyan', 'upload': 'cyan', 'message': 'blue', 'chat': 'blue',
+  'gear': 'gray', 'tools': 'gray', 'sliders': 'gray', 'power': 'gray', 'security': 'gray', 'info': 'gray', 'monitor': 'gray',
+  'ban': 'gray', 'time-off': 'gray'
+} %}
+
+{% macro icon_tile(name, tone=None, class_name='') -%}
+<span class="tile tile--{{ tone or ICON_TONES.get(ICON_ALIASES.get(name, name), 'blue') }}{% if class_name %} {{ class_name }}{% endif %}" aria-hidden="true">{{ icon(name) }}</span>
 {%- endmacro %}

@@ -6,7 +6,7 @@
 {% block title %}پیام گروهی {{ log.id }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
+{{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), help='broadcast', back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
 <div class="ds-page-stack">
 
   {% call ds_sec('نتیجه') %}
@@ -32,23 +32,23 @@
     {{ empty_state('همهٔ پیام‌ها رسید', 'check-circle') }}
     {% endif %}
     {% if report.unrecorded %}
-    <div class="ds-note">{{ ico('info') }}<span>برای {{ report.unrecorded | num }} نفر علتی ثبت نشده؛ این پیام پیش از ثبت علت‌ها فرستاده شده است.</span></div>
+    <div class="ds-note">{{ ico('info') }}<span>برای {{ report.unrecorded | num }} نفر علتی ثبت نشده.</span></div>
     {% endif %}
   {% endcall %}
 
   {% if retry and (retry.existing_id or retry.with_unknown) %}
   {% call ds_sec('ارسال دوباره به ناموفق‌ها') %}
     {% if retry.existing_id %}
-    <div class="ds-note">{{ ico('info') }}<span>این پیام یک بار دوباره فرستاده شده است: <a href="{{ page_path }}/history/{{ retry.existing_id }}">پیام گروهی {{ retry.existing_id | fa }}</a></span></div>
+    <div class="ds-note">{{ ico('info') }}<span>دوباره فرستاده شده: <a href="{{ page_path }}/history/{{ retry.existing_id }}">پیام گروهی {{ retry.existing_id | fa }}</a></span></div>
     {% else %}
     <form method="post" action="{{ page_path }}/history/{{ log.id }}/retry" class="form-stack"
           data-confirm="پیام دوباره برای کسانی که دریافتش نکرده‌اند در صف ارسال قرار بگیرد؟"
           data-confirm-title="ارسال دوباره"
           data-confirm-label="ارسال دوباره">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <p class="muted">به {{ retry.failed | num }} نفری فرستاده می‌شود که پیام به آن‌ها نرسید. کسانی که هنوز ربات را بلاک کرده‌اند یا استارت نکرده‌اند کنار می‌مانند. هر پیام فقط یک بار دوباره فرستاده می‌شود.</p>
+      <p class="muted">برای {{ retry.failed | num }} نفری که پیام نرسید. فقط یک بار ممکن است.</p>
       {% if retry.with_unknown > retry.failed %}
-      <div class="ds-rows">{{ ds_switch('include_unknown', 'نامشخص‌ها هم (' ~ ((retry.with_unknown - retry.failed) | num) ~ ' نفر)', 'ممکن است پیام قبلاً به آن‌ها رسیده باشد و دوباره بگیرند.') }}</div>
+      <div class="ds-rows">{{ ds_switch('include_unknown', 'نامشخص‌ها هم (' ~ ((retry.with_unknown - retry.failed) | num) ~ ' نفر)', 'شاید پیام قبلاً به آن‌ها رسیده باشد.') }}</div>
       {% endif %}
       <button class="btn" type="submit">{{ btn_icon('send', 'btn-ico') }}ارسال دوباره</button>
     </form>

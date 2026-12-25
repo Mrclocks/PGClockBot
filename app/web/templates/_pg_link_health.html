@@ -5,15 +5,9 @@
 {% set health = pg_link_health %}
 {% set circuit = health.circuit or {} %}
 {% set timing = health.timing or {} %}
-{% if circuit.paused %}
-  {% set link_tone, link_label = 'err', 'متوقف' %}
-{% elif health.recent_failure_count %}
-  {% set link_tone, link_label = 'warn', 'ناپایدار' %}
-{% elif health.last_ok_at %}
-  {% set link_tone, link_label = 'ok', 'عادی' %}
-{% else %}
-  {% set link_tone, link_label = 'neutral', 'بدون داده' %}
-{% endif %}
+{% from "_pg_link_state.html" import link_tone as tone_of, LINK_LABELS %}
+{% set link_tone = tone_of(health) %}
+{% set link_label = LINK_LABELS[link_tone] %}
 {% macro ms(value) -%}
 {% if value is not none %}<span dir="ltr">{{ value | num }} ms</span>{% else %}—{% endif %}
 {%- endmacro %}
@@ -95,6 +89,6 @@
   {% if health.from_prior_boot %}
   <p class="muted link-health-note">{{ health.prior_boot_note }}</p>
   {% else %}
-  <p class="muted link-health-note">آمار همین سرور از آخرین راه‌اندازی؛ با هر ری‌استارت از صفر شروع می‌شود.</p>
+  <p class="muted link-health-note">از آخرین راه‌اندازی سرور</p>
   {% endif %}
 </section>

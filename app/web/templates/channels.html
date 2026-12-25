@@ -1,23 +1,21 @@
 {% extends "base.html" %}
 {% from "macros.html" import row_actions, page_header, empty_state, act_label %}
-{% from "_settings_hub.html" import settings_menu %}
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_sec, ds_switch, ds_modal_head, ds_foot, ico %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_modal, ds_modal_head, ds_foot, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('telegram', 'کانال‌ها') %}
+{% call(slot) page_header('telegram', 'کانال‌ها', help='channels', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال', 'کانال') }}</button>
+  {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید', 'پست') }}</button>
+  {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال', 'کانال') }}</button>{% endif %}
   {%- elif slot == 'more' %}
+  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>{% endif %}
   {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>{% endif %}
-  <a class="btn btn-ghost" href="#chn-history">{{ icon('receipt', 'more-ico') }}پست‌های اخیر</a>
   <a class="btn btn-ghost" href="{{ '/broadcast' if is_platform else '/shop-broadcast' }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
   {%- endif %}
 {% endcall %}
-{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), page_path)) }}{% endif %}
-<p class="muted page-intro">ربات را ادمین کانال کنید تا پست با دکمه منتشر کند، زیر پست‌های کانال دکمه بگذارد یا زیر هر پست تازه خودکار دکمه بیاورد. دکمه‌ها لینک ربات‌اند: با لمس، گفتگوی خود مشتری با ربات روی همان بخش باز می‌شود و با فوروارد هم می‌مانند.</p>
 
 <div class="card card-flush" id="chn-list">
   <div class="card-flush-head"><h2>کانال‌های متصل</h2></div>
@@ -34,7 +32,7 @@
         <td class="li-title"><a href="{{ page_path }}/{{ channel.id }}"><bdi dir="auto">{{ channel.title or 'کانال بی‌نام' }}</bdi></a>{% if channel.username %} <small class="muted"><bdi dir="ltr">@{{ channel.username }}</bdi></small>{% endif %}</td>
         <td class="cell-tight col-hide-sm">{% if channel.status == 'active' %}<span class="badge ok">{{ channel_status_labels.get(channel.status) }}</span>{% elif channel.status == 'pending' %}<span class="badge pending">{{ channel_status_labels.get(channel.status) }}</span>{% else %}<span class="badge rejected">{{ channel_status_labels.get(channel.status, channel.status) }}</span>{% endif %}</td>
         <td class="muted col-hide-sm li-sub">ارسال {{ '✓' if channel.can_post else '✗' }} · ویرایش {{ '✓' if channel.can_edit else '✗' }}</td>
-        <td class="muted col-hide-sm">{{ 'روشن' if channel.auto_enabled else 'خاموش' }}</td>
+        <td class="li-wide muted col-hide-sm">{{ 'روشن' if channel.auto_enabled else 'خاموش' }}</td>
         <td class="col-actions">
           {% call row_actions() %}
           <a class="btn btn-ghost btn-sm" href="{{ page_path }}/{{ channel.id }}">{{ icon('settings', 'btn-ico') }}جزئیات و دکمهٔ خودکار</a>
@@ -61,71 +59,6 @@
   </table>
   </div>
 </div>
-
-{% if active_channels %}
-<form method="post" action="{{ page_path }}/publish" class="bc-compose ds-page-form" id="chn-form" enctype="multipart/form-data"
-      data-confirm="پست با همین متن و دکمه‌ها در کانال منتشر شود؟ پست منتشرشده را باید از خود کانال پاک کرد."
-      data-confirm-title="انتشار در کانال" data-confirm-label="انتشار">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="request_token" value="{{ request_token }}" />
-  <div class="bc-main ds-page-stack">
-    {% call ds_sec('پست جدید') %}
-      <label class="form-field">کانال
-        <select name="channel_id" required>
-          {% for channel in active_channels %}<option value="{{ channel.id }}"{% if not channel.can_post %} disabled{% endif %}>{{ channel.title or 'کانال بی‌نام' }}{% if not channel.can_post %} (بدون اجازهٔ ارسال){% endif %}</option>{% endfor %}
-        </select>
-      </label>
-      <label class="form-field">متن پست
-        <textarea name="text" id="chn-text" rows="7" maxlength="4000" dir="auto" placeholder="متن پست…" data-chn-text></textarea>
-        <small class="muted">برچسب‌های ساده تلگرام مثل <code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> مجازند. با عکس یا ویدیو، متن زیرنویس است و حداکثر {{ caption_max | fa }} نویسه.</small>
-      </label>
-      <div class="ds-note">{{ ico('info') }}<span>تلگرام ایموجی پریمیوم پستی را که ربات در کانال می‌فرستد نمایش نمی‌دهد. برای حفظ ایموجی‌های پریمیوم، پست را از داخل ربات («📣 کانال‌ها ← پست جدید») با «ارسال با فوروارد» منتشر کنید.</span></div>
-    {% endcall %}
-
-    {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
-    {% call ds_sec('عکس یا ویدیو', side=media_side) %}
-      <label class="file-label upload-box">
-        <input name="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
-        <span class="upload-box-hint muted">JPG، PNG، WebP تا ۱۰ مگابایت · MP4 تا ۵۰ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-      </label>
-    {% endcall %}
-
-    {% set buttons_side %}<span class="ds-meta">اختیاری · تا {{ button_max | fa }} دکمه</span>{% endset %}
-    {% call ds_sec('دکمه‌های زیر پست', side=buttons_side) %}
-      {{ preset_chips(button_presets) }}
-      {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#chn-preview') }}
-    {% endcall %}
-
-    {% call ds_sec('زمان انتشار') %}
-      <div class="ds-rows">
-        {{ ds_switch('schedule', 'انتشار در زمان دیگر', 'پست در صف می‌ماند و در روز و ساعت انتخاب‌شده به وقت تهران در کانال منتشر می‌شود؛ تا آن موقع از جزئیات پست لغو می‌شود.', id='chn-schedule') }}
-      </div>
-      <div class="ds-grid-2" data-ds-show-when="#chn-schedule:1">
-        <label class="form-field">روز
-          <select name="send_day">
-            {% for day in send_days or [] %}<option value="{{ day.offset }}"{% if day.offset == 1 %} selected{% endif %}>{{ day.label }}</option>{% endfor %}
-          </select>
-        </label>
-        <label class="form-field">ساعت
-          <input name="send_time" type="time" value="09:00" step="60" dir="ltr" />
-        </label>
-      </div>
-    {% endcall %}
-  </div>
-
-  <aside class="bc-side ds-page-stack">
-    {% call ds_sec('پیش‌نمایش در کانال') %}
-      {{ message_preview('#chn-text', id='chn-preview', empty='متن پست اینجا دیده می‌شود.') }}
-    {% endcall %}
-    <div class="bc-send">
-      <button class="btn bc-send-btn" type="submit">{{ icon('send', 'btn-ico') }}انتشار در کانال</button>
-    </div>
-  </aside>
-</form>
-{% endif %}
 
 <div class="card card-flush" id="chn-history">
   <div class="card-flush-head"><h2>پست‌های اخیر</h2></div>
@@ -169,18 +102,82 @@
         <ul class="bc-lines">
           <li><span class="bc-line-copy"><strong>۱. ربات را باز کنید</strong><small>{% if bot_username %}<a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">@{{ bot_username }}</bdi></a> · {% endif %}از «پیام گروهی» به «کانال‌ها» بروید.</small></span></li>
           <li><span class="bc-line-copy"><strong>۲. «افزودن کانال» و «انتخاب کانال»</strong><small>کانالی را که ادمینش هستید انتخاب کنید.</small></span></li>
-          <li><span class="bc-line-copy"><strong>۳. تمام</strong><small>تلگرام ربات را با اجازهٔ ارسال و ویرایش پیام ادمین کانال می‌کند و کانال همین‌جا فعال دیده می‌شود.</small></span></li>
+          <li><span class="bc-line-copy"><strong>۳. تمام</strong><small>تلگرام اجازه‌های لازم را خودش می‌گذارد.</small></span></li>
         </ul>
       {% endcall %}
       {% call ds_sec('یا از تنظیمات کانال') %}
-        <p class="muted">در تلگرام، ربات را با دو اجازهٔ «ارسال پیام» و «ویرایش پیام‌های دیگران» ادمین کانال کنید. اگر این کار را حساب دیگری بکند، کانال اینجا «در انتظار تأیید» می‌آید و با «تأیید کانال» فعال می‌شود.</p>
+        <p class="muted">یا دستی: ربات را با اجازهٔ «ارسال پیام» و «ویرایش پیام‌های دیگران» ادمین کنید.</p>
       {% endcall %}
-      <div class="ds-note">{{ ico('info') }}<span>ربات در کانال پیامی نمی‌دهد و فقط وقتی شما بخواهید پست منتشر یا دکمه اضافه می‌کند.</span></div>
+      <div class="ds-note">{{ ico('info') }}<span>ربات بدون خواست شما چیزی نمی‌فرستد.</span></div>
     </div>
   </div>
 </div>
 
 {% if active_channels %}
+{% call ds_modal('modal-chn-post', 'send', 'پست جدید', wide=true) %}
+<form method="post" action="{{ page_path }}/publish" class="bc-compose ds-body" id="chn-form" enctype="multipart/form-data"
+      data-confirm="پست با همین متن و دکمه‌ها در کانال منتشر شود؟ پست منتشرشده را باید از خود کانال پاک کرد."
+      data-confirm-title="انتشار در کانال" data-confirm-label="انتشار">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="request_token" value="{{ request_token }}" />
+  <div class="bc-main ds-page-stack">
+    {% call ds_sec('پست', extra_class='ds-sec-first') %}
+      <label class="form-field">کانال
+        <select name="channel_id" required>
+          {% for channel in active_channels %}<option value="{{ channel.id }}"{% if not channel.can_post %} disabled{% endif %}>{{ channel.title or 'کانال بی‌نام' }}{% if not channel.can_post %} (بدون اجازهٔ ارسال){% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">متن پست
+        <textarea name="text" id="chn-text" rows="7" maxlength="4000" dir="auto" placeholder="متن پست…" data-chn-text></textarea>
+        <small class="muted">حداکثر {{ caption_max | fa }} حرف با عکس یا ویدیو. <code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> کار می‌کنند.</small>
+      </label>
+      <div class="ds-note">{{ ico('info') }}<span>برای ایموجی پریمیوم، پست را از خود ربات فوروارد کنید.</span></div>
+    {% endcall %}
+
+    {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
+    {% call ds_sec('عکس یا ویدیو', side=media_side) %}
+      <label class="file-label upload-box">
+        <input name="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" />
+        <span class="upload-box-plus" aria-hidden="true">+</span>
+        <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
+        <span class="upload-box-hint muted">عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت</span>
+        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      </label>
+    {% endcall %}
+
+    {% set buttons_side %}<span class="ds-meta">اختیاری · تا {{ button_max | fa }} دکمه</span>{% endset %}
+    {% call ds_sec('دکمه‌های زیر پست', side=buttons_side) %}
+      {{ preset_chips(button_presets) }}
+      {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#chn-preview') }}
+    {% endcall %}
+
+    {% call ds_sec('زمان انتشار') %}
+      <div class="ds-rows">
+        {{ ds_switch('schedule', 'انتشار در زمان دیگر', 'به وقت تهران منتشر می‌شود و تا آن موقع قابل لغو است.', id='chn-schedule') }}
+      </div>
+      <div class="ds-grid-2" data-ds-show-when="#chn-schedule:1">
+        <label class="form-field">روز
+          <select name="send_day">
+            {% for day in send_days or [] %}<option value="{{ day.offset }}"{% if day.offset == 1 %} selected{% endif %}>{{ day.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="form-field">ساعت
+          <input name="send_time" type="time" value="09:00" step="60" dir="ltr" />
+        </label>
+      </div>
+    {% endcall %}
+  </div>
+
+  <aside class="bc-side ds-page-stack">
+    {% call ds_sec('پیش‌نمایش در کانال') %}
+      {{ message_preview('#chn-text', id='chn-preview', empty='متن پست اینجا دیده می‌شود.') }}
+    {% endcall %}
+    <div class="bc-send">
+      <button class="btn bc-send-btn" type="submit">{{ icon('send', 'btn-ico') }}انتشار در کانال</button>
+    </div>
+  </aside>
+</form>
+{% endcall %}
 <div class="ui-modal ds" id="modal-chn-attach" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-chn-attach-title">
@@ -190,7 +187,7 @@
       {% call ds_sec('پست', extra_class='ds-sec-first') %}
         <label class="form-field">لینک پست
           <input name="post_link" type="url" dir="ltr" required maxlength="200" placeholder="https://t.me/name/123" inputmode="url" />
-          <small class="muted">در تلگرام روی پست «کپی لینک» را بزنید. اگر پست دکمه داشته باشد، دکمه‌های تازه جای آن‌ها را می‌گیرند.</small>
+          <small class="muted">لینک پست را از تلگرام کپی کنید. دکمه‌های قبلی‌اش عوض می‌شود.</small>
         </label>
       {% endcall %}
       {% call ds_sec('دکمه‌ها') %}

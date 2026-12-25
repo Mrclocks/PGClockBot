@@ -1640,7 +1640,7 @@ async def get_pg_for_reseller(session, reseller_user_id: int) -> PasarGuardClien
     ).scalar_one_or_none()
     if not profile or not profile.pg_admin_username:
         raise PasarGuardError(
-            "ادمین پاسارگارد برای این نماینده تعریف نشده — عملیات فروشگاه ممکن نیست"
+            "ادمین پاسارگارد برای این نماینده تعریف نشده"
         )
 
     # Cache key includes the PG admin username: if an operator re-links this

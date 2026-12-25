@@ -1,6 +1,5 @@
-/* Switches between the panels of the plans page (user plans, reseller plans, categories, packs) without a reload,
-   and tells the add-plan button what a new plan starts as. The tab links are real (?tab=resellers), so the page also works without this
-   script. */
+/* The plans page shows one kind at a time (?tab=resellers, categories, packs; user plans without it). This tells the
+   add-plan button what a new plan starts as, and takes a redirect to the kind it is about. */
 (function (root) {
   'use strict';
 
@@ -35,43 +34,14 @@
   }
   root.PlansTabs = api;
 
+  // Redirects after a save point at an anchor of another kind (#reseller-plans, #user-service-addons): open the page
+  // of that kind, with the message the redirect carries, so the title and «+ …» match the list.
   var doc = root.document;
-  var nav = doc.querySelector('[data-plans-tabs]');
-  if (!nav) return;
-  var tabs = nav.querySelectorAll('[data-plans-tab]');
-  var panels = doc.querySelectorAll('[data-plans-panel]');
-
-  function show(name, updateUrl) {
-    tabs.forEach(function (tab) {
-      var on = tab.getAttribute('data-plans-tab') === name;
-      tab.classList.toggle('active', on);
-      tab.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    panels.forEach(function (panel) {
-      panel.hidden = panel.getAttribute('data-plans-panel') !== name;
-    });
-    if (updateUrl && root.history && root.history.replaceState) {
-      var url = new URL(root.location.href);
-      url.searchParams.delete('categories');
-      if (name === 'users') url.searchParams.delete('tab');
-      else url.searchParams.set('tab', name);
-      url.hash = '';
-      root.history.replaceState(null, '', url.pathname + url.search);
-    }
-  }
-
-  nav.addEventListener('click', function (event) {
-    var tab = event.target.closest('[data-plans-tab]');
-    if (!tab || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    event.preventDefault();
-    show(tab.getAttribute('data-plans-tab'), true);
-  });
-
-  // Redirects after a save point at an anchor inside one of the panels (#reseller-plans, #user-service-addons).
   var target = root.location.hash ? doc.getElementById(root.location.hash.slice(1)) : null;
   var panel = target && target.closest('[data-plans-panel]');
-  if (panel) {
-    show(panel.getAttribute('data-plans-panel'), false);
-    target.scrollIntoView();
-  }
+  if (!panel || !panel.hidden) return;
+  var url = new URL(root.location.href);
+  url.searchParams.delete('categories');
+  url.searchParams.set('tab', panel.getAttribute('data-plans-panel'));
+  root.location.replace(url.pathname + url.search + url.hash);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@
 {% block title %}فروش دستی{% endblock %}
 {% block content %}
 <div class="ds">
-{{ page_header('receipt', 'فروش دستی', back='/deposits', back_label='واریزها') }}
+{{ page_header('receipt', 'فروش دستی', help='deposits', back='/deposits', back_label='واریزها') }}
 {# panel.js sends a form with a chosen file itself and hides the answer's text; this page shows it, so it opts out. #}
 <form method="post" action="/deposits" enctype="multipart/form-data" class="form-stack ds-page-stack" id="deposit-form" data-upload-xhr="1">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -13,7 +13,7 @@
   {% call ds_sec('رسید', extra_class='ds-sec-first') %}
     <label class="form-field">متن رسید یا پیامک بانک
       <textarea name="text" rows="4" maxlength="{{ text_max }}" dir="auto" placeholder="متن را اینجا بچسبانید تا فیلدها پر شوند">{{ v.text }}</textarea>
-      <small class="muted" data-deposit-read role="status">تصویر کپی‌شده را هم می‌توانید همین‌جا بچسبانید.</small>
+      <small class="muted" data-deposit-read role="status">عکس کپی‌شده را هم می‌توانید بچسبانید.</small>
     </label>
     <label class="file-label upload-box">تصویر رسید
       <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" />
@@ -26,9 +26,9 @@
   {% call ds_sec('مشخصات واریز') %}
     <div class="ds-grid-2">
       <label class="form-field">مبلغ (تومان) <input name="amount" value="{{ v.amount }}" required inputmode="numeric" dir="ltr" maxlength="24" autocomplete="off" /></label>
-      <label class="form-field">شمارهٔ پیگیری <input name="tracking_number" value="{{ v.tracking_number }}" inputmode="numeric" dir="ltr" maxlength="40" autocomplete="off" /></label>
+      <label class="form-field">شمارهٔ پیگیری <input name="tracking_number" data-latin value="{{ v.tracking_number }}" inputmode="numeric" dir="ltr" maxlength="40" autocomplete="off" /></label>
       <label class="form-field">تاریخ واریز <input name="paid_on" value="{{ v.paid_on }}" dir="ltr" class="deposit-date" maxlength="10" placeholder="1405/09/10" autocomplete="off" /></label>
-      <label class="form-field">۴ رقم آخر کارت شما <input name="card_last4" value="{{ v.card_last4 }}" inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" /></label>
+      <label class="form-field">۴ رقم آخر کارت شما <input name="card_last4" data-latin value="{{ v.card_last4 }}" inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" /></label>
     </div>
   {% endcall %}
   <div id="deposit-verdict" class="ds-page-stack" aria-live="polite">{% include "_deposit_verdict.html" %}</div>

@@ -28,7 +28,6 @@ from app.services.users import set_settings_bulk
 logger = logging.getLogger(__name__)
 
 SETTINGS_PERMISSION = "shop_settings"
-SETTINGS_MODAL = "modal-outage-settings"
 NO_SHOP = "محدوده فروشگاه مشخص نیست — به این بخش دسترسی ندارید"
 NO_SETTINGS_ACCESS = "برای تغییر تنظیمات گزارش قطعی به «تنظیمات ربات فروشگاه» هم نیاز دارید."
 # Fixed result messages; the address carries only the code, never text to show.
@@ -102,8 +101,7 @@ def register_outage_pages(
             "bounds": OUTAGE_BOUNDS,
             "can_edit_settings": can_edit_settings(staff),
             "is_platform": scope.reseller_id is None,
-            "settings_modal": SETTINGS_MODAL,
-            "reopen_settings": reopen_settings,
+            "open_settings": can_edit_settings(staff) and (reopen_settings or request.query_params.get("settings") == "1"),
             "support_tabs": support_tabs(staff),
             "flash_ok": None if error else RESULTS.get(request.query_params.get("ok") or ""),
             "flash_err": error,
@@ -131,7 +129,7 @@ def register_outage_pages(
         except OutageSettingsError as exc:
             return await page(request, session, staff, scope, error=str(exc), reopen_settings=True, status_code=400)
         await set_settings_bulk(session, values, reseller_id=scope.reseller_id or 0)
-        return _done("saved")
+        return RedirectResponse(f"{OUTAGE_PAGE}?settings=1&ok=saved", status_code=303)
 
     @app.post(OUTAGE_PAGE + "/{incident_id}/resolve")
     async def outage_resolve(

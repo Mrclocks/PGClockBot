@@ -1,27 +1,24 @@
 {% from "_icons.html" import icon as btn_icon %}
-{# Rules editor — the club's «قوانین امتیاز» page #}
-{% from "macros.html" import switch %}
-<div class="loyalty-stack">
-  <div class="card settings-card">
-    <h2>قوانین امتیاز</h2>
-    <p class="muted update-card-caption">رویدادهای فعال به کاربر امتیاز می‌دهند. فقط بار اول، حداقل خرید و کول‌داون را در هر قانون تنظیم کنید.</p>
-  </div>
+{# Rules — the club's «قوانین امتیاز» page: one row per rule, edited in its window. #}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "macros.html" import row_actions, empty_state %}
+{% if rules %}
+<p class="li-count todo-count">{{ rules | length | fa }} قانون</p>
+<div class="item-list">
   {% for rule in rules %}
-  <div class="card settings-card loyalty-editor">
-    <div class="loyalty-editor-head">
-      <div class="loyalty-editor-title">
-        <strong>{{ event_labels.get(rule.event_key, rule.event_key) }}</strong>
-        {% if rule.enabled %}
-        <span class="badge ok">فعال</span>
-        {% else %}
-        <span class="badge neutral">غیرفعال</span>
-        {% endif %}
-      </div>
-      <form method="post" action="/loyalty/rules/{{ rule.id }}/toggle">
-        <button class="btn btn-sm btn-ghost" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if rule.enabled %}غیرفعال کردن{% else %}فعال کردن{% endif %}</button>
-      </form>
-    </div>
-    <form method="post" action="/loyalty/rules/{{ rule.id }}/save" class="form-stack">
+  {% call item_row('modal-rule-' ~ rule.id, btn_icon('loyalty'), rule.name, event_labels.get(rule.event_key, rule.event_key) ~ (' · فقط بار اول' if rule.first_time_only else ''), (rule.amount | num) ~ (' در هر گیگ' if rule.amount_mode == 'per_gb' else ' امتیاز'), rule.enabled) %}
+    {% call row_actions() %}
+    <form method="post" action="/loyalty/rules/{{ rule.id }}/toggle">
+      <button class="btn btn-sm btn-ghost" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if rule.enabled %}خاموش کردن{% else %}روشن کردن{% endif %}</button>
+    </form>
+    {% endcall %}
+  {% endcall %}
+  {% endfor %}
+</div>
+{% for rule in rules %}
+{% call ds_modal('modal-rule-' ~ rule.id, 'loyalty', event_labels.get(rule.event_key, rule.event_key)) %}
+<form method="post" action="/loyalty/rules/{{ rule.id }}/save" class="form-stack ds-body">
+      <div class="ds-card">
       <label class="form-field">عنوان
         <input name="name" value="{{ rule.name }}" required />
       </label>
@@ -40,24 +37,25 @@
         </label>
       </div>
       <div class="form-row">
-        <label class="form-field">حداقل مبلغ خرید (تومان)
-          <input name="min_purchase_toman" type="number" data-money min="0" value="{{ rule.min_purchase_toman }}" dir="ltr" />
+        <label class="form-field">حداقل خرید
+          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="{{ rule.min_purchase_toman }}" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
         </label>
-        <label class="form-field">حداقل حجم (گیگ)
-          <input name="min_purchase_gb" type="number" min="0" value="{{ rule.min_purchase_gb }}" dir="ltr" />
+        <label class="form-field">حداقل حجم
+          <span class="ds-unit"><input name="min_purchase_gb" type="number" min="0" value="{{ rule.min_purchase_gb }}" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
         </label>
-        <label class="form-field">کول‌داون (ساعت)
-          <input name="cooldown_hours" type="number" min="0" value="{{ rule.cooldown_hours }}" dir="ltr" />
+        <label class="form-field">فاصلهٔ دو امتیاز
+          <span class="ds-unit"><input name="cooldown_hours" type="number" min="0" value="{{ rule.cooldown_hours }}" dir="ltr" /><span class="ds-unit-label">ساعت</span></span>
         </label>
       </div>
-      <div class="ui-switch-list">
-        {{ switch('enabled', 'فعال', checked=rule.enabled) }}
-        {{ switch('first_time_only', 'فقط بار اول', checked=rule.first_time_only) }}
+      <div class="ds-rows">
+        {{ ds_switch('enabled', 'روشن', checked=rule.enabled) }}
+        {{ ds_switch('first_time_only', 'فقط بار اول', checked=rule.first_time_only) }}
       </div>
-      <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره قانون</button></div>
-    </form>
-  </div>
-  {% else %}
-  <div class="card"><p class="muted">قانونی تعریف نشده — با باز کردن صفحه، پیش‌فرض‌ها ایجاد می‌شوند.</p></div>
-  {% endfor %}
-</div>
+      </div>
+  {{ ds_foot('ذخیره') }}
+</form>
+{% endcall %}
+{% endfor %}
+{% else %}
+<div class="card">{{ empty_state('قانونی نیست.', 'loyalty') }}</div>
+{% endif %}

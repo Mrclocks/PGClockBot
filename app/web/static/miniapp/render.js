@@ -40,6 +40,14 @@
     megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
     tag: '<path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>',
+    share: '<path d="M12 15V4M8 7l4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>',
+    qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6h-6v-2"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    more: '<path d="m6 9 6 6 6-6"/>',
+    save: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    send: '<path d="M20 4 3 11l6 3 3 6z"/><path d="m9 14 11-10"/>',
+    next: '<path d="m15 6-6 6 6 6"/>',
     pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     play: '<path d="M8 5v14l11-7z"/>',
     swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
@@ -52,6 +60,12 @@
   function icon(name, size) {
     const s = Number(size) || 20;
     return `<svg aria-hidden="true" focusable="false" width="${s}" height="${s}" viewBox="0 0 24 24" ${STROKE}>${ICON_PATHS[name] || ICON_PATHS.home}</svg>`;
+  }
+
+  /** One choice out of a few, as chips on the page: a phone's own picker would leave the design. */
+  function pickList(name, label, choices) {
+    return `<div class="pick-list" role="radiogroup" aria-label="${esc(label)}">${choices.map((c) =>
+      `<label class="chip"><input type="radio" name="${esc(name)}" value="${esc(c.value)}"${c.on ? " checked" : ""}><span>${esc(c.label)}</span></label>`).join("")}</div>`;
   }
 
   function isOnHoldStatus(status) {
@@ -93,7 +107,7 @@
     const tone = value != null && meterTone(value) ? "is-" + meterTone(value) : "";
     const used = value == null ? 0 : (RING_LENGTH * value) / 100;
     const label = value == null ? "مصرف نامشخص" : `${num(value)}٪ حجم مصرف شده`;
-    const inner = center != null ? center : value == null ? "—" : esc(num(value) + "٪");
+    const inner = center != null ? center : value == null ? icon("svc", 18) : esc(num(value) + "٪");
     return `<span class="ring ${tone}" style="width:${px}px;height:${px}px" role="img" aria-label="${esc(label)}">
       <svg aria-hidden="true" focusable="false" viewBox="0 0 44 44" width="${px}" height="${px}"><circle class="ring-track" cx="22" cy="22" r="${RING_RADIUS}"/>${used > 0 ? `<circle class="ring-value" cx="22" cy="22" r="${RING_RADIUS}" stroke-dasharray="${used.toFixed(1)} ${RING_LENGTH.toFixed(1)}"/>` : ""}</svg>
       <span class="ring-center">${inner}</span>
@@ -186,11 +200,17 @@
     return "نامحدود";
   }
 
+  /** What the panel reported, or "" when it reported nothing («—» on the wire): an unknown value is not written. */
+  function known(value) {
+    const text = String(value == null ? "" : value).trim();
+    return text === "—" ? "" : text;
+  }
+
   function serviceStatusBadge(s) {
     if (s.admin_hold) return badge("غیرفعال توسط مدیریت", "danger");
     if (s.is_cancelled) return badge("لغوشده", "danger");
     if (s.cancellation_pending) return badge("در انتظار لغو", "warn");
-    return badge(s.status_fa || s.status || "—", statusTone(s.status));
+    return badge(known(s.status_fa) || known(s.status) || "نامشخص", statusTone(s.status));
   }
 
   function serviceErrorHtml(s) {
@@ -224,13 +244,19 @@
     return own ? `<strong dir="auto">${esc(own)}</strong>` : `<strong dir="ltr">${esc((s && s.username) || "—")}</strong>`;
   }
 
+  /** Usage and time left under a service's name; nothing when the panel answered with neither. */
+  function svcMetaHtml(usage, daysText, days) {
+    const left = known(daysText) ? svcDaysHtml(daysText, days) : "";
+    return usage || left ? `<span class="svc-row-meta"><span>${esc(usage)}</span>${left}</span>` : "";
+  }
+
   function serviceRowHtml(s) {
     const id = Number(s.id) || 0;
     return `<button type="button" class="svc-row" data-action="open-service" data-id="${id}">
       ${ringHtml(s.traffic_pct)}
       <span class="svc-row-body">
         <span class="svc-row-head">${serviceNameHtml(s)}${serviceStatusBadge(s)}</span>
-        <span class="svc-row-meta"><span>${esc(faDigits(s.traffic || "—"))}</span>${svcDaysHtml(expireDaysLabel(s), s.expire_days)}</span>
+        ${svcMetaHtml(faDigits(known(s.traffic)), expireDaysLabel(s), s.expire_days)}
         ${serviceErrorHtml(s)}
       </span>
     </button>`;
@@ -256,7 +282,7 @@
       <span class="notice-icon">${icon("clock", 20)}</span>
       <div class="notice-body"><strong>${esc(title)}: <bdi class="notice-name" dir="${g.display_name ? "auto" : "ltr"}">${esc(g.display_name || g.username || "—")}</bdi></strong>
         <span>${esc(faDigits(g.remaining_label || ""))}</span></div>
-      <button type="button" class="btn sm is-warn" data-action="open-service" data-id="${id}" data-then="renew">تمدید</button>
+      <button type="button" class="btn sm is-warn" data-action="open-service" data-id="${id}" data-then="renew">${icon("refresh", 18)}تمدید</button>
     </div>`;
   }
 
@@ -270,40 +296,46 @@
     return faDigits(String(s.expire || "—").replace(/\s*·\s*/g, "، "));
   }
 
-  /** The subscription update, the app and the first connection; a tile appears only when the panel reported it. */
-  function connectionTilesHtml(s) {
-    const tiles = [];
-    if (s.sub_updated_at) {
-      tiles.push(`<div class="tile"><span>آخرین آپدیت اشتراک</span><strong title="${esc(core.formatDateTime(s.sub_updated_at))}">${esc(core.formatRelative(s.sub_updated_at) || "—")}</strong></div>`);
-    }
-    if (s.client_app) {
-      tiles.push(`<div class="tile"><span>برنامه</span><strong dir="ltr">${esc(s.client_app)}</strong></div>`);
-    }
-    if (s.first_connected_at) {
-      tiles.push(`<div class="tile"><span>اولین اتصال</span><strong title="${esc(core.formatDateTime(s.first_connected_at))}">${esc(core.formatRelative(s.first_connected_at) || "—")}</strong></div>`);
-    }
-    return tiles.join("");
+  /** One fact of the service; nothing when the panel did not report it. */
+  function factTile(label, html, title) {
+    return known(html.replace(/<[^>]*>/g, ""))
+      ? `<div class="tile"><span>${label}</span><strong${title ? ` title="${esc(title)}"` : ""}>${html}</strong></div>` : "";
+  }
+
+  function momentTile(label, iso) {
+    return factTile(label, esc(core.formatRelative(iso) || ""), core.formatDateTime(iso));
+  }
+
+  function serviceFactsHtml(s) {
+    const tiles = [
+      factTile("زمان باقی‌مانده", daysHtml(expireDaysLabel(s), s.expire_days)),
+      factTile("انقضا", esc(expireDateText(s))),
+      momentTile("آخرین اتصال", s.online_at),
+      momentTile("آخرین آپدیت اشتراک", s.sub_updated_at),
+      factTile("برنامه", s.client_app ? `<bdi dir="ltr">${esc(s.client_app)}</bdi>` : ""),
+      momentTile("اولین اتصال", s.first_connected_at),
+    ].join("");
+    return tiles ? `<div class="tile-grid">${tiles}</div>` : "";
+  }
+
+  /** The ring says what is left, or how much was used, and the line under it the usage; both only when it is known. */
+  function usageRingHtml(s) {
+    const pct = clampPct(s.traffic_pct);
+    const used = faDigits(known(s.traffic));
+    const left = faDigits(known(s.traffic_left));
+    if (pct == null && !used && !left) return "";
+    const center = left
+      ? `<span class="muted sm">باقی‌مانده</span><strong class="usage-left">${esc(left)}</strong>`
+      : `<span class="muted sm">مصرف</span><strong${pct == null ? ' class="usage-left"' : ""}>${esc(pct == null ? used : num(pct) + "٪")}</strong>`;
+    const line = used ? `<p class="usage-line">${esc(`مصرف: ${used}${left && pct != null ? ` (${num(pct)}٪)` : ""}`)}</p>` : "";
+    return `<div class="usage-ring">${ringHtml(s.traffic_pct, { size: 168, center })}</div>${line}`;
   }
 
   function serviceUsageHtml(s) {
     const fetched = s.info_fetched_at ? core.formatDateTime(s.info_fetched_at) : "";
-    const pct = clampPct(s.traffic_pct);
-    // What people check first is what is left; the line below shows the usage.
-    const left = s.traffic_left && s.traffic_left !== "—" ? faDigits(s.traffic_left) : "";
-    const center = left
-      ? `<span class="muted sm">باقی‌مانده</span><strong class="usage-left">${esc(left)}</strong>`
-      : `<span class="muted sm">مصرف</span><strong>${pct == null ? "—" : esc(num(pct) + "٪")}</strong>`;
-    const usedLine = `مصرف: ${faDigits(s.traffic || "—")}${left && pct != null ? ` (${num(pct)}٪)` : ""}`;
     return `<section class="card usage-card" aria-label="مصرف سرویس">
       <div class="card-head">${serviceStatusBadge(s)}${fetched ? `<span class="muted sm">به‌روز: ${esc(fetched)}</span>` : ""}</div>
-      <div class="usage-ring">${ringHtml(s.traffic_pct, { size: 168, center })}</div>
-      <p class="usage-line">${esc(usedLine)}</p>
-      <div class="tile-grid">
-        <div class="tile"><span>زمان باقی‌مانده</span><strong>${daysHtml(expireDaysLabel(s), s.expire_days)}</strong></div>
-        <div class="tile"><span>انقضا</span><strong>${esc(expireDateText(s))}</strong></div>
-        <div class="tile"><span>آخرین اتصال</span><strong title="${esc(core.formatDateTime(s.online_at))}">${esc(core.formatRelative(s.online_at) || "—")}</strong></div>
-        ${connectionTilesHtml(s)}
-      </div>
+      ${usageRingHtml(s)}${serviceFactsHtml(s)}
       ${serviceErrorHtml(s)}
     </section>`;
   }
@@ -326,9 +358,9 @@
         <button type="button" class="link-btn" data-action="guides" data-id="${id}">راهنمای اتصال</button></div>
       <div class="link-box" dir="ltr">${icon("link", 16)}<span>${esc(maskedUrl(url))}</span></div>
       <div class="btn-row">
-        <button type="button" class="btn" data-action="copy-link" data-id="${id}">کپی لینک</button>
-        ${features.qr ? `<button type="button" class="btn ghost" data-action="show-qr" data-id="${id}">QR کد</button>` : ""}
-        <button type="button" class="btn ghost" data-action="open-link" data-id="${id}">باز کردن</button>
+        <button type="button" class="btn" data-action="copy-link" data-id="${id}">${icon("copy", 18)}کپی لینک</button>
+        ${features.qr ? `<button type="button" class="btn ghost" data-action="show-qr" data-id="${id}">${icon("qr", 18)}QR کد</button>` : ""}
+        <button type="button" class="btn ghost" data-action="open-link" data-id="${id}">${icon("link", 18)}باز کردن</button>
       </div>
     </section>`;
   }
@@ -358,8 +390,8 @@
       <p class="muted sm">نامی که فقط خودتان می‌بینید؛ نام سرویس در پنل (<bdi dir="ltr">${esc(s.username || "—")}</bdi>) و لینک اشتراک عوض نمی‌شود.</p>
       <label class="form-field"><span>نام سرویس</span>
         <input type="text" name="name" maxlength="32" autocomplete="off" dir="auto" value="${esc(current)}" placeholder="مثلاً گوشی مامان"></label>
-      <button type="submit" class="btn block">ذخیره</button>
-      ${current ? '<button type="button" class="btn ghost block" data-action="service-name-clear">برداشتن نام</button>' : ""}
+      <button type="submit" class="btn block">${icon("save", 18)}ذخیره</button>
+      ${current ? '<button type="button" class="btn block is-danger" data-action="service-name-clear">' + icon("close", 18) + 'برداشتن نام</button>' : ""}
     </form>`;
   }
 
@@ -421,7 +453,7 @@
     }
     const until = core.formatDate(state.resume_by);
     const resume = s.controls.freeze === "resume"
-      ? `<button type="button" class="btn sm" data-action="service-resume" data-id="${Number(s.id) || 0}">ادامه</button>` : "";
+      ? `<button type="button" class="btn sm" data-action="service-resume" data-id="${Number(s.id) || 0}">${icon("play", 18)}ادامه</button>` : "";
     return `<div class="notice" role="status"><span class="notice-icon">${icon("pause", 20)}</span>
       <div class="notice-body"><strong>سرویس متوقف است</strong><span>${until ? `روز ${esc(until)} خودکار ادامه پیدا می‌کند؛ ` : ""}روزهای باقی‌مانده حفظ شده‌اند.</span></div>${resume}</div>`;
   }
@@ -436,7 +468,7 @@
       <fieldset class="field-group"><legend>چند روز متوقف شود؟</legend>
         <div class="chip-grid">${days.map((d, i) => `<label class="chip"><input type="radio" name="days" value="${d}"${i === 0 ? " checked" : ""}><span>${esc(num(d))} روز</span></label>`).join("")}</div>
       </fieldset>
-      <button type="submit" class="btn block">توقف سرویس</button>
+      <button type="submit" class="btn block">${icon("pause", 18)}توقف سرویس</button>
     </form>`;
   }
 
@@ -446,14 +478,14 @@
     if (!result) {
       const hours = Number(s.controls && s.controls.transfer_hours) || 0;
       return `<p class="muted sm">یک لینک یک‌بارمصرف ساخته می‌شود${hours ? ` که ${esc(num(hours))} ساعت اعتبار دارد` : ""}. هر کس آن را در همین ربات باز کند و بپذیرد صاحب سرویس می‌شود و سرویس از فهرست شما برداشته می‌شود. تمدید خودکار سرویس خاموش می‌شود.</p>
-        <button type="button" class="btn block" data-action="service-transfer-make" data-id="${id}">ساخت لینک انتقال</button>`;
+        <button type="button" class="btn block" data-action="service-transfer-make" data-id="${id}">${icon("link", 18)}ساخت لینک انتقال</button>`;
     }
     const link = safeTelegramLink(result.link);
     if (!link) return errorHtml("لینک انتقال ساخته نشد؛ دوباره تلاش کنید.");
     return `<p class="muted sm">این لینک را فقط برای کسی بفرستید که سرویس را به او می‌دهید. تا پذیرفته نشده، از صفحهٔ سرویس لغوش می‌کنید.</p>
       <div class="link-box" dir="ltr">${icon("link", 16)}<span>${esc(link)}</span></div>
-      <button type="button" class="btn block" data-action="transfer-copy" data-id="${id}">کپی لینک</button>
-      <button type="button" class="btn ghost block" data-action="transfer-share" data-id="${id}">ارسال در تلگرام</button>`;
+      <button type="button" class="btn block" data-action="transfer-copy" data-id="${id}">${icon("copy", 18)}کپی لینک</button>
+      <button type="button" class="btn ghost block" data-action="transfer-share" data-id="${id}">${icon("share", 18)}ارسال در تلگرام</button>`;
   }
 
   /** Only a t.me link to a bot start goes on screen or into a share. */
@@ -467,7 +499,7 @@
       <p class="muted sm">لینک اشتراک سرویسی را که بیرون از ربات گرفته‌اید وارد کنید. فقط سرویس‌های همین فروشگاه که به حساب دیگری وصل نیستند اضافه می‌شوند.</p>
       <label class="form-field"><span>لینک اشتراک</span>
         <input type="url" name="link" maxlength="2048" autocomplete="off" spellcheck="false" dir="ltr" inputmode="url" placeholder="https://…" required></label>
-      <button type="submit" class="btn block">افزودن سرویس</button>
+      <button type="submit" class="btn block">${icon("plus", 18)}افزودن سرویس</button>
     </form>`;
   }
 
@@ -608,7 +640,7 @@
       ${showCode ? `<label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
         <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>` : ""}
       <div id="custom-low">${customLowBalanceHtml(quote, wallet, f)}</div>
-      <button type="submit" class="btn block" id="custom-submit"${enough ? "" : " disabled"}>ادامه خرید</button>
+      <button type="submit" class="btn block" id="custom-submit"${enough ? "" : " disabled"}>${icon("next", 18)}ادامه خرید</button>
     </form>`;
   }
 
@@ -626,16 +658,16 @@
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>تأیید و پرداخت از کیف پول</button>
-        ${options && options.staffFree ? '<button type="button" class="btn ghost block" data-action="custom-free">🎁 دریافت رایگان (مدیر)</button>' : ""}
-        <button type="button" class="btn ghost block" data-action="checkout-cancel">لغو سفارش و تغییر حجم یا مدت</button>
+        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
+        ${options && options.staffFree ? '<button type="button" class="btn ghost block" data-action="custom-free">' + icon("gift", 18) + 'دریافت رایگان (مدیر)</button>' : ""}
+        <button type="button" class="btn block is-danger" data-action="checkout-cancel">${icon("close", 18)}لغو سفارش و تغییر حجم یا مدت</button>
       </div>
     </section>`;
   }
 
   function lowBalanceHtml(features) {
     return `<p class="inline-error">موجودی کیف پول کافی نیست.</p>${(features || {}).topup === false ? ""
-      : '<button type="button" class="btn ghost block" data-action="topup">شارژ کیف پول</button>'}`;
+      : '<button type="button" class="btn ghost block" data-action="topup">' + icon("plus", 18) + 'شارژ کیف پول</button>'}`;
   }
 
   const SERVICE_NAME_RE = /^[a-z][a-z0-9_]{2,19}$/;
@@ -660,7 +692,7 @@
         <span class="code-line"><input type="text" name="service_name" data-input="service-name" maxlength="20"
           autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr" value="${esc(value || "")}"
           aria-describedby="service-name-hint">
-        <button type="button" class="btn ghost" data-action="random-service-name">🎲 تصادفی</button></span>
+        <button type="button" class="btn ghost" data-action="random-service-name">${icon("refresh", 18)}تصادفی</button></span>
         <span class="muted sm" id="service-name-hint">حروف انگلیسی کوچک، عدد و _ ؛ ۳ تا ۲۰ نویسه و با یک حرف شروع شود.</span></label>`;
   }
 
@@ -671,7 +703,7 @@
 
   function staffFreeButtonHtml(plan, options) {
     return options && options.staffFree
-      ? `<button type="button" class="btn ghost block" data-action="buy-free" data-id="${Number(plan.id) || 0}">🎁 دریافت رایگان (مدیر)</button>`
+      ? `<button type="button" class="btn ghost block" data-action="buy-free" data-id="${Number(plan.id) || 0}">${icon("gift", 18)}دریافت رایگان (مدیر)</button>`
       : "";
   }
 
@@ -692,11 +724,11 @@
       ${showCode ? `<form class="code-form" data-form="discount">
         <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
           <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
-          <button type="submit" class="btn ghost">اعمال</button></span></label>
+          <button type="submit" class="btn ghost">${icon("tag", 18)}اعمال</button></span></label>
       </form>` : ""}
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml(f)}
-      <button type="button" class="btn block" data-action="buy" data-id="${Number(plan.id) || 0}"${enough ? "" : " disabled"}>${plan.is_trial ? "ادامه دریافت تست" : "ادامه پرداخت"}</button>
+      <button type="button" class="btn block" data-action="buy" data-id="${Number(plan.id) || 0}"${enough ? "" : " disabled"}>${icon("shop", 18)}${plan.is_trial ? "ادامه دریافت تست" : "ادامه پرداخت"}</button>
       ${staffFreeButtonHtml(plan, options)}
     </section>`;
   }
@@ -709,8 +741,8 @@
       <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(plan)}</span></div>
       <p class="sm">${esc(planMetaText(plan))}</p>
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="confirm-buy" data-id="${pid}">${esc(confirmLabel)}</button>
-        <button type="button" class="btn ghost block" data-action="close-sheet">انصراف</button>
+        <button type="button" class="btn block" data-action="confirm-buy" data-id="${pid}">${icon("check", 18)}${esc(confirmLabel)}</button>
+        <button type="button" class="btn block ghost" data-action="close-sheet">${icon("close", 18)}انصراف</button>
       </div>`;
   }
 
@@ -724,8 +756,8 @@
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>تأیید و پرداخت از کیف پول</button>
-        <button type="button" class="btn ghost block" data-action="checkout-cancel">حذف کد و انصراف</button>
+        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
+        <button type="button" class="btn block ghost" data-action="checkout-cancel">${icon("close", 18)}حذف کد و انصراف</button>
       </div>
     </section>`;
   }
@@ -734,7 +766,7 @@
     return `<form class="code-form" data-form="gift">
       <label class="form-field"><span>کد هدیه</span>
         <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>
-      <button type="submit" class="btn block">ثبت کد و شارژ کیف پول</button>
+      <button type="submit" class="btn block">${icon("check", 18)}ثبت کد و شارژ کیف پول</button>
     </form>`;
   }
 
@@ -795,7 +827,7 @@
     return `<p><strong>${esc(category.name)}</strong></p>
       ${category.description ? `<p class="muted sm pre-line">${esc(category.description)}</p>` : ""}
       <div class="plan-list">${category.plans.map((p) => renewPlanButton(p, serviceId)).join("")}</div>
-      <button type="button" class="btn ghost block" data-action="renew-groups" data-id="${Number(serviceId) || 0}">بازگشت به دسته‌ها</button>`;
+      <button type="button" class="btn ghost block" data-action="renew-groups" data-id="${Number(serviceId) || 0}">${icon("back", 18)}بازگشت به دسته‌ها</button>`;
   }
 
   function renewPreviewHtml(preview, serviceId, planId) {
@@ -807,8 +839,8 @@
       ${(preview.lines || []).map((line) => `<p class="sm">${esc(line)}</p>`).join("")}
       ${preview.notice ? `<p class="muted sm">${esc(preview.notice)}</p>` : ""}
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="confirm-renew" data-id="${sid}" data-plan="${pid}">تأیید و پرداخت از کیف پول</button>
-        <button type="button" class="btn ghost block" data-action="renew" data-id="${sid}">انتخاب پلن دیگر</button>
+        <button type="button" class="btn block" data-action="confirm-renew" data-id="${sid}" data-plan="${pid}">${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
+        <button type="button" class="btn ghost block" data-action="renew" data-id="${sid}">${icon("refresh", 18)}انتخاب پلن دیگر</button>
       </div>`;
   }
 
@@ -817,7 +849,7 @@
     const sid = Number(serviceId) || 0;
     return `<p class="muted sm">بسته را انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       <div class="plan-list">${packs.map((p) => `<button type="button" class="plan-option" data-action="preview-addon" data-id="${sid}" data-pack="${Number(p.id) || 0}">
-        <span class="plan-meta"><strong>${esc(p.name)}</strong><span class="muted sm">+${esc(p.amount_label)}</span>${p.description ? `<span class="muted sm">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><strong>${esc(p.name)}</strong><span class="muted sm"><bdi>+${esc(faDigits(p.amount_label))}</bdi></span>${p.description ? `<span class="muted sm">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>
       </button>`).join("")}</div>`;
   }
@@ -827,14 +859,14 @@
     const pid = Number(packId) || 0;
     const k = kind === "duration" ? "duration" : "volume";
     return `<div class="sum-row"><span class="muted">بسته</span><strong>${esc(preview.pack_name)}</strong></div>
-      <div class="sum-row"><span class="muted">افزایش</span><span>+${esc(preview.amount_label)}</span></div>
+      <div class="sum-row"><span class="muted">افزایش</span><span><bdi>+${esc(faDigits(preview.amount_label))}</bdi></span></div>
       <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(preview)}</span></div>
       ${(preview.lines || []).map((line) => `<p class="sm">${esc(line)}</p>`).join("")}
       ${(preview.warnings || []).map((line) => `<p class="inline-error">${esc(line)}</p>`).join("")}
       ${preview.notice ? `<p class="muted sm">${esc(preview.notice)}</p>` : ""}
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="confirm-addon" data-id="${sid}" data-pack="${pid}">تأیید و پرداخت از کیف پول</button>
-        <button type="button" class="btn ghost block" data-action="addons" data-id="${sid}" data-kind="${esc(k)}">انتخاب بسته دیگر</button>
+        <button type="button" class="btn block" data-action="confirm-addon" data-id="${sid}" data-pack="${pid}">${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
+        <button type="button" class="btn ghost block" data-action="addons" data-id="${sid}" data-kind="${esc(k)}">${icon("swap", 18)}انتخاب بسته دیگر</button>
       </div>`;
   }
 
@@ -843,15 +875,12 @@
     const actions = (data && data.actions) || [];
     return `<p class="muted sm">با روشن کردن هر گزینه، خرید تکرارشونده با قیمت فعلی از کیف پول انجام می‌شود. بستهٔ زمان یا حجم برای مورد تمام‌شده اولویت دارد؛ در غیر این صورت تمدید کامل انجام می‌شود.</p>
       ${data && data.needs_review ? `<p class="inline-error">سفارش #${num(data.pending_order_id)} نیاز به بررسی پشتیبانی دارد؛ اجرای خودکار متوقف است.</p>` : ""}
-      ${actions.map((a, index) => `<form class="auto-form" data-form="automation" data-id="${sid}" data-auto-action="${esc(a.action)}">
+      ${actions.map((a) => `<form class="auto-form" data-form="automation" data-id="${sid}" data-auto-action="${esc(a.action)}">
         <label class="check-row"><input type="checkbox" name="enabled"${a.enabled ? " checked" : ""}><span>${esc(a.label)}</span></label>
-        <label class="form-field"><span class="visually-hidden">انتخاب پلن یا بسته برای ${esc(a.label)}</span>
-          <select name="choice_id" id="auto-choice-${index}">
-            <option value="">انتخاب پلن یا بسته</option>
-            ${(a.choices || []).map((c) => `<option value="${Number(c.id) || 0}"${Number(c.id) === Number(a.choice_id) ? " selected" : ""}>${esc(c.name)} — ${esc(money(c.price))}</option>`).join("")}
-          </select></label>
+        ${pickList("choice_id", `انتخاب پلن یا بسته برای ${a.label}`, (a.choices || []).map((c) =>
+          ({ value: Number(c.id) || 0, label: `${c.name} — ${money(c.price)}`, on: Number(c.id) === Number(a.choice_id) })))}
         ${a.unavailable ? '<p class="inline-error">گزینهٔ قبلی حذف یا غیرفعال شده؛ پلن یا بستهٔ جدید انتخاب کنید.</p>' : ""}
-        <button type="submit" class="btn sm">ذخیره</button>
+        <button type="submit" class="btn sm">${icon("save", 18)}ذخیره</button>
       </form>`).join("")}`;
   }
 
@@ -884,7 +913,7 @@
       <p class="muted sm">${auto ? CANCEL_AUTO_NOTE : CANCEL_MANUAL_NOTE}</p>
       <form data-form="cancellation" data-id="${sid}" data-auto="${auto ? "1" : "0"}">
         <label class="form-field"><span>دلیل لغو</span><textarea name="reason" rows="3" maxlength="1000" required></textarea></label>
-        <button type="submit" class="btn block is-danger">${auto ? "لغو سرویس" : "ثبت درخواست لغو"}</button>
+        <button type="submit" class="btn block is-danger">${icon("close", 18)}${auto ? "لغو سرویس" : "ثبت درخواست لغو"}</button>
       </form>` : "";
     return `${statusHtml}${blocked}${form}`;
   }
@@ -900,7 +929,7 @@
     if (r) {
       const warning = r.other_category ? `<p class="muted sm">${esc(d.other_category_warning || "")}</p>` : "";
       const cancel = r.can_cancel ? `<form data-form="reservation-cancel" data-id="${sid}">
-          <button type="submit" class="btn ghost block is-danger">لغو رزرو و برگشت مبلغ</button>
+          <button type="submit" class="btn block is-danger">${icon("close", 18)}لغو رزرو و برگشت مبلغ</button>
         </form>` : "";
       return `<div class="card inset"><strong>${esc(r.plan_name)}</strong>
           <p class="sm">مبلغ پرداخت‌شده: ${esc(money(r.amount))}</p>
@@ -908,7 +937,7 @@
     }
     if (d.blocked_reason) {
       return `<p class="inline-error">${esc(d.blocked_reason)}</p>
-        <button type="button" class="btn ghost block" data-action="automation" data-id="${sid}">تمدید خودکار</button>`;
+        <button type="button" class="btn ghost block" data-action="automation" data-id="${sid}">${icon("auto", 18)}تمدید خودکار</button>`;
     }
     const plans = Array.isArray(d.plans) ? d.plans : [];
     if (!plans.length) return emptyHtml("پلنی برای رزرو این سرویس در دسترس نیست.");
@@ -933,9 +962,9 @@
       ${warning}
       <p class="muted sm">با تمام شدن حجم یا زمان سرویس، این پلن یک بار خودکار فعال می‌شود.</p>
       <form data-form="reservation" data-id="${sid}" data-plan="${pid}" data-price="${price}">
-        <button type="submit" class="btn block">پرداخت و رزرو</button>
+        <button type="submit" class="btn block">${icon("check", 18)}پرداخت و رزرو</button>
       </form>
-      <button type="button" class="btn ghost block" data-action="reservation" data-id="${sid}">انتخاب پلن دیگر</button>`;
+      <button type="button" class="btn ghost block" data-action="reservation" data-id="${sid}">${icon("swap", 18)}انتخاب پلن دیگر</button>`;
   }
 
   const LINK_RESET_NOTE = "لینک فعلی همین لحظه از کار می‌افتد و همهٔ دستگاه‌هایی که با آن وصل‌اند قطع می‌شوند. لینک جدید را باید روی هر دستگاه دوباره وارد کنید.";
@@ -951,7 +980,7 @@
     return `${note}
       <p class="muted sm">در ۳۰ روز گذشته ${esc(faDigits(left))} بار دیگر می‌توانید لینک این سرویس را عوض کنید.</p>
       <form data-form="link-reset" data-id="${sid}">
-        <button type="submit" class="btn block is-danger">تغییر لینک اشتراک</button>
+        <button type="submit" class="btn block is-danger">${icon("link", 18)}تغییر لینک اشتراک</button>
       </form>`;
   }
 
@@ -965,7 +994,7 @@
     return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت می‌گیرید تا بتوانید تمدید کنید. ${cost}</p>
       <p class="muted sm">هر سرویس هر ${esc(faDigits(Number(offer.cooldown_days) || 0))} روز فقط یک بار سرویس اضطراری می‌گیرد.</p>
       <form data-form="emergency" data-id="${sid}">
-        <button type="submit" class="btn block">درخواست سرویس اضطراری</button>
+        <button type="submit" class="btn block">${icon("timer", 18)}درخواست سرویس اضطراری</button>
       </form>`;
   }
 
@@ -981,7 +1010,7 @@
     if (url) {
       return `<p class="sm">لینک اشتراک عوض شد و لینک قبلی دیگر کار نمی‌کند.</p>
         <div class="link-box" dir="ltr">${icon("link", 16)}<span>${esc(url)}</span></div>
-        <div class="btn-row"><button type="button" class="btn" data-action="copy-link" data-id="${sid}">کپی لینک جدید</button></div>`;
+        <div class="btn-row"><button type="button" class="btn" data-action="copy-link" data-id="${sid}">${icon("copy", 18)}کپی لینک جدید</button></div>`;
     }
     return `<p class="sm">درخواست به سرور رسید ولی پاسخش هنوز نیامده. تا چند دقیقهٔ دیگر لینک جدید در جزئیات سرویس دیده می‌شود؛ لطفاً دوباره تلاش نکنید.</p>`;
   }
@@ -1000,7 +1029,7 @@
       const sign = amount > 0 ? "+" : amount < 0 ? "−" : "";
       const kind = amount < 0 ? "برداشت" : "واریز";
       return `<div class="tx-row">
-        <span class="tx-meta"><span>${esc(a.reason || "—")}</span><span class="muted sm">${esc(core.formatDateTime(a.created_at))}</span></span>
+        <span class="tx-meta"><span>${esc(faDigits(a.reason || "—"))}</span><span class="muted sm">${esc(core.formatDateTime(a.created_at))}</span></span>
         <span class="tx-amt${amount >= 0 ? " is-plus" : " is-minus"}"><span class="visually-hidden">${kind}</span><span aria-hidden="true">${sign}</span><bdi>${esc(money(Math.abs(amount)))}</bdi></span>
       </div>`;
     }).join("");
@@ -1023,7 +1052,7 @@
       </div>`;
     }).join("");
     return `<section class="card list-card" aria-label="سفارش‌های من">${rows}</section>
-      ${hasMore ? '<button type="button" class="btn ghost block" data-action="orders-more">سفارش‌های قدیمی‌تر</button>' : ""}`;
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="orders-more">' + icon("more", 18) + 'سفارش‌های قدیمی‌تر</button>' : ""}`;
   }
 
   /** ``features`` (from the app) hides the buttons of sections a shop's Mini App has not opened. */
@@ -1090,21 +1119,21 @@
           <input type="text" name="custom_amount" data-input="topup-custom" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="16"></label>
       </fieldset>
       <fieldset class="field-group"><legend>روش پرداخت</legend>
-        ${methods.map((m, i) => `<label class="method-option">
+        ${methods.map((m, i) => `<div class="method-option"><label class="method-pick">
           <input type="radio" name="method" value="${esc(m.key)}"${i === 0 ? " checked" : ""}>
-          <span class="plan-meta"><strong>${esc(m.label)}</strong>${m.needs_receipt ? `<span class="muted sm">پس از واریز، ${RECEIPT_WANTS[m.receipt_mode] || RECEIPT_WANTS.photo} را بفرستید</span>` : '<span class="muted sm">پرداخت آنلاین و تأیید خودکار</span>'}</span>
-          ${(m.choices || []).length ? `<select name="dest_${esc(m.key)}" aria-label="مقصد ${esc(m.label)}">${m.choices.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select>` : ""}
-        </label>`).join("")}
+          <span class="plan-meta"><strong>${esc(m.label)}</strong>${m.needs_receipt ? `<span class="muted sm">پس از واریز، ${RECEIPT_WANTS[m.receipt_mode] || RECEIPT_WANTS.photo} را بفرستید</span>` : '<span class="muted sm">پرداخت آنلاین و تأیید خودکار</span>'}</span></label>
+          ${(m.choices || []).length ? pickList(`dest_${m.key}`, `مقصد ${m.label}`, m.choices.map((c, k) => ({ value: c.id, label: c.label, on: k === 0 }))) : ""}
+        </div>`).join("")}
       </fieldset>
       ${options.bot_only ? '<p class="muted sm">روش «بزن به کارت» فقط از داخل ربات در دسترس است.</p>' : ""}
-      <button type="submit" class="btn block">ادامه</button>
+      <button type="submit" class="btn block">${icon("next", 18)}ادامه</button>
     </form>`;
   }
 
   function copyRow(label, value) {
     return `<div class="copy-row"><span class="muted sm">${esc(label)}</span>
       <div class="copy-line"><strong dir="ltr">${esc(value)}</strong>
-      <button type="button" class="btn ghost sm" data-action="copy-value" data-value="${esc(value)}">کپی</button></div></div>`;
+      <button type="button" class="btn ghost sm" data-action="copy-value" data-value="${esc(value)}">${icon("copy", 18)}کپی</button></div></div>`;
   }
 
   const RECEIPT_WANTS = { photo: "تصویر رسید", any: "تصویر رسید یا متن آن", both: "تصویر رسید و متن آن" };
@@ -1120,7 +1149,7 @@
         <span class="muted sm">عکس JPG یا PNG، حداکثر ۸ مگابایت</span>
         <input type="file" name="receipt" class="visually-hidden" accept="image/jpeg,image/png,image/*" data-input="receipt-file"></label>
       ${textField}
-      <button type="submit" class="btn block">ارسال رسید</button>
+      <button type="submit" class="btn block">${icon("send", 18)}ارسال رسید</button>
       <p class="muted sm">تصویر رسید برای شما در ربات هم فرستاده می‌شود. می‌توانید رسید را مستقیم در ربات هم بفرستید.</p>
     </form>`;
   }
@@ -1133,7 +1162,7 @@
       if (t.card_holder) rows.push(`<p class="sm">به نام ${esc(t.card_holder)}</p>`);
     } else if (t.method === "gateway") {
       rows.push(`<p class="sm">پرداخت از طریق ${esc(t.gateway_name || "درگاه")}</p>`);
-      if (t.gateway_link) rows.push(`<button type="button" class="btn block ghost" data-action="open-topup-link">ورود به ${esc(t.gateway_name || "درگاه")}</button>`);
+      if (t.gateway_link) rows.push(`<button type="button" class="btn block ghost" data-action="open-topup-link">${icon("external", 18)}ورود به ${esc(t.gateway_name || "درگاه")}</button>`);
     } else if (t.method === "crypto") {
       if (t.crypto_amount) rows.push(copyRow(`مقدار ${t.crypto_asset || ""}`, t.crypto_amount));
       rows.push(`<p class="sm">${esc(t.crypto_asset || "")}${t.crypto_network ? "، شبکهٔ " + esc(t.crypto_network) : ""}</p>`);
@@ -1143,10 +1172,10 @@
       }
     } else if (t.method === "psp") {
       rows.push(t.checkout_url
-        ? '<button type="button" class="btn block" data-action="open-topup-link">ورود به درگاه پرداخت</button>'
+        ? '<button type="button" class="btn block" data-action="open-topup-link">' + icon("external", 18) + 'ورود به درگاه پرداخت</button>'
         : errorHtml("لینک درگاه آماده نشد؛ دوباره تلاش کنید."));
-      if (t.atlas_receipt_url) rows.push('<button type="button" class="btn block ghost" data-action="atlas-receipt">📎 ارسال رسید</button>');
-      if (t.settlement_id) rows.push(`<button type="button" class="btn block ghost" data-action="check-topup" data-id="${Number(t.settlement_id) || 0}">بررسی پرداخت</button>`);
+      if (t.atlas_receipt_url) rows.push('<button type="button" class="btn block ghost" data-action="atlas-receipt">' + icon("receipt", 18) + 'ارسال رسید</button>');
+      if (t.settlement_id) rows.push(`<button type="button" class="btn block ghost" data-action="check-topup" data-id="${Number(t.settlement_id) || 0}">${icon("refresh", 18)}بررسی پرداخت</button>`);
       rows.push('<p class="muted sm">پس از پرداخت، کیف پول خودکار شارژ می‌شود؛ اگر برنگشتید «بررسی پرداخت» را بزنید.</p>');
     }
     if (t.note) rows.push(`<p class="muted sm pre-line">${esc(t.note)}</p>`);
@@ -1161,7 +1190,7 @@
       ${rows.map((r) => `<div class="list-row">
         <span class="list-row-label"><bdi>${esc(money(r.amount))}</bdi><span class="muted sm">، ${esc(core.formatDateTime(r.created_at))}</span></span>
         ${r.waiting_receipt
-          ? `<button type="button" class="btn sm" data-action="topup-receipt" data-id="${Number(r.id) || 0}" data-mode="${esc(r.method === "card" ? cardMode || "photo" : "photo")}">ارسال رسید</button>`
+          ? `<button type="button" class="btn sm" data-action="topup-receipt" data-id="${Number(r.id) || 0}" data-mode="${esc(r.method === "card" ? cardMode || "photo" : "photo")}">${icon("receipt", 18)}ارسال رسید</button>`
           : badge(r.status_fa, TOPUP_STATUS_TONES[r.status] || "warn")}
       </div>`).join("")}
     </section>`;
@@ -1190,8 +1219,8 @@
         <p class="pre-line">${esc(data.text || "")}</p>
         ${data.accepts_new === false
           ? '<p class="muted sm">ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی زیر استفاده کنید.</p>'
-          : '<button type="button" class="btn block" data-action="ticket-new">تیکت جدید</button>'}
-        ${contacts.length ? `<div class="btn-col">${contacts.map((c, i) => `<button type="button" class="btn ghost block" data-action="open-contact" data-index="${i}">گفتگو با ${esc(c.title)}</button>`).join("")}</div>` : ""}
+          : '<button type="button" class="btn block" data-action="ticket-new">' + icon("plus", 18) + 'تیکت جدید</button>'}
+        ${contacts.length ? `<div class="btn-col">${contacts.map((c, i) => `<button type="button" class="btn ghost block" data-action="open-contact" data-index="${i}">${icon("chat", 18)}گفتگو با ${esc(c.title)}</button>`).join("")}</div>` : ""}
       </section>
       <section class="card list-card" aria-label="تیکت‌های من"><h2 class="card-title">تیکت‌های من</h2>
         ${tickets.length ? tickets.map((t) => `<button type="button" class="list-row" data-action="open-ticket" data-id="${Number(t.id) || 0}">
@@ -1231,7 +1260,7 @@
           <span class="muted sm"><bdi dir="auto">${esc(t.customer)}</bdi>، <bdi>#${esc(num(t.id))}</bdi>${t.updated_at ? "، " + esc(core.formatRelative(t.updated_at)) : ""}</span></span>
         ${icon("chevron", 16)}</button>`).join("");
     return `${seg}<section class="card list-card" aria-label="تیکت‌ها">${rows}</section>
-      ${hasMore ? '<button type="button" class="btn ghost block" data-action="desk-more">تیکت‌های قدیمی‌تر</button>' : ""}`;
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="desk-more">' + icon("more", 18) + 'تیکت‌های قدیمی‌تر</button>' : ""}`;
   }
 
   function deskBubbleHtml(m) {
@@ -1254,10 +1283,10 @@
     if (t.is_closed) return head + '<p class="muted sm center">این تیکت بسته شده است.</p>';
     return head + `<form class="ticket-form" data-form="desk-reply" data-id="${id}">
         ${canned.length ? `<div class="canned-list" aria-label="پاسخ‌های آماده">${canned.map((c, i) =>
-          `<button type="button" class="btn ghost" data-action="desk-canned" data-index="${i}">${esc(c.title)}</button>`).join("")}</div>` : ""}
+          `<button type="button" class="btn ghost" data-action="desk-canned" data-index="${i}">${icon("chat", 18)}${esc(c.title)}</button>`).join("")}</div>` : ""}
         <label class="form-field"><span class="visually-hidden">پاسخ</span><textarea name="body" rows="4" maxlength="${limitOf(t.reply_max, 3500)}" placeholder="پاسخ خود را بنویسید" aria-describedby="desk-format-${id}"></textarea></label>
         <p class="muted sm" id="desk-format-${id}"><span dir="ltr">**پررنگ**</span>، <span dir="ltr">__کج__</span> و <span dir="ltr">[متن](https://…)</span> در تلگرام قالب‌بندی می‌شوند.</p>
-        <button type="submit" class="btn block">ارسال پاسخ</button>
+        <button type="submit" class="btn block">${icon("send", 18)}ارسال پاسخ</button>
       </form>
       <section class="card list-card" aria-label="بستن تیکت">
         ${actionRow("desk-close", id, "close", "بستن تیکت", { danger: true })}
@@ -1279,15 +1308,15 @@
     const subjectMax = limitOf(l.subject_max, 30);
     const categories = Array.isArray(l.categories) ? l.categories : [];
     const categoryField = categories.length
-      ? `<label class="form-field"><span>دسته</span><select name="category">${categories.map((c) =>
-        `<option value="${Number(c.id) || 0}">${esc(c.title)}</option>`).join("")}</select></label>`
+      ? `<fieldset class="field-group"><legend>دسته</legend>${pickList("category", "دسته", categories.map((c, i) =>
+        ({ value: Number(c.id) || 0, label: c.title, on: i === 0 })))}</fieldset>`
       : "";
     const subjectHint = l.subject_hint || `کوتاه بنویسید، حداکثر ${num(subjectMax)} حرف.`;
     return `<form class="ticket-form" data-form="ticket-new" data-subject-max="${subjectMax}">
       ${categoryField}
       <label class="form-field"><span>موضوع</span><input type="text" name="subject" autocomplete="off"><span class="muted sm">${esc(subjectHint)}</span></label>
       <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
-      <button type="submit" class="btn block">ثبت تیکت</button>
+      <button type="submit" class="btn block">${icon("check", 18)}ثبت تیکت</button>
     </form>`;
   }
 
@@ -1312,7 +1341,7 @@
         : `<form class="ticket-form" data-form="ticket-reply" data-id="${id}">
           ${t.is_closed ? '<p class="muted sm">پاسخ شما همین تیکت را دوباره باز می‌کند.</p>' : ""}
           <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
-          <button type="submit" class="btn block">ارسال</button>
+          <button type="submit" class="btn block">${icon("send", 18)}ارسال</button>
         </form>`}
       ${t.is_closed ? "" : `<section class="card list-card" aria-label="بستن تیکت">
         ${actionRow("ticket-close", id, "close", "بستن تیکت", { danger: true })}
@@ -1401,9 +1430,9 @@
     const sid = Number(serviceId) || 0;
     return `<p class="pre-line">${esc(guide.body)}</p>
       <div class="btn-col">
-        ${guide.opens_subscription && canOpenSubscription ? `<button type="button" class="btn block" data-action="open-link" data-id="${sid}">افزودن اشتراک به برنامه</button>` : ""}
-        ${(guide.links || []).map((link, i) => `<button type="button" class="btn ghost block" data-action="open-guide-link" data-guide="${esc(guide.id)}" data-index="${i}">${esc(link.label)}</button>`).join("")}
-        ${guide.media_count ? `<button type="button" class="btn ghost block" data-action="send-guide" data-guide="${esc(guide.id)}">ارسال آموزش کامل با عکس و ویدیو در ربات</button>` : ""}
+        ${guide.opens_subscription && canOpenSubscription ? `<button type="button" class="btn block" data-action="open-link" data-id="${sid}">${icon("link", 18)}افزودن اشتراک به برنامه</button>` : ""}
+        ${(guide.links || []).map((link, i) => `<button type="button" class="btn ghost block" data-action="open-guide-link" data-guide="${esc(guide.id)}" data-index="${i}">${icon("external", 18)}${esc(link.label)}</button>`).join("")}
+        ${guide.media_count ? `<button type="button" class="btn ghost block" data-action="send-guide" data-guide="${esc(guide.id)}">${icon("send", 18)}ارسال آموزش کامل با عکس و ویدیو در ربات</button>` : ""}
         <button type="button" class="btn ghost block" data-action="guides" data-id="${sid}">${icon("back", 16)} همهٔ آموزش‌ها</button>
       </div>`;
   }
@@ -1457,7 +1486,7 @@
         <div class="tile"><span>دعوت‌های موفق</span><strong>${esc(num(r.invited))}</strong></div>
         <div class="tile"><span>امتیاز از دعوت</span><strong>${esc(num(r.earned_points))}</strong></div>
       </div>
-      ${link ? '<button type="button" class="btn block" data-action="share-invite">ارسال لینک برای دوستان</button>' : ""}
+      ${link ? '<button type="button" class="btn block" data-action="share-invite">' + icon("share", 18) + 'ارسال لینک برای دوستان</button>' : ""}
     </section>`;
   }
 
@@ -1468,7 +1497,7 @@
         <span class="list-row-label"><span>${esc(r.name)}</span>
           <span class="muted sm reward-desc"><bdi>${esc(rewardAmountText(r))}</bdi>، ${esc(pointsText(r.cost))}</span>
           ${r.description ? `<span class="muted sm pre-line reward-desc">${esc(r.description)}</span>` : ""}</span>
-        <button type="button" class="btn sm${r.affordable ? "" : " ghost"}" data-action="redeem-reward" data-id="${Number(r.id) || 0}"${r.affordable ? "" : ' disabled aria-disabled="true"'}>${r.affordable ? "دریافت" : "امتیاز کافی نیست"}</button>
+        <button type="button" class="btn sm${r.affordable ? "" : " ghost"}" data-action="redeem-reward" data-id="${Number(r.id) || 0}"${r.affordable ? "" : ' disabled aria-disabled="true"'}>${icon("gift", 18)}${r.affordable ? "دریافت" : "امتیاز کافی نیست"}</button>
       </div>`).join("") : '<p class="muted sm">هنوز جایزه‌ای تعریف نشده است.</p>'}
     </section>`;
   }
@@ -1503,7 +1532,7 @@
   function clubHistoryHtml(items, hasMore) {
     return `<section class="card" aria-label="تاریخچهٔ امتیاز"><h2 class="card-title">تاریخچهٔ امتیاز</h2>
       ${items && items.length ? pointsHistoryRowsHtml(items) : '<p class="muted sm">هنوز امتیازی نگرفته‌اید.</p>'}
-      ${hasMore ? '<button type="button" class="btn ghost block" data-action="club-history-more">موارد بیشتر</button>' : ""}
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="club-history-more">' + icon("more", 18) + 'موارد بیشتر</button>' : ""}
     </section>`;
   }
 
@@ -1641,7 +1670,7 @@
     const free = Number(w.free_spins_left) > 0 ? badge(`${num(w.free_spins_left)} چرخش رایگان`, "ok") : "";
     const drawn = segments.length > 0;
     const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : "";
-    const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>' : "";
+    const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">' + icon("wheel", 18) + 'بچرخان</button>' : "";
     const blocked = w.can_spin ? "" : `<div class="notice is-warn" role="status"><span class="notice-icon">${icon("clock", 20)}</span>
         <div class="notice-body"><strong>${esc(w.block_reason || "الان امکان چرخش نیست.")}</strong></div></div>`;
     return `<section class="card wheel-card" aria-label="چرخ شانس">
@@ -1711,7 +1740,7 @@
     return `<p class="muted sm">به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
       ${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
       <div class="plan-list result-gift-list" role="radiogroup" aria-label="سرویس‌ها">${options}</div>
-      <button type="button" class="btn block" data-action="wheel-gift-apply"${picked ? "" : " disabled"}>اعمال روی سرویس</button>`;
+      <button type="button" class="btn block" data-action="wheel-gift-apply"${picked ? "" : " disabled"}>${icon("check", 18)}اعمال روی سرویس</button>`;
   }
 
   /** The won gift's own step inside the popup: a service picker for volume and days, a claim for a plan. */
@@ -1722,7 +1751,7 @@
     if (isServicePrize(r)) {
       return `${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
         <p class="muted sm">یک سرویس تازه از این پلن برایتان ساخته می‌شود.</p>
-        <button type="button" class="btn block" data-action="wheel-gift-claim">دریافت سرویس</button>`;
+        <button type="button" class="btn block" data-action="wheel-gift-claim">${icon("gift", 18)}دریافت سرویس</button>`;
     }
     if (g.status === "loading") return loadingHtml(1);
     if (!g.services || !g.services.length) {
@@ -1740,9 +1769,9 @@
     const chips = (won && res.type_label ? badge(res.type_label) : "") + badge("هزینه: " + spinCostText(res));
     const pending = wheelGiftPending(res, gift);
     const again = !pending && res.prize_type === "free_spin" && wheel && wheel.can_spin
-      ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
+      ? '<button type="button" class="btn block" data-action="wheel-spin-again">' + icon("refresh", 18) + 'دوباره بچرخان</button>' : "";
     const label = pending ? "بعداً" : (won ? "عالی" : "باشه");
-    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${label}</button>`;
+    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${icon("check", 18)}${label}</button>`;
     return `<div class="result-pop" role="status">${resultMarkHtml(won)}
         <span class="result-eyebrow">${eyebrow}</span>
         <strong class="result-title">${esc(faDigits(title))}</strong>
@@ -1796,8 +1825,8 @@
   function giftActionHtml(g) {
     const id = Number(g.id) || 0;
     return g.is_service
-      ? `<button type="button" class="btn sm" data-action="claim-gift" data-id="${id}">دریافت</button>`
-      : `<button type="button" class="btn sm" data-action="use-gift" data-id="${id}">استفاده</button>`;
+      ? `<button type="button" class="btn sm" data-action="claim-gift" data-id="${id}">${icon("gift", 18)}دریافت</button>`
+      : `<button type="button" class="btn sm" data-action="use-gift" data-id="${id}">${icon("gift", 18)}استفاده</button>`;
   }
 
   function giftsCardHtml(data) {
@@ -1834,7 +1863,7 @@
         <span class="order-side">${badge(s.label || "نامشخص", SERVER_TONES[s.status] || "")}</span>
       </div>`).join("");
     return `<section class="card list-card" aria-label="وضعیت سرورها">${rows}</section>
-      ${hasMore ? '<button type="button" class="btn ghost block" data-action="servers-more">سرورهای بیشتر</button>' : ""}`;
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="servers-more">' + icon("more", 18) + 'سرورهای بیشتر</button>' : ""}`;
   }
 
   /** ``wheelHtml`` and ``giftsHtml`` are cards the caller draws from their own requests. */
@@ -1896,8 +1925,8 @@
         ${item.trust ? `<p><span class="muted">اعتماد مشتری</span> ${esc(num(item.trust.score))} از ${esc(num(100))}، ${esc(item.trust.label)}</p>` : ""}
       </div>
       <div class="btn-row">
-        <button type="button" class="btn" data-action="review-approve" data-id="${id}">تأیید پرداخت</button>
-        <button type="button" class="btn ghost danger" data-action="review-reject" data-id="${id}">رد پرداخت</button>
+        <button type="button" class="btn" data-action="review-approve" data-id="${id}">${icon("check", 18)}تأیید پرداخت</button>
+        <button type="button" class="btn is-danger" data-action="review-reject" data-id="${id}">${icon("close", 18)}رد پرداخت</button>
       </div>`;
   }
 
@@ -1915,14 +1944,14 @@
   }
 
   function emptyHtml(message, cta) {
-    return `<div class="empty"><p>${esc(message)}</p>${cta ? `<button type="button" class="btn" data-action="goto" data-view="${esc(cta.view)}">${esc(cta.label)}</button>` : ""}</div>`;
+    return `<div class="empty"><p>${esc(message)}</p>${cta ? `<button type="button" class="btn" data-action="goto" data-view="${esc(cta.view)}">${icon("next", 18)}${esc(cta.label)}</button>` : ""}</div>`;
   }
 
   /** ``opts.label`` renames the action button; ``opts.code`` is shown small for support. */
   function errorHtml(message, retry, opts) {
     const o = opts || {};
     const label = o.label || "تلاش دوباره";
-    const button = retry ? `<button type="button" class="btn ghost sm" data-action="${esc(retry)}">${esc(label)}</button>` : "";
+    const button = retry ? `<button type="button" class="btn ghost sm" data-action="${esc(retry)}">${icon("refresh", 18)}${esc(label)}</button>` : "";
     const code = o.code ? `<p class="error-code" dir="ltr">${esc(o.code)}</p>` : "";
     return `<div class="error-box" role="alert"><p>${esc(message)}</p>${button}${code}</div>`;
   }
@@ -1968,7 +1997,7 @@
     if (!offer) return "";
     return `<section class="card" aria-label="${esc(title)}"><h2 class="card-title">${esc(title)}</h2>
       <p class="muted sm">نرخ: <bdi>${esc(money(offer.unit_price))}</bdi> برای هر ${esc(unitLabel)}</p>
-      <div class="btn-row">${(offer.options || []).map((n) => `<button type="button" class="btn ghost sm" data-action="res-extra-buy" data-kind="${esc(kind)}" data-amount="${Number(n) || 0}">${esc(num(n))} ${esc(unitLabel)}</button>`).join("")}</div>
+      <div class="btn-row">${(offer.options || []).map((n) => `<button type="button" class="btn ghost sm" data-action="res-extra-buy" data-kind="${esc(kind)}" data-amount="${Number(n) || 0}">${icon("plus", 18)}${esc(num(n))} ${esc(unitLabel)}</button>`).join("")}</div>
     </section>`;
   }
 

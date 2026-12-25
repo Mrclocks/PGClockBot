@@ -8,8 +8,8 @@
   {%- if href %}{{ icon('chev', 'asst-chev') }}{% endif %}
   {%- if is_waiting %}
   <span class="asst-decide">
-    <button type="button" class="btn" data-assistant-decide="yes">تأیید</button>
-    <button type="button" class="btn btn-ghost" data-assistant-decide="no">لغو</button>
+    <button type="button" class="btn" data-assistant-decide="yes">{{ icon('check') }}تأیید</button>
+    <button type="button" class="btn btn-danger" data-assistant-decide="no">{{ icon('close') }}لغو</button>
   </span>
   {%- endif %}
 </{{ 'a' if href else 'div' }}>
