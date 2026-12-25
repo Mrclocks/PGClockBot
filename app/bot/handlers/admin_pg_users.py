@@ -588,15 +588,6 @@ async def pg_user_link(
             reply_markup=user_card_markup({**user, "id": uid}, gate.staff),
         )
 
-PG_ACTION_LABELS = {
-    "pg_user_disable": "علت غیرفعال‌سازی",
-    "pg_user_enable": "علت فعال‌سازی",
-    "pg_user_reset_usage": "علت ریست مصرف",
-    "pg_user_revoke_sub": "علت ابطال اشتراک",
-    "pg_user_delete": "علت حذف کاربر",
-}
-
-
 async def _pg_notice_targets(session: AsyncSession | None, owner_id: int | None, uid: int) -> list[NoticeTarget]:
     return [] if session is None else await pg_user_targets_for_shop(session, owner_id, pg_user_id=uid)
 

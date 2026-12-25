@@ -56,8 +56,6 @@ _COLLECTION_ACTIONS = frozenset({"list", "create"})
 _PAGE_KEY = {"templates": "pg_templates", "groups": "pg_groups"}
 _PG_RESOURCE = {"templates": "templates", "groups": "groups"}
 
-_TPL_HINT_RE = re.compile(r"^adm:pg:template$")
-_GRP_HINT_RE = re.compile(r"^adm:pg:group$")
 _SETTPL_RE = re.compile(r"^adm:pg:settpl:(\d+)$")
 _TOGGRP_RE = re.compile(r"^adm:pg:toggrp:(\d+)$")
 _EDGRP_RE = re.compile(r"^adm:pg:edgrp:(\d+)$")
