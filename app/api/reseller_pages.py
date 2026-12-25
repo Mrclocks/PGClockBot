@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Reseller plans, applications, and staff management pages."""
 
+import asyncio
 import logging
 
 from fastapi import Depends, Request
@@ -221,7 +222,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             logger.warning("live usage of representatives unavailable", exc_info=True)
         panel_url = await get_reseller_panel_base_url(session)
         custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
-        default_url = default_panel_base_url()
+        default_url = await asyncio.to_thread(default_panel_base_url)
         pg_panel_url = await get_reseller_pg_panel_base_url(session)
         custom_pg_url = (await get_setting(session, "reseller_pg_panel_base_url") or "").strip()
         default_pg_url = normalize_pg_base_url(get_settings().pg_base_url or "")

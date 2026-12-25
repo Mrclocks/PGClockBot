@@ -78,6 +78,14 @@ def _fresh_shop_settings() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_server_address() -> None:
+    """Start every test without the server address an earlier test on the same worker looked up."""
+    address = sys.modules.get("app.services.server_address")
+    if address is not None:
+        address.server_address.clear()
+
+
+@pytest.fixture(autouse=True)
 def _postgres_database_scope() -> Iterator[None]:
     """Drop the databases a test created through the scoped_* helpers when it ends."""
     if postgres_support is None:

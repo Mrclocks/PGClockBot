@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -205,7 +206,8 @@ async def get_reseller_panel_base_url(session: AsyncSession) -> str:
     custom = (await get_setting(session, "reseller_panel_base_url") or "").strip().rstrip("/")
     if custom:
         return custom
-    return default_panel_base_url()
+    # Reads certificate files, and the first call looks up the server's address.
+    return await asyncio.to_thread(default_panel_base_url)
 
 
 async def get_reseller_pg_panel_base_url(session: AsyncSession) -> str:

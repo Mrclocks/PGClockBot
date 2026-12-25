@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from app.config import DATA_DIR, ROOT_DIR, get_settings, normalize_pg_base_url
+from app.services.server_address import server_address
 from app.services.web_auth import load_web_admin
 from app.services.webhook_address import telegram_port_error
 import logging
@@ -671,7 +672,10 @@ def web_port_matches_pg_url(web_port: int, base_url: str) -> bool:
 
 
 def detect_server_ip() -> str:
-    """Best-effort public/LAN IP for panel links shown to resellers."""
+    """Best-effort public/LAN IP, looked up now: blocks for seconds when the lookup services do not answer.
+
+    Links on pages and in messages use ``default_http_panel_url``, which remembers the answer.
+    """
     import socket
     import urllib.request
 
@@ -728,7 +732,7 @@ def default_http_panel_url(*, web_port: int | str | None = None) -> str:
     except (TypeError, ValueError):
         port_s = "9000"
     try:
-        ip = (detect_server_ip() or "").strip() or "127.0.0.1"
+        ip = server_address.get(detect_server_ip) or "127.0.0.1"
     except Exception:
         ip = "127.0.0.1"
     return f"http://{ip}:{port_s}"
