@@ -42,8 +42,10 @@ class _Step:
 
 
 def row_key(key: StorageKey) -> str:
+    # Python 3.10 servers get aiogram 3.31, the last release for it, whose keys do not know guests yet.
+    is_guest = getattr(key, "is_guest", False)
     parts = (key.bot_id, key.chat_id, key.user_id, key.thread_id or "", key.business_connection_id or "", key.destiny,
-             "guest" if key.is_guest else "")
+             "guest" if is_guest else "")
     return ":".join(str(part) for part in parts)[:200]
 
 
