@@ -9,7 +9,8 @@
   --sec-gap: var(--section-gap); /* between boxes / sections: the panel's one box gap (panel.css) */
   --ctl-h: var(--btn-h);         /* 46: fields, selects, buttons, tabs, icon buttons */
   --cmp-h: var(--ctl-sm-h);      /* 34: compact controls */
-  --num-w: 96px;                 /* number box in a list row (amount); 72 on phones */
+  --num-w: 96px;                 /* number box in a list row (amount); 76 on phones */
+  --dot-w: 128px;                /* colour of a button in a list row; a circle on phones */
   --money-w: 160px;              /* price box in a list row */
   --lbl-h: var(--tag-h);         /* 28: status tags, counters */
   --unit-w: 56px;                /* room for the unit written inside a box */
@@ -270,22 +271,22 @@
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it
    never drifts towards the unit. */
-.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-1_5); }
+.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-2); }
 .ds .ds-unit-label {
   position: absolute; inset-block: 0; left: var(--space-2); display: flex; align-items: center; padding-top: var(--space-hair);
   font-size: var(--fs-2); font-weight: 400; line-height: 1; color: var(--muted-fg); pointer-events: none;
 }
 /* A number box without a unit (count, sort order, numeric id) shows its number in the middle, in forms and in list
    rows alike. The base input rules carry long :not() chains that would push it to one side, so this is important. */
-/* A box with its unit inside (تومان، گیگ، روز، …) keeps the number on the right. A list-row amount hides its unit
-   (it is in the column title), so it stays a centred box. */
-.ds .ds-unit:not(.ds-pack-amt) > input { text-align: right !important; }
+/* A box with its unit inside (تومان، گیگ، روز، …) keeps the number on the right. A list-row amount hides its unit:
+   it is in the column title. */
+.ds .ds-unit > input { text-align: right !important; }
 .ds .ds-unit.is-unlimited input { color: transparent; caret-color: transparent; }
 /* A date box reading «نامحدود» hides the browser's calendar icon too, so it never sits on the word. */
 .ds .ds-unit.is-unlimited input::-webkit-calendar-picker-indicator { opacity: 0; }
 /* «نامحدود» shows where the number would: on the right. */
 .ds .ds-unit.is-unlimited::after {
-  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: 56px; right: var(--space-1_5); display: flex; align-items: center; justify-content: flex-start;
+  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: var(--unit-w); right: var(--space-2); display: flex; align-items: center; justify-content: flex-start;
   font-size: var(--fs-3); color: var(--muted-fg); pointer-events: none;
 }
 .ds .ds-mini {
@@ -528,25 +529,24 @@
 .ds .ds-grant > .ui-select, .ds .ds-grant > select { flex: 0 0 148px; width: 148px; }
 
 /* ===================================================================== 10. Editable row lists (packs) */
-.ds .ds-list { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: visible; }
+/* The rows start and end on the lines of the other fields of the card, and so does the text inside every box. */
+.ds .ds-list { display: flex; flex-direction: column; }
 .ds .ds-list-head, .ds .ds-list-row {
-  display: grid; grid-template-columns: var(--num-w) minmax(0, 1fr) 96px var(--ctl-h);
-  align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5);
+  display: grid; grid-template-columns: var(--num-w) minmax(0, 1fr) var(--dot-w) var(--ctl-h);
+  align-items: center; gap: var(--space-1); padding: 0;
 }
 .ds .ds-list-head { min-height: var(--cmp-h); font-size: var(--fs-2); color: var(--muted-fg); border-bottom: 1px solid var(--line); }
-.ds .ds-list-head span { white-space: nowrap; }
-/* The number column is a compact box with its value centred; its unit lives in the column title. */
-.ds .ds-list-head > span:first-child, .ds .ds-list-head > span:nth-child(3) { text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.ds .ds-list-head > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A price typed in a list row is a compact box too, wide enough for a seven-digit amount. */
 .ds .ds-list-value > input { display: block; width: 100%; max-width: var(--money-w); }
 .ds .ds-list-row { position: relative; padding-block: var(--space-1_5); margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-/* Buttons under a message: what the button opens and its text (with the link under it) share the width. */
+.ds .ds-list .extra-packs-rows { gap: 0; }
 .ds .ds-list-row > * { margin: 0; }
 .ds .ds-list-row + .ds-list-row { border-top: 1px solid var(--line) !important; }
 .ds .ds-list-row input { height: var(--ctl-h); min-height: var(--ctl-h); font-size: var(--fs-3); font-weight: 600; }
 .ds .ds-list-value { font-size: var(--fs-3); color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds .ds-list-value bdi { color: var(--foreground); font-weight: 600; }
-.ds .ds-pack-amt input { padding-inline: var(--space-1); }
+.ds .ds-pack-amt input { padding-inline: var(--space-2); }
 .ds .ds-pack-amt .ds-unit-label { display: none; }
 .ds .ds-del {
   width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 1px solid transparent; background: none;
@@ -567,12 +567,11 @@
 }
 .ds.extra-packs-editor, .ds .extra-packs-editor { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds.extra-packs-editor[hidden], .ds .extra-packs-editor[hidden] { display: none; }
-/* Colour of a pack: a compact chip with the colour dot and its name. */
+/* Colour of a pack: a box with the colour dot and its name; on a phone the dot alone, in a circle. */
 .ds .ds-dot-select { justify-self: stretch; min-width: 0; }
 .ds .ds-dot-select .ui-select { width: 100%; min-width: 0; margin: 0; }
 .ds .ds-dot-select .ui-select-toggle {
-  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--space-1) !important; gap: var(--space-1);
-  border-radius: var(--control-radius); justify-content: center; font-size: var(--fs-2);
+  gap: var(--space-1); border-radius: var(--control-radius);
 }
 .ds .ds-dot-select .ui-select-caret { display: none; }
 .ds .ds-dot-select .ui-select-toggle::before {
@@ -587,17 +586,17 @@
 /* «پیش‌فرض» has no colour of its own, so it shows no dot. */
 .ds .ds-dot-select:is([data-value="inherit"], :not([data-value])) .ui-select-toggle::before { display: none; }
 @media (max-width: 480px) {
-  .ds { --num-w: 72px; }
-  /* A phone row still fits a seven-digit typed price: a slimmer colour chip and less side padding (inputs keep
-     16px text on phones so iOS does not zoom on focus). */
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: var(--space-0); padding-inline: var(--space-1); }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
-  .ds .ds-dot-select .ui-select-toggle { padding: 0 var(--space-1) !important; }
+  /* A seven-digit price fits beside the amount, with the same room inside its box as in every other field. */
+  .ds { --num-w: 76px; --dot-w: var(--ctl-h); }
+  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) var(--dot-w) 40px; }
+  .ds .ds-dot-select .ui-select-toggle { justify-content: center; padding: 0 !important; }
+  .ds .ds-dot-select .ui-select-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .ds .ds-dot-select .ui-select-toggle::before { display: block !important; }
+  .ds .ds-list-row .ds-del { width: 40px; }
 }
-@media (max-width: 379px) {
+@media (max-width: 359px) {
   .ds { --num-w: 64px; }
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 76px 40px; }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
+  .ds .ds-list-head, .ds .ds-list-row { gap: var(--space-0); }
 }
 
 /* ===================================================================== 11. Confirmations */
