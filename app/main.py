@@ -40,6 +40,8 @@ logger = logging.getLogger("pgclock")
 # must never land in journald.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+# Two lines for every run of every timer job, more than a line a second; failed, late and skipped runs are warnings.
+logging.getLogger("apscheduler.executors").setLevel(logging.WARNING)
 
 
 async def seed_demo_plan() -> None:
