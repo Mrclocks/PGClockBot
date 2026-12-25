@@ -32,7 +32,7 @@ from app.config import get_settings
 from app.db.models import BotUser, UserService
 from app.services.formatting import format_message, format_toman, service_card
 from app.services.orders import get_catalog_plan
-from app.services.renewal_category import renewal_unavailable_text
+from app.services.renewal_category import OTHER_CATEGORY_NOTICE, renewal_unavailable_text
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
@@ -268,7 +268,7 @@ async def _show_automation(callback: CallbackQuery, session: AsyncSession, db_us
     from app.services.auto_renew_timing import renew_timing, run_time_text
     from app.services.service_automation import (
         ACTIONS, CHOICE_FIELDS, LABELS, SHOP_OFF, automation_choices,
-        get_automation, owned_automation_service, selected_choice,
+        get_automation, leaves_category, owned_automation_service, selected_choice,
     )
     service = await owned_automation_service(session, db_user, service_id)
     ui = await get_all_settings(session)
@@ -301,6 +301,8 @@ async def _show_automation(callback: CallbackQuery, session: AsyncSession, db_us
         lines.append(f"\n{'✅' if enabled else '▫️'} <b>{LABELS[action]}</b>\n{label}")
         if choice:
             lines.append(f"⏱ زمان اجرا: {run_time_text(action, choice, timing)}")
+        if leaves_category(action, choice):
+            lines.append(OTHER_CATEGORY_NOTICE)
         if enabled and not choice:
             lines.append("⚠️ پلن یا بسته قبلی حذف یا غیرفعال شده؛ گزینه جدید انتخاب کنید.")
         buttons.append([

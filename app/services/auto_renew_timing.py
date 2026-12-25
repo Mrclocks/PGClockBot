@@ -59,6 +59,8 @@ BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kin
 # The top-up handler refuses less than this, so a smaller shortfall is rounded up to it.
 TOPUP_STEP = 1000
 REMINDER_CODE_PREFIX = "pre"
+# Set on a renewal plan of another category by service_automation.selected_choice (not a column).
+OTHER_CATEGORY_MARK = "is_other_category"
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +100,9 @@ def time_action(*, renew_enabled: bool, duration_enabled: bool, choices: Mapping
 def renews_without_loss(action: str, choice: Any) -> bool:
     if action == "duration":
         return True
+    # Another category's plan starts the service afresh whatever the plan itself carries.
+    if getattr(choice, OTHER_CATEGORY_MARK, False):
+        return False
     return plan_carries(choice, CARRY_TIME) and plan_carries(choice, CARRY_VOLUME)
 
 
