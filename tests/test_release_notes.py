@@ -196,7 +196,7 @@ class ReleaseNotesTests(unittest.TestCase):
         src = Path("app/web/templates/_settings_update.html").read_text(encoding="utf-8")
         self.assertIn("upd-changelog", src)
         self.assertNotIn("rollback", src)
-        self.assertIn("upd-card", src)
+        self.assertIn("upd-hero", src)
         self.assertIn("upd-start", src)
         self.assertNotIn("update-details", src)
         self.assertNotIn("جزئیات عملیات", src)

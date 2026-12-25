@@ -1,4 +1,6 @@
-{% from "_icons.html" import icon %}
+{# The update page (DESIGN_SYSTEM.md §6-4). panel.js drives the same elements while an update runs and after a channel
+   change; panel-update.css shows one part or the other by data-show-ops and the card's data-tone. #}
+{% from "_icons.html" import icon, icon_tile %}
 {% set available = update_info.update_available %}
 {% set running = status.state == 'running' %}
 {% set has_error = status.state == 'error' or status.restart_required %}
@@ -11,13 +13,27 @@
 {% set can_start = (can_start_update if can_start_update is defined else available) and not migration_blocked %}
 {% set ch_label = update_channel_label if update_channel_label is defined else (update_info.channel_label if update_info.channel_label is defined else 'پایدار') %}
 {% set upgrading = available and not migration_blocked %}
-{# The version card's colour: brand while an update waits or runs, green when up to date, red on a failed run. #}
+{# The card's colour: brand while an update waits or runs, green when up to date, orange when it cannot be, red on a failed run. #}
 {% if has_error %}{% set tone = 'err' %}
 {% elif show_ops or upgrading %}{% set tone = 'brand' %}
 {% elif migration_blocked or not update_info.checked %}{% set tone = 'warn' %}
 {% else %}{% set tone = 'ok' %}{% endif %}
-{% set cl = changelog if changelog is defined else none %}
+{# Another channel can only help when this one is behind the database. #}
+{% set go_dev = migration_blocked and preflight.get('checked') and preflight.get('db_revision') and update_channel != 'dev' %}
+{% set shown_version = ((status.to_version or update_info.remote_version) if show_ops else (update_info.remote_version if available else none)) or local_version %}
+{% set percent = (status.percent or 0) if show_ops else 0 %}
+{% set cl = changelog if changelog is defined and changelog else {} %}
+{% set total = cl.get('total') or 0 %}
 {% set note_limit = 5 %}
+{% set note_icons = ['spark', 'tools', 'shield', 'bot', 'phone', 'monitor', 'wallet', 'server', 'reseller', 'shop'] %}
+
+{# A notice with its first sentence; the rest waits behind «جزئیات». #}
+{% macro upd_flash(id, kind, head, text='') -%}
+<div class="flash {{ kind }}" id="{{ id }}" role="status"{% if not head %} hidden{% endif %}>
+  <details class="flash-more"{% if not text %} hidden{% endif %}><summary><span data-head>{{ head }}</span><span>جزئیات</span></summary><div><span data-text>{{ text }}</span></div></details>
+  <span data-only{% if text %} hidden{% endif %}>{{ head }}</span>
+</div>
+{%- endmacro %}
 
 <div class="ds upd" id="upd-root"
      data-remote="{{ update_info.remote_version or '' }}"
@@ -28,61 +44,62 @@
      data-show-ops="{{ '1' if show_ops else '0' }}"
      data-channel="{{ update_channel }}"
      data-migration-blocked="{{ '1' if migration_blocked else '0' }}">
-  <section class="settings-group" aria-labelledby="upd-title">
-    <header class="group-head">
-      <h2 class="hub-group-title" id="upd-title">نسخهٔ پنل</h2>
-      <button type="button" class="icon-btn upd-busy-hide" id="upd-refresh" aria-label="بررسی دوباره" title="بررسی دوباره">{{ icon('refresh', 'ico') }}</button>
-    </header>
-    <div class="card upd-card">
-
-    {% if migration_blocked and not show_ops %}
-    <div class="flash err" id="upd-migration-flash">{{ preflight.get('message') or preflight.get('label') }}</div>
-    {% elif preflight.get('tone') == 'warn' and preflight.get('message') and not show_ops %}
-    <div class="flash warn" id="upd-migration-flash">{{ preflight.get('message') }}</div>
-    {% else %}
-    <div class="flash warn" id="upd-migration-flash" hidden></div>
-    {% endif %}
-    {# Only a failed check or channel switch is written here; the version card carries every other state. #}
-    <div class="flash err" id="upd-version-flash" role="status" hidden></div>
-
-    <div class="upd-hero" id="upd-hero" data-tone="{{ tone }}">
-      <div class="upd-versions" dir="ltr">
-        <div class="upd-ver is-old" id="upd-local-box" {% if not (upgrading or show_ops) %}hidden{% endif %}>
-          <small dir="rtl">فعلی</small>
-          <strong id="upd-local-ver">v{{ local_version }}</strong>
-        </div>
-        <span class="upd-arrow" id="upd-arrow" {% if not (upgrading or show_ops) %}hidden{% endif %}>{{ icon('back', 'ico') }}</span>
-        <div class="upd-ver" id="upd-remote-box">
-          <small dir="rtl" id="upd-remote-cap">{% if has_error %}نصب نشد{% elif show_ops %}در حال نصب{% elif upgrading %}نسخهٔ جدید{% else %}نسخهٔ نصب‌شده{% endif %}</small>
-          {% set shown_version = (status.to_version or update_info.remote_version) if show_ops else (update_info.remote_version if upgrading else none) %}
-          <strong id="upd-remote-ver">v{{ shown_version or local_version }}</strong>
-        </div>
-      </div>
-      <span class="upd-status" id="upd-status">
-        {{ icon('check', 'ico') }}<i aria-hidden="true"></i>
-        <span id="upd-state-label">
-          {%- if show_ops %}{{ status.message or 'در حال اجرا…' }}
-          {%- elif migration_blocked %}{{ preflight.get('label') or 'مایگریشن ناسازگار' }}
-          {%- elif available %}آپدیت تازه آماده است
-          {%- elif update_info.checked %}روی آخرین نسخه هستید
-          {%- else %}{{ update_info.label }}{% endif -%}
-        </span>
+  <div>
+    <section class="upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
+      <span class="upd-waves" aria-hidden="true"></span>
+      <span class="upd-cap upd-busy-hide" id="upd-state-label" role="status">
+        {%- if has_error %}نصب نشد
+        {%- elif show_ops %}در حال نصب
+        {%- elif migration_blocked %}اینجا آپدیت نمی‌شود
+        {%- elif available %}نسخهٔ تازه
+        {%- elif update_info.checked %}روی آخرین نسخه هستید
+        {%- else %}بررسی نشد{% endif -%}
       </span>
-      <p class="upd-meta upd-busy-hide">کانال <span id="upd-channel-label">{{ ch_label }}</span></p>
+      <strong class="upd-num upd-busy-hide" id="upd-remote-ver" dir="ltr">{{ shown_version }}</strong>
+      <p class="upd-sub upd-busy-hide">
+        <span id="upd-local-box"{% if not (available or show_ops) %} hidden{% endif %}>نسخهٔ شما <bdi id="upd-local-ver" dir="ltr">{{ local_version }}</bdi></span>
+        <span id="upd-channel-line"{% if available or show_ops %} hidden{% endif %}>کانال <span id="upd-channel-label">{{ ch_label }}</span></span>
+      </p>
 
-      <div id="upd-ops" class="upd-prog" aria-label="نوار پیشرفت" {% if not show_ops %}hidden{% endif %}>
-        <div class="upd-bar"><div class="upd-fill" id="upd-fill" style="--p: {{ (status.percent or 0) if show_ops else 0 }}"></div></div>
-        <div class="upd-progline">
-          <b id="upd-step">{% if has_error %}خطا — دوباره تلاش کنید{% elif show_ops %}{{ status.step or 'در حال اعمال…' }}{% else %}آماده{% endif %}</b>
-          <span id="upd-percent">{{ ((status.percent or 0) if show_ops else 0) | fa }}٪</span>
+      <p class="upd-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
+
+      <div id="upd-ops" class="upd-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
+        <div class="upd-dial" id="upd-fill" role="progressbar" aria-label="پیشرفت نصب" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" style="--p: {{ percent }}">
+          <span class="upd-face" aria-hidden="true"><b>۱۲</b><b>۳</b><b>۶</b><b>۹</b></span>
+          <span class="upd-hand upd-hand--short"></span><span class="upd-hand upd-hand--long"></span><span class="upd-pin"></span>
         </div>
-        <span id="upd-from" hidden dir="ltr">{{ status.from_version or local_version }}</span>
-        <span id="upd-to" hidden dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</span>
+        <strong class="upd-percent" id="upd-percent">{{ percent | fa }}٪</strong>
+        <p class="upd-sub">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
+        <p class="upd-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
+        <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
       </div>
-    </div>
 
-    <div class="upd-field upd-busy-hide" id="upd-channel-row">
-      <span id="upd-channel-title">کانال آپدیت</span>
+      <div class="upd-acts upd-busy-hide">
+        <button type="button" class="btn" id="upd-start"
+          {% if not has_error and not can_start and not (running or awaiting) %}hidden{% endif %}
+          {% if (not can_start and not has_error) or running or awaiting or migration_blocked %}disabled{% endif %}>{{ icon('download', 'btn-ico') }}{{ 'تلاش دوباره' if has_error else 'نصب' }}</button>
+        <button type="button" class="btn" id="upd-go-dev"{% if not go_dev or has_error %} hidden{% endif %}>رفتن به کانال توسعه</button>
+        <button type="button" class="btn upd-again" id="upd-refresh" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
+      </div>
+    </section>
+
+    {% set pre_head = preflight.get('label') if preflight and not show_ops and preflight.get('message') and (migration_blocked or preflight.get('tone') == 'warn') else '' %}
+    {{ upd_flash('upd-migration-flash', 'err' if migration_blocked else 'warn', pre_head, preflight.get('message') if pre_head else '') }}
+    {% set failure = ((status.message or status.error or 'نصب کامل نشد.') | string) if has_error else '' %}
+    {% set parts = failure.partition('؛ ' if '؛ ' in failure else '. ') %}
+    {% set unchecked = not show_ops and not migration_blocked and not available and not update_info.checked %}
+    {{ upd_flash('upd-version-flash', 'warn' if unchecked else 'err', update_info.label if unchecked else parts[0], parts[2]) }}
+
+    <section class="card upd-stages upd-busy-only" id="upd-stages" aria-label="مرحله‌ها">
+      {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
+      {% for label in ['گرفتن نسخهٔ تازه', 'بکاپ', 'نصب نسخهٔ تازه', 'راه‌اندازی دوباره'] %}
+      <div data-state="{{ 'done' if loop.index0 < stage else ('now' if loop.index0 == stage else 'next') }}"><i aria-hidden="true">{{ icon('check') }}</i>{{ label }}</div>
+      {% endfor %}
+      <p id="upd-wait" hidden></p>
+    </section>
+
+    <div class="hub-list upd-channel-box upd-busy-hide"><div class="hub-row upd-channel" id="upd-channel-row">
+      <span class="hub-text"><span class="hub-label" id="upd-channel-title">کانال آپدیت</span><span class="hub-desc" id="upd-channel-hint">توسعه: زودتر، ولی ناپایدارتر</span></span>
       <select id="upd-channel" class="ui-select-native" hidden aria-hidden="true" tabindex="-1" {% if running or awaiting %}disabled{% endif %}>
         {% for ch in update_channels %}
         <option value="{{ ch.id }}" {% if ch.id == update_channel %}selected{% endif %}>{{ ch.label }}</option>
@@ -93,47 +110,31 @@
         <button type="button" role="radio" data-channel="{{ ch.id }}"{% if ch.id == update_channel %} class="on" aria-checked="true"{% else %} aria-checked="false"{% endif %}{% if running or awaiting %} disabled{% endif %}>{{ ch.label }}</button>
         {% endfor %}
       </div>
-      <small class="upd-hint" id="upd-channel-hint">توسعه زودتر به‌روز می‌شود ولی ممکن است ناپایدار باشد.</small>
-    </div>
+    </div></div>
+  </div>
 
-    <button type="button" class="btn upd-go" id="upd-start"
-      {% if (not can_start and not has_error and not migration_blocked) and not (running or awaiting) %}hidden{% endif %}
-      {% if (not can_start and not has_error) or running or awaiting or migration_blocked %}disabled{% endif %}>{{ icon('download', 'btn-ico') }}
-      {% if running or awaiting %}در حال اجرا…
-      {% elif migration_blocked %}آپدیت بلاک شد
-      {% elif has_error %}تلاش دوباره
-      {% else %}نصب <bdi dir="ltr">v{{ update_info.remote_version }}</bdi>{% endif %}
-    </button>
-
-    <p class="upd-note upd-busy-hide" id="upd-idle-note" {% if not upgrading %}hidden{% endif %}>{{ icon('info', 'ico') }}<span>چند دقیقه طول می‌کشد و پنل یک بار دوباره راه‌اندازی می‌شود.</span></p>
-    <p class="upd-note upd-busy-only" id="upd-stay-warn" role="status">{{ icon('info', 'ico') }}<span>تا پایان کار، صفحه را نبندید و تازه نکنید.</span></p>
-    </div>
-  </section>
-
-  <section class="settings-group" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl or not cl.get('has_notes') %}hidden{% endif %}>
-    <header class="group-head">
-      <h2 class="hub-group-title" id="upd-changelog-title">{{ (cl.get('title') if cl else none) or 'تغییرات نسخه جدید' }}</h2>
-      <small id="upd-changelog-count">{% if cl and cl.get('total') %}{{ cl.get('total') | fa }} تغییر{% endif %}</small>
-    </header>
-    <div class="card upd-card">
-    <div class="upd-notes" id="upd-changelog-blocks">
-      {% if cl and cl.get('has_notes') %}
+  <section class="hub-group upd-busy-hide" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl.get('has_notes') %}hidden{% endif %}>
+    <h2 class="hub-group-title" id="upd-changelog-title">{{ 'تازه‌ها' if available else 'در این نسخه' }}</h2>
+    <div class="hub-list">
+      <div id="upd-changelog-blocks">
       {% set blocks = cl.get('blocks') or [] %}
       {% set ns = namespace(n=0) %}
       {% for block in blocks %}
-      {% if blocks | length > 1 %}<p class="upd-notes-ver" dir="ltr">v{{ block.version }}</p>{% endif %}
+      {% if blocks | length > 1 %}<p class="upd-notes-ver"{% if ns.n >= note_limit %} data-more hidden{% endif %}>نسخهٔ <bdi dir="ltr">{{ block.version }}</bdi></p>{% endif %}
       {% for item in block.get('items') or [] %}
       {% set ns.n = ns.n + 1 %}
-      <div class="upd-note-row" data-tone="{{ item.tone }}"{% if ns.n > note_limit %} data-more hidden{% endif %}>
-        {% if item.topic %}<span class="upd-tag">{{ item.topic }}</span>{% endif %}
-        <p>{{ item.text }}{% if item.refs %} <bdi dir="ltr">{{ item.refs | join(' ') }}</bdi>{% endif %}</p>
+      <div class="hub-row upd-note-row" data-tone="{{ item.tone }}"{% if ns.n > note_limit %} data-more hidden{% endif %}>
+        {{ icon_tile(item.icon or 'spark', class_name='hub-ico') }}
+        <span class="hub-text">{% if item.topic %}<span class="hub-label upd-tag">{{ item.topic }}</span>{% endif %}<p>{{ item.text }}{% if item.refs %} <bdi dir="ltr">{{ item.refs | join(' ') }}</bdi>{% endif %}</p></span>
       </div>
       {% endfor %}
       {% endfor %}
-      {% endif %}
+      </div>
     </div>
-    <button type="button" class="btn btn-ghost upd-go" id="upd-changelog-more" aria-expanded="false"
-      {% if not cl or (cl.get('total') or 0) <= note_limit %}hidden{% endif %}>{{ icon('eye', 'btn-ico') }}نمایش همهٔ {{ (cl.get('total') or 0) | fa if cl else '' }} تغییر</button>
+    <div class="hub-list" id="upd-changelog-more-box"{% if total <= note_limit %} hidden{% endif %}>
+      <button type="button" class="hub-row" id="upd-changelog-more" aria-expanded="false"{% if total <= note_limit %} hidden{% endif %}><span class="hub-text"><span class="hub-label">همهٔ تغییرها</span></span><span class="hub-value" id="upd-changelog-count">{{ total | fa }} تغییر</span><span class="hub-chev" aria-hidden="true">{{ icon('chev-down') }}</span></button>
     </div>
+    {# The script draws the same rows after a channel change and copies their icons from here. #}
+    <template id="upd-note-icons">{% for name in note_icons %}<span data-icon="{{ name }}">{{ icon_tile(name, class_name='hub-ico') }}</span>{% endfor %}</template>
   </section>
 </div>

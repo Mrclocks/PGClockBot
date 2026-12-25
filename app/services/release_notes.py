@@ -1865,6 +1865,30 @@ class ReleaseNoteItem(TypedDict):
     tone: str
 
 
+class ReleaseNoteRow(ReleaseNoteItem):
+    icon: str
+
+
+# The icon beside a note on the update page, by the words of its topic; the first match wins.
+NOTE_ICON_DEFAULT = "spark"
+_NOTE_ICON_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("tools", ("رفع", "اشکال", "پاکسازی", "پاک‌سازی")),
+    ("shield", ("امنیت", "SSL", "ورود")),
+    ("server", ("ریستور", "بکاپ", "دیتابیس", "مایگریشن", "آپدیت", "نصب", "پاسارگارد", "اتصال")),
+    ("phone", ("مینی‌اپ", "موبایل")),
+    ("reseller", ("نماینده", "نمایندگ",)),
+    ("bot", ("ربات", "پیام", "اعلان")),
+    ("wallet", ("پرداخت", "مالی", "کیف پول", "رسید", "درگاه", "PAYG")),
+    ("shop", ("فروشگاه", "پلن", "سفارش", "خرید", "تمدید", "تحویل", "سرویس")),
+    ("monitor", ("پنل", "وب", "ظاهر", "داشبورد", "تنظیمات", "مودال")),
+)
+
+
+def note_icon(topic: str) -> str:
+    """Name of the icon (`_icons.html`) for a note's topic."""
+    return next((icon for icon, words in _NOTE_ICON_WORDS if any(word in topic for word in words)), NOTE_ICON_DEFAULT)
+
+
 def split_release_note(note: str) -> ReleaseNoteItem:
     """Split one note into its topic tag, its text and the PR numbers at its end."""
     text = str(note or "").strip()
@@ -1882,8 +1906,9 @@ def split_release_note(note: str) -> ReleaseNoteItem:
 
 
 def _with_items(block: dict[str, Any]) -> dict[str, Any]:
-    notes = [str(n) for n in block.get("notes") or []]
-    return {**block, "items": [split_release_note(n) for n in notes]}
+    items = [split_release_note(str(n)) for n in block.get("notes") or []]
+    rows: list[ReleaseNoteRow] = [{**item, "icon": note_icon(item["topic"])} for item in items]
+    return {**block, "items": rows}
 
 
 def changelog_for_update_page(
