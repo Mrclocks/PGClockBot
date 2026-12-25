@@ -189,7 +189,7 @@ async def review_queue(
             "kind": "topup" if payment.is_wallet_topup else "order",
             "order_id": int(payment.order_id) if payment.order_id else None,
             "plan_name": plan_name or "",
-            "payer": _payer_label(user),
+            "payer": _payer_label(user), "customer_id": int(payment.user_id or 0),
             "tags": marks.get(int(payment.user_id), []),
             "same_amount": bool(same_amount),
             "created_at": _iso(payment.created_at),

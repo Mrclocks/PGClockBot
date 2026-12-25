@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 from app.db.models import Order, Payment
+from app.services.pasarguard import PasarGuardError
 from tests.test_miniapp_staff_customers import ADMIN, CUSTOMER, OWNER, MiniAppStaffCase
 
 
@@ -51,6 +52,25 @@ class VoidTests(MiniAppStaffCase):
         notify.assert_awaited_once()
         item = (await self.get("payments")).json()["items"][0]
         self.assertEqual((item["status"], item["can_void"]), ("باطل‌شده", False))
+
+
+    async def test_a_void_the_panel_did_not_answer_is_finished_later_with_the_same_choices(self) -> None:
+        order = await self.session.get(Order, 20)
+        order.service_id = 70
+        await self.session.commit()
+        stop = AsyncMock(side_effect=[PasarGuardError("timeout"), None])
+        with (
+            patch("app.services.payment_voids._disable_panel_services", stop),
+            patch("app.services.payment_voids.notify_payer", AsyncMock()),
+        ):
+            await self.post("payments/30/void", reason="a mistake", refund=True)
+            self.assertEqual(await self.purse(), 0)
+            item = (await self.get("payments")).json()["items"][0]
+            self.assertEqual((item["can_void"], item["open_void"]), (True, {"reason": "a mistake", "refund": True}))
+            answer = await self.post("payments/30/void", **item["open_void"])
+            self.assertEqual(answer.status_code, 200, answer.text)
+        self.assertEqual(await self.purse(), 100_000)
+        self.assertIsNone((await self.get("payments")).json()["items"][0]["open_void"])
 
 
 class ReportTests(MiniAppStaffCase):

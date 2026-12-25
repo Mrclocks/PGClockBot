@@ -39,6 +39,12 @@
     return SERVICE_STATES[status] || UNKNOWN_STATE;
   }
 
+  /** The state of a service with its dot, for the staff's window of it. */
+  function serviceStateHtml(s) {
+    const [word, tone] = s.hold ? ["خاموش", "danger"] : serviceState(s);
+    return stateHtml(word, tone);
+  }
+
   function volumeTone(pct) {
     if (pct >= 90) return "danger";
     if (pct >= 75) return "warn";
@@ -61,9 +67,9 @@
   }
 
   /** Top of every home screen: the shop's name (and its own caption, when it wrote one) and its round buttons. */
-  function brandHeaderHtml(brand, endHtml) {
+  function brandHeaderHtml(brand, endHtml, startHtml) {
     const b = brand || {};
-    return headHtml({ title: b.name || "مینی‌اپ", caption: String(b.tagline || "").trim(), logoHtml: brandLogoHtml(b), endHtml });
+    return headHtml({ title: b.name || "مینی‌اپ", caption: String(b.tagline || "").trim(), logoHtml: brandLogoHtml(b), startHtml, endHtml });
   }
 
   function noticeBannerHtml(text) {
@@ -1061,6 +1067,12 @@
       <span class="row-text"><span class="row-sub">${esc(label)}</span><bdi class="row-title" dir="ltr">${esc(value)}</bdi></span><span class="btn ghost sm copy-cap">${icon("copy", 16)}<span>کپی</span></span></button>`;
   }
 
+  /** The same for one line of a details list: its name, its value and the «کپی» capsule. */
+  function copyFactHtml(label, value) {
+    return `<button type="button" class="list-row is-fact copy-row" data-action="copy-value" data-value="${esc(value)}" aria-label="کپی ${esc(label)}">
+      ${factIcon(label)}<span class="row-text"><span class="row-title">${esc(label)}</span></span><span class="row-value"><bdi dir="ltr">${esc(value)}</bdi></span><span class="btn ghost sm copy-cap">${icon("copy", 16)}<span>کپی</span></span></button>`;
+  }
+
   const RECEIPT_WANTS = { photo: "تصویر رسید", any: "تصویر رسید یا متن آن", both: "تصویر رسید و متن آن" };
 
   /** ``mode``: photo, any (a photo, a text or both) or both (the photo and the text). */
@@ -1733,18 +1745,6 @@
     return item.plan_name ? `خرید «${item.plan_name}»` : "خرید سرویس";
   }
 
-  function reviewQueueHtml(data) {
-    const items = (data && data.items) || [];
-    if (!items.length) return emptyHtml("رسیدی در انتظار بررسی نیست.");
-    const total = Number(data.total) || items.length;
-    const rows = items.map((r) => rowHtml({
-      title: r.payer || "مشتری", dir: "auto", sub: `${reviewKindText(r)} · ${core.formatDateTime(r.created_at)}`,
-      valueHtml: moneyHtml(r.amount), action: "open-review", attrs: { id: Number(r.id) || 0 },
-    }));
-    return `${total > items.length ? `<p class="lead">${esc(num(items.length))} رسید قدیمی‌تر از ${esc(num(total))} رسید نمایش داده شده است.</p>` : ""}
-      ${listHtml("", rows, "رسیدهای در انتظار")}`;
-  }
-
   /** Sheet body for one receipt; ``imageUrl`` is a blob: URL made by the app, or "" while loading. */
   function reviewSheetHtml(item, imageUrl, imageError) {
     const id = Number(item.id) || 0;
@@ -1754,9 +1754,9 @@
     const texts = (item.texts || []).map((text) => `<p class="receipt-text pre-line" dir="auto">${esc(text)}</p>`).join("");
     return `${item.has_photo === false ? '<p class="muted sm">این رسید عکس ندارد؛ واریز را در حساب بانک ببینید.</p>' : photo}${texts}
       ${listHtml("", [
-        rowHtml({ title: "مبلغ", valueHtml: moneyHtml(item.amount), fact: true }),
-        rowHtml({ title: "نوع", value: reviewKindText(item), fact: true }),
-        item.payer && rowHtml({ title: "پرداخت‌کننده", valueHtml: `<bdi>${esc(item.payer)}</bdi>`, fact: true }),
+        item.payer && rowHtml({ title: "مشتری", valueHtml: `<bdi>${esc(item.payer)}</bdi>`, fact: true, ...(item.customer_id ? { action: "staff-customer", attrs: { id: Number(item.customer_id) || 0 } } : {}) }),
+        rowHtml({ title: "مبلغ", valueHtml: moneyHtml(item.amount), word: item.same_amount ? "هم‌مبلغ با یک پرداخت دیگر" : "", wordTone: "warn", fact: true }),
+        rowHtml({ title: "بابت", value: item.kind === "topup" ? reviewKindText(item) : item.plan_name || reviewKindText(item), fact: true }),
         rowHtml({ title: "زمان", value: core.formatMoment(item.created_at), fact: true }),
         item.trust && rowHtml({ title: "اعتماد مشتری", value: `${num(item.trust.score)} از ${num(100)}، ${item.trust.label}`, fact: true }),
       ], "مشخصات رسید")}
@@ -1854,7 +1854,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
+    guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

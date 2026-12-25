@@ -117,6 +117,13 @@ def _may_be_voided(payment: Payment, order: Order | None, void: PaymentVoid | No
     return offers_void(payment, order)
 
 
+def _open_void(void: PaymentVoid | None) -> dict[str, Any] | None:
+    """A void that did not finish; going on with it repeats the choices it was started with."""
+    if void is None or void.status not in OPEN_VOID_STATUSES:
+        return None
+    return {"reason": void.reason or "", "refund": bool(void.refund_amount)}
+
+
 def _payment_status(payment: Payment, void: PaymentVoid | None) -> tuple[str, str]:
     if void is not None and void.status in OPEN_VOID_STATUSES:
         return STATUS_LABELS[void.status], "warn"
@@ -150,7 +157,7 @@ async def payments_page(session: AsyncSession, who: MiniStaff, *, search: str = 
             "is_topup": bool(payment.is_wallet_topup), "order_id": int(payment.order_id) if payment.order_id else None,
             "amount": int(payment.amount or 0), "created_at": _iso(payment.created_at), "status": status, "tone": tone,
             "method": payment_method_fa(payment.method, fallback=UNKNOWN_METHOD), "note": payment.review_note or "",
-            "can_void": may_void and _may_be_voided(payment, order, void),
+            "can_void": may_void and _may_be_voided(payment, order, void), "open_void": _open_void(void),
         })
     return {"items": items, "has_more": len(rows) > PAGE_SIZE}
 

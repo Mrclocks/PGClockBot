@@ -43,6 +43,9 @@ class MiniAppFrontendTests(unittest.TestCase):
     def test_receipt_review_behavior(self) -> None:
         self.run_node("miniapp_review.test.cjs")
 
+    def test_staff_customers_and_money_behavior(self) -> None:
+        self.run_node("miniapp_staff_people.test.cjs")
+
     def test_brand_and_shortcuts_behavior(self) -> None:
         self.run_node("miniapp_brand.test.cjs")
 

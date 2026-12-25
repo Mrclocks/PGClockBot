@@ -18,7 +18,7 @@ from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP
 from app.services.order_purge import purge_panel_context
 from app.services.person_tags import people_by_id, tags_for_ids, tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
-from app.db.models import BotUser, Order, Payment, Plan
+from app.db.models import BotUser, Order, Payment
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label

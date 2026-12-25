@@ -51,15 +51,7 @@ SETTINGS_PAGES: tuple[WebPage, ...] = (
     WebPage("resellers", "دسترسی نمایندگان", "/resellers", ""),
     WebPage("backup", "بکاپ و آپدیت", "/settings?tab=backup", ""),
 )
-CUSTOMER_PAGES: tuple[WebPage, ...] = (
-    WebPage("users", "کاربران", "/users", "/users", "dashboard"),
-    WebPage("resellers", "نمایندگان", "/resellers", ""),
-)
-FINANCE_PAGES: tuple[WebPage, ...] = (
-    WebPage("orders", "سفارش‌ها", "/finance?tab=orders", "/finance?tab=orders", "orders"),
-    WebPage("payments", "پرداخت‌ها", "/finance?tab=payments", "/finance?tab=payments", "payments"),
-)
-_AREAS = {"customers": CUSTOMER_PAGES, "finance": FINANCE_PAGES, "store": STORE_PAGES, "settings": SETTINGS_PAGES}
+_AREAS = {"store": STORE_PAGES, "settings": SETTINGS_PAGES}
 
 
 def web_pages(staff: MiniStaff) -> dict[str, list[dict[str, str]]]:
@@ -107,12 +99,21 @@ def work_rows(counts: WorkCounts) -> list[dict[str, Any]]:
     return rows
 
 
+def staff_rights(staff: MiniStaff) -> dict[str, bool]:
+    """Which lists this person may open here; every list checks its own permission again."""
+    return {
+        "customers": staff.can("dashboard"), "orders": staff.can("orders"), "payments": staff.can("payments"),
+        "report": staff.can("orders") or staff.can("payments"),
+    }
+
+
 async def staff_desk_payload(session: AsyncSession, staff: MiniStaff, *, has_panel: bool) -> dict[str, Any]:
     """The waiting work, the week's sales and, while the panel has an address, the web pages beside them."""
     counts = await staff_work_counts(session, staff)
     trend = await sales_trend_or_empty(session, reseller_id=staff.shop_id)
     return {
         "work": work_rows(counts),
+        "rights": staff_rights(staff),
         "trend": [{"weekday": day["weekday"], "revenue": int(day["revenue"])} for day in trend["days"]],
         "pages": web_pages(staff) if has_panel else {},
     }

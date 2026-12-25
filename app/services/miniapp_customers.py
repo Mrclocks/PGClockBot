@@ -36,6 +36,7 @@ from app.services.users_page import UsersPageQuery, load_users_page, parse_page,
 
 SEARCH_MAX = 64
 SERVICES_PERMISSION = "customer_services"
+ORDERS_PERMISSION = "orders"
 CUSTOMER_NOT_FOUND = "کاربر پیدا نشد"
 FILTER_LABELS = (
     ("all", "همه"), ("expiring", "نزدیک پایان"), ("low_volume", "حجم کم"), ("no_service", "بدون سرویس"),
@@ -58,6 +59,7 @@ class CustomerRights:
     block: bool = False
     disable: bool = False
     assign: bool = False
+    orders: bool = False
 
 
 def _line_value(line: ServiceLine) -> dict[str, str]:
@@ -133,6 +135,7 @@ async def _rights(session: AsyncSession, who: MiniStaff, staff: dict, user: BotU
         block=theirs and is_open and (is_owner or who.can(CUSTOMERS_BLOCK_PERMISSION)),
         disable=theirs and is_open and customer_hold_scope(staff) is not None,
         assign=who.can(SERVICES_PERMISSION),
+        orders=who.can(ORDERS_PERMISSION),
     )
 
 
