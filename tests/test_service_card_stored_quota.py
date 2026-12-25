@@ -106,7 +106,7 @@ class ServiceViewHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_saved_values_are_shown_but_not_synced_as_live(self) -> None:
         from app.bot.handlers import services as handlers
 
-        svc = _service()
+        svc = _service(subscription_url="https://sub.example/sub/tok")
         session = MagicMock()
         session.get = AsyncMock(return_value=svc)
         session.commit = AsyncMock()

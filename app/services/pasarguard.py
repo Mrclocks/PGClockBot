@@ -4,6 +4,7 @@ import base64
 import binascii
 import logging
 import json
+import re
 from collections.abc import Awaitable, Callable
 import asyncio
 import secrets
@@ -1376,7 +1377,8 @@ class PasarGuardClient:
         # Use a path from the stored link when available; never dial its host.
         # Customer-supplied links cannot redirect a panel client to another origin.
         configured = normalize_pg_subscription_path(getattr(self.settings, "pg_subscription_path", "/sub"))
-        prefix = subscription_path_from_url(subscription_url) or configured
+        parts = _subscription_link_parts(subscription_url)
+        prefix = (parts[0] if parts else "") or configured
         origin = urlsplit(self.base_url)
         if origin.scheme not in {"http", "https"} or not origin.netloc:
             raise PasarGuardError("آدرس پاسارگارد تنظیم نشده است")
@@ -1388,9 +1390,19 @@ class PasarGuardClient:
     async def subscription_info(self, token: str, *, subscription_url: str | None = None) -> dict:
         # Public route is independent of a dashboard/API base path. Fresh reads
         # also make the user's refresh action bypass the short PG GET cache.
+        endpoint = self._subscription_endpoint(token, "info", subscription_url)
+        try:
+            return await self._public_subscription_json(endpoint)
+        except PasarGuardError as exc:
+            # A public domain with its own path (a proxy strips it) is not a path of the panel itself.
+            configured = self._subscription_endpoint(token, "info", None)
+            if exc.status_code != 404 or configured == endpoint:
+                raise
+        return await self._public_subscription_json(configured)
+
+    async def _public_subscription_json(self, endpoint: str) -> dict:
         return await self.request(
-            "GET", self._subscription_endpoint(token, "info", subscription_url),
-            auth=False, use_cache=False, resolve_api_base=False,
+            "GET", endpoint, auth=False, use_cache=False, resolve_api_base=False,
             headers={"Accept": "application/json"},
         )
 
@@ -1852,37 +1864,57 @@ def public_pg_sub_origin() -> str:
     return urlunparse((parsed.scheme, parsed.netloc, "", "", "", "")).rstrip("/")
 
 
+# ``sub.example.com/…`` or ``sub.example.com:8443/…``: a link whose panel domain was saved without a scheme.
+_SCHEMELESS_LINK = re.compile(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::\d{1,5})?/")
+
+
+# Shortest last segment read as a token when the link has no path before it: panel tokens are longer,
+# and an ordinary page address such as https://host/about is not a subscription link.
+_BARE_LINK_TOKEN_MIN = 20
+
+
 def _subscription_link_parts(subscription_url: str | None) -> tuple[str, str] | None:
+    """Percent-encoded path prefix ("" when the link has none) and token of a subscription link.
+
+    PasarGuard puts an admin's subscription domain in front of the path exactly as it was typed, so
+    a domain ending in ``/`` gives ``https://host//sub/token``, one without a scheme gives
+    ``host/sub/token``, and a domain with a path keeps that path. All are read like the normal link.
+    """
     from urllib.parse import unquote, urlsplit
 
     if not subscription_url:
         return None
     raw = subscription_url.strip()
+    if _SCHEMELESS_LINK.match(raw):
+        raw = f"https://{raw}"
     try:
         parsed = urlsplit(raw)
     except ValueError:
         return None
     if parsed.scheme not in {"", "http", "https"} or (not parsed.scheme and not raw.startswith("/")):
         return None
-    path = parsed.path.rstrip("/")
-    if path.rsplit("/", 1)[-1] in {"info", "usage", "raw", "apps"}:
-        path = path.rsplit("/", 1)[0]
-    prefix, _, raw_token = path.rpartition("/")
-    if not prefix or not raw_token:
+    segments = [unquote(part) for part in parsed.path.split("/") if part]
+    if segments and segments[-1] in {"info", "usage", "raw", "apps"}:
+        segments.pop()
+    if not segments or any(
+        part in {".", ".."} or any(char in "/?#\\" or not char.isprintable() for char in part) for part in segments
+    ):
         return None
-    try:
-        prefix = normalize_pg_subscription_path(prefix)
-    except ValueError:
+    token = segments.pop()
+    if any(char.isspace() for char in token) or (not segments and len(token) < _BARE_LINK_TOKEN_MIN):
         return None
-    token = unquote(raw_token)
-    if not token or any(char.isspace() or char in "/?#\\" for char in token):
-        return None
-    return prefix, token
+    return "".join(f"/{quote(part, safe='')}" for part in segments), token
 
 
 def subscription_path_from_url(subscription_url: str | None) -> str | None:
+    """The link's path when it is one that can be set as a subscription path, else None."""
     parts = _subscription_link_parts(subscription_url)
-    return parts[0] if parts else None
+    if not parts or not parts[0]:
+        return None
+    try:
+        return normalize_pg_subscription_path(parts[0])
+    except ValueError:
+        return None
 
 
 def extract_sub_token(subscription_url: str | None) -> str | None:

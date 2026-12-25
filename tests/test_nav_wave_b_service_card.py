@@ -57,6 +57,7 @@ class SvcViewInlineTests(unittest.IsolatedAsyncioTestCase):
         svc.id = 9
         svc.bot_user_id = 1
         svc.pg_username = "demo"
+        svc.subscription_url = "https://sub.example/sub/tok"
         session.get = AsyncMock(return_value=svc)
         db_user = MagicMock()
         db_user.id = 1
@@ -109,6 +110,7 @@ class SvcViewInlineTests(unittest.IsolatedAsyncioTestCase):
         svc.id = 9
         svc.bot_user_id = 1
         svc.pg_username = "demo"
+        svc.subscription_url = "https://sub.example/sub/tok"
         session.get = AsyncMock(return_value=svc)
         db_user = MagicMock()
         db_user.id = 1
