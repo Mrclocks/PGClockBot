@@ -48,12 +48,13 @@ class FinanceListHeadTests(RoutesHarness):
         for tab, noun in (("orders", "سفارش"), ("payments", "پرداخت")):
             for page in (1, 2):
                 with self.subTest(tab=tab, page=page):
-                    self.assertIn(f'<span class="li-count">۵۳ {noun}</span>', await self.html(f"tab={tab}&page={page}"))
+                    self.assertIn(f'<span class="li-count" data-select-count>۵۳ {noun}</span>', await self.html(f"tab={tab}&page={page}"))
 
     async def test_line_two_of_an_order_names_only_what_is_known(self) -> None:
         html = await self.html("tab=orders")
         cells = re.findall(r'<td class="col-hide-sm li-sub".*?</td>', html, re.S)
         phone = [re.sub(r"\s+", " ", re.sub(r'<span class="li-hide">.*?</span>|<[^>]+>|{#.*?#}', "", cell, flags=re.S)).strip()
                  for cell in cells[:2]]
-        self.assertRegex(phone[0], r"^\d")
-        self.assertRegex(phone[1], r"^یک‌ماهه · کارت به کارت · \d")
+        # The number is what the list is searched by; the way of payment is a line of the card.
+        self.assertEqual(phone[0], "سفارش ۵۳")
+        self.assertEqual(phone[1], "سفارش ۵۲ یک‌ماهه")

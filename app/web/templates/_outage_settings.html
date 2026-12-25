@@ -7,7 +7,7 @@
 {% set chosen_provinces = policy.provinces | map(attribute='key') | list %}
 <div class="ds ds-settings">
 {{ page_header('pulse', 'تنظیمات گزارش قطعی', help='outage-reports', back='/outage-reports', back_label='گزارش قطعی') }}
-<form method="post" action="/outage-reports/settings" class="form-stack ds-body settings-form">
+<form method="post" action="/outage-reports/settings" class="form-stack ds-body settings-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('گزارش قطعی', extra_class='ds-sec-first') %}
     <div class="ds-rows">

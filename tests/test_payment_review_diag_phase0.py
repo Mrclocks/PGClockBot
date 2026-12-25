@@ -279,7 +279,7 @@ class PayrevHandlerWiringTests(unittest.TestCase):
         self.assertIn("شامل .env", bot)
         self.assertIn("بدون .env", bot)
         self.assertIn("همه فروشگاه‌ها", bot)
-        self.assertIn("شامل .env", web)
+        self.assertIn('شامل <bdi dir="ltr">.env</bdi>', web)
         self.assertIn("فقط اگر خودتان بخواهید اضافه می‌شوند", web)
         self.assertIn("همهٔ اطلاعات پنل را دارد", web)
 

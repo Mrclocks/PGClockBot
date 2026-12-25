@@ -7,7 +7,7 @@ import unittest
 from app.api.app import templates
 
 IMPORTS = (
-    '{% from "macros.html" import filter_menu, page_links, todo_row, list_find %}'
+    '{% from "macros.html" import filter_menu, page_links, row_state, list_find %}'
     '{% from "_ds.html" import item_row %}'
 )
 
@@ -45,8 +45,8 @@ class RowTests(unittest.TestCase):
     def test_names_from_outside_are_escaped(self) -> None:
         name = "<b>x</b>"
         for source in (
-            "{% call todo_row('inbox', name, name) %}{% endcall %}",
-            "{{ item_row('m', '۱', name, name) }}",
+            "{{ row_state([('warn', name), ('active', name)]) }}",
+            "{{ item_row('m', name, name) }}",
             "{{ page_links([{'label': name, 'href': '/x', 'icon': 'inbox', 'value': name}]) }}",
         ):
             with self.subTest(source=source):
@@ -54,23 +54,25 @@ class RowTests(unittest.TestCase):
                 self.assertNotIn(name, html)
                 self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
 
-    def test_a_row_with_a_window_is_a_button_and_one_without_is_not(self) -> None:
-        self.assertIn('<button type="button" data-modal-open="m" class="item-open">', draw("{{ item_row('m', '۱', 'الف') }}"))
-        self.assertNotIn("<button", draw("{{ item_row('', '۱', 'الف') }}"))
+    def test_a_row_offers_its_window_and_its_other_actions_only_when_it_has_them(self) -> None:
+        self.assertIn('data-modal-open="m"', draw("{{ item_row('m', 'الف') }}"))
+        self.assertNotIn("<button", draw("{{ item_row('', 'الف') }}"))
+        both = draw("{% call item_row('m', 'الف') %}<form id='other'></form>{% endcall %}")
+        self.assertLess(both.index('data-modal-open="m"'), both.index("id='other'"))
+        self.assertIn("id='other'", draw("{% call item_row('', 'الف') %}<form id='other'></form>{% endcall %}"))
 
     def test_the_state_is_said_in_words_and_left_out_when_there_is_none(self) -> None:
-        on, off, none = (draw("{{ item_row('m', '۱', 'الف', state=state) }}", state=state) for state in (True, False, None))
+        on, off, none = (draw("{{ item_row('m', 'الف', state=state) }}", state=state) for state in (True, False, None))
         self.assertIn(">روشن</span>", on)
         self.assertIn('data-state="off"', off)
         self.assertIn(">خاموش</span>", off)
-        self.assertNotIn("badge", none)
+        self.assertNotIn('class="badge', none)
         self.assertNotIn("data-state", none)
 
-    def test_a_waiting_row_leaves_out_an_empty_reason_and_value(self) -> None:
-        html = draw("{% call todo_row('inbox', 'رسید') %}<button>تأیید</button>{% endcall %}")
-        self.assertIn('<div class="todo-acts"><button>تأیید</button></div>', html)
-        self.assertNotIn("<small>", html)
-        self.assertNotIn("todo-value", html)
+    def test_only_the_word_that_matters_most_is_written_in_the_row(self) -> None:
+        html = draw("{{ row_state([('warn', 'منبع ناقص'), ('active', 'روشن')]) }}")
+        self.assertIn('<span class="badge warn">منبع ناقص</span>', html)
+        self.assertIn('<span class="badge active li-hide">روشن</span>', html)
 
     def test_no_neighbour_pages_draw_nothing(self) -> None:
         self.assertEqual(draw("{{ page_links([]) }}").strip(), "")

@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
+{% from "_upload_box.html" import upload_face %}
 {# Shared bot appearance form.
    Expects: appearance (dict), settings_action (post URL), appearance_sync_ok, appearance_sync_err
 
@@ -7,9 +8,10 @@
    - description → empty-chat center text (متن وسط) — max 512
 #}
 {% set ap = appearance or {} %}
-<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="appearance-form">
+<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="appearance-form" data-autosave>
+  <section class="settings-group">
+  <h2 class="hub-group-title">هویت در تلگرام</h2>
   <div class="card settings-card">
-    <h2>هویت در تلگرام</h2>
     <p class="muted update-card-caption">{% if ap.get('bot_username') %}ربات فعلی: <strong dir="ltr">@{{ ap.bot_username }}</strong>{% else %}همان چیزی که مشتری در پروفایل ربات می‌بیند.{% endif %}</p>
     {% if appearance_sync_err %}
     <div class="flash err">{{ appearance_sync_err }}</div>
@@ -38,14 +40,9 @@
       </div>
       <div class="setting-item full">
         <div class="image-setting">
-          <strong>عکس پروفایل</strong>
-          <label class="file-label upload-box">
+          <label class="upload-box">
             <input name="bot_tg_photo" id="ap-photo" type="file" accept=".jpg,.jpeg,image/jpeg" />
-            <span class="upload-box-plus" aria-hidden="true">+</span>
-            <span class="upload-box-title">انتخاب عکس پروفایل</span>
-            <span class="upload-box-hint muted">فقط JPG</span>
-            <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-            <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+            {{ upload_face('عکس پروفایل', 'فقط JPG', 'انتخاب عکس') }}
           </label>
           {% if ap.get('bot_tg_photo') %}
           <div class="ap-photo-row">
@@ -60,6 +57,7 @@
       </div>
     </div>
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره و اعمال در تلگرام</button>

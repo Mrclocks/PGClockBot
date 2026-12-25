@@ -20,11 +20,13 @@
   </div>
 </div>
 
+<section class="settings-group">
+<h2 class="hub-group-title">نتیجهٔ بررسی</h2>
 <div class="card">
-  <h2>نتیجهٔ بررسی</h2>
   {% if review.is_waiting %}{{ verdict_note(matches, is_used) }}{% else %}<p class="muted">این پرداخت دیگر در انتظار بررسی نیست.</p>{% endif %}
   {% if matches %}{{ match_list(matches, can_open) }}{% endif %}
 </div>
+</section>
 
 {% if review.is_waiting %}
 <form method="post" action="/deposits/payment/{{ payment.id }}" class="form-stack">

@@ -13,6 +13,6 @@
     form.reset();
     form.setAttribute("action", button.getAttribute("data-trust-reverse-open"));
     summary.textContent = button.getAttribute("data-trust-summary") || "";
-    window.openModal("modal-trust-reverse");
+    window.openModal("modal-trust-reverse", { from: button });
   });
 })();

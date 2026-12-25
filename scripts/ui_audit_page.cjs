@@ -5,7 +5,10 @@
 
 /** Sizes, gaps, radii, fonts, spills and scroll of what is open now: the front window, or else the page. */
 function measureLayout() {
-  const FONTS = [12, 13, 15, 16, 17, 22, 28], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
+  const FONTS = [12, 13, 15, 16, 17, 22, 28, 34, 64], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
+  // A button that is a row of a card or of the «⋯» window has at least the height of such a row.
+  const CARD_ROW = 48;
+  const isCardRow = (el) => Boolean(el.closest('.card-rows'));
   const CARD_GAP = 20, CARD_PAD = 16;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();
@@ -56,7 +59,7 @@ function measureLayout() {
   const controls = all.filter((el) => el.matches('.btn, .icon-btn, .ui-select-toggle, .section-tabs a, input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=file], [type=color]), select'));
   for (const el of controls) {
     const box = rect(el), style = css(el);
-    if (el.matches('.btn, .icon-btn, input, .ui-select-toggle') && !HEIGHTS.some((height) => Math.abs(height - box.height) <= 1)) {
+    if (isCardRow(el) ? box.height < CARD_ROW - 1 : el.matches('.btn, .icon-btn, input, .ui-select-toggle') && !HEIGHTS.some((height) => Math.abs(height - box.height) <= 1)) {
       add('HEIGHT', `${box.height.toFixed(0)}px`, el);
     }
     if (el.matches('input, select')) continue;

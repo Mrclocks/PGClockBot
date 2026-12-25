@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -15,7 +16,14 @@ from app.db.models import Order, UserService
 from app.services.bot_user_admin import admin_renew_service
 from app.services.formatting import format_bytes_ratio
 from app.services.orders import pay_with_wallet
-from app.services.service_period import COUNTER_DRIFT_BYTES, period_usage, period_view, trusted_period_start
+from app.services.service_period import (
+    COUNTER_DRIFT_BYTES,
+    clear_period_start,
+    period_usage,
+    period_view,
+    record_period_start,
+    trusted_period_start,
+)
 from app.services.service_renewals import RenewalPendingReview
 from app.services.usage_alerts import traffic_remaining_pct
 from tests.test_admin_renew_respects_carry import AdminRenewFreshStartTests
@@ -67,6 +75,19 @@ class PeriodViewTests(unittest.TestCase):
         used, limit = period_usage(svc, 198 * GB, 248 * GB)
         self.assertEqual(traffic_remaining_pct(used, limit), 100.0)
         self.assertAlmostEqual(traffic_remaining_pct(*period_usage(service(None), 198 * GB, 248 * GB)), 20.16, places=1)
+
+
+class MeasuredUsageTests(unittest.TestCase):
+    def test_a_new_period_forgets_the_use_measured_in_the_old_one(self) -> None:
+        # Otherwise a customer who has just renewed reads «۰ مانده» until the next sweep.
+        def measured() -> UserService:
+            return UserService(activity_used_bytes=99, activity_synced_at=datetime.now(timezone.utc))
+
+        renewed, reset = measured(), measured()
+        record_period_start(renewed, used=100, lifetime=100, finite_limit=True)
+        clear_period_start(reset)
+        self.assertIsNone(renewed.activity_synced_at)
+        self.assertIsNone(reset.activity_synced_at)
 
 
 class RenewalPeriodTests(RenewalFixture):

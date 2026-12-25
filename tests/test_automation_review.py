@@ -213,14 +213,14 @@ class AutomationReviewTemplateTests(ReviewCase):
         from app.api.app import templates
 
         items, cursor = await list_review_queue(self.session, shop_id=shop_id)
-        from app.services.automation_review import STATE_LABELS
+        from app.services.automation_review import STATE_LABELS, STATE_WORDS
         from app.services.service_automation import LABELS
 
         request = SimpleNamespace(url=SimpleNamespace(path="/finance"), query_params={}, state=SimpleNamespace(), cookies={}, headers={})
         return templates.env.get_template("finance.html").render(
             request=request, staff=OWNER, finance_tab=tab, csrf_token="TOK",
             finance_access=finance_tab_access(OWNER), work_counts=NO_WORK,
-            automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_actions=LABELS,
+            automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_words=STATE_WORDS, automation_actions=LABELS,
             automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
             can_finance_settings=False, q="", pager=None, csp_nonce="n", payments=[],
             **{"can_orders": True, "can_payments": False, **flags},

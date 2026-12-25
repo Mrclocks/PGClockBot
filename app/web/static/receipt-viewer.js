@@ -78,7 +78,7 @@
       clear();
       showText(opener.getAttribute('data-receipt-text') || '');
       show();
-      if (root.openModal) root.openModal('modal-receipt');
+      if (root.openModal) root.openModal('modal-receipt', { from: opener });
       return;
     }
     var step = e.target.closest('[data-receipt-step]');

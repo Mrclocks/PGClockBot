@@ -1,0 +1,14 @@
+{# The card of any list row that is not a person (row-card.js fills it from the row): once per page, from base.html. #}
+{% from "_icons.html" import icon %}
+<div class="ui-modal ds" id="modal-item-card" hidden data-window-card>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="item-card-title">
+    <div class="ui-modal-head ds-head">
+      <div class="ds-head-row">
+        <div class="modal-title"><div class="modal-title-copy"><h2 id="item-card-title">جزئیات</h2></div></div>
+        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
+      </div>
+    </div>
+    <div class="edit-modal-body user-card item-card" id="item-card-body"></div>
+  </div>
+</div>

@@ -308,7 +308,7 @@ class EmergencyPageTests(RoutesHarness):
         self.assertNotIn('action="/emergency/2/decide"', response.text)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", response.text)
         # The desk belongs to the «منتظر» tab of «مالی», shown open, next to the other finance tabs.
-        self.assertRegex(response.text, r'class="active" href="/finance\?tab=waiting" aria-current="page"')
+        self.assertRegex(response.text, r'class="active" href="/emergency" aria-current="page"[^>]*>(?:<[^>]+>)*منتظر')
         self.assertIn('href="/finance?tab=orders"', response.text)
 
     async def test_owner_approves_and_a_shop_cannot_touch_platform_requests(self) -> None:

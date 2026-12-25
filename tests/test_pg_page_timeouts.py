@@ -115,5 +115,7 @@ class OverviewFaultTests(PlatformAccountCase):
                 self.use_platform_account(FailingPanel(error), {"id": 1, "username": "root", "role": OWNER_ROLE})
                 page = await self.get_page("/pg/body")
                 self.assertEqual(page.status_code, 200)
-                self.assertIn(PASARGUARD_ERRORS[fault], page.text)
+                # A long reason keeps its first sentence on the line and the rest behind «جزئیات».
+                for sentence in PASARGUARD_ERRORS[fault].split(". "):
+                    self.assertIn(sentence, page.text)
                 self.assertNotIn("10.0.0.1", page.text)

@@ -45,6 +45,7 @@ from app.services.pg_quota import (
     PgQuotaError,
     assert_can_mutate_owned_users,
 )
+from app.services.person_tags import tags_by_panel_username
 from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
 from app.services.pg_user_owner import may_change_owner
 from app.services.pg_user_scope import is_platform_pg_owner
@@ -174,6 +175,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 staff,
                 payg_rates=payg_rates,
                 users=shown.users,
+                person_tags=await tags_by_panel_username(session, staff, [str(u.get("username") or "") for u in shown.users]),
                 templates=templates,
                 groups=groups,
                 groups_required=groups_required,

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_switch %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}مهاجرت از ربات دیگر{% endblock %}
 {% macro line(title, value, detail='') -%}
 <li><span class="bc-line-copy"><strong>{{ title }}</strong>{% if detail %}<small>{{ detail }}</small>{% endif %}</span><span class="bc-line-value">{{ value }}</span></li>
@@ -28,7 +29,7 @@
       <p>مهاجرت از ربات دیگر <span class="ds-badge" data-tone="warn">آزمایشی</span></p>
     </div>
 
-    {% if flash_err and not running %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+    {% if flash_err and not running %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
     {% if flash_ok and not running and not flash_err %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 
     {% if running %}
@@ -175,10 +176,7 @@
       <h2 class="setup-title">آپلود دستی</h2>
       <label class="upload-box">
         <input type="file" name="file" accept=".sql,.gz,.zip,.tar,.tgz" required data-migrate-file />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب فایل ربات قبلی</span>
-        <span class="upload-box-hint muted"><span dir="ltr">.zip</span>، <span dir="ltr">.sql</span> یا <span dir="ltr">.tar.gz</span> تا ۵۰۰ مگابایت</span>
-        <span class="upload-box-name muted" data-migrate-file-name>فایلی انتخاب نشده</span>
+        {{ upload_face('فایل ربات قبلی', '<span dir="ltr">.zip</span>، <span dir="ltr">.sql</span> یا <span dir="ltr">.tar.gz</span> تا ۵۰۰ مگابایت' | safe, 'انتخاب فایل', kind='file') }}
       </label>
       <div class="setup-actions">
         <a class="btn btn-ghost" href="/setup">{{ icon('back', 'btn-ico') }}قبلی</a>

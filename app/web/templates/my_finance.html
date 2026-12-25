@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_my_account_tabs.html" import my_account_tabs %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}اشتراک من{% endblock %}
 {% set charge_events = {'create': 'ساخت', 'renew': 'تمدید', 'add_volume': 'افزایش حجم', 'add_days': 'افزایش روز', 'reset': 'ریست ترافیک', 'reactivate': 'فعال‌سازی دوباره', 'child_share': 'حجم زیرمجموعه'} %}
 {% set charge_labels = {'pending': 'در حال انجام', 'settled': 'قطعی', 'refunded': 'برگشت داده شد', 'review': 'در بررسی'} %}
@@ -15,24 +16,15 @@
 {{ my_account_tabs(tab) }}
 
 {% set balance = owner.wallet_balance or 0 %}
-{% set ico_wallet %}{{ icon('wallet') }}{% endset %}
-{% set ico_credit %}{{ icon('money') }}{% endset %}
-{% macro stat(label, value, ico) %}
-<div class="stat">
-  <div class="stat-top"><span class="stat-ico" aria-hidden="true">{{ ico }}</span><span>{{ label }}</span></div>
-  <strong><bdi dir="ltr">{{ value | money }}</bdi></strong>
-</div>
+{% macro stat(label, value) %}
+<div class="kpi"><small>{{ label }}</small><strong><span dir="ltr">{{ value | money }}</span> <i>تومان</i></strong></div>
 {% endmacro %}
 {% macro stats() %}
-<div class="home-panels">
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-grid">{{ caller() }}</div>
-  </section>
-</div>
+<div class="kpi-strip">{{ caller() }}</div>
 {% endmacro %}
 
 {% if tab == 'wallet' %}
-  {% call stats() %}{{ stat('موجودی کیف پول', balance, ico_wallet) }}{% if credit and credit.usage.limit %}{{ stat('اعتبار قابل استفاده', credit.usage.available, ico_credit) }}{% endif %}{% endcall %}
+  {% call stats() %}{{ stat('موجودی کیف پول', balance) }}{% if credit and credit.usage.limit %}{{ stat('اعتبار قابل استفاده', credit.usage.available) }}{% endif %}{% endcall %}
   {% if topup %}
   <div class="card" id="topup-instructions">
     {% if topup.atlas_total %}
@@ -56,7 +48,10 @@
     {% if topup.needs_receipt %}
     <form method="post" action="/my-subscription/wallet/topup/{{ topup.payment_id }}/receipt" enctype="multipart/form-data" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label class="form-field">تصویر رسید{% if topup.receipt_mode == 'any' %} (یا فقط متن آن){% endif %} <input type="file" name="receipt" accept="image/*"{% if topup.receipt_mode != 'any' %} required{% endif %} /></label>
+      <label class="upload-box">
+        <input type="file" name="receipt" accept="image/*"{% if topup.receipt_mode != 'any' %} required{% endif %} />
+        {{ upload_face('تصویر رسید' ~ (' (یا فقط متن آن)' if topup.receipt_mode == 'any' else ''), 'JPG، PNG یا WEBP', 'انتخاب عکس') }}
+      </label>
       {% if topup.receipt_mode in ('any', 'both') %}
       <label class="form-field">متن رسید یا پیامک بانک <textarea name="receipt_text" rows="4" maxlength="1500" placeholder="مبلغ: ۲۵۰٬۰۰۰ تومان&#10;شماره پیگیری: ۱۲۳۴۵۶"{% if topup.receipt_mode == 'both' %} required{% endif %}></textarea></label>
       {% endif %}
@@ -73,8 +68,9 @@
   </div>
   {% endif %}
 
-  <div class="card">
-    <h2>شارژ کیف پول</h2>
+  <section class="settings-group">
+<h2 class="hub-group-title">شارژ کیف پول</h2>
+<div class="card">
     {% if not options.methods %}
     <p class="muted">شارژ از وب فعال نیست؛ از ربات شارژ کنید.</p>
     {% else %}
@@ -101,14 +97,15 @@
     </form>
     {% endif %}
   </div>
+</section>
 
   <div class="card card-flush">
     <div class="card-flush-head"><h2>شارژهای اخیر</h2></div>
-    <div class="table-wrap"><table class="table-compact table-list-sm">
+    <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
       <thead><tr><th>شماره</th><th>مبلغ</th><th class="col-status">وضعیت</th>
         <th class="li-head" scope="col"><span class="li-count">{{ recent | length | num }} شارژ</span></th></tr></thead>
       <tbody>{% for r in recent %}<tr>
-        <td class="li-title"><bdi dir="ltr">#{{ r.id }}</bdi></td>
+        <td class="li-title">شارژ {{ r.id | fa }}</td>
         <td class="cell-tight li-value"><bdi dir="ltr">{{ r.amount | money }}</bdi></td>
         <td class="cell-tight li-badge"><span class="badge {{ topup_tones.get(r.status, 'neutral') }}">{{ r.status_fa }}</span></td>
       </tr>{% else %}{{ empty_state('هنوز شارژی ثبت نشده است', 'wallet', colspan=3) }}{% endfor %}</tbody>
@@ -120,10 +117,10 @@
   {% if credit and credit.status in ('overdue', 'blocked') %}<div class="flash err" role="alert">صورت‌حساب عقب‌افتاده دارید؛ با شارژ کیف پول محدودیت‌ها برداشته می‌شود.</div>{% endif %}
   {% if credit and credit.usage.limit %}
   {% call stats() %}
-    {{ stat('سقف اعتبار', credit.usage.limit, ico_credit) }}
-    {{ stat('اعتبار استفاده‌شده', credit.usage.used, ico_credit) }}
-    {{ stat('اعتبار قابل استفاده', credit.usage.available, ico_credit) }}
-    {{ stat('موجودی کیف پول', balance, ico_wallet) }}
+    {{ stat('سقف اعتبار', credit.usage.limit) }}
+    {{ stat('اعتبار استفاده‌شده', credit.usage.used) }}
+    {{ stat('اعتبار قابل استفاده', credit.usage.available) }}
+    {{ stat('موجودی کیف پول', balance) }}
   {% endcall %}
   {% else %}
   <div class="card"><p class="muted">اعتباری برای شما تعریف نشده است.</p></div>
@@ -133,7 +130,7 @@
       <h2>صورت‌حساب‌ها</h2>
       <p class="muted">کیف پول را شارژ کنید؛ اول قدیمی‌ترین صورت‌حساب پرداخت می‌شود.</p>
     </div>
-    <div class="table-wrap"><table class="table-compact table-list-sm">
+    <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
       <thead><tr><th>دوره</th><th class="col-hide-sm">هزینه‌های دوره</th><th>مبلغ بدهی</th><th class="col-hide-sm">سررسید</th><th class="col-status">وضعیت</th>
         <th class="li-head" scope="col"><span class="li-count">{{ statements | length | num }} صورت‌حساب</span></th></tr></thead>
       <tbody>{% for st in statements %}<tr>
@@ -147,15 +144,15 @@
   </div>
 
 {% elif tab == 'charges' %}
-  {% call stats() %}{{ stat('موجودی کیف پول', balance, ico_wallet) }}{% endcall %}
+  {% call stats() %}{{ stat('موجودی کیف پول', balance) }}{% endcall %}
   <div class="card card-flush">
     <div class="card-flush-head"><h2>هزینه‌های PAYG</h2></div>
-    <div class="table-wrap"><table class="table-compact table-list-sm">
+    <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
       <thead><tr><th>تغییر</th><th class="col-hide-sm">کاربر</th><th class="col-hide-sm">زمان</th><th>مبلغ</th><th class="col-status">وضعیت</th>
         <th class="li-head" scope="col"><span class="li-count">هزینه‌ها</span></th></tr></thead>
       <tbody>{% for c in charges %}<tr>
         <td class="li-title">{{ charge_events.get(c.event, c.event) }}{% if c.quantity and c.quantity > 1 %} × <bdi dir="ltr">{{ c.quantity }}</bdi>{% endif %}</td>
-        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ c.pg_username or '—' }}</bdi><span class="li-only"> · <bdi dir="ltr">{{ c.created_at | datetime }}</bdi></span></td>
+        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ c.pg_username }}</bdi><span class="li-only"><bdi dir="ltr">{{ c.created_at | datetime }}</bdi></span></td>
         <td class="li-wide col-hide-sm mono"><bdi dir="ltr">{{ c.created_at | datetime }}</bdi></td>
         <td class="cell-tight li-value"><bdi dir="ltr">{{ c.amount | money }}</bdi></td>
         <td class="cell-tight li-badge"><span class="badge {{ charge_tones.get(c.status, 'neutral') }}">{{ charge_labels.get(c.status, c.status) }}</span></td>

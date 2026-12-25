@@ -1,24 +1,20 @@
 {# A list page of «تنظیمات پشتیبانی»: one row per item; «+» in the header opens the form. #}
-{% from "_ds.html" import ds_modal, ds_foot, item_row %}
-{% from "macros.html" import row_actions, empty_state %}
-<div class="card card-flush">
+{% from "_ds.html" import ds_modal, ds_foot, item_row, item_table %}
+{% from "macros.html" import empty_state %}
   {% if ticket_categories %}
-  <div class="item-list">
+{% call item_table(['دسته', '', '', ''], (ticket_categories | length | fa) ~ ' دسته') %}
   {% for c in ticket_categories %}
-  {% call item_row('', icon('tag'), c.title) %}
-    {% call row_actions() %}
+  {% call item_row('', c.title) %}
     <form method="post" action="/tickets/categories/{{ c.id }}/delete" data-confirm="دستهٔ «{{ c.title }}» حذف شود؟ تیکت‌های قبلی آن بدون دسته می‌مانند." data-confirm-title="حذف دسته" data-confirm-danger="1" data-confirm-label="حذف">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn btn-sm btn-danger">{{ icon('trash', 'btn-ico') }}حذف</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-  </div>
+{% endcall %}
   {% else %}
-  {{ empty_state('بدون دسته، مشتری مستقیم موضوع را می‌نویسد.', 'tag') }}
+  <div class="card">{{ empty_state('بدون دسته، مشتری مستقیم موضوع را می‌نویسد.', 'tag') }}</div>
   {% endif %}
-</div>
 {% call ds_modal('modal-ticket-category-new', 'tag', 'دستهٔ جدید') %}
 <form method="post" action="/tickets/categories/add" class="form-stack ds-body">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

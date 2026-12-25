@@ -223,7 +223,7 @@ class BrowserTests(AppPagesCase):
         self._with_browser({"/modal": _modal_page()}, check)
 
     def test_modal_title_stays_fixed_while_body_scrolls(self):
-        """Sticky frosted header: head is sticky inside .ui-modal-scroll."""
+        """Sticky solid header: head is sticky inside .ui-modal-scroll and hides what scrolls under it."""
 
         def check(browser, base):
             page = browser.new_page(viewport=MOBILE)
@@ -250,7 +250,7 @@ class BrowserTests(AppPagesCase):
                     sticky: style.position === 'sticky',
                     headFixed: Math.abs(before - after) < 1.5,
                     paddingBottom: pb,
-                    frosted: (style.backdropFilter || style.webkitBackdropFilter || '').includes('blur'),
+                    solid: /^rgb\\(/.test(style.backgroundColor),
                   };
                 }"""
             )
@@ -259,7 +259,7 @@ class BrowserTests(AppPagesCase):
             self.assertTrue(layout["formInsideScroll"], msg=layout)
             self.assertTrue(layout["sticky"], msg=layout)
             self.assertTrue(layout["headFixed"], msg=layout)
-            self.assertTrue(layout["frosted"], msg=layout)
+            self.assertTrue(layout["solid"], msg=layout)
             self.assertGreaterEqual(layout["paddingBottom"], 15, msg=layout)
 
         tall = _modal_page().replace(
@@ -307,8 +307,8 @@ class BrowserTests(AppPagesCase):
                     saveIsPanelChild: saveRow.parentElement === panel,
                     saveOutsideScroll: !scroll.contains(saveRow),
                     warnInsideScroll: scroll.contains(warnRow),
-                    saveFrosted: (saveStyle.backdropFilter || saveStyle.webkitBackdropFilter || '').includes('blur'),
-                    sameFrost: saveStyle.backgroundColor === headStyle.backgroundColor,
+                    saveSolid: /^rgb\\(/.test(saveStyle.backgroundColor),
+                    sameSurface: saveStyle.backgroundColor === headStyle.backgroundColor,
                     savePinned: Math.abs(saveBox.bottom - panelBox.bottom) < 2.5,
                     saveFixedWhileScroll: Math.abs(saveTopScrolled - saveTopAtStart) < 1.5,
                     warnMoved: Math.abs(warnTopScrolled - warnTopAtStart) > 40,
@@ -325,8 +325,8 @@ class BrowserTests(AppPagesCase):
             self.assertTrue(layout["saveIsPanelChild"], msg=layout)
             self.assertTrue(layout["saveOutsideScroll"], msg=layout)
             self.assertTrue(layout["warnInsideScroll"], msg=layout)
-            self.assertTrue(layout["saveFrosted"], msg=layout)
-            self.assertTrue(layout["sameFrost"], msg=layout)
+            self.assertTrue(layout["saveSolid"], msg=layout)
+            self.assertTrue(layout["sameSurface"], msg=layout)
             self.assertTrue(layout["savePinned"], msg=layout)
             self.assertTrue(layout["saveFixedWhileScroll"], msg=layout)
             self.assertTrue(layout["warnMoved"], msg=layout)

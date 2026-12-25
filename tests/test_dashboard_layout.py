@@ -31,7 +31,8 @@ class ConnectionBannerTests(unittest.TestCase):
     def test_every_failing_link_and_its_reason_is_one_banner(self) -> None:
         html = render("{{ connection_banner(tiles) }}", tiles=[BOT_DOWN, PG_UP, PG_DOWN])
         self.assertEqual(html.count('role="alert"'), 1)
-        self.assertIn("ربات تلگرام: عدم اتصال به تلگرام · پاسارگارد: اتصال به پاسارگارد برقرار نشد", html)
+        self.assertIn("<span>ربات تلگرام: عدم اتصال به تلگرام</span>", html)
+        self.assertIn("<span>پاسارگارد: اتصال به پاسارگارد برقرار نشد</span>", html)
         self.assertNotIn("آنلاین", html)
 
     def test_check_leads_to_the_first_failing_link(self) -> None:
@@ -100,13 +101,13 @@ class DashboardOrderTests(unittest.TestCase):
 
     def test_figures_and_work_come_before_connection_tiles(self) -> None:
         html = self.dashboard(bot_ok=True)
-        self.assertLess(html.index("home-action-card"), html.index("kpi-strip"))
-        self.assertLess(html.index("kpi-strip"), html.index("status-box"))
+        self.assertLess(html.index("home-work"), html.index("home-glance"))
+        self.assertLess(html.index("home-glance"), html.index("status-box"))
         self.assertNotIn('role="alert"', html)
 
     def test_a_failing_link_is_announced_above_the_figures(self) -> None:
         html = self.dashboard(bot_ok=False)
-        self.assertLess(html.index('role="alert"'), html.index("kpi-strip"))
+        self.assertLess(html.index('role="alert"'), html.index("home-glance"))
         self.assertIn("ربات تلگرام: عدم اتصال به تلگرام", html)
 
 

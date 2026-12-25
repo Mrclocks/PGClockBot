@@ -45,20 +45,17 @@ def render(**overrides: object) -> str:
 
 
 class DashboardRenderTests(unittest.TestCase):
-    def test_kpi_strip_shows_today_sales_users_receipts_and_tickets(self) -> None:
+    def test_today_shows_sales_and_new_people_and_counts_waiting_work_once(self) -> None:
         html = render()
-        for expected in ("۴٬۸۲۰", "۳۷", "۱۸۲", "رسید منتظر", "تیکت باز"):
+        for expected in ("۴٬۸۲۰", "۳۷", "۱۸۲"):
             self.assertIn(expected, html)
+        # Receipts and tickets are rows of «منتظر شما» with their number; a second counter would say it twice.
+        self.assertNotIn("رسید منتظر", html)
+        self.assertNotIn("تیکت باز", html)
 
-    def test_receipt_and_ticket_cards_link_only_for_staff_who_can_open_those_pages(self) -> None:
-        closed = render(kpi_links={"payments": False, "tickets": False})
-        self.assertNotIn('href="/finance?tab=waiting"', closed)
-        self.assertNotIn('href="/tickets"', closed)
-        self.assertIn("رسید منتظر", closed)
-        mixed = render(kpi_links={"payments": False, "tickets": True})
-        self.assertNotIn('href="/finance?tab=waiting"', mixed)
-        self.assertIn('href="/tickets"', mixed)
-        self.assertNotIn('href="/tickets"', render())
+    def test_the_sales_card_links_only_for_staff_who_can_open_the_report(self) -> None:
+        self.assertNotIn('href="/finance?tab=reports"', render(kpi_links={"payments": False, "tickets": True}))
+        self.assertIn('href="/finance?tab=reports"', render(kpi_links={"payments": True, "tickets": False}))
 
     def test_kpi_links_follow_the_staff_permissions(self) -> None:
         from app.api.home_pages import kpi_links
@@ -86,7 +83,7 @@ class DashboardRenderTests(unittest.TestCase):
         html = render(update={"update_available": True, "remote_version": "0.4.12"})
         self.assertIn("نسخهٔ جدید", html)
         self.assertIn('href="/settings?tab=update"', html)
-        status_row = html.split('class="status-box card"', 1)[1].split("</div>\n</div>", 1)[0]
+        status_row = html.split('class="ds status-box"', 1)[1].split("</div>\n</div>", 1)[0]
         self.assertNotIn("نسخهٔ جدید", status_row)
         self.assertLess(html.index("نسخهٔ جدید"), html.index("فروش امروز"))
 

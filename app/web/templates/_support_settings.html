@@ -14,8 +14,8 @@
 <div class="ds ds-settings">
 {% if shown %}
 {% call(slot) page_header('tickets', area_section_title(rows, shown, 'تنظیمات پشتیبانی'), help='tickets', back='/tickets?supports=1', back_label='تنظیمات پشتیبانی') %}
-  {%- if slot == 'primary' and shown == 'canned' %}<button type="button" class="btn" data-modal-open="modal-canned-new">{{ act_label('پاسخ جدید', 'پاسخ') }}</button>
-  {%- elif slot == 'primary' and shown == 'categories' %}<button type="button" class="btn" data-modal-open="modal-ticket-category-new">{{ act_label('دستهٔ جدید', 'دسته') }}</button>
+  {%- if slot == 'primary' and shown == 'canned' %}<button type="button" class="btn" data-modal-open="modal-canned-new">{{ act_label('پاسخ جدید') }}</button>
+  {%- elif slot == 'primary' and shown == 'categories' %}<button type="button" class="btn" data-modal-open="modal-ticket-category-new">{{ act_label('دستهٔ جدید') }}</button>
   {%- endif %}
 {% endcall %}
 {% else %}

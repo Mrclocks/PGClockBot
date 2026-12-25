@@ -1,10 +1,10 @@
 {# PG overview widgets — single root #pg-dash for /pg/body swap.
    The owner sees the panel's server, live traffic, users and nodes; a reseller or panel staff
    sees only their quota and the users they own (view.counts), never panel-wide figures. #}
-{% from "macros.html" import card_title %}
+{% from "macros.html" import group_head %}
 {% from "_home_widgets.html" import status_tiles %}
 <div id="pg-dash" class="pg-dash home-dash">
-{% if request is defined and request.url.path == '/pg/body' %}{% include "_pg_connection_notice.html" %}{% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}{% endif %}
+{% if request is defined and request.url.path == '/pg/body' %}{% include "_pg_connection_notice.html" %}{% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}{% endif %}
 {% set uc = view.counts if view else none %}
 {% set can_users = 'pg_users' in (pg_perms or []) %}
 
@@ -56,13 +56,13 @@
   {{ pg_overview_limit_board(ov) }}
   {% if uc %}
   {{ user_kpis(uc, true, can_users, view.counts_known) }}
-  <section class="card" aria-label="وضعیت کاربران من">
-    <header class="ov-head">{{ card_title('users', 'وضعیت کاربران من') }}</header>
-    {{ share_bar(view) }}
+  <section class="settings-group" aria-label="وضعیت کاربران من">
+    {{ group_head('وضعیت کاربران من') }}
+    <div class="card">{{ share_bar(view) }}</div>
   </section>
   {% endif %}
   {% elif ov.error %}
-  <div class="flash err">{{ ov.error }}</div>
+  {% from "macros.html" import error_flash %}{{ error_flash(ov.error) }}
   {% endif %}
 
 {% else %}
@@ -75,37 +75,21 @@
 
 {% set ov_nodes = (nodes_overview.nodes if nodes_overview else nodes) if (nodes_overview or nodes is defined) else [] %}
 {% set live = (nodes_overview.live if nodes_overview else none) or {} %}
-<section class="card ov-traffic" aria-label="ترافیک زنده" data-pg-live data-metrics-url="/pg/metrics"{% if live.rate_up is number %} data-seed-up="{{ live.rate_up|int }}"{% endif %}{% if live.rate_down is number %} data-seed-down="{{ live.rate_down|int }}"{% endif %}>
-  <header class="ov-head">
-    {{ card_title('traffic', 'ترافیک زنده') }}
-    <span class="ov-live"><i aria-hidden="true"></i>مجموع همهٔ نودها</span>
-  </header>
-  <div class="ov-rates">
-    <div class="ov-rate" data-dir="up">
-      <small>آپلود</small>
-      <strong dir="ltr"><span data-live-up-num>{{ (live.rate_up_num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-up-unit>{{ live.rate_up_unit or '' }}</i></strong>
+<section class="settings-group ov-traffic" aria-label="ترافیک زنده" data-pg-live data-metrics-url="/pg/metrics"{% if live.rate_up is number %} data-seed-up="{{ live.rate_up|int }}"{% endif %}{% if live.rate_down is number %} data-seed-down="{{ live.rate_down|int }}"{% endif %}>
+  {% call group_head('ترافیک زنده') %}<span class="ov-live"><i aria-hidden="true"></i>مجموع همهٔ نودها</span>{% endcall %}
+  <div class="ov-rates" data-live-chart>
+    {%- for dir, label, num, unit in [('down', 'دانلود', live.rate_down_num, live.rate_down_unit), ('up', 'آپلود', live.rate_up_num, live.rate_up_unit)] %}
+    <div class="ov-rate" data-dir="{{ dir }}">
+      <span class="stat-card-label">{{ label }}</span>
+      <strong dir="ltr"><span data-live-{{ dir }}-num>{{ (num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-{{ dir }}-unit>{{ unit or '' }}</i></strong>
+      <svg class="ov-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="نمودار {{ label }} ۵ دقیقهٔ اخیر">
+        <polygon class="ov-spark-fill" points="0,60 0,59 300,59 300,60" data-spark-fill="{{ dir }}"/>
+        <polyline points="0,59 300,59" data-spark="{{ dir }}"/>
+      </svg>
     </div>
-    <div class="ov-rate" data-dir="down">
-      <small>دانلود</small>
-      <strong dir="ltr"><span data-live-down-num>{{ (live.rate_down_num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-down-unit>{{ live.rate_down_unit or '' }}</i></strong>
-    </div>
+    {%- endfor %}
   </div>
-  <div class="ov-chart" data-live-chart>
-    <div class="ov-chart-head">
-      <ul class="ov-chart-legend">
-        <li data-dir="up"><i aria-hidden="true"></i>آپلود</li>
-        <li data-dir="down"><i aria-hidden="true"></i>دانلود</li>
-      </ul>
-      <span class="muted">بیشینه <b data-live-peak>—</b></span>
-      <span class="muted ov-chart-span">۵ دقیقهٔ اخیر</span>
-    </div>
-    <svg class="ov-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="نمودار ترافیک ۵ دقیقهٔ اخیر" data-live-spark>
-      <polygon class="ov-spark-fill ov-spark-down" points="" data-spark-fill="down"/>
-      <polygon class="ov-spark-fill ov-spark-up" points="" data-spark-fill="up"/>
-      <polyline class="ov-spark-down" points="" data-spark="down"/>
-      <polyline class="ov-spark-up" points="" data-spark="up"/>
-    </svg>
-  </div>
+  <p class="ov-rates-foot">بیشترین در ۵ دقیقهٔ اخیر: <b data-live-peak>—</b></p>
 </section>
 
 {% if view %}
@@ -117,8 +101,9 @@
 {{ user_kpis(uc, false, can_users, view.counts_known) }}
 {% endif %}
 
-<section class="card" aria-label="کاربران و اجزای پنل">
-  <header class="ov-head">{{ card_title('users', 'کاربران و اجزای پنل') }}</header>
+<section class="settings-group" aria-label="کاربران و اجزای پنل">
+  {{ group_head('کاربران و اجزای پنل') }}
+  <div class="card">
   {% if view %}{{ share_bar(view) }}{% endif %}
   <dl class="ov-facts">
     <div><dt>ادمین‌ها</dt><dd>{{ '—' if counts.admins is none else counts.admins | num }}</dd></div>
@@ -126,13 +111,12 @@
     <div><dt>هاست‌ها</dt><dd>{{ '—' if counts.hosts is none else counts.hosts | num }}</dd></div>
     <div><dt>نودها</dt><dd>{{ '—' if counts.nodes is none else counts.nodes | num }}</dd></div>
   </dl>
+  </div>
 </section>
 
-<section class="card ov-nodes" aria-label="نودها">
-  <header class="ov-head">
-    {{ card_title('nodes', 'نودها') }}
-    {% if 'pg_nodes' in (pg_perms or []) %}<a class="ov-more" href="/pg/nodes">همه</a>{% endif %}
-  </header>
+<section class="settings-group ov-nodes" aria-label="نودها">
+  {% call group_head('نودها') %}{% if 'pg_nodes' in (pg_perms or []) %}<a class="ov-more" href="/pg/nodes">همه</a>{% endif %}{% endcall %}
+  <div class="card">
   {% if not ov_nodes %}
   <p class="muted ov-empty">نودی نیست.</p>
   {% else %}
@@ -148,7 +132,6 @@
     <article class="ov-node" data-node-id="{{ n.get('id') if n.get('id') is not none else 'i' ~ loop.index0 }}">
       <div class="ov-node-name">
         <strong>{{ n.get('name') or '—' }}</strong>
-        {% if n.get('id') is not none %}<span class="muted mono" dir="ltr">#{{ n.get('id') }}</span>{% endif %}
         <span class="badge {% if sk == 'ok' %}connected{% elif sk == 'warn' %}connecting{% elif sk == 'err' %}danger{% else %}neutral{% endif %}" data-node-status>{{ n.get('status') or '—' }}</span>
       </div>
       <div class="ov-meter" data-meter="cpu" data-tone="{{ n.get('cpu_tone') or 'neutral' }}">
@@ -160,13 +143,14 @@
         <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ mem_p }}"></i></div>
       </div>
       <dl class="ov-node-traffic">
-        <div><dt>ترافیک امروز</dt><dd dir="ltr"><span data-node-f="traffic_up">{{ (tup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tup.get('unit') or '' }}</span> ↑ · <span data-node-f="traffic_down">{{ (tdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tdn.get('unit') or '' }}</span> ↓</dd></div>
-        <div><dt>نرخ زنده</dt><dd dir="ltr"><span data-node-f="rate_up_parts">{{ (rup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rup.get('unit') or '' }}</span> ↑ · <span data-node-f="rate_down_parts">{{ (rdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rdn.get('unit') or '' }}</span> ↓</dd></div>
+        <div><dt>ترافیک امروز</dt><dd><bdi data-node-f="traffic_up">{{ (tup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tup.get('unit') or '' }}</bdi> ↑ · <bdi data-node-f="traffic_down">{{ (tdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tdn.get('unit') or '' }}</bdi> ↓</dd></div>
+        <div><dt>نرخ زنده</dt><dd><bdi data-node-f="rate_up_parts">{{ (rup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rup.get('unit') or '' }}</bdi> ↑ · <bdi data-node-f="rate_down_parts">{{ (rdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rdn.get('unit') or '' }}</bdi> ↓</dd></div>
       </dl>
     </article>
     {% endfor %}
   </div>
   {% endif %}
+  </div>
 </section>
 {% endif %}
 </div>

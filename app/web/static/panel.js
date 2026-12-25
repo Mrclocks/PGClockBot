@@ -99,6 +99,7 @@ function readCsrfToken() {
       /* Real mutation is about to leave the page (fetch → assign/reload). Arm
          here — not on the earlier data-confirm submit that only opens the modal. */
       armPanelNavClock();
+      if (window.panelPlace) window.panelPlace.remember(form);
       var action = form.getAttribute('action') || form.action || window.location.href;
       var method = (form.getAttribute('method') || form.method || 'post').toLowerCase();
       if (method !== 'get') method = 'post';
@@ -450,6 +451,7 @@ function readCsrfToken() {
         const metaScheme = document.getElementById('meta-color-scheme');
         if (metaColor) metaColor.setAttribute('content', dark ? '#000000' : '#f2f2f7');
         if (metaScheme) metaScheme.setAttribute('content', dark ? 'dark' : 'light');
+        document.getElementById('panel-manifest')?.setAttribute('href', '/manifest.webmanifest' + (dark ? '' : '?theme=light'));
       }
       apply();
       if (menu) {
@@ -747,7 +749,6 @@ function readCsrfToken() {
         || (sel.closest('.actions') && !sel.classList.contains('select-block'))
       );
       wrap.className = 'ui-select' + (useSm ? ' ui-select-sm' : '');
-      if (sel.classList.contains('users-svc-select')) wrap.classList.add('users-svc-ui');
       if (sel.disabled) wrap.classList.add('is-disabled');
 
       /* Build custom UI first, then park the native <select> outside any <label>.
@@ -775,7 +776,7 @@ function readCsrfToken() {
       wrap.appendChild(toggle);
 
       const menu = document.createElement('div');
-      menu.className = 'ui-select-menu' + (sel.classList.contains('users-svc-select') ? ' users-svc-boxed' : '');
+      menu.className = 'ui-select-menu';
       menu.setAttribute('role', 'listbox');
       menu.hidden = true;
       wrap.appendChild(menu);
@@ -852,11 +853,9 @@ function readCsrfToken() {
         });
         syncMirror();
         syncDisabled();
-        syncUsersSvcToggleAlert();
       }
       function rebuildOptions(){
         menu.innerHTML = '';
-        const isUsersSvc = sel.classList.contains('users-svc-select');
         const isColorTag = sel.classList.contains('color-tag-select');
         Array.from(sel.options).forEach(opt => {
           if (opt.disabled && opt.value === '' && !opt.textContent.trim()) return;
@@ -872,18 +871,7 @@ function readCsrfToken() {
             btn.style.color = tagColor;
             btn.style.fontWeight = '600';
           }
-          if (isUsersSvc) {
-            const optLabel = document.createElement('span');
-            optLabel.className = 'users-svc-menu-label';
-            optLabel.textContent = opt.textContent;
-            btn.appendChild(optLabel);
-            if (opt.getAttribute('data-alert') === '1') {
-              const dot = document.createElement('span');
-              dot.className = 'alert-dot';
-              dot.setAttribute('aria-hidden', 'true');
-              btn.appendChild(dot);
-            }
-          } else if (isColorTag && tagColor) {
+          if (isColorTag && tagColor) {
             const optLabel = document.createElement('span');
             optLabel.className = 'color-tag-menu-label';
             optLabel.textContent = opt.textContent;
@@ -920,24 +908,6 @@ function readCsrfToken() {
           menu.appendChild(btn);
         });
         syncLabel();
-      }
-      function syncUsersSvcToggleAlert(){
-        if (!sel.classList.contains('users-svc-select')) return;
-        const opt = sel.options[sel.selectedIndex];
-        const hasAlert = !!(opt && opt.getAttribute('data-alert') === '1');
-        let dot = toggle.querySelector(':scope > .alert-dot');
-        if (hasAlert) {
-          if (!dot) {
-            dot = document.createElement('span');
-            dot.className = 'alert-dot';
-            dot.setAttribute('aria-hidden', 'true');
-            const caretEl = toggle.querySelector('.ui-select-caret');
-            if (caretEl) toggle.insertBefore(dot, caretEl);
-            else toggle.appendChild(dot);
-          }
-        } else if (dot) {
-          dot.remove();
-        }
       }
       rebuildOptions();
       toggle.addEventListener('click', (ev) => {
@@ -1377,7 +1347,7 @@ function readCsrfToken() {
       if (modalScrollLockDepth <= 0) return;
       modalScrollLockDepth -= 1;
       if (modalScrollLockDepth > 0) return;
-      if (document.querySelector('.ui-modal.open')) {
+      if (document.querySelector('.ui-modal.open:not([data-beside])')) {
         modalScrollLockDepth = 1;
         return;
       }
@@ -1454,6 +1424,9 @@ function readCsrfToken() {
       el.classList.add('is-front');
     }
     window.bringModalToFront = bringModalToFront;
+    function bringModalUnder(el, top){
+      el.style.zIndex = String((parseInt(top.style.zIndex, 10) || 4020) - 10);
+    }
     /* Forms that swap their visible panel (plan modal) re-pin the matching save bar. */
     window.pinModalStickySave = pinModalStickySave;
     window.topOpenModal = topOpenModal;
@@ -1472,9 +1445,11 @@ function readCsrfToken() {
         if (ae && el.contains(ae) && typeof ae.blur === 'function') ae.blur();
       } catch (_) {}
       el.hidden = true;
-      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled');
+      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled', 'is-step', 'is-back');
       try { el.style.zIndex = ''; } catch (_) {}
       restoreModalHome(el);
+      const wasBeside = !!window.panelSideCard && window.panelSideCard.leave(el);
+      if (!isReplacingModal && !document.querySelector('.ui-modal.open') && window.panelWindows) window.panelWindows.revealWaiting();
       /* After closing a stacked confirm, re-mark the remaining top modal. */
       const still = topOpenModal();
       if (still) still.classList.add('is-front');
@@ -1491,9 +1466,10 @@ function readCsrfToken() {
           u.searchParams.delete('modal');
           u.searchParams.delete('uid');
           const next = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
-          window.history.replaceState({}, '', next);
+          window.history.replaceState(window.history.state, '', next);
         } catch (e) {}
       }
+      if (wasBeside) return;
       if (wasOpen) unlockPageScroll();
       else if (!document.querySelector('.ui-modal.open')) {
         modalScrollLockDepth = 0;
@@ -1501,6 +1477,8 @@ function readCsrfToken() {
       }
     }
 
+    /* A window taking the place of another: the one that waits under both stays waiting. */
+    let isReplacingModal = false;
     function closeModal(el, opts){
       if (!el) return;
       const instant = !!(opts && opts.instant) || prefersReducedMotion();
@@ -1514,6 +1492,11 @@ function readCsrfToken() {
         return;
       }
       el.classList.add('is-closing');
+      /* The window under it is already back while this one fades out. */
+      if (el.classList.contains('is-step') && window.panelWindows) {
+        const under = window.panelWindows.revealWaiting();
+        if (under) bringModalUnder(under, el);
+      }
       let done = false;
       const finish = () => {
         if (done) return;
@@ -1555,7 +1538,7 @@ function readCsrfToken() {
         const u = new URL(window.location.href);
         (keys || []).forEach((k) => u.searchParams.delete(k));
         const next = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
-        window.history.replaceState({}, '', next);
+        window.history.replaceState(window.history.state, '', next);
       } catch (e) {}
     }
     function closeModalSoft(el){
@@ -1584,9 +1567,14 @@ function readCsrfToken() {
       /* opts.stack: open on top without dismissing the caller (confirm over edit). */
       const stack = !!opts.stack;
       if (!stack) {
+        /* Opened from inside another window: that one waits (window-stack.js). Any other open window is replaced. */
+        const host = window.panelWindows ? window.panelWindows.hostOf(el, opts.from) : null;
+        isReplacingModal = true;
         document.querySelectorAll('.ui-modal.open').forEach((m) => {
-          if (m !== el) closeModal(m, { instant: true });
+          if (m !== el && m !== host) closeModal(m, { instant: true });
         });
+        isReplacingModal = false;
+        if (host) window.panelWindows.hold(host, el);
       } else {
         el.classList.add('is-stack');
       }
@@ -1598,13 +1586,16 @@ function readCsrfToken() {
       });
       el.classList.remove('is-closing', 'is-settled');
       el.hidden = false;
+      /* A card opened from a list row on a wide screen stands beside the list, which stays in use (side-card.js). */
+      const isBeside = !!window.panelSideCard && window.panelSideCard.place(el, opts.from);
       el.classList.add('open');
       settleModalAfterOpen(el);
       /* Must run AFTER .open so maxZ scans include siblings; re-appends to body end. */
       bringModalToFront(el, opts);
-      lockPageScroll();
+      if (!isBeside) lockPageScroll();
       /* Ensure every select in this modal is custom (covers late DOM / fragments) */
       enhanceAllSelects(el);
+      if (window.panelWindows) window.panelWindows.opened(el, opts.from);
       /* Never autofocus inputs/buttons — mobile keyboards must only open on user tap. */
     }
     window.openModal = openModal;
@@ -1658,7 +1649,7 @@ function readCsrfToken() {
         const loadTitle = openBtn.getAttribute('data-edit-title') || openBtn.getAttribute('data-modal-load-title');
         try { closeRowActions(); } catch (_) {}
         try { closeUiSelects(); } catch (_) {}
-        openModal(modalId);
+        openModal(modalId, { from: openBtn });
         if (loadUrl) {
           document.dispatchEvent(new CustomEvent('panel:modal-load', {
             detail: { id: modalId, url: loadUrl, target: loadTarget, title: loadTitle, button: openBtn },
@@ -1752,18 +1743,6 @@ function readCsrfToken() {
       }
     });
 
-    /* Upload box file name preview */
-    document.addEventListener('change', (e) => {
-      const input = e.target;
-      if (!input || input.type !== 'file') return;
-      const box = input.closest('.upload-box');
-      if (!box) return;
-      const nameEl = box.querySelector('[data-upload-name]');
-      const file = input.files && input.files[0];
-      if (nameEl) nameEl.textContent = file ? file.name : 'فایلی انتخاب نشده';
-      box.classList.toggle('has-file', !!file);
-    });
-
     /* Multipart forms: progress bar inside upload boxes + success toast */
     (function initUploadProgress(){
       function ensureProgress(box){
@@ -1784,6 +1763,7 @@ function readCsrfToken() {
         wrap.hidden = false;
         if (bar) bar.style.setProperty('--p', String(Math.max(0, Math.min(100, pct))));
         box.classList.add('is-uploading');
+        if (window.PGClockUploadBox) window.PGClockUploadBox.showProgress(box, pct);
       }
       function clearProgress(box){
         const wrap = box.querySelector('.upload-box-progress');
@@ -2357,7 +2337,7 @@ function readCsrfToken() {
           '<label class="form-field" id="confirm-reason-wrap">' +
             '<span id="confirm-reason-label">' + escapeHtml(label) + '</span>' +
             '<textarea id="confirm-reason" name="confirm_reason" rows="3" ' +
-              'placeholder="حداقل ' + min + ' کاراکتر" autocomplete="off"></textarea>' +
+              'placeholder="حداقل ' + Number(min).toLocaleString('fa-IR') + ' کاراکتر" autocomplete="off"></textarea>' +
           '</label>';
         const input = document.getElementById('confirm-reason');
         if (input) {
@@ -2462,7 +2442,7 @@ function readCsrfToken() {
             const v = commitReasonInput(reasonInput);
             const min = activeReasonMin || 3;
             if (reasonCharLen(v) < min) {
-              showReasonError(reasonInput, activeReasonLabel + ' باید حداقل ' + min + ' کاراکتر باشد.');
+              showReasonError(reasonInput, activeReasonLabel + ' باید حداقل ' + Number(min).toLocaleString('fa-IR') + ' کاراکتر باشد.');
               return;
             }
             clearReasonError();
@@ -2842,13 +2822,13 @@ function readCsrfToken() {
         });
       }
 
-      function openDismiss(alertKey, entityId) {
+      function openDismiss(alertKey, entityId, opener) {
         keyInput.value = alertKey || '';
         if (entityInput) entityInput.value = entityId || '';
         if (returnInput) returnInput.value = window.location.pathname + window.location.search;
         radios.forEach((r) => { r.checked = r.getAttribute('data-inbox-mode') === '24h'; });
         syncSelected();
-        if (typeof openModal === 'function') openModal('modal-inbox-dismiss');
+        if (typeof openModal === 'function') openModal('modal-inbox-dismiss', { from: opener });
         else {
           modal.hidden = false;
           modal.classList.add('open');
@@ -2878,12 +2858,7 @@ function readCsrfToken() {
         const btn = e.target.closest('[data-inbox-dismiss]');
         if (!btn) return;
         e.preventDefault();
-        openDismiss(btn.getAttribute('data-inbox-dismiss'), btn.getAttribute('data-inbox-entity') || '');
-        /* From the header's action-center modal the dismiss dialog takes its place, like any modal opened
-           from a fragment modal. */
-        const host = btn.closest('.ui-modal');
-        const hostClose = host && host !== modal ? host.querySelector('[data-modal-close]') : null;
-        if (hostClose) setTimeout(() => { hostClose.click(); }, 0);
+        openDismiss(btn.getAttribute('data-inbox-dismiss'), btn.getAttribute('data-inbox-entity') || '', btn);
       });
 
       const resetForm = document.getElementById('form-inbox-dismiss-reset');
@@ -3855,7 +3830,6 @@ const root = document.getElementById('upd-root');
   const stepEl = document.getElementById('upd-step');
   const stateEl = document.getElementById('upd-state-label');
   const toEl = document.getElementById('upd-to');
-  const fromEl = document.getElementById('upd-from');
   const ops = document.getElementById('upd-ops');
   const channelSelect = document.getElementById('upd-channel');
   const migrationFlash = document.getElementById('upd-migration-flash');
@@ -3864,8 +3838,11 @@ const root = document.getElementById('upd-root');
   const localVerEl = document.getElementById('upd-local-ver');
   const localBox = document.getElementById('upd-local-box');
   const hero = document.getElementById('upd-hero');
-  const arrowEl = document.getElementById('upd-arrow');
-  const remoteCap = document.getElementById('upd-remote-cap');
+  const channelLine = document.getElementById('upd-channel-line');
+  const goDevBtn = document.getElementById('upd-go-dev');
+  const stages = document.getElementById('upd-stages');
+  const waitEl = document.getElementById('upd-wait');
+  const noteIcons = document.getElementById('upd-note-icons');
   const channelSeg = document.getElementById('upd-channel-seg');
   const channelLabelEl = document.getElementById('upd-channel-label');
   const idleNote = document.getElementById('upd-idle-note');
@@ -3874,6 +3851,7 @@ const root = document.getElementById('upd-root');
   const changelogTitle = document.getElementById('upd-changelog-title');
   const changelogCount = document.getElementById('upd-changelog-count');
   const changelogMore = document.getElementById('upd-changelog-more');
+  const changelogMoreBox = document.getElementById('upd-changelog-more-box');
   const NOTE_LIMIT = 5;
   const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
   let timer = null;
@@ -3890,6 +3868,10 @@ const root = document.getElementById('upd-root');
   let migrationBlocked = root && root.dataset.migrationBlocked === '1';
   let blockLeave = false;
   let channelBusy = false;
+  let shownPercent = 0;
+  const RETRY_LABEL = 'تلاش دوباره';
+  // The four stages under the clock, by the step the server reports.
+  const STAGE_OF_STEP = { prepare: 0, fetch: 0, backup: 1, deps: 2, pull: 2, restart: 3, done: 4 };
 
   function updateFetchHeaders(){
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
@@ -3951,56 +3933,98 @@ const root = document.getElementById('upd-root');
 
   function setBusy(busy, label){
     if (startBtn) {
-      startBtn.hidden = false;
-      if (busy) {
-        startBtn.disabled = true;
-        setButtonText(startBtn, label || 'در حال اجرا…');
-      } else if (migrationBlocked) {
-        startBtn.disabled = true;
-        setButtonText(startBtn, 'آپدیت بلاک شد');
-      } else {
-        const retry = label === 'تلاش دوباره';
-        startBtn.disabled = !canStart && !retry;
-        startBtn.hidden = !canStart && !retry;
-        setButtonText(startBtn, retry ? 'تلاش دوباره' : ('نصب v' + targetRemote));
-      }
+      const retry = !busy && label === RETRY_LABEL;
+      startBtn.disabled = busy || migrationBlocked || (!canStart && !retry);
+      startBtn.hidden = !busy && !retry && (migrationBlocked || !canStart);
+      setButtonText(startBtn, busy ? (label || 'در حال اجرا…') : (retry ? RETRY_LABEL : 'نصب'));
     }
     if (channelSelect) channelSelect.disabled = !!busy || channelBusy;
     syncChannelSeg();
     if (busy) setBlockLeave(true);
   }
 
-  // Old → new while an update waits or runs; only the installed version otherwise.
-  function setVersionView(upgrading, caption, version){
+  // The number is the version that waits or could not be installed; otherwise the installed one with its channel.
+  function setVersionView(upgrading, version){
     if (localBox) localBox.hidden = !upgrading;
-    if (arrowEl) arrowEl.hidden = !upgrading;
-    if (remoteCap) remoteCap.textContent = caption;
-    if (remoteVerEl && version) remoteVerEl.textContent = 'v' + version;
+    if (channelLine) channelLine.hidden = upgrading;
+    if (remoteVerEl && version) remoteVerEl.textContent = version;
+  }
+
+  /** A notice under the card: one sentence, and the rest behind «جزئیات». An empty head hides it. */
+  function setNotice(box, kind, head, text){
+    if (!box) return;
+    box.hidden = !head;
+    box.className = 'flash ' + kind;
+    const more = box.querySelector('details'), only = box.querySelector('[data-only]');
+    if (!more || !only) { box.textContent = head || ''; return; }
+    more.hidden = !text;
+    more.open = false;
+    only.hidden = !!text;
+    only.textContent = head || '';
+    more.querySelector('[data-head]').textContent = head || '';
+    more.querySelector('[data-text]').textContent = text || '';
+  }
+
+  function showFailure(message){
+    const reason = String(message || 'نصب کامل نشد.');
+    const mark = reason.includes('؛ ') ? '؛ ' : '. ';
+    const cut = reason.indexOf(mark);
+    setNotice(versionFlash, 'err', cut < 0 ? reason : reason.slice(0, cut), cut < 0 ? '' : reason.slice(cut + mark.length));
+    setTone('err');
+    if (stateEl) stateEl.textContent = 'نصب نشد';
+    if (goDevBtn) goDevBtn.hidden = true;
+    if (idleNote) idleNote.hidden = false;
+    setVersionView(true, String((toEl && toEl.textContent !== '—' && toEl.textContent) || targetRemote || ''));
+    canStart = true;
+    setBlockLeave(false);
+    setBusy(false, RETRY_LABEL);
+  }
+
+  // The clock never turns back: the server backs up after it fetched, though that step has the smaller percent.
+  function setProgress(percent){
+    shownPercent = Math.max(shownPercent, Math.min(100, Number(percent) || 0));
+    if (fill) {
+      fill.style.setProperty('--p', String(shownPercent));
+      fill.setAttribute('aria-valuenow', String(shownPercent));
+    }
+    if (percentEl) percentEl.textContent = faNum(shownPercent) + '٪';
+  }
+
+  function setStage(key){
+    if (!stages) return;
+    const current = STAGE_OF_STEP[key] || 0;
+    stages.querySelectorAll('[data-state]').forEach(function (row, index) {
+      row.dataset.state = index < current ? 'done' : (index === current ? 'now' : 'next');
+    });
   }
 
   function noteRow(item, index){
-    const tag = item.topic ? '<span class="upd-tag">' + escapeHtml(item.topic) + '</span>' : '';
+    const tag = item.topic ? '<span class="hub-label upd-tag">' + escapeHtml(item.topic) + '</span>' : '';
     const refs = (item.refs || []).length ? ' <bdi dir="ltr">' + escapeHtml(item.refs.join(' ')) + '</bdi>' : '';
-    return '<div class="upd-note-row" data-tone="' + escapeHtml(item.tone || 'topic') + '"' +
-      (index >= NOTE_LIMIT ? ' data-more hidden' : '') + '>' + tag + '<p>' + escapeHtml(item.text) + refs + '</p></div>';
+    const known = noteIcons ? [...noteIcons.content.children] : [];
+    const tile = known.find(function (el) { return el.dataset.icon === item.icon; }) || known[0];
+    return '<div class="hub-row upd-note-row" data-tone="' + escapeHtml(item.tone || 'topic') + '"' +
+      (index >= NOTE_LIMIT ? ' data-more hidden' : '') + '>' + (tile ? tile.innerHTML : '') +
+      '<span class="hub-text">' + tag + '<p>' + escapeHtml(item.text) + refs + '</p></span></div>';
   }
 
-  function renderChangelog(cl){
+  function renderChangelog(cl, upgrading){
     if (!changelogRoot || !changelogBlocks) return;
     const blocks = (cl && cl.has_notes && cl.blocks) || [];
     changelogRoot.hidden = !blocks.length;
-    if (changelogTitle && cl && cl.title) changelogTitle.textContent = cl.title;
+    if (changelogTitle) changelogTitle.textContent = upgrading ? 'تازه‌ها' : 'در این نسخه';
     let index = 0;
     changelogBlocks.innerHTML = blocks.map(function (block) {
-      const head = blocks.length > 1 ? '<p class="upd-notes-ver" dir="ltr">v' + escapeHtml(block.version) + '</p>' : '';
+      const head = blocks.length > 1 ? '<p class="upd-notes-ver"' + (index >= NOTE_LIMIT ? ' data-more hidden' : '') +
+        '>نسخهٔ <bdi dir="ltr">' + escapeHtml(block.version) + '</bdi></p>' : '';
       return head + (block.items || []).map(function (item) { return noteRow(item, index++); }).join('');
     }).join('');
-    if (changelogCount) changelogCount.textContent = index ? faNum(index) + ' تغییر' : '';
+    if (changelogCount) changelogCount.textContent = faNum(index) + ' تغییر';
     if (changelogMore) {
       changelogMore.hidden = index <= NOTE_LIMIT;
       changelogMore.setAttribute('aria-expanded', 'false');
-      changelogMore.textContent = 'نمایش همهٔ ' + faNum(index) + ' تغییر';
     }
+    if (changelogMoreBox) changelogMoreBox.hidden = index <= NOTE_LIMIT;
   }
 
   function applyChannelPayload(data){
@@ -4008,58 +4032,33 @@ const root = document.getElementById('upd-root');
     const pre = (data && data.migration_preflight) || {};
     const chLabel = data.channel_label || info.channel_label || (data.channel === 'dev' ? 'توسعه' : 'پایدار');
     const checkMsg = data.channel_check_message || info.label || '';
-    const checkTone = data.channel_check_tone || (info.update_available ? 'warn' : (info.checked ? 'ok' : 'warn'));
     targetRemote = info.remote_version || '';
     if (root) root.dataset.remote = targetRemote;
     migrationBlocked = !!pre.blocked;
     if (root) root.dataset.migrationBlocked = migrationBlocked ? '1' : '0';
     canStart = !!data.can_start_update && !migrationBlocked;
     if (root) root.dataset.canStart = canStart ? '1' : '0';
-    if (localVerEl && data.local_version) {
-      localVerEl.textContent = 'v' + data.local_version;
-    }
-    const upgrading = !!info.update_available && !migrationBlocked;
-    setVersionView(upgrading, upgrading ? 'نسخهٔ جدید' : 'نسخهٔ نصب‌شده',
-      upgrading ? targetRemote : data.local_version);
+    if (localVerEl && data.local_version) localVerEl.textContent = data.local_version;
+    const available = !!info.update_available;
+    const upgrading = available && !migrationBlocked;
+    setVersionView(available, available ? targetRemote : data.local_version);
+    if (toEl) toEl.textContent = targetRemote || '—';
     if (idleNote) idleNote.hidden = !upgrading;
     if (channelLabelEl) channelLabelEl.textContent = chLabel;
-    if (migrationFlash) {
-      if (pre.blocked) {
-        migrationFlash.hidden = false;
-        migrationFlash.className = 'flash err';
-        migrationFlash.textContent = pre.message || pre.label || '';
-      } else if (pre.tone === 'warn' && pre.message) {
-        migrationFlash.hidden = false;
-        migrationFlash.className = 'flash warn';
-        migrationFlash.textContent = pre.message;
-      } else {
-        migrationFlash.hidden = true;
-        migrationFlash.textContent = '';
-      }
+    // Another channel can only help when this one is behind the database.
+    if (goDevBtn) goDevBtn.hidden = !(migrationBlocked && pre.checked && pre.db_revision && data.channel !== 'dev');
+    const warns = pre.blocked || (pre.tone === 'warn' && pre.message);
+    setNotice(migrationFlash, pre.blocked ? 'err' : 'warn', warns ? (pre.label || pre.message) : '', warns ? pre.message : '');
+    // The migration reason is in its own notice; only a failed check is written here.
+    const failed = !migrationBlocked && !available && !info.checked;
+    setNotice(versionFlash, 'warn', failed ? (checkMsg || ('بررسی آپدیت کانال ' + chLabel + ' ناموفق')) : '', '');
+    if (stateEl) {
+      stateEl.textContent = migrationBlocked ? 'اینجا آپدیت نمی‌شود'
+        : (available ? 'نسخهٔ تازه' : (info.checked ? 'روی آخرین نسخه هستید' : 'بررسی نشد'));
     }
-    if (versionFlash && root.dataset.showOps !== '1') {
-      // Migration error already lives in #upd-migration-flash — never mirror it here.
-      // The version card shows every other result; only a failed check is written here.
-      const failed = !migrationBlocked && checkTone === 'err';
-      versionFlash.hidden = !failed;
-      versionFlash.textContent = failed ? (checkMsg || info.label || ('بررسی آپدیت کانال ' + chLabel + ' ناموفق')) : '';
-    }
-    if (stateEl && root.dataset.showOps !== '1') {
-      if (migrationBlocked) {
-        stateEl.textContent = pre.label || 'مایگریشن ناسازگار';
-        setTone('warn');
-      } else if (info.update_available) {
-        stateEl.textContent = 'آپدیت تازه آماده است';
-        setTone('brand');
-      } else if (info.checked) {
-        stateEl.textContent = 'روی آخرین نسخه هستید';
-        setTone('ok');
-      } else {
-        stateEl.textContent = info.label || ('بررسی آپدیت کانال ' + chLabel + ' ناموفق');
-        setTone('warn');
-      }
-    }
-    renderChangelog(data.changelog);
+    setTone(migrationBlocked || failed ? 'warn' : (available ? 'brand' : 'ok'));
+    showOps(false);
+    renderChangelog(data.changelog, available);
     // Header badge follows DEPLOYED_CHANNEL only — do not flip it on dropdown change.
     if (root) root.dataset.channel = data.channel || (channelSelect && channelSelect.value) || 'main';
     setBusy(false);
@@ -4068,11 +4067,11 @@ const root = document.getElementById('upd-root');
   function markRestartUi(extra){
     showOps(true);
     setBusy(true, 'در حال راه‌اندازی مجدد…');
-    if (stateEl) stateEl.textContent = (extra || RESTART_MSG);
+    if (waitEl) { waitEl.hidden = false; waitEl.textContent = extra || RESTART_MSG; }
     if (stepEl) stepEl.textContent = 'راه‌اندازی مجدد سرویس';
     setTone('brand');
-    if (fill) fill.style.setProperty('--p', '98');
-    if (percentEl) percentEl.textContent = '۹۸٪';
+    setStage('restart');
+    setProgress(98);
   }
 
   async function probeHealth(){
@@ -4088,8 +4087,8 @@ const root = document.getElementById('upd-root');
   function finishReload(verifiedVersion){
     waitingRestart = false;
     setBlockLeave(false);
-    showOps(false);
-    if (stateEl) stateEl.textContent = 'آماده';
+    setStage('done');
+    setProgress(100);
     clearInterval(timer); timer = null;
     const verNote = verifiedVersion ? (' · نسخه ' + verifiedVersion) : '';
     setTimeout(() => {
@@ -4140,7 +4139,6 @@ const root = document.getElementById('upd-root');
   function applyStatus(st){
     if (!fill) return;
     if (st.to_version && toEl) toEl.textContent = st.to_version;
-    if (st.from_version && fromEl) fromEl.textContent = st.from_version;
     if (st.pre_boot_id && !baselineBoot) baselineBoot = String(st.pre_boot_id);
 
     if (waitingRestart) {
@@ -4148,9 +4146,7 @@ const root = document.getElementById('upd-root');
         if (st.state === 'error' || st.restart_required) {
           waitingRestart = false;
           showOps(true);
-          setBusy(false, 'تلاش دوباره');
-          if (stateEl) stateEl.textContent = st.message || st.error || 'خطا';
-          canStart = true;
+          showFailure(st.message || st.error);
           clearInterval(timer); timer = null;
           return;
         }
@@ -4169,34 +4165,23 @@ const root = document.getElementById('upd-root');
     if (st.state === 'idle' || (st.state === 'done' && !st.restart_required)) {
       showOps(false);
       setBusy(false);
-      if (stateEl) stateEl.textContent = canStart ? 'آپدیت آماده است' : 'آماده';
       return;
     }
-    const failed = st.state === 'error' || st.restart_required;
-    if (st.state === 'running' || failed) {
+    if (st.state === 'error' || st.restart_required) {
       showOps(true);
-      setTone(failed ? 'err' : 'brand');
-      setVersionView(true, failed ? 'نصب نشد' : 'در حال نصب', st.to_version || targetRemote);
+      showFailure(st.message || st.error);
+      return;
     }
-    const pct = Number(st.percent || 0);
-    fill.style.setProperty('--p', String(pct));
-    if (percentEl) percentEl.textContent = faNum(pct) + '٪';
-    if (stepEl) {
-      stepEl.textContent = failed
-        ? 'خطا — دوباره تلاش کنید'
-        : (st.state === 'running' ? (st.step || 'در حال اعمال…') : 'آماده');
-    }
-    if (stateEl) stateEl.textContent = st.message || st.state || '';
-    if (st.state === 'running') {
-      setBusy(true, 'در حال آپدیت…');
-      showOps(true);
-    } else if (st.state === 'error' || st.restart_required) {
-      showOps(true);
-      canStart = true;
-      setBusy(false, 'تلاش دوباره');
-    } else {
+    if (st.state !== 'running') {
       setBusy(false);
+      return;
     }
+    showOps(true);
+    setTone('brand');
+    setProgress(st.percent);
+    setStage(st.step_key);
+    if (stepEl) stepEl.textContent = st.step || 'در حال اعمال…';
+    setBusy(true, 'در حال آپدیت…');
   }
 
   async function poll(){
@@ -4241,11 +4226,12 @@ const root = document.getElementById('upd-root');
       const res = await fetch('/update/status', { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
       const data = await res.json();
+      if (waitEl) waitEl.hidden = true;
       applyStatus(data);
       if (data.state === 'running' || data.awaiting_restart) return;
       clearInterval(timer); timer = null;
     } catch (e) {
-      if (stateEl) stateEl.textContent = 'خطا در دریافت وضعیت؛ دوباره تلاش می‌شود…';
+      if (waitEl) { waitEl.hidden = false; waitEl.textContent = 'خطا در دریافت وضعیت؛ دوباره تلاش می‌شود…'; }
     }
   }
 
@@ -4262,6 +4248,12 @@ const root = document.getElementById('upd-root');
   });
 
   async function beginUpdate(isRetry){
+    shownPercent = 0;
+    setProgress(0);
+    setStage('prepare');
+    if (waitEl) waitEl.hidden = true;
+    setNotice(versionFlash, 'err', '', '');
+    setTone('brand');
     showOps(true);
     setBusy(true, 'شروع…');
     waitingRestart = false;
@@ -4283,19 +4275,13 @@ const root = document.getElementById('upd-root');
       });
       const data = await readUpdateResponse(res);
       if (!data.ok) {
-        if (stateEl) stateEl.textContent = data.error || 'شروع آپدیت ممکن نشد';
-        setTone('err');
-        canStart = true;
-        setBusy(false, 'تلاش دوباره');
+        showFailure(data.error || 'شروع آپدیت ممکن نشد');
         return;
       }
       if (data.status) applyStatus(data.status);
       startPolling();
     } catch (e) {
-      if (stateEl) stateEl.textContent = 'خطا در شروع آپدیت — اتصال یا نشست را بررسی کنید';
-      setTone('err');
-      canStart = true;
-      setBusy(false, 'تلاش دوباره');
+      showFailure('خطا در شروع آپدیت — اتصال یا نشست را بررسی کنید');
     }
   }
 
@@ -4312,6 +4298,7 @@ const root = document.getElementById('upd-root');
       const prev = (root && root.dataset.channel) || 'main';
       if (!next || next === prev) return;
       const nextLabel = next === 'dev' ? 'توسعه' : 'پایدار';
+      const before = { tone: hero && hero.dataset.tone, state: stateEl && stateEl.textContent };
       channelBusy = true;
       channelSelect.disabled = true;
       syncChannelSeg();
@@ -4319,9 +4306,16 @@ const root = document.getElementById('upd-root');
         startBtn.disabled = true;
         setButtonText(startBtn, 'در حال بررسی…');
       }
-      if (versionFlash) versionFlash.hidden = true;
-      if (stateEl) stateEl.textContent = 'در حال بررسی آپدیت کانال ' + nextLabel + '…';
-      setTone('warn');
+      setNotice(versionFlash, 'err', '', '');
+      if (stateEl) stateEl.textContent = 'بررسی کانال ' + nextLabel + '…';
+      // The check failed: the card says again what it said, and the notice under it says why.
+      const undo = function (message) {
+        channelSelect.value = prev;
+        setNotice(versionFlash, 'err', message, '');
+        if (stateEl) stateEl.textContent = before.state;
+        setTone(before.tone);
+        setBusy(false, before.tone === 'err' ? RETRY_LABEL : undefined);
+      };
       try {
         const tok = readCsrfToken();
         const res = await fetch('/update/channel', {
@@ -4332,29 +4326,25 @@ const root = document.getElementById('upd-root');
         });
         const data = await readUpdateResponse(res);
         if (!data.ok) {
-          channelSelect.value = prev;
-          if (versionFlash) {
-            versionFlash.hidden = false;
-            versionFlash.textContent = data.error || 'تغییر کانال ممکن نشد';
-          }
-          if (stateEl) stateEl.textContent = data.error || 'تغییر کانال ممکن نشد';
-          setBusy(false);
+          undo(data.error || 'تغییر کانال ممکن نشد');
           return;
         }
         applyChannelPayload(data);
       } catch (_) {
-        channelSelect.value = prev;
-        if (versionFlash) {
-          versionFlash.hidden = false;
-          versionFlash.textContent = 'خطا در بررسی آپدیت کانال — اتصال یا نشست را بررسی کنید';
-        }
-        if (stateEl) stateEl.textContent = 'خطا در تغییر کانال — اتصال یا نشست را بررسی کنید';
-        setBusy(false);
+        undo('خطا در بررسی آپدیت کانال — اتصال یا نشست را بررسی کنید');
       } finally {
         channelBusy = false;
         channelSelect.disabled = false;
         syncChannelSeg();
       }
+    });
+  }
+  if (goDevBtn && channelSelect) {
+    goDevBtn.addEventListener('click', function () {
+      if (channelSelect.disabled) return;
+      channelSelect.value = 'dev';
+      syncChannelSeg();
+      channelSelect.dispatchEvent(new Event('change'));
     });
   }
   if (channelSeg && channelSelect) {
@@ -4370,6 +4360,7 @@ const root = document.getElementById('upd-root');
     changelogMore.addEventListener('click', function () {
       changelogBlocks.querySelectorAll('[data-more]').forEach(function (row) { row.hidden = false; });
       changelogMore.hidden = true;
+      if (changelogMoreBox) changelogMoreBox.hidden = true;
       changelogMore.setAttribute('aria-expanded', 'true');
     });
   }

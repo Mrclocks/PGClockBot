@@ -106,6 +106,14 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
         self._tmpdir.cleanup()
 
+    def test_each_top_referrer_is_a_row_with_the_name_and_the_number_of_invites(self):
+        ctx = _base_loyalty_ctx()
+        ctx["metrics"]["top_referrers"] = [{"user_id": 7, "label": "<b>سارا</b>", "count": 1200}]
+        html = _jinja_env().get_template("loyalty.html").render(**ctx)
+        self.assertIn("&lt;b&gt;سارا&lt;/b&gt;", html)
+        self.assertIn("1٬200 دعوت", html)
+        self.assertNotIn("هنوز دعوتی نیست.", html)
+
     def test_handler_passes_wheel_context_keys(self):
         src = LOYALTY_PAGES.read_text(encoding="utf-8")
         self.assertIn("_wheel_panel_context", src)

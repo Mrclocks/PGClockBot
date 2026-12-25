@@ -43,7 +43,7 @@ class PaymentDestinationsTests(unittest.TestCase):
 class DashboardAndBulkTests(unittest.TestCase):
     def test_the_home_block_is_the_work_queue(self):
         ops = Path("app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        self.assertIn("home-action-card", ops)
+        self.assertIn("home-work", ops)
         self.assertNotIn("home-periods-card", ops)
 
     def test_pay_dest_delete_button(self):
@@ -84,9 +84,6 @@ class DashboardAndBulkTests(unittest.TestCase):
         self.assertIn("clip:", dismiss_css)
         # No orange edge line on alert rows — circle beside name instead
         self.assertNotIn(".users-row.has-alert > td:first-child", css)
-        users = Path("app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("cell-name-primary", users)
-        self.assertIn("sel.id", users)
         self.assertIn("nth-last-child(1 of :not(script)", css)
         self.assertIn("place-items: center", css.split(".table-bulk-op-count")[1][:400])
 

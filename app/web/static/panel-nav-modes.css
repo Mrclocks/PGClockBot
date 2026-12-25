@@ -238,9 +238,9 @@
   .topbar .topbar-inbox { transition: none; }
 }
 /* —— The page header in the phone header (DESIGN_SYSTEM.md §7). page_header() renders once; on phones it lies in the
-   header's box (fixed, above it) instead of in the page, as the same separate glass shapes: the back circle and
-   the title capsule from the right edge, and the actions capsule («⋯» and the primary action) at the left edge.
-   The panel search is one more round button in the actions capsule: it opens the same field over the whole header. The
+   header's box (fixed, above it) instead of in the page, as the same separate shapes: the back circle and
+   the title capsule from the right edge, and at most two circles of actions at the left edge.
+   The panel search is one of them, or a row of the «⋯» window: it opens the same field over the whole header. The
    brand and the action center give way while a page header is there. Without :has() (old browsers) and on phones turned
    sideways the title row simply stays in the page and the dashboard header stays. —— */
 @supports selector(:has(*)) {
@@ -286,8 +286,7 @@
 
     /* The same glass as the dashboard's shapes and the bottom bar. */
     .page-head[data-page-head="capsule"] .page-back,
-    .page-head[data-page-head="capsule"] .page-title,
-    .page-head[data-page-head="capsule"] > .page-head-actions {
+    .page-head[data-page-head="capsule"] .page-title {
       box-sizing: border-box;
       border: var(--dock-line) solid var(--dock-glass-line);
       background: var(--dock-glass-bg);
@@ -318,7 +317,6 @@
       padding-inline: var(--space-2);
       border-radius: var(--control-radius);
     }
-    .page-head[data-page-head="capsule"] .page-title:has(> .page-help-btn) { padding-inline-end: var(--space-1_5); }
     .page-head[data-page-head="capsule"] .page-title-ico {
       width: auto;
       height: auto;
@@ -338,7 +336,8 @@
       white-space: nowrap;
       animation: none;
     }
-    /* Help is a small «؟» right after the title; its touch area reaches the capsule height. */
+    /* The guide of a page is the link at its end; «؟» beside the title stays only on a page without that link. */
+    .shell:has(.footer-guide) .page-help-btn { display: none; }
     .page-head[data-page-head="capsule"] .page-help-btn {
       position: relative;
       width: 24px;
@@ -349,37 +348,52 @@
     }
     .page-head[data-page-head="capsule"] .page-help-btn::before { content: ""; position: absolute; inset: -10px; }
 
-    /* The actions capsule at the left edge: the primary action and «⋯» share one capsule, as in the dock, and
-       one icon action alone makes it a circle. The «⋯» menu hangs from its corner (below). */
+    /* The actions stand side by side at the left edge; each is a shape of its own. On a phone they are circles
+       (below), on a desktop the primary action keeps its words. */
     .page-head[data-page-head="capsule"] > .page-head-actions {
-      position: relative;
       flex: 0 0 auto;
       height: var(--dock-h);
       max-width: none;
       margin-inline-start: auto;
-      padding: var(--dock-pad-in);
-      gap: var(--space-0);
-      border-radius: var(--control-radius);
+      gap: var(--space-1);
       overflow: visible;
     }
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn,
-    .page-head[data-page-head="capsule"] > .page-head-actions > a.btn,
-    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn {
-      height: var(--dock-inner);
-      min-height: var(--dock-inner);
-      padding-inline: var(--space-2);
-    }
-    /* The primary action is the page's one solid button. */
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn:not(.page-act-icon, .btn-ghost, .btn-danger, .btn-warn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn:not(.page-act-icon, .btn-ghost, .btn-danger, .btn-warn) {
-      background: var(--btn-main);
-      box-shadow: none;
-      color: var(--btn-main-fg);
-    }
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .page-head[data-page-head="capsule"] .btn > .act-short { display: inline; }
-    .page-head[data-page-head="capsule"] .btn:has(> .act-short) > .act-long,
-    .page-head[data-page-head="capsule"] .page-act-icon > .act-long {
+    .page-head[data-page-head="capsule"] > .page-head-actions > .btn { height: var(--btn-h); min-height: var(--btn-h); }
+    .page-search-btn, .page-more-btn, .page-more > .page-more-search.btn { display: none; }
+  }
+  /* A phone shows at most two circles beside the title: «+», then «⋯», then the magnifier (page_header). */
+  @media (max-width: 900px) and (min-height: 501px) {
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-search-btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn {
+      box-sizing: border-box;
+      display: grid;
+      place-items: center;
+      width: var(--dock-h);
+      min-width: 0;
+      height: var(--dock-h);
+      min-height: 0;
+      padding: 0;
+      border: var(--dock-line) solid var(--dock-glass-line);
+      border-radius: 50%;
+      background: var(--dock-glass-bg);
+      box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+      backdrop-filter: var(--dock-glass-blur);
+      -webkit-backdrop-filter: var(--dock-glass-blur);
+      --btn-fg: var(--foreground);
+      color: var(--foreground);
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform var(--motion-fast) var(--ease-standard);
+    }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn):active { transform: scale(0.96); }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn) > svg { width: var(--ico-md); height: var(--ico-md); }
+    :is(.page-search-btn, .page-more-btn) svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .page-more-btn svg { stroke-width: 3; }
+    /* The words of a circle are for a screen reader. */
+    .page-head[data-page-head="capsule"] > .page-head-actions .act-long {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -387,155 +401,17 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn:has(> .act-short) { gap: var(--space-0); padding-inline: var(--space-1_5) var(--space-2); }
-    /* A frequent non-create action: a round neutral button like «⋯», bare on the capsule's glass. */
-    .page-head[data-page-head="capsule"] > .page-head-actions > .page-act-icon {
-      width: var(--dock-inner);
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--foreground);
-      justify-content: center;
-    }
-    .page-more-btn {
-      display: grid;
-      place-items: center;
-      order: 2;
-      width: var(--dock-inner);
-      height: var(--dock-inner);
-      padding: 0;
-      border: 0;
-      border-radius: var(--control-radius);
-      background: transparent;
-      color: var(--foreground);
-      cursor: pointer;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform var(--motion-fast) var(--ease-standard);
-    }
-    .page-search-btn { display: none; }
-    .page-more-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
-    .page-more-btn:active { transform: scale(0.96); }
-    .page-more-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-    .page-more-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
-
-    /* «⋯» menu: a small sheet from the corner of the actions capsule, 8 below it. It is placed against the capsule,
-       not the screen: the capsule's own glass (a backdrop filter) makes it the box its menu is laid out in. */
-    .page-more {
-      position: absolute;
-      z-index: 5400;
-      /* Offsets count from inside the capsule's hairline edge: take it back so the sheet lines up with the edge. */
-      top: calc(100% + var(--dock-line) + var(--space-1));
-      left: calc(-1 * var(--dock-line));
-      display: flex;
-      flex-direction: column;
-      /* As wide as its longest row (icon and label); the floor keeps a one-word row from looking like a chip. */
-      width: max-content;
-      min-width: 128px;
-      max-width: calc(100vw - 2 * var(--dock-inline));
-      box-sizing: border-box;
-      padding: var(--space-0);
-      border: 1px solid var(--edge);
-      border-radius: var(--inner-radius);
-      background: var(--modal-frost-bg-fallback);
-      box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
-      direction: rtl;
-      transform-origin: top left;
-      opacity: 0;
-      visibility: hidden;
-      transform: scale(0.96) translateY(-4px);
-      transition:
-        opacity var(--motion-fast) var(--ease-in),
-        transform var(--motion-fast) var(--ease-in),
-        visibility 0s linear var(--motion-fast);
-    }
-    .page-more.is-open {
-      opacity: 1;
-      visibility: visible;
-      transform: none;
-      transition:
-        opacity var(--motion-fast) var(--ease-out),
-        transform var(--motion-fast) var(--ease-out),
-        visibility 0s linear 0s;
-    }
-    .page-head[data-page-head="capsule"] .page-more > .btn,
-    .page-head[data-page-head="capsule"] .page-more > a.btn,
-    .page-head[data-page-head="capsule"] .page-more > form > .btn {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: var(--space-1_5);
-      width: 100%;
-      height: var(--btn-h);
-      min-height: var(--btn-h);
-      padding: 0 var(--space-1_5);
-      border: 0;
-      border-radius: var(--r-sm);
-      background: transparent;
-      box-shadow: none;
-      color: var(--foreground);
-      font-size: var(--fs-3);
-      font-weight: var(--btn-fw);
-      text-align: start;
-      text-decoration: none;
-    }
-    .page-more > form { display: block; }
-    .page-head[data-page-head="capsule"] .page-more .more-ico {
-      display: block;
-      flex: 0 0 auto;
-      width: var(--dock-ico);
-      height: var(--dock-ico);
-      color: var(--muted-fg);
-    }
-    /* A danger or warning row: only its text and icon take the colour (no box), as in the row actions menu. */
-    .page-head[data-page-head="capsule"] .page-more .btn-danger .more-ico,
-    .page-head[data-page-head="capsule"] .page-more .btn-warn .more-ico { color: currentColor; }
-    .page-head[data-page-head="capsule"] .page-more > .btn:active,
-    .page-head[data-page-head="capsule"] .page-more > a.btn:active,
-    .page-head[data-page-head="capsule"] .page-more > form > .btn:active { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
-  }
-  @media (max-width: 900px) and (min-height: 501px) {
-    .page-search-btn {
-      display: grid;
-      place-items: center;
-      width: var(--dock-inner);
-      height: var(--dock-inner);
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      color: var(--foreground);
-      cursor: pointer;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform var(--motion-fast) var(--ease-standard);
-    }
-    .page-search-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .page-search-btn:active { transform: scale(0.96); }
-    .page-search-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  }
-  /* Room for the whole title on a phone: a page with buttons of its own leaves «؟» to the footer's same link, and a
-     title that still does not fit takes a second line before it is ever cut. */
-  @media (max-width: 430px) and (min-height: 501px) {
-    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-help-btn { display: none; }
-    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-title { padding-inline-end: var(--space-2); }
-    .page-head[data-page-head="capsule"] h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; }
+    /* The other actions wait in the «⋯» window (page-head.js moves them there). */
+    .page-head[data-page-head="capsule"] .page-more { display: none; }
   }
   @media (max-width: 359px) and (min-height: 501px) {
+    .page-head[data-page-head="capsule"] { gap: var(--space-0); }
+    .page-head[data-page-head="capsule"] > .page-head-actions { gap: var(--space-0); }
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-search-btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn { width: var(--btn-h); height: var(--btn-h); }
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
-    /* The narrowest phones keep the whole title: one type step down and 4px gaps before it is ever cut. */
-    .page-head[data-page-head="capsule"] .page-title,
-    .shell:has(.footer-guide) .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search)) .page-title { gap: var(--space-0); padding-inline: var(--space-1_5); }
+    .page-head[data-page-head="capsule"] .page-title { padding-inline: var(--space-1_5); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }
-    .page-head[data-page-head="capsule"] .page-help-btn { margin-inline-start: 0; }
-    /* Three buttons beside a title: they come down to the 44 touch width and the gaps to 4, so the title stays whole. */
-    .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-search-btn ~ .btn ~ .page-more-btn) { gap: var(--space-0); }
-    .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-search-btn ~ .btn ~ .page-more-btn) .page-head-main { gap: var(--space-0); }
-    .shell .page-head[data-page-head="capsule"]:has(> .page-head-actions:not(.page-head-actions--search) > .page-search-btn ~ .btn ~ .page-more-btn) .page-title { padding-inline: var(--space-1); }
-    .page-head[data-page-head="capsule"] > .page-head-actions:has(> .page-search-btn ~ .btn ~ .page-more-btn) { gap: 0; }
-    .page-head[data-page-head="capsule"] > .page-head-actions:has(> .page-search-btn ~ .btn ~ .page-more-btn) > :is(.page-search-btn, .page-more-btn) { width: 44px; }
-    .page-head[data-page-head="capsule"] .btn > .act-short { display: none; }
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn:has(> .act-short) { width: var(--dock-inner); padding: 0; justify-content: center; }
   }
   /* Where the sidebar or the dashboard header has the search, a header without actions has no actions capsule. */
   @media (min-width: 901px), (max-height: 500px) {
@@ -543,10 +419,6 @@
   }
   @media (min-width: 901px) {
     .page-head[data-page-head="capsule"] { position: sticky; top: 0; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .page-more,
-    .page-more.is-open { transition: none; }
   }
 }
 
@@ -557,7 +429,7 @@
 }
 
 /* —— Phone bottom bar: a frosted capsule with the most used items and «منو».
-   Shown exactly where the sidebar becomes a drawer. Same matte glass as the drawer and modal chrome.
+   Shown exactly where the sidebar becomes a drawer. The same glass as the header shapes.
    While the drawer is open the capsule folds into a round red × at its inline end (bottom left), above the
    dim, and unfolds again when the drawer closes. —— */
 /* .shell is laid out LTR and sets RTL back on .side and .main; the bar is its child too. */
@@ -570,7 +442,7 @@
     position: fixed;
     /* Below the header (55), modals and ported menus. */
     z-index: 52;
-    inset-inline: var(--dock-inline);
+    inset-inline: var(--dock-side);
     bottom: var(--dock-bottom);
     display: block;
     height: var(--dock-h);
@@ -688,20 +560,10 @@
   }
 
   /* Fixed notices at the bottom (upload progress) sit above the bar instead of covering it. */
-  html:has(.bottom-dock) .upload-toast { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); }
+  html:has(.bottom-dock) :is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); }
 
   /* The footer keeps the same 20 above the bar as below the page's last box. */
   html:has(.bottom-dock) .site-footer { --foot-room: calc(var(--dock-bottom) + var(--dock-h) + var(--space-2_5)); }
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .bottom-dock-bar { background: var(--modal-frost-bg-fallback); }
-  @media (max-width: 900px) {
-    .topbar-brand,
-    .topbar .topbar-inbox,
-    .topbar-search-glass,
-    .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
-    .page-head[data-page-head="capsule"] > .page-head-actions { background: var(--modal-frost-bg-fallback); }
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .bottom-dock,
@@ -726,8 +588,10 @@
   @view-transition { navigation: auto; }
   .topbar-search-glass,
   .page-head[data-page-head="capsule"] .page-title { view-transition-name: hdr-title; }
-  .topbar-brand,
-  .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
+  .topbar-brand { view-transition-name: hdr-actions; }
+  /* A page's action circles share one box. A named box is a backdrop root, inside which their glass would stop
+     blurring the page, so it is named only while the page is pictured. */
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
   .page-head[data-page-head="capsule"] .page-back { view-transition-name: hdr-back; }
   .topbar .topbar-inbox { view-transition-name: hdr-inbox; }
   /* The magnifier rides above its circle; without its own name the moving circle would cover it at once. */
@@ -739,12 +603,13 @@
   /* Each shape is pictured whole, with its own edge, highlight and shadow, and nothing stands in for any of them:
      the last picture is the live shape itself, so nothing appears or changes when the transition ends. Only the
      blur cannot be pictured (a picture keeps neither the live backdrop nor the round outline, and showed a frozen
-     square), so for those frames the shapes wear --dock-glass-solid, the colour the live glass has over the bare
+     square), so for those frames the shapes wear --dock-glass-still, the colour the live glass has over the bare
      page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
      so header-motion.js sets .hdr-swapping on it in pageswap. */
   html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
-  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
-    background-color: var(--dock-glass-solid);
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn) {
+    background: var(--dock-glass-still);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

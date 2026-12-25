@@ -1,0 +1,29 @@
+{# The window that edits one person, loaded on open: the opener is a button with data-modal-open="modal-{kind}-edit",
+   data-modal-load="/users/ID/edit?fragment=1" and data-modal-load-target="{kind}-edit-body".
+   - edit_window(kind, icon, title): ``kind`` is «user» or «reseller»; once per page.
+   - edit_window_start(kind, person_id, ok, err): the page was opened with ``?edit=ID``: the window opens with it, and
+     the page's message is shown inside. #}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import modal_title %}
+{% macro edit_window(kind, icon_name, title) %}
+<div class="ui-modal ds" id="modal-{{ kind }}-edit" hidden data-window-card data-modal-strip-keys="edit,ok,err,_">
+  <div class="ui-modal-backdrop" data-modal-close-strip></div>
+  <div class="ui-modal-panel ui-modal-panel-xl" role="dialog" aria-modal="true" aria-labelledby="{{ kind }}-edit-title">
+    <div class="ui-modal-head ds-head">
+      <div class="ds-head-row">
+        {{ modal_title(icon_name, title, tone='brand', heading_id=kind ~ '-edit-title') }}
+        <button type="button" class="icon-btn" data-modal-close-strip aria-label="بستن">{{ icon('close', 'ico') }}</button>
+      </div>
+    </div>
+    <div id="{{ kind }}-edit-body" class="edit-modal-body" data-load-fragment>
+      <p class="muted">در حال بارگذاری…</p>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro edit_window_start(kind, person_id, ok='', err='') %}
+<button type="button" hidden data-edit-window-start data-modal-open="modal-{{ kind }}-edit"
+        data-modal-load="/{{ kind }}s/{{ person_id | int }}/edit?fragment=1{% if ok %}&amp;ok={{ ok | urlencode }}{% endif %}{% if err %}&amp;err={{ err | urlencode }}{% endif %}"
+        data-modal-load-target="{{ kind }}-edit-body" aria-label="ویرایش"></button>
+{% endmacro %}

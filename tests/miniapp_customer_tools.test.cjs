@@ -70,7 +70,7 @@ test("order rows escape the plan name, show a tone per state, and the hint only 
     order(4, { status: "paid", status_text: "در حال آماده‌سازی", delayed: true })], true);
   assert.ok(!html.includes("<img"), "hostile text is escaped");
   assert.ok(html.includes("is-danger"), "a rejected order is red");
-  assert.equal((html.match(/class="order-hint"/g) || []).length, 1, "only the late order gets the hint");
+  assert.equal((html.match(/بیش از معمول طول کشیده/g) || []).length, 1, "only the late order gets the hint");
   assert.ok(html.includes("#۳") && html.includes('data-action="orders-more"'));
   assert.ok(!render.ordersHtml([order(1)], false).includes("orders-more"), "no button without an older page");
   assert.ok(render.ordersHtml([], false).includes("هنوز سفارشی"), "an empty list explains itself");

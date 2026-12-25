@@ -22,6 +22,7 @@ from app.services.referral_gift_settings import (
     save_settings,
     settings_from_form,
 )
+from app.services.person_tags import tags_for_ids
 from app.services.reward_grant_review import FILTERS, grant_counts, list_grants, resolve_grant
 from app.services.reward_grants import SOURCE_LABELS, STATUS_LABELS, grant_amount_label
 from app.services.staff_audit import actor_from_staff
@@ -63,9 +64,10 @@ def register_referral_gift_pages(app: FastAPI, *, render: Callable, require_staf
         requested = str(request.query_params.get("filter") or "")
         active = requested if requested in FILTERS else FILTERS[0]
         counts = await grant_counts(session, shop_id)
+        rows = await list_grants(session, shop_id, filter_name=active)
         return render(request, "referral_gifts.html", {
             "staff": staff, "settings": await load_settings(session, shop_id),
-            "rows": await list_grants(session, shop_id, filter_name=active), "active_filter": active,
+            "rows": rows, "person_tags": await tags_for_ids(session, staff, [row.grant.user_id for row in rows]), "active_filter": active,
             "filter_cells": _filter_cells(counts, active),
             "kind_units": KIND_UNITS, "max_amount": MAX_AMOUNT, "gift_plans": await gift_plan_choices(session, shop_id), "max_hold_hours": MAX_HOLD_HOURS,
             "max_expire_days": MAX_EXPIRE_DAYS, "max_monthly_cap": MAX_MONTHLY_CAP,

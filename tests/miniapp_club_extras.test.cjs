@@ -64,7 +64,7 @@ const test = (name, fn) => tests.push([name, fn]);
 test("the wheel card escapes prize names and offers one spin button", async () => {
   const { env } = await boot();
   const html = await open(env, "club");
-  assert.ok(html.includes("چرخ شانس") && html.includes("&lt;img") && !html.includes("<img src=x"));
+  assert.ok(html.includes("گردونه شانس") && html.includes("&lt;img") && !html.includes("<img src=x"));
   assert.equal(html.split('data-action="wheel-spin"').length - 1, 1);
   assert.ok(html.includes("هر چرخش ۱۰ امتیاز"));
 });
@@ -131,7 +131,7 @@ test("the hub is the only spin control of a drawn wheel, and a blocked wheel's h
   assert.ok(!ready.includes('class="btn ghost block" data-action="wheel-spin"'), "no second spin button under a drawn wheel");
   const blocked = R.wheelCardHtml({ ...wheel({ can_spin: false, block_reason: HOSTILE }), segments });
   assert.ok(/<button[^>]*class="wheel-hub"[^>]*disabled/.test(blocked) && !blocked.includes('data-action="wheel-spin"'));
-  assert.ok(blocked.includes('class="notice is-warn"') && blocked.includes("&lt;img") && !blocked.includes("<img src=x"));
+  assert.ok(blocked.includes('class="badge is-warn"') && blocked.includes("&lt;img") && !blocked.includes("<img src=x"));
 });
 
 test("neighbouring prizes never share a colour, round the wheel included", async () => {

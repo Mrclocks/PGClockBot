@@ -62,7 +62,7 @@ async function pull(page, fromY, toY, touches = 1) {
 
 /** The markup of the one shortcut tile whose attributes include ``marker``. */
 function tile(html, marker) {
-  const part = html.split('<button type="button" class="shortcut"').slice(1).find((p) => p.includes(marker));
+  const part = html.split('<button type="button" class="').slice(1).find((p) => p.split(">")[0].includes(marker));
   return part ? part.slice(0, part.indexOf("</button>")) : "";
 }
 
@@ -110,26 +110,26 @@ test("pull to refresh re-reads /me and the current screen; Telegram's swipe-to-c
 test("customer badges: counts on support and club, «۹۹+» past 99, none for zero or closed sections", async () => {
   let env = await boot(me("user"));
   let html = env.element("root").innerHTML;
-  assert.ok(tile(html, 'data-view="support"').includes('<span class="shortcut-badge" aria-hidden="true">۳</span>'));
-  assert.ok(tile(html, 'data-view="club"').includes('<span class="shortcut-badge" aria-hidden="true">۹۹+</span>'));
+  assert.ok(tile(html, 'data-view="support"').includes('<span class="head-count" aria-hidden="true">۳</span>'));
+  assert.ok(tile(html, 'data-view="club"').includes('<span class="count" aria-hidden="true">۹۹+</span>'));
   assert.ok(html.includes("، ۳ مورد"), "screen readers hear the count");
   const quiet = me("user");
   quiet.customer.badges = { support: 0, club: -2 };
   env = await boot(quiet);
-  assert.ok(!env.element("root").innerHTML.includes("shortcut-badge"));
+  assert.ok(!/class="(head-)?count"/.test(env.element("root").innerHTML));
   env = await boot(me("user", { sections: ["services", "shop"], shop: { name: "s" } }), { pathname: "/miniapp/s/Ab3_-xY9Ab3_-xY9Ab3_-x/" });
-  assert.ok(!env.element("root").innerHTML.includes("shortcut-badge"), "closed sections show neither tile nor badge");
+  assert.ok(!/class="(head-)?count"/.test(env.element("root").innerHTML), "closed sections show neither tile nor badge");
 });
 
-test("staff badges: receipts on in-app review, open tickets on the panel tile, receipts on finance only without review", async () => {
+test("staff counts: receipts open the in-app review, tickets the panel, receipts the finance page without review", async () => {
   let env = await boot(me("admin"));
   let html = env.element("root").innerHTML;
-  assert.ok(tile(html, 'data-view="review"').includes('shortcut-badge" aria-hidden="true">۴<'));
-  assert.ok(tile(html, 'data-path="/tickets"').includes('shortcut-badge" aria-hidden="true">۲<'));
-  assert.ok(!tile(html, 'data-path="/finance"').includes("shortcut-badge"), "receipts are not counted twice");
+  assert.ok(tile(html, 'data-view="review"').includes('class="count" aria-hidden="true">۴<'));
+  assert.ok(tile(html, 'data-path="/tickets"').includes('class="count" aria-hidden="true">۲<'));
+  assert.equal(html.split('class="count" aria-hidden="true">۴<').length - 1, 1, "receipts are not counted twice");
   env = await boot(me("admin"), { canReview: false });
   html = env.element("root").innerHTML;
-  assert.ok(tile(html, 'data-path="/finance"').includes('shortcut-badge" aria-hidden="true">۴<'));
+  assert.ok(tile(html, 'data-path="/finance"').includes('class="count" aria-hidden="true">۴<'));
 });
 
 test("replying to a ticket re-reads /me so the support badge can drop", async () => {

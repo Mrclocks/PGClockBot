@@ -16,7 +16,7 @@
       if (!u.searchParams.has('ok')) return;
       u.searchParams.delete('ok');
       var qs = u.searchParams.toString();
-      hist.replaceState({}, '', u.pathname + (qs ? '?' + qs : '') + u.hash);
+      hist.replaceState(hist.state || null, '', u.pathname + (qs ? '?' + qs : '') + u.hash);
     } catch (_) {
       /* Ignore malformed location in non-browser harnesses. */
     }

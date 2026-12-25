@@ -6,7 +6,7 @@
       <small class="muted">با باز شدن منوی تازه، منوی قبلی پاک می‌شود. لینک، رسید و پاسخ تیکت می‌ماند.</small>
     </span>
     <span class="ui-switch">
-      <input type="checkbox" name="chat_cleanup_enabled" value="1" form="menu-form" {% if values.get('chat_cleanup_enabled', '1') in ['1','true','yes','on'] %}checked{% endif %} />
+      <input type="checkbox" name="chat_cleanup_enabled" value="1" {% if values.get('chat_cleanup_enabled', '1') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>
@@ -18,7 +18,7 @@
       <small class="muted">بعد از بستن کیبورد گوشی، منوی ربات دوباره می‌آید.</small>
     </span>
     <span class="ui-switch">
-      <input type="checkbox" name="menu_keyboard_persistent" value="1" form="menu-form" {% if values.get('menu_keyboard_persistent', '0') in ['1','true','yes','on'] %}checked{% endif %} />
+      <input type="checkbox" name="menu_keyboard_persistent" value="1" {% if values.get('menu_keyboard_persistent', '0') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>
@@ -30,7 +30,7 @@
       <small class="muted">دکمهٔ «شروع مجدد» زیر کیبورد ربات می‌آید.</small>
     </span>
     <span class="ui-switch">
-      <input type="checkbox" name="show_restart_button" value="1" form="menu-form" {% if values.get('show_restart_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
+      <input type="checkbox" name="show_restart_button" value="1" {% if values.get('show_restart_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>
@@ -42,7 +42,7 @@
       <small class="muted">مشتری می‌تواند لینک و پیام پرداخت را خودش پاک کند.</small>
     </span>
     <span class="ui-switch">
-      <input type="checkbox" name="record_delete_button" value="1" form="menu-form" {% if values.get('record_delete_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
+      <input type="checkbox" name="record_delete_button" value="1" {% if values.get('record_delete_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>
@@ -54,7 +54,7 @@
       <small class="muted">بعد از تأیید یا رد، کارت رسید از چت مدیران پاک می‌شود. رسید در پنل می‌ماند.</small>
     </span>
     <span class="ui-switch">
-      <input type="checkbox" name="reviewed_receipt_cleanup" value="1" form="menu-form" {% if values.get('reviewed_receipt_cleanup', '0') in ['1','true','yes','on'] %}checked{% endif %} />
+      <input type="checkbox" name="reviewed_receipt_cleanup" value="1" {% if values.get('reviewed_receipt_cleanup', '0') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>

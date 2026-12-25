@@ -29,7 +29,7 @@ from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import displayed_quote, quote_product, sale_price
 from app.services.service_period import period_view
 from app.config import get_settings
-from app.db.models import BotUser, Order, ResellerProfile, UserService
+from app.db.models import BotUser, Order, Plan, ResellerProfile, UserService
 from app.api.miniapp_buy_extras import (
     check_buy_extras,
     checkout_options,
@@ -68,7 +68,7 @@ from app.services.miniapp_branding import platform_brand, shop_brand
 from app.services.lucky_wheel import clamp_int, waiting_free_spins, wheel_on_in
 from app.services.lucky_wheel_settings import MAX_FREE_SPINS_DAILY, SETTING_FREE_SPINS_DAILY
 from app.services.miniapp_badges import home_badges
-from app.services.miniapp_home import customer_home_summary
+from app.services.miniapp_home import customer_home_summary, plan_days
 from app.services.miniapp_main_app import clean_bot_username, platform_bot_username
 from app.services.miniapp_shop import (
     KEY_PATTERN,
@@ -300,6 +300,13 @@ def _traffic_text(used: int | float | None, limit: int | float | None) -> str:
     return format_bytes_ratio(used, limit, joiner=" از ")
 
 
+def _left_of_text(used: int | float | None, limit: int | float | None) -> str:
+    """What is left of the volume, «۲۲ از ۳۰ گیگ»; empty for a service without a limit."""
+    if not limit:
+        return ""
+    return format_bytes_ratio(max(0, float(limit) - abs(float(used or 0))), limit, joiner=" از ")
+
+
 def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
     info = period_view(validate_service_info(info), svc)
     # Only our sentinel may appear as ``error`` — never raw upstream strings.
@@ -340,6 +347,7 @@ def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
         "traffic": _traffic_text(used, limit) if volume_known else "—",
         "traffic_pct": _traffic_pct(used, limit) if volume_known else None,
         "traffic_left": format_bytes_left(used, limit) if volume_known else "—",
+        "traffic_left_of": _left_of_text(used, limit) if volume_known else "",
         "expire": format_expire_short(expire, status=status_raw, expire_duration=hold_dur)
         if time_known
         else "—",
@@ -368,7 +376,7 @@ def _unavailable_service_row(svc: UserService) -> dict:
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "subscription_url": "", "status": "—", "status_fa": "—",
-        "traffic": "—", "traffic_pct": None, "traffic_left": "—", "expire": "—", "expire_at": None,
+        "traffic": "—", "traffic_pct": None, "traffic_left": "—", "traffic_left_of": "", "expire": "—", "expire_at": None,
         "expire_days": None, "expire_days_label": "—", "pending_start": False,
         "online_at": None, "info_fetched_at": None, **connection_payload(None),
         **service_info_error("invalid_response"),
@@ -509,6 +517,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
             "name": user.full_name or "",
             "role": persona,
             "wallet": customer["wallet"],
+            "joined_at": _iso_time(user.created_at),
         },
         "currency": get_settings().currency or "تومان",
         "panel_base": panel_base,
@@ -518,7 +527,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
 
 
 def _empty_home() -> dict:
-    return {"service_count": 0, "attention": [], "recent": []}
+    return {"service_count": 0, "primary": None, "attention": [], "recent": []}
 
 
 def _mini_panel_base() -> str:
@@ -734,6 +743,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
                 "name": user.full_name or "",
                 "role": user.role,
                 "wallet": int(user.wallet_balance or 0) if commerce_allowed(persona) else 0,
+                "joined_at": _iso_time(user.created_at),
             },
             "currency": get_settings().currency or "تومان",
             "panel_base": _mini_panel_base(),
@@ -766,6 +776,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         # Never return raw PG payload — allowlisted summary only
         row = _serialize_service(svc, info)
         row["addons_allowed"] = _addons_allowed(user, svc)
+        plan = await session.get(Plan, svc.plan_id) if svc.plan_id else None
+        row["plan_name"] = plan.name if plan is not None else None
+        row["plan_days"] = plan_days(plan)
         ui = await _scope_ui(session, request)
         row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
         row["reservation_allowed"] = shows_reservation_button(svc, ui)

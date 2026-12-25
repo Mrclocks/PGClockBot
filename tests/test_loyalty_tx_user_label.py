@@ -38,6 +38,17 @@ class BotUserPanelLabelTests(unittest.TestCase):
         self.assertEqual(bot_user_panel_label(None, fallback_id=7), "7")
 
 
+class CustomerNameTests(unittest.TestCase):
+    def test_a_list_writes_the_name_alone_and_falls_back_to_what_is_known(self):
+        from app.services.formatting import customer_name
+
+        alice = SimpleNamespace(username="alice", full_name="Alice", telegram_id=5)
+        self.assertEqual(customer_name(alice), "Alice")
+        self.assertEqual(customer_name(SimpleNamespace(username="bob", full_name="", telegram_id=5)), "bob")
+        self.assertEqual(customer_name(SimpleNamespace(username=None, full_name=None, telegram_id=555)), "555")
+        self.assertEqual(customer_name(None, fallback_id=7), "7")
+
+
 class LoyaltyTransactionsTemplateTests(unittest.TestCase):
     def test_transactions_column_uses_user_label(self):
         html = LOYALTY.read_text(encoding="utf-8")
@@ -46,8 +57,7 @@ class LoyaltyTransactionsTemplateTests(unittest.TestCase):
 
     def test_api_builds_user_label_rows(self):
         src = LOYALTY_PAGES.read_text(encoding="utf-8")
-        self.assertIn("bot_user_panel_label", src)
-        self.assertIn('"user_label": bot_user_panel_label(user, fallback_id=tx.user_id)', src)
+        self.assertIn('"user_label": customer_name(user, fallback_id=tx.user_id)', src)
         self.assertIn("select(PointsTransaction, BotUser)", src)
 
 

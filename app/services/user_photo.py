@@ -37,8 +37,8 @@ logger = logging.getLogger(__name__)
 
 CACHE_SECONDS = 24 * 3600
 PRUNE_AFTER_SECONDS = 7 * 24 * 3600
-# The card draws the photo at 48px (96px on retina screens).
-PHOTO_MIN_SIDE = 96
+# The card draws the photo at 80px (160px on retina screens).
+PHOTO_MIN_SIDE = 160
 PHOTO_MAX_BYTES = 256 * 1024
 TELEGRAM_TIMEOUT_SECONDS = 8
 JPEG_MAGIC = b"\xff\xd8\xff"
@@ -137,6 +137,12 @@ async def user_photo(bot: PhotoBot, *, bot_user_id: int, telegram_id: int) -> by
         return None
     await asyncio.to_thread(_write_atomic, path, data)
     return data or None
+
+
+async def cached_photo(bot: PhotoBot, *, bot_user_id: int) -> bool | None:
+    """Whether the customer has a photo as far as the cache knows; None before Telegram was asked today."""
+    cached = await asyncio.to_thread(_read_fresh, cache_path(bot.scope, bot_user_id))
+    return None if cached is None else bool(cached)
 
 
 def prune_photo_cache(*, now: float | None = None) -> int:

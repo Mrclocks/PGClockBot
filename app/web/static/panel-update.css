@@ -1,0 +1,110 @@
+/* The update page (DESIGN_SYSTEM.md §6-4): one coloured card whose colour is the state and whose height never changes,
+   the clock that fills while an update installs, and the list of what is new. Loaded by that page only. */
+:root {
+  --upd-h: 324px; --upd-dial: 164px; --upd-num: 64px; --upd-stage: 22px;
+  --upd-ink: #fff; --upd-ink-soft: rgb(255 255 255 / 0.3); --upd-pane: rgb(255 255 255 / 0.18); --upd-face: rgb(255 255 255 / 0.12);
+  --upd-wave: rgb(255 255 255 / 0.1); --upd-btn-ink: #14141a; --upd-cut: #000;
+  /* The lights of each state, top right to the ground colour. */
+  --upd-brand-a: #7b3ff2; --upd-brand-b: #0a6fe0; --upd-brand-c: #b92fc6; --upd-brand-d: #2a35c9;
+  --upd-ok-a: #0a805f; --upd-ok-b: #0f7196; --upd-ok-c: #238338; --upd-ok-d: #086a56;
+  --upd-warn-a: #b83f18; --upd-warn-b: #a8225f; --upd-warn-c: #b05e00; --upd-warn-d: #9c3417;
+  --upd-err-a: #c01f3a; --upd-err-b: #8f1f6b; --upd-err-c: #c2410c; --upd-err-d: #9b1430;
+}
+.ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
+/* On a phone what is new comes before the channel; on a desktop it is the second column. */
+.ds.upd > div { display: contents; }
+.upd-channel-box { order: 1; }
+@media (min-width: 1100px) { .ds.upd > div { display: grid; gap: var(--section-gap); min-width: 0; } .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.ds.upd .flash { margin: 0; }
+
+.upd-hero {
+  --a: var(--upd-brand-a); --b: var(--upd-brand-b); --c: var(--upd-brand-c); --d: var(--upd-brand-d);
+  position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; height: var(--upd-h);
+  display: flex; flex-direction: column; align-items: center; padding: var(--space-4) var(--box-pad) var(--box-pad);
+  border-radius: var(--radius); background: var(--d); color: var(--upd-ink); text-align: center;
+}
+.upd-hero[data-tone="ok"] { --a: var(--upd-ok-a); --b: var(--upd-ok-b); --c: var(--upd-ok-c); --d: var(--upd-ok-d); }
+.upd-hero[data-tone="warn"] { --a: var(--upd-warn-a); --b: var(--upd-warn-b); --c: var(--upd-warn-c); --d: var(--upd-warn-d); }
+.upd-hero[data-tone="err"] { --a: var(--upd-err-a); --b: var(--upd-err-b); --c: var(--upd-err-c); --d: var(--upd-err-d); }
+/* Soft lights of the state's colours, already blurred by the gradient itself. */
+.upd-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -2;
+  background: radial-gradient(70% 60% at 12% 10%, var(--a), transparent), radial-gradient(70% 60% at 95% 16%, var(--b), transparent), radial-gradient(75% 55% at 82% 92%, var(--c), transparent);
+}
+.upd-waves { position: absolute; inset: auto 0 0; z-index: -1; height: 44%; }
+.upd-waves::before, .upd-waves::after { content: ""; position: absolute; inset: 0; background: var(--upd-wave); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.upd-waves::before { -webkit-mask-image: var(--upd-wave-back); mask-image: var(--upd-wave-back); }
+.upd-waves::after { -webkit-mask-image: var(--upd-wave-front); mask-image: var(--upd-wave-front); }
+.upd-waves {
+  --upd-wave-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170' preserveAspectRatio='none'%3E%3Cpath d='M0 70C70 20 120 110 200 70S310 30 360 66V170H0Z'/%3E%3C/svg%3E");
+  --upd-wave-front: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170' preserveAspectRatio='none'%3E%3Cpath d='M0 110C80 70 150 140 230 104S330 80 360 104V170H0Z'/%3E%3C/svg%3E");
+}
+.upd-cap { font-size: var(--fs-row); font-weight: 600; line-height: 1.5; }
+.upd-num { font-size: var(--upd-num); font-weight: 700; line-height: 1.35; letter-spacing: -.03em; }
+.upd-sub { margin: 0; font-size: var(--fs-3); line-height: 1.6; }
+.upd-acts { display: flex; gap: var(--space-1); width: 100%; margin-top: auto; }
+.upd-hero .upd-acts > button { height: var(--act-h); min-height: var(--act-h); margin: 0; border: 0; box-shadow: none; font-size: var(--fs-3); }
+.upd-hero .upd-acts > .btn { flex: 1 1 auto; gap: var(--space-1); background: var(--upd-ink); color: var(--upd-btn-ink); --btn-fg: var(--upd-btn-ink); }
+.upd-hero .upd-acts > .upd-again { flex: 1 1 auto; width: auto; background: var(--upd-pane); color: var(--upd-ink); --btn-fg: var(--upd-ink); }
+/* Beside the main button «بررسی دوباره» is only its round icon. */
+.upd-acts:has(> :not(.upd-again, [hidden])) > .upd-again { flex: 0 0 var(--act-h); width: var(--act-h); min-width: 0; padding: 0; }
+.upd-acts:has(> :not(.upd-again, [hidden])) > .upd-again > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.upd-hero .upd-acts > button:focus-visible { outline: 2px solid var(--upd-ink); outline-offset: 2px; }
+.upd-foot { margin: 0; font-size: var(--fs-2); line-height: 1.5; }
+
+/* The clock: sixty lines that light up with the progress, the long hand on the same place. */
+.upd-ops { display: flex; flex-direction: column; align-items: center; margin-block: calc(-1 * var(--space-1)) auto; }
+.upd-ops[hidden] { display: none; }
+.upd-dial { position: relative; width: var(--upd-dial); height: var(--upd-dial); border-radius: 50%; direction: ltr; }
+.upd-dial::before, .upd-dial::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--upd-ink) calc(var(--p, 0) * 1% + .3%), var(--upd-ink-soft) 0);
+  -webkit-mask-image: repeating-conic-gradient(from calc(var(--tick) / -2), var(--upd-cut) 0 var(--tick), transparent 0 var(--every)), radial-gradient(closest-side, transparent calc(100% - var(--long)), var(--upd-cut) calc(100% - var(--long) + .5px));
+  mask-image: repeating-conic-gradient(from calc(var(--tick) / -2), var(--upd-cut) 0 var(--tick), transparent 0 var(--every)), radial-gradient(closest-side, transparent calc(100% - var(--long)), var(--upd-cut) calc(100% - var(--long) + .5px));
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.upd-dial::before { --tick: 1.5deg; --every: 6deg; --long: 7px; }
+.upd-dial::after { --tick: 2.6deg; --every: 30deg; --long: 12px; }
+.upd-face { position: absolute; inset: 18px; border-radius: 50%; background: var(--upd-face); font-size: var(--fs-2); font-weight: 600; line-height: 1; }
+.upd-face > b { position: absolute; font-weight: 600; }
+.upd-face > b:nth-of-type(1) { top: 7px; left: 50%; transform: translateX(-50%); }
+.upd-face > b:nth-of-type(2) { right: 9px; top: 50%; transform: translateY(-50%); }
+.upd-face > b:nth-of-type(3) { bottom: 5px; left: 50%; transform: translateX(-50%); }
+.upd-face > b:nth-of-type(4) { left: 9px; top: 50%; transform: translateY(-50%); }
+.upd-hand { position: absolute; bottom: 50%; left: calc(50% - var(--w) / 2); width: var(--w); height: var(--l); border-radius: var(--w); background: var(--upd-ink); transform-origin: 50% 100%; transition: transform var(--motion-med) var(--ease-standard); }
+.upd-hand--long { --w: 3px; --l: 44px; transform: rotate(calc(var(--p, 0) * 3.6deg)); }
+.upd-hand--short { --w: 5px; --l: 27px; transform: rotate(calc(300deg + var(--p, 0) * .3deg)); }
+.upd-pin { position: absolute; inset: calc(50% - 5px); border-radius: 50%; background: var(--upd-ink); }
+.upd-percent { margin-top: var(--space-0); font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
+
+/* What shows when: the clock and its stages only while an update runs, the rest only when it does not. */
+.ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) .upd-busy-hide,
+.ds.upd[data-show-ops="0"] .upd-busy-only,
+.ds.upd:has(.upd-hero[data-tone="err"]) .upd-busy-only { display: none; }
+
+.ds .card.upd-stages { display: grid; gap: var(--space-1_5); margin: 0; }
+.upd-stages > div { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--fs-3); line-height: 1.5; color: var(--muted-fg); }
+.upd-stages i { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--upd-stage); height: var(--upd-stage); border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 26%, transparent); color: var(--tile-fg); }
+.upd-stages svg { display: none; width: 13px; height: 13px; stroke-width: 3; }
+.upd-stages [data-state="done"], .upd-stages [data-state="now"] { color: var(--foreground); }
+.upd-stages [data-state="done"] i { background: var(--tile-green); }
+.upd-stages [data-state="done"] svg { display: block; }
+.upd-stages [data-state="now"] { font-weight: 600; }
+.upd-stages [data-state="now"] i { border: 3px solid color-mix(in srgb, var(--tile-blue) 26%, transparent); border-top-color: var(--tile-blue); background: none; animation: upd-turn 1s linear infinite; }
+.upd-stages > p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
+@keyframes upd-turn { to { transform: rotate(1turn); } }
+
+.ds .hub-row.upd-note-row { align-items: flex-start; }
+#upd-changelog-blocks > * + .upd-note-row::before { content: ""; position: absolute; top: 0; inset-inline: calc(var(--tile-h) + var(--space-1_5)) 0; border-top: 1px solid var(--line); }
+#upd-changelog-blocks > .upd-notes-ver + .upd-note-row::before { content: none; }
+.ds .upd-note-row[hidden] { display: none; }
+.ds .upd-note-row p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; overflow-wrap: anywhere; }
+.ds .upd-note-row .upd-tag + p { margin-top: calc(-1 * var(--space-hair)); }
+.ds .upd-note-row .hub-text:not(:has(.upd-tag)) > p { color: var(--foreground); }
+.ds .upd-notes-ver { margin: 0; padding-block: var(--space-1_5) 0; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; }
+#upd-changelog-more-box { margin-top: calc(var(--section-gap) - var(--space-1)); }
+.ds .hub-row.upd-channel { flex-wrap: wrap; }
+.ds .upd-channel .hub-text { flex: 1 1 150px; }
+.ds .upd-channel .hub-desc { white-space: normal; }
+.ds .upd-channel .sales-seg.ds-seg { flex: 0 1 auto; width: auto; }
+@media (prefers-reduced-motion: reduce) { .upd-hand { transition: none; } .upd-stages [data-state="now"] i { animation: none; } }

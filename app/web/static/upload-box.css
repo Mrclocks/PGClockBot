@@ -1,0 +1,58 @@
+/* Choosing a photo or a file (DESIGN_SYSTEM.md §9). Before a choice: a dashed box with three small cards, what is wanted
+   and one button. After it: one row with the picture, its name and size, «تعویض» and ×. */
+:root { --up-art-w: 104px; --up-art-h: 74px; --up-card: 54px; --up-front: 62px; --up-thumb: 64px; --up-badge: 26px; --up-line: 1.5px; }
+.upload-box {
+  position: relative; display: block; box-sizing: border-box; margin: 0; padding: var(--space-3) var(--space-2) var(--space-2_5);
+  border: var(--up-line) dashed color-mix(in srgb, var(--muted-fg) 45%, transparent); border-radius: var(--inner-radius);
+  background: color-mix(in srgb, var(--tile-blue) 4%, transparent); color: var(--foreground); cursor: pointer;
+}
+.upload-box:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.upload-box input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 0; cursor: pointer; }
+.upload-face { display: grid; justify-items: center; gap: var(--space-hair); text-align: center; }
+.upload-box-title { margin-top: var(--space-1_5); font-size: var(--title-size); font-weight: 600; }
+.upload-box-hint { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; line-height: 1.6; }
+.upload-pick {
+  display: grid; place-items: center; height: var(--ctl-sm-h); margin-top: var(--space-1_5); padding-inline: var(--space-2);
+  border-radius: var(--control-radius); background: var(--btn-main); color: var(--btn-main-fg); font-size: var(--fs-2); font-weight: 600; white-space: nowrap;
+}
+.upload-art { position: relative; flex: none; width: var(--up-art-w); height: var(--up-art-h); }
+.upload-art > * { position: absolute; display: grid; place-items: center; box-sizing: border-box; border: 3px solid var(--bg-card); border-radius: var(--r-sm); }
+.upload-art > i { top: 10px; width: var(--up-card); height: var(--up-card); box-shadow: 0 4px 14px var(--shadow-ink); }
+.upload-art > i:nth-child(1) { right: 0; background: var(--tile-orange); transform: rotate(12deg); }
+.upload-art > i:nth-child(2) { left: 0; background: var(--tile-green); transform: rotate(-12deg); }
+.upload-art > i:nth-child(3) { top: 3px; left: calc((var(--up-art-w) - var(--up-front)) / 2); width: var(--up-front); height: var(--up-front); background: var(--tile-blue); }
+.upload-art--file > i:nth-child(1), .upload-art--file > i:nth-child(2) { background: var(--tile-gray); }
+.upload-art--file > i:nth-child(3), .upload-chosen-pic { background: var(--tile-violet); }
+.upload-art > b { left: 68px; top: 50px; width: var(--up-badge); height: var(--up-badge); border-radius: 50%; background: var(--foreground); color: var(--bg-card); }
+.upload-art svg, .upload-chosen svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.upload-art > i { color: var(--btn-main-fg); }
+.upload-art > b svg, .upload-chosen-drop svg { width: 12px; height: 12px; stroke-width: 3; }
+/* Something optional inside a longer form: the same parts in one low row. */
+.upload-box.is-row { padding: var(--space-1_5) var(--space-2); }
+.is-row > .upload-face { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; align-items: center; column-gap: var(--space-1); row-gap: 0; text-align: start; }
+.is-row .upload-art { grid-row: 1 / span 2; zoom: 0.55; }
+.is-row .upload-box-title { align-self: end; margin: 0; font-size: var(--fs-3); }
+.is-row .upload-box-hint { grid-column: 2; align-self: start; }
+.is-row .upload-pick { grid-area: 1 / 3 / span 2; margin: 0; }
+/* The chosen one. */
+.upload-box.has-file { padding: var(--space-1_5); border-color: transparent; background: var(--control-bg); }
+.upload-box.has-file > .upload-face { display: none; }
+.upload-chosen { display: flex; align-items: center; gap: var(--space-1_5); }
+.upload-chosen-pic { display: grid; place-items: center; flex: none; width: var(--up-thumb); height: var(--up-thumb); border-radius: var(--r-sm); object-fit: cover; color: var(--btn-main-fg); }
+.upload-chosen-text { display: grid; flex: 1 1 0; min-width: 0; justify-items: start; font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
+.upload-chosen-text > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); font-size: var(--fs-3); font-weight: 600; }
+.upload-chosen-swap { color: var(--accent-fg); font-weight: 600; }
+.upload-chosen-drop {
+  position: relative; z-index: 1; display: grid; place-items: center; flex: none; width: var(--ctl-h); height: var(--ctl-h); min-height: 0; margin: 0; margin-inline-start: auto;
+  padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted-fg); cursor: pointer;
+}
+.upload-chosen-drop::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
+.upload-chosen-drop svg { position: relative; }
+.upload-box-progress { display: block; height: 6px; margin-top: var(--space-1_5); border-radius: var(--control-radius); background: color-mix(in srgb, var(--muted-fg) 20%, transparent); overflow: hidden; }
+.upload-box-progress[hidden] { display: none; }
+.upload-box-progress-bar { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.upload-box.is-uploading { pointer-events: none; }
+.upload-box.is-uploading :is(.upload-chosen-swap, .upload-chosen-drop) { visibility: hidden; }
+/* The box is the whole field: nothing is drawn around it. */
+.ds .image-setting:has(> .upload-box), .image-setting:has(> .upload-box) { padding: 0; border: 0; background: none; }
+.is-invalid .upload-box { border-color: var(--destructive); }

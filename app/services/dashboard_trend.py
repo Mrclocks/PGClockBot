@@ -21,7 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order, UserService
 from app.services.db_safe import rollback_quiet
 from app.services.demo_users import non_demo_customer
+from app.services.order_target_service import RENEW_NOTE_PREFIX
 from app.services.service_scope import shop_services_clause
+from app.services.shop_membership import shop_member_clause
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,8 @@ class TrendDay(TypedDict):
     weekday: str
     revenue: int
     orders: int
+    renewals: int
+    new_users: int
 
 
 class SalesTrend(TypedDict):
@@ -76,7 +80,7 @@ def _day_starts(count: int, *, now: datetime | None = None) -> list[datetime]:
 def empty_trend(days: int = 7) -> SalesTrend:
     labels = _labels(days)
     return {
-        "days": [{"date": d, "weekday": w, "revenue": 0, "orders": 0} for d, w in labels],
+        "days": [{"date": d, "weekday": w, "revenue": 0, "orders": 0, "renewals": 0, "new_users": 0} for d, w in labels],
         "total": 0, "previous_total": 0, "change_pct": None,
         "today": 0, "yesterday": 0, "today_change_pct": None, "has_data": False,
     }
@@ -89,6 +93,23 @@ def _labels(count: int, *, now: datetime | None = None) -> list[tuple[str, str]]
         day = local - timedelta(days=offset)
         out.append((day.isoformat(), WEEKDAYS_FA[day.weekday()]))
     return out
+
+
+async def _new_users_by_day(session: AsyncSession, reseller_id: int | None, starts: list[datetime]) -> list[int]:
+    """Real customers of one shop who joined on each day; ``starts`` holds every day's start plus the end."""
+    columns = [
+        func.count().filter(BotUser.created_at >= starts[i], BotUser.created_at < starts[i + 1])
+        for i in range(len(starts) - 1)
+    ]
+    row = (
+        await session.execute(
+            select(*columns).select_from(BotUser).where(
+                BotUser.created_at >= starts[0], BotUser.created_at < starts[-1],
+                shop_member_clause(reseller_id), BotUser.is_demo.is_(False),
+            )
+        )
+    ).one()
+    return [int(value or 0) for value in row]
 
 
 async def sales_trend(
@@ -105,12 +126,14 @@ async def sales_trend(
 
     starts = _day_starts(days * 2, now=now)
     delivered = Order.status == "delivered"
+    is_renewal = Order.note.startswith(RENEW_NOTE_PREFIX, autoescape=True)
     scope = Order.reseller_id.is_(None) if key[0] is None else Order.reseller_id == key[0]
     columns = []
     for index in range(days * 2):
         in_day = (Order.created_at >= starts[index]) & (Order.created_at < starts[index + 1])
         columns.append(func.coalesce(func.sum(case((in_day & delivered, Order.amount), else_=0)), 0))
         columns.append(func.coalesce(func.sum(case((in_day & delivered, 1), else_=0)), 0))
+        columns.append(func.coalesce(func.sum(case((in_day & delivered & is_renewal, 1), else_=0)), 0))
     row = (
         await session.execute(
             select(*columns).select_from(Order).where(
@@ -119,11 +142,12 @@ async def sales_trend(
         )
     ).one()
     values = [int(value or 0) for value in row]
-    revenue = values[0::2]
-    orders = values[1::2]
+    revenue, orders, renewals = values[0::3], values[1::3], values[2::3]
+    people = await _new_users_by_day(session, key[0], starts[days:])
     labels = _labels(days, now=now)
     current = [
-        {"date": labels[i][0], "weekday": labels[i][1], "revenue": revenue[days + i], "orders": orders[days + i]}
+        {"date": labels[i][0], "weekday": labels[i][1], "revenue": revenue[days + i], "orders": orders[days + i],
+         "renewals": renewals[days + i], "new_users": people[i]}
         for i in range(days)
     ]
     total = sum(revenue[days:])

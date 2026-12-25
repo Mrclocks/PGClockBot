@@ -76,6 +76,7 @@ test("a paused service says until when and offers resume; a pending change has n
   const frozen = render.serviceDetailHtml(service({ freeze: "resume", transfer: null,
     freeze_state: { frozen: true, resume_by: "2026-12-10T10:00:00+00:00" } }), {});
   assert.ok(frozen.includes("سرویس متوقف است") && frozen.includes('data-action="service-resume"'));
+  assert.ok(/class="state[^"]*"[^>]*>[^]*?متوقف/.test(frozen) && !/class="btn" data-action="renew"/.test(frozen), "going on is the main action");
   const pending = render.serviceDetailHtml(service({ freeze: null, freeze_state: { frozen: false, resume_by: null } }), {});
   assert.ok(pending.includes("در حال اعمال") && !pending.includes("service-resume"));
 });

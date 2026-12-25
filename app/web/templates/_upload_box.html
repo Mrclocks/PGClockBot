@@ -1,0 +1,14 @@
+{# Choosing a photo or a file (DESIGN_SYSTEM.md §9): what the dashed box draws before anything is chosen. The caller writes
+   <label class="upload-box"> with its own <input type="file"> and puts this after it; upload-box.js shows the choice.
+   ``kind`` is «photo» or «file». A box with class «is-row» is the low form for something optional in a longer form. #}
+{% from "_icons.html" import icon %}
+
+{% macro upload_face(title, hint, button, kind='photo') -%}
+<span class="upload-face">
+  <span class="upload-art upload-art--{{ kind }}" aria-hidden="true"><i></i><i></i><i>{{ icon(kind) }}</i><b>{{ icon('plus') }}</b></span>
+  <span class="upload-box-title">{{ title }}</span>
+  <span class="upload-box-hint">{{ hint }}</span>
+  <span class="upload-pick">{{ button }}</span>
+</span>
+<span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+{%- endmacro %}

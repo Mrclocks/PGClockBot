@@ -19,7 +19,7 @@ from app.db.models import (
     PointsTransaction,
 )
 from app.services.db_safe import rollback_quiet
-from app.services.formatting import bot_user_panel_label
+from app.services.formatting import customer_name
 from app.services.loyalty_sections import (
     REFERRAL,
     REWARDS,
@@ -71,6 +71,7 @@ from app.services.lucky_wheel_positions import (
     wheel_positions,
 )
 from app.services.lucky_wheel_settings import MAX_MIN_WALLET
+from app.services.person_tags import tags_for_ids
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.prize_gifts import PRIZE_SERVICE, staff_prize_value
 from app.services.gift_plans import gift_plan_choices
@@ -174,7 +175,7 @@ async def _wheel_panel_context(
             {
                 "id": s.id,
                 "user_id": int(s.user_id),
-                "user_label": bot_user_panel_label(
+                "user_label": customer_name(
                     users.get(int(s.user_id)), fallback_id=int(s.user_id)
                 ),
                 "prize_label_snapshot": s.prize_label_snapshot,
@@ -294,7 +295,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             {
                 "id": tx.id,
                 "user_id": tx.user_id,
-                "user_label": bot_user_panel_label(user, fallback_id=tx.user_id),
+                "user_label": customer_name(user, fallback_id=tx.user_id),
                 "amount": tx.amount,
                 "balance_after": tx.balance_after,
                 "description": tx.description,
@@ -330,11 +331,13 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
 
         wheel_ctx = await _wheel_panel_context(session, reseller_id=scope)
 
+        shown = [*metrics.get("top_referrers", []), *txs, *wheel_ctx["wheel_spins"]]
         return render(
             request,
             "loyalty.html",
             {
                 "staff": staff,
+                "person_tags": await tags_for_ids(session, staff, [row["user_id"] for row in shown]),
                 "tab": page.tab,
                 "club_page": page,
                 "metrics": metrics,

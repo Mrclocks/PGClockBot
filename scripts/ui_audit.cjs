@@ -110,7 +110,9 @@ async function visit(page, url, width, shared, report) {
   const reply = await page.goto(BASE + url).catch(() => null);
   if (!reply || reply.status() >= 400) { report.push({ width, theme: '', where: url, rule: 'WINDOW', text: `page answered ${reply ? reply.status() : 'nothing'}` }); return; }
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => !document.querySelector('#main [aria-busy="true"], #main .skeleton'), null, { timeout: 3000 }).catch(() => null);
+  // The home page draws its body a second time when its figures arrive (_panel_widgets_defer.html).
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-panel-widgets-pending')
+    && !document.querySelector('#main [aria-busy="true"], #main .skeleton'), null, { timeout: 3000 }).catch(() => null);
   await measure(page, url, width, report);
   await openWindows(page, url, width, shared, report);
 }

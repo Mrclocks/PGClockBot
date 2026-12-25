@@ -43,7 +43,7 @@ OPEN_STATUSES = (STATUS_PENDING, STATUS_APPLYING, STATUS_REVIEW)
 # Requests that used the service's turn: a rejected one does not.
 COUNTED_STATUSES = (*OPEN_STATUSES, STATUS_APPLIED)
 STATUS_LABELS = {
-    STATUS_PENDING: "در انتظار تأیید",
+    STATUS_PENDING: "منتظر تأیید",
     STATUS_APPLYING: "در حال اعمال",
     STATUS_APPLIED: "اعمال‌شده",
     STATUS_REJECTED: "ردشده",

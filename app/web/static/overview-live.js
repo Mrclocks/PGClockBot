@@ -102,15 +102,14 @@
     series.down = pushSample(series.down, down, SAMPLES);
   }
   function drawChart(card) {
-    var chart = card && card.querySelector('[data-live-chart]');
-    if (!chart) return;
-    chart.classList.toggle('has-data', series.up.length > 0);
+    if (!card || !card.querySelector('[data-live-chart]')) return;
     var peak = Math.max.apply(null, [0].concat(series.up, series.down));
-    setText(chart.querySelector('[data-live-peak]'), fmtRate(peak));
+    setText(card.querySelector('[data-live-peak]'), fmtRate(peak));
     ['up', 'down'].forEach(function (dir) {
-      var line = sparkPoints(series[dir], peak, SPARK_W, SPARK_H);
-      var stroke = chart.querySelector('[data-spark="' + dir + '"]');
-      var fill = chart.querySelector('[data-spark-fill="' + dir + '"]');
+      // Each direction has a box and a scale of its own: a quiet upload is still a line one can read.
+      var line = sparkPoints(series[dir], Math.max.apply(null, [0].concat(series[dir])), SPARK_W, SPARK_H);
+      var stroke = card.querySelector('[data-spark="' + dir + '"]');
+      var fill = card.querySelector('[data-spark-fill="' + dir + '"]');
       if (stroke) stroke.setAttribute('points', line);
       if (fill) fill.setAttribute('points', areaPoints(line, SPARK_H));
     });

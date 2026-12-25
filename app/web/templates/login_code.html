@@ -15,7 +15,7 @@
     </div>
     <form class="auth-form auth-form--card" method="post" action="/login/code" data-no-nav-clock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      {% if error %}<div class="flash err error" role="alert"><span class="flash-ico" aria-hidden="true">{{ icon('close') }}</span>{{ error }}</div>{% endif %}
+      {% if error %}<div class="flash err error" role="alert"><span class="flash-ico" aria-hidden="true">{{ icon('mark') }}</span>{{ error }}</div>{% endif %}
       <label>کد ۶ رقمی برنامهٔ Authenticator
         <input name="code" dir="ltr" required maxlength="16" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" autofocus />
         <small class="muted">گوشی ندارید؟ کد بازیابی را بنویسید.</small>

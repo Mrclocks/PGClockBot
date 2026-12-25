@@ -1,20 +1,17 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Rules — the club's «قوانین امتیاز» page: one row per rule, edited in its window. #}
-{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
-{% from "macros.html" import row_actions, empty_state %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
+{% from "macros.html" import empty_state %}
 {% if rules %}
-<p class="li-count todo-count">{{ rules | length | fa }} قانون</p>
-<div class="item-list">
+{% call item_table(['قانون', 'رویداد', 'امتیاز', 'وضعیت'], (rules | length | fa) ~ ' قانون') %}
   {% for rule in rules %}
-  {% call item_row('modal-rule-' ~ rule.id, btn_icon('loyalty'), rule.name, event_labels.get(rule.event_key, rule.event_key) ~ (' · فقط بار اول' if rule.first_time_only else ''), (rule.amount | num) ~ (' در هر گیگ' if rule.amount_mode == 'per_gb' else ' امتیاز'), rule.enabled) %}
-    {% call row_actions() %}
+  {% call item_row('modal-rule-' ~ rule.id, rule.name, event_labels.get(rule.event_key, rule.event_key) ~ (' · فقط بار اول' if rule.first_time_only else ''), (rule.amount | num) ~ (' در هر گیگ' if rule.amount_mode == 'per_gb' else ' امتیاز'), rule.enabled) %}
     <form method="post" action="/loyalty/rules/{{ rule.id }}/toggle">
       <button class="btn btn-sm btn-ghost" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if rule.enabled %}خاموش کردن{% else %}روشن کردن{% endif %}</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-</div>
+{% endcall %}
 {% for rule in rules %}
 {% call ds_modal('modal-rule-' ~ rule.id, 'loyalty', event_labels.get(rule.event_key, rule.event_key)) %}
 <form method="post" action="/loyalty/rules/{{ rule.id }}/save" class="form-stack ds-body">

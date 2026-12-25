@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 require("../app/web/static/miniapp/core.js");
+require("../app/web/static/miniapp/rows.js");
 require("../app/web/static/miniapp/render.js");
 
 const topup = {
@@ -11,7 +12,8 @@ const topup = {
 };
 const html = globalThis.PGMini.render.topupPayHtml(topup);
 assert.match(html, /۱۰۹٬۷۳۹/);
-assert.match(html, /sum-row is-total/);
+// The amount to pay stands in the figures card, the card number can be copied.
+assert.match(html, /class="card list-card"[^]*مبلغ[^]*۱۰۹٬۷۳۹[^]*شمارهٔ کارت/);
 assert.match(html, /data-action="copy-value" data-value="1234567812345678"/);
 assert.match(html, /Ali &lt;bank&gt;/);
 assert.match(html, /data-action="atlas-receipt"/);

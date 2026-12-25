@@ -16,11 +16,13 @@ from sqlalchemy.orm import selectinload
 from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
+from app.services.person_tags import people_by_id, tags_for_ids, tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label
+from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
@@ -142,11 +144,12 @@ def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     return tab_groups, groups
 
 
-def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
-    """The BluPal webhook of the shop whose payment settings this page edits; tenant 0 is the main shop."""
+def _set_webhooks(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
+    """The webhook addresses of the shop whose payment settings this page edits; tenant 0 is the main shop."""
     address = blupal_webhook_address(tenant_key, for_platform=for_platform)
     ctx["blupal_webhook_url"] = address.url
     ctx["blupal_webhook_hint"] = address.missing_hint
+    ctx["card_auto_webhook_url"] = card_auto_webhook_url(None if for_platform else tenant_key)
 
 
 def _has_shop(staff: dict) -> bool:
@@ -305,7 +308,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
-                _set_blupal_webhook(ctx, tenant_key=0, for_platform=True)
+                _set_webhooks(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                 )
@@ -323,7 +326,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 rid = shop_owner_id(staff)
                 if rid:
                     ctx["values"] = await get_all_settings(session, reseller_id=rid)
-                    _set_blupal_webhook(ctx, tenant_key=rid, for_platform=False)
+                    _set_webhooks(ctx, tenant_key=rid, for_platform=False)
                     ctx["crypto_rate_scope"] = rid
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"
@@ -366,7 +369,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, reseller_id=rid, period=report_period
             )
             ctx["report_period"] = report_period
-            ctx["trend"] = await sales_trend_or_empty(session, reseller_id=rid)
+            ctx["trend"] = await sales_trend_or_empty(
+                session, reseller_id=rid, days=30 if ctx["report"]["period"] == "month" else 7
+            )
             ctx["charts"] = await finance_charts(session, reseller_id=rid)
             ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 
@@ -439,6 +444,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     if p.order_id is not None and p.order_id not in payments_by_order:
                         payments_by_order[p.order_id] = p
             ctx["orders"] = orders
+            ctx["person_tags"] = await tags_of(session, staff, [order.user for order in orders])
             ctx["order_renewal_services"] = await renewal_service_labels(session, list(orders))
             ctx["payments_by_order"] = payments_by_order
             ctx.update(await _receipt_ctx(session, list(payments_by_order.values())))
@@ -500,6 +506,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 now = datetime.now(timezone.utc)
                 ctx["waiting_since"] = {int(p.id): elapsed_label(p.receipt_at or p.created_at, now) for p in payments}
             ctx["payers"] = payers
+            ctx["person_tags"] = await tags_of(session, staff, payers.values())
             ctx.update(await _receipt_ctx(session, list(payments)))
             ctx["pager"] = pager
             ctx["can_void_payment"] = can_shop(authz, "payment_void") and (
@@ -585,6 +592,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["stuck_paid_orders"] = stuck
                 ctx["stuck_order_ids"] = {int(o.id) for o in stuck}
                 ctx["orders_by_id"] = orders_by_id
+                ctx["person_tags"] = await tags_of(session, staff, [order.user for order in orders_by_id.values()])
                 ctx["stuck_only_order_ids"] = sorted(
                     {int(o.id) for o in stuck} - failure_oids, reverse=True
                 )
@@ -609,7 +617,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         elif tab == "cancellations" and can_orders:
             from app.services.cancellation_snapshot import facts_by_request
             from app.services.service_cancellations import (
-                STATUS_LABELS,
+                STAFF_LABELS,
                 list_cancellation_requests,
             )
             from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
@@ -625,14 +633,17 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, scope, before=before, limit=50
             )
             ctx["cancel_requests"] = rows
+            ctx["payers"] = await people_by_id(session, (row.user_id for row, _username in rows))
+            ctx["person_tags"] = await tags_of(session, staff, ctx["payers"].values())
             ctx["cancel_facts"] = facts_by_request(row for row, _username in rows)
             ctx["cancel_next_before"] = next_before
-            ctx["cancel_labels"] = STATUS_LABELS
+            ctx["cancel_labels"] = STAFF_LABELS
             ctx["can_approve_cancel"] = can_payments
 
         elif tab == "automation" and can_orders:
             from app.services.automation_review import (
                 STATE_LABELS,
+                STATE_WORDS,
                 list_review_queue,
                 shops_without_bot_token,
             )
@@ -649,8 +660,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, shop_id=scope, after_service_id=int(after_raw) if after_raw.isdigit() else 0
             )
             ctx["automation_items"] = items
+            ctx["person_tags"] = await tags_for_ids(session, staff, (item.user_id for item in items))
             ctx["automation_next"] = next_cursor
             ctx["automation_labels"] = STATE_LABELS
+            ctx["automation_words"] = STATE_WORDS
             ctx["automation_actions"] = LABELS
             if scope is None:
                 ctx["automation_missing_bots"] = await shops_without_bot_token(session)

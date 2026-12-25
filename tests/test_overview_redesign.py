@@ -258,10 +258,10 @@ class DashboardRenderTests(unittest.TestCase):
         viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,
                         can_settings=True)
         ctx = self.context(viewer)
-        ctx["recent_orders"] = [SimpleNamespace(id=3, amount=1000, status="awaiting_approval")]
+        ctx["recent_orders"] = [SimpleNamespace(id=3, user_id=9, amount=1000, status="awaiting_approval", created_at=None)]
         html = _render("dashboard.html", **ctx)
-        self.assertIn("در انتظار", html)
-        self.assertNotIn("در انتظار پرداخت", html)
+        self.assertIn("منتظر تأیید", html)
+        self.assertNotIn("منتظر پرداخت", html)
         self.assertIn('href="/shop-settings"', html)
 
 
@@ -280,23 +280,18 @@ class BackgroundJobCardTests(DashboardRenderTests):
         self.assertIn("کارهای پس‌زمینه", html)
         self.assertLess(html.index("تست اتصال سرویس"), html.index("صورت‌حساب"))
         self.assertIn("۱٬۲۳۴", html)
-        # One heavy row: the tag once, in the job's own cell (a plain dashboard table has no separate phone list).
+        # One heavy row: the word once, in the job's own cell.
         self.assertEqual(html.count("پر مصرف"), 1)
 
-    def test_the_jobs_table_is_built_like_the_other_dashboard_tables_and_comes_last(self):
+    def test_the_jobs_are_a_list_like_every_other_and_come_last(self):
         viewer = Viewer(shop_id=None, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,
                         can_settings=True)
         ctx = self.context(viewer)
         ctx.update(host_gauges=HOST, job_usage=self.ROWS, heavy_label="پر مصرف")
         html = _render("dashboard.html", **ctx)
-        payments = html.split('aria-label="آخرین پرداخت‌ها"', 1)[0].rsplit("<section", 1)[1]
-        jobs_open = html.split('aria-label="کارهای پس‌زمینه"', 1)[0].rsplit("<section", 1)[1]
-        self.assertEqual(jobs_open, payments, "same card class as «آخرین پرداخت‌ها»")
         card = html.split('aria-label="کارهای پس‌زمینه"', 1)[1].split("</section>", 1)[0]
-        self.assertIn('<header class="card-flush-head">', card)
-        self.assertIn('<table class="table-compact">', card)
-        self.assertNotIn("table-list-sm", card)
-        self.assertLess(card.index('class="muted card-flush-note"'), card.index('class="table-wrap"'))
+        self.assertIn("li-tap", card)
+        self.assertEqual(card.count('class="badge rejected"'), 1, "only the job that failed says so")
         self.assertNotIn("ov-empty", card, "the empty-state style is only for a card without rows")
         self.assertGreater(html.index("کارهای پس‌زمینه"), html.index("آخرین سفارش‌ها"), "the jobs table is last")
         self.assertLess(html.index("سرور ربات"), html.index("عملکرد فروشگاه"), "the server card opens the page")

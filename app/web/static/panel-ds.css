@@ -26,7 +26,7 @@
 .ds [hidden], .ds[hidden] { display: none !important; }
 
 /* Text in every control sits on both centre lines. */
-.ds .btn, .ds a.btn, .ds .icon-btn, .ds .ds-del, .ds .ds-add, .ds .ds-mini, .ds .ds-tag, .ds .badge, .ds .ds-badge,
+.ds .btn, .ds a.btn, .ds .icon-btn, .ds .ds-del, .ds .ds-add, .ds .ds-mini, .ds .ds-tag,
 .ds .ds-meta, .ds .ds-tab-count, .ds .section-tabs a, .ds .section-tabs .tab-btn, .ds .ds-seg button,
 .ds .sales-seg button, .ds .sales-seg a, .ds .ds-chips button, .ds .ui-switch-chip {
   display: inline-flex; align-items: center; justify-content: center; text-align: center;
@@ -70,6 +70,8 @@
   /* A phone sheet floats 8 from the edges and is as tall as what it holds. */
   .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) max(var(--space-1), var(--safe-bottom)); align-items: flex-end; }
   .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
+  /* A window with little in it is still a window a thumb can aim at, not a strip on the edge. */
+  .ui-modal.ds:not(.ds-dialog) .ui-modal-panel { min-height: var(--sheet-min-h); }
 }
 
 /* Header: 16 on every side, one 44px row (icon · title · switch · close), optional second row. */
@@ -90,6 +92,12 @@
 .ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: var(--space-hair); min-width: 0; }
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-modal.ds .ui-modal-head .icon-btn { margin: 0; }
+
+/* A window opened from another one (window-stack.js): «برگشت» at the start in place of ×; the one before it waits. */
+.ui-modal.ds .window-back { display: none; }
+.ui-modal.ds.is-step .window-back { display: inline-flex; }
+.ui-modal.ds.is-step .ui-modal-head .icon-btn:not(.window-back):is([data-modal-close], [data-modal-close-strip], [data-modal-close-nav]) { display: none; }
+.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
 
 /* Body: sections 24 apart, the first 16 below the header. */
 .ui-modal.ds .ds-body, .ui-modal.ds .ui-modal-scroll > form, .ui-modal.ds .ds-stack {
@@ -140,6 +148,9 @@
 .ui-modal.ds.open.is-closing .ui-modal-panel { animation: ds-slide-down var(--motion-fast) cubic-bezier(0.4, 0, 1, 1) forwards; }
 /* Settled (panel.js): the slide has ended, so the panel drops it and no longer sits on a moved layer (iOS caret). */
 .ui-modal.ds.open.is-settled:not(.is-closing) .ui-modal-panel { animation: none; }
+/* The page is already dimmed between two windows: only the panel moves. */
+.ui-modal.ds.open:is(.is-step, .is-back):not(.is-closing) .ui-modal-backdrop { animation: none; opacity: 1; }
+.ui-modal.ds.open.is-step.is-closing .ui-modal-backdrop { animation: none; opacity: 0; }
 @media (max-width: 640px) {
   /* A phone sheet slides in whole, without fading. */
   .ui-modal.ds:not(.ds-dialog) { --ds-slide: calc(100% + var(--space-2)); --ds-slide-opacity: 1; }
@@ -157,6 +168,8 @@
 /* ===================================================================== 4. Sections and boxes */
 .ds .ds-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); margin: 0 0 var(--space-1); }
 /* A title alone needs no room for an action, so the space above its letters is not padded out. */
+/* A bare word or link beside the title keeps the title's distance from the edge; a button has its own shape. */
+.ds .ds-sec-head > :is(.badge, .ds-link-btn, small, .muted):last-child { margin-inline-end: var(--box-pad); }
 .ds .ds-sec-head:has(> :only-child) { min-height: 0; }
 /* A section that turns on and off (rule 6, ds_toggle_sec): the card's first row is its header (title, one line, switch);
    the title reads as the card's title, and the body opens under it with the card's own gap. */
@@ -207,6 +220,10 @@
 .ds .settings-grid { gap: var(--box-gap); }
 /* A setting on one line (name at the right, value at the left) is a row of its own, like a switch. */
 .ds .settings-grid > .setting-item:has(> .setting-line) { grid-column: 1 / -1; }
+/* Rows of settings are divided like the rows of every other list. */
+.ds .settings-grid > .setting-item:not([hidden]) ~ .setting-item.setting-item:has(> :is(.ui-switch-row, .toggle-row, .setting-line, .setting-text-row)) {
+  margin-top: calc(var(--space-1_5) - var(--box-gap)); padding-top: var(--space-1_5); border-top: 1px solid var(--line);
+}
 /* Beside a field whose label carries a «نامحدود» button, a plain label takes the same height, so both inputs start
    on one line. The rows are shared: labels sit at the bottom of the first, inputs in the second, hints (when the
    grid has any) in a third. */
@@ -229,7 +246,7 @@
 
 /* ===================================================================== 5. Fields */
 .ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
-  display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
+  --hint-gap: 0px; display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
 }
 .ds .form-field > small, .ds .setting-item small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
 .ds input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), .ds select {
@@ -272,16 +289,24 @@
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* A note is a quiet neutral box; only its small icon carries the tone, the same as a page's notices. */
+/* A note is a page's notice inside a card: the same tint and the same round icon beside its first line. */
 .ds .ds-note {
-  display: flex; align-items: center; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--foreground) 5%, transparent); font-size: var(--fs-2); line-height: 1.6;
+  display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
+  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
-  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: calc((26px - 16px) / 2); border-radius: var(--r-sm);
-  background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  flex: 0 0 auto; box-sizing: border-box; width: var(--note-ico); height: var(--note-ico); padding: var(--space-0); border-radius: 50%;
+  background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
 }
+/* The icon stands in a circle already; its own circle would be a second one. */
+.ds .ds-note > svg > circle[r="9"] { display: none; }
 .ds .ds-note[hidden] { display: none; }
+.ds .card-flush > .ds-note { margin-bottom: var(--space-1_5); }
+/* On the page itself a note is the page's notice (.flash): the same colour, corner and air. */
+.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .card.card-flush.table-host > .ds-note, .ds .ds-note--page {
+  padding: var(--note-air) var(--box-pad); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
+}
 .ds .ds-note[data-tone="danger"] { --note-tone: var(--tile-red); }
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
 .ds .ds-note[data-tone="warn"] { --note-tone: var(--tile-orange); }
@@ -347,6 +372,8 @@
   transition: border-color var(--motion-fast), background var(--motion-fast);
 }
 .ds .ds-types-2 .ds-type { gap: var(--space-1); }
+/* Choices that explain themselves in a sentence need the whole width of a phone. */
+@media (max-width: 600px) { .ds .ds-types-2:has(.ds-type-copy small) { grid-template-columns: 1fr; } }
 .ds .ds-type-ico { flex: 0 0 var(--ctl-h); height: var(--ctl-h); border-radius: var(--inner-radius); display: grid; place-items: center; background: var(--muted); color: var(--muted-fg); }
 .ds .ds-type-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
@@ -379,13 +406,14 @@
 .ds .ui-switch-chip:has(input:checked) .ui-switch-copy strong { font-weight: 600; color: var(--sel-fg); }
 .ds .ds-tag:has(input:focus-visible), .ds .ui-switch-chip:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-/* Status tags and counters. */
-.ds .badge, .ds .ds-badge, .ds .ds-meta {
+/* Counters. */
+.ds .ds-meta {
   min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--space-0);
 }
 .ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
-.ds .ds-badge { background: var(--muted); color: var(--muted-fg); }
-.ds .ds-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn-fg); }
+/* A word beside a name («پر مصرف»، «آزمایشی»): coloured, without a capsule, like every state. */
+.ds .ds-badge { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; white-space: nowrap; }
+.ds .ds-badge[data-tone="warn"] { color: var(--warn-fg); }
 
 /* ===================================================================== 8. Switch rows */
 .ds .ui-switch-row.ds-switch, .ds .setting-item > .ui-switch-row, .ds .setting-item > .toggle-row, .ds .ui-switch-list > .ui-switch-row {
@@ -401,6 +429,10 @@
 /* Risk switch: the switch, then its danger note, 12 apart inside one settings cell. */
 .ds .setting-item--risk:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .ui-switch-copy strong { font-size: var(--fs-3); font-weight: 500; }
+/* The tag stays beside the name: a long name wraps in its own column, the tag never drops under it. */
+.ds .ui-switch-copy strong:has(> :is(.ds-badge, .badge)) { display: flex; align-items: baseline; gap: var(--space-1); }
+.ds .ui-switch-copy strong > .badge { min-height: 0; }
+.ds .ui-switch-copy strong > :is(.ds-badge, .badge) { flex: 0 0 auto; }
 .ds .ui-switch-copy small { font-size: var(--fs-2); line-height: 1.6; }
 /* Consecutive switches: one divided list, 12 above and below every divider; none at the ends. */
 .ds .ds-rows, .ds .ui-switch-list { display: flex; flex-direction: column; gap: 0; margin: 0; }
@@ -416,7 +448,7 @@
 .ds .ds-acc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-0) var(--space-1_5); padding: var(--space-1_5) var(--space-2); font-size: var(--fs-3); }
 .ds .ds-acc-top b { font-size: var(--fs-3); }
 .ds .ds-acc-top small { font-size: var(--fs-2); color: var(--muted-fg); }
-.ds .ds-acc { border-top: 1px solid var(--line); }
+.ds .ds-acc { position: relative; }
 .ds .ds-acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-1); min-height: 56px; padding: 0 var(--space-2); cursor: pointer; font-size: var(--fs-3); font-weight: 500; }
 .ds .ds-acc summary::-webkit-details-marker { display: none; }
 .ds .ds-acc summary > svg:not(.ds-chev) { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
@@ -544,7 +576,7 @@
 @media (max-width: 374px) {
   .ui-modal.ds .ds-head-row { gap: var(--space-1); }
   /* Two or three buttons in one line keep their whole label by giving up side padding. */
-  .ds :is(.wallet-mode-btn, .svc-item-links > .btn, .todo-acts .btn:not(.todo-receipt)) { padding-inline: var(--space-1); }
+  .ds :is(.wallet-mode-btn, .svc-item-links > .btn) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
   .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: 1fr; }
   .ds .ds-chips { --ds-chip-cols: 3; }
@@ -884,7 +916,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .settings-hub { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .settings-hub + .hub-group { margin-top: var(--sec-gap); }
 .ds .hub-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.ds .hub-group-title { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
+.hub-group-title { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .ds .hub-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
 .ds .hub-row {
   position: relative;
@@ -892,7 +924,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   align-items: center;
   gap: var(--space-1_5);
   min-height: var(--row-h);
-  padding: var(--space-1) 0;
+  padding: var(--row-air) 0;
   color: var(--foreground);
   text-decoration: none;
 }
@@ -918,7 +950,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .hub-desc { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .ds .hub-row--danger .hub-label { color: var(--destructive-fg); }
 .ds .hub-row--static { flex-wrap: wrap; padding-block: var(--space-1_5); }
-.ds .hub-chev { display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
+.ds .hub-chev { margin-inline-end: calc(var(--chev-pull) - 1px); display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
 .ds .hub-chev svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The one row of a settings page: its sections share the bar equally. */
 .ds .settings-sections { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
@@ -973,6 +1005,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-lines > li:last-child { padding-bottom: 0; }
 .ds .bc-lines > li + li { border-top: 1px solid var(--line); }
 .ds .bc-line-copy { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
+.ds .bc-line-copy.has-fact-ico { display: grid; }
+.ds .bc-line-copy.has-fact-ico > strong { color: var(--muted-fg); font-weight: 400; }
 .ds .bc-line-copy strong { font-size: var(--fs-3); font-weight: 500; }
 .ds .bc-line-copy small { font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
 .ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
@@ -1038,89 +1072,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .msg-preset-copy small { font-size: var(--fs-2); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .msg-preset-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-2); }
 
-/* ===================================================================== 17. Panel update page (DESIGN_SYSTEM.md §6-4)
-   One version card whose colour is its state (data-tone), and a changelog card; side by side on a desktop. */
-.ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
-@media (min-width: 1100px) { .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.ds.upd .upd-card { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
-.ds.upd .upd-head { display: flex; align-items: center; gap: var(--space-1_5); }
-.ds.upd .upd-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--fs-4); font-weight: 700; }
-.ds.upd .upd-head small { color: var(--muted-fg); font-size: var(--fs-2); }
-.ds.upd .upd-head .icon-btn { border-radius: 50%; }
-.ds.upd .upd-go { width: 100%; }
-
-.ds .upd-hero {
-  --tone: var(--brand); --tone-fg: var(--brand-fg);
-  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
-  padding: var(--space-3) var(--space-2) var(--space-2); border-radius: var(--inner-radius);
-  border: 1px solid var(--edge);
-  background: var(--inner-bg);
-}
-.ds .upd-hero[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-fg); }
-.ds .upd-hero[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-fg); }
-.ds .upd-hero[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--destructive-fg); }
-.ds .upd-versions { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-2); }
-.ds .upd-ver { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); }
-.ds .upd-ver small { color: var(--muted-fg); font-size: var(--fs-2); }
-.ds .upd-ver strong {
-  font-size: var(--fs-5); line-height: 1.2; font-weight: 800; color: var(--tone-fg);
-  text-shadow: 0 0 24px color-mix(in srgb, var(--tone) 45%, transparent);
-}
-.ds .upd-ver.is-old strong { color: var(--muted-fg); font-size: var(--fs-4); font-weight: 600; text-shadow: none; }
-.ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--space-0); }
-.ds .upd-arrow .ico { width: 20px; height: 20px; }
-.ds .upd-status {
-  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-0) var(--space-2);
-  border-radius: var(--control-radius); background: color-mix(in srgb, var(--tone) 14%, transparent);
-  color: var(--tone-fg); font-size: var(--fs-2); font-weight: 600; text-align: center;
-}
-.ds .upd-status i {
-  flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
-  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent);
-}
-.ds .upd-status .ico { flex: 0 0 auto; width: 15px; height: 15px; stroke-width: 2.4; }
-.ds .upd-meta { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
-.ds .upd-prog { width: 100%; display: flex; flex-direction: column; gap: var(--space-1); }
-.ds .upd-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
-.ds .upd-fill {
-  height: 100%; width: 100%; border-radius: inherit; transform-origin: right center; transform: scaleX(calc(var(--p, 0) / 100));
-  background: var(--tone); box-shadow: 0 0 12px color-mix(in srgb, var(--tone) 60%, transparent);
-  transition: transform var(--motion-med) ease;
-}
-.ds .upd-progline { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
-.ds .upd-progline b { color: var(--foreground); font-weight: 600; }
-
-.ds .upd-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.ds .upd-field > span { font-size: var(--fs-3); font-weight: 600; }
-.ds .upd-hint { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
-.ds .upd-note {
-  display: flex; gap: var(--space-1_5); margin: 0; padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.8;
-}
-.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: var(--space-hair); }
-/* While an update runs only its progress and the stay-on-page note show. */
-.ds.upd[data-show-ops="1"] .upd-busy-hide,
-.ds.upd[data-show-ops="0"] .upd-busy-only { display: none; }
-
-.ds .upd-notes { display: flex; flex-direction: column; }
-.ds .upd-notes-ver { margin: var(--space-1_5) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 700; text-align: end; }
-.ds .upd-notes-ver:first-child { margin-top: 0; }
-.ds .upd-note-row { --c: var(--brand-fg); display: flex; gap: var(--space-1_5); align-items: flex-start; padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
-.ds .upd-note-row:first-child, .ds .upd-notes-ver + .upd-note-row { border-top: 0; padding-top: 0; }
-.ds .upd-note-row[data-tone="fix"] { --c: var(--ok-fg); }
-.ds .upd-note-row[data-tone="security"] { --c: var(--warn-fg); }
-.ds .upd-tag {
-  flex: 0 0 auto; min-width: 64px; padding: var(--space-hair) var(--space-1); border-radius: var(--control-radius); text-align: center; white-space: nowrap;
-  background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: var(--fs-1); font-weight: 700; line-height: 1.6;
-}
-.ds .upd-note-row p { flex: 1 1 auto; margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }
-.ds .upd-note-row bdi { color: var(--muted-fg); font-size: var(--fs-1); }
-@media (prefers-reduced-motion: reduce) { .ds .upd-fill { transition: none; } }
-.ds .upd-hero[data-tone="ok"] .upd-status i,
-.ds .upd-hero:not([data-tone="ok"]) .upd-status .ico { display: none; }
-/* While installing, the progress line names the step, so the status capsule would repeat it. */
-.ds.upd[data-show-ops="1"] .upd-hero:not([data-tone="err"]) .upd-status { display: none; }
-
 /* Ticket internal note: staff only, set apart from replies by the warning tone. */
 .ticket-msg--note { background: color-mix(in srgb, var(--warn) 6%, transparent); }
 .ticket-note-form .ds-acc > summary { cursor: pointer; }
@@ -1135,13 +1086,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* ===================================================================== Outage reports (outage_reports.html)
    Operator and province tags sit side by side: each operator keeps its own colour (--op-* tokens), every
    province takes the panel's brand colour, so the two kinds read apart at a glance. */
-.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-0); }
-.ds .badge.og-tag {
-  border-color: var(--edge);
-  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
-  color: var(--tag-color);
-  white-space: nowrap;
-}
+.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-0) var(--space-1_5); }
+.ds .badge.og-tag { color: var(--tag-color); font-weight: 600; }
 .ds .og-tag-count { opacity: 0.8; }
 .ds .og-province { --tag-color: var(--brand-fg); }
 .ds .og-op-mci { --tag-color: var(--op-mci); }
@@ -1206,3 +1152,20 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
 .ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
 .ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }
+
+/* The answer to an action when the page came back scrolled or under a window (window-place.js): above everything. */
+.flash.err.is-floating {
+  position: fixed; z-index: 5000; inset-inline: var(--space-2); top: calc(var(--space-2) + var(--safe-top));
+  width: fit-content; max-width: min(420px, calc(100% - 2 * var(--space-2))); margin: 0 auto; padding: var(--space-1_5) var(--space-2);
+  box-sizing: border-box; border-radius: var(--inner-radius); background: color-mix(in srgb, var(--flash-tone) var(--note-tint), var(--menu-bg)); box-shadow: var(--menu-shadow);
+}
+.flash.is-floating .flash-close { width: var(--cmp-h); height: var(--cmp-h); min-height: var(--cmp-h); padding: 0; margin-inline-start: auto; flex: 0 0 auto; }
+
+/* The offer to install the panel (_install_hint.html): hidden until install-hint.js finds that it can be installed. */
+.install-hint { display: none; }
+html.can-install .install-hint { display: block; }
+.install-hint .btn { flex: none; }
+/* A small round × in a full-size touch area. */
+html[data-theme] .install-hint .install-hint-close { position: relative; margin-inline: calc(-1 * var(--space-1)); background: none; }
+.install-hint .install-hint-close::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 16%, transparent); }
+.install-hint .install-hint-close svg { position: relative; width: 12px; height: 12px; stroke-width: 2.6; color: var(--muted-fg); }

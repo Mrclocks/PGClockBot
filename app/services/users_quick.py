@@ -150,6 +150,11 @@ class QuickRenewTarget:
     data_limit_gb: float | None
 
 
+def can_quick_renew(service: UserService) -> bool:
+    """Whether the quick renewal accepts this service; one without a sold plan is renewed from the edit window."""
+    return not service.is_cancelled and service.plan is not None and not service.plan.is_trial
+
+
 async def _quick_renew_service(
     session: AsyncSession, user: BotUser, *, service_id: int | None, shop_id: int | None
 ) -> tuple[UserService, Plan]:
@@ -157,7 +162,7 @@ async def _quick_renew_service(
     from app.services.bot_user_admin import get_owned_service
 
     by = await load_services_by_user_ids(session, [int(user.id)], shop_id=shop_id)
-    services = by.get(int(user.id), [])
+    services = [service for service in by.get(int(user.id), []) if not service.is_cancelled]
     if not services:
         raise ValueError("سرویسی برای تمدید نیست")
 

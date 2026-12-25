@@ -1,5 +1,5 @@
 "use strict";
-// Wallet card: points + باشگاه shortcut only while loyalty is enabled for that customer payload.
+// Account rows: the points lead to the club only while loyalty is enabled for that customer payload.
 const assert = require("node:assert/strict");
 const { loadMiniApp, settle } = require("./miniapp_env.cjs");
 
@@ -48,8 +48,8 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 function walletCardChunk(html) {
-  const start = html.indexOf('aria-label="کیف پول"');
-  assert.ok(start >= 0, "wallet hero present");
+  const start = html.indexOf('<section class="group" aria-label="حساب"');
+  assert.ok(start >= 0, "account rows present");
   const end = html.indexOf("</section>", start);
   return html.slice(start, end + "</section>".length);
 }
@@ -58,14 +58,13 @@ test("wallet card shows formatted points and a club shortcut when loyalty is on"
   const card = walletCardChunk(await accountHtml({ loyalty_enabled: true, points: 1500 }));
   assert.ok(card.includes("امتیاز"), "points label on the wallet card");
   assert.ok(card.includes("۱٬۵۰۰"), "Persian-grouped points");
-  assert.ok(card.includes('data-view="club"') && card.includes("باشگاه"), "club shortcut");
+  assert.ok(card.includes('data-view="club"'), "the points row leads to the club");
 });
 
 test("wallet card stays unchanged when loyalty is off", async () => {
   const card = walletCardChunk(await accountHtml({}));
-  assert.ok(card.includes("موجودی کیف پول"));
+  assert.ok(card.includes("کیف پول"));
   assert.ok(!card.includes("امتیاز"), "no points line on the wallet card");
-  assert.ok(!card.includes("باشگاه"), "no club shortcut on the wallet card");
 });
 
 test("club shortcut on the wallet card is hidden when the shop Mini App left club closed", async () => {
@@ -85,7 +84,7 @@ test("club shortcut on the wallet card is hidden when the shop Mini App left clu
   await settle();
   const card = walletCardChunk(env.element("root").innerHTML);
   assert.ok(card.includes("امتیاز") && card.includes("۱۰"), "points still show");
-  assert.ok(!card.includes("باشگاه"), "no club button without the club section");
+  assert.ok(!card.includes('data-view="club"'), "no club row link without the club section");
 });
 
 (async () => {

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_title %}
+{% from "_install_hint.html" import install_window %}
 {% block title %}امروز{% endblock %}
 {% block content %}
 {% if widgets_deferred %}
@@ -8,4 +8,5 @@
 {% else %}
 {% include "_home_dash_body.html" %}
 {% endif %}
+{{ install_window(panel_brand.logo_url if panel_brand is defined and panel_brand and panel_brand.has_custom_logo else '/static/logo.png') }}
 {% endblock %}

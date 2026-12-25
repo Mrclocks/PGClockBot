@@ -36,6 +36,8 @@ STATE_LABELS = {
     STATE_WILL_FINISH: "سفارش تحویل شده؛ سامانه خودش تکمیل می‌کند",
     STATE_CLEARABLE: "قابل پاک‌سازی",
 }
+# The same states in one short word, for the staff list.
+STATE_WORDS = {STATE_WAIT_ORDER: "منتظر سفارش", STATE_WILL_FINISH: "در حال تکمیل", STATE_CLEARABLE: "منتظر آزادسازی"}
 CLEARABLE_ORDER_STATUSES = frozenset({OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value})
 
 
@@ -43,6 +45,7 @@ CLEARABLE_ORDER_STATUSES = frozenset({OrderStatus.CANCELLED.value, OrderStatus.R
 class ReviewItem:
     service_id: int
     username: str
+    user_id: int
     customer: str
     action: str | None
     order_id: int | None
@@ -113,6 +116,7 @@ async def list_review_queue(
         ReviewItem(
             service_id=int(row.service_id),
             username=username,
+            user_id=int(user.id),
             customer=user.full_name or user.username or str(user.telegram_id),
             action=row.pending_action,
             order_id=int(order.id) if order else row.pending_order_id,

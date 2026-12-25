@@ -20,6 +20,7 @@ from app.services.miniapp_shop import (
 )
 from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
+from app.services.person_tags import representative_tags
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
 from app.services.representative_rights import children_switch_state, set_may_create_children
@@ -166,10 +167,16 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 }
         from app.services.color_tags import color_tags_for_ui
 
+        shop_held = await shop_hold_open(session, int(user_id))
         ctx = {
             "staff": staff,
             "user": user,
             "profile": profile,
+            "person_tags": (
+                await representative_tags(
+                    session, staff, [(user, profile)], held={user.id} if shop_held else (), switched_off=()
+                )
+            )[int(user.id)],
             "feature_perms": FEATURE_PERMS,
             "selected_perms": perms,
             "miniapp_status": MINIAPP_STATUS_TEXT[await shop_miniapp_state(session, profile)],
@@ -181,7 +188,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "wallet_txs": wallet_txs,
             "pg_limits": pg_limits,
             "pg_subscription": pg_subscription,
-            "shop_held": await shop_hold_open(session, int(user_id)),
+            "shop_held": shop_held,
             "min_unsuspend": min_unsuspend,
             "format_toman": format_toman,
             "topup_nonce": secrets.token_hex(8),

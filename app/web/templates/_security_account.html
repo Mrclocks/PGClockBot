@@ -1,7 +1,9 @@
 {# «حساب و امنیت»: ورود دومرحله‌ای و دستگاه‌های واردشده. #}
 {% from "_icons.html" import icon %}
+{% from "macros.html" import row_actions %}
+<section class="settings-group">
+<h2 class="hub-group-title">ورود دومرحله‌ای · {{ 'روشن' if two_factor_on else 'خاموش' }}</h2>
 <div class="card settings-card" id="two-factor">
-  <h2>ورود دومرحله‌ای <span class="badge {{ 'ok' if two_factor_on else 'neutral' }}">{{ 'روشن' if two_factor_on else 'خاموش' }}</span></h2>
   {% if two_factor_on %}
   <p class="muted">بعد از رمز، کد برنامهٔ Authenticator پرسیده می‌شود. کد بازیابی مانده: {{ recovery_left | fa }}</p>
   <form method="post" action="/security/two-factor/off" class="form-stack" data-confirm="ورود دومرحله‌ای خاموش شود؟ از این پس فقط رمز برای ورود کافی است." data-confirm-danger="1">
@@ -33,33 +35,42 @@
   </form>
   {% endif %}
 </div>
+</section>
 
-<div class="card settings-card" id="web-sessions">
-  <h2>دستگاه‌های واردشده</h2>
-  {% if web_sessions %}
-  <div class="snap-list">
-    {% for row in web_sessions %}
-    <div class="snap-row snap-row-wrap">
-      <div class="snap-main">
-        <strong dir="ltr">{{ row.device }}</strong>
-        {% if row.is_current %}<span class="badge ok">همین دستگاه</span>{% endif %}
-        <small class="muted text-block">آخرین بازدید {{ row.last_seen_at | datetime }} · ورود {{ row.created_at | datetime }} · <span dir="ltr">{{ row.ip }}</span></small>
-      </div>
-      {% if not row.is_current %}
-      <form method="post" action="/security/sessions/end" data-confirm="این دستگاه از پنل خارج شود؟">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="sid" value="{{ row.sid }}">
-        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('logout', 'btn-ico') }}خروج</button>
-      </form>
-      {% endif %}
-    </div>
-    {% endfor %}
+{#- One row per device; its card ends the session. The device in hand says so and has nothing to press. #}
+{% if web_sessions %}
+<div class="card card-flush" id="web-sessions">
+  <div class="table-wrap">
+    <table class="table-compact table-list-sm li-tap" data-item-list>
+      <thead><tr><th>دستگاه</th><th>آخرین بازدید</th><th>ورود</th><th>IP</th><th>وضعیت</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ web_sessions | length | fa }} دستگاه واردشده</span></th></tr></thead>
+      <tbody>
+      {% for row in web_sessions %}
+        <tr>
+          <td class="li-title"><bdi dir="ltr">{{ row.device }}</bdi></td>
+          <td class="li-sub"><span>{{ row.last_seen_at | datetime }}</span></td>
+          <td class="col-hide-sm">{{ row.created_at | datetime }}</td>
+          <td class="col-hide-sm"><bdi dir="ltr">{{ row.ip }}</bdi></td>
+          <td class="li-badge">{% if row.is_current %}<span class="badge neutral">همین دستگاه</span>{% endif %}</td>
+          <td class="col-actions">
+            {% if not row.is_current %}
+            {% call row_actions() %}
+            <form method="post" action="/security/sessions/end" data-confirm="این دستگاه از پنل خارج شود؟">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="sid" value="{{ row.sid }}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('logout', 'btn-ico') }}خروج</button>
+            </form>
+            {% endcall %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% else %}
-  <p class="muted">هنوز ورودی ثبت نشده.</p>
-  {% endif %}
-  <form method="post" action="/security/sessions/end-others" data-confirm="همهٔ دستگاه‌های دیگر از پنل خارج شوند؟ این دستگاه می‌ماند.">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="actions"><button class="btn btn-ghost" type="submit">{{ icon('logout', 'btn-ico') }}خروج از همهٔ دستگاه‌های دیگر</button></div>
-  </form>
 </div>
+{% endif %}
+<form method="post" action="/security/sessions/end-others" data-confirm="همهٔ دستگاه‌های دیگر از پنل خارج شوند؟ این دستگاه می‌ماند.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="actions"><button class="btn btn-ghost" type="submit">{{ icon('logout', 'btn-ico') }}خروج از همهٔ دستگاه‌های دیگر</button></div>
+</form>

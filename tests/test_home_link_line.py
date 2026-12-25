@@ -20,10 +20,11 @@ class LinkLineTests(unittest.TestCase):
         pg_link_health.reset()
         self.addCleanup(pg_link_health.reset)
 
-    def test_a_healthy_link_is_a_state_and_nothing_more(self) -> None:
+    def test_a_healthy_link_is_its_name_and_nothing_more(self) -> None:
         pg_link_health.record_success(0.05)
         html = line()
-        self.assertIn('<span class="badge ok">عادی</span>', html)
+        self.assertIn("ارتباط با پاسارگارد", html)
+        self.assertNotIn('class="badge', html)
         self.assertNotIn("<small", html)
         self.assertNotIn(" ms", html)
 

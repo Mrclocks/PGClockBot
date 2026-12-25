@@ -23,8 +23,9 @@
   </div>
 
   {# —— Overview: live connection status —— #}
+  <section class="settings-group">
+  <h2 class="hub-group-title">وضعیت اتصال</h2>
   <div class="card settings-card bot-conn-overview">
-    <h2>وضعیت اتصال</h2>
     <p class="muted update-card-caption">وضعیت زنده ربات و روش دریافت پیام از تلگرام.</p>
     <div class="bot-conn-row" role="list">
       <div class="bot-conn {% if bot_ok %}is-ok{% else %}is-err{% endif %}" role="listitem">
@@ -86,10 +87,12 @@
       <button type="submit" form="bot-webhook-check-form" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}بررسی همین حالا</button>
     </div>
   </div>
+  </section>
 
   {# —— Telegram identity —— #}
+  <section class="settings-group">
+  <h2 class="hub-group-title">ربات تلگرام</h2>
   <div class="card settings-card">
-    <h2>ربات تلگرام</h2>
 
     <div class="settings-grid">
       <div class="setting-item full">
@@ -115,10 +118,12 @@
       </div>
     </div>
   </div>
+  </section>
 
   {# —— Update mode —— #}
+  <section class="settings-group">
+  <h2 class="hub-group-title">دریافت پیام تلگرام</h2>
   <div class="card settings-card">
-    <h2>دریافت پیام تلگرام</h2>
 
     <input type="hidden" name="BOT_UPDATE_MODE" id="bot-update-mode-value" value="{{ 'webhook' if update_mode == 'webhook' else 'polling' }}" />
 
@@ -175,12 +180,14 @@
       </div>
     </div>
   </div>
+  </section>
 
   {# —— Pasarguard —— #}
   {% set pg_api_key_ready = (env_values.get('PG_API_KEY') or '')|length > 0 %}
   {% set key_mode = pg_api_key_ready %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">پاسارگارد</h2>
   <div class="card settings-card">
-    <h2>پاسارگارد</h2>
     <div class="ds-note" role="note">{{ ico('info') }}<span>فقط یکی را پر کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>.</span></div>
     <div class="settings-grid">
       <div class="setting-item full">
@@ -253,6 +260,7 @@
       </div>
     </div>
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button class="btn" type="submit" id="bot-save-btn">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button>

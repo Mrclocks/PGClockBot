@@ -21,6 +21,7 @@ from app.services.service_emergency import (
     list_emergencies,
     reject_emergency,
 )
+from app.services.person_tags import tags_of
 from app.services.users import get_all_settings
 
 
@@ -54,6 +55,7 @@ def register_emergency_pages(app: FastAPI, *, render: Callable, require_staff: C
         return render(request, "emergency.html", {
             "staff": staff, "finance_access": await visible_finance_tabs(session, staff, current=EMERGENCY),
             "rows": rows, "users": users, "services": services,
+            "person_tags": await tags_of(session, staff, users.values()),
             "status_labels": STATUS_LABELS, "status_tones": STATUS_TONES,
             "next_before": rows[-1].id if len(rows) >= 50 else None,
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),

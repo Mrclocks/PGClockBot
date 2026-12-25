@@ -69,6 +69,17 @@
     if (modal) touched.delete(modal);
   }, true);
 
+  /* A card beside its list (side-card.js) leaves the page in use, so whatever would put something else in its place
+     asks first too. */
+  doc.addEventListener("click", function (event) {
+    var beside = doc.querySelector(".ui-modal[data-beside].open");
+    var next = beside && event.target.closest ? event.target.closest("[data-modal-open], [data-row-card], a[href]") : null;
+    if (!next || next.target === "_blank" || next.closest(".ui-modal") || !root.panelConfirm || !hasUnsavedEdits(beside)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    askThen(beside, function () { next.click(); });
+  }, true);
+
   doc.addEventListener("click", function (event) {
     var closer = event.target.closest ? event.target.closest(CLOSERS) : null;
     if (!closer || closer.classList.contains("ui-modal")) return;

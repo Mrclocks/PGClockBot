@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "app/web/static/panel.js"
 CSS = ROOT / "app/web/static/panel.css"
 USER_EDIT = ROOT / "app/web/templates/_user_edit_body.html"
-USERS = ROOT / "app/web/templates/users.html"
 BASE = ROOT / "app/web/templates/base.html"
 
 
@@ -124,8 +123,6 @@ class ModalConfirmStackStaticTests(unittest.TestCase):
         )[0]
         self.assertIn('data-confirm-reason="1"', delete)
         self.assertIn('name="reason"', delete)
-        users = USERS.read_text(encoding="utf-8")
-        self.assertIn('id="modal-user-edit"', users)
         base = BASE.read_text(encoding="utf-8")
         self.assertIn('id="modal-confirm"', base)
         self.assertLess(

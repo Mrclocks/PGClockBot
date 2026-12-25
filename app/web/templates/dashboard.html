@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import pay_status, page_header, act_label, card_title %}
-{% from "_home_widgets.html" import delta %}
+{% from "macros.html" import pay_status, ord_status, person_tag, page_header, act_label, card_title %}
+{% from "_home_widgets.html" import delta, figure_list, period_tabs %}
 {% block title %}نمای کلی فروشگاه{% endblock %}
 {% block content %}
 {% set home_of = ('/finance?tab=reports', 'گزارش مالی') if in_finance | default(false) else ('/panel-settings', 'تنظیمات') %}
@@ -31,114 +31,107 @@
 {% else %}
 <div class="home-dash">
 
-<section class="ov-section" aria-labelledby="ov-kpi-title">
-  <header class="ov-section-head">
-    <h2 class="ov-section-title" id="ov-kpi-title">عملکرد فروشگاه</h2>
-    <nav class="sales-seg" aria-label="بازهٔ زمانی">
-      {% for key, label in period_labels.items() %}
-      <a href="/dashboard?period={{ key }}"{% if key == period %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
-  </header>
+{{ period_tabs('/dashboard?', period, period_labels) }}
+<section class="ov-section" aria-label="عملکرد فروشگاه">
   {% set cur = kpis.current %}
   <div class="kpi-strip">
     <div class="kpi">
-      <small>درآمد {{ period_labels[period] }}</small>
+      <small>درآمد</small>
       <strong><span dir="ltr">{{ cur.revenue | money }}</span> <i>تومان</i></strong>
       {{ delta(kpis.change_pct('revenue'), compare_label, 'دورهٔ قبل فروشی نبود') }}
     </div>
     <div class="kpi">
-      <small>خرید موفق</small>
+      <small>فروش موفق</small>
       <strong>{{ cur.delivered | num }}</strong>
-      {{ delta(kpis.change_pct('delivered'), compare_label, 'دورهٔ قبل خریدی نبود') }}
+      {{ delta(kpis.change_pct('delivered'), compare_label, 'دورهٔ قبل فروشی نبود') }}
     </div>
     <div class="kpi">
-      <small>کاربران جدید</small>
+      <small>میانگین هر فروش</small>
+      <strong><span dir="ltr">{{ (cur.revenue // cur.delivered if cur.delivered else 0) | money }}</span> <i>تومان</i></strong>
+    </div>
+    <div class="kpi">
+      <small>کاربر جدید</small>
       <strong>{{ cur.new_users | num }}</strong>
       {{ delta(kpis.change_pct('new_users'), compare_label, 'دورهٔ قبل کاربری نیامد') }}
-    </div>
-    <div class="kpi">
-      <small>سرویس‌ها</small>
-      <strong>{{ stats.services | num }}</strong>
-      <span class="kpi-d flat">همهٔ سرویس‌های فروشگاه</span>
     </div>
   </div>
 </section>
 
-<div class="home-main-grid">
-  {% include "_home_sales_chart.html" %}
-  <section class="card ov-facts-card" aria-label="کاربران و فروشگاه">
-    <header class="ov-head">{{ card_title('users', 'کاربران و فروشگاه') }}</header>
-    <dl class="ov-facts">
-      <div><dt>کل کاربران</dt><dd>{{ stats.users | num }}</dd></div>
-      <div><dt>کل سفارش‌ها</dt><dd>{{ stats.orders | num }}</dd></div>
-      <div><dt>پلن فعال</dt><dd>{{ (stats.plans or 0) | num }}</dd></div>
-      {% if viewer.shop_id is none %}
-      <div><dt>نماینده فعال</dt><dd>{{ (stats.resellers or 0) | num }}</dd></div>
-      {% else %}
-      <div><dt>درآمد کل</dt><dd><span dir="ltr">{{ stats.revenue | money }}</span></dd></div>
-      {% endif %}
-    </dl>
-  </section>
-</div>
+{% set numbers_above = true %}
+{% set chart_days = 30 if period == 'month' else 7 %}
+{% include "_home_sales_chart.html" %}
+
+{% set last_row = {'icon': 'reseller', 'label': 'نمایندهٔ فعال', 'value': (stats.resellers or 0) | num} if viewer.shop_id is none
+  else {'icon': 'money', 'label': 'درآمد از ابتدا', 'value': (stats.revenue | money) ~ ' تومان'} %}
+{{ figure_list('همهٔ فروشگاه', [
+  {'icon': 'users', 'label': 'مشتری', 'value': stats.users | num},
+  {'icon': 'services', 'label': 'سرویس', 'value': stats.services | num},
+  {'icon': 'cart', 'label': 'سفارش', 'value': stats.orders | num},
+  {'icon': 'plans', 'label': 'پلن فعال', 'value': (stats.plans or 0) | num},
+  last_row,
+]) }}
+
+{#- The last rows of a list: the same rows as the list itself, without its tools, and the way to all of them. #}
+{%- macro buyer(user_id) -%}
+{%- set who = (people or {}).get(user_id) -%}
+<td class="li-title"><span dir="auto">{{ (who.full_name or who.username or who.id) if who else user_id }}</span>{{ person_tag((person_tags or {}).get(user_id)) }}</td>
+{%- endmacro %}
+{%- macro all_link(href, label) -%}
+<a class="btn btn-ghost btn-sm" href="{{ href }}" aria-label="{{ label }}">{{ btn_icon('eye', 'btn-ico') }}همه</a>
+{%- endmacro %}
 
 {% if viewer.can_payments or viewer.can_orders %}
 <div class="ov-tables">
   {% if viewer.can_payments %}
-  <section class="card card-flush ov-table" aria-label="آخرین پرداخت‌ها">
-    <header class="card-flush-head">
-      {{ card_title('payments', 'آخرین پرداخت‌ها') }}
-      <a class="ov-more" href="/finance?tab=payments">همه</a>
-    </header>
+  <section class="card{% if recent_payments %} card-flush{% endif %}" aria-label="آخرین پرداخت‌ها">
     {% if recent_payments %}
     <div class="table-wrap">
-      <table class="table-compact">
-        <thead><tr><th class="col-id">#</th><th class="col-amount">مبلغ</th><th class="col-type">نوع</th><th class="col-status">وضعیت</th></tr></thead>
+      <table class="table-compact table-list-sm li-tap" data-item-list>
+        <thead><tr><th>مشتری</th><th>پرداخت</th><th>مبلغ</th><th>وضعیت</th><th>زمان</th>
+          <th class="li-head" scope="col"><span class="li-count">آخرین پرداخت‌ها</span>{{ all_link('/finance?tab=payments', 'همهٔ پرداخت‌ها') }}</th></tr></thead>
         <tbody>
         {% for p in recent_payments %}
           <tr>
-            <td class="mono col-id">{{ p.id }}</td>
-            <td class="mono col-amount">{{ p.amount | money }}</td>
-            <td class="col-type">{% if p.is_wallet_topup %}شارژ کیف{% else %}خرید{% endif %}</td>
-            <td class="col-status"><span class="badge {% if p.status=='pending' %}pending{% elif p.status=='approved' %}approved{% else %}rejected{% endif %}">{{ pay_status(p.status) }}</span></td>
+            {{ buyer(p.user_id) }}
+            <td class="li-sub"><span>پرداخت {{ p.id | fa }}</span><span>{{ 'شارژ کیف' if p.is_wallet_topup else 'خرید' }}</span></td>
+            <td class="li-value">{{ p.amount | money }} تومان</td>
+            <td class="li-badge"><span class="badge {{ p.status if p.status in ('pending', 'approved') else 'rejected' }}">{{ pay_status(p.status) }}</span></td>
+            <td class="col-hide-sm">{{ p.created_at | datetime }}</td>
           </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
+    <header class="home-sales-head">{{ card_title('payments', 'آخرین پرداخت‌ها') }}</header>
     <p class="muted ov-empty">پرداختی ثبت نشده.</p>
     {% endif %}
   </section>
   {% endif %}
 
   {% if viewer.can_orders %}
-  <section class="card card-flush ov-table" aria-label="آخرین سفارش‌ها">
-    <header class="card-flush-head">
-      {{ card_title('orders', 'آخرین سفارش‌ها') }}
-      <a class="ov-more" href="/finance?tab=orders">همه</a>
-    </header>
+  <section class="card{% if recent_orders %} card-flush{% endif %}" aria-label="آخرین سفارش‌ها">
     {% if recent_orders %}
     <div class="table-wrap">
-      <table class="table-compact">
-        <thead><tr><th class="col-id">#</th><th class="col-amount">مبلغ</th><th class="col-status">وضعیت</th></tr></thead>
+      <table class="table-compact table-list-sm li-tap" data-item-list>
+        <thead><tr><th>مشتری</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th>زمان</th>
+          <th class="li-head" scope="col"><span class="li-count">آخرین سفارش‌ها</span>{{ all_link('/finance?tab=orders', 'همهٔ سفارش‌ها') }}</th></tr></thead>
         <tbody>
         {% for o in recent_orders %}
-          {% set waiting = o.status in ['pending', 'awaiting_receipt', 'awaiting_approval'] %}
+          {% set tone = o.status if o.status in ('delivered', 'paid') else 'pending' if o.status in ('pending', 'awaiting_receipt', 'awaiting_approval') else 'rejected' if o.status in ('rejected', 'cancelled', 'failed') else 'neutral' %}
           <tr>
-            <td class="mono col-id">{{ o.id }}</td>
-            <td class="mono col-amount">{{ o.amount | money }}</td>
-            <td class="col-status">
-              <span class="badge {% if o.status=='delivered' %}delivered{% elif o.status=='paid' %}paid{% elif waiting %}pending{% elif o.status in ['rejected','cancelled'] %}rejected{% else %}neutral{% endif %}">
-                {%- if waiting %}در انتظار{% elif o.status == 'delivered' %}تحویل شد{% elif o.status == 'paid' %}پرداخت شد{% elif o.status == 'rejected' %}رد شد{% elif o.status == 'cancelled' %}لغو{% else %}{{ o.status }}{% endif -%}
-              </span>
-            </td>
+            {{ buyer(o.user_id) }}
+            <td class="li-sub"><span>سفارش {{ o.id | fa }}</span></td>
+            <td class="li-value">{{ o.amount | money }} تومان</td>
+            <td class="li-badge"><span class="badge {{ tone }}">{{ ord_status(o.status) }}</span></td>
+            <td class="col-hide-sm">{{ o.created_at | datetime }}</td>
           </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
+    <header class="home-sales-head">{{ card_title('orders', 'آخرین سفارش‌ها') }}</header>
     <p class="muted ov-empty">سفارشی ثبت نشده.</p>
     {% endif %}
   </section>
@@ -151,29 +144,28 @@
 {% if host_gauges %}
 {#- Last on the page: how the bot's own background work has run since it started (owner only). Same card as the
    other tables here: flush card, card title, compact table, one muted note. #}
-<section class="card card-flush ov-table" aria-label="کارهای پس‌زمینه">
-  <header class="card-flush-head">
-    {{ card_title('activity', 'کارهای پس‌زمینه') }}
-  </header>
+<section class="card{% if job_usage %} card-flush{% endif %}" aria-label="کارهای پس‌زمینه">
   {% if job_usage %}
-  <p class="muted card-flush-note">از آخرین راه‌اندازی؛ پرکارترین‌ها بالا. زمان به میلی‌ثانیه.</p>
   <div class="table-wrap">
-    <table class="table-compact">
-      <thead><tr><th>کار</th><th class="col-count col-hide-sm">اجرا</th><th class="col-amount">میانگین</th><th class="col-amount col-hide-sm">بیشترین</th><th class="col-count">خطا</th></tr></thead>
+    <table class="table-compact table-list-sm li-tap" data-item-list>
+      <thead><tr><th>کار</th><th>اجرا</th><th>میانگین</th><th>بیشترین</th><th>خطا</th><th>هم‌پوشانی</th>
+        <th class="li-head" scope="col"><span class="li-count">کارهای پس‌زمینه · از آخرین راه‌اندازی</span></th></tr></thead>
       <tbody>
       {% for job in job_usage %}
         <tr>
-          <td>{{ job.label }}{% if job.is_heavy %} <span class="ds-badge" data-tone="warn">{{ heavy_label }}</span>{% endif %}</td>
-          <td class="mono col-count col-hide-sm">{{ job.runs | num }}</td>
-          <td class="mono col-amount">{{ job.average_ms | num }}</td>
-          <td class="mono col-amount col-hide-sm">{{ job.max_ms | num }}</td>
-          <td class="mono col-count">{{ job.failures | num }}{% if job.overlaps %} · {{ job.overlaps | num }} هم‌پوشانی{% endif %}</td>
+          <td class="li-title">{{ job.label }}</td>
+          <td class="li-sub"><span>{{ job.runs | num }} اجرا</span>{% if job.is_heavy %}<span>{{ heavy_label }}</span>{% endif %}</td>
+          <td class="li-value">{{ job.average_ms | num }} میلی‌ثانیه</td>
+          <td class="col-hide-sm">{{ job.max_ms | num }} میلی‌ثانیه</td>
+          <td class="li-badge">{% if job.failures %}<span class="badge rejected">{{ job.failures | num }} خطا</span>{% endif %}</td>
+          <td class="col-hide-sm">{% if job.overlaps %}{{ job.overlaps | num }} بار{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
+  <header class="home-sales-head">{{ card_title('activity', 'کارهای پس‌زمینه') }}</header>
   <p class="muted ov-empty">هنوز کاری از آخرین راه‌اندازی اجرا نشده.</p>
   {% endif %}
 </section>

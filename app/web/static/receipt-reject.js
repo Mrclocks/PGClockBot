@@ -24,7 +24,7 @@
     select.dispatchEvent(new Event("change", { bubbles: true }));
     part("summary").textContent = button.getAttribute("data-reject-label") || "";
     part("missing").hidden = true;
-    if (window.openModal) window.openModal(MODAL_ID);
+    if (window.openModal) window.openModal(MODAL_ID, { from: button });
   }
 
   select.addEventListener("change", showReason);

@@ -82,7 +82,7 @@ class SetupCardPageTests(RoutesHarness):
 
     async def test_the_card_names_the_problem_and_the_warning_does_not_repeat_it(self) -> None:
         page = await self.home()
-        self.assertIn('id="home-setup-title">راه‌اندازی · ۱ از ۵</h2>', page)
+        self.assertIn('>راه‌اندازی · ۱ از ۵</h2>', page)
         self.assertIn('<a class="hub-row" href="/plans">', page)
         self.assertNotIn("پاسارگارد: ", page)
         self.assertNotIn("ربات تلگرام: توکن ربات اشتباه است.", page)
@@ -93,12 +93,12 @@ class SetupCardPageTests(RoutesHarness):
         self.assertEqual(hidden.status_code, 303)
         await self.call(OWNER_SESSION, "GET", "/inbox")
         page = await self.home()
-        self.assertNotIn("home-setup-title", page)
+        self.assertNotIn("modal-home-setup", page)
         self.assertIn("ربات تلگرام: توکن ربات اشتباه است.", page)
 
     async def test_the_first_delivered_paid_order_ends_it(self) -> None:
         await self.finish()
-        self.assertNotIn("home-setup-title", await self.home())
+        self.assertNotIn("modal-home-setup", await self.home())
 
     async def test_another_shops_sale_does_not_tick_the_platforms_steps(self) -> None:
         async with self.sessions() as session:
@@ -112,7 +112,7 @@ class SetupCardPageTests(RoutesHarness):
     async def test_only_the_owner_has_the_card(self) -> None:
         response = await self.call(SHOP_SESSION, "GET", "/home/body")
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("home-setup-title", response.text)
+        self.assertNotIn("modal-home-setup", response.text)
 
     async def test_unread_settings_show_no_card(self) -> None:
         async with self.sessions() as session:

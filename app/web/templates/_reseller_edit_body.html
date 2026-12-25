@@ -6,15 +6,8 @@
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 
-{# The same header as the user edit modal: whose account this is, before any setting. #}
-<section class="edit-section edit-section--identity">
-  {% call(part) user_identity(user) %}
-    {%- if part == 'badges' -%}
-    {{ role_tag(user) }}
-    {% if user.is_blocked %}<span class="badge blocked">مسدود</span>{% else %}<span class="badge active">فعال</span>{% endif %}
-    {%- endif -%}
-  {% endcall %}
-</section>
+{# The same header as the user edit window: whose account this is, before any setting. #}
+{{ user_identity(user, person_tags|default(none)) }}
 {% if needs_owner_link %}
 <details class="edit-section ds-fold" open>
   <summary><span class="ds-fold-copy edit-section-head">
@@ -141,7 +134,7 @@
     زیرنماینده‌های بدون سقف حجم:
     <ul class="muted">
       {% for c in pg_subscription.alloc_uncapped_children %}
-      <li dir="ltr">#{{ c.shop_id }} {{ c.pg_username }}</li>
+      <li>فروشگاه {{ c.shop_id | fa }} · <bdi dir="ltr">{{ c.pg_username }}</bdi></li>
       {% endfor %}
     </ul>
   </div>
@@ -151,7 +144,7 @@
     سرویس‌های نامحدود یا همگام‌نشده (در تخصیص صفر حساب می‌شوند):
     <ul class="muted">
       {% for u in pg_subscription.alloc_unlimited %}
-      <li dir="ltr">#{{ u.id }} {{ u.pg_username }} ({{ u.kind }})</li>
+      <li>{{ u.id | fa }} · <bdi dir="ltr">{{ u.pg_username }}</bdi> · {{ u.kind }}</li>
       {% endfor %}
     </ul>
   </div>
@@ -264,7 +257,7 @@
   </form>
   {% if credit.statements %}
   <h4 class="edit-section-sub">صورت‌حساب‌ها</h4>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr><th>دوره</th><th>مبلغ</th><th class="col-hide-sm">سررسید</th><th class="col-status">وضعیت</th>
       <th class="col-actions"><span class="sr-only">اقدام</span></th>
       <th class="li-head" scope="col"><span class="li-count">{{ credit.statements | length | num }} صورت‌حساب</span></th></tr></thead>
@@ -363,7 +356,7 @@
           <span class="muted wallet-tx-reason">{{ tx.reason or '—' }}</span>
         </div>
         <div class="wallet-tx-side">
-          <span class="mono muted">#{{ tx.id }}</span>
+          <span class="mono muted">{{ tx.id | fa }}</span>
           <span><span dir="ltr">{{ (tx.balance_after) | money }}</span> تومان</span>
         </div>
       </li>
@@ -385,7 +378,7 @@
           <span class="muted wallet-tx-reason">{{ {'topup': 'شارژ', 'usage': 'مصرف', 'adjustment': 'تنظیم دستی'}.get(tx.kind, tx.kind or '—') }}{% if tx.note %} · {{ tx.note }}{% endif %}</span>
         </div>
         <div class="wallet-tx-side">
-          <span class="mono muted">#{{ tx.id }}</span>
+          <span class="mono muted">{{ tx.id | fa }}</span>
           <span><span dir="ltr">{{ (tx.balance_after) | money }}</span> تومان</span>
         </div>
       </li>
@@ -462,7 +455,7 @@
           <select name="pg_role_id" class="select-block">
             <option value="">—</option>
             {% if profile.pg_role_id and profile.pg_role_id not in pg_roles | map(attribute='id') | list %}
-            <option value="{{ profile.pg_role_id }}" selected>نقش فعلی (#{{ profile.pg_role_id }})</option>
+            <option value="{{ profile.pg_role_id }}" selected>نقش فعلی ({{ profile.pg_role_id | fa }})</option>
             {% endif %}
             {% for r in pg_roles %}
             <option value="{{ r.get('id') }}" {% if profile.pg_role_id == r.get('id') %}selected{% endif %}>
@@ -570,7 +563,7 @@
     <p class="muted">نمایندگی و ادمین پاسارگارد حذف می‌شود. دلیل برایش فرستاده می‌شود.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <form method="post" action="/resellers/{{ user.id }}/delete" class="form-stack"
+  <form method="post" action="/resellers/{{ user.id }}/delete" data-window-gone class="form-stack"
         data-confirm="نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود."
         data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
         data-confirm-danger="1"
@@ -597,7 +590,7 @@
     </div>
   </div>
   {% endif %}
-  <form method="post" action="/resellers/{{ user.id }}/delete-user" class="form-stack"
+  <form method="post" action="/resellers/{{ user.id }}/delete-user" data-window-gone class="form-stack"
         data-confirm="{% if (user.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ user.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر کامل به‌همراه نمایندگی، ادمین پاسارگارد، سفارش‌ها و سرویس‌ها حذف شود؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
         data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
         data-confirm-danger="1"

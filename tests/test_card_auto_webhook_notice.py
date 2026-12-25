@@ -13,12 +13,25 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.settlement_pages import register_settlement_pages
 from app.db.models import Base, BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus, Role
 from app.services import payment_settlement
+from app.services.card_auto_webhook import webhook_url
 from app.services.payment_providers.card_auto import dumps_canonical, sign_payload
 from app.services.users import set_setting
 from tests.postgres_support import scoped_async_engine
 
 SECRET = "notice-secret-16ch"
 AMOUNT = 15_000
+
+
+class CardAutoWebhookAddressTests(unittest.TestCase):
+    def test_the_settings_page_names_the_addresses_the_server_listens_on(self) -> None:
+        app = FastAPI()
+        register_settlement_pages(app, get_db=lambda: None)
+        listening = {route.path for route in app.routes}
+        with patch("app.services.card_auto_webhook.https_public_base", return_value="https://panel.example"):
+            self.assertEqual(webhook_url(None), "https://panel.example/payments/settlement/card-auto/platform/webhook")
+            self.assertEqual(webhook_url(7), "https://panel.example/payments/settlement/card-auto/shop/7/webhook")
+        self.assertLessEqual({"/payments/settlement/card-auto/platform/webhook",
+                              "/payments/settlement/card-auto/shop/{reseller_id}/webhook"}, listening)
 
 
 class CardAutoWebhookNoticeTests(unittest.IsolatedAsyncioTestCase):

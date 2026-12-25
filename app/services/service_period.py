@@ -82,11 +82,18 @@ def record_period_start(service: UserService, *, used: Any, lifetime: Any, finit
     if not finite_limit or not used_n:
         clear_period_start(service)
         return
+    _forget_measured_usage(service)
     service.period_used_baseline_bytes = used_n
     service.period_lifetime_baseline_bytes = _int(lifetime)
 
 
 def clear_period_start(service: UserService) -> None:
     """Usage was reset (or the volume is unlimited): raw panel numbers are the period again."""
+    _forget_measured_usage(service)
     service.period_used_baseline_bytes = None
     service.period_lifetime_baseline_bytes = None
+
+
+def _forget_measured_usage(service: UserService) -> None:
+    """The usage the activity sweep measured belongs to the period before; the next sweep measures this one."""
+    service.activity_synced_at = None

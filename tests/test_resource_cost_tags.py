@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 import unittest
+from unittest.mock import patch
 
 from app.api.app import templates
 from app.services.resource_cost import HEAVY_LABEL, HEAVY_SETTINGS, heavy_setting_note
@@ -46,9 +47,9 @@ class HeavySwitchRenderTests(unittest.TestCase):
 
     def test_risk_and_heavy_notes_are_both_described(self) -> None:
         key = "user_alert_low_enabled"
-        env = templates.env.overlay()
-        env.globals["setting_risk_notes"] = {key: "ریسک"}
-        out = env.get_template("_settings_field.html").render(field=_field(key), values={})
+        # The globals are shared by every page of the process, so the note must not outlive this test.
+        with patch.dict(templates.env.globals, {"setting_risk_notes": {key: "ریسک"}}):
+            out = _render_field(_field(key))
         checkbox = re.search(rf'<input type="checkbox" name="s_{key}"[^>]*>', out).group(0)
         self.assertIn(f'aria-describedby="risk-note-{key} heavy-note-{key}"', checkbox)
 

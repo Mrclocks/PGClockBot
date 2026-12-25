@@ -10,7 +10,7 @@ TERMS = "ایموجی پریمیوم تلگرام"
 
 def _comes_right_after_title(html: str, title: str, notice: str) -> bool:
     """The notice follows the group's <h2> before any field of the group."""
-    head = html.find(f"<h2>{title}</h2>")
+    head = html.find(f'<h2 class="hub-group-title">{title}</h2>')
     at = html.find(f"<strong>{notice}</strong>")
     grid = html.find('class="settings-grid"', head)
     return -1 < head < at < grid

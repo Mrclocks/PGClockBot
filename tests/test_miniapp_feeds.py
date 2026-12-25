@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_feeds import register_miniapp_feeds
 from app.api.miniapp_pages import _serialize_service, register_miniapp_pages
-from app.db.models import Base, BotUser, Plan, ResellerProfile, UserService, WalletTransaction
+from app.db.models import Base, BotUser, Order, Plan, ResellerProfile, UserService, WalletTransaction
+from app.services.customer_orders import count_customer_orders
 from app.services.miniapp_home import customer_home_summary
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
@@ -210,6 +211,23 @@ class PlansAndActivityFeedTests(MiniAppFeedTestCase):
             self.assertEqual((await self.client.get("/api/mini/activity?" + query)).status_code, 422)
 
 
+    async def test_order_count_is_the_callers_own_in_this_shop(self) -> None:
+        self.session.add_all([
+            Order(user_id=1, amount=100, status="delivered"),
+            Order(user_id=1, amount=100, status="delivered"),
+            Order(user_id=2, amount=100, status="delivered"),
+            Order(user_id=1, amount=100, status="delivered", reseller_id=3),
+        ])
+        await self.session.commit()
+        self.assertEqual((await self.client.get("/api/mini/activity")).json()["orders_count"], 2)
+        self.assertEqual(await count_customer_orders(self.session, 1, shop_id=3), 1)
+        self.assertEqual(await count_customer_orders(self.session, 2, shop_id=3), 0)
+
+    async def test_launch_says_since_when_the_person_is_a_customer(self) -> None:
+        joined = (await self.client.get("/api/mini/me")).json()["user"]["joined_at"]
+        self.assertIsNotNone(datetime.fromisoformat(joined).tzinfo)
+
+
 class OpsFeedTests(MiniAppFeedTestCase):
     async def test_customer_is_denied(self) -> None:
         self.assertEqual((await self.client.get("/api/mini/ops")).status_code, 403)
@@ -273,9 +291,32 @@ class HomeSummaryTests(MiniAppFeedTestCase):
 
     async def test_customer_without_services(self) -> None:
         summary = await customer_home_summary(self.session, 1, now=NOW)
-        self.assertEqual(summary.payload(), {"service_count": 0, "attention": [], "recent": []})
+        self.assertEqual(summary.payload(), {"service_count": 0, "primary": None, "attention": [], "recent": []})
 
+    async def test_home_opens_on_the_running_service_that_ends_first(self) -> None:
+        self.session.add(Plan(id=7, name="ماهانه", price=1000, data_limit_gb=30, duration_days=30))
+        await self.session.commit()
+        synced = {"quota_synced_at": NOW, "quota_status": "active"}
+        await self.add_services(
+            svc(1, quota_expire_at=NOW + timedelta(days=20), **synced),
+            svc(2, plan_id=7, quota_expire_at=NOW + timedelta(days=12), **synced),
+            svc(3, quota_expire_at=NOW - timedelta(days=1), **synced),
+            svc(4, quota_expire_at=NOW + timedelta(days=1), is_cancelled=True, **synced),
+            svc(5, quota_synced_at=NOW, quota_status="disabled", quota_expire_at=NOW + timedelta(days=2)),
+            svc(6, owner=2, quota_expire_at=NOW + timedelta(days=1), **synced),
+            svc(8, shop_id=3, quota_expire_at=NOW + timedelta(days=1), **synced),
+        )
+        primary = (await customer_home_summary(self.session, 1, now=NOW)).primary
+        self.assertEqual((primary.id, primary.plan_name, primary.days_left, primary.plan_days), (2, "ماهانه", 12, 30))
 
+    async def test_home_opens_on_the_last_ended_service_when_none_runs(self) -> None:
+        ended = {"quota_synced_at": NOW, "quota_status": "expired"}
+        await self.add_services(
+            svc(1, quota_expire_at=NOW - timedelta(days=9), **ended),
+            svc(2, quota_expire_at=NOW - timedelta(days=2), **ended),
+            svc(3, quota_expire_at=NOW - timedelta(days=5), **ended),
+        )
+        self.assertEqual((await customer_home_summary(self.session, 1, now=NOW)).primary.id, 2)
 
 class ServiceTimesTests(unittest.TestCase):
     def test_last_connection_is_a_raw_time_never_labelled_expired(self) -> None:

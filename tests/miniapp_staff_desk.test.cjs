@@ -77,7 +77,7 @@ const test = (name, fn) => tests.push([name, fn]);
 test("the dashboard shows today against yesterday and opens tickets in the app only when allowed", async () => {
   let { env } = await boot();
   let html = env.element("root").innerHTML;
-  assert.ok(html.includes("امروز") && html.includes("۲۵٪ بیشتر از دیروز") && html.includes("فروش امروز از ۴ سفارش"));
+  assert.ok(html.includes("امروز") && html.includes("۲۵٪ بیشتر از دیروز") && html.includes("فروش امروز") && html.includes("۴ سفارش"));
   assert.match(html, /data-action="goto" data-view="desk"/);
   assert.ok(html.includes("پاسخ به تیکت‌ها"));
   ({ env } = await boot({ canTickets: false, today: { revenue: 0, orders: 0, yesterday: 0, change_pct: null } }));

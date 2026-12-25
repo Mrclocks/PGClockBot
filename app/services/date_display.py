@@ -9,7 +9,7 @@ behind the stored row in this single-process app.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.services.jalali_date import format_jalali, format_jalali_parts, gregorian_to_jalali, tehran_time
 
@@ -66,6 +66,17 @@ def format_date(moment: datetime, *, with_time: bool = False, with_seconds: bool
         return date
     clock = "%H:%M:%S" if with_seconds else "%H:%M"
     return f"{date} {tehran_time(moment).strftime(clock)}"
+
+
+_NEAR_DAYS = {-1: "دیروز", 0: "امروز", 1: "فردا"}
+
+
+def format_moment(moment: datetime, *, now: datetime | None = None) -> str:
+    """``امروز 14:30``, ``دیروز 09:15`` or ``فردا 10:00`` in Tehran time; any other day is its date alone."""
+    local = tehran_time(moment)
+    today = tehran_time(now or datetime.now(timezone.utc)).date()
+    near = _NEAR_DAYS.get((local.date() - today) // timedelta(days=1))
+    return f"{near} {local:%H:%M}" if near else format_date(moment)
 
 
 def format_month(moment: datetime) -> str:

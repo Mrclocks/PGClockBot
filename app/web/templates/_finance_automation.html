@@ -1,26 +1,51 @@
 {# «منتظر» › تمدید خودکار: automatic purchases whose result is not known; freeing one opens its own window. #}
 {% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import person_tag, row_actions %}
+{% from "_waiting_empty.html" import waiting_empty %}
+{% from "_user_card_modals.html" import user_card_link with context %}
 {% from "_ds.html" import ds_modal, ds_foot, ds_switch %}
 {% if automation_flash_err %}
 <div class="flash warn">{{ automation_flash_err }}</div>
 {% endif %}
 {% if automation_missing_bots %}
 <div class="flash warn"><p class="flash-copy">خرید خودکار این فروشگاه‌ها انجام نمی‌شود، چون ربات ندارند:
-  {% for shop_id in automation_missing_bots %}<span dir="ltr">#{{ shop_id }}</span>{% if not loop.last %}، {% endif %}{% endfor %}</p></div>
+  {% for shop_id in automation_missing_bots %}<span dir="ltr">{{ shop_id | fa }}</span>{% if not loop.last %}، {% endif %}{% endfor %}</p></div>
 {% endif %}
 {% if automation_items %}
-<p class="li-count todo-count">{{ automation_items | length | fa }} مورد · اول سفارش را ببینید، بعد آزاد کنید.</p>
-<div class="todo-list" id="waiting-list">
-{% for item in automation_items %}
-  {% set line %}{{ item.username }} · {% if item.action %}{{ automation_actions.get(item.action, item.action) }}{% else %}عمل نامشخص{% endif %}{% if item.order_id %} · سفارش {{ item.order_id | fa }}{% if item.order_status %} ({{ item.order_status | order_status }}){% else %} (پیدا نشد){% endif %}{% endif %} · {{ automation_labels[item.state] }}{% endset %}
-  {% call todo_row('time', item.customer, line, (item.amount | money) if item.amount is not none else '', 'تومان', tone='orange') %}
-    {% if item.state == 'clearable' %}
-    <button type="button" class="btn" data-modal-open="automation-clear-{{ item.service_id }}">{{ btn_icon('unlock', 'btn-ico') }}آزادسازی</button>
-    {% elif item.state == 'wait_order' and item.order_id %}
-    <a class="btn btn-ghost" href="/finance?tab=delivery">{{ btn_icon('external', 'btn-ico') }}تحویل ناموفق</a>
-    {% endif %}
-  {% endcall %}
-{% endfor %}
+<div class="card card-flush">
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list">
+    <thead><tr>
+      <th>کاربر</th><th>کار</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ automation_items | length | fa }} مورد</span></th>
+    </tr></thead>
+    <tbody>
+    {% for item in automation_items %}
+    {% set action = automation_actions.get(item.action, item.action) if item.action else 'عمل نامشخص' %}
+    <tr>
+      <td class="li-title">{{ user_card_link(item.user_id, item.customer, 'finance') }}{{ person_tag((person_tags or {}).get(item.user_id)) }}</td>
+      <td class="li-sub"><span>{{ action }}</span><span class="li-only"><bdi dir="ltr">{{ item.username }}</bdi></span></td>
+      <td class="li-wide"><bdi dir="ltr">{{ item.username }}</bdi></td>
+      <td class="li-wide">{% if item.order_id %}{{ item.order_id | fa }} · {{ (item.order_status | order_status) if item.order_status else 'پیدا نشد' }}{% endif %}</td>
+      <td class="li-value">{% if item.amount is not none %}{{ item.amount | money }} تومان{% endif %}</td>
+      <td class="li-badge"><span class="badge {{ 'pending' if item.state != 'clearable' else 'warn' }}">{{ automation_words[item.state] }}</span></td>
+      <td class="col-actions">
+        {% if item.state != 'clearable' %}<dl hidden data-card-facts><div><dt>قدم بعد</dt><dd>{{ automation_labels[item.state] }}</dd></div></dl>{% endif %}
+        {% if item.state == 'clearable' or (item.state == 'wait_order' and item.order_id) %}
+        {% call row_actions() %}
+          {% if item.state == 'clearable' %}
+          <button type="button" class="btn" data-modal-open="automation-clear-{{ item.service_id }}">{{ btn_icon('unlock', 'btn-ico') }}آزادسازی</button>
+          {% else %}
+          <a class="btn btn-ghost" href="/finance?tab=delivery">{{ btn_icon('external', 'btn-ico') }}تحویل ناموفق</a>
+          {% endif %}
+        {% endcall %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </div>
 {% if automation_next %}
 <a class="btn btn-ghost" href="/finance?tab=automation&amp;after={{ automation_next }}">{{ btn_icon('chev', 'btn-ico') }}موارد بعدی</a>
@@ -44,5 +69,5 @@
 {% endcall %}
 {% endfor %}
 {% else %}
-<div class="card">{{ empty_state('خرید خودکار متوقف‌شده‌ای نیست.', 'time') }}</div>
+{{ waiting_empty('automation', finance_access, work_counts, 'خرید خودکار متوقف‌شده‌ای نیست.', 'time') }}
 {% endif %}

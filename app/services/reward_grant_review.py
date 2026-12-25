@@ -16,6 +16,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, RewardGrant, UserService
+from app.services.formatting import customer_name
 from app.services.referral_gift_settings import KIND_SERVICE
 from app.services.reward_grants import GrantStatus, shop_clause
 from app.services.staff_audit import StaffActor, add_staff_action
@@ -54,12 +55,6 @@ def _filter_clause(name: str, now: datetime) -> ColumnElement[bool]:
     return RewardGrant.status == name
 
 
-def _customer_label(user: BotUser) -> str:
-    if user.username:
-        return f"@{user.username}"
-    return (user.full_name or "").strip() or f"#{int(user.id)}"
-
-
 async def list_grants(
     session: AsyncSession, shop_id: int | None, *, filter_name: str, now: datetime | None = None,
 ) -> list[GrantRow]:
@@ -81,7 +76,7 @@ async def list_grants(
             grant.status == GrantStatus.APPLYING and grant.apply_started_at is not None
             and grant.apply_started_at < now - STUCK_APPLYING_AFTER
         )
-        rows.append(GrantRow(grant=grant, customer=_customer_label(user), service=service, needs_decision=stuck))
+        rows.append(GrantRow(grant=grant, customer=customer_name(user), service=service, needs_decision=stuck))
     return rows
 
 

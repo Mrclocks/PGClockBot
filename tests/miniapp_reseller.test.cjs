@@ -146,12 +146,14 @@ test("a customer cannot open the subscription screen", async () => {
   assert.ok(!env.calls.some((c) => c.url === "/api/mini/reseller/subscription"), "no request is made");
 });
 
-test("a reseller finds the package next to their services and on the home screen", async () => {
+test("a reseller finds the package on the home screen, and leaves it back to home", async () => {
   const env = await boot("reseller", () => subscription(), []);
-  assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "home card");
-  env.mini.app.go("services");
+  assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "home row");
+  env.mini.app.go("subscription");
   await settle();
-  assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "services card");
+  assert.ok(env.element("root").innerHTML.includes("بازگشت به خانه"));
+  env.mini.app.ACTIONS.back();
+  assert.equal(env.mini.app.state.view, "home");
 });
 
 (async () => {

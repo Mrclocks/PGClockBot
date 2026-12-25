@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon %}
 {# Telegram button colors — section tabs + tone-aware selects. #}
-<form method="post" action="{{ settings_action|default('/settings?tab=colors') }}" class="settings-form" id="settings-form">
+<form method="post" action="{{ settings_action|default('/settings?tab=colors') }}" class="settings-form" id="settings-form" data-autosave>
   {% if colors_page_sections %}
   <nav class="section-tabs settings-tabs colors-page-tabs" data-colors-subtabs role="tablist" aria-label="بخش‌های رنگبندی">
     {% for tab_id, tab_label, _tab_caption, _tab_groups in colors_page_sections %}
@@ -66,8 +66,9 @@
     {% if dynamic_color_rows %}
     {% set tab_dynamic = dynamic_color_rows | selectattr('tab', 'equalto', tab_id) | list %}
     {% if tab_dynamic %}
+    <section class="settings-group">
+    <h2 class="hub-group-title">رنگ‌های تعریف‌شده در بخش‌های دیگر</h2>
     <div class="card settings-card colors-dynamic-card">
-      <h2>رنگ‌های تعریف‌شده در بخش‌های دیگر</h2>
       <p class="muted update-card-caption">در صفحهٔ خودشان ویرایش می‌شوند.</p>
       <ul class="colors-dynamic-list">
         {% for row in tab_dynamic %}
@@ -79,6 +80,7 @@
         {% endfor %}
       </ul>
     </div>
+    </section>
     {% endif %}
     {% endif %}
   </div>
@@ -93,8 +95,9 @@
       {% endif %}
     </div>
     {% for group_name, items in section_groups %}
+    <section class="settings-group">
+    <h2 class="hub-group-title">{{ group_name }}</h2>
     <div class="card settings-card">
-      <h2>{{ group_name }}</h2>
       <div class="btn-color-grid">
         {% for item in items %}
         {% set cur = values.get(item.key, item.default) %}
@@ -119,6 +122,7 @@
         {% endfor %}
       </div>
     </div>
+    </section>
     {% endfor %}
     {% endfor %}
   {% endif %}

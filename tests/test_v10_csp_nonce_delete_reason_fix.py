@@ -139,8 +139,8 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         """v9 style: empty hidden reason is OK because applyReason updates it in place."""
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("update existing hidden reason in place", js)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        delete = users.split("/users/{{ u.id }}/delete", 1)[1].split("</form>", 1)[0]
+        card = (ROOT / "app/web/templates/_user_card_actions.html").read_text(encoding="utf-8")
+        delete = card.split("/users/{{ user.id }}/delete", 1)[1].split("</form>", 1)[0]
         self.assertIn('name="reason"', delete)
         self.assertIn('data-confirm-reason="1"', delete)
 

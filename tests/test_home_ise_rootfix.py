@@ -255,7 +255,6 @@ class PanelRedirectAndSecretTests(unittest.TestCase):
         self.assertIn("_home_ops.html", home)
         self.assertIn("_home_ops.html", reseller)
         self.assertIn("for item in jobs", ops)
-        self.assertIn("home-action-leading", ops)
         self.assertNotIn("for item in ac.items", ops)
         self.assertNotIn("for item in ac.items", home)
         self.assertNotIn("for item in ac.items", reseller)

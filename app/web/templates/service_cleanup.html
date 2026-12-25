@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import setting_help, row_actions, page_header, card_title %}
+{% from "macros.html" import person_tag, setting_help, row_actions, page_header, empty_state %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% block title %}پاکسازی سرویس‌ها{% endblock %}
 {% block content %}
@@ -8,8 +8,9 @@
 {{ page_header('trash', 'پاکسازی سرویس‌ها', help='service-cleanup', back='/tools', back_label='ابزار و پاکسازی') }}
 
 <div class="settings-domain-stack">
+<section class="settings-group">
+<h2 class="hub-group-title">وضعیت فعلی</h2>
 <div class="card settings-card">
-  <h2>وضعیت فعلی</h2>
   <p class="muted">سرویس تمام‌شده بعد از این مهلت حذف می‌شود. قبلش به مشتری خبر می‌رسد.</p>
   <p class="muted update-card-caption">{{ preview.cache_note }}</p>
   <div class="home-panel-grid">
@@ -18,8 +19,9 @@
     <div class="stat"><div class="stat-top"><span>آمادهٔ حذف</span></div><strong>{{ (preview.time_due_now + preview.volume_due_now) | num }}</strong></div>
   </div>
 </div>
+</section>
 
-<form method="post" action="{{ save_action }}" class="settings-form" id="service-cleanup-form">
+<form method="post" action="{{ save_action }}" class="settings-form" id="service-cleanup-form" data-autosave>
   <div class="card settings-card">
     <label class="toggle-row ui-switch-row settings-card-switch">
       <span class="ui-switch-copy">
@@ -27,7 +29,7 @@
         {{ setting_help("بعد از مهلت، سرویس و کاربر پنل آن حذف می‌شود.") }}
       </span>
       <span class="ui-switch">
-        <input type="checkbox" name="time_on" value="1" aria-label="حذف خودکار سرویس منقضی" {% if policy.time_on %}checked{% endif %} />
+        <input type="checkbox" name="time_on" value="1" data-ask-on="سرویس منقضی بعد از مهلت، همراه کاربر پنلش برای همیشه حذف می‌شود." aria-label="حذف خودکار سرویس منقضی" {% if policy.time_on %}checked{% endif %} />
         <span class="ui-switch-track" aria-hidden="true"></span>
       </span>
     </label>
@@ -63,7 +65,7 @@
         {{ setting_help("سرویسی که حجمش تمام شده") }}
       </span>
       <span class="ui-switch">
-        <input type="checkbox" name="volume_on" value="1" aria-label="حذف خودکار سرویس بی‌حجم" {% if policy.volume_on %}checked{% endif %} />
+        <input type="checkbox" name="volume_on" value="1" data-ask-on="سرویس بی‌حجم بعد از مهلت، همراه کاربر پنلش برای همیشه حذف می‌شود." aria-label="حذف خودکار سرویس بی‌حجم" {% if policy.volume_on %}checked{% endif %} />
         <span class="ui-switch-track" aria-hidden="true"></span>
       </span>
     </label>
@@ -87,10 +89,10 @@
   <h2>سرویس‌هایی که به‌زودی حذف می‌شوند</h2>
   <p class="muted">{{ (preview.time_due_soon + preview.volume_due_soon) | num }} سرویس تا ۷ روز دیگر حذف می‌شود. «معاف» یعنی هیچ‌وقت؛ «مهلت» یعنی چند روز بیشتر.</p>
   {% if not preview.rows %}
-  <p class="muted empty-state">سرویسی نزدیک به حذف نیست.</p>
+  {{ empty_state('سرویسی نزدیک به حذف نیست.', 'check') }}
   {% else %}
   <div class="table-wrap">
-    <table class="table-compact table-list-sm" data-sortable>
+    <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
       <thead>
         <tr>
           <th class="col-name" data-sort-type="text" data-list-sort-label="مشتری" data-list-sort-dir="ascending" data-list-sort-order="2">مشتری</th>
@@ -109,11 +111,7 @@
       {% for r in preview.rows %}
         <tr id="cleanup-{{ r.service_id }}">
           <td class="col-name li-title" data-sort-value="{{ r.customer }}">
-            <div class="cell-name">
-              <span class="cell-name-primary">
-                {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}
-              </span>
-            </div>
+            {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}{{ person_tag((person_tags or {}).get(r.user_id)) }}
           </td>
           <td class="col-svc li-sub" data-sort-value="{{ r.username }}"><bdi dir="ltr" class="mono">{{ r.username }}</bdi></td>
           {% set why = row_reasons.get(r.service_id) %}
@@ -154,37 +152,36 @@
   {% endif %}
 </div>
 
-<section class="card card-flush">
-  <header class="card-flush-head">{{ card_title('alert', 'چرا سرویس‌های سررسیده هنوز حذف نشده‌اند') }}</header>
-  <p class="muted card-flush-note">سرویس‌هایی که حذف نشدند و دلیلش</p>
+<div class="card card-flush">
+  <h2>سررسیده‌هایی که حذف نشده‌اند</h2>
   {% if reasons %}
   <div class="table-wrap">
-    <table class="table-compact">
+    <table class="table-compact table-list-sm li-tap">
       <thead>
-        <tr><th class="col-status">علت</th><th class="col-num">تعداد</th><th class="col-hide-sm">آخرین خطا</th></tr>
+        <tr><th>علت</th><th>تعداد</th><th>آخرین خطا</th></tr>
       </thead>
       <tbody>
       {% for item in reasons %}
-        <tr>
-          <td class="col-status"><span class="badge {{ item.tone }}">{{ item.label }}</span></td>
-          <td class="col-num">{{ item.count | num }}</td>
-          <td class="col-hide-sm">{% if item.last_at %}<bdi dir="ltr" class="mono">{{ item.last_at | fa }}</bdi>{% else %}—{% endif %}</td>
+        <tr data-row-plain>
+          <td class="li-title">{{ item.label }}</td>
+          <td class="li-value">{{ item.count | num }} سرویس</td>
+          <td class="li-sub">{% if item.last_at %}<span>آخرین خطا <bdi dir="ltr">{{ item.last_at | fa }}</bdi></span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="muted ov-empty">موردی نیست.</p>
+  {{ empty_state('موردی نیست.', 'check') }}
   {% endif %}
-</section>
+</div>
 
 {% if exempt %}
 <div class="card card-flush">
   <h2>سرویس‌های معاف از پاکسازی</h2>
   <p class="muted">این سرویس‌ها هیچ‌وقت خودکار حذف نمی‌شوند.</p>
   <div class="table-wrap">
-    <table class="table-compact table-list-sm" data-sortable>
+    <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
       <thead>
         <tr>
           <th class="col-name" data-sort-type="text" data-list-sort-label="مشتری" data-list-sort-dir="ascending" data-list-sort-order="1">مشتری</th>
@@ -200,11 +197,7 @@
       {% for r in exempt %}
         <tr>
           <td class="col-name li-title" data-sort-value="{{ r.customer }}">
-            <div class="cell-name">
-              <span class="cell-name-primary">
-                {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}
-              </span>
-            </div>
+            {{ user_card_link(r.user_id, r.customer, 'cleanup', title=true, context='سرویس ' ~ r.username) }}{{ person_tag((person_tags or {}).get(r.user_id)) }}
           </td>
           <td class="col-svc li-sub" data-sort-value="{{ r.username }}"><bdi dir="ltr" class="mono">{{ r.username }}</bdi></td>
           <td class="col-actions">

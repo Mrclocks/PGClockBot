@@ -1,19 +1,15 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Tiers — the club's «سطوح» page: one row per tier; only the platform's owner may edit them. #}
-{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
 {% from "macros.html" import empty_state %}
 {% if tiers %}
-<p class="li-count todo-count">{{ tiers | length | fa }} سطح{% if not is_platform_admin %} · فقط مالک می‌تواند تغییر دهد{% endif %}</p>
-<div class="item-list">
+{% call item_table(['سطح', 'امتیاز لازم', 'ضریب', 'وضعیت'], (tiers | length | fa) ~ ' سطح' ~ ('' if is_platform_admin else ' · فقط مالک می‌تواند تغییر دهد')) %}
   {% for tier in tiers %}
   {% set span %}{% if tier.max_points is not none %}{{ tier.min_points | num }} تا {{ tier.max_points | num }} امتیاز{% else %}از {{ tier.min_points | num }} امتیاز{% endif %}{% endset %}
   {% set factor = ('%g' % (tier.multiplier_bps / 10000)) | fa ~ ' برابر' %}
-  {% if is_platform_admin %}{{ item_row('modal-tier-' ~ tier.id, loop.index | fa, tier.name, span, factor, tier.enabled) }}
-  {% else %}
-  <div class="item-row"><div class="item-open"><span class="li-mark" aria-hidden="true">{{ loop.index | fa }}</span><span class="item-copy"><strong>{{ tier.name }}</strong><small>{{ span }}</small></span><span class="item-end"><b>{{ factor }}</b></span></div></div>
-  {% endif %}
+  {{ item_row('modal-tier-' ~ tier.id if is_platform_admin else '', tier.name, span, factor, tier.enabled) }}
   {% endfor %}
-</div>
+{% endcall %}
 {% if is_platform_admin %}{% for tier in tiers %}
 {% call ds_modal('modal-tier-' ~ tier.id, 'stats', 'سطح ' ~ tier.name) %}
 <form method="post" action="/loyalty/tiers/{{ tier.id }}/save" class="form-stack ds-body">

@@ -22,46 +22,40 @@
     return message ? `<p class="error-box" role="alert">${esc(message)}</p>` : "";
   }
 
+  /** The step's name over the page, then the shop's own words. */
+  function introHtml(title, text) {
+    return `<div class="who"><h1 id="onboarding-title">${esc(title)}</h1></div>
+      ${text ? `<section class="card" aria-labelledby="onboarding-title"><p class="pre-line">${esc(text)}</p></section>` : ""}`;
+  }
+
   function referralHtml(step, error, code) {
-    return `<section class="card" aria-labelledby="onboarding-title">
-      <h1 id="onboarding-title" class="card-title">ثبت‌نام با کد معرف</h1>
-      <p class="pre-line">${esc(step.text)}</p>
-      <form class="code-form" data-form="onboarding-referral">
+    return `${introHtml("ثبت‌نام با کد معرف", step.text)}
+      <form class="checkout code-form" data-form="onboarding-referral">
         <label class="form-field"><span>کد معرف</span>
           <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters" required value="${esc(code)}"></label>
         ${errorLine(error)}
         <button type="submit" class="btn block">${R.icon("check", 18)}ثبت‌نام</button>
-      </form>
-    </section>`;
+      </form>`;
   }
 
   function channelRowHtml(channel, index) {
-    const tone = CHANNEL_BADGES[channel.status] || CHANNEL_BADGES.missing;
-    const label = `<span class="list-row-label">${esc(channel.label)}</span>${R.badge(tone[0], tone[1])}`;
-    if (!channel.url) {
-      // The admin saved a private channel without its invite link: nothing to open.
-      return `<div class="list-row">${label}<span class="muted sm">لینک عضویت تنظیم نشده</span></div>`;
-    }
-    return `<button type="button" class="list-row" data-action="onboarding-channel" data-index="${Number(index) || 0}">
-        ${label}${R.icon("chevron", 16)}</button>`;
+    const [word, wordTone] = CHANNEL_BADGES[channel.status] || CHANNEL_BADGES.missing;
+    const row = { title: channel.label, word, wordTone };
+    // The admin saved a private channel without its invite link: nothing to open.
+    if (!channel.url) return R.rowHtml({ ...row, sub: "لینک عضویت تنظیم نشده" });
+    return R.rowHtml({ ...row, action: "onboarding-channel", attrs: { index: Number(index) || 0 } });
   }
 
   function forceJoinHtml(step, error) {
     const channels = Array.isArray(step.channels) ? step.channels : [];
-    return `<section class="card" aria-labelledby="onboarding-title">
-        <h1 id="onboarding-title" class="card-title">عضویت در کانال‌ها</h1>
-        <p class="pre-line">${esc(step.text)}</p>
-      </section>
-      <section class="card list-card" aria-label="کانال‌ها">${channels.map(channelRowHtml).join("")}</section>
+    return `${introHtml("عضویت در کانال‌ها", step.text)}
+      ${R.listHtml("", channels.map(channelRowHtml), "کانال‌ها")}
       ${errorLine(error)}
       <button type="button" class="btn block" data-action="onboarding-join-check">${R.icon("check", 18)}${esc(step.check_label || "عضو شدم")}</button>`;
   }
 
   function termsHtml(step, error) {
-    return `<section class="card" aria-labelledby="onboarding-title">
-        <h1 id="onboarding-title" class="card-title">قوانین</h1>
-        <p class="pre-line">${esc(step.text)}</p>
-      </section>
+    return `${introHtml("قوانین", step.text)}
       ${errorLine(error)}
       <button type="button" class="btn block" data-action="onboarding-terms">${R.icon("check", 18)}${esc(step.button || "موافقم")}</button>`;
   }

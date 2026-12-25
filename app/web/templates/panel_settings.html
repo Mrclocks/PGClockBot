@@ -5,7 +5,7 @@
 {% block title %}تنظیمات{% endblock %}
 {% block content %}
 <div class="ds ds-list-page">
-{{ page_header('gear', 'تنظیمات', help='settings-panel') }}
+{{ page_header('gear', 'تنظیمات', help='settings-panel', own_search=true) }}
 <div class="side-search page-search" data-panel-search role="search">
   <label class="sr-only" for="panel-search-input-page">جستجوی تنظیم</label>
   {{ icon('search', 'nav-ico') }}
@@ -18,7 +18,7 @@
 <{{ card_tag }} class="me-card"{% if is_owner %} href="/settings?tab=pwa"{% endif %}>
   <span class="brand-logo{% if panel_brand.has_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ panel_brand.logo_url }}" alt="" width="46" height="46" /></span>
   <span class="hub-text">
-    <strong class="hub-label" dir="auto">{{ panel_brand.name or pwa_name }}</strong>
+    <strong class="hub-label"><bdi>{{ panel_brand.name or pwa_name }}</bdi></strong>
     <span class="hub-desc"><bdi>{{ staff.username }}</bdi> · {{ ident.label or 'همکار' }}{% if ident.show_pg_role and ident.pg_role_name %} · نقش پاسارگارد: <bdi>{{ ident.pg_role_name }}</bdi>{% endif %}{% if is_owner %} · نسخهٔ <bdi dir="ltr">{{ app_version }}</bdi>{% endif %}</span>
     {%- if ident.chips %}
     <span class="identity-chips">{% for chip in ident.chips %}<span class="identity-chip">{{ chip }}</span>{% endfor %}</span>

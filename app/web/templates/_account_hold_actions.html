@@ -26,15 +26,6 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro customer_hold_actions(user_id, hold, platform=false) -%}
-{{ account_hold_actions('/users/' ~ user_id ~ '/account-hold', hold,
-    disable_label='غیرفعال‌سازی حساب',
-    disable_message=('دسترسی این کاربر به همهٔ ربات‌ها بسته و همهٔ سرویس‌هایش در پاسارگارد خاموش شوند؟' if platform else 'دسترسی این مشتری به فروشگاه شما بسته و سرویس‌هایش در فروشگاه شما خاموش شوند؟') ~ ' تا فعال‌سازی دوباره همین‌طور می‌ماند.',
-    disable_title='غیرفعال‌سازی حساب',
-    enable_message='حساب دوباره فعال شود؟',
-    enable_title='فعال‌سازی دوبارهٔ حساب') }}
-{%- endmacro %}
-
 {% macro shop_hold_actions(shop_id, hold) -%}
 {{ account_hold_actions('/resellers/' ~ shop_id ~ '/account-hold', hold,
     disable_label='غیرفعال‌سازی کامل',

@@ -2,6 +2,7 @@
 {% from "macros.html" import page_header %}
 {% from "_ds.html" import ds_sec, ds_foot %}
 {% from "_deposit.html" import sale_fields with context %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}فروش دستی{% endblock %}
 {% block content %}
 <div class="ds">
@@ -15,12 +16,9 @@
       <textarea name="text" rows="4" maxlength="{{ text_max }}" dir="auto" placeholder="متن را اینجا بچسبانید تا فیلدها پر شوند">{{ v.text }}</textarea>
       <small class="muted" data-deposit-read role="status">عکس کپی‌شده را هم می‌توانید بچسبانید.</small>
     </label>
-    <label class="file-label upload-box">تصویر رسید
+    <label class="upload-box">
       <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" />
-      <span class="upload-box-plus" aria-hidden="true">+</span>
-      <span class="upload-box-title">انتخاب تصویر</span>
-      <span class="upload-box-hint muted">تا ۸ مگابایت؛ خود تصویر نگه داشته نمی‌شود</span>
-      <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      {{ upload_face('تصویر رسید', 'تا ۸ مگابایت؛ خود تصویر نگه داشته نمی‌شود', 'انتخاب عکس') }}
     </label>
   {% endcall %}
   {% call ds_sec('مشخصات واریز') %}
