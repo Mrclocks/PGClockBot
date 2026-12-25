@@ -13,8 +13,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import httpx
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ShopStaffAction
@@ -39,7 +39,7 @@ class ClaimedAction:
 
     action: str
     target_type: str
-    target_id: int
+    target_id: int | None  # None for a thing the action makes; its id is written once it exists
     reason: str | None = None
     amount: int | None = None
 
@@ -56,11 +56,22 @@ async def _claim(session: AsyncSession, actor: StaffActor, what: ClaimedAction, 
     except IntegrityError:
         await rollback_quiet(session)
     earlier = await session.scalar(select(ShopStaffAction).where(ShopStaffAction.request_key == key))
+    target_id = what.target_id if what.target_id is not None or earlier is None else earlier.target_id
     if earlier is None or (earlier.shop_id, earlier.action, earlier.target_id, earlier.actor_user_id) != (
-        actor.shop_id, what.action, what.target_id, actor.user_id
+        actor.shop_id, what.action, target_id, actor.user_id
     ):
         raise ManualAdjustError(EXPIRED_FORM)
     return None
+
+
+async def _name_target(session: AsyncSession, record_id: int, target_id: int) -> None:
+    """Write which thing the action made; the action itself is done, so a failure here only leaves the record without it."""
+    try:
+        await session.execute(update(ShopStaffAction).where(ShopStaffAction.id == record_id).values(target_id=target_id))
+        await session.commit()
+    except SQLAlchemyError:
+        logger.warning("staff record has no target record=%s", record_id, exc_info=True)
+        await rollback_quiet(session)
 
 
 async def _take_back(session: AsyncSession, record_id: int) -> None:
@@ -80,14 +91,17 @@ def is_certain_refusal(exc: BaseException) -> bool:
 
 
 async def run_once(
-    session: AsyncSession, actor: StaffActor, what: ClaimedAction, *, request_key: object, work: Callable[[], Awaitable[None]]
+    session: AsyncSession, actor: StaffActor, what: ClaimedAction, *, request_key: object, work: Callable[[], Awaitable[int | None]]
 ) -> bool:
-    """Do ``work`` once for ``request_key``; False when it was already done. Raises ``UnknownOutcome`` or its refusal."""
+    """Do ``work`` once for ``request_key``; False when it was already done. Raises ``UnknownOutcome`` or its refusal.
+
+    ``work`` returns the id of what it made when ``what`` could not name it before.
+    """
     record_id = await _claim(session, actor, what, parse_request_key(request_key))
     if record_id is None:
         return False
     try:
-        await work()
+        made_id = await work()
     except Exception as exc:
         if is_certain_refusal(exc):
             await _take_back(session, record_id)
@@ -95,4 +109,6 @@ async def run_once(
         logger.warning("staff action outcome unknown action=%s target=%s", what.action, what.target_id, exc_info=True)
         await rollback_quiet(session)
         raise UnknownOutcome(UNKNOWN_OUTCOME) from exc
+    if what.target_id is None and made_id is not None:
+        await _name_target(session, record_id, int(made_id))
     return True

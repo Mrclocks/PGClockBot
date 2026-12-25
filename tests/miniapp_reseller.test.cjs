@@ -69,14 +69,14 @@ test("a screen opened while the one before still loads its data is filled when t
   } });
   env.mini.app.start();
   await settle();
-  env.mini.app.go("store");
+  env.mini.app.go("settings");
   await settle();
   assert.ok(env.element("root").innerHTML.includes("skeleton"));
   land();
   await settle();
   const html = env.element("root").innerHTML;
   assert.ok(!html.includes("skeleton"), "the loading picture is replaced");
-  assert.ok(html.includes('data-path="/plans"'));
+  assert.ok(html.includes('data-path="/texts"'));
 });
 
 test("a pack purchase is sent once with the generation of the loaded screen", async () => {

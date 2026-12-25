@@ -45,8 +45,15 @@
     return fieldHtml({ name: "reason", label: "علت", value, max: REASON_MAX, hint: hint || "در گزارش کارها با نام شما ثبت می‌شود." });
   }
 
-  function modeTabsHtml(mode) {
-    return rows.tabsHtml([{ id: "credit", label: "افزایش" }, { id: "debit", label: "کاهش" }], mode, "staff-mode", "نوع تغییر");
+  const DIRECTIONS = [{ id: "credit", label: "افزایش" }, { id: "debit", label: "کاهش" }];
+
+  /** The two ways a form can go, as tabs at its top; a touch draws the form again with the other one. */
+  function modeTabsHtml(mode, modes = DIRECTIONS, label = "نوع تغییر") {
+    return rows.tabsHtml(modes, mode, "staff-mode", label);
+  }
+
+  function checkHtml(name, label, on) {
+    return `<label class="check-row"><input type="checkbox" name="${esc(name)}" data-input="staff-form"${on ? " checked" : ""}><span>${esc(label)}</span></label>`;
   }
 
   function submitHtml(iconName, label, tone) {
@@ -211,6 +218,6 @@
 
   root.PGMini.people = Object.freeze({
     customerRowsHtml, countLineHtml, customerHtml, purseHtml, afterHtml, balanceAfter, reasonWindowHtml, messageHtml, newCustomerHtml, assignHtml,
-    serviceHtml, renewHtml, leftHtml, fieldHtml, reasonFieldHtml, submitHtml,
+    serviceHtml, renewHtml, leftHtml, fieldHtml, reasonFieldHtml, submitHtml, buttonHtml, modeTabsHtml, checkHtml, whoLineHtml, planSizeText,
   });
 })(typeof window === "object" ? window : globalThis);

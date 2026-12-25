@@ -1,0 +1,125 @@
+"""The representatives in the Mini App: the admin's resellers, and a level-1 reseller's own sub-representatives.
+
+Read only: a reseller's purse and access are changed on their customer card, and permissions, packages and shares in
+the web panel.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import BotUser, ResellerPlan, ResellerProfile, Role
+from app.services.billing import is_payg
+from app.services.customer_row import Mark
+from app.services.formatting import customer_name
+from app.services.gift_codes import utc
+from app.services.miniapp_customers import NotInShop
+from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
+from app.services.miniapp_staff_actor import desk_staff
+from app.services.person_tags import REPRESENTATIVE, tags_of
+from app.services.pg_admin_subscription import get_subscription
+from app.services.principal_lifecycle import PrincipalLifecycleError
+from app.services.representative_desk import ChildCard, list_children
+from app.services.representative_shares import total_of
+from app.services.reseller_list import RESELLER_SORT_OPTIONS, ResellerRow, reseller_figures, reseller_page
+
+PAGE_SIZE = 30
+RESELLER_NOT_FOUND = "نماینده پیدا نشد"
+CLOSED, SUSPENDED = "غیرفعال", "مسدود"
+
+
+def _require_admin(who: MiniStaff) -> None:
+    if not who.is_admin:
+        raise StaffDenied(NO_PERMISSION)
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return utc(moment).isoformat() if moment else None
+
+
+def _state(profile: ResellerProfile | None) -> str:
+    """What is wrong with the shop, or "" while it works."""
+    if profile is None or not profile.is_active:
+        return CLOSED
+    return SUSPENDED if profile.billing_suspended_at else ""
+
+
+async def _profiles(session: AsyncSession, user_ids: list[int]) -> dict[int, tuple[ResellerProfile, str]]:
+    """Each reseller's shop with the name of its package, in one query."""
+    found = await session.execute(
+        select(ResellerProfile, ResellerPlan.name).outerjoin(ResellerPlan, ResellerPlan.id == ResellerProfile.plan_id)
+        .where(ResellerProfile.user_id.in_(user_ids))
+    )
+    return {int(profile.user_id): (profile, plan or "") for profile, plan in found}
+
+
+async def _tags(session: AsyncSession, who: MiniStaff, users: list[BotUser]) -> dict[int, list[Mark]]:
+    """Everyone here is a representative, so that tag is left out, as in the panel's own list."""
+    found = await tags_of(session, await desk_staff(session, who), users)
+    return {user_id: [mark for mark in marks if mark.text != REPRESENTATIVE] for user_id, marks in found.items()}
+
+
+def _row_item(row: ResellerRow, profile: ResellerProfile | None, plan: str, tags: list[Mark]) -> dict[str, Any]:
+    return {
+        "id": int(row.user.id), "name": customer_name(row.user), "tags": [mark.as_item() for mark in tags], "plan": plan,
+        "customers": row.customers, "sales": row.sales, "state": _state(profile),
+    }
+
+
+async def resellers_page(session: AsyncSession, who: MiniStaff, *, sort: str, page: int) -> dict[str, Any]:
+    _require_admin(who)
+    found = await reseller_page(session, sort=sort, page=page - 1, size=PAGE_SIZE)
+    ids = [int(row.user.id) for row in found.rows]
+    shops = await _profiles(session, ids) if ids else {}
+    tags = await _tags(session, who, [row.user for row in found.rows])
+    return {
+        "items": [
+            _row_item(row, *shops.get(int(row.user.id), (None, "")), tags.get(int(row.user.id), [])) for row in found.rows
+        ],
+        "total": found.total, "page": found.index + 1, "has_more": found.index + 1 < found.count, "sort": found.sort,
+        "sorts": [{"id": option.code, "label": option.label} for option in RESELLER_SORT_OPTIONS],
+    }
+
+
+async def reseller_card(session: AsyncSession, who: MiniStaff, reseller_id: int) -> dict[str, Any]:
+    """One reseller: their shop, their package and how much they sell."""
+    _require_admin(who)
+    user = await session.get(BotUser, int(reseller_id))
+    if user is None or user.role != Role.RESELLER.value:
+        raise NotInShop(RESELLER_NOT_FOUND)
+    profile, plan = (await _profiles(session, [int(user.id)])).get(int(user.id), (None, ""))
+    figures = await reseller_figures(session, int(user.id))
+    username = (profile.pg_admin_username or "").strip() if profile else ""
+    package = await get_subscription(session, username) if username else None
+    share = total_of(package)
+    tags = await _tags(session, who, [user])
+    return {
+        "id": int(user.id), "name": customer_name(user), "tags": [mark.as_item() for mark in tags.get(int(user.id), [])],
+        "state": _state(profile), "customers": figures.customers, "sales": figures.sales, "wallet": int(user.wallet_balance or 0),
+        "plan": plan, "is_payg": is_payg(profile) if profile else False, "has_package": package is not None, "gigabytes": share.gb, "users": share.users,
+        "ends_at": _iso(package.expires_at) if package else None, "bot": (profile.bot_username or "") if profile else "",
+        "pg_username": username,
+    }
+
+
+def _child_item(card: ChildCard) -> dict[str, Any]:
+    kind, words = card.status
+    return {
+        "id": card.shop_id, "name": card.name, "username": card.username, "gigabytes": card.share.gb, "users": card.share.users,
+        "sold": card.sold_gb, "is_payg": card.is_payg, "state": "" if kind == "ok" else words,
+        "tone": {"rejected": "danger", "warn": "warn", "pending": "warn"}.get(kind, ""), "refusal": card.refusal or "",
+    }
+
+
+async def children_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
+    """The sub-representatives of the signed-in representative, newest first."""
+    if who.shop_id is None:
+        raise StaffDenied(NO_PERMISSION)
+    try:
+        return {"items": [_child_item(card) for card in await list_children(session, await desk_staff(session, who))]}
+    except PrincipalLifecycleError as exc:
+        raise StaffDenied(exc.message) from None

@@ -137,10 +137,10 @@ test("the staff home offers receipt review only to accounts that may review", as
   let env = await boot(me("admin"));
   let html = env.element("root").innerHTML;
   assert.ok(/class="list-row is-two has-tile" data-action="finance-tab" data-tab="waiting"/.test(html));
-  env.mini.app.go("store");
+  env.mini.app.go("settings");
   await settle();
   html = env.element("root").innerHTML;
-  assert.ok(html.includes('data-action="open-panel" data-path="/plans"'));
+  assert.ok(html.includes('data-action="open-panel" data-path="/texts"'));
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"), "the labels of panel pages are escaped");
   env = await boot(me("admin"), { canReview: false });
   html = env.element("root").innerHTML;

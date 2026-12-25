@@ -177,6 +177,11 @@
     return `<button type="button" class="switch" role="switch" aria-checked="${!!on}" aria-labelledby="${esc(labelledby)}" data-action="${esc(action)}"${attrText(attrs)}><span class="switch-track"><span class="switch-thumb"></span></span></button>`;
   }
 
+  /** A setting with its switch; ``id`` names the row for the switch's label. */
+  function switchRowHtml({ id, title, on, action, attrs }) {
+    return `<div class="list-row switch-row"><span class="row-text"><span class="row-title" id="${esc(id)}">${esc(title)}</span></span>${switchHtml({ on, action, attrs, labelledby: id })}</div>`;
+  }
+
   /** Rows under their small title, which sits outside the card; no rows, no group. */
   function listHtml(title, rows, label, toolHtml) {
     const body = Array.isArray(rows) ? rows.filter(Boolean).join("") : rows;
@@ -238,11 +243,15 @@
     }), title || "گزینه‌ها");
   }
 
-  /** Up to four things to do, each a coloured square over its name. ``items``: { label, tile, action, attrs, count }. */
+  // Four in a row; five or six stand in threes, so no row is left with one or two.
+  const TILE_COLUMNS = { 5: 3, 6: 3, 7: 4, 8: 4 };
+
+  /** Things to do, each a coloured square over its name. ``items``: { label, tile, action, attrs, count }. */
   function shortcutsHtml(items, label) {
     const shown = (items || []).filter(Boolean);
     if (!shown.length) return "";
-    return `<div class="tiles" role="group" aria-label="${esc(label || "میان‌بر")}">${shown.map((item) =>
+    const columns = TILE_COLUMNS[shown.length];
+    return `<div class="tiles"${columns ? ` data-cols="${columns}"` : ""} role="group" aria-label="${esc(label || "میان‌بر")}">${shown.map((item) =>
       `<button type="button" class="tile" data-action="${esc(item.action)}"${attrText(item.attrs)}>${tileHtml(item.tile)}<span>${esc(item.label)}</span>${countHtml(item.count)}</button>`).join("")}</div>`;
   }
 
@@ -326,6 +335,6 @@
 
   root.PGMini.rows = Object.freeze({
     icon, factIcon, badge, tagsHtml, tagLineHtml, searchHtml, choicesHtml, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
-    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, splitAmount,
+    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, switchRowHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, splitAmount,
   });
 })(typeof window === "object" ? window : globalThis);

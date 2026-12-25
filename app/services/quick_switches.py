@@ -86,6 +86,17 @@ def _switch_by_key(shop_id: int | None, key: str | None) -> QuickSwitch | None:
     return next((switch for switch in switches_for(shop_id) if switch.key == key), None)
 
 
+def needs_confirmation(switch: QuickSwitch, enabled: bool, ui: dict[str, str]) -> str | None:
+    """Why this change deserves a second tap, or None: closing the shop or its last way to pay."""
+    if switch.key == MAINTENANCE_KEY and enabled:
+        return "با روشن شدن حالت تعمیرات، خرید جدید برای همهٔ مشتری‌ها بسته می‌شود. تمدید و پشتیبانی باز می‌ماند."
+    if switch.key in PAYMENT_METHOD_KEYS and not enabled:
+        others_on = [key for key in PAYMENT_METHOD_KEYS if key != switch.key and on(ui.get(key))]
+        if not others_on:
+            return "این آخرین روش پرداخت روشن است. با خاموش شدنش هیچ مشتری‌ای نمی‌تواند پرداخت کند."
+    return None
+
+
 async def _sync_trial_plan(session: AsyncSession, *, enabled: bool) -> None:
     """The platform trial plan is sold only while the trial switch is on."""
     trial = await session.scalar(

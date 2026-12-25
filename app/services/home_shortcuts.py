@@ -25,6 +25,7 @@ from app.services.nav_areas import panel_nav
 from app.services.platform_identity import is_explicit_owner_staff
 
 MAX_SHORTCUTS = 8
+STAFF_KEY_MAX = 128
 # A row of tiles holds four; five or six stand in rows of three, so no row is left with one tile.
 MAX_COLUMNS = 4
 _COLUMNS_FOR = {5: 3, 6: 3}
@@ -101,14 +102,33 @@ def arrange(available: tuple[Shortcut, ...], keys: Iterable[str]) -> HomeShortcu
     return HomeShortcuts(chosen, tuple(shortcut for shortcut in available if shortcut not in chosen))
 
 
-async def load_home_shortcuts(session: AsyncSession, staff: Mapping[str, Any]) -> HomeShortcuts:
+@dataclass(frozen=True, slots=True)
+class ShortcutPlace:
+    """A home page with its own choice of shortcuts: how its rows are keyed, and what it shows before any choice."""
+
+    key_prefix: str = ""
+    default_keys: tuple[str, ...] = DEFAULT_KEYS
+
+    def staff_key(self, staff: Mapping[str, Any]) -> str:
+        return f"{self.key_prefix}{staff_dismiss_key(dict(staff))}"[:STAFF_KEY_MAX]
+
+
+PANEL_HOME = ShortcutPlace()
+MINIAPP_HOME = ShortcutPlace("mini:", ("receipts", "tickets", "user", "reports"))
+
+
+async def load_home_shortcuts(
+    session: AsyncSession, staff: Mapping[str, Any], place: ShortcutPlace = PANEL_HOME
+) -> HomeShortcuts:
     stored = await session.scalar(
-        select(PanelHomeShortcuts.keys).where(PanelHomeShortcuts.staff_key == staff_dismiss_key(dict(staff)))
+        select(PanelHomeShortcuts.keys).where(PanelHomeShortcuts.staff_key == place.staff_key(staff))
     )
-    return arrange(available_shortcuts(staff), DEFAULT_KEYS if stored is None else stored.split(","))
+    return arrange(available_shortcuts(staff), place.default_keys if stored is None else stored.split(","))
 
 
-async def save_home_shortcuts(session: AsyncSession, staff: Mapping[str, Any], keys: Iterable[object]) -> HomeShortcuts:
+async def save_home_shortcuts(
+    session: AsyncSession, staff: Mapping[str, Any], keys: Iterable[object], place: ShortcutPlace = PANEL_HOME
+) -> HomeShortcuts:
     """Store this person's own choice in its order; ``ValueError`` for a page they may not open or too many."""
     chosen = tuple(dict.fromkeys(str(key) for key in keys))
     available = available_shortcuts(staff)
@@ -116,7 +136,7 @@ async def save_home_shortcuts(session: AsyncSession, staff: Mapping[str, Any], k
         raise ValueError(UNKNOWN_SHORTCUT)
     if len(chosen) > MAX_SHORTCUTS:
         raise ValueError(TOO_MANY)
-    row = insert(PanelHomeShortcuts).values(staff_key=staff_dismiss_key(dict(staff)), keys=",".join(chosen))
+    row = insert(PanelHomeShortcuts).values(staff_key=place.staff_key(staff), keys=",".join(chosen))
     await session.execute(row.on_conflict_do_update(
         index_elements=[PanelHomeShortcuts.staff_key], set_={"keys": row.excluded["keys"], "updated_at": func.now()}))
     await session.commit()

@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_staff_customers import register_miniapp_staff_customers
 from app.api.miniapp_staff_finance import register_miniapp_staff_finance
+from app.api.miniapp_staff_office import register_miniapp_staff_office
+from app.api.miniapp_staff_store import register_miniapp_staff_store
 from app.db.models import (
     Base,
     BotUser,
@@ -36,7 +38,7 @@ from tests.postgres_support import scoped_async_engine
 ADMIN, OWNER, PLAIN_OWNER, OTHER_OWNER = 1, 3, 4, 7
 CUSTOMER, PLATFORM_CUSTOMER, OTHER_CUSTOMER = 11, 12, 13
 ALL_RIGHTS = '["dashboard","customer_services","wallet_adjust","loyalty_adjust","customers_block","accounts_disable",' \
-    '"services_disable","orders","payments","payment_void"]'
+    '"services_disable","orders","payments","payment_void","plans","gift_codes","catalog_discounts","broadcast","shop_settings"]'
 KEY = "a" * 32
 
 
@@ -56,6 +58,7 @@ class MiniAppStaffCase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.bot_principal_identity._admin_ids_set", return_value=frozenset({901})),
             patch("app.services.miniapp_auth.is_bot_platform_admin", side_effect=lambda user: user.role == "admin"),
             patch("app.services.miniapp_customer_services.panel_staff", AsyncMock(side_effect=self._panel_staff)),
+            patch("app.services.miniapp_plans.panel_staff", AsyncMock(side_effect=self._panel_staff)),
             patch("app.services.shop_wallet_adjust.schedule_wallet_notice", create=True),
             patch("app.services.miniapp_customer_actions.schedule_wallet_notice"),
             patch("app.services.account_block.notify_account_edit", AsyncMock()),
@@ -70,6 +73,8 @@ class MiniAppStaffCase(unittest.IsolatedAsyncioTestCase):
 
         register_miniapp_staff_customers(app, get_db=get_db)
         register_miniapp_staff_finance(app, get_db=get_db)
+        register_miniapp_staff_office(app, get_db=get_db)
+        register_miniapp_staff_store(app, get_db=get_db)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self) -> None:

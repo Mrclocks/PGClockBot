@@ -17,8 +17,12 @@ from app.services.action_center import MONEY_WORK
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.db_safe import rollback_quiet
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF
-from app.services.miniapp_staff import MiniStaff
+from app.services.home_shortcuts import MINIAPP_HOME, load_home_shortcuts
+from app.services.miniapp_shortcuts import shortcut_items
+from app.services.miniapp_staff import MiniStaff, StaffDenied
+from app.services.miniapp_staff_actor import desk_staff
 from app.services.nav_work_counts import NO_WORK, WorkCounts, work_counts_for
+from app.services.representative_rights import attach_family_rights, staff_may_manage_children
 
 logger = logging.getLogger(__name__)
 
@@ -38,12 +42,12 @@ class WebPage:
     permission: str = ""
 
 
+# What a page of «فروشگاه» leaves to the web panel, offered at its end.
 STORE_PAGES: tuple[WebPage, ...] = (
-    WebPage("plans", "پلن‌ها", "/plans", "/plans", "plans"),
-    WebPage("discounts", "تخفیف‌ها", "/catalog-discounts", "/catalog-discounts", "catalog_discounts"),
-    WebPage("gift_codes", "کد هدیه", "/gift-codes", "/gift-codes", "gift_codes"),
-    WebPage("broadcast", "پیام گروهی", "/broadcast", "/shop-broadcast", "broadcast"),
-    WebPage("nodes", "وضعیت اتصال", "/pg/nodes", ""),
+    WebPage("plans", "ساخت پلن از صفر", "/plans#modal-plan-unified", "/plans#modal-plan-unified", "plans"),
+    WebPage("gift_codes", "کد با شرط و حذف کد", "/gift-codes", "/gift-codes", "gift_codes"),
+    WebPage("broadcast", "پیام با عکس، دکمه یا زمان", "/broadcast#modal-bc-new", "/shop-broadcast#modal-bc-new", "broadcast"),
+    WebPage("nodes", "مدیریت نودها", "/pg/nodes", ""),
 )
 SETTINGS_PAGES: tuple[WebPage, ...] = (
     WebPage("payment", "درگاه و کارت بانکی", PAYMENT_SETTINGS_HREF, PAYMENT_SETTINGS_HREF, "shop_settings"),
@@ -103,7 +107,20 @@ def staff_rights(staff: MiniStaff) -> dict[str, bool]:
     """Which lists this person may open here; every list checks its own permission again."""
     return {
         "customers": staff.can("dashboard"), "orders": staff.can("orders"), "payments": staff.can("payments"),
-        "report": staff.can("orders") or staff.can("payments"),
+        "report": staff.can("orders") or staff.can("payments"), "resellers": staff.is_admin,
+    }
+
+
+async def _office(session: AsyncSession, staff: MiniStaff) -> dict[str, Any]:
+    """The chosen shortcuts and whether this person has sub-representatives; a closed shop has neither."""
+    try:
+        record = await desk_staff(session, staff)
+    except StaffDenied:
+        return {"shortcuts": [], "has_children": False}
+    chosen = (await load_home_shortcuts(session, record, MINIAPP_HOME)).chosen
+    return {
+        "shortcuts": shortcut_items(chosen),
+        "has_children": staff.shop_id is not None and staff_may_manage_children(await attach_family_rights(session, record)),
     }
 
 
@@ -112,6 +129,7 @@ async def staff_desk_payload(session: AsyncSession, staff: MiniStaff, *, has_pan
     counts = await staff_work_counts(session, staff)
     trend = await sales_trend_or_empty(session, reseller_id=staff.shop_id)
     return {
+        **await _office(session, staff),
         "work": work_rows(counts),
         "rights": staff_rights(staff),
         "trend": [{"weekday": day["weekday"], "revenue": int(day["revenue"])} for day in trend["days"]],

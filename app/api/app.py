@@ -1660,6 +1660,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_staff_customers import register_miniapp_staff_customers
     from app.api.miniapp_staff_desk import register_miniapp_staff_desk
     from app.api.miniapp_staff_finance import register_miniapp_staff_finance
+    from app.api.miniapp_staff_office import register_miniapp_staff_office
+    from app.api.miniapp_staff_store import register_miniapp_staff_store
     from app.api.miniapp_support import register_miniapp_support
     from app.api.miniapp_topup import register_miniapp_topup
 
@@ -1682,6 +1684,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_staff_desk(app, get_db=get_db)
     register_miniapp_staff_customers(app, get_db=get_db)
     register_miniapp_staff_finance(app, get_db=get_db)
+    register_miniapp_staff_office(app, get_db=get_db)
+    register_miniapp_staff_store(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
     register_miniapp_orders(app, get_db=get_db)
     register_miniapp_service_prefs(app, get_db=get_db)
