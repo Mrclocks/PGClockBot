@@ -14,15 +14,21 @@ from dataclasses import dataclass
 from datetime import timezone
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.db.models import BotUser, Order, Payment, Plan, Role
+from app.db.models import BotUser, Order, Payment, Plan, ResellerProfile, Role
+from app.services.color_tags import color_tag_meta
+from app.services.customer_marks import marks_for
+from app.services.customer_row import person_marks
 from app.services.customer_trust import Trust, trust_of_many
+from app.services.finance_search import payment_search_clause
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.orders import reject_payment
 from app.services.payment_review_actions import execute_payment_approve
 from app.services.payment_receipts import photo_counts, receipt_file_id
+from app.services.receipt_matching import MATCH_WINDOW_MINUTES, same_amount_clause
 from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.receipt_reject_reasons import RejectReasonError, get_reason, list_reasons, picker_items
@@ -30,11 +36,12 @@ from app.services.receipt_rejection import tell_payer_rejected
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
 from app.services.resellers import get_reseller_profile, has_bot_perm, reseller_can_review_payment
 from app.services.shop_scope import payment_shop_id, pending_receipt_clause
-from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
+from app.services.users import get_all_settings, on, reset_shop_reseller_id, set_shop_reseller_id
 
 logger = logging.getLogger(__name__)
 
 QUEUE_LIMIT = 20
+SEARCH_MAX = 64
 STARS_RECEIPT_PREFIX = "stars:"
 
 
@@ -54,6 +61,12 @@ class ReviewNotFound(ReviewError):
 class Reviewer:
     user: BotUser
     shop_id: int | None
+    # The risk tag of a customer belongs to their card: only for reviewers who may open it.
+    sees_risk: bool = False
+
+
+def _shop_reviewer(user: BotUser, profile: ResellerProfile) -> Reviewer:
+    return Reviewer(user=user, shop_id=int(user.id), sees_risk=has_bot_perm(profile, "dashboard"))
 
 
 async def mini_reviewer(
@@ -73,15 +86,15 @@ async def mini_reviewer(
             raise ReviewDenied("بررسی رسیدها برای حساب شما فعال نیست")
         profile = await get_reseller_profile(session, int(user.id))
         if profile is not None and has_bot_perm(profile, "payments"):
-            return Reviewer(user=user, shop_id=int(shop_scope_id))
+            return _shop_reviewer(user, profile)
         raise ReviewDenied("بررسی رسیدها برای حساب شما فعال نیست")
     persona = resolve_mini_persona(user)
     if persona == "admin" and (user.role or "") == Role.ADMIN.value:
-        return Reviewer(user=user, shop_id=None)
+        return Reviewer(user=user, shop_id=None, sees_risk=True)
     if persona == "reseller":
         profile = await get_reseller_profile(session, int(user.id))
         if profile is not None and has_bot_perm(profile, "payments"):
-            return Reviewer(user=user, shop_id=int(user.id))
+            return _shop_reviewer(user, profile)
     raise ReviewDenied("بررسی رسیدها برای حساب شما فعال نیست")
 
 
@@ -124,20 +137,51 @@ def _queue_scope(shop_id: int | None):
     )
 
 
-async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int = QUEUE_LIMIT) -> dict:
-    """Oldest receipts first, with the payer and plan loaded in the same query."""
+async def _same_amount_clause(session: AsyncSession, shop_id: int | None) -> ColumnElement[bool]:
+    """The panel's «هم‌مبلغ» hint, by the shop's own switch and window."""
+    values = await get_all_settings(session, reseller_id=shop_id)
+    if not on(values.get("receipt_auto_match_enabled", "1")):
+        return false()
+    raw = str(values.get("receipt_match_window_minutes") or "")
+    return same_amount_clause(shop_id, window_minutes=int(raw) if raw.isdigit() else MATCH_WINDOW_MINUTES)
+
+
+async def _payer_marks(
+    session: AsyncSession, reviewer: Reviewer, payers: dict[int, BotUser], standing: dict[int, Trust]
+) -> dict[int, list[dict[str, str]]]:
+    risks = await marks_for(session, reviewer.shop_id, payers) if reviewer.sees_risk else {}
+    return {
+        user_id: [mark.as_item() for mark in person_marks(
+            payer, tag=color_tag_meta(risks[user_id].tag) if user_id in risks else None, trust=standing.get(user_id)
+        )]
+        for user_id, payer in payers.items()
+    }
+
+
+async def review_queue(
+    session: AsyncSession, reviewer: Reviewer, *, search: str = "", after_id: int = 0, limit: int = QUEUE_LIMIT
+) -> dict:
+    """Oldest receipts first, one page after ``after_id``, with the payer and plan loaded in the same query."""
     scope = _queue_scope(reviewer.shop_id)
+    needle = " ".join(search.split())[:SEARCH_MAX]
+    if needle:
+        scope = scope.outerjoin(BotUser, BotUser.id == Payment.user_id).where(payment_search_clause(needle))
     total = await session.scalar(select(func.count()).select_from(scope.subquery()))
+    payer = aliased(BotUser)
     rows = (
         await session.execute(
-            scope.add_columns(BotUser, Plan.name)
-            .outerjoin(BotUser, BotUser.id == Payment.user_id)
+            scope.add_columns(payer, Plan.name, (await _same_amount_clause(session, reviewer.shop_id)).label("same_amount"))
+            .outerjoin(payer, payer.id == Payment.user_id)
             .outerjoin(Plan, Plan.id == Order.plan_id)
+            .where(Payment.id > int(after_id))
             .order_by(Payment.id.asc())
-            .limit(limit)
+            .limit(limit + 1)
         )
     ).all()
-    standing = await trust_of_many(session, reviewer.shop_id, {int(payment.user_id) for payment, _payer, _plan in rows})
+    has_more, rows = len(rows) > limit, rows[:limit]
+    payers = {int(user.id): user for _payment, user, _plan, _same in rows if user is not None}
+    standing = await trust_of_many(session, reviewer.shop_id, {int(row[0].user_id) for row in rows})
+    marks = await _payer_marks(session, reviewer, payers, standing)
     items = [
         {
             "id": int(payment.id),
@@ -145,18 +189,20 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
             "kind": "topup" if payment.is_wallet_topup else "order",
             "order_id": int(payment.order_id) if payment.order_id else None,
             "plan_name": plan_name or "",
-            "payer": _payer_label(payer),
+            "payer": _payer_label(user),
+            "tags": marks.get(int(payment.user_id), []),
+            "same_amount": bool(same_amount),
             "created_at": _iso(payment.created_at),
             "trust": _trust_item(standing[int(payment.user_id)]),
         }
-        for payment, payer, plan_name in rows
+        for payment, user, plan_name, same_amount in rows
     ]
     texts = await texts_of_payments(session, [item["id"] for item in items])
-    photos = await photo_counts(session, [payment for payment, _payer, _plan in rows])
+    photos = await photo_counts(session, [row[0] for row in rows])
     for item in items:
         item.update(texts=texts.get(item["id"], []), has_photo=photos[item["id"]] > 0)
     reasons = await list_reasons(session, reviewer.shop_id) if items else []
-    return {"items": items, "total": int(total or 0), "reasons": picker_items(reasons)}
+    return {"items": items, "total": int(total or 0), "has_more": has_more, "reasons": picker_items(reasons)}
 
 
 async def _reviewable_payment(session: AsyncSession, reviewer: Reviewer, payment_id: int) -> tuple[Payment, Order | None]:

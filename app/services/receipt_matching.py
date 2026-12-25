@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.db.models import (
     BotUser,
@@ -17,12 +17,14 @@ from app.db.models import (
 )
 from app.services.shop_scope import payment_shop_clause
 
+MATCH_WINDOW_MINUTES = 120
+
 
 async def suggest_receipt_matches(
     session: AsyncSession,
     *,
     payment: Payment,
-    window_minutes: int = 120,
+    window_minutes: int = MATCH_WINDOW_MINUTES,
     reseller_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """Soft-match other pending payments with same amount in time window.
@@ -56,3 +58,23 @@ async def suggest_receipt_matches(
         {"id": p.id, "order_id": p.order_id, "amount": p.amount, "user_id": p.user_id, "created_at": p.created_at}
         for p in rows
     ]
+
+
+def same_amount_clause(shop_id: int | None, *, window_minutes: int = MATCH_WINDOW_MINUTES) -> ColumnElement[bool]:
+    """Whether the ``Payment`` of the outer query has a twin: open, same shop, same amount, close in time.
+
+    The same question as ``suggest_receipt_matches`` for a whole list in one query.
+    """
+    window = timedelta(minutes=max(5, min(24 * 60, window_minutes)))
+    other, order = aliased(Payment), aliased(Order)
+    purse = other.wallet_shop_id.is_(None) if shop_id is None else other.wallet_shop_id == int(shop_id)
+    seller = order.reseller_id.is_(None) if shop_id is None else order.reseller_id == int(shop_id)
+    return (
+        select(other.id).outerjoin(order, order.id == other.order_id)
+        .where(
+            other.id != Payment.id, other.status == PaymentStatus.PENDING.value, other.amount == Payment.amount,
+            other.created_at.between(Payment.created_at - window, Payment.created_at + window),
+            or_(and_(other.is_wallet_topup.is_(True), purse), and_(other.is_wallet_topup.is_(False), seller)),
+        )
+        .correlate(Payment).exists()
+    )

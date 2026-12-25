@@ -55,6 +55,10 @@ class Mark(Word):
     # What a list has room for, beside the picture of its kind.
     short: str = ""
 
+    def as_item(self) -> dict[str, str]:
+        """The tag for the Mini App."""
+        return {"text": self.text, "short": self.short, "tone": self.tone, "kind": self.kind}
+
 
 @dataclass(frozen=True, slots=True)
 class ServiceLine:

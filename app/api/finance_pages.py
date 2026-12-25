@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -29,11 +29,11 @@ from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
+from app.services.finance_search import order_list_query, payment_search_clause
 from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
-    ilike_pattern,
     list_offset,
     normalize_search_q,
     parse_list_page,
@@ -51,47 +51,6 @@ from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
-
-
-def _sql_substr(col, pat: str):
-    """Case-insensitive substring match."""
-    return func.lower(cast(col, String)).like(pat, escape="\\")
-
-
-def _order_search_clause(pat: str):
-    return or_(
-        _sql_substr(Order.id, pat),
-        _sql_substr(Order.status, pat),
-        _sql_substr(Order.payment_method, pat),
-        _sql_substr(Order.amount, pat),
-        _sql_substr(Order.note, pat),
-        _sql_substr(Order.user_id, pat),
-        _sql_substr(Order.plan_id, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-        _sql_substr(Plan.name, pat),
-    )
-
-
-def _payment_search_clause(pat: str, needle: str):
-    parts = [
-        _sql_substr(Payment.id, pat),
-        _sql_substr(Payment.user_id, pat),
-        _sql_substr(Payment.order_id, pat),
-        _sql_substr(Payment.amount, pat),
-        _sql_substr(Payment.status, pat),
-        _sql_substr(Payment.method, pat),
-        _sql_substr(Payment.review_note, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-    ]
-    if "شارژ" in needle:
-        parts.append(Payment.is_wallet_topup.is_(True))
-    if "خرید" in needle:
-        parts.append(Payment.is_wallet_topup.is_(False))
-    return or_(*parts)
 
 
 async def _receipt_ctx(session: AsyncSession, payments: list[Payment]) -> dict[str, dict]:
@@ -376,37 +335,12 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 
         elif tab == "orders" and can_orders:
-            base_filters = []
-            if is_platform_admin(staff):
-                base_filters.append(Order.reseller_id.is_(None))
-            else:
-                rid = shop_owner_id(staff)
-                if not rid:
-                    ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
-                    return render(request, "finance.html", ctx)
-                base_filters.append(Order.reseller_id == rid)
-
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            join_user_plan = bool(search_q)
-
-            count_q = select(func.count()).select_from(Order)
-            list_q = select(Order).options(
-                selectinload(Order.plan), selectinload(Order.user)
-            )
-            if join_user_plan:
-                count_q = count_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
-                list_q = list_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
-            for f in base_filters:
-                count_q = count_q.where(f)
-                list_q = list_q.where(f)
-            if search_q:
-                clause = _order_search_clause(search_pat)
-                count_q = count_q.where(clause)
-                list_q = list_q.where(clause)
+            rid = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if rid is None and not is_platform_admin(staff):
+                ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
+                return render(request, "finance.html", ctx)
+            list_q = order_list_query(rid, search_q)
+            count_q = list_q.with_only_columns(func.count(Order.id), maintain_column_froms=True).order_by(None)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -416,7 +350,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             orders = list(
                 (
                     await session.execute(
-                        list_q.order_by(Order.id.desc())
+                        list_q
                         .offset(list_offset(page, page_size))
                         .limit(page_size)
                     )
@@ -456,16 +390,13 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             }
 
         elif tab in {"payments", WAITING} and can_payments:
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            needle = search_q.casefold() if search_q else ""
-
             shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
             if shop_id is None and not is_platform_admin(staff):
                 ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
                 return render(request, "finance.html", ctx)
             list_q = payment_list_query(shop_id, waiting=tab == WAITING)
             if search_q:
-                list_q = list_q.where(_payment_search_clause(search_pat, needle))
+                list_q = list_q.where(payment_search_clause(search_q))
             count_q = count_of(list_q)
 
             total = int((await session.scalar(count_q)) or 0)

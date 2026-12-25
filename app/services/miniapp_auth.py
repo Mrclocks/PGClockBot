@@ -43,6 +43,9 @@ _MAX_INIT_DATA_CHARS = 8192
 # window stays open (desktop users keep it open for hours). The signature, the blocked flag
 # and shop membership are still checked on every request.
 INIT_DATA_MAX_AGE_SEC = 24 * 3600
+# Money, access and VPN changes of staff ask for a window opened lately: whoever finds an unlocked phone or an old
+# launch string can read for a day at most, and change nothing after this.
+SENSITIVE_MAX_AGE_SEC = 3600
 # auth_date comes from Telegram's clock; a later one only means this server's clock is behind.
 INIT_DATA_MAX_FUTURE_SKEW_SEC = 600
 
@@ -51,6 +54,7 @@ ERROR_HEADER = "X-Mini-Error"
 NO_INIT_DATA = "no_init_data"
 BAD_SIGNATURE = "bad_signature"
 EXPIRED = "expired"
+STALE_LAUNCH = "stale_launch"
 # Steps the person can finish inside the Mini App (``/api/mini/onboarding``), as in the bot.
 REFERRAL_REQUIRED = "referral_required"
 FORCE_JOIN = "force_join"
@@ -65,6 +69,7 @@ _REJECT_TEXT = {
     NO_INIT_DATA: "اطلاعات ورود تلگرام دریافت نشد؛ مینی‌اپ را از داخل تلگرام باز کنید",
     BAD_SIGNATURE: "اعتبار ورود تأیید نشد؛ مینی‌اپ را از دکمهٔ «Open» همین ربات باز کنید",
     EXPIRED: "نشست مینی‌اپ منقضی شده؛ مینی‌اپ را ببندید و دوباره باز کنید",
+    STALE_LAUNCH: "برای امنیت، این کار تا یک ساعت بعد از باز کردن مینی‌اپ ممکن است؛ مینی‌اپ را ببندید و دوباره باز کنید",
     REFERRAL_REQUIRED: "برای ثبت‌نام، کد معرف معتبر لازم است",
     FORCE_JOIN: "ابتدا در کانال‌های اجباری عضو شوید",
     TERMS: "ابتدا قوانین را بپذیرید",
@@ -123,6 +128,16 @@ def _assert_fresh(raw_auth_date: str | None) -> None:
         raise mini_reject(401, EXPIRED)
     if age > INIT_DATA_MAX_AGE_SEC:
         raise mini_reject(401, EXPIRED)
+
+
+def assert_recent_launch(request: Request) -> None:
+    """Refuse a sensitive change from a window opened too long ago.
+
+    Call it after ``load_mini_user`` accepted the same request: the date is then covered by Telegram's signature.
+    """
+    raw = dict(parse_qsl(init_data_from_request(request), keep_blank_values=True)).get("auth_date", "")
+    if not raw.isdigit() or time.time() - int(raw) > SENSITIVE_MAX_AGE_SEC:
+        raise mini_reject(403, STALE_LAUNCH)
 
 
 def start_param_from_init_data(init_data: str) -> str:

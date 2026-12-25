@@ -17,9 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.user_pages import redirect_to_opener
 from app.db.models import BotUser, Role
+from app.services.account_block import set_account_block
 from app.services.service_hold_access import may_hold_services
 from app.services.account_hold_actions import customer_hold_rows
-from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
 from app.services.color_tags import color_tag_meta
 from app.services.customer_marks import marks_for
@@ -29,6 +29,7 @@ from app.services.list_query import normalize_search_q, parse_record_id
 from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
+from app.services.shop_scope import ShopScopeError
 from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)
@@ -69,7 +70,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.platform_identity import is_explicit_owner_staff
-        from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
+        from app.services.shop_scope import resolve_shop_scope_id
         from app.api.user_link_search_pages import link_search_redirect
         from app.services.bot_user_admin import customer_service_actions
         from app.services.subscription_lookup import link_token
@@ -173,7 +174,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_msg("/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+        from app.services.shop_scope import assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
@@ -299,34 +300,18 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.notifications import actor_label_from_staff, notify_account_edit
-        from app.services.users import is_protected_admin
-
         form = await request.form()
-        reason = str(form.get("reason") or "").strip()
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
-
         try:
-            assert_bot_user_in_scope(staff, user)
-        except ShopScopeError as e:
-            return redirect_to_opener(form, "/users", err=e.message)
-        if is_protected_admin(user):
-            return redirect_to_opener(form, "/users", err="مسدود کردن ادمین مجاز نیست")
-        will_block = not user.is_blocked
-        if not will_block and await customer_hold_open(session, int(user.id), None):
-            return redirect_to_opener(form, "/users", err=UNBLOCK_REFUSAL)
-        user.is_blocked = will_block
-        await session.commit()
-        await notify_account_edit(
-            session,
-            user=user,
-            event="block" if will_block else "unblock",
-            reason=reason or None,
-            actor=actor_label_from_staff(staff),
-        )
+            await set_account_block(
+                session, staff, user, blocked=not user.is_blocked, reason=str(form.get("reason") or "")
+            )
+        except ShopScopeError as exc:
+            return redirect_to_opener(form, "/users", err=exc.message)
+        except (PermissionError, ValueError) as exc:
+            return redirect_to_opener(form, "/users", err=str(exc))
         return redirect_to_opener(form, "/users", ok="وضعیت مسدودی تغییر کرد")
 
     @app.post("/users/{user_id}/delete")
@@ -365,7 +350,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+        from app.services.shop_scope import assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
