@@ -5,7 +5,8 @@ inline made every customer of a bot wait for the slowest update in front of them
 call, a payment provider). Updates are therefore handed to a scheduler that runs different customers
 at the same time but keeps one customer's updates in arrival order, so a double tap or a typed reply
 never races the step before it (aiogram scopes FSM state the same way: bot, chat, user). The number of
-handlers running at once and the backlog are both bounded.
+handlers running at once and the backlog are both bounded; the first also by the database pool, so the
+handlers can never hold every connection at once.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Any, Protocol
 
 from aiogram.types.update import UpdateTypeLookupError
 
+from app.config import get_settings
 from app.services.pg_read_resilience import finish_web_read_budget
 
 log = logging.getLogger(__name__)
@@ -26,6 +28,9 @@ log = logging.getLogger(__name__)
 # Handlers running at the same time across every bot in this process, and for one bot.
 MAX_CONCURRENT_UPDATES = 32
 MAX_CONCURRENT_PER_BOT = 8
+# One in this many pool connections is never taken by a handler's own session: the web panel, the jobs and a
+# handler's short second read (a chat it sends to for the first time) always find one.
+POOL_RESERVE_DIVISOR = 5
 # Updates accepted but not finished. A bot at its own limit waits for room (its polling or webhook pauses)
 # without touching other bots; the process limit only bounds memory if many bots are stuck at once.
 MAX_PENDING_UPDATES = 1024
@@ -118,6 +123,16 @@ class SchedulerLimits:
     pending: int = MAX_PENDING_UPDATES
     pending_per_bot: int = MAX_PENDING_PER_BOT
     pending_per_customer: int = MAX_PENDING_PER_CUSTOMER
+
+
+def limits_for_pool(connections: int) -> SchedulerLimits:
+    """Limits for a pool of ``connections``: every running handler has one, and some stay free.
+
+    With as many handlers as connections, handlers that need a second one wait for each other until the pool
+    timeout, and the updates of every bot stop.
+    """
+    reserve = max(1, connections // POOL_RESERVE_DIVISOR)
+    return SchedulerLimits(concurrent=max(1, min(MAX_CONCURRENT_UPDATES, connections - reserve)))
 
 
 def _open_event() -> asyncio.Event:
@@ -255,5 +270,6 @@ def get_update_scheduler() -> BotUpdateScheduler:
     """The process-wide scheduler shared by shop-bot polling and the main bot's webhook."""
     global _scheduler
     if _scheduler is None:
-        _scheduler = BotUpdateScheduler()
+        settings = get_settings()
+        _scheduler = BotUpdateScheduler(limits_for_pool(settings.db_pool_size + settings.db_max_overflow))
     return _scheduler

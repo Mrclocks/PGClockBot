@@ -7,7 +7,7 @@ the list with ``keep_message``.
 
 The lists live in memory for speed and are mirrored to the database
 (``app.services.chat_message_ledger``); after a restart a chat's list is read back on its first
-cleanup, so messages sent before the restart are still deleted (within Telegram's 48-hour
+update, so messages sent before the restart are still deleted (within Telegram's 48-hour
 delete window).
 """
 
@@ -26,8 +26,10 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramRetryAfter, TelegramServerError
 from aiogram.types import Message, ReplyKeyboardMarkup
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.chat_message_ledger import KIND_HOME, KIND_THROWAWAY, StoredMessage, load_chat, writer
+from app.services.db_safe import rollback_quiet
 from app.services.reminder_messages import forget_reminder, take_reminders
 
 logger = logging.getLogger(__name__)
@@ -110,13 +112,46 @@ def _restore(key: ChatKey, rows: list[StoredMessage]) -> None:
         target.add(key, row.message_id, _monotonic_at(row.sent_at, now_mono, now_utc))
 
 
-async def _ensure_loaded(key: ChatKey) -> None:
-    """Read the chat's stored list back once per process; a failed read only skips old messages."""
+def _claim_load(key: ChatKey) -> bool:
+    """True for the one caller that reads this chat's stored list in this process."""
     if key in _loaded:
-        return
+        return False
     _loaded[key] = None
     while len(_loaded) > TRACKED_CHATS:
         _loaded.popitem(last=False)
+    return True
+
+
+async def load_before_update(session: AsyncSession, key: ChatKey) -> None:
+    """Read the chat's stored list on the update's own connection, before its handler runs.
+
+    A handler that opened a second connection for this while holding its first one could wait for the pool
+    together with every other handler, each holding what the next one needs.
+    """
+    if not _claim_load(key):
+        return
+    had_transaction = session.in_transaction()
+    try:
+        if had_transaction:
+            # A failed read must not undo what the update already did.
+            async with session.begin_nested():
+                rows = await load_chat(session, key)
+        else:
+            rows = await load_chat(session, key)
+            # Give the connection back: the handler may first wait on the network.
+            await session.commit()
+    except (SQLAlchemyError, OSError, TimeoutError):
+        logger.warning("chat cleanup could not read the stored list chat=%s", key[1], exc_info=True)
+        if not had_transaction:
+            await rollback_quiet(session)
+        return
+    _restore(key, rows)
+
+
+async def _ensure_loaded(key: ChatKey) -> None:
+    """Read the stored list of a chat no update came from yet; a failed read only skips old messages."""
+    if not _claim_load(key):
+        return
     try:
         async with writer.sessions() as session:
             rows = await load_chat(session, key)
