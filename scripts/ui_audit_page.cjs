@@ -89,7 +89,7 @@ function measureLayout() {
   }
 
   // Cards: 20 to the next one, 16 inside, and nothing reaching past the edge.
-  const cards = all.filter((el) => el.matches('.card, .settings-card, .stat, .home-panel') && !el.closest('.ui-modal-head') && parseFloat(css(el).borderTopLeftRadius) >= 20);
+  const cards = all.filter((el) => el.matches('.card, .settings-card, .stat') && !el.closest('.ui-modal-head') && parseFloat(css(el).borderTopLeftRadius) >= 20);
   for (const card of cards) {
     const style = css(card), box = rect(card);
     const pads = [style.paddingInlineStart, style.paddingInlineEnd].map(parseFloat);

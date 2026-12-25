@@ -3,7 +3,7 @@
 {% from "_ds.html" import ds_switch %}
 {% from "_card_rows.html" import card_actions, card_fact, card_group %}
 {% from "_user_card_actions.html" import block_in_shop, delete_user, hold_account %}
-{% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
+{% from "_user_identity.html" import user_identity, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% set wallet_amt = display_wallet if display_wallet is defined else (user.wallet_balance or 0) %}
 {% set points_amt = display_points if display_points is defined else 0 %}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}

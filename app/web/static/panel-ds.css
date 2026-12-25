@@ -312,7 +312,7 @@
 .ds .ds-note[hidden] { display: none; }
 .ds .card-flush > .ds-note { margin-bottom: var(--space-1_5); }
 /* On the page itself a note is the page's notice (.flash): the same colour, corner and air. */
-.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .card.card-flush.table-host > .ds-note, .ds .ds-note--page {
+.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .ds-note--page {
   padding: var(--note-air) var(--box-pad); border-radius: var(--radius);
   background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
 }
@@ -339,14 +339,20 @@
   border: 1px solid var(--edge); border-radius: var(--control-radius); background: var(--seg-bg); box-sizing: border-box;
 }
 .ds .section-tabs::-webkit-scrollbar, .ds .ds-seg::-webkit-scrollbar, .ds .sales-seg::-webkit-scrollbar { display: none; }
-.ds .section-tabs:not(.settings-subtabs) a, .ds .section-tabs:not(.settings-subtabs) .tab-btn,
-.ds .ds-seg button, .ds .sales-seg button, .ds .sales-seg a {
+.ds .section-tabs:not(.settings-subtabs) a,
+.ds .section-tabs:not(.settings-subtabs) .tab-btn,
+.ds .ds-seg button,
+.ds .sales-seg button,
+.ds .sales-seg a {
   flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--space-2); margin: 0; gap: var(--space-1);
   border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground);
   font: inherit; font-size: var(--fs-3); font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: none;
 }
-.ds .section-tabs:not(.settings-subtabs) a.active, .ds .section-tabs:not(.settings-subtabs) .tab-btn.active,
-.ds .ds-seg button.on, .ds .sales-seg button.on, .ds .sales-seg a.on {
+.ds .section-tabs:not(.settings-subtabs) a.active,
+.ds .section-tabs:not(.settings-subtabs) .tab-btn.active,
+.ds .ds-seg button.on,
+.ds .sales-seg button.on,
+.ds .sales-seg a.on {
   /* A neutral pill with the text colour: the open choice is a place, not an action. */
   background: var(--seg-on); color: var(--foreground); box-shadow: none; font-weight: 600;
 }
@@ -484,18 +490,6 @@
 .ds .ds-acc-rows > .ds-grant { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: 56px; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
 .ds .ds-grant-label { flex: 1 1 auto; min-width: 0; font-size: var(--fs-3); }
 .ds .ds-grant > .ui-select, .ds .ds-grant > select { flex: 0 0 148px; width: 148px; }
-.ds .wheel-prize-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
-.ds .wheel-prize-copy .ds-acc-title { font-weight: 600; }
-.ds .wheel-prize-caption {
-  font-size: var(--fs-2); color: var(--muted-fg); font-weight: 400; overflow: hidden;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-}
-.ds .wheel-prize-edit { flex: 0 0 auto; pointer-events: none; }
-/* On a phone the edit control keeps only its icon so the title and caption keep their room. */
-@media (max-width: 520px) {
-  .ds .wheel-prize-edit-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-.ds .wheel-prize-body { padding: 0 var(--space-2) var(--space-2); }
 
 /* ===================================================================== 10. Editable row lists (packs) */
 .ds .ds-list { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: visible; }
@@ -844,11 +838,6 @@
 }
 /* Lists under a create form («برچسب‌های فعلی», «بسته‌های فعلی»): a section like any other —
    24 below the form, a muted section title 8 above its table, no divider. */
-.ui-modal.ds .gift-codes-recent-title,
-.ui-modal.ds .form-stack + .gift-codes-recent-title {
-  margin: var(--sec-gap) 0 var(--space-1) !important; padding: 0 var(--space-0) !important; border: 0 !important;
-  font-size: var(--fs-3) !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--muted-fg) !important;
-}
 .ui-modal.ds .ui-modal-scroll > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
 /* A segmented choice that fills its row (pack kinds) keeps equal options across the whole track. */
 .ds .sales-seg.ds-seg { display: flex; width: 100%; }
@@ -922,7 +911,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* A page section after a box starts 24 below it (the box's own margin); its title sits 8 above its description
    and the description 16 above what follows. */
 .ds .main-body > section.ticket-tg-section { margin-top: 0; }
-.ds .main-body .section-title { margin: 0 0 var(--space-1); line-height: 1.25; }
 /* The address in use: its badge (default / custom) leads the line, so it sits in the same place for every field. */
 .ds .url-in-use > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .ds .url-in-use > span > .badge { flex: 0 0 auto; }
@@ -934,7 +922,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .svc-stat-pill { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: var(--space-0); padding: var(--space-1_5); }
 .ds .svc-stat-pill > .muted { font-size: var(--fs-2); line-height: 1.25; }
 .ds .svc-stat-pill > strong { align-self: stretch; font-size: var(--fs-3); line-height: 1.3; text-align: right; white-space: normal; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.ds .svc-stat-part { white-space: nowrap; }
 
 /* ===================================================================== Settings list (DESIGN_SYSTEM.md §6-2)
    A settings area opens on a list: a small grey title per group, one card per group, one row per page with the
@@ -976,7 +963,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .hub-label { font-size: var(--fs-row); font-weight: 600; line-height: 1.4; }
 .ds .hub-desc { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .ds .hub-row--danger .hub-label { color: var(--destructive-fg); }
-.ds .hub-row--static { flex-wrap: wrap; padding-block: var(--space-1_5); }
 .ds .hub-chev { margin-inline-end: calc(var(--chev-pull) - 1px); display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
 .ds .hub-chev svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The one row of a settings page: its sections share the bar equally. */

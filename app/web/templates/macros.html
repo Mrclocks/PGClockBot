@@ -191,11 +191,6 @@
 </div>
 {%- endmacro %}
 
-{# «روشن / خاموش» of anything the shop can switch: green and grey, the same words everywhere. #}
-{% macro on_off(is_on) -%}
-<span class="badge {{ 'active' if is_on else 'neutral' }}">{{ 'روشن' if is_on else 'خاموش' }}</span>
-{%- endmacro %}
-
 {# An empty list (DESIGN_SYSTEM.md §6-3): the icon of its subject in a tinted square, one sentence saying why it is
    empty, and the page's own create action when the viewer may use it (``action_modal`` opens a modal,
    ``action_href`` follows a link). A search or a filter that found nothing offers ``undo_label`` instead: the way back

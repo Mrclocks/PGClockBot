@@ -1,5 +1,4 @@
 {% from "_icons.html" import icon %}
-{% from "macros.html" import modal_title %}
 {# Header brand; pages rendered without a signed-in person (or by a bare template environment) keep the default. #}
 {% set brand = panel_brand if panel_brand is defined and panel_brand else none %}
 {% set brand_name = brand.name if brand and brand.name else (pwa_name|default('MrClockBot')) %}

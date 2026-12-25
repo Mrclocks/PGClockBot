@@ -130,7 +130,6 @@
   .side { display: none; }
 }
 
-
 /* ===================================================================== 5. Lists of rows */
 .ds .ds-list-page { display: flex; flex-direction: column; }
 .me-card {
@@ -153,11 +152,10 @@
 .card.card-flush { overflow: visible; border-radius: 0; background: none; }
 .card.card-flush > .search-bar, .card.card-flush > .search-bar:first-child { padding: 0; margin-bottom: var(--space-1_5); }
 .card.card-flush > .card-flush-head { padding: 0 var(--card-pad) var(--space-1); }
-.ds .main-body .section-title { padding-inline: var(--card-pad); }
-.ds .main-body .section-title, .card.card-flush > .card-flush-head h2, .card.card-flush > :is(h2, h3) { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
-.ds .card.card-flush > :is(p.muted, .card-flush-note, .user-card-hint):not(.sr-only) { margin: 0; padding: 0 var(--card-pad) var(--space-1_5); }
+.card.card-flush > .card-flush-head h2, .card.card-flush > :is(h2, h3) { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
+.ds .card.card-flush > :is(p.muted, .card-flush-note):not(.sr-only) { margin: 0; padding: 0 var(--card-pad) var(--space-1_5); }
 .card.card-flush > .table-wrap { border-radius: var(--radius); background: var(--bg-card); }
-.card.card-flush > :not(.table-wrap, .search-bar, .card-flush-head, .table-bulk-bar, h2, h3, p, .ds-note, .card-flush-note, .user-card-hint, .list-pager, form, script) { border-radius: var(--radius); background: var(--bg-card); }
+.card.card-flush > :not(.table-wrap, .search-bar, .card-flush-head, .table-bulk-bar, h2, h3, p, .ds-note, .card-flush-note, .list-pager, form, script) { border-radius: var(--radius); background: var(--bg-card); }
 .card.card-flush > .list-pager { padding: var(--space-1_5) 0 0; border-top: 0; }
 .table-bulk-bar { margin-bottom: var(--space-1_5); padding: var(--space-1); border-bottom: 0; border-radius: var(--radius); background: var(--bg-card); }
 .table-bulk-bar .table-bulk-count { padding-inline-start: var(--space-1); }
@@ -167,7 +165,7 @@
 .search-bar > .search-bar-field { flex: 1 1 120px; min-width: 0; margin: 0; }
 .search-bar > .search-bar-field input { text-overflow: ellipsis; padding-inline: calc(var(--btn-h) - var(--space-0)) var(--space-2); background: var(--bg-card); }
 .search-bar > .search-submit { order: -1; z-index: 1; width: var(--btn-h); margin-inline-end: calc(-1 * var(--btn-h) - var(--space-1)); border: 0; background: none; box-shadow: none; color: var(--muted-fg); }
-.search-bar > :is(.color-tag-select-wrap, .search-filter) { flex: 0 1 auto; margin: 0; }
+.search-bar > .color-tag-select-wrap { flex: 0 1 auto; margin: 0; }
 .search-bar > .color-tag-select-wrap .ui-select-toggle { background: var(--bg-card); }
 
 .table-select-all-text { display: none; }
@@ -263,7 +261,6 @@
   vertical-align: bottom;
   white-space: nowrap;
 }
-/* Our own reason under a failed delivery: whole, however many lines it takes. */
 
 /* A list inside a settings page is a flush card too: no padding of a form's card around it. */
 .ds .settings-card.card-flush { padding: 0; }
@@ -518,10 +515,10 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .home-panel-grid > .stat .stat-top { display: block; width: 100%; }
 .home-panel-grid > .stat .stat-top > span:last-child { white-space: normal; font-size: var(--fs-2); color: var(--muted-fg); }
 .home-panel-grid > .stat small { margin: 0; text-align: center; font-size: var(--fs-2); }
-:is(a.stat, .stat-cell):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* Four figures make two pairs on a phone, never three and one. */
 @media (max-width: 640px) {
-  :is(.stat-strip, .home-panel-grid):has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-panel-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-strip:has(> :nth-child(4):last-child) > .kpi { flex-basis: calc(50% - var(--space-1_5)); }
 }
 
@@ -612,9 +609,6 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
   color: color-mix(in srgb, var(--mark-tone) 70%, var(--foreground));
 }
 /* The circle of a row that cannot be selected: the same place and size, with the row's icon. */
-.li-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--fill); color: var(--foreground); font-size: var(--fs-3); font-weight: 600; }
-.li-mark svg { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.table-list-sm:has(tbody .li-mark) { --sel-w: 40px; }
 .li-value small { color: inherit; font-size: inherit; font-weight: inherit; }
 .plan-cat-actions { align-items: center; gap: var(--space-1_5); }
 .plan-cat-actions .row-actions { width: auto; min-height: 0; height: auto; }
@@ -623,14 +617,7 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 
 /* Work that waits for a decision («منتظر»): one card, one row per item, its buttons on a line of their own. */
 .todo-count { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); }
-/* Seeing the receipt is part of deciding, so it is beside the two buttons: an eye on a phone, with its name where
-   the line has room. */
 /* Facts in a window: the name on the right, its value on the left. */
-.fact-list { display: flex; flex-direction: column; margin: 0; padding: 0 var(--box-pad); border-radius: var(--inner-radius); background: var(--fill); }
-.fact-list > div { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1_5) 0; }
-.fact-list > div + div { border-top: 1px solid var(--line); }
-.fact-list dt { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
-.fact-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: var(--fs-3); text-align: end; }
 .hub-value { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
 .waiting-tools > .filter-menu:only-child { margin-inline-start: auto; }
 
@@ -672,7 +659,7 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .ds .setting-item > .setting-line:not(#ds-pair) { display: flex; flex-flow: row nowrap; align-items: center; gap: var(--space-1_5); }
 .ds .setting-line > .setting-copy { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .setting-line > input { flex: 0 0 120px; width: 120px; text-align: center; }
-.ds .setting-line > :is(select, .select-wrap, .ui-select) { flex: 0 0 auto; width: auto; max-width: 55%; }
+.ds .setting-line > :is(select, .ui-select) { flex: 0 0 auto; width: auto; max-width: 55%; }
 .ds .setting-pair { display: grid; grid-template-columns: 72px auto; flex: 0 0 auto; gap: var(--space-1); }
 .ds .setting-pair > input { text-align: center; }
 /* A box inside a card is one step down, so its fields take the card's own colour and stay visible. */
@@ -695,7 +682,6 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
    that scripts read and the form sends stays plain. An id, a port or a reference (data-latin) and a one-time code
    keep latin digits. */
 input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([data-latin], [autocomplete="one-time-code"]) { font-feature-settings: "ss01"; }
-/* Side by side only while both are whole: a chip that does not fit takes a line of its own, never «…» in an id. */
 
 /* Rows that change places (bot menu, club menu): a plain list in one card, not boxes in boxes. */
 .ds .dnd-cols { display: flex; flex-direction: column; gap: var(--section-gap); }
@@ -719,14 +705,10 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 @media (max-width: 359px) {
   .bottom-dock-item { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-hair); }
   .bottom-dock-label { overflow: visible; }
-  .table-list-sm:has(tbody :is([data-mark], .li-mark)) { --sel-w: 34px; }
-  .li-mark { width: 34px; height: 34px; }
+  .table-list-sm:has(tbody [data-mark]) { --sel-w: 34px; }
   .table-list-sm > tbody > tr:not(:has(> td[colspan])) { column-gap: var(--space-1); }
   .table-list-sm > tbody > tr > td.li-title { font-size: var(--fs-3); }
   .table-list-sm > tbody > tr > td.li-value { font-size: var(--fs-2); }
-  /* Orders and payments: the number leaves the name's line and opens line two, whole, so the name has the full width. */
-  /* A row with a warning tag («گیرکرده», «دمو», low trust) has no room for it beside the number: it takes a third line. */
-  /* The account's figures: label and value on one line, so a long amount keeps its «تومان» beside it. */
 }
 
 /* The period choice of a report page: every option takes the same share of the strip. */

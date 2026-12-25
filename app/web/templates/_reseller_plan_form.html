@@ -1,7 +1,6 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Reseller plan create form inside the unified plan modal (design language: panel-ds.css).
    Field names and element ids are the ones /resellers/plans and the plans.html script expect. #}
-{% from "macros.html" import switch %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_perm_groups, ds_foot_warn, ico %}
 {% from "_payg_pricing_fields.html" import payg_pricing_fields %}
 <form method="post" action="/resellers/plans" class="form-stack ds-body" id="reseller-plan-form" data-ds-form novalidate>

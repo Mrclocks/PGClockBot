@@ -48,11 +48,10 @@
 .table-list-sm.li-tap > tbody > tr > td.li-title { display: flex; align-items: center; gap: var(--space-1); }
 .table-list-sm.li-tap > tbody > tr > td.li-title > * { flex: 0 0 auto; }
 .table-list-sm.li-tap > tbody > tr > td.li-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The name of a receipt that waits: the same name-and-tag pair outside a table. */
 /* Line two is one line of plain words with a dot between them; what does not fit ends in «…», never inside a word. */
 .table-list-sm.li-tap > tbody > tr > td.li-sub { display: block; align-self: start; height: auto; min-height: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
 .table-list-sm.li-tap .li-sub > :not(.li-hide) { display: inline; white-space: nowrap; }
-.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, .li-join, :empty)::before { content: " · "; display: inline; width: auto; height: auto; margin: 0; background: none; color: var(--muted-fg); }
+.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, :empty)::before { content: " · "; display: inline; width: auto; height: auto; margin: 0; background: none; color: var(--muted-fg); }
 .table-list-sm.li-tap .li-sub.li-sub:not(:has(> :not(.li-hide)))::before { content: none; }
 .ds .table-list-sm.li-tap > tbody > tr > td.li-sub.og-tags-cell { width: auto; min-width: 0; white-space: nowrap; }
 .table-list-sm.li-tap .li-sub .og-tag + .og-tag::before { content: " · "; margin: 0; }
