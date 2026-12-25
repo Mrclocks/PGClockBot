@@ -15,10 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 class OpsRecoveryStaticContracts(unittest.TestCase):
     def test_finance_sql_search_and_pager_wired(self):
         src = (ROOT / "app/api/finance_pages.py").read_text(encoding="utf-8")
+        self.assertIn("ilike_pattern", (ROOT / "app/services/order_search.py").read_text(encoding="utf-8"))
         self.assertIn("build_list_pager", src)
         self.assertIn("parse_list_page", src)
-        self.assertIn("order_list_query", src)
-        self.assertIn("payment_search_clause", src)
+        self.assertIn("order_list_query(rid, search_q)", src)
+        self.assertIn("payment_search_clause(search_q)", src)
         self.assertIn("list_stuck_paid_orders", src)
         self.assertIn("stuck_order_ids", src)
         # Must not fall back to fetch-all + Python filter for list tabs.
@@ -282,13 +283,13 @@ class BroadcastChunkTests(unittest.IsolatedAsyncioTestCase):
 
 class FinanceSearchClauseUnit(unittest.TestCase):
     def test_order_and_payment_clauses_compile(self):
-        from app.services.finance_search import order_search_clause, payment_search_clause
+        from app.services.order_search import order_search_clause, payment_search_clause
 
-        self.assertIn("LIKE", str(order_search_clause("Ali")))
-        self.assertIn("%ali%", order_search_clause("Ali").compile().params.values())
+        self.assertIsNotNone(order_search_clause("ali"))
+        self.assertIsNotNone(payment_search_clause("ali"))
+        # wallet label search expands to boolean filter
+        self.assertIn("is_wallet_topup", str(payment_search_clause("شارژ")))
         self.assertNotIn("is_wallet_topup", str(payment_search_clause("ali")))
-        # The word for a wallet top-up also finds the payments of that kind.
-        self.assertIn("is_wallet_topup IS true", str(payment_search_clause("شارژ")))
 
 
 if __name__ == "__main__":

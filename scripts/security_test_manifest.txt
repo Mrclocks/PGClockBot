@@ -889,6 +889,9 @@ tests/test_bot_token_status_redaction.py
 tests/test_trial_claim_release.py
 # A wallet purchase interrupted before the payment row keeps the customer's balance.
 tests/test_wallet_pay_crash.py
+# A failed panel action shows staff a safe message, and an ended pay-as-you-go suspension follows the saved money.
+tests/test_staff_pages_safe_errors.py
+tests/test_payg_return_after_commit.py
 # Owner-only menu entries render for the Owner only.
 tests/test_panel_owner_menu.py
 # The reseller access card shows login details only to the shop's owner or an active reseller.
@@ -1130,6 +1133,8 @@ tests/test_keep_place.py
 tests/test_person_tags.py
 # Customers in the panel search: only the signed-in shop's own, only with the customers list.
 tests/test_panel_search_customers.py
+# One order, two requests or two operators at once: no refund of a delivered order, no delivery of a rejected one.
+tests/test_order_payment_races.py
 # Discount codes on plan reservations and codes limited to plan categories.
 tests/test_reservation_discount.py
 tests/test_gift_code_category_limit.py

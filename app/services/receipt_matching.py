@@ -2,79 +2,91 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Any
+import logging
+from collections.abc import Iterable, Mapping
+from datetime import timedelta
+from typing import TypedDict
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import select, true
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased
 
-from app.db.models import (
-    BotUser,
-    Order,
-    Payment,
-    PaymentStatus,
-)
+from app.db.models import Order, Payment, PaymentStatus
 from app.services.shop_scope import payment_shop_clause
+from app.services.users import on
 
-MATCH_WINDOW_MINUTES = 120
+logger = logging.getLogger(__name__)
+
+DEFAULT_WINDOW_MINUTES = 120
+MATCHES_PER_PAYMENT = 5
 
 
-async def suggest_receipt_matches(
-    session: AsyncSession,
-    *,
-    payment: Payment,
-    window_minutes: int = MATCH_WINDOW_MINUTES,
-    reseller_id: int | None = None,
-) -> list[dict[str, Any]]:
-    """Soft-match other pending payments with same amount in time window.
+class ReceiptMatch(TypedDict):
+    id: int
+    order_id: int | None
+    amount: int
+    user_id: int
 
-    Tenant-scoped: a reseller (``reseller_id`` set) must only ever see matches
-    that belong to their own shop (order tenant or payer's shop membership).
-    Platform scope (``reseller_id is None``) only sees platform-level payments.
+
+async def receipt_matches(
+    session: AsyncSession, payment_ids: Iterable[int], *, window_minutes: int, shop_id: int | None
+) -> dict[int, list[ReceiptMatch]]:
+    """Other pending payments with the same amount near each payment, newest first, in one query.
+
+    A shop only ever sees its own payments; ``None`` sees the platform's.
     """
-    window_minutes = max(5, min(24 * 60, int(window_minutes or 120)))
-    created = payment.created_at or datetime.now(timezone.utc)
-    if created.tzinfo is None:
-        created = created.replace(tzinfo=timezone.utc)
-    lo = created - timedelta(minutes=window_minutes)
-    hi = created + timedelta(minutes=window_minutes)
-    q = (
-        select(Payment)
-        .join(BotUser, BotUser.id == Payment.user_id)
-        .options(selectinload(Payment.order))
+    ids = sorted({int(payment_id) for payment_id in payment_ids})
+    if not ids:
+        return {}
+    window = timedelta(minutes=max(5, min(24 * 60, window_minutes)))
+    shown = aliased(Payment)
+    near = (
+        select(Payment.id, Payment.order_id, Payment.amount, Payment.user_id, Payment.created_at)
+        .outerjoin(Order, Order.id == Payment.order_id)
         .where(
-            Payment.id != int(payment.id),
+            Payment.id != shown.id,
             Payment.status == PaymentStatus.PENDING.value,
-            Payment.amount == int(payment.amount or 0),
-            Payment.created_at >= lo,
-            Payment.created_at <= hi,
+            Payment.amount == shown.amount,
+            Payment.created_at >= shown.created_at - window,
+            Payment.created_at <= shown.created_at + window,
+            payment_shop_clause(shop_id),
         )
         .order_by(Payment.created_at.desc())
+        .limit(MATCHES_PER_PAYMENT)
+        .correlate(shown)
+        .lateral("near")
     )
-    q = q.join(Order, Order.id == Payment.order_id, isouter=True).where(payment_shop_clause(reseller_id))
-    rows = list((await session.execute(q.limit(5))).scalars().all())
-    return [
-        {"id": p.id, "order_id": p.order_id, "amount": p.amount, "user_id": p.user_id, "created_at": p.created_at}
-        for p in rows
-    ]
-
-
-def same_amount_clause(shop_id: int | None, *, window_minutes: int = MATCH_WINDOW_MINUTES) -> ColumnElement[bool]:
-    """Whether the ``Payment`` of the outer query has a twin: open, same shop, same amount, close in time.
-
-    The same question as ``suggest_receipt_matches`` for a whole list in one query.
-    """
-    window = timedelta(minutes=max(5, min(24 * 60, window_minutes)))
-    other, order = aliased(Payment), aliased(Order)
-    purse = other.wallet_shop_id.is_(None) if shop_id is None else other.wallet_shop_id == int(shop_id)
-    seller = order.reseller_id.is_(None) if shop_id is None else order.reseller_id == int(shop_id)
-    return (
-        select(other.id).outerjoin(order, order.id == other.order_id)
-        .where(
-            other.id != Payment.id, other.status == PaymentStatus.PENDING.value, other.amount == Payment.amount,
-            other.created_at.between(Payment.created_at - window, Payment.created_at + window),
-            or_(and_(other.is_wallet_topup.is_(True), purse), and_(other.is_wallet_topup.is_(False), seller)),
+    rows = await session.execute(
+        select(shown.id.label("shown_id"), near).join(near, true()).where(shown.id.in_(ids))
+        .order_by(shown.id, near.c.created_at.desc())
+    )
+    matches: dict[int, list[ReceiptMatch]] = {}
+    for row in rows:
+        matches.setdefault(int(row.shown_id), []).append(
+            ReceiptMatch(id=row.id, order_id=row.order_id, amount=row.amount, user_id=row.user_id)
         )
-        .correlate(Payment).exists()
-    )
+    return matches
+
+
+def _window(values: Mapping[str, str]) -> int:
+    try:
+        return int(values.get("receipt_match_window_minutes") or DEFAULT_WINDOW_MINUTES)
+    except ValueError:
+        return DEFAULT_WINDOW_MINUTES
+
+
+async def receipt_matches_for_page(
+    session: AsyncSession, payments: Iterable[Payment], values: Mapping[str, str], *, shop_id: int | None
+) -> dict[int, list[ReceiptMatch]]:
+    """The suggestions beside the receipts of a page, by the shop's settings; empty when they fail."""
+    if not on(values.get("receipt_auto_match_enabled", "1")):
+        return {}
+    waiting = [int(p.id) for p in payments if p.status == PaymentStatus.PENDING.value and p.receipt_file_id]
+    try:
+        # A savepoint: a failed suggestion must not expire the rows the page still renders.
+        async with session.begin_nested():
+            return await receipt_matches(session, waiting, window_minutes=_window(values), shop_id=shop_id)
+    except SQLAlchemyError:
+        logger.warning("receipt match suggestions failed", exc_info=True)
+        return {}

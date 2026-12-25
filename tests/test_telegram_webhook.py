@@ -48,6 +48,13 @@ class TelegramWebhookTests(unittest.TestCase):
         self.assertEqual(self.post(b"x" * (WEBHOOK_MAX_BODY_BYTES + 1), **{SECRET_HEADER: SECRET}).status_code, 413)
         self.scheduler.submit.assert_not_awaited()
 
+    def test_an_update_that_cannot_be_read_is_accepted_and_dropped(self) -> None:
+        for body in (b'{"update_id": "hostile-text"}', b"[]", b"null"):
+            with self.subTest(body=body), self.assertLogs("app.api.telegram_webhook_pages", logging.WARNING) as logs:
+                self.assertEqual(self.post(body, **{SECRET_HEADER: SECRET}).status_code, 200)
+            self.assertNotIn("hostile-text", "".join(logs.output))
+        self.scheduler.submit.assert_not_awaited()
+
     def test_a_large_body_sent_without_a_length_is_refused(self) -> None:
         chunks = iter([b"x" * WEBHOOK_MAX_BODY_BYTES, b"x"])
         response = self.client.post(PATH, content=chunks, headers={SECRET_HEADER: SECRET})
@@ -59,6 +66,17 @@ class TelegramWebhookTests(unittest.TestCase):
         register_telegram_webhook(api, path=PATH, bot=self.bot, dp=self.dp, secret="")
         self.assertEqual(TestClient(api).post(PATH, content=b'{"update_id": 7}').status_code, 403)
         self.scheduler.submit.assert_not_awaited()
+
+
+class KeepAliveTests(unittest.TestCase):
+    def test_an_idle_connection_outlives_the_pause_between_two_taps_and_a_proxys_own_limit(self) -> None:
+        api = FastAPI()
+        with patch.object(app_main.uvicorn, "run") as run:
+            app_main.serve_panel(api, {"ssl_certfile": "cert.pem"})
+        self.assertIs(run.call_args.args[0], api)
+        options = run.call_args.kwargs
+        self.assertGreater(options["timeout_keep_alive"], 60)
+        self.assertEqual(options["ssl_certfile"], "cert.pem")
 
 
 class PanelEntryLogTests(unittest.TestCase):

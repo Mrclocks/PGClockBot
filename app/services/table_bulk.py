@@ -373,6 +373,7 @@ async def bulk_order_action(
     from app.services.orders import (
         approve_payment,
         cancel_order,
+        claim_order_awaiting_approval,
         manual_fulfill_unpaid_order,
         reject_order,
     )
@@ -438,10 +439,8 @@ async def bulk_order_action(
                 elif order.status == OrderStatus.AWAITING_APPROVAL.value:
                     from app.services.orders import fulfill_paid_order
 
-                    # Pending staff approval with no receipt path — mark PAID then fulfill.
-                    if order.status != OrderStatus.PAID.value:
-                        order.status = OrderStatus.PAID.value
-                        await session.flush()
+                    # Pending staff approval with no receipt path — claim it, then fulfill.
+                    order = await claim_order_awaiting_approval(session, order)
                     order = await fulfill_paid_order(session, order)
                     approved_notices.append((payment, order))
                 else:

@@ -127,7 +127,7 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
             pg, _as_owner = await _staff_pg(session, staff)
             await pg.delete_user_template(template_id)
         except Exception as e:
-            return RedirectResponse(f"/pg/templates?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/templates?err={_q(panel_error_text(e))}", status_code=303)
         return RedirectResponse(f"/pg/templates?ok={_q('قالب حذف شد')}", status_code=303)
 
     # ---- groups ----
@@ -218,7 +218,7 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
             pg, _as_owner = await _staff_pg(session, staff)
             await pg.delete_group(group_id)
         except Exception as e:
-            return RedirectResponse(f"/pg/groups?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/groups?err={_q(panel_error_text(e))}", status_code=303)
         return RedirectResponse(f"/pg/groups?ok={_q('گروه حذف شد')}", status_code=303)
 
     # ---- hosts ----
@@ -279,7 +279,7 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
             disabled = bool(host.get("is_disabled"))
             await pg.set_host_disabled(host_id, not disabled)
         except Exception as e:
-            return RedirectResponse(f"/pg/hosts?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/hosts?err={_q(panel_error_text(e))}", status_code=303)
         return RedirectResponse(f"/pg/hosts?ok={_q('وضعیت هاست تغییر کرد')}", status_code=303)
 
     @app.post("/pg/hosts/{host_id}/delete")
@@ -304,5 +304,5 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
                 )
             await pg.delete_host(host_id)
         except Exception as e:
-            return RedirectResponse(f"/pg/hosts?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/hosts?err={_q(panel_error_text(e))}", status_code=303)
         return RedirectResponse(f"/pg/hosts?ok={_q('هاست حذف شد')}", status_code=303)

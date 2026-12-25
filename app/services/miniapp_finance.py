@@ -18,11 +18,11 @@ from app.services.customer_orders import KIND_PURCHASE, order_kind
 from app.services.dashboard_trend import SalesTrend, change_percent, sales_trend
 from app.services.finance_payment_list import payment_list_query
 from app.services.finance_reports import normalize_report_period, report_period_start, shop_payment_method_breakdown
-from app.services.finance_search import order_list_query, payment_search_clause
 from app.services.formatting import customer_name, order_status_fa
 from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.notifications import actor_label_from_staff
+from app.services.order_search import order_list_query, payment_search_clause
 from app.services.payment_method_labels import payment_method_fa
 from app.services.payment_voids import (
     OPEN_VOID_STATUSES,
