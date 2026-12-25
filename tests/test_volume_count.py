@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -27,6 +28,7 @@ from app.services.volume_count import (
     PAGE_SIZE,
     PanelListingIncomplete,
     PanelUserLimit,
+    _recount_lock,
     count_is_stale,
     count_shop,
     customers_left_bytes,
@@ -305,6 +307,22 @@ class CountTests(CountHarness):
         self.assertTrue(count_is_stale(now - timedelta(minutes=31), period_minutes=15, now=now))
         self.assertFalse(count_is_stale(now - timedelta(minutes=20), period_minutes=15, now=now))
         self.assertTrue(count_is_stale(None, period_minutes=15, now=now))
+
+
+class RecountLockTests(unittest.TestCase):
+    def test_sales_that_wait_together_work_again_in_a_new_event_loop(self) -> None:
+        async def wait_together() -> int:
+            done = []
+
+            async def one() -> None:
+                async with _recount_lock(10):
+                    await asyncio.sleep(0)
+                    done.append(1)
+
+            await asyncio.gather(one(), one(), one())
+            return len(done)
+
+        self.assertEqual([asyncio.run(wait_together()) for _loop in range(2)], [3, 3])
 
 
 class MigrationTests(unittest.TestCase):

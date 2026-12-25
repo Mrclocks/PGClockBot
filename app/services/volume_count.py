@@ -18,6 +18,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,7 +54,8 @@ DUE_BATCH = 100
 # Keeps IN lists well under the asyncpg bound-parameter limit.
 IN_CHUNK = 500
 # One entry per gated shop that ran out of room; shops are few.
-_recount_locks: dict[int, asyncio.Lock] = {}
+# Kept per event loop, because a lock that was once waited for belongs to its loop.
+_recount_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Lock]] = WeakKeyDictionary()
 
 
 class PanelListingIncomplete(Exception):
@@ -288,6 +290,10 @@ async def _counted_just_now(sessions: async_sessionmaker[AsyncSession], shop_id:
         ))
 
 
+def _recount_lock(shop_id: int) -> asyncio.Lock:
+    return _recount_locks.setdefault(asyncio.get_running_loop(), {}).setdefault(int(shop_id), asyncio.Lock())
+
+
 async def recount_now(session: AsyncSession, shop_id: int) -> bool:
     """Count a shop for the sale that waits for it; False when the panel did not answer.
 
@@ -295,7 +301,7 @@ async def recount_now(session: AsyncSession, shop_id: int) -> bool:
     shop that wait together share one count.
     """
     sessions = async_sessionmaker(session.bind, expire_on_commit=False)
-    async with _recount_locks.setdefault(int(shop_id), asyncio.Lock()):
+    async with _recount_lock(shop_id):
         if await _counted_just_now(sessions, shop_id):
             return True
         result = await count_shop(sessions, int(shop_id), seconds=RECOUNT_TIMEOUT_SECONDS)
