@@ -106,6 +106,13 @@ class FirstUpdateAfterRestartTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             self.assertEqual(await session.scalar(select(Setting.value).where(Setting.key == "written_before")), "1")
 
+    async def test_a_database_that_does_not_answer_only_skips_the_old_messages(self) -> None:
+        async with self.Session() as session:
+            for chat_id, error in enumerate((TimeoutError(), asyncio.TimeoutError(), OSError("gone")), start=200):
+                with patch.object(chat_cleanup, "load_chat", side_effect=error):
+                    await self._load(session, chat_id)
+            self.assertEqual(await session.scalar(text("SELECT 1")), 1)
+
     async def test_a_failed_read_leaves_the_session_usable(self) -> None:
         async def fail(session: AsyncSession, _key: tuple[int, int]) -> None:
             await session.execute(text("SELECT * FROM no_such_table"))

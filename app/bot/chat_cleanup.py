@@ -13,6 +13,7 @@ delete window).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections import OrderedDict
@@ -47,6 +48,8 @@ DELETE_BATCH = 100
 KEPT_PER_CHAT = 50
 # A failed delete that may work later (rate limit, network): the ids go back on the list for the next sweep.
 TRANSIENT_DELETE_ERRORS = (TelegramRetryAfter, TelegramNetworkError, TelegramServerError)
+# The stored list could not be read. On Python 3.10 asyncio's timeout is not the built-in one.
+STORED_LIST_ERRORS = (SQLAlchemyError, OSError, TimeoutError, asyncio.TimeoutError)
 
 _cleanup_on: ContextVar[bool] = ContextVar("chat_cleanup_on", default=False)
 _preserve_reminders: ContextVar[bool] = ContextVar("chat_cleanup_preserve_reminders", default=False)
@@ -140,7 +143,7 @@ async def load_before_update(session: AsyncSession, key: ChatKey) -> None:
             rows = await load_chat(session, key)
             # Give the connection back: the handler may first wait on the network.
             await session.commit()
-    except (SQLAlchemyError, OSError, TimeoutError):
+    except STORED_LIST_ERRORS:
         logger.warning("chat cleanup could not read the stored list chat=%s", key[1], exc_info=True)
         if not had_transaction:
             await rollback_quiet(session)
@@ -155,7 +158,7 @@ async def _ensure_loaded(key: ChatKey) -> None:
     try:
         async with writer.sessions() as session:
             rows = await load_chat(session, key)
-    except (SQLAlchemyError, OSError, TimeoutError):
+    except STORED_LIST_ERRORS:
         logger.warning("chat cleanup could not read the stored list chat=%s", key[1], exc_info=True)
         return
     _restore(key, rows)
