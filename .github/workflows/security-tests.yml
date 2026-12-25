@@ -51,5 +51,11 @@ jobs:
           python -m compileall -q app alembic scripts run.py
           python -c "import app.main, app.bot, app.api.app"
 
+      # Small servers run the panel: an import that suddenly costs tens of megabytes must be seen here.
+      - name: Memory needed to start
+        run: python scripts/memory_check.py
+
       - name: Python compatibility tests
-        run: python -m pytest tests/test_py_compat.py -q -p no:cacheprovider
+        env:
+          DATABASE_URL: "postgresql+asyncpg://pgclock:import-check@127.0.0.1:5432/pgclock"
+        run: python -m pytest tests/test_py_compat.py tests/test_aiogram_loading.py tests/test_bot_state_key.py -q -p no:cacheprovider

@@ -6,11 +6,15 @@ import ast
 import asyncio
 import hashlib
 import io
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from app.py_compat import StrEnum, file_digest, gather_or_cancel, timeout
+from app.py_compat import TIMEOUT_ERRORS, StrEnum, file_digest, gather_or_cancel, timeout
+from app.services import reseller_subscription_overview as overview
+from app.services.bot_migration import transfer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -132,6 +136,23 @@ class FileDigestTests(unittest.TestCase):
     def test_matches_hashlib(self) -> None:
         data = b"x" * 200_000
         self.assertEqual(file_digest(io.BytesIO(data), "sha256").hexdigest(), hashlib.sha256(data).hexdigest())
+
+    def test_a_moved_bots_file_is_checked_by_its_digest(self) -> None:
+        with tempfile.NamedTemporaryFile() as sealed:
+            sealed.write(b"sealed export")
+            sealed.flush()
+            self.assertEqual(transfer._file_digest(Path(sealed.name)), hashlib.sha256(b"sealed export").hexdigest())
+
+
+class WaitTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_wait_that_ran_out_is_caught(self) -> None:
+        with self.assertRaises(TIMEOUT_ERRORS):
+            await asyncio.wait_for(asyncio.sleep(5), 0.01)
+
+    async def test_a_slow_panel_leaves_the_usage_empty_instead_of_failing_the_page(self) -> None:
+        with (patch.object(overview, "USAGE_READ_TIMEOUT_SEC", 0.01),
+              patch.object(overview, "read_admin_usage", lambda _name: asyncio.sleep(5))):
+            self.assertIsNone(await overview._live_usage("shop"))
 
 
 if __name__ == "__main__":

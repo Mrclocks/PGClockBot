@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -199,24 +200,32 @@ SHOP_SETTINGS_DOMAIN_POST_TABS = frozenset(SHOP_SETTINGS_DOMAIN_REDIRECTS.keys()
 
 async def get_reseller_panel_base_url(session: AsyncSession) -> str:
     """Custom reseller URL → PUBLIC_BASE_URL → http://{server_ip}:{WEB_PORT}."""
-    from app.services.setup_wizard import default_panel_base_url
     from app.services.users import get_setting
 
     custom = (await get_setting(session, "reseller_panel_base_url") or "").strip().rstrip("/")
-    if custom:
-        return custom
-    return default_panel_base_url()
+    return custom or await default_reseller_panel_base_url()
+
+
+async def default_reseller_panel_base_url() -> str:
+    """The representatives' panel link while no custom one is set."""
+    from app.services.setup_wizard import default_panel_base_url
+
+    # Reads certificate files, and the first call looks up the server's address.
+    return await asyncio.to_thread(default_panel_base_url)
 
 
 async def get_reseller_pg_panel_base_url(session: AsyncSession) -> str:
     """Custom PG panel URL for resellers → else exact PG_BASE_URL from settings."""
-    from app.config import get_settings, normalize_pg_base_url
     from app.services.users import get_setting
 
-    custom = (await get_setting(session, "reseller_pg_panel_base_url") or "").strip()
-    if custom:
-        return normalize_pg_base_url(custom)
-    return normalize_pg_base_url(get_settings().pg_base_url or "")
+    return reseller_pg_panel_url(await get_setting(session, "reseller_pg_panel_base_url") or "")
+
+
+def reseller_pg_panel_url(custom: str) -> str:
+    """``custom`` as a panel address, or PG_BASE_URL when it is empty."""
+    from app.config import get_settings, normalize_pg_base_url
+
+    return normalize_pg_base_url(custom.strip() or get_settings().pg_base_url or "")
 
 
 def parse_perms(raw: str | None) -> list[str]:

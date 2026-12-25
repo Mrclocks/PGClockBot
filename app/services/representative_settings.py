@@ -6,10 +6,8 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings, normalize_pg_base_url
-from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
-from app.services.setup_wizard import default_panel_base_url
-from app.services.users import get_setting, set_setting
+from app.services.resellers import default_reseller_panel_base_url, reseller_pg_panel_url
+from app.services.users import get_setting_values, set_setting
 
 PANEL_KEY = "reseller_panel_base_url"
 PG_PANEL_KEY = "reseller_pg_panel_base_url"
@@ -30,14 +28,18 @@ class RepresentativeUrls:
 
 
 async def representative_urls(session: AsyncSession) -> RepresentativeUrls:
+    stored = await get_setting_values(session, {PANEL_KEY: "", PG_PANEL_KEY: "", APPLY_KEY: "1"})
+    custom_panel = stored[PANEL_KEY].strip()
+    custom_pg_panel = stored[PG_PANEL_KEY].strip()
+    default_panel = await default_reseller_panel_base_url()
     return RepresentativeUrls(
-        panel=await get_reseller_panel_base_url(session),
-        custom_panel=(await get_setting(session, PANEL_KEY) or "").strip(),
-        default_panel=default_panel_base_url(),
-        pg_panel=await get_reseller_pg_panel_base_url(session),
-        custom_pg_panel=(await get_setting(session, PG_PANEL_KEY) or "").strip(),
-        default_pg_panel=normalize_pg_base_url(get_settings().pg_base_url or ""),
-        show_apply=str(await get_setting(session, APPLY_KEY, "1")).lower() in {"1", "true", "yes", "on"},
+        panel=custom_panel.rstrip("/") or default_panel,
+        custom_panel=custom_panel,
+        default_panel=default_panel,
+        pg_panel=reseller_pg_panel_url(custom_pg_panel),
+        custom_pg_panel=custom_pg_panel,
+        default_pg_panel=reseller_pg_panel_url(""),
+        show_apply=stored[APPLY_KEY].lower() in {"1", "true", "yes", "on"},
     )
 
 

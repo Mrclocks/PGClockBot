@@ -391,6 +391,8 @@ class ChatScreenMiddleware(BaseMiddleware):
             return await handler(event, data)
         cleanup_on = is_chat_cleanup_on(await get_all_settings(session))
         key, message = _update_key(bot, event) if cleanup_on else (None, None)
+        if key is not None:
+            await chat_cleanup.load_before_update(session, key)
         with chat_cleanup.cleanup_switch(cleanup_on), turn(key) as active:
             if key is not None and message is not None:
                 # Whatever the person sends (text, menu tap, photo, file, contact) is temporary; a handler keeps

@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.numbers import to_fa_digits
 from app.services import pg_access
 from app.services.link_errors import PASARGUARD_ERRORS, LinkFault
@@ -130,7 +131,7 @@ async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
             ),
             timeout=pg_access.PG_CHECK_TIMEOUT_SEC,
         )
-    except TimeoutError:
+    except TIMEOUT_ERRORS:
         raise PgConnectionError(PG_CHECK_TIMEOUT_MSG) from None
     if not caps.get("ok"):
         detail = caps.get("error") or "نامعتبر"

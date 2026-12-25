@@ -220,6 +220,7 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
             patch.object(chat_cleanup, "_log", log),
             patch.object(chat_screen, "get_all_settings", AsyncMock(return_value=ui)),
             patch.object(chat_screen, "Message", MagicMock),
+            patch.object(chat_cleanup, "load_before_update", AsyncMock()),
         ):
             data = {"session": MagicMock(), "bot": MagicMock(id=1)}
             await ChatScreenMiddleware()(handler, SimpleNamespace(message=message), data)
@@ -369,6 +370,7 @@ class PersonInputTests(unittest.IsolatedAsyncioTestCase):
             patch.object(chat_cleanup, "_log", log),
             patch.object(chat_screen, "get_all_settings", AsyncMock(return_value={"chat_cleanup_enabled": "1"})),
             patch.object(chat_screen, "Message", MagicMock),
+            patch.object(chat_cleanup, "load_before_update", AsyncMock()),
         ):
             data = {"session": MagicMock(), "bot": bot}
             try:

@@ -17,7 +17,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.gift_plans import PLAN_ID_MAX, gift_plan
 from app.services.numbers import parse_int
 from app.services.shop_scope import is_platform_admin, shop_owner_id
-from app.services.users import get_setting, set_settings_bulk
+from app.services.users import get_setting_values, set_settings_bulk
 
 REFERRAL_GIFT_PERMISSION = "referral_gifts"
 
@@ -41,6 +41,18 @@ DEFAULT_EXPIRE_DAYS = 30
 DEFAULT_MONTHLY_CAP = 10
 
 KEY_PREFIX = "referral_gift_"
+STORED_DEFAULTS: dict[str, str] = {
+    "enabled": "0",
+    "inviter_kind": KIND_VOLUME,
+    "inviter_amount": "0",
+    "invitee_kind": KIND_VOLUME,
+    "invitee_amount": "0",
+    "min_order": "0",
+    "hold_hours": str(DEFAULT_HOLD_HOURS),
+    "expire_days": str(DEFAULT_EXPIRE_DAYS),
+    "monthly_cap": str(DEFAULT_MONTHLY_CAP),
+    "on_signup": "0",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,22 +149,21 @@ def _safe_side(kind: str, amount: str) -> GiftSide:
 
 
 async def load_settings(session: AsyncSession, shop_id: int | None) -> ReferralGiftSettings:
-    async def read(name: str, default: object) -> str:
-        # 0 pins the platform's settings; None would read the settings of the bot in use.
-        return str(await get_setting(session, KEY_PREFIX + name, str(default), reseller_id=shop_id or 0) or default)
-
+    # 0 pins the platform's settings; None would read the settings of the bot in use.
+    stored = await get_setting_values(
+        session, {KEY_PREFIX + name: default for name, default in STORED_DEFAULTS.items()}, reseller_id=shop_id or 0
+    )
+    # An emptied setting counts as its default.
+    raw = {name: stored[KEY_PREFIX + name] or default for name, default in STORED_DEFAULTS.items()}
     return ReferralGiftSettings(
-        enabled=_is_on(await read("enabled", "0")),
-        inviter=_safe_side(await read("inviter_kind", KIND_VOLUME), await read("inviter_amount", 0)),
-        invitee=_safe_side(await read("invitee_kind", KIND_VOLUME), await read("invitee_amount", 0)),
-        min_order_amount=_safe_int(await read("min_order", 0), upper=MAX_MIN_ORDER, default=0),
-        hold_hours=_safe_int(await read("hold_hours", DEFAULT_HOLD_HOURS), upper=MAX_HOLD_HOURS,
-                             default=DEFAULT_HOLD_HOURS),
-        expire_days=max(1, _safe_int(await read("expire_days", DEFAULT_EXPIRE_DAYS), upper=MAX_EXPIRE_DAYS,
-                                     default=DEFAULT_EXPIRE_DAYS)),
-        monthly_cap=_safe_int(await read("monthly_cap", DEFAULT_MONTHLY_CAP), upper=MAX_MONTHLY_CAP,
-                              default=DEFAULT_MONTHLY_CAP),
-        on_signup=_is_on(await read("on_signup", "0")),
+        enabled=_is_on(raw["enabled"]),
+        inviter=_safe_side(raw["inviter_kind"], raw["inviter_amount"]),
+        invitee=_safe_side(raw["invitee_kind"], raw["invitee_amount"]),
+        min_order_amount=_safe_int(raw["min_order"], upper=MAX_MIN_ORDER, default=0),
+        hold_hours=_safe_int(raw["hold_hours"], upper=MAX_HOLD_HOURS, default=DEFAULT_HOLD_HOURS),
+        expire_days=max(1, _safe_int(raw["expire_days"], upper=MAX_EXPIRE_DAYS, default=DEFAULT_EXPIRE_DAYS)),
+        monthly_cap=_safe_int(raw["monthly_cap"], upper=MAX_MONTHLY_CAP, default=DEFAULT_MONTHLY_CAP),
+        on_signup=_is_on(raw["on_signup"]),
     )
 
 

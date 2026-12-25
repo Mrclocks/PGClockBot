@@ -19,7 +19,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.cashback import MODE_SERVICE
 from app.services.gift_plans import gift_plan
 from app.services.shop_scope import is_platform_admin, shop_owner_id
-from app.services.users import get_setting, set_setting
+from app.services.users import get_setting_values, set_setting
 
 CASHBACK_PERMISSION = "cashback"
 RULE_LIMIT = 50
@@ -122,22 +122,30 @@ async def delete_rule(session: AsyncSession, shop_id: int | None, rule_id: int) 
 
 
 async def load_settings(session: AsyncSession, shop_id: int | None) -> CashbackSettings:
-    async def read(key: str, default: str) -> str:
-        return str(await get_setting(session, key, default, reseller_id=shop_id) or default)
+    defaults = {
+        "cashback_enabled": "0",
+        "cashback_combine": "best",
+        "cashback_hold_hours": "24",
+        "cashback_monthly_budget": "0",
+        GIFT_EXPIRE_KEY: str(DEFAULT_GIFT_EXPIRE_DAYS),
+    }
+    stored = await get_setting_values(session, defaults, reseller_id=shop_id)
+    # An emptied setting counts as its default.
+    raw = {key: stored[key] or default for key, default in defaults.items()}
 
-    def number(raw: str, default: int) -> int:
+    def number(key: str, default: int) -> int:
         try:
-            return int(raw)
+            return int(raw[key])
         except ValueError:
             return default
 
-    combine = await read("cashback_combine", "best")
-    expire_days = number(await read(GIFT_EXPIRE_KEY, str(DEFAULT_GIFT_EXPIRE_DAYS)), DEFAULT_GIFT_EXPIRE_DAYS)
+    combine = raw["cashback_combine"]
+    expire_days = number(GIFT_EXPIRE_KEY, DEFAULT_GIFT_EXPIRE_DAYS)
     return CashbackSettings(
-        enabled=(await read("cashback_enabled", "0")).lower() in {"1", "true", "on", "yes"},
+        enabled=raw["cashback_enabled"].lower() in {"1", "true", "on", "yes"},
         combine=combine if combine in COMBINE_MODES else "best",
-        hold_hours=number(await read("cashback_hold_hours", "24"), 24),
-        monthly_budget=number(await read("cashback_monthly_budget", "0"), 0),
+        hold_hours=number("cashback_hold_hours", 24),
+        monthly_budget=number("cashback_monthly_budget", 0),
         gift_expire_days=expire_days if 1 <= expire_days <= MAX_GIFT_EXPIRE_DAYS else DEFAULT_GIFT_EXPIRE_DAYS,
     )
 

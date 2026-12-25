@@ -12,6 +12,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.link_errors import PASARGUARD_ERRORS, LinkFault, link_fault
 from app.services.pasarguard import PasarGuardError, is_panel_outage
 from app.services.pg_read_cache import (
@@ -598,7 +599,7 @@ async def check_pg_credentials(
             ),
             timeout=PG_CHECK_TIMEOUT_SEC,
         )
-    except TimeoutError:
+    except TIMEOUT_ERRORS:
         return PG_CHECK_TIMEOUT_MSG
     if caps.get("ok"):
         return None

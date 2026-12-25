@@ -99,6 +99,7 @@ PGClockBot serves many shops and customers from one process and one PasarGuard p
 - **Short transactions.** Open the session late, commit once per unit of work, and never hold locks while waiting on the network. Keep claim-then-act transactions tiny.
 - **Do not block the event loop.** Anything over about 50 ms of CPU or any blocking I/O goes to `asyncio.to_thread` or a job.
 - **Hot paths stay cheap.** Menus, callbacks and Mini App refreshes run on every tap. Avoid reading all settings repeatedly in one request (load once, pass along), avoid rebuilding large keyboards per call when the inputs did not change, and avoid per-request file reads.
+- **Memory to start.** The bots and the panel run on small servers. `scripts/memory_check.py` measures what importing them costs and fails CI above its ceiling; import a heavy library where it is used, and raise the ceiling only with a reason. Telegram types are built on first use (`app/aiogram_loading.py`), so nothing may import `aiogram` before `run.py` calls `load_aiogram`.
 - **Payload size.** JSON for the Mini App returns only the fields the screen shows, paginated. Do not ship the whole service list with panel info for every row.
 - **Frontend.** Defer non-critical scripts, avoid layout thrash (batch DOM writes), debounce search inputs, use event delegation for lists, and avoid reflowing long tables. Do not add a UI framework or a large dependency for one widget.
 - **Measure, then optimize.** For a change justified by speed, record a before/after number (query count, wall time, payload size) in the pull request. Do not add caches without an invalidation rule and a size bound.
@@ -156,6 +157,7 @@ bash scripts/run_node_tests.sh                   # every standalone browser-logi
 bash scripts/run_security_tests.sh               # security subset (CI runs it inside the full suite)
 scripts/lint_changed.sh                          # lint ratchet, see section 11
 python scripts/postgres_only_check.py            # no SQLite anywhere, see section 2
+python scripts/memory_check.py                   # memory the service needs to start stays under its ceiling
 python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
 python scripts/update_rehearsal.py               # in-panel update on throwaway installs, see section 12
 python -m pytest tests -q -p no:cacheprovider    # full suite before opening the PR

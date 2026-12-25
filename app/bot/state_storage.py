@@ -19,6 +19,7 @@ from aiogram.fsm.storage.base import BaseStorage, StateType, StorageKey
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.bot_states import UnstorableStep, load_step, open_step, save_steps, seal_step
 from app.services.restore_gate import gate_closed
 
@@ -42,8 +43,10 @@ class _Step:
 
 
 def row_key(key: StorageKey) -> str:
+    # Python 3.10 servers get aiogram 3.31, the last release for it, whose keys do not know guests yet.
+    is_guest = getattr(key, "is_guest", False)
     parts = (key.bot_id, key.chat_id, key.user_id, key.thread_id or "", key.business_connection_id or "", key.destiny,
-             "guest" if key.is_guest else "")
+             "guest" if is_guest else "")
     return ":".join(str(part) for part in parts)[:200]
 
 
@@ -141,7 +144,7 @@ class PostgresStateStorage(BaseStorage):
             self._dirty.update(batch)
             try:
                 await asyncio.wait_for(self._closing.wait(), WRITE_RETRY_SEC)
-            except TimeoutError:
+            except TIMEOUT_ERRORS:
                 continue
             return
 

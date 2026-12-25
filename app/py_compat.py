@@ -17,6 +17,9 @@ from typing import Any, BinaryIO, TypeVar
 
 T = TypeVar("T")
 
+# What ``asyncio.wait_for`` and asyncpg raise: on Python 3.10 that is not the built-in ``TimeoutError``.
+TIMEOUT_ERRORS: tuple[type[Exception], ...] = (TimeoutError, asyncio.TimeoutError)
+
 if sys.version_info >= (3, 11):
     from asyncio import timeout
     from enum import StrEnum
