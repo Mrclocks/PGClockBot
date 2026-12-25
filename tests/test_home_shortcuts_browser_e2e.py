@@ -19,7 +19,7 @@ WINDOW = '{% from "_home_widgets.html" import shortcut_tiles, shortcut_window wi
 LINKED = """<!DOCTYPE html><html dir="rtl"><body><button type="button" data-modal-open="modal-x">جدید</button>
 <div class="ui-modal" id="modal-x" hidden><div class="ui-modal-panel" role="dialog"><button type="button" data-modal-close>بستن</button></div></div>
 <div class="ui-modal" id="modal-y" hidden><div class="ui-modal-panel" role="dialog"></div></div>
-<script src="/static/panel.js"></script><script src="/static/panel-ds.js"></script></body></html>"""
+<script src="/static/fa-number.js"></script><script src="/static/panel.js"></script><script src="/static/panel-ds.js"></script></body></html>"""
 
 
 class BrowserTestCase(unittest.TestCase):
