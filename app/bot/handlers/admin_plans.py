@@ -43,6 +43,7 @@ from app.bot.nav_inline import present_inline_only
 from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
+from app.services.renewal_carry import plan_carries_unused
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
     PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS,
@@ -1591,6 +1592,14 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
                 )
             ]
         )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=("✅ " if plan_carries_unused(plan) else "⬜️ ") + "انتقال حجم مانده",
+                    callback_data=f"adm:resplan:flag:{CARRY_VOLUME_FLAG}:{pid}",
+                )
+            ]
+        )
         for code, kind, label in (("keepgb", EXTRA_GB, "حجم"), ("keepusers", EXTRA_USERS, "کاربر")):
             rows.append(
                 [
@@ -1686,12 +1695,13 @@ async def resplan_toggle(callback: CallbackQuery, session: AsyncSession, db_user
             reply_markup=_resplan_detail_keyboard(plan),
         )
 
+CARRY_VOLUME_FLAG = "carryvolume"
 # Toggle code in callback data -> extra kind whose «keep on renew» switch it flips.
 KEEP_EXTRA_FLAGS = {"keepgb": "gb", "keepusers": "users"}
 
 
 @router.callback_query(
-    F.data.regexp(r"^adm:resplan:flag:(sharepg|buyextra|carryperiod|keepgb|keepusers):\d+$")
+    F.data.regexp(r"^adm:resplan:flag:(sharepg|buyextra|carryperiod|carryvolume|keepgb|keepusers):\d+$")
 )
 @require_bot_owner_handler
 async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -1727,6 +1737,11 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
             await callback.answer("انتقال زمان فقط برای اشتراک ثابت است", show_alert=True)
             return
         plan.carry_remaining_period = not bool(getattr(plan, "carry_remaining_period", True))
+    elif flag == CARRY_VOLUME_FLAG:
+        if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
+            await callback.answer("انتقال حجم فقط برای اشتراک ثابت است", show_alert=True)
+            return
+        plan.carry_unused_volume = not plan_carries_unused(plan)
     elif flag in KEEP_EXTRA_FLAGS:
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
             await callback.answer("حفظ اضافه فقط برای اشتراک ثابت است", show_alert=True)

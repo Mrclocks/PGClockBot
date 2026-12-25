@@ -167,3 +167,12 @@ test("a reseller finds the package on the home screen, and leaves it back to hom
   console.error(err);
   process.exitCode = 1;
 });
+
+test("the renewal says what happens to the unused volume, escaped, on the screen and before the payment", async () => {
+  const note = "۶۰ گیگ از بین می‌رود <b>";
+  const env = await boot("reseller", () => subscription({ renew_note: note }), []);
+  env.mini.app.go("subscription");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes("مصرف مشتریان شما دست‌نخورده") && html.includes("۶۰ گیگ از بین می‌رود &lt;b&gt;"));
+});

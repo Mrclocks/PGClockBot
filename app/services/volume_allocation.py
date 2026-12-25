@@ -152,7 +152,7 @@ def subscription_ceiling_gb(
 async def recorded_ceiling_gb(session: AsyncSession, sub: PgAdminSubscription) -> int:
     """The sold total; a row that never stored its base counts the package's own volume."""
     return subscription_ceiling_gb(
-        base_gb=int(sub.base_gb or 0), extra_gb=int(sub.extra_gb_purchased or 0),
+        base_gb=int(sub.base_gb or 0), extra_gb=sub.added_gb,
         plan_included_gb=(await included_by_plan(session, sub)).gb,
     )
 
@@ -285,7 +285,7 @@ def child_ceilings_query(parent_shop_ids: list[int], *, outside_family: bool = F
         (func.coalesce(PgAdminSubscription.base_gb, 0) > 0, func.coalesce(PgAdminSubscription.base_gb, 0)),
         else_=included_gb,
     )
-    total_gb = effective_base + func.coalesce(PgAdminSubscription.extra_gb_purchased, 0)
+    total_gb = effective_base + PgAdminSubscription.added_gb
     return (
         select(parent_profile.user_id, child_profile.user_id, total_gb)
         .select_from(child)
@@ -627,7 +627,7 @@ async def _recorded_ceilings(session: AsyncSession, plan_by_uname: Mapping[str, 
     """The recorded own limits of these admins; one without a subscription or without a total is missing."""
     subs = (await session.execute(
         select(
-            PgAdminSubscription.pg_username, PgAdminSubscription.base_gb, PgAdminSubscription.extra_gb_purchased,
+            PgAdminSubscription.pg_username, PgAdminSubscription.base_gb, PgAdminSubscription.added_gb,
             PgAdminSubscription.plan_id,
         ).where(PgAdminSubscription.pg_username.in_(plan_by_uname))
     )).all()

@@ -47,6 +47,7 @@ from app.services.representative_shares import Share
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 from app.services.switched_off import ADMIN_OFF, is_switched_off
+from app.services.unused_volume import renewal_note, unused_gb
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ USAGE_UNREADABLE = "مصرف فعلی از پنل خوانده نشد؛ کمی �
 PACKAGE_LIST_LIMIT = 30
 RENEW_EXPLAIN = (
     "با تمدید، دسترسی باز می‌شود و مصرف خود ادمین (حجم بسته) صفر می‌شود. "
-    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حفظ ظرفیت اضافه را تنظیمات بسته مشخص می‌کند."
+    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حجم مانده و حفظ ظرفیت اضافه را تنظیمات بسته مشخص می‌کند."
 )
 MOVE_UNTIMED_EXPLAIN = (
     "ظرفیت بستهٔ جدید همین حالا اعمال می‌شود. این بسته زمان ندارد، پس زمان و مصرف تغییری نمی‌کند."
@@ -145,6 +146,9 @@ def _limits(plan: ResellerPlan, sub: PgAdminSubscription | None, added: HandAdde
         users += int(sub.extra_users_purchased or 0)
     if sub is not None and gb and plan_keeps_extra(plan, EXTRA_GB):
         gb += int(sub.extra_gb_purchased or 0)
+    if sub is not None and gb:
+        # Used on top of the package in this period; the renewal empties the counter it is compared with.
+        gb += int(sub.carried_gb or 0)
     whole = with_added(Share(gb=gb, users=users), added)
     return whole.users, whole.gb
 
@@ -157,6 +161,8 @@ def renew_confirm_warnings_from_invoice(plan: ResellerPlan, invoice: dict) -> li
         warnings.append(cleared)
     if plan_has_time(plan) and not bool(invoice.get("carry_remaining_period", True)):
         warnings.append("زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.")
+    if invoice.get("volume_note"):
+        warnings.append(str(invoice["volume_note"]))
     return warnings
 
 
@@ -244,6 +250,20 @@ async def read_admin_usage(pg_username: str) -> AdminUsage | None:
                       limits=live_limits_of(admin))
 
 
+async def renewal_volume_note(
+    session: AsyncSession, sub: PgAdminSubscription | None, plan: ResellerPlan, usage: AdminUsage | None
+) -> str | None:
+    """What renewing onto ``plan`` does with the volume this period did not use, shown before the payment."""
+    left = await _left_gb(session, sub, usage)
+    return renewal_note(plan, timed=plan_has_time(plan), left_gb=left)
+
+
+async def _left_gb(session: AsyncSession, sub: PgAdminSubscription | None, usage: AdminUsage | None) -> int | None:
+    if usage is None or usage.limits is None:
+        return None
+    return await unused_gb(session, sub, usage.limits, usage.used_bytes)
+
+
 def _is_off_by_hand(sub: PgAdminSubscription | None, usage: AdminUsage | None) -> bool:
     """The owner turned the panel admin off: an ended or still changing subscription is the bot's own doing."""
     return bool(
@@ -280,6 +300,7 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
     usage = await read_admin_usage(uname)
     added = await hand_added_in(session, uname, usage.limits) if usage is not None else NONE_ADDED
+    left_gb = await _left_gb(session, sub, usage)
     choices: list[PackageChoice] = []
     plans = await _subscription_plans(session)
     if current is not None and is_subscription_plan(current) and all(int(p.id) != int(current.id) for p in plans):
@@ -293,6 +314,7 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         if blocked is None and usage is not None:
             blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage, added)
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
+        invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
         choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
