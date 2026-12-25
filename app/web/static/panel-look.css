@@ -465,10 +465,14 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .ds .shortcut-help { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
 .shortcut-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--row-h); }
 .shortcut-row + .shortcut-row { border-top: 1px solid var(--border); }
-.shortcut-name { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1_5); min-width: 0; min-height: var(--row-h); cursor: pointer; }
+.shortcut-name { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1); min-width: 0; min-height: var(--row-h); cursor: pointer; }
 .shortcut-name > span:last-child { min-width: 0; font-size: var(--fs-row); font-weight: 600; }
-.shortcut-moves { display: flex; flex: 0 0 auto; }
+.shortcut-moves { display: flex; flex: 0 0 auto; gap: var(--space-0); }
 .shortcut-moves[hidden] { display: none; }
+/* On the narrowest phones the arrows are narrower, so the names keep whole words; their height stays a full touch. */
+@media (max-width: 359px) {
+  .ds .shortcut-moves > .icon-btn { width: var(--ctl-sm-h); }
+}
 
 /* Equal figures on one line. A figure is never narrower than its amount and unit on one line, so a long amount moves
    to a line of its own instead of leaving «تومان» under the number; its note takes the width that is left. */
