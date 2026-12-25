@@ -80,6 +80,19 @@ class CardAutoWebhookNoticeTests(unittest.IsolatedAsyncioTestCase):
             headers={"x-signature": sign_payload(SECRET, body), "content-type": "application/json"},
         )
 
+    async def test_a_body_over_the_limit_is_refused_before_all_of_it_is_read(self) -> None:
+        sent = 0
+
+        async def endless():
+            nonlocal sent
+            for _ in range(1_000):
+                sent += 1
+                yield b"x" * 16_384
+
+        response = await self.client.post("/payments/settlement/card-auto/platform/webhook", content=endless())
+        self.assertEqual(response.status_code, 413)
+        self.assertLess(sent, 10)
+
     async def test_a_repeated_webhook_notifies_the_buyer_once(self) -> None:
         async def approve(session, payment, reviewer_tg=0, **_kwargs):
             payment.status = PaymentStatus.APPROVED.value

@@ -27,6 +27,7 @@ from app.services.support_contacts import (
     upsert_support_contact,
 )
 from app.services.gateway_enable_checks import GATEWAY_ENABLE_CHECKS, GATEWAY_SETUP_HELP
+from app.services.outbound_proxy import telegram_session
 from app.services.bot_appearance import PROFILE_TEXT_FIELDS, update_bot_profile_text
 from app.services.secret_box import reveal_bot_token
 from app.services.receipt_fingerprints import normalize_dup_policy
@@ -1409,7 +1410,7 @@ async def bot_token_save(message: Message, state: FSMContext, session: AsyncSess
     try:
         from aiogram import Bot as TgBot
 
-        bot = TgBot(token=text)
+        bot = TgBot(token=text, session=telegram_session())
         try:
             me = await bot.get_me()
             uname = me.username or str(me.id)

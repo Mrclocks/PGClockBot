@@ -518,13 +518,16 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             from app.services.users import on as _on
             from app.services.receipt_matching import suggest_receipt_matches
 
-            values = ctx.get("values") or {}
+            # The page's own values are empty for staff who may not open the finance settings.
+            values = ctx["values"]
+            rid_scope = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if not values and (rid_scope or is_platform_admin(staff)):
+                values = await get_all_settings(session, reseller_id=rid_scope)
             if _on(values.get("receipt_auto_match_enabled", "1")):
                 try:
                     window = int(values.get("receipt_match_window_minutes") or 120)
                 except Exception:
                     window = 120
-                rid_scope = None if is_platform_admin(staff) else shop_owner_id(staff)
                 matches: dict[int, list] = {}
                 for p in payments:
                     if p.status != "pending" or not p.receipt_file_id:
