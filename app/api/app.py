@@ -1703,7 +1703,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_catalog_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
     register_funnel_pages(app, render=render, require_staff=require_staff, get_db=get_db)
-    register_panel_search_pages(app, require_staff=require_staff)
+    register_panel_search_pages(app, require_staff=require_staff, get_db=get_db)
     register_marketing_pages(app, render=render, require_staff=require_staff)
     register_nav_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_tools_pages(

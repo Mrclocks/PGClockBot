@@ -28,7 +28,7 @@
       data-confirm-label="غیرفعال کن">
   <input type="hidden" name="action" value="disable" />
   <input type="hidden" name="reason" value="" />
-  {{ card_action('غیرفعال‌سازی حساب', 'power', danger=true) }}
+  {{ card_action('غیرفعال کردن', 'power', danger=true) }}
 </form>
 {% elif hold.releasable and hold.status in ('applying', 'held') %}
 <form method="post" action="/users/{{ user.id }}/account-hold"

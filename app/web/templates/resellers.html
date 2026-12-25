@@ -8,7 +8,7 @@
 {% from "_user_identity.html" import role_tag %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', own_search=true) %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- elif slot == 'more' %}

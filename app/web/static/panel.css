@@ -100,10 +100,8 @@
   /* Hide is quicker than show: it gets out of the way, then settles back in with a soft deceleration. */
   --dock-show: 360ms;
   --dock-hide: 240ms;
-  /* Folding into the drawer's close button: the items fade first, the capsule folds, the × turns in;
-     unfolding runs the same steps backwards. */
+  /* The header search opening into its field: the glass spreads, then the text appears. */
   --dock-morph: 380ms;
-  --dock-morph-lead: 80ms;
   --dock-morph-items: 160ms;
   /* Phone header and menu sheet (panel-nav-modes.css): the header capsule mirrors the bottom bar.
      Side inset of the header, bar and menu: the page gutter (.main's var(--space-2)) at every width that has them,
@@ -118,6 +116,11 @@
   --sheet-out: 260ms;
   --dock-ico: 21px;
   --dock-label-fs: var(--fs-1);
+  --dock-label-lh: 1.2;
+  /* Folded, the bar is one slot per icon; the icon grows and moves down by half of the name it loses. */
+  --dock-slot: 50px;
+  --dock-ico-grow: 1.24;
+  --dock-drop: calc((var(--dock-label-fs) * var(--dock-label-lh) + var(--space-hair)) / 2);
   /* One soft shadow for the header shapes, the bar and their menus: a faint contact line and a light lift. It
      stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
@@ -9069,64 +9072,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   }
 }
 
-/* Sidebar search box and its result list. */
-.side-search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: var(--space-1) var(--space-1) 0;
-  padding: 0 var(--space-1);
-  min-height: 40px;
-  border: 1px solid var(--edge);
-  border-radius: var(--inner-radius);
-  background: var(--card);
-}
-.side-search:focus-within { border-color: var(--accent); }
-.side-search > .nav-ico { flex: none; color: var(--muted-fg); }
-.side-search input[type="search"] {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  appearance: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-.side-search-results {
-  position: absolute;
-  inset-inline: 0;
-  top: calc(100% + var(--space-0));
-  z-index: 40;
-  max-height: min(60vh, 420px);
-  overflow-y: auto;
-  padding: var(--space-0);
-  border: 1px solid var(--edge);
-  border-radius: var(--inner-radius);
-  background: var(--card);
-  box-shadow: var(--menu-shadow);
-}
-.side-search-results[hidden] { display: none; }
-.side-search-hit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-hair);
-  padding: var(--space-1);
-  border-radius: var(--r-sm);
-  color: var(--text);
-  text-decoration: none;
-}
-.side-search-hit:hover,
-.side-search-hit:focus-visible,
-.side-search-hit.is-active { background: var(--accent-soft); outline: none; }
-.side-search-where { font-size: var(--fs-2); color: var(--muted-fg); }
-.side-search-empty { margin: 0; padding: var(--space-1); text-align: center; color: var(--muted-fg); }
 /* ---------- Control size tiers ----------
    Three heights for the whole panel, so boxes side by side share one size and one centre line:
    --btn-h    fields, selects, buttons, icon buttons and tabs

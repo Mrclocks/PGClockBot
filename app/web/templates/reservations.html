@@ -36,7 +36,7 @@
         {% call row_actions() %}
     <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}لغو و برگشت مبلغ</button>
+      <button class="btn btn-danger" type="submit">{{ icon('cancel', 'btn-ico') }}لغو و برگشت مبلغ</button>
     </form>
         {% endcall %}
         {% endif %}

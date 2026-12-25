@@ -428,8 +428,9 @@ function readCsrfToken() {
     (function(){
       const KEY = 'panel-theme';
       const root = document.documentElement;
-      /* The choice itself is a row of the settings page (panel_settings.html); every page applies it. */
+      /* The choice itself is the round button of the settings page (panel_settings.html); every page applies it. */
       const menu = document.getElementById('theme-menu');
+      const toggle = document.querySelector('[data-theme-toggle]');
       function resolve(pref){
         if (pref === 'light' || pref === 'dark') return pref;
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -441,10 +442,10 @@ function readCsrfToken() {
         root.setAttribute('data-theme', resolve(pref));
         if (menu) {
           menu.querySelectorAll('[data-theme-pref]').forEach(b => {
-            const chosen = b.getAttribute('data-theme-pref') === pref;
-            b.classList.toggle('on', chosen);
-            b.setAttribute('aria-checked', chosen ? 'true' : 'false');
+            if (b.getAttribute('data-theme-pref') === pref) b.setAttribute('aria-current', 'true');
+            else b.removeAttribute('aria-current');
           });
+          toggle?.setAttribute('data-theme-toggle', pref);
         }
         const dark = resolve(pref) === 'dark';
         const metaColor = document.getElementById('meta-theme-color');
@@ -457,7 +458,9 @@ function readCsrfToken() {
       if (menu) {
         menu.addEventListener('click', (e) => {
           const b = e.target.closest('[data-theme-pref]');
-          if (b) apply(b.getAttribute('data-theme-pref'));
+          if (!b) return;
+          apply(b.getAttribute('data-theme-pref'));
+          closeRowActions();
         });
       }
       try {
@@ -613,7 +616,7 @@ function readCsrfToken() {
       menu.dataset.owner = wrap.dataset.raId;
       if (menu.parentNode === document.body) {
         /* Already open: only follow the button. Taking it out and in again would restart its motion. */
-        window.panelMenus.place(menu, anchor, { align: 'left' });
+        window.panelMenus.place(menu, anchor);
         return;
       }
       /* Hide until final coords are set — avoids 0,0 flash and in-cell ghost paint.
@@ -634,7 +637,7 @@ function readCsrfToken() {
       });
       menu.style.setProperty('z-index', String(raZ), 'important');
 
-      window.panelMenus.place(menu, anchor, { align: 'left' });
+      window.panelMenus.place(menu, anchor);
       menu.style.visibility = '';
       openMenuAt = anchor.getBoundingClientRect();
     }
@@ -701,7 +704,7 @@ function readCsrfToken() {
       set('max-width', 'calc(100vw - 16px)');
       set('width', 'max-content');
       set('min-width', minW + 'px');
-      const box = window.panelMenus.place(menu, toggle, { align: 'right', limit: UI_SELECT_MAX });
+      const box = window.panelMenus.place(menu, toggle, { limit: UI_SELECT_MAX });
       wrap.classList.toggle('drop-up', box.up);
       openMenuAt = rect;
     }
@@ -2987,7 +2990,7 @@ function readCsrfToken() {
         const keyHint = item.has_secret ? savedHint : 'وارد کنید';
         const webhookHint = item.has_webhook_secret ? savedHint : 'اختیاری';
         return (
-          '<div class="pay-dest-row" data-pay-dest-row' + saved + ' data-pay-dest-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="درگاه" data-pay-dest-row' + saved + ' data-pay-dest-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields">' +
               '<label>نام درگاه<input type="text" class="pay-dest-psp-name" maxlength="64" value="' + escapeHtml(item.name) + '" autocomplete="off" /></label>' +
               '<label>ارائه‌دهنده<select class="pay-dest-psp-provider" id="' + escapeHtml(selectId) + '">' +
@@ -3038,7 +3041,7 @@ function readCsrfToken() {
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
         if (kind === 'cards') {
           return (
-            '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
+            '<div class="pay-dest-row" data-box="کارت" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
               '<div class="pay-dest-fields">' +
                 '<label>شماره کارت<input type="text" class="pay-dest-card-number" dir="ltr" value="' + escapeHtml(item.number) + '" autocomplete="off" /></label>' +
                 '<label>صاحب کارت<input type="text" class="pay-dest-card-holder" value="' + escapeHtml(item.holder) + '" autocomplete="off" /></label>' +
@@ -3050,7 +3053,7 @@ function readCsrfToken() {
         }
         if (kind === 'gateways') {
           return (
-            '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
+            '<div class="pay-dest-row" data-box="درگاه" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
               '<div class="pay-dest-fields">' +
                 '<label>نام درگاه<input type="text" class="pay-dest-gw-name" value="' + escapeHtml(item.name) + '" autocomplete="off" /></label>' +
                 '<label>لینک<input type="text" class="pay-dest-gw-link" dir="ltr" value="' + escapeHtml(item.link) + '" autocomplete="off" /></label>' +
@@ -3061,7 +3064,7 @@ function readCsrfToken() {
           );
         }
         return (
-          '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="کیف پول" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields">' +
               '<label>رمزارز<input type="text" class="pay-dest-cr-asset" value="' + escapeHtml(item.asset || 'USDT') + '" autocomplete="off" /></label>' +
               '<label>شبکه<input type="text" class="pay-dest-cr-network" value="' + escapeHtml(item.network || 'TRC20') + '" autocomplete="off" /></label>' +
@@ -3207,7 +3210,7 @@ function readCsrfToken() {
           ? true
           : !!item.enabled;
         return (
-          '<div class="pay-dest-row" data-supports-row data-supports-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="پشتیبان" data-supports-row data-supports-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields supports-fields-grid">' +
               '<label>عنوان<input type="text" class="supports-title" maxlength="80" value="' + escapeHtml(item && item.title) + '" placeholder="مثلاً پشتیبان ربات" autocomplete="off" /></label>' +
               '<label>آیدی / یوزرنیم تلگرام<input type="text" class="supports-telegram" dir="ltr" value="' + escapeHtml(item && item.telegram) + '" placeholder="@username یا 123456789" autocomplete="off" /></label>' +
@@ -3370,7 +3373,7 @@ function readCsrfToken() {
         const deep = !!(item && item.deep_link);
         const style = item && item.style != null ? item.style : (item && item.button_style != null ? item.button_style : 'primary');
         return (
-          '<div class="pay-dest-row" data-guides-row data-guides-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="راهنما" data-guides-row data-guides-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields supports-fields-grid">' +
               '<label>عنوان دکمه<input type="text" class="guides-title" maxlength="64" value="' + escapeHtml(item && item.title) + '" placeholder="مثلاً V2Box" autocomplete="off" /></label>' +
               '<label>مخاطب<select class="guides-audience">' +

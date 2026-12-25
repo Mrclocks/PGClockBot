@@ -340,7 +340,8 @@
 {%- endmacro %}
 
 {# The page header (DESIGN_SYSTEM.md §7). One markup for both layouts: a title row on desktop and, on phones, the
-   content of the capsule header (the title, and at most two circles at the far end: search or «⋯», then the primary).
+   content of the capsule header: beside the search circle, which stands at the same place on every page (base.html),
+   the title with its back arrow, and at most two circles at the far end («⋯», then the primary).
    Actions come from a call block so permission checks, forms and CSRF stay in the page:
      {% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}
        {% if slot == 'primary' %}<button type="button" class="btn" data-modal-open="m">{{ icon('plus', 'btn-ico') }}افزودن پلن</button>{% endif %}
@@ -348,17 +349,15 @@
      {% endcall %}
    «primary» holds at most one action; everything in «more» sits beside it on desktop and in the «⋯» window on phones.
    The page's guide is the link at its end; «؟» beside the title is only for a page without that link.
-   ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
+   ``back`` turns the page into a detail page: a back arrow at the start of the title capsule replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
    ``note`` is one short word group beside the title (the date on «امروز»).
-   ``own_search`` says the page has a search of its own, so the header shows no second magnifier (§7).
    ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, own_search=false) -%}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true) -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
-{%- set search_in_more = capsule and (own_search or (has_primary and has_more)) -%}
 <div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
@@ -366,20 +365,11 @@
     {%- endif %}
     {{ page_title(icon_name, title, tone, help, note) }}
   </div>
-  {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
-  {%- if has_primary or has_more or capsule %}
-  <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
-    {#- One magnifier per page: beside a list's own search, and where «+» and «⋯» already fill the two circles, the
-        panel search is a row of «⋯». -#}
-    {%- if capsule and not search_in_more %}
-    <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
-    {%- endif %}
-    {%- if has_more or search_in_more %}
+  {%- if has_primary or has_more %}
+  <div class="page-head-actions">
+    {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
-      {%- if search_in_more %}
-      <button type="button" class="btn btn-ghost page-more-search" data-panel-search-open>{{ icon('search', 'more-ico') }}جستجو در همهٔ پنل</button>
-      {%- endif %}
     </div>
     <button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-haspopup="dialog"
             data-modal-open="modal-page-more">{{ icon('dots') }}</button>

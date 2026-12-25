@@ -5,14 +5,22 @@
 {% block title %}تنظیمات{% endblock %}
 {% block content %}
 <div class="ds ds-list-page">
-{{ page_header('gear', 'تنظیمات', help='settings-panel', own_search=true) }}
-<div class="side-search page-search" data-panel-search role="search">
-  <label class="sr-only" for="panel-search-input-page">جستجوی تنظیم</label>
-  {{ icon('search', 'nav-ico') }}
-  <input id="panel-search-input-page" type="search" autocomplete="off" maxlength="60" placeholder="جستجوی تنظیم…"
-         aria-controls="panel-search-results-page" aria-expanded="false" data-panel-search-input />
-  <div id="panel-search-results-page" class="side-search-results" role="listbox" aria-label="نتیجه‌های جستجو" hidden data-panel-search-results></div>
-</div>
+{% call(slot) page_header('gear', 'تنظیمات', help='settings-panel') %}
+{% if slot == 'primary' %}
+  {# The brightness of the panel on this device; panel.js applies it and shows the icon of the choice in effect. #}
+  <div class="row-actions theme-pick">
+    <button type="button" class="btn btn-ghost row-actions-toggle" data-theme-toggle aria-label="روشنایی" aria-expanded="false" aria-haspopup="true">
+      {{ icon('phone', 'act-ico theme-is-system') }}{{ icon('sun', 'act-ico theme-is-light') }}{{ icon('moon', 'act-ico theme-is-dark') }}<span class="act-long">روشنایی</span>
+    </button>
+    <div class="row-actions-menu filter-menu-list" id="theme-menu">
+      <p class="filter-menu-title">روشنایی</p>
+      {%- for pref, label, name in [('system', 'مثل گوشی', 'phone'), ('light', 'روشن', 'sun'), ('dark', 'تیره', 'moon')] %}
+      <button type="button" class="btn btn-ghost btn-sm" data-theme-pref="{{ pref }}">{{ icon('check', 'btn-ico') }}<span>{{ label }}</span>{{ icon(name, 'theme-ico') }}</button>
+      {%- endfor %}
+    </div>
+  </div>
+{% endif %}
+{% endcall %}
 {%- set ident = identity if identity is defined and identity else {} %}
 {%- set card_tag = 'a' if is_owner else 'div' %}
 <{{ card_tag }} class="me-card"{% if is_owner %} href="/settings?tab=pwa"{% endif %}>
@@ -28,17 +36,8 @@
 </{{ card_tag }}>
 {{ settings_hub(hub) }}
 <section class="hub-group" aria-labelledby="hub-look">
-  <h2 class="hub-group-title" id="hub-look">نمایش و خروج</h2>
+  <h2 class="hub-group-title" id="hub-look">راهنما و خروج</h2>
   <div class="hub-list">
-    <div class="hub-row hub-row--static" id="side-theme">
-      <span class="tile tile--violet" aria-hidden="true">{{ icon('palette') }}</span>
-      <span class="hub-text"><span class="hub-label" id="theme-title">روشنایی</span></span>
-      <div class="ds-seg theme-seg" id="theme-menu" role="radiogroup" aria-labelledby="theme-title">
-        <button type="button" role="radio" data-theme-pref="system" aria-checked="false">{{ icon('monitor', 'btn-ico') }}<span>گوشی</span></button>
-        <button type="button" role="radio" data-theme-pref="light" aria-checked="false">{{ icon('sun', 'btn-ico') }}<span>روشن</span></button>
-        <button type="button" role="radio" data-theme-pref="dark" aria-checked="false">{{ icon('moon', 'btn-ico') }}<span>تیره</span></button>
-      </div>
-    </div>
     <a class="hub-row" href="/help/">
       <span class="tile tile--green" aria-hidden="true">{{ icon('help') }}</span>
       <span class="hub-text"><span class="hub-label">راهنما</span><span class="hub-desc">هر صفحه با زبان ساده</span></span>

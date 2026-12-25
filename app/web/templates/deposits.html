@@ -5,7 +5,7 @@
 {% block title %}واریزها{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('receipt', 'واریزها', help='deposits', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی', own_search=true) %}
+{% call(slot) page_header('receipt', 'واریزها', help='deposits', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
   {%- if slot == 'primary' %}<a class="btn" href="/deposits/new">{{ act_label('فروش دستی') }}</a>{%- endif %}
 {% endcall %}
 

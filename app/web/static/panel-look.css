@@ -130,16 +130,9 @@
   .side { display: none; }
 }
 
-/* ===================================================================== 4. Search boxes */
-.side-search { margin: 0; min-height: var(--btn-h); padding: 0 var(--space-1_5); border: 0; border-radius: var(--control-radius); background: var(--fill); }
-.side-search:not(.topbar-search) > .nav-ico { width: var(--ico-sm); height: var(--ico-sm); }
-.page-search { margin-bottom: var(--section-gap); padding: 0 var(--space-2); background: var(--bg-card); }
-.page-search:focus-within { box-shadow: 0 0 0 2px var(--ring); }
-.side-search-results { padding: var(--space-1); background: var(--bg-card); }
 
 /* ===================================================================== 5. Lists of rows */
 .ds .ds-list-page { display: flex; flex-direction: column; }
-.ds .theme-seg { flex: 1 1 260px; }
 .me-card {
   display: flex;
   align-items: center;
@@ -316,7 +309,17 @@
   border: 0;
   border-radius: var(--sheet-radius);
   background: var(--sheet-bg);
-  box-shadow: var(--sheet-edge), var(--sheet-lift);
+  box-shadow: var(--sheet-lift);
+}
+/* The fine line around a window lies over its title and its buttons, whose own ground would cover it. */
+.ui-modal.ds .ui-modal-panel::after {
+  content: "";
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--sheet-edge);
+  pointer-events: none;
 }
 /* A title and its buttons stay over the content that scrolls under them, in the sheet's own colour. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
@@ -357,24 +360,17 @@ html[data-theme] body > :is(.ui-select-menu, .row-actions-menu).is-ported {
 /* An open menu grows from the corner of its button; menu-place.js says which side it opened to. */
 :is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop {
   overscroll-behavior: contain;
-  transform-origin: 50% 0;
+  transform-origin: var(--menu-from-x, 0) var(--menu-from-y, 0);
   animation: menu-in var(--motion-fast) var(--ease-out);
 }
-:is(.ui-select-menu, .row-actions-menu).is-ported[data-drop-up], .date-pop[data-drop-up] { transform-origin: 50% 100%; }
+:is(.ui-select-menu, .row-actions-menu).is-ported[data-drop-up], .date-pop[data-drop-up] { --menu-from-y: 100%; }
+:is(.ui-select-menu, .row-actions-menu).is-ported[data-from-right], .date-pop[data-from-right] { --menu-from-x: 100%; }
 @keyframes menu-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { :is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop { animation: none; } }
 html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop { animation: none; }
 
-/* ===================================================================== 8. Folding while the page scrolls down
-   The header shapes and the bar shrink a little together (header-motion.js sets the class) and grow back together.
-   Only transform moves, so a weak phone keeps its frame rate. */
+/* ===================================================================== 8. The edges of a phone's page */
 @media (max-width: 900px) and (min-height: 501px) {
-  .page-head[data-page-head="capsule"] { transform-origin: 50% 0; transition: transform var(--motion-med) var(--ease-out); }
-  html.hdr-folded .page-head[data-page-head="capsule"] { transform: scale(0.92); }
-  .bottom-dock { transform-origin: 50% 100%; }
-  /* The assistant's circle is one more shape of the bar's row, so it folds with it. */
-  html.hdr-folded body:not(.modal-open, .kbd-up):not(:has(.ui-modal.open)) :is(.bottom-dock, .asst-btn:not(:active)) { transform: scale(0.92); }
-
   /* The page fades into its own colour before it reaches the header and the bar, so words under the glass never
      mix with the words on it. Plain colour, no blur: it costs a weak phone nothing. */
   .shell::before, .shell::after {
@@ -400,7 +396,7 @@ html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-head[data-page-head="capsule"], .area-item, .area-toggle svg { transition: none; }
+  .area-item, .area-toggle svg { transition: none; }
 }
 
 /* ===================================================================== 9. Weak phones
@@ -415,7 +411,7 @@ html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
   html[data-theme] { --dock-glass-bg: var(--dock-glass-solid); }
 }
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
-html.lite :is(.page-head, .bottom-dock, .area-item, .area-toggle svg) { transition: none; }
+html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-item *, .area-item, .area-toggle svg) { transition: none; }
 
 /* ===================================================================== 10. «امروز»: the first page
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */
@@ -742,12 +738,13 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 /* The answer of a setting that was saved on its own (settings-autosave.js): one capsule at the foot, with the way back. */
 .save-toast {
   position: fixed; z-index: 5000; inset-inline: var(--space-2); bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); text-align: center;
   box-sizing: border-box; width: fit-content; min-width: 200px; max-width: min(420px, calc(100vw - 2 * var(--space-2))); min-height: var(--btn-h);
   margin-inline: auto; padding: var(--space-0) var(--space-2); border-radius: var(--control-radius);
   background: var(--menu-bg); color: var(--foreground); box-shadow: var(--menu-shadow); font-size: var(--fs-3);
   animation: upload-toast-in var(--motion-fast) ease both;
 }
+.save-toast:has(> button) { justify-content: space-between; text-align: start; }
 .save-toast[data-tone="err"] { border-radius: var(--inner-radius); padding-block: var(--space-1); color: var(--destructive); }
 .save-toast button { flex: 0 0 auto; min-height: 44px; padding: 0 var(--space-1); border: 0; background: none; color: var(--brand-fg); font: inherit; font-weight: 600; cursor: pointer; }
 .save-toast button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

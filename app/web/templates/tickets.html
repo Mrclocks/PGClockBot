@@ -9,7 +9,7 @@
 {% if open_supports_modal %}
 {% include "_support_settings.html" %}
 {% else %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets', own_search=true) %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets') %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
   {%- elif slot == 'primary' and can_manage_supports %}

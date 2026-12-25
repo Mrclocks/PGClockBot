@@ -238,10 +238,9 @@
   .topbar .topbar-inbox { transition: none; }
 }
 /* —— The page header in the phone header (DESIGN_SYSTEM.md §7). page_header() renders once; on phones it lies in the
-   header's box (fixed, above it) instead of in the page, as the same separate shapes: the back circle and
-   the title capsule from the right edge, and at most two circles of actions at the left edge.
-   The panel search is one of them, or a row of the «⋯» window: it opens the same field over the whole header. The
-   brand and the action center give way while a page header is there. Without :has() (old browsers) and on phones turned
+   header's box (fixed, above it) instead of in the page, as the same separate shapes: beside the search circle, which
+   keeps its place on every page, the title capsule (its back arrow inside it), and at most two circles of actions at
+   the left edge. The brand and the action center give way while a page header is there. Without :has() (old browsers) and on phones turned
    sideways the title row simply stays in the page and the dashboard header stays. —— */
 @supports selector(:has(*)) {
   @media (max-width: 900px) and (min-height: 501px) {
@@ -251,20 +250,13 @@
       position: fixed;
       top: var(--hdr-top);
       left: var(--dock-inline);
-      right: var(--dock-inline);
+      right: calc(var(--dock-inline) + var(--dock-h) + var(--space-1));
       margin: 0;
     }
     /* The action center goes with the brand: a page title takes the header instead. */
-    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) :is(.topbar-brand, .topbar-inbox, .topbar-search-glass),
+    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) :is(.topbar-brand, .topbar-inbox),
     .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) .topbar::before { display: none; }
-    /* The closed search field waits unseen under the page's own shapes, folded at the end where its button is. */
-    .shell:has(.page-head[data-page-head="capsule"]:not([data-phone-brand])) .topbar .topbar-search:not(:focus-within):has(input:placeholder-shown) {
-      opacity: 0;
-      pointer-events: none;
-      view-transition-name: none;
-      clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2));
-    }
-    /* Open, it has the header to itself. */
+    /* The open search has the header to itself. */
     .shell:has(.topbar-search:focus-within) .page-head[data-page-head="capsule"],
     .shell:has(.topbar-search input:not(:placeholder-shown)) .page-head[data-page-head="capsule"] { opacity: 0; visibility: hidden; }
   }
@@ -285,8 +277,7 @@
     .page-head[data-page-head="capsule"] > * { pointer-events: auto; }
 
     /* The same glass as the dashboard's shapes and the bottom bar. */
-    .page-head[data-page-head="capsule"] .page-back,
-    .page-head[data-page-head="capsule"] .page-title {
+    .page-head[data-page-head="capsule"] .page-head-main {
       box-sizing: border-box;
       border: var(--dock-line) solid var(--dock-glass-line);
       background: var(--dock-glass-bg);
@@ -298,16 +289,29 @@
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
-      gap: var(--space-1);
+      gap: 0;
       flex: 0 1 auto;
       min-width: 0;
-    }
-    .page-head[data-page-head="capsule"] .page-back {
-      width: var(--dock-h);
       height: var(--dock-h);
-      border-radius: 50%;
+      border-radius: var(--control-radius);
     }
-    .page-head[data-page-head="capsule"] .page-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    /* The arrow starts the capsule and the whole capsule goes back: its tap area lies over the title too. */
+    .page-head[data-page-head="capsule"] .page-back {
+      width: calc(var(--space-2) + var(--ico-md) + var(--space-1));
+      height: 100%;
+      padding-inline: var(--space-2) var(--space-1);
+      box-sizing: border-box;
+      border-radius: 0;
+      background: none;
+    }
+    .page-head[data-page-head="capsule"] .page-back svg { width: var(--ico-md); height: var(--ico-md); }
+    .page-head[data-page-head="capsule"] .page-back::after { content: ""; position: absolute; inset: 0; border-radius: var(--control-radius); }
+    .page-head[data-page-head="capsule"] .page-back:active { transform: none; }
+    .page-head[data-page-head="capsule"] .page-back:focus-visible { outline: 0; }
+    .page-head[data-page-head="capsule"] .page-back:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .page-head--detail[data-page-head="capsule"] .page-head-main { position: relative; transition: transform var(--motion-fast) var(--ease-standard); }
+    .page-head--detail[data-page-head="capsule"] .page-head-main:has(.page-back:active) { transform: scale(0.96); }
+    .page-head--detail[data-page-head="capsule"] .page-help-btn { z-index: 1; }
     /* The title capsule: as wide as the title, cut with «…» only when the actions need the room. */
     .page-head[data-page-head="capsule"] .page-title {
       flex: 0 1 auto;
@@ -317,6 +321,7 @@
       padding-inline: var(--space-2);
       border-radius: var(--control-radius);
     }
+    .page-head--detail[data-page-head="capsule"] .page-title { padding-inline-start: 0; }
     .page-head[data-page-head="capsule"] .page-title-ico {
       width: auto;
       height: auto;
@@ -359,13 +364,18 @@
       overflow: visible;
     }
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn { height: var(--btn-h); min-height: var(--btn-h); }
-    .page-search-btn, .page-more-btn, .page-more > .page-more-search.btn { display: none; }
+    .page-head[data-page-head="capsule"] > .page-head-actions > .btn,
+    .page-head[data-page-head="capsule"] > .page-head-actions > .row-actions > .btn { height: var(--btn-h); min-height: var(--btn-h); }
+    /* The button shows the icon of the choice in effect. */
+    .page-head[data-page-head="capsule"] .theme-pick .act-ico { display: none; }
+    .page-head[data-page-head="capsule"] :is([data-theme-toggle="system"] .theme-is-system, [data-theme-toggle="light"] .theme-is-light, [data-theme-toggle="dark"] .theme-is-dark) { display: block; }
+    .theme-ico { width: var(--ico-sm); height: var(--ico-sm); margin-inline-start: auto; }
+    .page-more-btn { display: none; }
   }
-  /* A phone shows at most two circles beside the title: «+», then «⋯», then the magnifier (page_header). */
+  /* A phone shows at most two circles after the title: «+», then «⋯» (page_header). */
   @media (max-width: 900px) and (min-height: 501px) {
-    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-search-btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn {
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn {
       box-sizing: border-box;
       display: grid;
       place-items: center;
@@ -387,11 +397,10 @@
       -webkit-tap-highlight-color: transparent;
       transition: transform var(--motion-fast) var(--ease-standard);
     }
-    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn):active { transform: scale(0.96); }
-    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn) > svg { width: var(--ico-md); height: var(--ico-md); }
-    :is(.page-search-btn, .page-more-btn) svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .page-more-btn svg { stroke-width: 3; }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):active { transform: scale(0.96); }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn) > svg { width: var(--ico-md); height: var(--ico-md); }
+    .page-more-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     /* The words of a circle are for a screen reader. */
     .page-head[data-page-head="capsule"] > .page-head-actions .act-long {
       position: absolute;
@@ -407,15 +416,13 @@
   @media (max-width: 359px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] { gap: var(--space-0); }
     .page-head[data-page-head="capsule"] > .page-head-actions { gap: var(--space-0); }
-    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-search-btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn { width: var(--btn-h); height: var(--btn-h); }
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn { width: var(--btn-h); height: var(--btn-h); }
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
     .page-head[data-page-head="capsule"] .page-title { padding-inline: var(--space-1_5); }
+    .page-head--detail[data-page-head="capsule"] .page-title { padding-inline-start: 0; }
+    .page-head[data-page-head="capsule"] .page-back { width: calc(var(--space-1_5) + var(--ico-md) + var(--space-0)); padding-inline: var(--space-1_5) var(--space-0); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }
-  }
-  /* Where the sidebar or the dashboard header has the search, a header without actions has no actions capsule. */
-  @media (min-width: 901px), (max-height: 500px) {
-    .page-head[data-page-head="capsule"] > .page-head-actions--search { display: none; }
   }
   @media (min-width: 901px) {
     .page-head[data-page-head="capsule"] { position: sticky; top: 0; }
@@ -428,16 +435,14 @@
   .topbar { position: absolute; }
 }
 
-/* —— Phone bottom bar: a frosted capsule with the most used items and «منو».
-   Shown exactly where the sidebar becomes a drawer. The same glass as the header shapes.
-   While the drawer is open the capsule folds into a round red × at its inline end (bottom left), above the
-   dim, and unfolds again when the drawer closes. —— */
+/* —— Phone bottom bar: a glass capsule with the panel's areas, shown exactly where the sidebar is not.
+   The same glass as the header shapes. While the page scrolls down it narrows to its icons (below). —— */
 /* .shell is laid out LTR and sets RTL back on .side and .main; the bar is its child too. */
 .bottom-dock { display: none; direction: rtl; }
 @media (max-width: 900px) {
   /* Invariant E (panel.css, mobile geometry): Safari 26 tints its bottom toolbar with a fixed box near the
      screen edge, which turned the area under the bar solid. The fixed box stays transparent and every painted
-     layer (the shadow, the capsule, the ×) is an absolute child, so the toolbar keeps showing the page as glass. */
+     layer (the shadow, the capsule) is an absolute child, so the toolbar keeps showing the page as glass. */
   .bottom-dock {
     position: fixed;
     /* Below the header (55), modals and ported menus. */
@@ -455,41 +460,31 @@
       transform var(--dock-show) var(--ease-out),
       visibility 0s linear 0s;
   }
-  /* The bar's shadow lives on this layer: the bar's own box-shadow would be cut off by the clip-path that folds
-     it into the ×. An outer shadow is painted only outside its box, so it never darkens the glass above it.
-     It folds and unfolds with the bar (the same edge, time and curve as the bar's clip), so the shadow is
-     always the shape you see: the capsule, then the ×'s circle. */
+  /* The bar's shadow lives on a layer of its own, always the size of the bar. */
   .bottom-dock::before {
     content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--dock-h);
-    border-radius: var(--control-radius);
     box-shadow: var(--dock-shadow);
     pointer-events: none;
-    transition: right var(--dock-morph) var(--ease-out) var(--dock-morph-lead);
+  }
+  .bottom-dock::before, .bottom-dock-bar {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: var(--dock-tuck-start, 0px) var(--dock-tuck-end, 0px);
+    height: var(--dock-h);
+    border-radius: var(--control-radius);
+    transition: inset-inline var(--motion-med) var(--ease-out);
   }
   .bottom-dock-bar {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
     box-sizing: border-box;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    height: var(--dock-h);
     padding: var(--dock-pad-in);
     border: var(--dock-line) solid var(--dock-glass-line);
-    border-radius: var(--control-radius);
     background: var(--dock-glass-bg);
     box-shadow: var(--dock-glass-highlight);
     backdrop-filter: var(--dock-glass-blur);
     -webkit-backdrop-filter: var(--dock-glass-blur);
-    clip-path: inset(0 0 0 0 round var(--dock-h));
-    /* Unfolding: starts just after the × has faded, then eases out to full width. */
-    transition: clip-path var(--dock-morph) var(--ease-out) var(--dock-morph-lead);
   }
   .bottom-dock-item {
     position: relative;
@@ -513,18 +508,18 @@
     transition:
       background-color var(--motion-fast) var(--ease-standard),
       color var(--motion-fast) var(--ease-standard),
-      transform var(--motion-fast) var(--ease-standard),
-      opacity var(--motion-med) var(--ease-out) var(--dock-morph-items),
-      visibility 0s linear 0s;
+      transform var(--motion-fast) var(--ease-standard);
   }
   .bottom-dock-item .nav-ico { width: var(--dock-ico); height: var(--dock-ico); }
+  .bottom-dock-item :is(.nav-ico, .nav-dot, .nav-count) { transition: transform var(--motion-med) var(--ease-out); }
   .bottom-dock-label {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--dock-label-fs);
-    line-height: 1.2;
+    line-height: var(--dock-label-lh);
+    transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-med) var(--ease-out);
   }
   .bottom-dock-item.is-active {
     color: var(--sel-fg-nav);
@@ -543,6 +538,22 @@
   }
   .bottom-dock-item:active { transform: scale(0.96); }
   .bottom-dock-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  /* Folded while the page scrolls down (header-motion.js): the names fade, the icons grow into their place, and the
+     bar draws in to one square per icon. It keeps its height, so it still stands level with the assistant's circle
+     and the header; scrolling up opens it again. */
+  .bottom-dock { --dock-count: 5; }
+  .bottom-dock:not(:has(.bottom-dock-item:nth-child(5))) { --dock-count: 4; }
+  .bottom-dock:not(:has(.bottom-dock-item:nth-child(4))) { --dock-count: 3; }
+  .bottom-dock:not(:has(.bottom-dock-item:nth-child(3))) { --dock-count: 2; }
+  html.hdr-folded .bottom-dock {
+    --dock-spare: max(0px, 100% - var(--dock-count) * var(--dock-slot) - 2 * var(--dock-pad));
+    --dock-tuck-start: calc(var(--dock-spare) / 2);
+    --dock-tuck-end: calc(var(--dock-spare) / 2);
+  }
+  html.hdr-folded .bottom-dock-label { opacity: 0; transform: translateY(var(--space-0)); }
+  html.hdr-folded .bottom-dock-item .nav-ico { transform: translateY(var(--dock-drop)) scale(var(--dock-ico-grow)); }
+  html.hdr-folded .bottom-dock-item :is(.nav-dot, .nav-count) { transform: translate(calc(-1 * var(--space-0)), var(--space-hair)); }
 
   /* Out of the way while a modal is open or the on-screen keyboard is up; it slides fully below the
      screen edge, and only turns invisible once the slide has finished.
@@ -569,14 +580,15 @@
   .bottom-dock,
   .bottom-dock::before,
   .bottom-dock-bar,
-  .bottom-dock-item { transition: none; }
+  .bottom-dock-item,
+  .bottom-dock-label,
+  .bottom-dock-item :is(.nav-ico, .nav-dot, .nav-count) { transition: none; }
   .bottom-dock-item:active { transform: none; }
 }
 
 /* —— Moving between pages on phones (DESIGN_SYSTEM.md §7-1): the header shapes turn into the next page's shapes
-   on the same side instead of being swapped. The search circle and a page title share one name (the right edge),
-   the brand and a page's actions capsule another (the left edge); the back circle, the action center and the
-   search field keep their own. The bottom bar's capsule is named only while the page is pictured: named for good,
+   on the same side instead of being swapped. The search circle stands still; the action center and a page title
+   share one name beside it, the brand and a page's actions capsule another (the left edge). The bottom bar's capsule is named only while the page is pictured: named for good,
    iOS Safari could leave it (an absolute child of a fixed, transformed box) where the page was after a transition,
    halfway up the screen until a reload; header-motion.js also sets the bar's box afresh once a transition ends.
    Browsers without
@@ -586,14 +598,13 @@
 @supports selector(:active-view-transition) {
 @media (max-width: 900px) and (min-height: 501px) and (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
-  .topbar-search-glass,
-  .page-head[data-page-head="capsule"] .page-title { view-transition-name: hdr-title; }
+  .topbar .topbar-inbox,
+  .page-head[data-page-head="capsule"] .page-head-main { view-transition-name: hdr-title; }
+  .topbar-search-glass { view-transition-name: hdr-glass; }
   .topbar-brand { view-transition-name: hdr-actions; }
   /* A page's action circles share one box. A named box is a backdrop root, inside which their glass would stop
      blurring the page, so it is named only while the page is pictured. */
   html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
-  .page-head[data-page-head="capsule"] .page-back { view-transition-name: hdr-back; }
-  .topbar .topbar-inbox { view-transition-name: hdr-inbox; }
   /* The magnifier rides above its circle; without its own name the moving circle would cover it at once. */
   .topbar .side-search.topbar-search { view-transition-name: hdr-search; }
   /* The bar holds its glass itself, so it can be named without stopping that glass from blurring the page. */
@@ -607,8 +618,8 @@
      page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
      so header-motion.js sets .hdr-swapping on it in pageswap. */
   html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
-  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
-  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-search-btn, .page-more-btn) {
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] .page-head-main,
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn) {
     background: var(--dock-glass-still);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -643,23 +654,16 @@
      with an animation of its own, which this cross-fade replaces, so it is set here. */
   ::view-transition-image-pair(hdr-title),
   ::view-transition-image-pair(hdr-actions),
-  ::view-transition-image-pair(hdr-back),
-  ::view-transition-image-pair(hdr-inbox),
+  ::view-transition-image-pair(hdr-glass),
   ::view-transition-image-pair(hdr-search) { isolation: isolate; }
   ::view-transition-old(hdr-title), ::view-transition-new(hdr-title),
   ::view-transition-old(hdr-actions), ::view-transition-new(hdr-actions),
-  ::view-transition-old(hdr-back), ::view-transition-new(hdr-back),
-  ::view-transition-old(hdr-inbox), ::view-transition-new(hdr-inbox),
-  ::view-transition-old(hdr-search) { mix-blend-mode: plus-lighter; }
+  ::view-transition-old(hdr-glass), ::view-transition-new(hdr-glass),
+  ::view-transition-old(hdr-search), ::view-transition-new(hdr-search) { mix-blend-mode: plus-lighter; }
   ::view-transition-new(hdr-title),
-  ::view-transition-new(hdr-actions),
-  ::view-transition-new(hdr-back),
-  ::view-transition-new(hdr-inbox) { animation: hdr-swap-in var(--dock-morph) linear both; }
+  ::view-transition-new(hdr-actions) { animation: hdr-swap-in var(--dock-morph) linear both; }
   ::view-transition-old(hdr-title),
-  ::view-transition-old(hdr-actions),
-  ::view-transition-old(hdr-back),
-  ::view-transition-old(hdr-inbox),
-  ::view-transition-old(hdr-search) { animation: hdr-swap-out var(--dock-morph) linear both; }
+  ::view-transition-old(hdr-actions) { animation: hdr-swap-out var(--dock-morph) linear both; }
 }
 }
 @keyframes hdr-swap-in { 0%, 30% { opacity: 0; } 70%, 100% { opacity: 1; } }

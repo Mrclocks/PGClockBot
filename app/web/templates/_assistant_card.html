@@ -9,7 +9,7 @@
   {%- if is_waiting %}
   <span class="asst-decide">
     <button type="button" class="btn" data-assistant-decide="yes">{{ icon('check') }}تأیید</button>
-    <button type="button" class="btn btn-danger" data-assistant-decide="no">{{ icon('close') }}لغو</button>
+    <button type="button" class="btn btn-danger" data-assistant-decide="no">{{ icon('cancel') }}لغو</button>
   </span>
   {%- endif %}
 </{{ 'a' if href else 'div' }}>

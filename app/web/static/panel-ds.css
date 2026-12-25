@@ -242,7 +242,16 @@
   padding: var(--box-pad); border-radius: var(--inner-radius); border: 1px solid var(--edge); background: var(--inner-bg); margin: 0;
 }
 .ds .pay-dest-rows { display: flex; flex-direction: column; gap: var(--space-1_5); }
-.ds .pay-dest-row > .ds-del.pay-dest-remove-btn { position: absolute; top: calc(var(--box-pad) - 10px); left: calc(var(--box-pad) - 10px); width: 40px; height: 40px; }
+/* A box that can be deleted starts with a line of its own: which one it is («کارت ۲»), and the bin across from it, so
+   the bin never touches a field. The number follows the order in the list by itself. */
+.ds .pay-dest-rows, .ds [data-pay-dest-list], .ds [data-supports-list], .ds [data-guides-list] { counter-reset: box; }
+.ds .pay-dest-row[data-box] {
+  counter-increment: box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-1) var(--space-1_5); padding-top: var(--space-1_5);
+}
+.ds .pay-dest-row[data-box]::before { content: attr(data-box) " " counter(box, persian); grid-area: 1 / 1; font-size: var(--fs-3); font-weight: 600; }
+.ds .pay-dest-row[data-box] > .pay-dest-remove-btn { grid-area: 1 / 2; width: var(--cmp-h); height: var(--cmp-h); min-height: 0; }
+.ds .pay-dest-row[data-box] > :not(.pay-dest-remove-btn) { grid-column: 1 / -1; }
 
 /* ===================================================================== 5. Fields */
 .ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
@@ -582,47 +591,50 @@
   .ds .ds-chips { --ds-chip-cols: 3; }
 }
 
-/* ===================================================================== 14. Sidebar: search and theme rows
-   Search sits right under the menu header; both rows are 44 high, same box as every field.
-   On phones the same search lives in the header (.topbar-search) and the drawer's copy is hidden. */
-:is(.side, .topbar) .side-search {
+/* ===================================================================== 14. Panel search
+   One search with two places: the sidebar on a desktop (/ opens it) and the header on phones (.topbar-search). */
+.side-search {
   position: relative; display: flex; align-items: center; gap: var(--space-1);
-  min-height: var(--btn-h); height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
-  border: 0; border-radius: var(--control-radius); background: var(--control-bg);
+  height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
+  border-radius: var(--control-radius); background: var(--control-bg);
   box-sizing: border-box;
 }
-:is(.side, .topbar) .side-search > .nav-ico { flex: 0 0 18px; width: 18px; height: 18px; color: var(--muted-fg); margin: 0; }
-:is(.side, .topbar) .side-search input[type="search"] {
+.side-search > .nav-ico { flex: 0 0 var(--ico-sm); width: var(--ico-sm); height: var(--ico-sm); color: var(--muted-fg); margin: 0; }
+.side-search input[type="search"] {
   flex: 1 1 auto; min-width: 0; width: auto; height: 100%; min-height: 0; margin: 0; padding: 0;
   border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important;
   color: var(--foreground); font: inherit; font-size: var(--fs-3) !important; outline: none; -webkit-appearance: none; appearance: none;
 }
-:is(.side, .topbar) .side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
-/* 8 under the field and flush with its sides, like every menu: offsets count from inside the field's hairline edge,
-   so it is taken back. */
-:is(.side, .topbar) .side-search-results {
-  position: absolute; inset-inline: calc(-1 * var(--dock-line)); top: calc(100% + var(--dock-line) + var(--space-1)); z-index: 60;
-  display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-0);
-  border: 1px solid var(--edge); border-radius: var(--radius); background: var(--bg-card);
-  /* The same lift as the header capsule and the bottom bar. */
+.side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* 8 under the field and flush with its sides, like every menu; the same lift as the header shapes. */
+.side-search-results {
+  position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 60;
+  display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius); background: var(--bg-card);
   box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
 }
-:is(.side, .topbar) .side-search-results[hidden] { display: none; }
-:is(.side, .topbar) .side-search-hit {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-hair); min-height: var(--btn-h);
-  padding: var(--space-1) var(--space-1_5); border-radius: var(--inner-radius); color: var(--foreground); text-decoration: none;
+.side-search-results[hidden] { display: none; }
+/* The kind of the results under it: small and grey, as above every card of a settings page. */
+.side-search-group { margin: 0; padding: var(--space-2) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; }
+.side-search-group:first-child { padding-top: var(--space-1); }
+.side-search-hit {
+  position: relative; z-index: 0; display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-1_5);
+  padding: var(--space-1_5) 0; color: var(--foreground); text-decoration: none;
 }
-:is(.side, .topbar) .side-search-hit + .side-search-hit::before {
-  /* A hairline between results, inset like the text: a ring on a rounded row would read as a card edge. */
-  content: ''; position: absolute; top: 0; inset-inline: var(--space-1_5); height: 1px;
-  background: color-mix(in srgb, var(--border) 70%, transparent);
+/* A hairline between results of one kind, from beside the text as in every list with icons. */
+.side-search-hit + .side-search-hit::before {
+  content: ''; position: absolute; top: 0; inset-inline: calc(var(--tile-h) + var(--space-1_5)) 0; height: 1px;
+  background: var(--border);
 }
-:is(.side, .topbar) .side-search-hit:hover, :is(.side, .topbar) .side-search-hit:focus-visible, :is(.side, .topbar) .side-search-hit.is-active {
-  background: color-mix(in srgb, var(--brand) 10%, transparent); outline: none;
-}
-:is(.side, .topbar) .side-search-label { font-size: var(--fs-3); font-weight: 600; line-height: 1.4; }
-:is(.side, .topbar) .side-search-where { font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); }
-:is(.side, .topbar) .side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
+.side-search-tile { flex: 0 0 auto; }
+.side-search-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-hair); min-width: 0; }
+/* The row under the finger is lit a little wider than its text. */
+.side-search-hit::after { content: ''; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--space-1)); border-radius: var(--inner-radius); }
+.side-search-hit:is(:hover, :focus-visible, .is-active) { outline: none; }
+.side-search-hit:is(:hover, :focus-visible, .is-active)::after { background: var(--fill); }
+.side-search-label { overflow: hidden; font-size: var(--fs-3); font-weight: 600; line-height: 1.4; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.side-search-where { overflow: hidden; font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); text-overflow: ellipsis; white-space: nowrap; }
+.side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
 /* Phones: the header search is a glass circle at the header's right end that opens into a glass field across the
    header. The field is always full width and only its clip changes, so the opening runs on the compositor;
    the clip reaches far below while open so the results list is never cut. The real input covers the circle,
@@ -654,8 +666,9 @@
   }
   .topbar .side-search.topbar-search > .nav-ico {
     position: absolute;
-    /* Offsets count from inside the field's 1px edge: take it back so the icon is centred on the circle. */
-    inset-inline-start: calc((var(--dock-h) - 18px) / 2 - var(--dock-line));
+    inset-inline-start: calc((var(--dock-h) - var(--ico-md)) / 2);
+    width: var(--ico-md);
+    height: var(--ico-md);
     color: var(--foreground);
     pointer-events: none;
     /* Turns back in while the field folds, as the × turns out. */

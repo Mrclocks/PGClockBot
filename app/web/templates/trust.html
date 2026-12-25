@@ -5,7 +5,7 @@
 {% block title %}اعتماد مشتریان{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'اعتماد مشتریان', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی', own_search=true) %}{% endcall %}
+{% call(slot) page_header('payments', 'اعتماد مشتریان', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}{% endcall %}
 
 {% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
 <div class="card card-flush">

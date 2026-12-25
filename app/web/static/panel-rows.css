@@ -351,11 +351,16 @@
 .person-state > * + *::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
 
 .user-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-/* Two equal halves; a pair whose whole labels do not fit beside each other stands one under the other. */
-.card-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.card-buttons > * { flex: 1 1 0; min-width: max-content; }
-.card-buttons :is(.btn, button.btn) { width: 100%; }
-.card-buttons > form { display: flex; margin: 0; }
+/* The buttons of a card: capsules, two equal halves in a row, a third one alone over the whole width. A pair whose
+   whole labels do not fit beside each other stands one under the other. */
+.card-buttons, .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+:is(.card-buttons, .card-actions) > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; margin: 0; }
+:is(.card-buttons, .card-actions) > form { display: flex; }
+:is(.card-buttons, .card-actions) :is(.btn, button.btn) { width: 100%; }
+/* What can be done stands on the sheet like the boxes above it. */
+.card-actions .btn-ghost { background: var(--sheet-box, var(--bg-card)); }
+/* Deleting is never beside another button. */
+.card-actions > :is([data-apart], :has(> [data-apart])) { order: 1; flex-basis: 100%; }
 .ui-modal.ds .ds-foot-btns > form { display: flex; flex: 2 1 0; margin: 0; }
 .card-photo { display: flex; flex-direction: column; gap: var(--space-1); }
 .card-photo .receipt-text { margin: 0; }
@@ -370,7 +375,6 @@
 .card-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; }
 .card-group-title { margin: 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .card-rows { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--bg-card); }
-.card-rows form { margin: 0; }
 .card-row {
   position: relative;
   display: flex;
@@ -389,7 +393,7 @@
   text-align: start;
   text-decoration: none;
 }
-.card-rows > * + .card-row::before, .card-rows > * + form > .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
+.card-rows > * + .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
 /* The line starts where the words do, past the icon. */
 .card-rows > * + .card-row:has(> .has-fact-ico)::before { inset-inline-start: calc(var(--card-pad) + var(--ico-md) + var(--space-1_5)); }
 :is(a, button).card-row { cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard); }
@@ -409,7 +413,7 @@
 .card-row-value small { font-size: var(--fs-2); font-weight: 400; }
 .card-row-value:not(.li-tone-warn, .li-tone-danger) small { color: var(--muted-fg); }
 .card-row-value.li-tone-muted { font-weight: 400; }
-.card-row :is(.card-row-end, .card-row-ico) { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card-row .card-row-end { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card-row-end { margin-inline-end: -2px; color: var(--muted-fg); }
 .card-row.is-long { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-0); }
 .card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
@@ -417,9 +421,6 @@
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
 .card-row .li-go, a.card-row > .card-row-end { margin-inline-end: var(--chev-pull); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }
-.card-row .card-row-ico { width: var(--ico-sm); height: var(--ico-sm); }
-.card-row--act .card-row-name { color: inherit; }
-.card-row--danger { color: var(--destructive-fg); }
 
 /* The rows of the «⋯» window of a page (page-head.js): the page's own buttons and links, shown as card rows. */
 .page-more-rows :is(.btn, a.btn, button.btn) {

@@ -1125,3 +1125,5 @@ tests/test_link_fault_messages.py
 tests/test_keep_place.py
 # The tag behind a customer's name: a shop's private risk tag and trust never reach another shop.
 tests/test_person_tags.py
+# Customers in the panel search: only the signed-in shop's own, only with the customers list.
+tests/test_panel_search_customers.py

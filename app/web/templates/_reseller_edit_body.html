@@ -307,7 +307,7 @@
 <details class="edit-section ds-fold">
   <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
-      <h3>پلن مصرفی</h3>
+      <h3>پلن مصرفی (PAYG)</h3>
       {% if profile.billing_suspended_at %}
       <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
       {% else %}
@@ -408,7 +408,7 @@
     <label class="form-field">حالت پرداخت
       <select name="billing_mode" id="reseller-edit-billing" class="select-block">
         <option value="fixed" {% if (profile.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
-        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
+        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی (PAYG)</option>
       </select>
     </label>
     {#- Asked for only when the mode is really being changed; the server refuses a change without it. -#}

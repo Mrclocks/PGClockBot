@@ -33,7 +33,7 @@
 {% endif %}
 {% include "_finance_settings.html" %}
 {% else %}
-{% call(slot) page_header('coins', 'مالی', help='finance', own_search=finance_tab not in ('reports', 'automation')) %}
+{% call(slot) page_header('coins', 'مالی', help='finance') %}
   {%- if slot == 'primary' and has_finance_settings %}
   <a class="btn btn-ghost page-act-icon" href="/finance?tab={{ finance_tab }}&settings=list">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}
@@ -48,7 +48,7 @@
 {% if finance_tab == 'reports' and (can_orders or can_payments) %}
 {% set report_links = [] %}
 {% if overview_href %}{% set _ = report_links.append({'label': 'نمای کلی فروشگاه', 'href': overview_href, 'icon': 'overview'}) %}{% endif %}
-{% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'نمایندگان مصرفی', 'href': '/finance/payg', 'icon': 'payg'}) %}{% endif %}
+{% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'نمایندگان مصرفی (PAYG)', 'href': '/finance/payg', 'icon': 'payg'}) %}{% endif %}
 {% if report_links %}{{ page_links(report_links) }}{% endif %}
 {% include "_finance_reports.html" %}
 
@@ -145,7 +145,7 @@
                       data-reject-label="سفارش {{ o.id | num }}، {{ o.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
               {% endif %}
               <form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="این سفارش لغو شود؟" data-confirm-title="لغو سفارش" data-confirm-warn="1" data-confirm-label="لغو">
-                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو</button>
+                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('cancel', 'btn-ico') }}لغو</button>
               </form>
             {% elif o.status in ['paid','awaiting_approval','delivering'] %}
               {% if o.id in (stuck_order_ids or []) %}
@@ -165,7 +165,7 @@
                 <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
               </form>
               <form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="این سفارش لغو شود؟" data-confirm-title="لغو سفارش" data-confirm-warn="1" data-confirm-label="لغو">
-                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو</button>
+                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('cancel', 'btn-ico') }}لغو</button>
               </form>
               {% endif %}
             {% elif o.status in ['pending','awaiting_receipt'] %}
@@ -176,11 +176,11 @@
                 <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
               </form>
               <form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="این سفارش لغو شود؟" data-confirm-title="لغو سفارش" data-confirm-warn="1" data-confirm-label="لغو">
-                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو</button>
+                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('cancel', 'btn-ico') }}لغو</button>
               </form>
             {% elif o.status == 'rejected' %}
               <form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="این سفارش لغو شود؟" data-confirm-title="لغو سفارش" data-confirm-warn="1" data-confirm-label="لغو">
-                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو</button>
+                <button class="btn btn-ghost btn-sm" type="submit">{{ icon('cancel', 'btn-ico') }}لغو</button>
               </form>
             {% endif %}
           {% endcall %}

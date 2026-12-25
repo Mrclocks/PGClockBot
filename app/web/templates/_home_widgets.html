@@ -185,7 +185,7 @@
     {%- endif %}
     {%- endfor %}
   </div>
-  <form method="post" action="/inbox/dismiss" class="card-rows page-more-rows">
+  <form method="post" action="/inbox/dismiss" class="card-actions">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
     <input type="hidden" name="alert_key" value="home_setup">
     <input type="hidden" name="mode" value="forever">

@@ -38,27 +38,20 @@ class PageHeaderTests(unittest.TestCase):
         self.assertNotIn("/help/plans/", more)
         self.assertIn('class="page-help-btn" href="/help/plans/"', html.split("</h1>", 1)[1])
 
-    def test_a_page_without_actions_has_only_the_panel_search(self) -> None:
+    def test_a_page_without_actions_has_no_actions_box(self) -> None:
         html = render("{{ page_header('users', 'گزارش کارکنان') }}")
         self.assertNotIn("page-more", html)
-        actions = html.split('class="page-head-actions page-head-actions--search"', 1)[1]
-        self.assertEqual(actions.count("<button"), 1)
-        self.assertIn('aria-label="جستجو در پنل" data-panel-search-open', actions)
+        self.assertNotIn("page-head-actions", html)
 
-    def test_a_page_with_its_own_search_has_the_panel_search_in_its_menu(self) -> None:
-        html = render("{{ page_header('trust', 'اعتماد مشتریان', own_search=true) }}")
-        self.assertNotIn('class="page-search-btn"', html)
-        menu = html.split('class="page-more"', 1)[1].split("</div>", 1)[0]
-        self.assertEqual(menu.count("data-panel-search-open"), 1)
-        self.assertIn('data-modal-open="modal-page-more"', html)
-
-    def test_the_dashboard_title_leaves_the_search_to_the_dashboard_header(self) -> None:
-        self.assertNotIn("data-panel-search-open", render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
+    def test_the_panel_search_is_the_header_circle_of_every_page_never_a_part_of_one_page(self) -> None:
+        for slots in ("", "{% if slot == 'more' %}<button class=\"btn\">x</button>{% endif %}"):
+            with self.subTest(slots=slots):
+                html = render("{% call(slot) page_header('trust', 'اعتماد مشتریان') %}" + slots + "{% endcall %}")
+                self.assertNotIn("data-panel-search-open", html)
 
     def test_help_alone_is_a_small_question_mark_and_no_menu(self) -> None:
         html = render("{{ page_header('plans', 'پلن‌ها', help='plans') }}")
         self.assertNotIn("modal-page-more", html)
-        self.assertIn("page-head-actions--search", html)
         self.assertIn('class="page-help-btn" href="/help/plans/" aria-label="راهنمای پلن‌ها"', html)
 
     def test_a_primary_action_alone_has_no_menu(self) -> None:
@@ -82,6 +75,8 @@ class PageHeaderTests(unittest.TestCase):
         self.assertIn("page-head--detail", html)
         self.assertIn('href="/settings"', html)
         self.assertIn('aria-label="بازگشت به تنظیمات ربات"', html)
+        capsule = html.split('class="page-head-main"', 1)[1]
+        self.assertLess(capsule.index("page-back"), capsule.index("page-title"), "the arrow starts the title's own capsule")
 
     def test_the_dashboard_keeps_its_title_out_of_the_capsule(self) -> None:
         self.assertIn('data-page-head="flow"', render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
@@ -102,22 +97,6 @@ class PageHeaderTests(unittest.TestCase):
         (words,) = SPAN.finditer(html)
         self.assertEqual(words["text"], "کاربر جدید")
         self.assertNotIn("aria-hidden", words["attrs"])
-
-    def test_a_phone_header_never_holds_more_than_two_circles(self) -> None:
-        def header(*slots: str) -> str:
-            return render(
-                "{% call(slot) page_header('users', 'مشتری‌ها') %}"
-                + "".join(f"{{% if slot == '{s}' %}}<button class=\"btn\">{s}</button>{{% endif %}}" for s in slots)
-                + "{% endcall %}"
-            )
-
-        search = 'class="page-search-btn"'
-        self.assertIn(search, header("primary"))
-        self.assertIn(search, header("more"))
-        full = header("primary", "more")
-        self.assertNotIn(search, full)
-        menu = full.split('class="page-more"', 1)[1].split("</div>", 1)[0]
-        self.assertIn("data-panel-search-open", menu, "the panel search is a row of «⋯» then")
 
     def test_action_labels_follow_their_own_reading_direction(self) -> None:
         html = render("{{ act_label('New user') }}")

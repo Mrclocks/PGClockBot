@@ -106,6 +106,8 @@ html:has(.asst-btn) .main-body { padding-bottom: calc(var(--asst-size) + var(--s
   :root { --asst-inline: var(--dock-side); --asst-bottom: var(--dock-bottom); }
   /* At the left end, with the bar giving up its width: one row of two shapes, 8 apart. */
   html:has(.asst-btn) .bottom-dock { inset-inline-end: calc(var(--dock-side) + var(--dock-h) + var(--space-1)); }
+  /* Folded, the bar draws in from the assistant's side and stays at its own end. */
+  html.hdr-folded:has(.asst-btn) .bottom-dock { --dock-tuck-start: 0px; --dock-tuck-end: var(--dock-spare); }
   html:has(.asst-btn) .main-body { padding-bottom: 0; }
   /* Steps aside together with the bar. */
   body.modal-open .asst-btn,
