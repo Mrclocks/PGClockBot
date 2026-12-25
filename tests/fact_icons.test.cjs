@@ -4,7 +4,7 @@ const test = require('node:test');
 const { nameFor, svgFor, names } = require('../app/web/static/fact-icons.js');
 
 test('a label picks the drawing of its meaning', () => {
-  const expected = { 'کیف پول': 'wallet', 'آیدی تلگرام': 'number', 'زمان ثبت': 'time', 'پلن': 'plan', 'امتیاز': 'star', 'مبلغ': 'money',
+  const expected = { 'کیف پول': 'wallet', 'آیدی تلگرام': 'number', 'نام کاربری': 'at', 'یوزرنیم': 'at', 'زمان ثبت': 'time', 'پلن': 'plan', 'امتیاز': 'star', 'مبلغ': 'money',
                      'اعتماد رسید': 'shield', 'تاریخ': 'day', 'پشتیبانی': 'text', 'مشتری': 'user' };
   Object.entries(expected).forEach(([label, name]) => assert.equal(nameFor(label), name, label));
 });

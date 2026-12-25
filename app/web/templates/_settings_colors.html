@@ -25,17 +25,10 @@
     <p class="muted colors-tab-caption">{{ tab_caption }}</p>
     {% endif %}
 
-    <div class="colors-groups-stack">
+    <div class="ds"><div class="fold-list colors-groups-stack">
       {% for group_name, items in tab_groups %}
-      <details class="colors-group-details card settings-card"{% if loop.first %} open{% endif %}>
-        <summary class="colors-group-summary">
-          <span class="colors-group-summary-inner">
-            <h2>{{ group_name }}</h2>
-            <span class="colors-group-chevron" aria-hidden="true">
-              {{ icon('chev-down', 'ico colors-chevron-ico') }}
-            </span>
-          </span>
-        </summary>
+      <details class="ds-fold"{% if loop.first %} open{% endif %}>
+        <summary><span class="ds-fold-copy"><strong>{{ group_name }}</strong></span><span class="ds-fold-chev" aria-hidden="true">{{ icon('chev-down') }}</span></summary>
         <div class="btn-color-grid colors-group-grid">
           {% for item in items %}
           {% set cur = values.get(item.key, item.default) %}
@@ -61,7 +54,7 @@
         </div>
       </details>
       {% endfor %}
-    </div>
+    </div></div>
 
     {% if dynamic_color_rows %}
     {% set tab_dynamic = dynamic_color_rows | selectattr('tab', 'equalto', tab_id) | list %}

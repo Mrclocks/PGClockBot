@@ -102,6 +102,32 @@ async def check_pg_connection(
         }
 
 
+# The work beside «مالی», in the order it is shown: key, words after the number, second line, page, tone.
+_MONEY_WORK = (
+    ("pending", "رسید در انتظار", "تأیید یا رد پرداخت‌ها", "/finance?tab=waiting", "warn"),
+    ("delivery", "تحویل ناموفق", "پرداخت شده، ولی سرویس به مشتری نرسیده", "/finance?tab=delivery", "err"),
+    ("cancellations", "درخواست لغو", "تأیید یا رد لغو سرویس", "/finance?tab=cancellations", "warn"),
+    ("emergency", "سرویس اضطراری", "درخواست منتظر جواب", "/emergency", "warn"),
+)
+
+
+async def _money_work(session: AsyncSession, reseller_id: int | None) -> dict[str, int]:
+    """The counts of ``_MONEY_WORK`` for one shop, by the same queries as the menu."""
+    queries = count_queries(reseller_id)
+    counts = {"pending": await count_pending_receipts(session, shop_id=reseller_id)}
+    for key in ("delivery", "cancellations", "emergency"):
+        _need, query = queries[key]
+        counts[key] = int((await session.execute(query)).scalar() or 0)
+    return counts
+
+
+def _money_work_entries(counts: dict[str, int]) -> list[dict[str, Any]]:
+    return [
+        {"key": key, "title": f"{to_fa_digits(counts[key])} {words}", "detail": detail, "href": href, "tone": tone}
+        for key, words, detail, href, tone in _MONEY_WORK if counts[key]
+    ]
+
+
 async def build_action_center(
     session: AsyncSession,
     *,
@@ -112,15 +138,13 @@ async def build_action_center(
 
     Each count is the one the menu shows beside «مالی» (``nav_work_counts.count_queries``), so the two never disagree.
     """
-    queries = {kind: query for kind, (_need, query) in count_queries(reseller_id).items()}
     expire_days = max(1, min(30, int(expire_days or 3)))
 
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)
     )
-    pending = await count_pending_receipts(session, shop_id=reseller_id)
+    work = await _money_work(session, reseller_id)
     tickets = int((await session.execute(tickets_q)).scalar() or 0)
-    failures = int((await session.execute(queries["delivery"])).scalar() or 0)
 
     # Expiring: only scan services that could expire in-window (created within
     # max plan length), instead of loading the full service table.
@@ -181,49 +205,7 @@ async def build_action_center(
     )
     expiring += int((await session.execute(synced_q)).scalar() or 0)
 
-    items: list[dict[str, Any]] = []
-    if pending:
-        items.append(
-            {
-                "key": "pending",
-                "title": f"{to_fa_digits(pending)} رسید در انتظار",
-                "detail": "تأیید یا رد پرداخت‌ها",
-                "href": "/finance?tab=waiting",
-                "tone": "warn",
-            }
-        )
-    if failures:
-        items.append(
-            {
-                "key": "delivery",
-                "title": f"{to_fa_digits(failures)} تحویل ناموفق",
-                "detail": "پرداخت شده، ولی سرویس به مشتری نرسیده",
-                "href": "/finance?tab=delivery",
-                "tone": "err",
-            }
-        )
-    cancellations = int((await session.execute(queries["cancellations"])).scalar() or 0)
-    if cancellations:
-        items.append(
-            {
-                "key": "cancellations",
-                "title": f"{to_fa_digits(cancellations)} درخواست لغو",
-                "detail": "تأیید یا رد لغو سرویس",
-                "href": "/finance?tab=cancellations",
-                "tone": "warn",
-            }
-        )
-    emergency = int((await session.execute(queries["emergency"])).scalar() or 0)
-    if emergency:
-        items.append(
-            {
-                "key": "emergency",
-                "title": f"{to_fa_digits(emergency)} سرویس اضطراری",
-                "detail": "درخواست منتظر جواب",
-                "href": "/emergency",
-                "tone": "warn",
-            }
-        )
+    items = _money_work_entries(work)
     if tickets:
         items.append(
             {
@@ -288,11 +270,11 @@ async def build_action_center(
         )
 
     return {
-        "pending": pending,
+        "pending": work["pending"],
         "tickets": tickets,
-        "failures": failures,
-        "cancellations": cancellations,
-        "emergency": emergency,
+        "failures": work["delivery"],
+        "cancellations": work["cancellations"],
+        "emergency": work["emergency"],
         "expiring": expiring,
         "low_volume": low_volume,
         "shop_review": shop_review,

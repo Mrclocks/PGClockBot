@@ -26,11 +26,11 @@ from app.db.models import (
     RandomDiscount,
 )
 from app.services.authz import authz_from_staff, can_shop
+from app.services.date_display import format_date
 from app.services.gift_plans import not_gift_order
+from app.services.numbers import to_fa_digits
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
-from app.services.date_display import format_date
-from app.services.numbers import to_fa_digits
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 PURCHASE_TYPES = {
@@ -165,7 +165,7 @@ def _id_list(values, *, noun: str, limit: int) -> list[int]:
             raise ValueError(f"{noun} انتخاب‌شده نامعتبر است")
         ids.add(int(text))
     if len(ids) > limit:
-        raise ValueError(f"حداکثر {limit} {noun} برای یک کد قابل انتخاب است")
+        raise ValueError(f"حداکثر {to_fa_digits(limit)} {noun} برای یک کد قابل انتخاب است")
     return sorted(ids)
 
 

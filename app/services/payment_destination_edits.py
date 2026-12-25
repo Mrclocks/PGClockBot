@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import payment_destinations as pd
+from app.services.numbers import to_fa_digits
 
 Item = dict[str, Any]
 Loader = Callable[..., Awaitable[list[Item]]]
@@ -42,7 +43,7 @@ FIELD_LABELS = {
     "asset": "ارز", "network": "شبکه", "address": "آدرس",
 }
 
-FULL_LIST = f"حداکثر {pd.MAX_ITEMS} مورد در این فهرست جا می‌شود."
+FULL_LIST = f"حداکثر {to_fa_digits(pd.MAX_ITEMS)} مورد در این فهرست جا می‌شود."
 NOT_FOUND = "این مورد دیگر در فهرست نیست."
 DUPLICATE = "این مورد قبلاً در فهرست هست."
 

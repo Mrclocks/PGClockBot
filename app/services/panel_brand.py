@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import DATA_DIR
 from app.db.models import ResellerSetting, Setting
+from app.services.numbers import to_fa_digits
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.users import set_settings_bulk
@@ -139,7 +140,7 @@ def clean_brand_name(raw: object) -> str:
     text = " ".join(str(raw or "").split())
     text = "".join(ch for ch in text if unicodedata.category(ch) not in {"Cc", "Cf", "Zl", "Zp"})
     if len(text) > NAME_MAX:
-        raise BrandError(f"نام برند حداکثر {NAME_MAX} نویسه باشد")
+        raise BrandError(f"نام برند حداکثر {to_fa_digits(NAME_MAX)} نویسه باشد")
     return text
 
 

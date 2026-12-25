@@ -609,9 +609,9 @@
           </select>
           <small class="muted">بسته فقط روی سرویس‌های همین پلن دیده می‌شود.</small>
         </label>
-        <label class="form-field">دسته‌ی بسته
+        <label class="form-field">دستهٔ بسته
           <select name="category_id" id="service-addon-category" data-plan-category-select data-category-audience="users">
-            <option value="">عمومی (همه‌ی دسته‌ها)</option>
+            <option value="">عمومی (همهٔ دسته‌ها)</option>
             {% for c in plan_categories or [] %}
               {% if c.is_active and (c.audience or 'users') == 'users' %}
               <option value="{{ c.id }}">{{ c.name }}</option>
@@ -645,7 +645,7 @@
           <input name="sort_order" id="service-addon-sort" type="number" value="0" />
         </label>
         <label class="form-field">توضیح (اختیاری)
-          <input name="description" id="service-addon-desc" maxlength="255" placeholder="نمایش در بات" />
+          <input name="description" id="service-addon-desc" maxlength="255" placeholder="نمایش در ربات" />
         </label>
       </div>
       </div></section>

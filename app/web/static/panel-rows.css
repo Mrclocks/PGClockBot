@@ -434,8 +434,6 @@
 .card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
 .card-row .status-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
-/* A value to copy: its capsule ends as far from the card's edge as from the row's lines. */
-.card-row--copy > .magic-link-copy { margin-inline-end: calc(-1 * var(--space-1)); }
 .card-row .li-go, a.card-row > .card-row-end { margin-inline-end: var(--chev-pull); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }
 

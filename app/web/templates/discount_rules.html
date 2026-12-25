@@ -170,7 +170,7 @@
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/discount-rules'), 'تخفیف‌ها') }}{% endif %}
 
-<form method="post" action="/discount-rules/budget" class="form-stack ds-page-form">
+<form method="post" action="/discount-rules/budget" class="form-stack ds-page-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('بودجه', extra_class='ds-sec-first') %}
     <label class="form-field">بودجهٔ ماهانهٔ تخفیف خودکار
@@ -197,7 +197,7 @@
       {% set purchases %}{% for e in (r.events or '').split(',') %}{{ event_labels.get(e, e) }}{% if not loop.last %}، {% endif %}{% endfor %}{% endset %}
       <tr>
         <td class="li-title"><span dir="auto">{{ r.name }}</span></td>
-        <td class="cell-tight li-value"><bdi dir="ltr">{% if r.mode == 'fixed' %}{{ r.fixed_amount | money }}{% else %}{{ views[r.id].percent | fa }}%{% endif %}</bdi></td>
+        <td class="cell-tight li-value"><bdi dir="ltr">{% if r.mode == 'fixed' %}{{ r.fixed_amount | money }}{% else %}{{ views[r.id].percent | fa }}٪{% endif %}</bdi></td>
         <td class="col-hide-sm li-sub">{{ audience_labels.get(r.audience, r.audience) }} · {{ purchases }}</td>
         <td class="li-wide col-hide-sm">{{ r.used_count | num }}{% if r.max_uses is not none %} از {{ r.max_uses | num }}{% endif %}</td>
         {% set result = rule_results.get(r.id) %}
@@ -241,7 +241,7 @@
       {% set p = programs.get(trigger) %}
       <tr>
         <td class="li-title"><span>{{ label }}</span></td>
-        <td class="cell-tight li-value">{% if p %}<bdi dir="ltr">{{ p.percent | num }}%</bdi>{% endif %}</td>
+        <td class="cell-tight li-value">{% if p %}<bdi dir="ltr">{{ p.percent | num }}٪</bdi>{% endif %}</td>
         <td class="col-hide-sm li-sub">{% if p %}{{ p.valid_days | num }} روز{% endif %}</td>
         {% set result = coupon_results.get(trigger) %}
         <td class="col-hide-sm li-sub">{% if result and result.issued %}{{ result.issued | num }} صادر · {{ result.used | num }} استفاده{% if result.sales %} · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% endif %}{% endif %}</td>

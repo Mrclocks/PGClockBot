@@ -179,6 +179,7 @@
 .ds .ds-toggle-body > * { margin-block: 0; }
 /* A page form built of sections keeps the section gap to the box after it. */
 .ds .ds-page-form { margin: 0 0 var(--sec-gap); }
+.ds .form-stack.ds-page-form { gap: var(--section-gap); }
 /* While it is off only the title row shows: a card whose one body is hidden is not drawn. */
 .ds .ds-card:has(> [data-ds-show-when][hidden]:only-child) { display: none; }
 .ds .ds-sec:has(> .ds-card > [data-ds-show-when][hidden]:only-child) > .ds-sec-head { margin-bottom: 0; }
@@ -459,10 +460,7 @@
 .ds .ds-tag:has(input:focus-visible), .ds .ui-switch-chip:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* Counters. */
-.ds .ds-meta {
-  min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--space-0);
-}
-.ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
+.ds .ds-meta { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* A word beside a name («پر مصرف»، «آزمایشی»): coloured, without a capsule, like every state. */
 .ds .ds-badge { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; white-space: nowrap; }
 .ds .ds-badge[data-tone="warn"] { color: var(--warn-fg); }
@@ -509,7 +507,7 @@
 .ds .ds-chev { width: 18px; height: 18px; fill: none; stroke: var(--muted-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--motion-fast); flex: 0 0 auto; }
 .ds .ds-acc[open] .ds-chev { transform: rotate(-90deg); }
 .ds .ds-acc.is-risk summary { color: var(--destructive-fg); }
-.ds .ds-acc.is-risk .ds-meta { background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive-fg); }
+.ds .ds-acc.is-risk .ds-meta { color: var(--destructive-fg); }
 /* «تنظیمات بیشتر» as the last row of a padded card: edge to edge and flush with the card's bottom, so its
    title stands in the middle between the line and the card's edge. Its fields keep the card's padding. */
 .ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child { margin-inline: calc(-1 * var(--box-pad)); margin-block: 0 calc(-1 * var(--box-pad)); }
@@ -549,21 +547,18 @@
 .ds .ds-pack-amt input { padding-inline: var(--space-2); }
 .ds .ds-pack-amt .ds-unit-label { display: none; }
 .ds .ds-del {
-  width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 1px solid transparent; background: none;
-  color: var(--destructive-fg); cursor: pointer; justify-self: center;
+  width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 0; background: var(--fill);
+  color: var(--foreground); cursor: pointer; justify-self: center;
 }
 .ds .ds-del svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) and (pointer: fine) {
   .ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 }
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
+.ds .ds-add[hidden] { display: none; }
 .ds .ds-add {
   gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-radius: var(--control-radius); background: var(--fill);
   font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--foreground); cursor: pointer;
-}
-.ds .pay-dest-add-row {
-  min-height: var(--ctl-h); border-radius: var(--control-radius); border: 1px solid var(--edge) !important; background: none;
-  color: var(--sel-fg); font-size: var(--fs-3); font-weight: var(--btn-fw);
 }
 .ds.extra-packs-editor, .ds .extra-packs-editor { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds.extra-packs-editor[hidden], .ds .extra-packs-editor[hidden] { display: none; }
