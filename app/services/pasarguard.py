@@ -240,6 +240,19 @@ def _is_absent_lookup(exc: BaseException) -> bool:
     )
 
 
+def _admin_write_paths(admin: dict[str, Any], username: str) -> list[str]:
+    """Where to change ``admin``: by id (case-safe), then by its exact name.
+
+    The bare ``/api/admin/{…}`` is never used: PasarGuard 5 reads the segment as a name and
+    PasarGuard 6 as an id, so an all-digit name there would reach a different admin.
+    """
+    exact = quote(str(admin.get("username") or username).strip(), safe="")
+    paths = [f"/api/admin/by-username/{exact}"]
+    if admin.get("id") is not None:
+        paths.insert(0, f"/api/admin/by-id/{int(admin['id'])}")
+    return paths
+
+
 def is_panel_outage(exc: BaseException) -> bool:
     """Unreachable panel or gateway error, as opposed to a definite answer."""
     if isinstance(exc, PasarGuardError):
@@ -967,7 +980,8 @@ class PasarGuardClient:
         return await self.request("GET", "/api/node/usage", params={"node_id": node_id, **query})
 
     async def get_admin_usage(self, username: str, **query: Any) -> Any:
-        return await self.request("GET", f"/api/admin/{quote(username, safe='')}/usage", params=query)
+        """Traffic of one admin's users. PasarGuard 6 reads the bare ``/api/admin/{…}/usage`` segment as an id."""
+        return await self.request("GET", f"/api/admin/by-username/{quote(username, safe='')}/usage", params=query)
 
     async def get_user_templates(self) -> Any:
         return await self.request("GET", "/api/user_templates")
@@ -1230,22 +1244,8 @@ class PasarGuardClient:
                 "راه حل: لیست ادمین‌ها را رفرش کنید و دوباره تلاش کنید.",
                 404,
             )
-        admin_id = admin.get("id")
-        exact = str(admin.get("username") or uname).strip()
         errors: list[str] = []
-        if admin_id is not None:
-            try:
-                return await self.request(
-                    "PUT", f"/api/admin/by-id/{int(admin_id)}", json=payload
-                )
-            except PasarGuardError as e:
-                if e.status_code not in (404, 405):
-                    raise
-                errors.append(str(e))
-        for path in (
-            f"/api/admin/by-username/{exact}",
-            f"/api/admin/{exact}",
-        ):
+        for path in _admin_write_paths(admin, uname):
             try:
                 return await self.request("PUT", path, json=payload)
             except PasarGuardError as e:
@@ -1268,15 +1268,10 @@ class PasarGuardClient:
         admin = await self.get_admin(uname)
         if not admin:
             raise PasarGuardError(f"ادمین «{uname}» در پاسارگارد یافت نشد", 404)
-        admin_id = admin.get("id")
-        exact = quote(str(admin.get("username") or uname).strip(), safe="")
-        paths = [f"/api/admin/by-username/{exact}/reset", f"/api/admin/{exact}/reset"]
-        if admin_id is not None:
-            paths.insert(0, f"/api/admin/by-id/{int(admin_id)}/reset")
         last: PasarGuardError | None = None
-        for path in paths:
+        for path in _admin_write_paths(admin, uname):
             try:
-                return await self.request("POST", path)
+                return await self.request("POST", f"{path}/reset")
             except PasarGuardError as exc:
                 if exc.status_code not in (404, 405):
                     raise
@@ -1291,23 +1286,13 @@ class PasarGuardClient:
         admin = await self.get_admin(uname)
         if not admin:
             raise PasarGuardError(f"ادمین «{uname}» در پاسارگارد یافت نشد", 404)
-        admin_id = admin.get("id")
-        exact = str(admin.get("username") or uname).strip()
-        if admin_id is not None:
-            try:
-                return await self.request("DELETE", f"/api/admin/by-id/{int(admin_id)}")
-            except PasarGuardError as e:
-                if e.status_code not in (404, 405):
-                    raise
-        for path in (
-            f"/api/admin/by-username/{exact}",
-            f"/api/admin/{exact}",
-        ):
+        for path in _admin_write_paths(admin, uname):
             try:
                 return await self.request("DELETE", path)
             except PasarGuardError as e:
                 if e.status_code not in (404, 405):
                     raise
+        exact = str(admin.get("username") or uname).strip()
         raise PasarGuardError(
             f"حذف ادمین «{exact}» ناموفق بود. "
             "علت محتمل: ادمین مالک یا دسترسی ناکافی. "
