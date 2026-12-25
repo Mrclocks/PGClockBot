@@ -57,16 +57,12 @@
       + (item.can_void ? R.dangerButtonHtml(item.open_void ? "staff-void-resume" : "staff-void", item.id, "cancel", item.open_void ? "ادامهٔ ابطال" : "ابطال پرداخت") : "");
   }
 
-  function checkHtml(name, label, on) {
-    return `<label class="check-row"><input type="checkbox" name="${esc(name)}" data-input="staff-form"${on ? " checked" : ""}><span>${esc(label)}</span></label>`;
-  }
-
   function voidHtml(item, draft) {
     const text = item.is_topup
       ? "مبلغ از کیف پول مشتری کم می‌شود. اگر خرج شده باشد، انجام نمی‌شود."
       : "سرویس این پرداخت غیرفعال می‌شود و برگشت ندارد.";
     return `<form data-form="staff-void"><p class="lead">${esc(text)}</p><div class="form-card">${people.reasonFieldHtml(draft.reason)}
-        ${item.is_topup ? "" : checkHtml("refund", "برگشت مبلغ به کیف پول", draft.refund)}${checkHtml("fake", "رسید جعلی بود (امتیاز اعتماد کم می‌شود)", draft.fake)}</div>
+        ${item.is_topup ? "" : people.checkHtml("refund", "برگشت مبلغ به کیف پول", draft.refund)}${people.checkHtml("fake", "رسید جعلی بود (امتیاز اعتماد کم می‌شود)", draft.fake)}</div>
       ${people.submitHtml("cancel", "ابطال پرداخت", "is-soft-danger")}</form>`;
   }
 

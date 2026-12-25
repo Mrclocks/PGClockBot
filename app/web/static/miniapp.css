@@ -347,6 +347,8 @@ button.sales-card { cursor: pointer; }
 
 /* ---------- shortcuts and figures: small cards of 22 ---------- */
 .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
+.tiles[data-cols] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tile {
   position: relative; min-width: 0; padding: var(--space-2) var(--space-0); display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
   border: 0; border-radius: var(--inner-radius); background: var(--card); color: var(--fg); font-size: var(--fs-2); font-weight: 600; cursor: pointer;
@@ -493,6 +495,7 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
   font-size: var(--fs-3); line-height: 22px; text-align: start; cursor: pointer;
 }
 /* The words of two lines sit a little lower than their boxes, so the box starts higher. */
+.switch-row:not(.is-two) { padding-block: calc((var(--row-h) - var(--ctl-h)) / 2); }
 .list-row.is-two { min-height: var(--row2-h); padding-block-end: calc(var(--space-1) - 1px); }
 .list-row.has-tile { gap: var(--space-1_5); }
 .list-row.has-tile.is-two { min-height: var(--tile2-h); }
@@ -526,7 +529,8 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 .row-value.is-warn { color: var(--warn); }
 .row-value.is-danger { color: var(--danger); }
 .row-end .badge { font-size: var(--fs-2); line-height: 20px; }
-.row-when, .has-tile .row-value { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.row-when, .has-tile .row-value:not(.is-danger, .is-warn) { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
+.has-tile .row-value:is(.is-danger, .is-warn) { font-size: var(--fs-2); font-weight: 600; }
 /* A named value: the name is quiet and the value is what is read. */
 .list-row.is-fact .row-title { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 400; overflow: visible; }
 .list-row.is-fact .row-value { font-size: var(--fs-3); font-weight: 600; }
@@ -698,7 +702,7 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 }
 .search-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--fg); }
 /* An empty box that follows its text's direction has none yet: its hint reads as Persian. */
-:is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
+:is(input, textarea):is([dir="auto"], [data-input="staff-form"]):placeholder-shown { direction: rtl; }
 /* How many and in what order stand close under the search they belong to. */
 #staff-list:has(> .group > .group-head) { margin-top: calc(-1 * var(--space-1_5)); }
 /* The search of a staff list and its filter, in one line. */
@@ -781,7 +785,9 @@ form { display: flex; flex-direction: column; gap: var(--space-2_5); }
 :is(.form-field, .code-line, .stepper) :is(input, textarea):focus { box-shadow: inset 0 0 0 2px var(--accent-line); outline: none; }
 /* A figure and its unit in one capsule. */
 .unit-field { position: relative; display: block; }
-.unit-field input { padding-inline: var(--space-2) calc(var(--space-3) * 3); text-align: right; }
+.form-field input[inputmode="numeric"] { text-align: right; }
+.unit-field input { padding-inline: var(--space-2) calc(var(--space-3) * 3); }
+.unit-field input[dir="ltr"] { padding-inline: calc(var(--space-3) * 3) var(--space-2); }
 .unit-field small { position: absolute; inset-inline-end: var(--space-2); top: 0; height: 100%; display: flex; align-items: center; color: var(--muted-fg); font-size: var(--fs-2); pointer-events: none; }
 .check-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-h); }
 /* The panel's own round (one of many) and square (on or off) marks instead of the phone's. */

@@ -161,10 +161,11 @@
     ["shop", { parent: "settings", tab: "settings" }],
     ["account", { parent: "settings", tab: "settings" }],
     ["desk-ticket", { parent: "customers", tab: "customers" }],
+    ...Object.keys(root.PGMini.STORE_VIEWS).map((view) => [view, { parent: "store", tab: "store" }]),
   ]);
   const VIEW_NAMES = { home: "خانه", customers: "مشتری‌ها", finance: "مالی", store: "فروشگاه", settings: "تنظیمات",
     services: "سرویس‌ها", shop: "خرید سرویس", account: "حساب", support: "پشتیبانی", club: "باشگاه", wheel: "گردونه",
-    orders: "سفارش‌ها", servers: "وضعیت سرورها", subscription: "اشتراک نمایندگی" };
+    orders: "سفارش‌ها", servers: "وضعیت سرورها", subscription: "اشتراک نمایندگی", ...root.PGMini.STORE_VIEWS };
   const OWN_VIEWS = new Set(["services", "shop", "account"]);
 
   // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
@@ -207,9 +208,14 @@
     return persona() === "reseller" && commerce() && !(state.me && state.me.shop);
   }
 
+  /** A page of «فروشگاه»; the server says what each person sees on it. */
+  function isStoreView(view) {
+    return Object.prototype.hasOwnProperty.call(root.PGMini.STORE_VIEWS, view);
+  }
+
   function viewAllowed(view) {
     // The server decides who answers tickets; the screen shows its answer (including a refusal).
-    if (view === "desk-ticket") return isStaff();
+    if (view === "desk-ticket" || isStoreView(view)) return isStaff();
     if (view === "subscription") return hasSubscription();
     if (VIEW_SECTIONS.has(view) && !can(VIEW_SECTIONS.get(view))) return false;
     if (SUB_VIEWS.has(view) || (isStaff() && OWN_VIEWS.has(view))) return commerce();
@@ -372,7 +378,7 @@
     if (next === "orders") state.orders = null;
     if (next === "servers") state.servers = null;
     if (next === "customers") state.desk = null;
-    if (next === "customers" || next === "finance") desk.reset();
+    if (next === "customers" || next === "finance" || next === "store") desk.reset();
     if (next === "desk-ticket") desk.showSupport();
     state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
     state.deskTicket = null;
@@ -584,7 +590,7 @@
     const bell = R.headButtonHtml("bell", "منتظر شما", "staff-work", { count });
     const ownPackage = hasSubscription() ? resource("resub") : null;
     return staffView(R.brandHeaderHtml(brand(), bell, desk.searchButtonHtml()), (data) => S.homeHtml({
-      ops: data, capacity: ownPackage && ownPackage.status === "ready" ? ownPackage.data : null, canBuy: commerce() && can("shop"),
+      ops: data, capacity: ownPackage && ownPackage.status === "ready" ? ownPackage.data : null,
     }));
   }
 
@@ -603,7 +609,12 @@
   }
 
   function storeViewHtml() {
-    return staffView(areaHead("فروشگاه"), S.storeHtml);
+    return staffView(areaHead("فروشگاه"), () => desk.storeHtml());
+  }
+
+  function storePageViewHtml() {
+    const { view } = state;
+    return staffView(R.headHtml({ title: VIEW_NAMES[view], back: VIEW_NAMES[backView(view)] || "", endHtml: desk.storeAddHtml(view) }), () => desk.storePageHtml(view));
   }
 
   /** What a shop's owner has here as a customer of their own; the platform admin buys nothing in the Mini App. */
@@ -1265,6 +1276,7 @@
     servers: serversViewHtml,
     wheel: wheelViewHtml,
     "desk-ticket": deskTicketViewHtml,
+    ...Object.fromEntries(Object.keys(root.PGMini.STORE_VIEWS).map((view) => [view, storePageViewHtml])),
   };
 
   function renderView() {

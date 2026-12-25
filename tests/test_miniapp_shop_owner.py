@@ -178,7 +178,8 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(body["can_review"])
         self.assertEqual([(row["key"], row["count"]) for row in body["work"]], [("pending", 1)])
         self.assertEqual(len(body["trend"]), 7)
-        self.assertEqual(set(body["rights"]), {"customers", "orders", "payments", "report"})
+        self.assertEqual(set(body["rights"]), {"customers", "orders", "payments", "report", "resellers"})
+        self.assertFalse(body["rights"]["resellers"])
         # The platform's own pages are never offered to a shop.
         self.assertNotIn("resellers", [page["id"] for pages in body["pages"].values() for page in pages])
 

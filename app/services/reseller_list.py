@@ -146,3 +146,17 @@ async def reseller_page(
         plain = select(BotUser).where(is_reseller).order_by(*_plain_order(sort, newest))
         rows = [ResellerRow(user=user) for user in await session.scalars(plain.offset(index * size).limit(size))]
     return ResellerPage(rows=rows, index=index, count=count, total=total, sort=sort)
+
+
+@dataclass(frozen=True, slots=True)
+class ResellerFigures:
+    customers: int
+    sales: int
+
+
+async def reseller_figures(session: AsyncSession, shop_id: int, *, now: datetime | None = None) -> ResellerFigures:
+    """The two numbers of one reseller, counted as the sorted list counts them."""
+    people, sales = _customer_counts(), _sales(now or datetime.now(timezone.utc))
+    customers = await session.scalar(select(people.c.customers).where(people.c.shop_id == int(shop_id)))
+    amount = await session.scalar(select(sales.c.sales).where(sales.c.shop_id == int(shop_id)))
+    return ResellerFigures(int(customers or 0), int(amount or 0))
