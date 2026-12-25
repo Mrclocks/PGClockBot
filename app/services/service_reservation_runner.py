@@ -65,6 +65,7 @@ from app.services.service_reservation_settings import (
 )
 from app.services.service_reservations import PANEL_ERRORS, _panel_for_shop, refund_reservation
 from app.services.service_scope import service_shop_id
+from app.services.switched_off import is_switched_off
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -173,6 +174,9 @@ async def _activate_if_due(
     sync_service_quota_cache(service, info)
     await session.commit()
     now = datetime.now(timezone.utc)
+    if is_switched_off(info):
+        # Off by staff: the paid period starts when they turn the service on again.
+        return
     if not is_due(info, terms, policy, now):
         await _remind(session, row, service, payer, info, policy, now)
         return

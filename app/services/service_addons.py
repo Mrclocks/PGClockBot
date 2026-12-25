@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,6 +39,7 @@ from app.services.formatting import (
 )
 from app.services.form_fields import form_values
 from app.services.numbers import to_fa_digits
+from app.services.pasarguard import PasarGuardError
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -57,6 +59,7 @@ from app.services.service_addon_eligibility import addon_refusal, ended_from_cac
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.service_live_info import validate_service_info
 from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
+from app.services.switched_off import assert_service_switched_on, is_switched_off
 from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
@@ -1099,6 +1102,22 @@ async def validate_addon_selection(
     return addon_terms(pack)
 
 
+async def assert_pack_sale_open(session: AsyncSession, service: UserService, *, shop_id: int | None) -> None:
+    """Refuse a pack for a service staff turned off, before an order is made.
+
+    A panel that does not answer refuses nothing: the pack is applied to the live user later anyway.
+    """
+    from app.services.pasarguard import get_pg, get_pg_for_reseller
+
+    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    try:
+        info = await pg.get_user_by_id(int(service.pg_user_id or 0))
+    except (PasarGuardError, httpx.HTTPError, TimeoutError):
+        log.warning("pack sale: live state unreadable service=%s", service.id, exc_info=True)
+        return
+    assert_service_switched_on(info)
+
+
 async def preview_addon(
     session: AsyncSession,
     *,
@@ -1116,6 +1135,7 @@ async def preview_addon(
     )
     pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
     info = await pg.get_user_by_id(service.pg_user_id)
+    assert_service_switched_on(info)
     live = validate_service_info(info)
     if not live.get("error"):
         refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_panel(live))
@@ -1569,7 +1589,8 @@ async def _apply_pack_to_service(
     if not isinstance(info, dict):
         raise ValueError("کاربر پاسارگارد یافت نشد")
 
-    payload: dict[str, Any] = {"status": "active"}
+    # A pack or gift is added to a service staff turned off without turning it on again.
+    payload: dict[str, Any] = {} if is_switched_off(info) else {"status": "active"}
     expire_ts = None
     data_limit_bytes = None
     current_limit: int | None = None

@@ -29,6 +29,7 @@ from app.services.service_emergency_settings import SHOPS_KEY, EmergencyPolicy, 
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_scope import service_shop_id
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
+from app.services.switched_off import SERVICE_OFF, is_switched_off
 from app.services.users import get_setting
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 
@@ -168,7 +169,10 @@ async def request_emergency(
     await _check_eligible(session, user, service, policy, shop_id, now)
     if policy.price and await get_wallet_balance(session, user, shop_id=shop_id) < policy.price:
         raise EmergencyError(f"برای سرویس اضطراری {format_toman(policy.price)} موجودی کیف پول لازم است")
-    if not _ran_out(await _read_panel(session, service, shop_id), now):
+    info = await _read_panel(session, service, shop_id)
+    if is_switched_off(info):
+        raise EmergencyError(SERVICE_OFF)
+    if not _ran_out(info, now):
         raise EmergencyError("سرویس شما هنوز حجم و زمان دارد")
     row = ServiceEmergency(
         service_id=int(service.id), shop_id=shop_id, user_id=int(user.id), status=STATUS_PENDING,

@@ -40,6 +40,7 @@ from app.services.service_reservation_guard import assert_no_open_reservation, h
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
 from app.services.support_button import support_row
+from app.services.switched_off import is_switched_off
 from app.services.formatting import format_toman, parse_expire
 from app.services.users import (
     current_shop_reseller_id,
@@ -656,6 +657,8 @@ async def _process_locked(session, row, service, user, bot) -> None:
 
     sync_service_quota_cache(service, info)
     await session.commit()
+    if is_switched_off(info):
+        return
     await annotate_prices(session, list(choices.values()), shop_id=row.shop_id)
     time_done, volume_done = await _due_dimensions(
         session, row, service, user, bot, switches=switches, choices=choices, info=info, ui=ui

@@ -28,6 +28,7 @@ from app.services.new_shop_children import package_lets_children
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_SUBSCRIPTION,
+    STATUS_ACTIVE,
     compute_renew_invoice,
     get_or_create_subscription,
     get_subscription,
@@ -43,6 +44,7 @@ from app.services.pg_quota import _as_int
 from app.services.representative_rights import grant_with_package
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
+from app.services.switched_off import ADMIN_OFF, is_switched_off
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ def _extras_cleared_warning(invoice: dict) -> str | None:
 class AdminUsage:
     users: int
     used_bytes: int
+    is_off: bool = False
 
 
 @dataclass(slots=True)
@@ -230,7 +233,15 @@ async def read_admin_usage(pg_username: str) -> AdminUsage | None:
         return None
     users = _as_int(admin.get("total_users")) or _as_int(admin.get("users_count")) or 0
     used = _as_int(admin.get("used_traffic")) or _as_int(admin.get("traffic_used")) or 0
-    return AdminUsage(users=max(0, users), used_bytes=max(0, used))
+    return AdminUsage(users=max(0, users), used_bytes=max(0, used), is_off=is_switched_off(admin))
+
+
+def _is_off_by_hand(sub: PgAdminSubscription | None, usage: AdminUsage | None) -> bool:
+    """The owner turned the panel admin off: an ended or still changing subscription is the bot's own doing."""
+    return bool(
+        usage is not None and usage.is_off and sub is not None
+        and sub.access_status == STATUS_ACTIVE and not sub.access_pending
+    )
 
 
 def _pg_username(profile: ResellerProfile) -> str:
@@ -271,7 +282,7 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         )
         # Post-renew capacity (extras dropped when the target plan does not keep them).
         if blocked is None and usage is not None:
-            blocked = usage_blocker(plan, sub, usage)
+            blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage)
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
         choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
@@ -347,6 +358,8 @@ async def renew_package(
     # renew_subscription claims this same generation atomically; a stale page fails here first.
     if int(sub.renew_generation or 0) != int(generation):
         raise ValueError(STALE_PAGE)
+    if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
+        raise ValueError(ADMIN_OFF)
     await _assert_target_allowed(current=current, target=target, sub=sub, uname=uname)
     changed = _is_other_package(current, target)
     result = await renew_subscription(
