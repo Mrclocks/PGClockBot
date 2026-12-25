@@ -67,7 +67,7 @@ ACTION_LABELS = {
     "pg_role_edit": "ویرایش نقش پاسارگارد",
     "pg_role_delete": "حذف نقش پاسارگارد",
     "pg_admin_reset_usage": "ریست مصرف ادمین پاسارگارد",
-    "service_assign": "ساخت سرویس برای مشتری",
+    "plan_assign": "ساخت سرویس برای مشتری",
     "service_renew": "تمدید دستی سرویس",
     "service_extend": "تغییر مانده سرویس",
     "service_delete": "حذف سرویس",

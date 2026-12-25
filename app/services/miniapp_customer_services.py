@@ -201,6 +201,6 @@ async def assign_service(session: AsyncSession, who: MiniStaff, customer_id: int
 
     return await run_once(
         session, actor_from_staff(staff, shop_id=who.shop_id),
-        ClaimedAction("service_assign", "customer", int(customer.id), plan.name), request_key=request_key,
+        ClaimedAction("plan_assign", "customer", int(customer.id), plan.name), request_key=request_key,
         work=provision,
     )
