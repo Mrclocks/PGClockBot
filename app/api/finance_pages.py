@@ -29,7 +29,6 @@ from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
-from app.services.finance_search import order_list_query, payment_search_clause
 from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
@@ -40,8 +39,10 @@ from app.services.list_query import (
 )
 from app.services import customer_trust as trust
 from app.services.panel_sidebar_counts import refresh_work_counts
+from app.services.order_search import order_list_query, payment_search_clause
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
+from app.services.receipt_matching import receipt_matches_for_page
 from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
@@ -336,11 +337,11 @@ def register_finance_pages(app, *, render, require_staff, get_db):
 
         elif tab == "orders" and can_orders:
             rid = None if is_platform_admin(staff) else shop_owner_id(staff)
-            if rid is None and not is_platform_admin(staff):
+            if not rid and not is_platform_admin(staff):
                 ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
                 return render(request, "finance.html", ctx)
             list_q = order_list_query(rid, search_q)
-            count_q = list_q.with_only_columns(func.count(Order.id), maintain_column_froms=True).order_by(None)
+            count_q = list_q.with_only_columns(func.count(Order.id)).order_by(None)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -445,34 +446,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             )
             ctx["payment_voids"] = await list_voids(session, [int(p.id) for p in payments])
             ctx.update(await _trust_context(session, staff, authz, payments))
-            # Soft receipt match suggestions for pending payments
-            from app.services.users import on as _on
-            from app.services.receipt_matching import suggest_receipt_matches
-
-            values = ctx.get("values") or {}
-            if _on(values.get("receipt_auto_match_enabled", "1")):
-                try:
-                    window = int(values.get("receipt_match_window_minutes") or 120)
-                except Exception:
-                    window = 120
-                rid_scope = None if is_platform_admin(staff) else shop_owner_id(staff)
-                matches: dict[int, list] = {}
-                for p in payments:
-                    if p.status != "pending" or not p.receipt_file_id:
-                        continue
-                    try:
-                        # A savepoint: a failed suggestion must not expire the rows the page still renders.
-                        async with session.begin_nested():
-                            matches[int(p.id)] = await suggest_receipt_matches(
-                                session,
-                                payment=p,
-                                window_minutes=window,
-                                reseller_id=rid_scope,
-                            )
-                    except Exception:  # noqa: BLE001 - suggestions are optional; the page shows the payment without them
-                        logger.warning("receipt match suggestion failed payment=%s", p.id, exc_info=True)
-                        continue
-                ctx["receipt_matches"] = matches
+            # The page's own values are empty for staff who may not open the finance settings.
+            values = ctx["values"] or await get_all_settings(session, reseller_id=shop_id)
+            ctx["receipt_matches"] = await receipt_matches_for_page(session, payments, values, shop_id=shop_id)
 
         elif tab == "delivery" and can_orders:
             from app.services.db_safe import rollback_quiet

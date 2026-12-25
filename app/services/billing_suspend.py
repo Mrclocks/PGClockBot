@@ -15,6 +15,7 @@ from app.services.billing import (
     is_payg,
 )
 from app.services.account_hold_guard import defer_shop_reenable_to_hold
+from app.services.after_commit import run_after_commit
 from app.services.db_safe import rollback_quiet
 from app.services.shop_access_cut import (
     PanelUsersUnreadable,
@@ -104,6 +105,34 @@ async def _finish_return(session: AsyncSession, pg: Any, profile: ResellerProfil
     await session.commit()
 
 
+def _record_return(session: AsyncSession, profile: ResellerProfile, *, notify: bool) -> None:
+    """End the suspension in this transaction; ``billing_access_pending`` keeps the panel work for a retry."""
+    profile.billing_suspended_at = None
+    profile.billing_access_pending = True
+    profile.billing_low_warned_at = None
+    profile_id = int(profile.id)
+
+    async def finish() -> None:
+        await _return_after_commit(profile_id, notify=notify)
+
+    run_after_commit(session, f"payg-return-{profile_id}", finish)
+
+
+async def _return_after_commit(profile_id: int, *, notify: bool) -> None:
+    """Bring a paid reseller back on the panel now instead of at the next scheduler pass."""
+    # Local imports: the app session module builds the engine at import time; pasarguard as elsewhere here.
+    from app.db.session import SessionLocal
+    from app.services.pasarguard import get_pg
+
+    async with SessionLocal() as session:
+        profile = await session.get(ResellerProfile, profile_id)
+        if profile is None or profile.billing_suspended_at is not None or not profile.billing_access_pending:
+            return
+        await _finish_return(session, get_pg(), profile, (profile.pg_admin_username or "").strip())
+        if notify:
+            await _notify_restored(session, profile)
+
+
 async def suspend_payg_reseller(
     session: AsyncSession,
     profile: ResellerProfile,
@@ -161,6 +190,10 @@ async def restore_payg_reseller(
 
     ``force`` lifts the suspension without a positive wallet balance, for a reseller
     leaving PAYG billing. It does not send the "top-up confirmed" notice.
+
+    With ``commit=False`` the caller's transaction only records the return, and the panel is
+    asked after that transaction commits: a rollback then leaves both sides suspended, and the
+    rows the caller locked are not held while the panel answers.
     """
     stats = {"users_restored": 0, "skipped": 0, "errors": 0}
     if profile.billing_suspended_at is None:
@@ -170,6 +203,10 @@ async def restore_payg_reseller(
 
     if not force and await payg_available_balance(session, profile) <= 0:
         stats["skipped"] = 1
+        return stats
+
+    if not commit:
+        _record_return(session, profile, notify=not force)
         return stats
 
     uname = (profile.pg_admin_username or "").strip()
@@ -193,8 +230,7 @@ async def restore_payg_reseller(
     profile.billing_access_pending = bool(stats["errors"])
     if profile.billing_low_warned_at is not None:
         profile.billing_low_warned_at = None
-    if commit:
-        await session.commit()
+    await session.commit()
 
     if not force:
         try:
@@ -284,6 +320,9 @@ async def maybe_restore_after_wallet_credit(
         stats["skipped"] = 1
         return stats
 
+    if commit:
+        # Save the mirrored balance first, so its row lock is not held while the panel answers.
+        await session.commit()
     result = await restore_payg_reseller(session, profile, commit=commit)
     if result.get("skipped"):
         stats["skipped"] = 1

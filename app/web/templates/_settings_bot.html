@@ -82,6 +82,18 @@
       </div>
       {% endif %}
     </div>
+    {% if webhook_health and (webhook_health.suggests_polling or webhook_health.error_message) %}
+    <div class="flash warn" role="status">
+      {% if webhook_health.error_message %}
+      <details class="flash-more">
+        <summary><strong>{{ webhook_trouble_text if webhook_health.suggests_polling else 'تلگرام پیامی را به این سرور نرساند.' }}</strong><span>جزئیات</span></summary>
+        <div><span>آخرین خطای تلگرام:</span><bdi dir="ltr">{{ webhook_health.error_message }}</bdi></div>
+      </details>
+      {% else %}
+      <span>{{ webhook_trouble_text }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
     <p class="muted">هر {{ webhook_check_minutes }} دقیقه بررسی و در صورت خرابی خودکار درست می‌شود.</p>
     <div class="actions">
       <button type="submit" form="bot-webhook-check-form" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}بررسی همین حالا</button>

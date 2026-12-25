@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.pg_page_common import _load_failure, _pg_ctx, _pg_err, _q
+from app.api.pg_route_support import panel_error_text
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import (
@@ -368,7 +369,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         try:
             admin = await get_pg().get_admin(pg_u)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         if not admin:
             return RedirectResponse(
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد یافت نشد')}",
@@ -498,7 +499,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         except ValueError as e:
             return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         exp = result.get("expires_at")
         exp_s = format_date(exp) if exp is not None else "بدون انقضا"
         return RedirectResponse(
@@ -535,7 +536,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         try:
             admin = await get_pg().get_admin(pg_u)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         if not admin:
             return RedirectResponse(
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد یافت نشد')}",

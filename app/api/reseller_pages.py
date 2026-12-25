@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.reseller_edit_pages import register_reseller_edit_pages
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
+from app.api.pg_route_support import panel_error_text
 from app.api.sub_representative_pages import children_page
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
@@ -42,6 +43,7 @@ from app.services.resellers import (
 )
 from app.services.shop_identity import list_shop_identity_issues
 from app.services.telegram_target import find_target_user
+from app.services.redact import user_safe_error
 from app.services.representative_warnings import risky_roles, uncapped_children
 from app.services.representative_desk import sub_representative_links
 from app.services.volume_allocation import apply_create_form_oversell, list_oversold_shop_ids
@@ -318,7 +320,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 may_create_children=choice_from_form(form, staff),
             )
         except Exception as e:
-            return RedirectResponse(f"/resellers?err={_q(str(e))}", status_code=303)
+            return RedirectResponse(f"/resellers?err={_q(panel_error_text(e))}", status_code=303)
         await apply_create_form_oversell(
             session, int(user.id), form_value=form.get("allow_volume_oversell"),
             actor_is_owner=is_explicit_owner_staff(staff),
@@ -394,7 +396,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             )
         except Exception as e:
             return RedirectResponse(
-                f"/resellers/applications?err={_q(str(e))}", status_code=303
+                f"/resellers/applications?err={_q(panel_error_text(e))}", status_code=303
             )
         delivered = await tell_applicant_approved(session, app.user_id, creds)
         return RedirectResponse(
@@ -415,8 +417,9 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         try:
             refunded = await reject_application(session, app, reviewer_tg=0)
         except Exception as e:
+            logger.warning("rejecting reseller application %s failed", app_id, exc_info=True)
             return RedirectResponse(
-                f"/resellers/applications?err={_q(str(e))}", status_code=303
+                f"/resellers/applications?err={_q(user_safe_error(e))}", status_code=303
             )
         await tell_applicant_rejected(session, app.user_id, refunded=refunded)
         done = f"رد شد — {rejection_note(refunded)}" if refunded else "رد شد"
