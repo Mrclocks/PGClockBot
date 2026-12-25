@@ -167,6 +167,7 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
             id=1,
             subscription_token=None,
             subscription_url=None,
+            pg_user_id=None,
             pg_username="u11",
         )
         session = AsyncMock()
