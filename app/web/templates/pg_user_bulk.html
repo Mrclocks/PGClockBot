@@ -40,6 +40,7 @@
       <span class="run-meta">{{ draft.summary | fa }}</span>
     </div>
     <p class="ds-note">{{ ico('info') }}<span> {%- if draft.kind == 'expire' %}کاربر بدون انقضا، در انتظار اتصال و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری که زمانش تمام شود همان لحظه منقضی می‌شود.{% endif %} {%- elif draft.kind == 'data_limit' %}کاربر نامحدود و متوقف‌شده تغییر نمی‌کند.{% if reduces %} کاربری با حجم کمتر از این هم تغییر نمی‌کند.{% endif %} {%- elif reduces %}کاربر بدون گروه دیگر، به هیچ سروری وصل نمی‌شود. {%- else %}اعضای فعلی این گروه‌ها تغییر نمی‌کنند.{% endif -%} </span></p>
+    {% if room_warning %}<p class="ds-note">{{ ico('alert') }}<span>{{ room_warning | fa }}</span></p>{% endif %}
     <form method="post" action="/pg/users/bulk/{{ draft.id }}/start" data-confirm="{{ draft.summary | fa }} — برای {{ draft.total | num }} کاربر اجرا شود؟ این کار برگشت خودکار ندارد." data-confirm-title="اجرای عملیات گروهی" data-confirm-label="اجرا" data-confirm-warn data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="reason">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="reason" value="" />
       <button type="submit" class="btn btn-block">اجرا برای {{ draft.total | num }} کاربر</button>

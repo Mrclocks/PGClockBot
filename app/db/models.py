@@ -989,11 +989,10 @@ class PgLinkHealthState(Base):
 
 
 class VolumeHold(Base):
-    """Volume a shop has promised but not yet recorded on a service, while a panel call runs.
+    """Volume a shop gives a customer, from just before the panel call until a count has seen it.
 
-    Counted in the shop's allocation until released or expired, so two concurrent sales cannot
-    both fit into the same free volume. A hold whose panel outcome is unknown simply expires;
-    the service row or the panel sync counts the volume from then on.
+    Two concurrent sales cannot both fit into the same free volume. A hold whose panel outcome is
+    unknown simply expires; the next counts of the panel have the volume if it was given.
     """
 
     __tablename__ = "volume_holds"
@@ -1004,6 +1003,8 @@ class VolumeHold(Base):
     hold_key: Mapped[str] = mapped_column(String(96), unique=True)
     bytes: Mapped[int] = mapped_column(BigInteger)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The panel has the volume: it stays counted here until a count that began later has seen it there.
+    granted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -1782,7 +1783,11 @@ class ResellerProfile(Base):
     shares_parent_package: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # The panel login was closed together with the shop or its parent, not by the owner's own switch.
     panel_login_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # Volume of PasarGuard users not present in UserService (refreshed by sync job).
+    # What the admin used plus what its customers may still use, at ``committed_counted_at``; NULL: not
+    # counted yet (``volume_count``).
+    committed_volume_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    committed_counted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Not used any more; kept for one release so the previous version still starts.
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
     )

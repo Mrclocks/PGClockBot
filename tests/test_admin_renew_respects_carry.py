@@ -98,7 +98,7 @@ class AdminRenewFreshStartTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.bot_user_admin.service_snapshot",
                 AsyncMock(return_value=SimpleNamespace(service=self.service)),
             ),
-            patch("app.services.bot_user_admin.release_volume_hold", AsyncMock()),
+            patch("app.services.bot_user_admin.grant_volume_hold", AsyncMock()),
             patch("app.services.bot_user_admin._hold_quota_change", AsyncMock(return_value=None)),
             patch(
                 "app.services.pg_access.staff_user_actions",
@@ -131,7 +131,7 @@ class AdminRenewFreshStartTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.bot_user_admin._pg_client_for_bot_service",
                 AsyncMock(return_value=self.pg),
             ),
-            patch("app.services.bot_user_admin.release_volume_hold", AsyncMock()),
+            patch("app.services.bot_user_admin.grant_volume_hold", AsyncMock()),
             patch("app.services.bot_user_admin._hold_quota_change", AsyncMock(return_value=None)),
             patch(
                 "app.services.pg_access.staff_user_actions",

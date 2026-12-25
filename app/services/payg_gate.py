@@ -49,10 +49,18 @@ from app.services.payg_pricing import (
     ServiceChange,
     child_plan_id_of,
 )
-from app.services.provision_gate import ProvisionError, reseller_id_from_staff
+from app.services.provision_gate import (
+    ProvisionError,
+    hold_reenable,
+    hold_usage_reset,
+    new_hold_key,
+    reseller_id_from_staff,
+    settle_failed_hold,
+    shop_of_user,
+)
 from app.services.credit_statements import refusal_for, shop_restriction
 from app.services.shop_credit import claim_credit_alert, credit_usage, shop_credit_limit
-from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, is_hard_panel_rejection, release_volume_hold
 
 logger = logging.getLogger(__name__)
 
@@ -448,31 +456,53 @@ async def charge_staff_edit(
         raise
 
 
-async def charge_staff_reset(
-    session: AsyncSession, staff: Mapping[str, Any] | None, *, pg: Any, pg_user_id: int, now_ts: int
-) -> list[ResellerCharge]:
-    """Charge a traffic reset from the PasarGuard pages: the user's whole volume becomes usable again."""
-    if not await shop_charges_at_creation(session, reseller_id_from_staff(dict(staff or {}))):
-        return []
-    current = await pg.get_user_by_id(int(pg_user_id))
-    if not isinstance(current, dict):
-        raise ProvisionError("کاربر پاسارگارد یافت نشد")
-    return await charge_staff_edit(
-        session, staff, hold=None, current=current, data_limit=None, expire_ts=None, reset=True, now_ts=now_ts
-    )
-
-
 async def reset_with_charge(
     session: AsyncSession, staff: Mapping[str, Any] | None, *, pg: Any, pg_user_id: int, now_ts: int
 ) -> Any:
-    """Reset a user's traffic from the PasarGuard pages, charging its PAYG shop first."""
-    charges = await charge_staff_reset(session, staff, pg=pg, pg_user_id=pg_user_id, now_ts=now_ts)
+    """Reset a user's traffic from the PasarGuard pages: its whole volume becomes usable again.
+
+    The shop must have room for it, and a PAYG shop pays for it first.
+    """
+    current = await pg.get_user_by_id(int(pg_user_id))
+    if not isinstance(current, dict):
+        raise ProvisionError("کاربر پاسارگارد یافت نشد")
+    hold = await hold_usage_reset(
+        session, current, shop_id=await shop_of_user(session, staff, current), key=new_hold_key("pg-reset")
+    )
+    charges = await charge_staff_edit(
+        session, staff, hold=hold, current=current, data_limit=None, expire_ts=None, reset=True, now_ts=now_ts
+    )
+    await session.commit()
     try:
         result = await pg.reset_user_by_id(int(pg_user_id))
     except Exception as exc:
+        await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charges(session, charges, exc, panel_touched=True)
         raise
+    await grant_volume_hold(session, hold)
+    await session.commit()
     await finish_charges(session, charges)
+    return result
+
+
+async def switch_user_on(
+    session: AsyncSession, staff: Mapping[str, Any] | None, *, pg: Any, pg_user_id: int
+) -> Any:
+    """Switch a panel user on; a cancelled one is a customer again, so its shop must have room for what it has left."""
+    current = await pg.get_user_by_id(int(pg_user_id))
+    hold = None
+    if isinstance(current, dict):
+        hold = await hold_reenable(
+            session, current, shop_id=await shop_of_user(session, staff, current), key=new_hold_key("pg-enable")
+        )
+    await session.commit()
+    try:
+        result = await pg.set_disabled_by_id(int(pg_user_id), False)
+    except Exception as exc:
+        await settle_failed_hold(session, hold, exc, panel_touched=True)
+        raise
+    await grant_volume_hold(session, hold)
+    await session.commit()
     return result
 
 

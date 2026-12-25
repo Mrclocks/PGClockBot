@@ -52,7 +52,7 @@ from app.services.payg_gate import (
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.plans_catalog import require_catalog_owner_id
-from app.services.provision_gate import ProvisionError, hold_limit_change, new_hold_key
+from app.services.provision_gate import ProvisionError, hold_user_change, new_hold_key
 from app.services.referral_rewards import reward_after_delivery
 from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.service_addon_eligibility import addon_refusal, ended_from_cache, ended_from_panel
@@ -64,6 +64,7 @@ from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
     assert_volume_delta_allowed,
+    grant_volume_hold,
     is_hard_panel_rejection,
     release_volume_hold,
 )
@@ -1451,15 +1452,15 @@ async def _on_hold_activation_expire_ts(
 
 
 async def _hold_pack_volume(
-    session: AsyncSession, service: UserService, *, shop_id: int | None, new_limit: int | None, key: str
+    session: AsyncSession, pg: Any, service: UserService, *, shop_id: int | None, new_limit: int | None, key: str
 ) -> HeldVolume | None:
     """Hold a volume pack's increase in the shop's ceiling before the panel write."""
     if new_limit is None or not shop_id:
         return None
     try:
-        return await hold_limit_change(
-            session, shop_id=int(shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(new_limit), key=key, audience="customer",
+        return await hold_user_change(
+            session, pg, int(service.pg_user_id), shop_id=int(shop_id), new_limit=int(new_limit), key=key,
+            audience="customer",
         )
     except ProvisionError as e:
         raise ValueError(e.message) from e
@@ -1526,7 +1527,7 @@ def _pack_change(kind: str, *, current_limit: int | None, new_limit: int | None,
 async def _write_pack(
     session: AsyncSession, pg: Any, service: UserService, payload: dict[str, Any], hold: HeldVolume | None
 ) -> None:
-    """Write the pack to the panel; the hold is dropped in the caller's commit of the new limit."""
+    """Write the pack to the panel; the hold is settled in the caller's commit of the new limit."""
     try:
         await pg.modify_user_by_id(int(service.pg_user_id), payload)
     except Exception as exc:
@@ -1534,7 +1535,7 @@ async def _write_pack(
         if is_hard_panel_rejection(exc):
             await release_volume_hold(session, hold)
         raise
-    await release_volume_hold(session, hold)
+    await grant_volume_hold(session, hold)
 
 
 async def _write_charged_pack(
@@ -1648,7 +1649,7 @@ async def _apply_pack_to_service(
 
     hold_key = change_key or (f"addon:{int(order_id)}" if order_id else new_hold_key("addon"))
     hold = await _hold_pack_volume(
-        session, service, shop_id=order_reseller_id,
+        session, pg, service, shop_id=order_reseller_id,
         new_limit=data_limit_bytes if kind == KIND_VOLUME else None, key=hold_key,
     )
     charge = await _charge_pack(
