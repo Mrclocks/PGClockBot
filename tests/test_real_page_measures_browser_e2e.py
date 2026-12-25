@@ -20,6 +20,12 @@ TABLES = """() => [...document.querySelectorAll('.card-flush')].map((card) => {
   const box = card.getBoundingClientRect(), rows = [...card.querySelector('tbody').rows], wrap = card.querySelector('.table-wrap');
   const edges = rows.map((row) => {
     const parts = [...row.cells].filter((cell) => cell.offsetWidth).flatMap((cell) => {
+      // The chevron is measured at its drawn line, not at the empty box of its icon.
+      const line = cell.querySelector('svg path');
+      if (cell.matches(".li-go") && line) {
+        const drawn = line.getBoundingClientRect(), half = parseFloat(getComputedStyle(line).strokeWidth) * line.getScreenCTM().a / 2;
+        return [{ left: drawn.left - half, right: drawn.right + half }];
+      }
       const range = document.createRange(); range.selectNodeContents(cell);
       // A long name ends in «…» at its cell, though its text goes on unseen.
       const cut = cell.getBoundingClientRect();

@@ -99,6 +99,19 @@ class UpdatePageScriptTests(unittest.TestCase):
         self.assertIn("tile--blue", after["icons"], "a row drawn by the script has the icon of its topic")
         self.assertEqual(after["injected"], 0, "note text from the server is escaped")
 
+    def test_a_block_by_the_database_is_told_once_and_offers_no_install(self) -> None:
+        told = """() => ['upd-migration-flash', 'upd-version-flash', 'upd-start'].map((id) => document.getElementById(id).hidden)"""
+        with _browser() as (playwright, tmp):
+            browser, page = self._open(playwright, tmp, available=True)
+            try:
+                unchecked = {"update_available": False, "checked": False, "label": "بررسی نشد"}
+                page.evaluate(STUB, {**DEV_ANSWER, "update_info": unchecked, "migration_preflight": REVISION_AHEAD})
+                page.click('#upd-channel-seg button[data-channel="dev"]')
+                page.wait_for_function("document.getElementById('upd-hero').dataset.tone === 'warn'")
+                self.assertEqual(page.evaluate(told), [False, True, True])
+            finally:
+                browser.close()
+
     def test_show_all_reveals_the_rest_of_the_notes(self) -> None:
         try:
             from playwright.sync_api import sync_playwright

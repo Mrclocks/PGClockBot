@@ -2199,7 +2199,7 @@ a.btn.btn-danger {
   font-weight: var(--btn-fw);
 }
 .btn-warn {
-  color: var(--btn-main-fg) !important;
+  color: var(--btn-main-fg);
   border: 0;
   background: var(--btn-main);
   font-weight: var(--btn-fw);

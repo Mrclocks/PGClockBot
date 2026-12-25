@@ -22,6 +22,7 @@ from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label
+from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
@@ -143,11 +144,12 @@ def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     return tab_groups, groups
 
 
-def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
-    """The BluPal webhook of the shop whose payment settings this page edits; tenant 0 is the main shop."""
+def _set_webhooks(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
+    """The webhook addresses of the shop whose payment settings this page edits; tenant 0 is the main shop."""
     address = blupal_webhook_address(tenant_key, for_platform=for_platform)
     ctx["blupal_webhook_url"] = address.url
     ctx["blupal_webhook_hint"] = address.missing_hint
+    ctx["card_auto_webhook_url"] = card_auto_webhook_url(None if for_platform else tenant_key)
 
 
 def _has_shop(staff: dict) -> bool:
@@ -306,7 +308,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
-                _set_blupal_webhook(ctx, tenant_key=0, for_platform=True)
+                _set_webhooks(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                 )
@@ -324,7 +326,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 rid = shop_owner_id(staff)
                 if rid:
                     ctx["values"] = await get_all_settings(session, reseller_id=rid)
-                    _set_blupal_webhook(ctx, tenant_key=rid, for_platform=False)
+                    _set_webhooks(ctx, tenant_key=rid, for_platform=False)
                     ctx["crypto_rate_scope"] = rid
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"

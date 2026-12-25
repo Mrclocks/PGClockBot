@@ -127,6 +127,7 @@ class VersionCardTests(unittest.TestCase):
         self.assertIn("hidden", page.by_id["upd-start"])
         self.assertNotIn("hidden", page.by_id["upd-go-dev"])
         self.assertNotIn("hidden", page.by_id["upd-migration-flash"])
+        self.assertIn("hidden", page.by_id["upd-version-flash"], "the reason is told once")
 
     def test_a_block_that_no_channel_solves_does_not_offer_one(self) -> None:
         page = render_update(available=True, preflight={"blocked": True, "label": "دیتابیس پشتیبانی نمی‌شود", "message": "x"})

@@ -20,7 +20,7 @@
   'btn_force_join', 'btn_force_join_check',
   'btn_guides', 'btn_guide_open_link',
   'terms_entry_btn', 'terms_buy_user_btn', 'terms_buy_reseller_btn',
-  'receipt_accepts', 'receipt_dup_policy',
+  'receipt_accepts', 'receipt_dup_policy', 'card_auto_webhook_secret',
 ] %}
 {# A field tied to another field's value (see SETTING_VISIBILITY) starts hidden when that value does not show it. #}
 {% set rule = (setting_visibility|default({})).get(key) %}
@@ -288,6 +288,15 @@
     />
     {{ setting_help(help) }}
   </label>
+  {% if key == 'card_auto_webhook_secret' and card_auto_webhook_url %}
+  <div class="magic-link-item">
+    <span class="magic-link-label" id="card-auto-url-label">نشانی وب‌هوک</span>
+    <div class="magic-link-field has-copy" dir="ltr">
+      <input class="magic-link-input" type="text" readonly value="{{ card_auto_webhook_url }}" id="card-auto-url" aria-labelledby="card-auto-url-label" />
+      <button type="button" class="magic-link-copy" data-copy="{{ card_auto_webhook_url }}" data-copy-from="#card-auto-url" data-copy-idle="کپی" aria-label="کپی نشانی وب‌هوک">{{ icon('copy', 'btn-ico') }}کپی</button>
+    </div>
+  </div>
+  {% endif %}
   {% else %}
   <label>{{ label }}
     <input name="s_{{ key }}" value="{{ val }}" />
