@@ -22,6 +22,7 @@ from app.db.models import (
     Order,
     OrderStatus,
     Plan,
+    PlanCategory,
     RandomDiscount,
 )
 from app.services.authz import authz_from_staff, can_shop
@@ -51,12 +52,14 @@ INVALID_EXPIRY_DATE = "تاریخ انقضا نامعتبر است"
 GIFT_CODE_LIST_LIMIT = 200
 # A code limited to plans names at most this many; the form lists at most PLAN_OPTION_LIMIT.
 MAX_CODE_PLANS = 40
+MAX_CODE_CATEGORIES = 40
 PLAN_OPTION_LIMIT = 100
 PLAN_ID_MAX = 2**31 - 1
 # Add-ons are not bought with a plan, so a plan limit only fits these purchases.
 PLAN_PURCHASE_TYPES = frozenset({"new", "renew"})
 ALL_PLANS = "همه پلن‌ها"
 DELETED_PLANS = "پلن حذف‌شده"
+DELETED_CATEGORIES = "دستهٔ حذف‌شده"
 # Gift codes mint wallet credit in the shop, so they have their own key, apart from orders or plans.
 GIFT_CODES_PERMISSION = "gift_codes"
 
@@ -150,24 +153,32 @@ def parse_expiry(
     return moment
 
 
-def _plan_id_list(plan_ids) -> list[int]:
-    """Sorted distinct plan ids from a form list or a stored comma-separated value."""
-    raw = plan_ids.split(",") if isinstance(plan_ids, str) else list(plan_ids or [])
+def _id_list(values, *, noun: str, limit: int) -> list[int]:
+    """Sorted distinct ids from a form list or a stored comma-separated value."""
+    raw = values.split(",") if isinstance(values, str) else list(values or [])
     ids: set[int] = set()
     for item in raw:
         text = str(item).strip()
         if not text:
             continue
         if isinstance(item, bool) or not text.isdigit() or not 0 < int(text) <= PLAN_ID_MAX:
-            raise ValueError("پلن انتخاب‌شده نامعتبر است")
+            raise ValueError(f"{noun} انتخاب‌شده نامعتبر است")
         ids.add(int(text))
-    if len(ids) > MAX_CODE_PLANS:
-        raise ValueError(f"حداکثر {MAX_CODE_PLANS} پلن برای یک کد قابل انتخاب است")
+    if len(ids) > limit:
+        raise ValueError(f"حداکثر {limit} {noun} برای یک کد قابل انتخاب است")
     return sorted(ids)
 
 
-def _check_plan_limit(kind: str, types: set[str], plans: list[int]) -> None:
-    if not plans:
+def _plan_id_list(plan_ids) -> list[int]:
+    return _id_list(plan_ids, noun="پلن", limit=MAX_CODE_PLANS)
+
+
+def _category_id_list(category_ids) -> list[int]:
+    return _id_list(category_ids, noun="دستهٔ", limit=MAX_CODE_CATEGORIES)
+
+
+def _check_plan_limit(kind: str, types: set[str], limits: list[int]) -> None:
+    if not limits:
         return
     if kind != "discount":
         raise ValueError("محدودیت پلن فقط برای کد تخفیف قابل تنظیم است")
@@ -176,8 +187,17 @@ def _check_plan_limit(kind: str, types: set[str], plans: list[int]) -> None:
 
 
 def code_plan_ids(row: ChargeCode) -> set[int]:
-    """The plans a code is limited to; empty means every plan."""
-    return {int(part) for part in (row.plan_ids or "").split(",") if part.strip().isdigit()}
+    """The plans a code names; with no plan and no category it fits every plan."""
+    return _stored_ids(row.plan_ids)
+
+
+def code_category_ids(row: ChargeCode) -> set[int]:
+    """The plan categories a code names; a plan added to one later fits too."""
+    return _stored_ids(row.category_ids)
+
+
+def _stored_ids(value: str | None) -> set[int]:
+    return {int(part) for part in (value or "").split(",") if part.strip().isdigit()}
 
 
 def validate_rules(
@@ -192,6 +212,7 @@ def validate_rules(
     first_purchase_only=False,
     purchase_types=None,
     plan_ids=None,
+    category_ids=None,
 ) -> dict:
     if kind not in {"wallet", "discount"}:
         raise ValueError("نوع کد نامعتبر است")
@@ -203,7 +224,8 @@ def validate_rules(
     if types - PURCHASE_TYPES.keys():
         raise ValueError("نوع خرید نامعتبر است")
     plans = _plan_id_list(plan_ids)
-    _check_plan_limit(kind, types, plans)
+    categories = _category_id_list(category_ids)
+    _check_plan_limit(kind, types, plans + categories)
     if kind == "wallet" and (first_purchase_only or types):
         raise ValueError("محدودیت نوع خرید فقط برای کد تخفیف قابل تنظیم است")
     if first_purchase_only and types and "new" not in types:
@@ -233,6 +255,7 @@ def validate_rules(
         first_purchase_only=bool(first_purchase_only),
         purchase_types=",".join(key for key in PURCHASE_TYPES if key in types) or None,
         plan_ids=",".join(str(plan_id) for plan_id in plans) or None,
+        category_ids=",".join(str(category_id) for category_id in categories) or None,
     )
 
 
@@ -252,6 +275,34 @@ async def check_code_plans(session: AsyncSession, plan_ids: str | None, *, shop_
     )
     if int(found or 0) != len(wanted):
         raise ValueError("پلن انتخاب‌شده متعلق به این فروشگاه نیست")
+
+
+def _shop_categories(shop_id: int | None):
+    owner = PlanCategory.owner_reseller_id
+    return (owner.is_(None) if shop_id is None else owner == int(shop_id)), PlanCategory.audience == "users"
+
+
+async def check_code_categories(session: AsyncSession, category_ids: str | None, *, shop_id: int | None) -> None:
+    """Refuse categories that are not this shop's own customer categories."""
+    wanted = _category_id_list(category_ids)
+    if not wanted:
+        return
+    found = await session.scalar(
+        select(func.count(PlanCategory.id)).where(PlanCategory.id.in_(wanted), *_shop_categories(shop_id))
+    )
+    if int(found or 0) != len(wanted):
+        raise ValueError("دستهٔ انتخاب‌شده متعلق به این فروشگاه نیست")
+
+
+async def gift_code_category_options(session: AsyncSession, *, shop_id: int | None) -> list[tuple[int, str, bool]]:
+    """``(id, name, is_active)`` of the shop's customer categories a discount code can be limited to; bounded."""
+    rows = await session.execute(
+        select(PlanCategory.id, PlanCategory.name, PlanCategory.is_active)
+        .where(*_shop_categories(shop_id))
+        .order_by(PlanCategory.is_active.desc(), PlanCategory.sort_order, PlanCategory.id)
+        .limit(PLAN_OPTION_LIMIT)
+    )
+    return [(int(row.id), row.name, bool(row.is_active)) for row in rows]
 
 
 async def gift_code_plan_options(session: AsyncSession, *, shop_id: int | None) -> list[tuple[int, str, bool]]:
@@ -287,6 +338,7 @@ async def create_gift_code(
     if values["expires_at"] and values["expires_at"] <= datetime.now(timezone.utc):
         raise ValueError("تاریخ انقضا باید در آینده باشد")
     await check_code_plans(session, values["plan_ids"], shop_id=reseller_id)
+    await check_code_categories(session, values["category_ids"], shop_id=reseller_id)
     key = normalize_charge_code(code) if code else generate_charge_code()
     if (
         not key
@@ -439,7 +491,8 @@ async def check_first_purchase(
             .where(
                 ChargeCodeUse.user_id == order.user_id,
                 ChargeCodeUse.status == "reserved",
-                ChargeCodeUse.order_id != order.id,
+                # A plan reservation holds its code without an order.
+                ChargeCodeUse.order_id.is_distinct_from(order.id) if order.id else True,
                 ChargeCode.first_purchase_only.is_(True),
                 ChargeCode.reseller_id == row.reseller_id
                 if row.reseller_id
@@ -461,6 +514,18 @@ def compute_discount(row: ChargeCode, base: int) -> int:
     )
 
 
+async def _fits_plan(session: AsyncSession, row: ChargeCode, plan_id: int) -> bool:
+    """Whether the code covers this plan: named itself, or in a category the code names now."""
+    plans, categories = code_plan_ids(row), code_category_ids(row)
+    if not plans and not categories:
+        return True
+    if plan_id in plans:
+        return True
+    if not categories or not plan_id:
+        return False
+    return await session.scalar(select(Plan.category_id).where(Plan.id == plan_id)) in categories
+
+
 async def check_purchase_rules(
     session: AsyncSession, row: ChargeCode, order: Order
 ) -> None:
@@ -468,8 +533,7 @@ async def check_purchase_rules(
     allowed = (row.purchase_types or "").split(",")
     if purchase_type is None or (row.purchase_types and purchase_type not in allowed):
         raise ValueError("این کد برای نوع این خرید قابل استفاده نیست")
-    plans = code_plan_ids(row)
-    if plans and int(order.plan_id or 0) not in plans:
+    if not await _fits_plan(session, row, int(order.plan_id or 0)):
         raise ValueError("این کد برای این پلن قابل استفاده نیست")
     if row.first_purchase_only:
         if purchase_type != "new":
@@ -488,6 +552,7 @@ async def preview_gift_discount(
             row.first_purchase_only
             or row.purchase_types
             or row.plan_ids
+            or row.category_ids
             or row.max_uses_per_user is not None
         ):
             return 0, None
@@ -559,14 +624,20 @@ async def release_gift_discount(session: AsyncSession, order: Order) -> bool:
         .values(status="released")
         .execution_options(synchronize_session=False)
     )
-    if released.rowcount:
-        await session.execute(
-            update(ChargeCode)
-            .where(ChargeCode.id == row.id, ChargeCode.used_count > 0)
-            .values(used_count=ChargeCode.used_count - released.rowcount)
-            .execution_options(synchronize_session=False)
-        )
+    await give_back_use(session, int(row.id), int(released.rowcount or 0))
     return True
+
+
+async def give_back_use(session: AsyncSession, code_id: int, count: int) -> None:
+    """Lower the code's counter by the uses just released."""
+    if count <= 0:
+        return
+    await session.execute(
+        update(ChargeCode)
+        .where(ChargeCode.id == code_id, ChargeCode.used_count > 0)
+        .values(used_count=ChargeCode.used_count - count)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def consume_gift_discount(session: AsyncSession, order: Order) -> None:
@@ -581,14 +652,22 @@ async def consume_gift_discount(session: AsyncSession, order: Order) -> None:
     )
 
 
-def _plans_label(row: ChargeCode, plan_names: Mapping[int, str]) -> str:
-    plans = code_plan_ids(row)
-    if not plans:
-        return ALL_PLANS
-    return "، ".join(plan_names[plan_id] for plan_id in sorted(plans) if plan_id in plan_names) or DELETED_PLANS
+def _names(ids: set[int], names: Mapping[int, str], *, gone: str) -> list[str]:
+    return [names[item] for item in sorted(ids) if item in names] or ([gone] if ids else [])
 
 
-def describe_code(row: ChargeCode, plan_names: Mapping[int, str] | None = None) -> dict:
+def _plans_label(row: ChargeCode, plan_names: Mapping[int, str], category_names: Mapping[int, str]) -> str:
+    """The categories and plans the code covers, by name."""
+    parts = [
+        *_names(code_category_ids(row), category_names, gone=DELETED_CATEGORIES),
+        *_names(code_plan_ids(row), plan_names, gone=DELETED_PLANS),
+    ]
+    return "، ".join(parts) or ALL_PLANS
+
+
+def describe_code(
+    row: ChargeCode, plan_names: Mapping[int, str] | None = None, category_names: Mapping[int, str] | None = None
+) -> dict:
     expiry = utc(row.expires_at) if row.expires_at else None
     state = (
         "خاموش"
@@ -614,7 +693,7 @@ def describe_code(row: ChargeCode, plan_names: Mapping[int, str] | None = None) 
         else "بدون انقضا",
         state=state,
         purchase_label="، ".join(types) or "همه خریدها",
-        plans_label=_plans_label(row, plan_names or {}),
+        plans_label=_plans_label(row, plan_names or {}, category_names or {}),
     )
 
 

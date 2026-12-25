@@ -1290,7 +1290,10 @@ class ServiceReservation(Base):
     shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
     plan_name: Mapped[str] = mapped_column(String(128))
+    # What was paid, after the code; discount_code is held until the order exists (service_reservation_discounts).
     amount: Mapped[int] = mapped_column(Integer)
+    discount_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     terms: Mapped[str] = mapped_column(Text)
     other_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(16), default="reserved", server_default="reserved")
@@ -3179,6 +3182,8 @@ class ChargeCode(Base):
     purchase_types: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Comma-separated ids of the shop's plans a discount code is limited to; NULL = every plan.
     plan_ids: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    # Comma-separated ids of the shop's plan categories; beside plan_ids, a plan of either list fits.
+    category_ids: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     max_uses: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     used_count: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
