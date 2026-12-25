@@ -160,12 +160,6 @@
       ],
       [
         {
-          "callback_data": "dep:n",
-          "text": "🛍 فروش دستی"
-        }
-      ],
-      [
-        {
           "callback_data": "nv:adm:users",
           "text": "👥 کاربران"
         },
@@ -247,12 +241,6 @@
         {
           "callback_data": "cmd:h",
           "text": "⚡ مرکز فرمان"
-        }
-      ],
-      [
-        {
-          "callback_data": "dep:n",
-          "text": "🛍 فروش دستی"
         }
       ],
       [
@@ -616,6 +604,10 @@
         }
       ],
       [
+        {
+          "callback_data": "dep:n",
+          "text": "🛍 فروش دستی"
+        },
         {
           "callback_data": "dep:l:all:1",
           "text": "🏦 واریزها"
@@ -1100,12 +1092,6 @@
       ],
       [
         {
-          "callback_data": "dep:n",
-          "text": "🛍 فروش دستی"
-        }
-      ],
-      [
-        {
           "callback_data": "nv:res:grp:customers",
           "text": "👥 مشتریان"
         },
@@ -1170,12 +1156,6 @@
         {
           "callback_data": "cmd:h",
           "text": "⚡ مرکز فرمان"
-        }
-      ],
-      [
-        {
-          "callback_data": "dep:n",
-          "text": "🛍 فروش دستی"
         }
       ],
       [
