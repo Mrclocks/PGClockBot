@@ -48,6 +48,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      - name: Memory needed to start
+        run: python scripts/memory_check.py
+
       # The browser tests (tests/*_browser_e2e.py) skip themselves without Playwright; CI runs them.
       # CI-only: the app never imports Playwright, so it stays out of requirements-dev.txt.
       # Pinned: each Playwright release ships a newer Chromium, and the layout tests measure pixels, so an
