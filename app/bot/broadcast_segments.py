@@ -29,7 +29,6 @@ PLATFORM_PICK = "adm:broadcast:aud:"
 SHOP_PICK = "shp:bc:aud:"
 # The targeted list is the last choice of the «✍️ پیام جدید» audience step; back returns there.
 PLATFORM_HUB = "nv:adm:bc:new"
-SHOP_HUB = "shp:bc:hub"
 TARGETED_LABEL = "🎯 مخاطبان هدفمند"
 TITLE = "🎯 مخاطبان هدفمند\nیک گروه را انتخاب کنید؛ بازهٔ روزها پیش‌فرض است و در وب‌پنل قابل تغییر است."
 # Broad audiences stay on the hub itself.

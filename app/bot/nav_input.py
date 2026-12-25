@@ -82,7 +82,6 @@ def zero_answer(meaning: str) -> QuickAnswer:
 
 # Prompts where «-» clears, skips or picks the automatic value.
 CLEAR_ANSWER = QuickAnswer("🗑 پاک کردن", "-")
-SKIP_ANSWER = QuickAnswer("⏭ رد کردن", "-")
 UNLIMITED_ANSWER = zero_answer("♾ نامحدود")
 
 

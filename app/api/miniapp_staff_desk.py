@@ -11,6 +11,7 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store
 from app.db.models import BotUser
 from app.services.db_safe import rollback_quiet
@@ -68,16 +69,6 @@ async def _desk(session: AsyncSession, request: Request) -> StaffDesk:
         raise _desk_http_error(exc) from None
 
 
-async def _body(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
-
-
 async def _send_notice(session: AsyncSession, desk: StaffDesk, reply: DeskReply) -> None:
     try:
         bot, should_close = await open_notify_bot_for_user(session, desk.user, shop_id=desk.shop_id)
@@ -120,7 +111,7 @@ def register_miniapp_staff_desk(app: FastAPI, *, get_db) -> None:
     @app.post("/api/mini/desk/tickets/{ticket_id}/reply")
     async def mini_desk_reply(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
         desk = await _desk(session, request)
-        body = await _body(request)
+        body = await json_object(request)
         try:
             reply = await desk_reply(session, desk, _ticket_id(ticket_id), body.get("body"))
         except DeskError as exc:
