@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerPlan, ResellerProfile, UserService
 from app.services.billing import GB
@@ -61,7 +61,7 @@ class FamilyCase(PostgresTestCase):
         async with self.Session() as session:
             return total_of(await get_subscription(session, name))
 
-    async def sell(self, member: Member, gb: int) -> None:
+    async def sell(self, member: Member, gb: int, used_gb: int = 0) -> None:
         async with self.Session() as session:
             buyer = BotUser(telegram_id=member.shop_id * 1000 + gb, role="user", referral_code=f"b{member.shop_id}-{gb}")
             session.add(buyer)
@@ -70,6 +70,7 @@ class FamilyCase(PostgresTestCase):
                 bot_user_id=buyer.id, pg_username=f"u{buyer.id}", shop_id=member.shop_id, quota_data_limit_bytes=gb * GB,
             ))
             await session.commit()
+            self.panel.add_customer(member.pg_username, buyer.id, gb=gb, used_gb=used_gb)
 
 
 class SetShareTests(FamilyCase):
@@ -94,6 +95,7 @@ class SetShareTests(FamilyCase):
         await self.sell(self.parent, 90)
         with self.assertRaisesRegex(ShareError, "۱۱۰"):
             await self.set_share(111, 10)
+        self.panel.customers[0]["used_traffic"] = 90 * GB
         self.panel.admins["rep"]["used_traffic"] = 150 * GB
         with self.assertRaisesRegex(ShareError, "۴۹"):
             await self.set_share(50, 10)
@@ -123,12 +125,35 @@ class SetShareTests(FamilyCase):
 
     async def test_take_back_leaves_what_is_sold(self) -> None:
         await self.set_share(100, 40)
-        await self.sell(self.child, 60)
+        await self.sell(self.child, 60, used_gb=10)
         self.panel.admins["sub"].update(used_traffic=10 * GB, total_users=7)
         async with self.Session() as session:
             result = await take_back_unsold(session, await load_family(session, self.child.principal_id), pg=self.panel)
         self.assertEqual(result.share, Share(60, 7))
         self.assertEqual((self.panel.gb("rep"), self.panel.users("rep")), (140, 93))
+
+    async def test_take_back_keeps_what_customers_may_still_use(self) -> None:
+        """Traffic of deleted or renewed services stays on the admin, so the sold volume alone is too little."""
+        await self.set_share(100, 40)
+        await self.sell(self.child, 40, used_gb=5)
+        self.panel.admins["sub"].update(used_traffic=30 * GB)
+        async with self.Session() as session:
+            result = await take_back_unsold(session, await load_family(session, self.child.principal_id), pg=self.panel)
+        self.assertEqual(result.share.gb, 65)
+
+    async def test_take_back_frees_a_cancelled_service_but_not_one_that_is_only_off(self) -> None:
+        await self.set_share(100, 40)
+        self.panel.admins["sub"].update(used_traffic=10 * GB)
+        await self.sell(self.child, 20)
+        await self.sell(self.child, 30)
+        for customer in self.panel.customers:
+            customer["status"] = "disabled"
+        async with self.Session() as session:
+            await session.execute(update(UserService).where(UserService.quota_data_limit_bytes == 30 * GB).values(
+                is_cancelled=True, pg_user_id=self.panel.customers[1]["id"]))
+            await session.commit()
+            result = await take_back_unsold(session, await load_family(session, self.child.principal_id), pg=self.panel)
+        self.assertEqual(result.share.gb, 30)
 
     async def test_an_unreadable_panel_changes_nothing(self) -> None:
         self.panel.unreadable.add("rep")

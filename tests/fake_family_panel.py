@@ -23,6 +23,7 @@ class FakeFamilyPanel:
         # The bot's own panel account.
         self.account: dict[str, Any] = {"username": "root", "role": {"id": 1, "name": "owner", "is_owner": True}}
         self.writes: list[tuple[str, dict[str, Any]]] = []
+        self.customers: list[dict[str, Any]] = []
 
     def add(self, username: str, *, gb: int = 0, users: int = 0, used_gb: int = 0, user_count: int = 0) -> None:
         self.admins[username] = {
@@ -36,6 +37,18 @@ class FakeFamilyPanel:
         limits = [admin["data_limit"] for admin in self.admins.values()]
         total = 10**9 if any(limit is None for limit in limits) else sum(limits) // GB
         self.highest_family_gb = max(self.highest_family_gb, total)
+
+    def add_customer(self, admin: str, user_id: int, *, gb: int, used_gb: int = 0, status: str = "active") -> None:
+        self.customers.append({
+            "id": user_id, "username": f"u{user_id}", "admin": admin, "status": status, "data_limit": gb * GB,
+            "used_traffic": used_gb * GB,
+        })
+
+    async def get_users(self, *, admin: str, limit: int, offset: int) -> dict[str, Any]:
+        if admin in self.unreadable:
+            raise PasarGuardError("timeout")
+        rows = [dict(user) for user in self.customers if user["admin"] == admin]
+        return {"users": rows[offset:offset + limit], "total": len(rows)}
 
     def gb(self, username: str) -> int:
         return int(self.admins[username]["data_limit"] or 0) // GB

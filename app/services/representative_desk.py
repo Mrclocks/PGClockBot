@@ -331,7 +331,7 @@ async def offer_for(session: AsyncSession, staff: Mapping[str, Any] | None, fami
     used_gb = 0
     if is_payg(child) or not current.gb:
         await session.commit()  # Nothing stays open while the panel answers.
-        used_gb = (await read_admin_use(get_pg(), family.child_admin)).used_gb
+        used_gb = (await read_admin_use(get_pg(), family.child_admin, with_customers=False)).used_gb
     return await _offer(session, parent, paid_gb=await paid_gb_of(session, child, current, used_gb=used_gb))
 
 

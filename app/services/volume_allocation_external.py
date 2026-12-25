@@ -27,6 +27,7 @@ from app.services.billing import BILLING_MODE_PAYG
 from app.services.db_safe import rollback_quiet
 from app.services.list_query import extract_list_total
 from app.services.pasarguard import get_pg_for_reseller
+from app.services.switched_off import is_switched_off
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +52,18 @@ class PanelListingIncomplete(Exception):
 
 @dataclass(frozen=True, slots=True)
 class PanelUserLimit:
-    """The three fields the count needs; a full panel user row is several kilobytes."""
+    """The few fields the counts need; a full panel user row is several kilobytes."""
 
     pg_id: int
     username: str
     limit_bytes: int
+    used_bytes: int = 0
+    is_off: bool = False
+
+    @property
+    def left_bytes(self) -> int:
+        """What this user may still use; an unlimited one counts as zero, like everywhere in this count."""
+        return max(0, self.limit_bytes - self.used_bytes)
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> PanelUserLimit | None:
@@ -63,7 +71,10 @@ class PanelUserLimit:
         uid = row.get("id")
         if not isinstance(uid, int) or isinstance(uid, bool):
             return None
-        return cls(uid, str(row.get("username") or "").strip().lower(), panel_user_limit_bytes(row))
+        return cls(
+            uid, str(row.get("username") or "").strip().lower(), panel_user_limit_bytes(row),
+            used_bytes=_positive_bytes(row.get("used_traffic")), is_off=is_switched_off(row),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +113,10 @@ def external_sync_is_stale(synced_at: datetime | None, *, period_minutes: int, n
 
 def panel_user_limit_bytes(user: dict[str, Any]) -> int:
     """Positive finite limit; unlimited (0) and missing count as zero, like local services."""
-    raw = user.get("data_limit")
+    return _positive_bytes(user.get("data_limit"))
+
+
+def _positive_bytes(raw: object) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int):
         return 0
     return raw if raw > 0 else 0
@@ -117,7 +131,7 @@ async def list_panel_users_for_admin(pg: Any, admin_username: str) -> list[Panel
     """Every panel user owned by ``admin_username``; raise when the list cannot be read in full.
 
     Users created or deleted while paging can shift offsets, so the result is checked against
-    the panel's own total and refused when they disagree. Only id, username and limit are kept
+    the panel's own total and refused when they disagree. Only the counted fields are kept
     from each page, so a shop with tens of thousands of users does not hold every full row.
     """
     by_id: dict[int, PanelUserLimit] = {}
