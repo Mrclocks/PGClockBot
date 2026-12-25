@@ -35,7 +35,8 @@ class AutoRenewOtherCategoryTests(shared.AutomationTests):
         for target in ("app.services.service_automation.get_all_settings", "app.services.service_renewals.get_all_settings"):
             patcher = patch(target, new=AsyncMock(side_effect=lambda *_a, **_k: dict(self.settings)))
             patcher.start()
-            self.addCleanup(patcher.stop)
+            # The harness stops its list last in, first out; stopped after it, this one would leave the harness mock behind.
+            self.patches.append(patcher)
 
     async def renew_choices(self) -> dict[int, bool]:
         async with self.Session() as session:
