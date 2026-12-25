@@ -13,9 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, ResellerProfile, ShopStaffAction
-from app.services import maintenance
+from app.services import assistant_settings, maintenance
 from app.services.updates import local_version
 from app.services import users as users_service
+from app.services.users import set_setting
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 
@@ -94,6 +95,16 @@ class ClearCachesTests(MaintenanceHarness):
         self.assertIn("/tools/maintenance?ok=", response.headers["location"])
         self.assertEqual(users_service._SETTINGS_CACHE, {})
         self.assertEqual(await self.actions(), ["پاک کردن کش‌های پنل"])
+
+    async def test_clearing_makes_the_next_page_read_the_assistant_switch_again(self) -> None:
+        self.addCleanup(assistant_settings.invalidate_cache)
+        async with self.Session() as session:
+            assistant_settings.invalidate_cache()
+            self.assertFalse(await assistant_settings.button_visible(session))
+            await set_setting(session, assistant_settings.ENABLED_KEY, "1")
+            await session.commit()
+            maintenance.clear_caches()
+            self.assertTrue(await assistant_settings.button_visible(session))
 
     async def test_a_post_without_the_csrf_token_clears_nothing(self) -> None:
         users_service._SETTINGS_CACHE[0] = (0.0, {"k": "v"})

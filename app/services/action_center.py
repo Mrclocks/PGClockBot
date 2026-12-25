@@ -103,7 +103,7 @@ async def check_pg_connection(
 
 
 # The work beside «مالی», in the order it is shown: key, words after the number, second line, page, tone.
-_MONEY_WORK = (
+MONEY_WORK = (
     ("pending", "رسید در انتظار", "تأیید یا رد پرداخت‌ها", "/finance?tab=waiting", "warn"),
     ("delivery", "تحویل ناموفق", "پرداخت شده، ولی سرویس به مشتری نرسیده", "/finance?tab=delivery", "err"),
     ("cancellations", "درخواست لغو", "تأیید یا رد لغو سرویس", "/finance?tab=cancellations", "warn"),
@@ -112,7 +112,7 @@ _MONEY_WORK = (
 
 
 async def _money_work(session: AsyncSession, reseller_id: int | None) -> dict[str, int]:
-    """The counts of ``_MONEY_WORK`` for one shop, by the same queries as the menu."""
+    """The counts of ``MONEY_WORK`` for one shop, by the same queries as the menu."""
     queries = count_queries(reseller_id)
     counts = {"pending": await count_pending_receipts(session, shop_id=reseller_id)}
     for key in ("delivery", "cancellations", "emergency"):
@@ -124,7 +124,7 @@ async def _money_work(session: AsyncSession, reseller_id: int | None) -> dict[st
 def _money_work_entries(counts: dict[str, int]) -> list[dict[str, Any]]:
     return [
         {"key": key, "title": f"{to_fa_digits(counts[key])} {words}", "detail": detail, "href": href, "tone": tone}
-        for key, words, detail, href, tone in _MONEY_WORK if counts[key]
+        for key, words, detail, href, tone in MONEY_WORK if counts[key]
     ]
 
 

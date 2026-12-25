@@ -1,14 +1,14 @@
 "use strict";
 // Mini App brand and shortcuts: escaped shop text, safe logo and colour, shortcuts only for open sections.
 const assert = require("node:assert/strict");
-const { loadMiniApp, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const KEY = "Ab3_-xY9Ab3_-xY9Ab3_-x";
 const NAV = {
   user: [{ id: "home", label: "خانه", icon: "home" }, { id: "services", label: "سرویس‌ها", icon: "svc" },
     { id: "shop", label: "خرید", icon: "shop" }, { id: "account", label: "حساب", icon: "account" }],
-  admin: [{ id: "home", label: "داشبورد", icon: "home" }, { id: "ops", label: "میانبرها", icon: "ops" }],
+  admin: STAFF_NAV,
 };
 const HOME = { service_count: 1, attention: [{ id: 7, username: "soon", status: "active", status_fa: "فعال", remaining_label: "۲ روز" }],
   recent: [{ id: 8, username: "svc", status: "active", status_fa: "فعال", remaining_label: "۹ روز" }] };
@@ -24,8 +24,7 @@ function me(persona, extra) {
   };
 }
 
-const OPS = (canReview) => ({ stats: { pending: 1, tickets: 0, revenue: 5 }, can_review: canReview, panel_base: "https://panel.example.com",
-  panel_links: [{ id: "finance", label: HOSTILE, path: "/finance" }] });
+const OPS = (canReview) => ({ stats: { revenue: 5 }, today: null, can_review: canReview, ...staffDesk({ pending: 1, label: HOSTILE }) });
 
 async function boot(body, { pathname, canReview = true } = {}) {
   const env = loadMiniApp({
@@ -69,7 +68,7 @@ test("only a saved profile photo is shown beside the shop's name; without one th
     ['/media/uploads/x.jpg" onerror="alert(1)', false], ["javascript:alert(1)", false], ["/media/uploads/../x.jpg", false], ["", false],
   ]) {
     const html = (await boot(me("user", { brand: { name: "Nova", logo_url: logo } }))).element("root").innerHTML;
-    assert.ok(html.includes("<h1>Nova</h1>"));
+    assert.ok(html.includes("<h1><bdi>Nova</bdi></h1>"));
     assert.equal(html.includes("data-brand-logo"), shown, logo);
     assert.equal(html.includes("<img"), shown, logo);
   }
@@ -92,14 +91,14 @@ test("a shop without a saved brand shows its own name", async () => {
 });
 
 const PLACES = {
-  buy: 'class="list-row has-tile" data-action="goto" data-view="shop"',
-  guides: 'class="list-row has-tile" data-action="guides" data-id="7"',
-  rewards: 'class="list-row has-tile" data-action="goto" data-view="club"',
+  buy: 'class="tile" data-action="goto" data-view="shop"',
+  guides: 'class="tile" data-action="guides" data-id="7"',
+  rewards: 'class="tile" data-action="goto" data-view="club"',
   support: 'class="head-btn" data-action="goto" data-view="support"',
   renew: 'data-action="renew" data-id="7"',
 };
 
-test("home sections appear only when this Mini App has opened them, and act on the service ending soon", async () => {
+test("home shortcuts appear only when this Mini App has opened them, and act on the service ending soon", async () => {
   let env = await boot(me("user"));
   let html = env.element("root").innerHTML;
   for (const [name, markup] of Object.entries(PLACES)) assert.ok(html.includes(markup), `platform shows ${name}`);
@@ -120,9 +119,9 @@ test("every place the old home grid led to is still one or two taps away", async
   for (const place of ['data-action="topup"', 'data-action="gift-code"', 'data-view="orders"', 'data-view="support"']) assert.ok(account.includes(place), place);
 });
 
-test("the codes row opens the form itself where the club is closed", async () => {
+test("the codes shortcut opens the form itself where the club is closed", async () => {
   const env = await boot(me("user", { sections: ["services", "shop", "codes"], shop: { name: "s" } }), { pathname: `/miniapp/s/${KEY}/` });
-  assert.ok(env.element("root").innerHTML.includes('class="list-row has-tile" data-action="gift-code"'));
+  assert.ok(env.element("root").innerHTML.includes('class="tile" data-action="gift-code"'));
 });
 
 test("renewing from home needs a service and wallet payments", async () => {
@@ -134,23 +133,28 @@ test("renewing from home needs a service and wallet payments", async () => {
   assert.ok(env.element("root").innerHTML.includes("هنوز سرویسی ندارید."));
 });
 
-test("admin sections offer receipt review only to accounts that may review", async () => {
+test("the staff home offers receipt review only to accounts that may review", async () => {
   let env = await boot(me("admin"));
   let html = env.element("root").innerHTML;
-  assert.ok(/class="list-row has-tile" data-action="goto" data-view="review"/.test(html));
-  assert.ok(html.includes('data-action="open-panel" data-path="/finance"'));
-  assert.ok(!html.includes("<img src=x"), "panel link labels are escaped");
+  assert.ok(/class="list-row is-two has-tile" data-action="goto" data-view="finance"/.test(html));
+  env.mini.app.go("customers");
+  await settle();
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="open-panel" data-path="/users"'));
+  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"), "the labels of panel pages are escaped");
   env = await boot(me("admin"), { canReview: false });
   html = env.element("root").innerHTML;
-  assert.ok(!html.includes('data-view="review"'));
+  assert.ok(html.includes('data-action="open-panel" data-path="/finance?tab=waiting"'));
   assert.ok(!html.includes('data-action="topup"') && !html.includes('data-view="shop"'), "no commerce sections for admin");
 });
 
-test("the platform admin gets no tab bar; everyone else does", async () => {
-  let env = await boot(me("admin"));
-  assert.equal(env.element("nav").hidden, true);
-  assert.equal(env.element("nav").innerHTML, "");
-  assert.ok(env.element("body").classList.contains("no-tabbar"));
+test("everyone gets the tab bar; staff see the panel's areas on it, with what waits in each", async () => {
+  let env = await boot(me("admin", { nav: STAFF_NAV.map((n) => (n.id === "finance" ? { ...n, badge: 46 } : n)) }));
+  assert.equal(env.element("nav").hidden, false);
+  assert.ok(!env.element("body").classList.contains("no-tabbar"));
+  const tabs = env.element("nav").innerHTML;
+  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map((m) => m[1]), ["home", "customers", "finance", "store", "settings"]);
+  assert.ok(tabs.includes('class="nav-count" aria-hidden="true">۴۶<') && tabs.split("nav-count").length === 2);
   env = await boot(me("user"));
   assert.equal(env.element("nav").hidden, false);
   assert.ok(!env.element("body").classList.contains("no-tabbar"));
@@ -171,13 +175,14 @@ test("switching tabs raises the new tab and settles the old one; screens inside 
   assert.ok(nav.innerHTML.includes('class="nav-btn is-leaving" data-action="goto" data-view="services"'));
 });
 
-test("the bar shows what is left, and amounts keep their own direction", async () => {
+test("the rings show what is left, and amounts keep their own direction", async () => {
   const env = await boot(me("user"));
   const R = env.mini.render;
-  const bars = R.serviceLeftHtml({ status: "active", traffic_left_of: "22 از 30 گیگ", traffic_pct: 27, expire_days: 12, plan_days: 30 });
-  assert.ok(bars.includes('style="width:73%"') && bars.includes('style="width:40%"'));
-  assert.ok(R.serviceLeftHtml({ status: "active", traffic_left_of: "0 از 30 گیگ", traffic_pct: 100 }).includes('style="width:0%"'));
-  assert.ok(!R.serviceLeftHtml({ status: "active", traffic: "3 گیگ", traffic_pct: null }).includes("left-bar"), "no bar without a limit");
+  const card = (s) => R.serviceCardHtml({ status: "active", ...s }, {}, { title: "s" });
+  const rings = card({ traffic_left_of: "22 از 30 گیگ", traffic_pct: 27, expire_days: 12, plan_days: 30 });
+  assert.ok(rings.includes('stroke-dasharray="73 100"') && rings.includes('stroke-dasharray="40 100"'));
+  assert.ok(!card({ traffic_left_of: "0 از 30 گیگ", traffic_pct: 100 }).includes("ring-left"), "an empty ring");
+  assert.ok(card({ traffic: "3 گیگ", traffic_pct: null }).includes("نامحدود"), "a full ring without a limit");
   const form = R.topupFormHtml({ methods: [{ key: "card", label: "card", needs_receipt: true }], presets: [50000], min_amount: 1000, max_amount: 9000 });
   assert.equal(form.split("<bdi>").length - 1, 3, "preset, minimum and maximum amounts are isolated");
 });
@@ -208,9 +213,9 @@ test("the service screen leads with the traffic left, and falls back to the perc
   const R = (await boot(me("user"))).mini.render;
   const base = { id: 1, username: "s", status: "active", traffic: "13.6 از 20 گیگ", traffic_pct: 68, subscription_url: "" };
   let html = R.serviceDetailHtml({ ...base, traffic_left_of: "6.4 از 20 گیگ" }, { walletPay: false, qr: false });
-  assert.ok(html.includes("حجم مانده") && html.includes("<bdi>۶٫۴</bdi> <small>از ۲۰ گیگ</small>"));
+  assert.ok(html.includes("حجم مانده") && html.includes("۶٫۴") && html.includes("۲۰ گیگ"));
   html = R.serviceDetailHtml(base, { walletPay: false, qr: false });
-  assert.ok(html.includes("۳۲٪") && html.includes('style="width:32%"'), "no remaining amount: the percentage is shown");
+  assert.ok(html.includes("۳۲٪") && html.includes('stroke-dasharray="32 100"'), "no remaining amount: the percentage is shown");
 });
 
 test("ticket numbers and reward amounts keep their direction; reward rows do not repeat the name", async () => {
@@ -253,24 +258,30 @@ test("the home header carries a support circle with the unread count only when s
 
 test("the header shows the shop's own caption over its name, and nothing in its place when there is none", async () => {
   let env = await boot(me("user", { brand: { name: "Nova", tagline: "VPN پرسرعت", logo_url: "", accent: "", notice: "" } }));
-  assert.ok(env.element("root").innerHTML.includes('<span class="muted sm">VPN پرسرعت</span><h1>Nova</h1>'));
+  assert.ok(env.element("root").innerHTML.includes('<span class="muted sm">VPN پرسرعت</span><h1><bdi>Nova</bdi></h1>'));
   env = await boot(me("user", { brand: { name: "Nova", tagline: "  ", logo_url: "", accent: "", notice: "" } }));
-  assert.ok(env.element("root").innerHTML.includes('<header class="view-head">\n      <div><h1>Nova</h1></div>'));
+  assert.ok(env.element("root").innerHTML.includes('<div class="head-title"><h1><bdi>Nova</bdi></h1></div>'));
 });
 
-test("the wallet row shows the balance with its unit and says when wallet payments are off", async () => {
-  let html = (await boot(me("user"))).element("root").innerHTML;
+test("the account shows the balance with its unit and says when wallet payments are off", async () => {
+  const account = async (body) => {
+    const env = await boot(body);
+    env.mini.app.go("account");
+    await settle();
+    return env.element("root").innerHTML;
+  };
+  let html = await account(me("user"));
   assert.ok(html.includes("<bdi>۱٬۰۰۰</bdi>\u00a0<small>تومان</small>"), "Persian digits, «٬» and the unit apart");
   assert.ok(!html.includes("پرداخت با کیف پول خاموش است"), "the usual state is not written");
   const customer = { ...me("user").customer, wallet_pay_enabled: false };
-  html = (await boot(me("user", { customer }))).element("root").innerHTML;
+  html = await account(me("user", { customer }));
   assert.ok(html.includes("پرداخت با کیف پول خاموش است"));
 });
 
-test("with loyalty on, the points row leads to the club", async () => {
+test("with loyalty on, the points card leads to the club", async () => {
   const customer = { ...me("user").customer, loyalty_enabled: true, points: 1500 };
   const html = (await boot(me("user", { customer }))).element("root").innerHTML;
-  assert.match(html, /<button[^>]*data-action="goto" data-view="club">[^]*?امتیاز باشگاه[^]*?۱٬۵۰۰/);
+  assert.match(html, /<button[^>]*data-action="goto" data-view="club">[^]*?امتیاز[^]*?۱٬۵۰۰/);
 });
 
 test("an on-hold service says that its time starts with the first connection", async () => {
@@ -287,25 +298,25 @@ const GLANCES = [1, 2, 3, 4, 5, 6].map((id) => ({ id, username: `u${id}`, status
 test("home opens on the primary service and lists three others, those that need attention first", async () => {
   const home = { service_count: 6, primary: GLANCES[0], attention: [GLANCES[1]], recent: [GLANCES[0], GLANCES[4], GLANCES[5]] };
   const html = (await boot(me("user", { customer: { ...me("user").customer, home } }))).element("root").innerHTML;
-  assert.ok(html.includes('class="card service-card" data-action="open-service" data-id="1"'));
+  assert.ok(html.includes('class="service-open" data-action="open-service" data-id="1"'));
   const rows = [...html.matchAll(/class="list-row[^"]*" data-action="open-service" data-id="(\d+)"/g)].map((m) => m[1]);
   assert.deepEqual(rows, ["2", "5", "6"]);
-  assert.match(html, /همهٔ سرویس‌ها[^]*?۶/);
+  assert.match(html, /data-view="services"[^>]*>[^<]*همهٔ ۶ سرویس/);
 });
 
 test("the home card shows the stored time at once and keeps it when the panel does not answer", async () => {
   const home = { service_count: 1, primary: { ...GLANCES[1], id: 9 }, attention: [], recent: [] };
   // The panel read of this service answers 404 here.
   const html = (await boot(me("user", { customer: { ...me("user").customer, home } }))).element("root").innerHTML;
-  assert.ok(html.includes("<bdi>۱۰</bdi> <small>از ۳۰ روز</small>") && html.includes("inline-error"));
+  assert.ok(html.includes('stroke-dasharray="33 100"') && html.includes("۱۰") && html.includes('data-action="refresh-service"'));
 });
 
-test("the account says since when, a customer and a reseller each in their own word", async () => {
-  for (const [role, word] of [["user", "مشتری از"], ["reseller", "عضو از"]]) {
+test("the account says since when", async () => {
+  for (const role of ["user", "reseller"]) {
     const env = await boot(me(role, { nav: NAV.user, user: { id: 1, name: "a", role, joined_at: "2026-12-01T10:00:00Z" } }));
     env.mini.app.go("account");
     await settle();
-    assert.ok(env.element("root").innerHTML.includes(`${word} ۱۴۰۵/۰۹/۱۰`), role);
+    assert.match(env.element("root").innerHTML, /عضو از[^]*۱۴۰۵\/۰۹\/۱۰/);
   }
 });
 

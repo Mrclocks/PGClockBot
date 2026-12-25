@@ -1,12 +1,12 @@
 "use strict";
 // Mini App staff desk and «امروز»: in-app entry only when allowed, escaping, tabs, one reply per tap, canned text, closing.
 const assert = require("node:assert/strict");
-const { loadMiniApp, trigger, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const NAV = {
-  admin: [{ id: "home", label: "داشبورد", icon: "home" }, { id: "ops", label: "میانبرها", icon: "ops" }],
-  reseller: [{ id: "home", label: "خانه", icon: "home" }, { id: "ops", label: "فروشگاه", icon: "store" }],
+  admin: STAFF_NAV,
+  reseller: STAFF_NAV,
 };
 const me = (persona) => ({
   persona, nav: NAV[persona], user: { id: 1, name: "a" }, currency: "تومان", panel_base: "https://panel.example.com",
@@ -14,9 +14,9 @@ const me = (persona) => ({
   customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: persona !== "admin", home: { service_count: 0, attention: [], recent: [] } },
 });
 const ops = (canTickets, today) => ({
-  stats: { pending: 0, tickets: 3 }, can_review: false, can_tickets: canTickets, panel_base: "https://panel.example.com",
+  stats: {}, can_review: false, can_tickets: canTickets, ...staffDesk({ tickets: 3 }),
   today: today === undefined ? { revenue: 250000, orders: 4, yesterday: 200000, change_pct: 25 } : today,
-  panel_links: [{ id: "tickets", label: "تیکت‌ها", path: "/tickets" }], shop: { bot_username: "shop_bot", active: true },
+  shop: { bot_username: "shop_bot", active: true },
 });
 const thread = (over) => ({
   id: 10, subject: HOSTILE, status: "open", status_fa: "باز", customer: HOSTILE, is_closed: false, reply_max: 3500,
@@ -77,24 +77,25 @@ const test = (name, fn) => tests.push([name, fn]);
 test("the dashboard shows today against yesterday and opens tickets in the app only when allowed", async () => {
   let { env } = await boot();
   let html = env.element("root").innerHTML;
-  assert.ok(html.includes("امروز") && html.includes("۲۵٪ بیشتر از دیروز") && html.includes("فروش امروز") && html.includes("۴ سفارش"));
-  assert.match(html, /data-action="goto" data-view="desk"/);
-  assert.ok(html.includes("پاسخ به تیکت‌ها"));
+  assert.ok(html.includes("▲ ۲۵٪ نسبت به دیروز") && html.includes("فروش امروز") && html.includes("۴ سفارش"));
+  assert.match(html, /data-action="goto" data-view="customers"/);
+  assert.ok(html.includes("۳ تیکت باز"));
   ({ env } = await boot({ canTickets: false, today: { revenue: 0, orders: 0, yesterday: 0, change_pct: null } }));
   html = env.element("root").innerHTML;
-  assert.ok(!html.includes('data-view="desk"'), "without a desk the tickets row goes to the panel");
-  assert.ok(html.includes('data-path="/tickets"') && !html.includes("بیشتر از دیروز"));
+  assert.ok(!html.includes('data-view="customers"'), "without a desk the tickets row goes to the panel");
+  assert.ok(html.includes('data-path="/tickets"') && !html.includes("نسبت به دیروز"));
 });
 
-test("a shop owner sees today on the shop tab", async () => {
+test("a shop owner sees today in the report", async () => {
   const { env } = await boot({ persona: "reseller", today: { revenue: 0, orders: 0, yesterday: 50, change_pct: -100 } });
-  const html = await open(env, "ops");
-  assert.ok(html.includes("۱۰۰٪ کمتر از دیروز"));
+  await open(env, "finance");
+  env.mini.app.ACTIONS["finance-tab"](trigger({ "data-tab": "report" }));
+  assert.ok(env.element("root").innerHTML.includes("▼ ۱۰۰٪ نسبت به دیروز"));
 });
 
 test("the desk list escapes text, pages with its cursor and switches tabs", async () => {
   const { env, s } = await boot();
-  let html = await open(env, "desk");
+  let html = await open(env, "customers");
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
   assert.match(html, /data-tab="waiting" aria-pressed="true"/);
   env.mini.app.ACTIONS["desk-more"]();

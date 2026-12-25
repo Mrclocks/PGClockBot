@@ -39,7 +39,6 @@ from app.api.miniapp_buy_extras import (
 )
 from app.services.custom_service_name import name_order_at_checkout
 from app.services.db_safe import rollback_quiet
-from app.services.panel_nav import MINIAPP_OWNER_SHORTCUTS, MINIAPP_RESELLER_SHORTCUTS, miniapp_shortcuts
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.service_scope import customer_may_use_service
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, HoldMark, hold_marks, is_service_admin_held
@@ -76,13 +75,15 @@ from app.services.miniapp_shop import (
     SHOP_SECTIONS,
     SHOP_UNAVAILABLE,
     MiniScope,
+    customer_nav,
     is_shop_miniapp_owner,
     mini_scope,
     resolve_shop_scope,
     shop_bot_username,
     shop_display_name,
-    shop_nav,
 )
+from app.services.miniapp_staff import StaffDenied, mini_staff
+from app.services.miniapp_staff_home import staff_nav, staff_work_counts
 from app.services.pasarguard import get_pg
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
@@ -116,22 +117,13 @@ def commerce_allowed(persona: str) -> bool:
     return (persona or "").strip() in _COMMERCE_PERSONAS
 
 
-def _nav_for(persona: str) -> list[dict[str, str]]:
-    """Nav is persona-scoped — admin never sees shop/wallet/services commerce tabs."""
-    if persona == "admin":
-        return [
-            {"id": "home", "label": "داشبورد", "icon": "home"},
-            {"id": "ops", "label": "میانبرها", "icon": "ops"},
-        ]
-    base = [
-        {"id": "home", "label": "خانه", "icon": "home"},
-        {"id": "services", "label": "سرویس‌ها", "icon": "svc"},
-        {"id": "shop", "label": "خرید", "icon": "shop"},
-    ]
-    account = {"id": "account", "label": "حساب", "icon": "account"}
-    if persona == "reseller":
-        return base + [{"id": "ops", "label": "فروشگاه", "icon": "store"}, account]
-    return base + [account]
+async def _nav_for(session: AsyncSession, user: BotUser, scope: MiniScope) -> list[dict[str, Any]]:
+    """The tabs of this account here: the panel's areas for staff, with the work that waits; else the customer's."""
+    try:
+        staff = await mini_staff(session, user, scope)
+    except StaffDenied:
+        return customer_nav()
+    return staff_nav(staff, await staff_work_counts(session, staff))
 
 
 def _require_commerce(user: BotUser) -> str:
@@ -491,7 +483,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
 
     Customers (and assistants / foreign resellers shopping here) stay on the customer
     shell. Only the shop owner (``user.id == scope.shop_id``) gets the reseller shell
-    with the ops tab — never by sticky ``role`` alone.
+    with the staff tabs — never by sticky ``role`` alone.
     """
     customer = await _customer_summary(session, user, scope=scope)
     name = await shop_display_name(session, scope)
@@ -508,7 +500,7 @@ async def _shop_me_payload(session: AsyncSession, user: BotUser, scope: MiniScop
         panel_base = (await get_reseller_panel_base_url(session) or "").rstrip("/") or _mini_panel_base()
     return {
         "persona": persona,
-        "nav": shop_nav(include_ops=owner),
+        "nav": await _nav_for(session, user, scope) if owner else customer_nav(),
         "sections": list(SHOP_SECTIONS),
         "shop": {"name": name},
         "brand": brand.payload(),
@@ -581,7 +573,6 @@ async def _admin_ops_payload(session: AsyncSession) -> dict:
             "tickets": int(summary.get("tickets") or 0),
             "resellers": int(summary.get("resellers") or 0),
         },
-        "panel_links": miniapp_shortcuts(MINIAPP_OWNER_SHORTCUTS) if base else [],
         "panel_base": base,
     }
 
@@ -625,7 +616,6 @@ async def _reseller_ops_payload(
             "active": bool(profile.is_active) if profile else False,
             "billing": billing,
         },
-        "panel_links": miniapp_shortcuts(MINIAPP_RESELLER_SHORTCUTS) if base else [],
         "panel_base": base,
     }
 
@@ -737,7 +727,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         persona = resolve_mini_persona(user)
         payload: dict = {
             "persona": persona,
-            "nav": _nav_for(persona),
+            "nav": await _nav_for(session, user, scope),
             "user": {
                 "id": user.id,
                 "name": user.full_name or "",

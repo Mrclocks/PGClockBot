@@ -10,7 +10,7 @@ function planHtml(devices) {
   return R.planOptionsHtml([{ id: 1, name: "پلن", days: 30, gb: 50, devices, price: 1000 }], 1, []);
 }
 
-assert.ok(planHtml(2).includes("۵۰ گیگ، ۲ دستگاه"), "a cap is shown in Persian digits");
+assert.ok(planHtml(2).includes("۵۰ گیگ · ۲ دستگاه"), "a cap is shown in Persian digits");
 assert.ok(planHtml(0).includes("دستگاه نامحدود"), "0 is unlimited devices");
 for (const devices of [null, undefined, -1, 1.5, "2", "<b>x</b>"]) {
   const html = planHtml(devices);

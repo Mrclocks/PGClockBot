@@ -1,14 +1,14 @@
 "use strict";
 // Mini App behavior: launch cost, escaping, double taps, lost responses, back button, link safety.
 const assert = require("node:assert/strict");
-const { loadMiniApp, trigger, settle } = require("./miniapp_env.cjs");
+const { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk } = require("./miniapp_env.cjs");
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 
 function me(persona, extra) {
   const commerce = persona !== "admin";
   const nav = persona === "admin"
-    ? [{ id: "home", label: "داشبورد", icon: "home" }, { id: "ops", label: "میانبرها", icon: "ops" }]
+    ? STAFF_NAV
     : [{ id: "home", label: "خانه", icon: "home" }, { id: "services", label: "سرویس‌ها", icon: "svc" },
       { id: "shop", label: "خرید", icon: "shop" }, { id: "account", label: "حساب", icon: "account" }];
   return {
@@ -75,7 +75,7 @@ test("service times and usage read in Persian digits and calendar", async () => 
   env.mini.app.go("service", { serviceId: 7 });
   await settle();
   const html = env.element("root").innerHTML;
-  assert.ok(/<bdi>۲۷٫۹<\/bdi> <small>از ۳۰ گیگ<\/small>/.test(html));
+  assert.ok(/>۲۷٫۹<\/bdi><\/strong><small>گیگ<\/small>/.test(html) && html.includes("۳۰ گیگ"));
   assert.ok(!/2026|منقضی/.test(html), "no Gregorian date and no 'expired' on the last connection");
   assert.ok(html.includes("۱۴۰۵"), "dates use the Persian calendar");
 });
@@ -117,7 +117,7 @@ test("launch reads /me and, once, the service the home opens on, and escapes cus
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img src=x"));
   assert.ok(!html.includes("<img src=x"));
-  assert.ok(html.includes("<bdi>۵۰۰٬۰۰۰</bdi>\u00a0<small>تومان</small>"), "the balance with its unit beside it");
+  assert.ok(/کیف پول[^]*۵۰۰٬۰۰۰[^]*تومان/.test(html), "the balance with its unit");
   assert.ok(env.element("nav").innerHTML.includes('aria-current="page"'));
 });
 
@@ -408,17 +408,19 @@ test("closing the buy confirm sheet sends nothing", async () => {
 test("admin persona has no commerce screens or purchases", async () => {
   const env = await boot({ routes: router([
     [/GET \/api\/mini\/me/, () => ({ status: 200, body: me("admin") })],
-    [/GET \/api\/mini\/ops/, () => ({ status: 200, body: { stats: { pending: 2, tickets: 0, revenue: 10 }, panel_base: "https://panel.example.com", panel_links: [{ id: "finance", label: "مالی", path: "/finance" }] } })],
+    [/GET \/api\/mini\/ops/, () => ({ status: 200, body: { stats: { revenue: 10 }, today: null, ...staffDesk({ pending: 2 }) } })],
   ]) });
   assert.ok(!env.element("nav").innerHTML.includes('data-view="shop"'));
   env.mini.app.go("shop");
+  assert.equal(env.mini.app.state.view, "home");
+  env.mini.app.go("account");
   assert.equal(env.mini.app.state.view, "home");
   env.mini.app.go("service", { serviceId: 7 });
   assert.equal(env.mini.app.state.view, "home");
   await env.mini.app.ACTIONS.buy(trigger({ "data-id": 2 }));
   assert.equal(env.calls.filter((c) => c.method === "POST").length, 0);
   await settle();
-  assert.ok(env.element("root").innerHTML.includes('data-path="/finance"'));
+  assert.ok(env.element("root").innerHTML.includes('data-path="/finance?tab=waiting"'));
 });
 
 test("panel links stay on the panel host", async () => {
@@ -434,6 +436,7 @@ test("panel links stay on the panel host", async () => {
 test("Telegram back closes the sheet, then leaves the detail, then returns home", async () => {
   const env = await boot({ routes: router() });
   assert.equal(env.back.visible, false);
+  env.mini.app.go("services");
   env.mini.app.go("service", { serviceId: 7 });
   await settle();
   assert.equal(env.back.visible, true);
@@ -449,6 +452,43 @@ test("Telegram back closes the sheet, then leaves the detail, then returns home"
   assert.equal(env.back.visible, false);
 });
 
+test("Back returns to the screen a page was opened from, and says so", async () => {
+  const env = await boot({ routes: router() });
+  const back = () => env.mini.app.ACTIONS.back(trigger({}));
+  env.mini.app.go("support");
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes("بازگشت به خانه"));
+  back();
+  assert.equal(env.mini.app.state.view, "home");
+  env.mini.app.go("account");
+  env.mini.app.go("support");
+  env.mini.app.go("servers");
+  back();
+  assert.equal(env.mini.app.state.view, "support");
+  back();
+  assert.equal(env.mini.app.state.view, "account", "going back never becomes the place a screen was opened from");
+  back();
+  assert.equal(env.mini.app.state.view, "home");
+  env.mini.app.go("service", { serviceId: 7 });
+  env.mini.app.go("support");
+  back();
+  assert.equal(env.mini.app.state.view, "account", "a service cannot be reopened without its number");
+});
+
+test("a long plan list is split by length, and the amount is always of a plan on show", async () => {
+  const plans = [30, 30, 30, 90, 90, 90].map((days, i) => ({ id: i + 1, name: `p${i + 1}`, days, gb: 10, price: 1000 * (i + 1) }));
+  const env = await boot({ routes: router([[/GET \/api\/mini\/plans/, () => ({ status: 200, body: { ...PLANS, plans } })]]) });
+  env.mini.app.go("shop");
+  await settle();
+  const shown = () => [...env.element("root").innerHTML.matchAll(/data-action="select-plan" data-id="(\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(shown(), ["1", "2", "3"]);
+  env.mini.app.ACTIONS["plan-tab"](trigger({ "data-tab": "days-90" }));
+  assert.deepEqual(shown(), ["4", "5", "6"]);
+  assert.equal(env.mini.app.state.selectedPlanId, 4);
+  env.mini.app.ACTIONS["plan-tab"](trigger({ "data-tab": "days-7" }));
+  assert.equal(env.mini.app.state.selectedPlanId, 4, "an unknown tab changes nothing");
+});
+
 test("subscription links: only http(s) opens and copy flashes its label", async () => {
   const core = loadMiniApp({ routes: router() }).mini.core;
   assert.equal(core.safeUrl("javascript:alert(1)"), "");
@@ -460,13 +500,13 @@ test("subscription links: only http(s) opens and copy flashes its label", async 
 });
 
 test("on-hold and unknown services never read as unlimited", async () => {
-  const { timeLeft, serviceLeftHtml, serviceState } = loadMiniApp({ routes: router() }).mini.render;
+  const { timeLeft, serviceCardHtml, serviceState } = loadMiniApp({ routes: router() }).mini.render;
   assert.equal(timeLeft({ status: "on_hold", expire_days: null }), null);
   assert.equal(serviceState({ status: "on_hold" })[0], "شروع نشده");
   assert.equal(timeLeft({ status: "active", error: "timeout" }), null);
   assert.equal(timeLeft({ status: "—", expire_days_label: "—" }), null);
   assert.equal(serviceState({ status: "—" })[0], "نامعلوم");
-  assert.equal(serviceLeftHtml({ status: "—", traffic: "—", expire_days_label: "—" }), "");
+  assert.ok(!serviceCardHtml({ status: "—", traffic: "—", expire_days_label: "—" }, {}, { title: "x" }).includes("ring"));
   assert.equal(timeLeft({ status: "active", expire_days: 3 }).text, "۳ روز");
   assert.equal(timeLeft({ status: "active", expire_days: null, expire_days_label: "نامحدود" }).text, "بدون پایان");
 });

@@ -437,27 +437,6 @@ _ALL_SPECS: dict[str, _ItemSpec] = {
     s.key: s for s in (*_SYSTEM_OWNER, *_SYSTEM_STAFF, *_SHOP_ITEMS, *_PG_ITEMS) if s.key not in _DYNAMIC_ITEMS
 }
 
-# Mini App «پنل وب» shortcuts in display order: (id the Mini App script knows, registry key).
-MINIAPP_OWNER_SHORTCUTS: tuple[tuple[str, str], ...] = (
-    ("resellers", "resellers"),
-    ("finance", "finance"),
-    ("users", "users"),
-    ("tickets", "tickets"),
-    ("dashboard", "shop_overview"),
-)
-MINIAPP_RESELLER_SHORTCUTS: tuple[tuple[str, str], ...] = (
-    ("home", "home"),
-    ("finance", "finance"),
-    ("tickets", "tickets"),
-    ("shop", "shop_settings"),
-)
-
-
-def miniapp_shortcuts(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
-    """Shortcut links with the sidebar's own labels and paths."""
-    return [{"id": link_id, "label": _ALL_SPECS[key].label, "path": _ALL_SPECS[key].href} for link_id, key in pairs]
-
-
 def sidebar_for_template(
     staff: Mapping[str, Any] | None,
     identity: Mapping[str, Any] | None,

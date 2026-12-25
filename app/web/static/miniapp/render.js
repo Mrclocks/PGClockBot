@@ -4,7 +4,8 @@
 
   const core = root.PGMini.core;
   const { esc, num, money, faDigits } = core;
-  const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, listHtml, groupHtml, whoHtml, stateHtml, leftBarHtml } = root.PGMini.rows;
+  const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml,
+    headHtml, headButtonHtml, tabsHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml } = root.PGMini.rows;
 
   /** One choice out of a few, as chips on the page: a phone's own picker would leave the design. */
   function pickList(name, label, choices) {
@@ -59,32 +60,17 @@
     return LOGO_PATH.test(String(b.logo_url || "")) ? `<img class="brand-logo" src="${esc(b.logo_url)}" alt="" data-brand-logo="1">` : "";
   }
 
-  /** The support circle at the header's end, with the count of answers waiting to be read. */
-  function supportButtonHtml(count) {
-    return `<button type="button" class="head-btn" data-action="goto" data-view="support" aria-label="پشتیبانی">${icon("chat", 20)}${countHtml(count, "head-count")}</button>`;
-  }
-
-  /** Top of every home screen: the shop's name (and its own caption, when it wrote one) and the support circle. */
-  function brandHeaderHtml(brand, { support } = {}) {
+  /** Top of every home screen: the shop's name (and its own caption, when it wrote one) and its round buttons. */
+  function brandHeaderHtml(brand, endHtml) {
     const b = brand || {};
-    const caption = String(b.tagline || "").trim();
-    return `<header class="view-head">
-      <div>${brandLogoHtml(b)}${caption ? `<span class="muted sm">${esc(caption)}</span>` : ""}<h1>${esc(b.name || "مینی‌اپ")}</h1></div>
-      ${support ? supportButtonHtml(support.count) : ""}
-    </header>`;
+    return headHtml({ title: b.name || "مینی‌اپ", caption: String(b.tagline || "").trim(), logoHtml: brandLogoHtml(b), endHtml });
   }
 
   function noticeBannerHtml(text) {
     const s = String(text || "").trim();
     if (!s) return "";
     return `<section class="card list-card" aria-label="اطلاعیهٔ فروشگاه"><div class="list-row has-tile">
-      <span class="row-icon">${icon("megaphone", 18)}</span><span class="row-text pre-line">${esc(s)}</span></div></section>`;
-  }
-
-  /** Section rows with the brand's coloured square; ``item`` is a row of ``rowHtml`` with its ``icon``. */
-  function sectionsHtml(items, title) {
-    return listHtml(title || "", (items || []).filter(Boolean).map((item) =>
-      rowHtml({ title: item.label, tile: item.icon, action: item.action, attrs: item.attrs, count: item.badge })), title || "بخش‌ها");
+      ${tileHtml("megaphone")}<span class="row-text pre-line">${esc(s)}</span></div></section>`;
   }
 
   /** What the panel reported, or "" when it reported nothing («—» on the wire): an unknown value is not written. */
@@ -93,9 +79,14 @@
     return text === "—" ? "" : text;
   }
 
+  /** One sentence in the panel's tinted box, with a neutral capsule at its end when something can be done. */
+  function noteHtml(text, { danger, buttonHtml } = {}) {
+    return `<div class="${danger ? "error-box" : "note"}" role="${danger ? "alert" : "status"}"><div class="note-text"><p>${esc(text)}</p></div>${buttonHtml || ""}</div>`;
+  }
+
   function serviceErrorHtml(s) {
     if (!s.error) return "";
-    return `<p class="inline-error" role="status">${esc(s.error_message || "دریافت اطلاعات سرویس ناموفق بود؛ دوباره تلاش کنید.")}</p>`;
+    return noteHtml(s.error_message || "اطلاعات سرویس نرسید.", { buttonHtml: toolHtml("دوباره", "refresh-service", { iconName: "refresh", attrs: { id: Number(s.id) || 0 } }) });
   }
 
   const DAYS_DANGER = 1;
@@ -166,16 +157,37 @@
     });
   }
 
-  /** What is left of the volume and the time, as two bars; a figure the panel did not report has no line. */
-  function serviceLeftHtml(s) {
+  /** «۱۸ گیگ» out of «۱۸ از ۳۰ گیگ», what the panel says is left. */
+  function volumeLeftText(s, pct) {
+    const match = /^(\S+) از \S+ (.+)$/.exec(faDigits(s.traffic_left_of || ""));
+    if (match) return `${match[1]} ${match[2]}`;
+    if (s.traffic_left_of) return s.traffic_left_of;
+    if (!known(s.traffic)) return "";
+    return pct == null ? "نامحدود" : `${num(100 - pct)}٪`;
+  }
+
+  /** What is left of the volume and the time, as two rings; a figure the panel did not report has no ring. */
+  function serviceRingsHtml(s) {
     const pct = clampPct(s.traffic_pct);
-    const volume = s.traffic_left_of || (!known(s.traffic) ? "" : pct == null ? "نامحدود" : `${num(100 - pct)}٪`);
+    const volume = volumeLeftText(s, pct);
     const time = timeLeft(s);
     const total = Number(s.plan_days) || 0;
-    const ofTotal = time && time.days != null && total >= time.days && !lastDayText(s.expire_at || s.expires_at);
-    return (volume ? leftBarHtml("حجم مانده", volume, pct == null ? null : 100 - pct, volumeTone(pct)) : "")
-      + (time ? leftBarHtml("زمان مانده", ofTotal ? `${num(time.days)} از ${num(total)} روز` : time.text,
-        time.days == null ? null : total >= time.days ? (100 * time.days) / total : 100, time.tone) : "");
+    const timePct = !time || time.days == null ? null : total >= time.days && total > 0 ? (100 * time.days) / total : time.days > 0 ? 100 : 0;
+    const rings = (volume ? ringHtml("حجم مانده", volume, pct == null ? null : 100 - pct, volumeTone(pct)) : "")
+      + (time ? ringHtml("زمان مانده", time.text === NO_END ? "نامحدود" : time.text, timePct, time.tone) : "");
+    return rings && `<span class="rings">${rings}</span>`;
+  }
+
+  /** The card of one service: its name and state, what is left, then its two buttons. ``open`` makes the top its own page's button. */
+  function serviceCardHtml(s, features, { title, dir, own, open, pending, noticeHtml } = {}) {
+    const [word, tone] = serviceState(s);
+    const wait = pending && !s.traffic ? '<span class="rings is-waiting" aria-hidden="true"><i></i><i></i></span>' : "";
+    const top = `<span class="service-card-name"><strong class="card-title"${dir ? ` dir="${dir}"` : ""}>${esc(title)}</strong>${stateHtml(word, tone)}</span>
+      ${own ? `<bdi class="muted sm service-card-own" dir="ltr">${esc(own)}</bdi>` : ""}${wait || serviceRingsHtml(s)}`;
+    return `<section class="card service-card" aria-label="سرویس">
+      ${open ? `<button type="button" class="service-open" data-action="open-service" data-id="${Number(s.id) || 0}">${top}</button>` : top}
+      ${noticeHtml || ""}${serviceButtonsHtml(s, features, { pending })}
+    </section>`;
   }
 
   /** One fact of the service; nothing when the panel did not report it. */
@@ -185,11 +197,13 @@
   }
 
   function serviceFactsHtml(s) {
-    // An unlimited service has no bar, so what was used is said here.
+    // An unlimited service has no figure in its ring, so what was used is said here.
     const used = clampPct(s.traffic_pct) == null && !s.traffic_left_of ? known(s.traffic) : "";
     const starts = isOnHoldStatus(s.status) || s.pending_start;
+    const volume = /^\S+ از (\S+ .+)$/.exec(faDigits(s.traffic_left_of || ""));
     return listHtml("مشخصات", [
       s.plan_name && rowHtml({ title: "پلن", value: s.plan_name, fact: true }),
+      volume && rowHtml({ title: "حجم", value: volume[1], fact: true }),
       used && rowHtml({ title: "مصرف", value: faDigits(used), fact: true }),
       s.display_name && rowHtml({ title: "نام در پنل", valueHtml: `<bdi dir="ltr">${esc(s.username)}</bdi>`, fact: true }),
       starts ? rowHtml({ title: "شروع", value: "از اولین اتصال", fact: true })
@@ -200,20 +214,6 @@
       s.client_app && rowHtml({ title: "برنامه", valueHtml: `<bdi dir="ltr">${esc(s.client_app)}</bdi>`, fact: true }),
       momentRow("اطلاعات از", s.info_fetched_at),
     ]);
-  }
-
-  function serviceUsageHtml(s) {
-    const inner = serviceLeftHtml(s) + serviceErrorHtml(s);
-    return inner ? `<section class="card usage-card" aria-label="مصرف سرویس">${inner}</section>` : "";
-  }
-
-  /** Host only: the full link is a credential and must not sit on screen (screenshots). */
-  function maskedUrl(url) {
-    try {
-      return new URL(url).host + "/•••";
-    } catch (_) {
-      return "•••";
-    }
   }
 
   /** Whether the service still takes a renewal or a change: neither cancelled, on its way out, nor held by staff. */
@@ -235,18 +235,17 @@
 
   function serviceLinkHtml(s, features) {
     const id = Number(s.id) || 0;
-    const url = core.safeUrl(s.subscription_url);
-    if (!url) return "";
+    if (!core.safeUrl(s.subscription_url)) return "";
     return listHtml("اتصال", [
-      rowHtml({ title: "لینک اشتراک", valueHtml: `<bdi dir="ltr">${esc(maskedUrl(url))}</bdi>`, fact: true, action: "copy-link", attrs: { id }, goIcon: "copy" }),
-      features.qr && rowHtml({ title: "نمایش QR کد", mark: true, action: "show-qr", attrs: { id } }),
-      rowHtml({ title: "باز کردن لینک", mark: true, action: "open-link", attrs: { id } }),
-      rowHtml({ title: "آموزش اتصال", mark: true, action: "guides", attrs: { id } }),
+      features.qr && rowHtml({ title: "کد QR", tile: "qr", action: "show-qr", attrs: { id } }),
+      rowHtml({ title: "آموزش اتصال", tile: "book", action: "guides", attrs: { id } }),
+      rowHtml({ title: "باز کردن لینک", tile: "link", action: "open-link", attrs: { id }, goIcon: "external" }),
     ]);
   }
 
-  function actionRow(action, id, label, { danger, kind } = {}) {
-    return rowHtml({ title: label, action, attrs: kind ? { id, kind } : { id }, danger });
+  /** One thing to do with the service, a quiet row beside its facts. */
+  function actionRow(action, id, label, { kind } = {}) {
+    return rowHtml({ title: label, fact: true, action, attrs: kind ? { id, kind } : { id } });
   }
 
   /** On/off for the service's low-volume and low-time alerts; the switch is the row's only control. */
@@ -254,8 +253,8 @@
     const id = Number(s.id) || 0;
     const on = !s.alerts_muted;
     return `<div class="list-row is-two switch-row">
-      <span class="row-text" id="alerts-label-${id}"><span class="row-title">هشدار کم شدن حجم و زمان</span><span class="row-sub">${on ? "پیش از تمام شدن خبرتان می‌کنیم" : "برای این سرویس پیامی نمی‌فرستیم"}</span></span>
-      <button type="button" class="switch" role="switch" aria-checked="${on}" aria-labelledby="alerts-label-${id}" data-action="service-alerts" data-id="${id}"><span class="switch-track"><span class="switch-thumb"></span></span></button>
+      ${factIcon("هشدار")}<span class="row-text" id="alerts-label-${id}"><span class="row-title">هشدار حجم و زمان</span><span class="row-sub">${on ? "پیش از تمام شدن خبرتان می‌کنیم" : "برای این سرویس پیامی نمی‌فرستیم"}</span></span>
+      ${switchHtml({ on, action: "service-alerts", attrs: { id }, labelledby: `alerts-label-${id}` })}
     </div>`;
   }
 
@@ -266,7 +265,7 @@
       <label class="form-field"><span>نام سرویس</span>
         <input type="text" name="name" maxlength="32" autocomplete="off" dir="auto" value="${esc(current)}" placeholder="مثلاً گوشی مامان"></label>
       <button type="submit" class="btn block">${icon("save", 18)}ذخیره</button>
-      ${current ? '<button type="button" class="btn block is-danger" data-action="service-name-clear">' + icon("close", 18) + 'برداشتن نام</button>' : ""}
+      ${current ? '<button type="button" class="btn block is-soft-danger" data-action="service-name-clear">' + icon("close", 18) + 'برداشتن نام</button>' : ""}
     </form>`;
   }
 
@@ -280,7 +279,7 @@
 
   /** What stops or waits on this screen: the orange notice; ``subHtml`` is escaped by the caller. */
   function alertHtml(title, subHtml) {
-    return `<div class="note" role="status"><strong>${esc(title)}</strong><span>${subHtml}</span></div>`;
+    return `<div class="note" role="status"><div class="note-text"><strong>${esc(title)}</strong><span>${subHtml}</span></div></div>`;
   }
 
   function serviceActionsHtml(s, features) {
@@ -299,9 +298,14 @@
       open && actionRow("service-name", id, s.display_name ? "تغییر نام سرویس" : "نام‌گذاری سرویس"),
       open && alertSwitchHtml(s),
     ];
-    const cancel = manage ? listHtml("", [
-      actionRow("cancellation", id, s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس", { danger: true })], "لغو سرویس") : "";
-    return listHtml("مدیریت سرویس", rows) + cancel;
+    const cancel = manage
+      ? dangerButtonHtml("cancellation", id, "close", s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس") : "";
+    return listHtml("مدیریت", rows) + cancel;
+  }
+
+  /** The one action of a screen that cannot be taken back: a pale red button at its end. */
+  function dangerButtonHtml(action, id, iconName, label) {
+    return `<button type="button" class="btn block is-soft-danger" data-action="${esc(action)}" data-id="${Number(id) || 0}">${icon(iconName, 18)}${esc(label)}</button>`;
   }
 
   /** Transfer and freeze rows, only as the server offers them for this service right now. */
@@ -373,18 +377,10 @@
   }
 
   function serviceDetailHtml(s, features) {
-    const id = Number(s.id) || 0;
     const name = serviceName(s);
-    const [word, tone] = serviceState(s);
-    return `<header class="view-head">
-        <div><h1>سرویس</h1></div>
-        <button type="button" class="icon-btn" data-action="refresh-service" data-id="${id}" aria-label="به‌روزرسانی اطلاعات از پنل">${icon("refresh")}</button>
-      </header>
-      ${whoHtml(name.title, { dir: name.dir, subHtml: stateHtml(word, tone) })}
-      ${adminHoldNoticeHtml(s)}
+    return `${adminHoldNoticeHtml(s)}
       ${freezeNoticeHtml(s)}
-      ${serviceUsageHtml(s)}
-      ${serviceButtonsHtml(s, features)}
+      ${serviceCardHtml(s, features, { ...name, noticeHtml: serviceErrorHtml(s) })}
       ${serviceFactsHtml(s)}
       ${serviceLinkHtml(s, features)}
       ${serviceActionsHtml(s, features)}`;
@@ -399,28 +395,59 @@
   function planMetaText(p) {
     const days = p.days ? `${num(p.days)} روز` : "نامحدود";
     const gb = p.gb == null || p.gb === "" ? "حجم نامحدود" : `${num(p.gb)} گیگ`;
-    return `${days}، ${gb}${deviceMetaText(p.devices)}${p.starts_on_connect === true ? "، شروع از اولین اتصال" : ""}`;
+    return `${days} · ${gb}${deviceMetaText(p.devices)}${p.starts_on_connect === true ? " · شروع از اولین اتصال" : ""}`;
   }
 
   /** The plan's device limit: null leaves it to the panel (nothing shown), 0 is unlimited. */
   function deviceMetaText(devices) {
     if (typeof devices !== "number" || !Number.isInteger(devices) || devices < 0) return "";
-    return devices === 0 ? "، دستگاه نامحدود" : `، ${num(devices)} دستگاه`;
+    return devices === 0 ? " · دستگاه نامحدود" : ` · ${num(devices)} دستگاه`;
   }
 
-  /** ``customOffers`` (the server's ``custom_plans``) add each «پلن دلخواه» after the catalog plans. */
+  /** The length group a plan belongs to on the buy screen; the free trial and the custom plan have their own. */
+  function planGroup(plan) {
+    return plan.is_trial ? "trial" : `days-${Number(plan.days) || 0}`;
+  }
+
+  const TABS_FROM = 6;
+
+  /** Tabs by length once the list is long, as [{ id, label }]; a short list needs none. */
+  function planTabs(plans, customOffers) {
+    const groups = new Map();
+    for (const p of plans || []) {
+      groups.set(planGroup(p), p.is_trial ? "تست" : p.days ? `${num(p.days)} روزه` : "بدون زمان");
+    }
+    if ((customOffers || []).length) groups.set("custom", "دلخواه");
+    const count = (plans || []).length + (customOffers || []).length;
+    return count >= TABS_FROM && groups.size > 1 ? Array.from(groups, ([id, label]) => ({ id, label })) : [];
+  }
+
+  /** What one gigabyte costs in this plan, so two sizes can be compared; "" where there is nothing to divide. */
+  function perGigText(p) {
+    const price = Number(p.price) || 0;
+    const gb = Number(p.gb) || 0;
+    return price > 0 && gb > 1 ? `هر گیگ ${num(Math.round(price / gb))}` : "";
+  }
+
+  /** One card per choice; the mark and the accent outline say which is chosen. ``customOffers`` come after the plans. */
   function planOptionsHtml(plans, selectedId, customOffers) {
     const offers = customOffers || [];
     if ((!plans || !plans.length) && !offers.length) return emptyHtml("پلنی برای خرید فعال نیست.");
-    return `<div class="plan-list" role="radiogroup" aria-label="پلن‌ها">${plans.map((p) => {
+    return `<div class="plan-cards" role="radiogroup" aria-label="پلن‌ها">${(plans || []).map((p) => {
       const id = Number(p.id) || 0;
-      const checked = id === Number(selectedId);
-      return `<label class="plan-option${checked ? " is-selected" : ""}">
-        <input type="radio" name="plan" value="${id}" data-action="select-plan" data-id="${id}"${checked ? " checked" : ""}>
-        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong>${p.is_trial ? badge("تست", "ok") : ""}</span><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
-        <span class="plan-price">${priceHtml(p)}</span>
-      </label>`;
+      return planCardHtml({
+        value: id, checked: id === Number(selectedId), name: p.name, tagHtml: p.is_trial ? badge("تست", "ok") : "",
+        meta: planMetaText(p), description: p.description, priceHtml: priceHtml(p), perGig: perGigText(p),
+      });
     }).join("")}${offers.map((o) => customPlanOptionHtml(o, selectedId === customKey(o))).join("")}</div>`;
+  }
+
+  function planCardHtml({ value, checked, name, tagHtml, meta, description, priceHtml: price, perGig }) {
+    return `<label class="plan-card${checked ? " is-selected" : ""}">
+        <input type="radio" name="plan" value="${esc(value)}" data-action="select-plan" data-id="${esc(value)}"${checked ? " checked" : ""}>
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(name)}</strong>${tagHtml || ""}</span><span class="muted sm">${esc(meta)}</span>${description ? `<span class="muted sm pre-line">${esc(description)}</span>` : ""}</span>
+        ${price ? `<span class="plan-price">${price}${perGig ? `<span class="muted">${esc(perGig)}</span>` : ""}</span>` : ""}
+      </label>`;
   }
 
   /* ---------- custom plan (پلن دلخواه) ---------- */
@@ -441,11 +468,9 @@
   }
 
   function customPlanOptionHtml(offer, checked) {
-    const key = customKey(offer);
-    return `<label class="plan-option${checked ? " is-selected" : ""}">
-        <input type="radio" name="plan" value="${key}" data-action="select-plan" data-id="${key}"${checked ? " checked" : ""}>
-        <span class="plan-meta"><strong>${esc(offer.name || "پلن دلخواه")}</strong><span class="muted sm">حجم و مدت را خودتان انتخاب کنید: ${esc(customRangeText(offer))}</span></span>
-      </label>`;
+    return planCardHtml({
+      value: customKey(offer), checked, name: offer.name || "پلن دلخواه", meta: `حجم و مدت با خودتان: ${customRangeText(offer)}`,
+    });
   }
 
   /** Whole number in [min, max], or null; accepts Persian and Arabic digits. */
@@ -474,7 +499,7 @@
   function customStepperHtml(field, value, min, max) {
     const [label, unit] = CUSTOM_FIELDS[field];
     const id = "custom-" + field;
-    return `<div class="form-field"><label class="muted sm" for="${id}">${label} (${esc(num(min))} تا ${esc(num(max))} ${unit})</label>
+    return `<div class="form-field"><label for="${id}">${label} <span class="muted sm">${esc(num(min))} تا ${esc(num(max))} ${unit}</span></label>
         <span class="stepper">
           <button type="button" class="icon-btn" data-action="custom-step" data-field="${field}" data-step="-1" aria-label="کم کردن ${label}">−</button>
           <input type="text" id="${id}" name="${field}" data-input="custom-size" data-field="${field}" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="7" value="${esc(num(value))}">
@@ -484,8 +509,8 @@
 
   function customQuoteHtml(quote) {
     if (!quote || quote.status === "loading") return `<span class="muted">در حال محاسبه…</span>`;
-    if (quote.status === "error") return `<span class="inline-error">${esc(quote.error || "محاسبهٔ قیمت ناموفق بود")}</span>`;
-    return priceHtml(quote.data);
+    if (quote.status === "error") return '<span class="muted">حساب نشد</span>';
+    return moneyHtml(quote.data.price);
   }
 
   /** The volume/length form; ``draft`` is ``{gb, days, quote}`` with ``quote.status`` loading, ready or error. */
@@ -497,6 +522,7 @@
   }
 
   function customLowBalanceHtml(quote, wallet, features) {
+    if (quote && quote.status === "error") return noteHtml(quote.error || "محاسبهٔ قیمت ناموفق بود", { danger: true });
     const pay = customPayState(quote, wallet);
     return pay.ready && !pay.enough ? lowBalanceHtml(features) : "";
   }
@@ -507,14 +533,13 @@
     const { enough } = customPayState(quote, wallet);
     const showCode = f.gift !== false && (options || {}).discountCode !== false;
     return `<form class="checkout code-form" data-form="custom-plan" aria-label="پلن دلخواه">
-      ${customStepperHtml("gb", draft.gb, offer.min_gb, offer.max_gb)}
+      <div class="form-card">${customStepperHtml("gb", draft.gb, offer.min_gb, offer.max_gb)}
       ${customStepperHtml("days", draft.days, offer.min_days, offer.max_days)}
-      <div class="card list-card"><div class="sum-row">${factIcon("موجودی کیف پول")}<span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
-      <div class="sum-row is-total">${factIcon("قابل پرداخت")}<span>قابل پرداخت</span><span id="custom-quote">${customQuoteHtml(quote)}</span></div></div>
-      ${showCode ? `<label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
-        <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>` : ""}
+      ${showCode ? `<label class="form-field"><span>کد تخفیف <span class="muted sm">اختیاری</span></span>
+        <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>` : ""}</div>
+      ${walletRowHtml(wallet)}
       <div id="custom-low">${customLowBalanceHtml(quote, wallet, f)}</div>
-      <button type="submit" class="btn block" id="custom-submit"${enough ? "" : " disabled"}>${icon("next", 18)}ادامه خرید</button>
+      ${payBarHtml(`<span id="custom-quote">${customQuoteHtml(quote)}</span>`, `<button type="submit" class="btn" id="custom-submit"${enough ? "" : " disabled"}>ادامهٔ خرید${icon("next", 18)}</button>`)}
     </form>`;
   }
 
@@ -523,25 +548,36 @@
     const enough = Number(checkout.amount) <= (Number(wallet) || 0);
     const discount = Number(checkout.discount) || 0;
     return `<section class="checkout" aria-label="خلاصهٔ سفارش پلن دلخواه">
-      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc((offer && offer.name) || "پلن دلخواه")}</strong></div>
-      <div class="sum-row">${factIcon("حجم")}<span class="muted">حجم</span><span>${esc(num(checkout.gb))} گیگ</span></div>
-      <div class="sum-row">${factIcon("مدت")}<span class="muted">مدت</span><span>${esc(num(checkout.days))} روز</span></div>
-      ${discount ? `<div class="sum-row">${factIcon("قیمت")}<span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
-      <div class="sum-row">${factIcon("تخفیف")}<span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(discount)}</span></div>` : ""}
-      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
+      ${listHtml("", [
+        rowHtml({ title: "پلن", value: (offer && offer.name) || "پلن دلخواه", fact: true }),
+        rowHtml({ title: "حجم", value: `${num(checkout.gb)} گیگ`, fact: true }),
+        rowHtml({ title: "مدت", value: `${num(checkout.days)} روز`, fact: true }),
+        discount && rowHtml({ title: "قیمت", valueHtml: `<s>${moneyHtml(checkout.original_amount)}</s>`, fact: true }),
+        discount && discountRowHtml(checkout),
+        rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(wallet), fact: true }),
+      ], "پرداخت")}
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
-        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
         ${options && options.staffFree ? '<button type="button" class="btn ghost block" data-action="custom-free">' + icon("gift", 18) + 'دریافت رایگان (مدیر)</button>' : ""}
-        <button type="button" class="btn block is-danger" data-action="checkout-cancel">${icon("close", 18)}لغو سفارش و تغییر حجم یا مدت</button>
+        <button type="button" class="btn block ghost" data-action="checkout-cancel">${icon("close", 18)}تغییر حجم یا مدت</button>
       </div>
+      ${checkoutPayBarHtml(checkout, enough)}
     </section>`;
   }
 
   function lowBalanceHtml(features) {
-    return `<p class="inline-error">موجودی کیف پول کافی نیست.</p>${(features || {}).topup === false ? ""
-      : '<button type="button" class="btn ghost block" data-action="topup">' + icon("plus", 18) + 'شارژ کیف پول</button>'}`;
+    return noteHtml("موجودی کیف پول کافی نیست.", {
+      danger: true, buttonHtml: (features || {}).topup === false ? "" : toolHtml("شارژ", "topup", { iconName: "plus" }) });
+  }
+
+  function walletRowHtml(wallet) {
+    return listHtml("", [rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(wallet), fact: true })], "موجودی");
+  }
+
+  /** The amount and the one button of a purchase, floating over the bar so both are always in reach. */
+  function payBarHtml(amountHtml, buttonHtml) {
+    return `<div class="pay-bar"><span class="pay-sum"><span>قابل پرداخت</span><strong>${amountHtml}</strong></span>${buttonHtml}</div>`;
   }
 
   const SERVICE_NAME_RE = /^[a-z][a-z0-9_]{2,19}$/;
@@ -562,7 +598,7 @@
   }
 
   function serviceNameFieldHtml(value) {
-    return `<label class="form-field"><span class="muted sm">نام سرویس (الزامی)</span>
+    return `<label class="form-field"><span>نام سرویس</span>
         <span class="code-line"><input type="text" name="service_name" data-input="service-name" maxlength="20"
           autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr" value="${esc(value || "")}"
           aria-describedby="service-name-hint">
@@ -582,8 +618,8 @@
   }
 
   /**
-   * ``features`` (from the app) hides the code field and top-up button where a shop has not opened them;
-   * ``options.discountCode === false`` hides the code field where the shop turned codes off.
+   * ``features`` (from the app) hides the code row and top-up button where a shop has not opened them;
+   * ``options.discountCode === false`` hides the code row where the shop turned codes off.
    */
   function checkoutHtml(plan, wallet, features, options) {
     if (!plan) return `<p class="lead">یک پلن را انتخاب کنید.</p>`;
@@ -592,27 +628,34 @@
     const price = Number(plan.price) || 0;
     const enough = price <= (Number(wallet) || 0);
     return `<section class="checkout" aria-label="خلاصهٔ سفارش">
-      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><span>${esc(plan.name)}</span></div>
-      <div class="sum-row">${factIcon("موجودی کیف پول")}<span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
-      <div class="sum-row is-total">${factIcon("قابل پرداخت")}<span>قابل پرداخت</span><span>${priceHtml(plan)}</span></div></div>
-      ${showCode ? `<form class="code-form" data-form="discount">
-        <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
-          <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
-          <button type="submit" class="btn ghost">${icon("tag", 18)}اعمال</button></span></label>
-      </form>` : ""}
+      ${listHtml("", [
+        rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(wallet), fact: true }),
+        showCode && rowHtml({ title: "کد تخفیف دارید؟", fact: true, action: "discount-open" }),
+      ], "پرداخت")}
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml(f)}
-      <button type="button" class="btn block" data-action="buy" data-id="${Number(plan.id) || 0}"${enough ? "" : " disabled"}>${icon("shop", 18)}${plan.is_trial ? "ادامه دریافت تست" : "ادامه پرداخت"}</button>
       ${staffFreeButtonHtml(plan, options)}
+      ${payBarHtml(moneyHtml(price), `<button type="button" class="btn" data-action="buy" data-id="${Number(plan.id) || 0}"${enough ? "" : " disabled"}>${plan.is_trial ? "دریافت تست" : "ادامهٔ خرید"}${icon("next", 18)}</button>`)}
     </section>`;
+  }
+
+  /** The window of a discount code for the plan chosen under it. */
+  function discountFormHtml() {
+    return `<form class="code-form" data-form="discount">
+      <label class="form-field"><span class="visually-hidden">کد تخفیف</span>
+        <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>
+      <button type="submit" class="btn block">${icon("check", 18)}اعمال کد</button>
+    </form>`;
   }
 
   function buyConfirmHtml(plan) {
     if (!plan) return emptyHtml("پلن انتخاب نشده است.");
     const pid = Number(plan.id) || 0;
     const confirmLabel = plan.is_trial ? "تأیید و دریافت سرویس تست" : "تأیید و پرداخت از کیف پول";
-    return `<div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(plan.name)}</strong></div>
-      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(plan)}</span></div></div>
+    return `${listHtml("", [
+        rowHtml({ title: "پلن", valueHtml: `${esc(plan.name)}`, fact: true }),
+        rowHtml({ title: "مبلغ", valueHtml: `${priceHtml(plan)}`, fact: true }),
+      ], "خلاصه")}
       <p class="sm">${esc(planMetaText(plan))}</p>
       <div class="btn-col">
         <button type="button" class="btn block" data-action="confirm-buy" data-id="${pid}">${icon("check", 18)}${esc(confirmLabel)}</button>
@@ -623,22 +666,32 @@
   function discountedCheckoutHtml(checkout, plan, wallet, options) {
     const enough = Number(checkout.amount) <= (Number(wallet) || 0);
     return `<section class="checkout" aria-label="خلاصهٔ سفارش با تخفیف">
-      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(plan ? plan.name : "")}</strong></div>
-      <div class="sum-row">${factIcon("قیمت")}<span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
-      <div class="sum-row">${factIcon("تخفیف")}<span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(checkout.discount)}</span></div>
-      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
+      ${listHtml("", [
+        rowHtml({ title: "پلن", value: plan ? plan.name : "", fact: true }),
+        rowHtml({ title: "قیمت", valueHtml: `<s>${moneyHtml(checkout.original_amount)}</s>`, fact: true }),
+        discountRowHtml(checkout),
+        rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(wallet), fact: true }),
+      ], "پرداخت")}
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
-      <div class="btn-col">
-        <button type="button" class="btn block" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}تأیید و پرداخت از کیف پول</button>
-        <button type="button" class="btn block ghost" data-action="checkout-cancel">${icon("close", 18)}حذف کد و انصراف</button>
-      </div>
+      <button type="button" class="btn block ghost" data-action="checkout-cancel">${icon("close", 18)}برداشتن کد</button>
+      ${checkoutPayBarHtml(checkout, enough)}
     </section>`;
+  }
+
+  function discountRowHtml(checkout) {
+    return rowHtml({
+      title: "تخفیف", titleHtml: `تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi>`, fact: true, valueTone: "ok",
+      valueHtml: `<span class="tx-amt"><span aria-hidden="true">−</span>${moneyHtml(checkout.discount)}</span>` });
+  }
+
+  function checkoutPayBarHtml(checkout, enough) {
+    return payBarHtml(moneyHtml(checkout.amount), `<button type="button" class="btn" data-action="checkout-pay"${enough ? "" : " disabled"}>${icon("check", 18)}پرداخت</button>`);
   }
 
   function giftFormHtml() {
     return `<form class="code-form" data-form="gift">
-      <label class="form-field"><span>کد هدیه</span>
+      <label class="form-field"><span class="visually-hidden">کد هدیه</span>
         <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>
       <button type="submit" class="btn block">${icon("check", 18)}ثبت کد و شارژ کیف پول</button>
     </form>`;
@@ -651,7 +704,7 @@
   function renewPlanButton(p, serviceId) {
     const relation = RENEWAL_RELATIONS[p.relation];
     return `<button type="button" class="plan-option" data-action="preview-renew" data-id="${Number(serviceId) || 0}" data-plan="${Number(p.id) || 0}">
-        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong>${relation ? badge(relation[0], relation[1]) : ""}</span><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong></span><span class="muted sm">${esc(planMetaText(p))}${relation ? ` · ${badge(relation[0], relation[1])}` : ""}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>${icon("chevron", 16)}
       </button>`;
   }
@@ -725,8 +778,10 @@
   function renewPreviewHtml(preview, serviceId, planId) {
     const sid = Number(serviceId) || 0;
     const pid = Number(planId) || 0;
-    return `<div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(preview.plan_name)}</strong></div>
-      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
+    return `${listHtml("", [
+        rowHtml({ title: "پلن", valueHtml: `${esc(preview.plan_name)}`, fact: true }),
+        rowHtml({ title: "مبلغ", valueHtml: `${priceHtml(preview)}`, fact: true }),
+      ], "خلاصه")}
       ${previewWarningsHtml(preview.warnings)}
       ${previewLinesHtml(preview.lines)}
       ${preview.notice ? `<p class="muted sm">${esc(faDigits(preview.notice))}</p>` : ""}
@@ -750,9 +805,11 @@
     const sid = Number(serviceId) || 0;
     const pid = Number(packId) || 0;
     const k = kind === "duration" ? "duration" : "volume";
-    return `<div class="card list-card"><div class="sum-row">${factIcon("بسته")}<span class="muted">بسته</span><strong>${esc(preview.pack_name)}</strong></div>
-      <div class="sum-row">${factIcon("افزایش")}<span class="muted">افزایش</span><span><bdi>+${esc(faDigits(preview.amount_label))}</bdi></span></div>
-      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
+    return `${listHtml("", [
+        rowHtml({ title: "بسته", valueHtml: `${esc(preview.pack_name)}`, fact: true }),
+        rowHtml({ title: "افزایش", valueHtml: `<bdi>+${esc(faDigits(preview.amount_label))}</bdi>`, fact: true }),
+        rowHtml({ title: "مبلغ", valueHtml: `${priceHtml(preview)}`, fact: true }),
+      ], "خلاصه")}
       ${previewWarningsHtml(preview.warnings)}
       ${previewLinesHtml(preview.lines)}
       ${preview.notice ? `<p class="muted sm">${esc(faDigits(preview.notice))}</p>` : ""}
@@ -854,7 +911,7 @@
     const price = Math.max(Number((quote || plan).price) || 0, 0);
     const code = quote ? String(quote.code || "") : "";
     const codeForm = d.discount_code_enabled && !quote ? `<form class="code-form" data-form="reservation-code" data-id="${sid}" data-plan="${pid}">
-        <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
+        <label class="form-field"><span>کد تخفیف <span class="muted sm">اختیاری</span></span>
           <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
           <button type="submit" class="btn ghost">${icon("tag", 18)}اعمال</button></span></label>
       </form>` : "";
@@ -963,7 +1020,7 @@
     const line = subHtml || (sub ? esc(sub) : "");
     return `<section class="card headline" aria-label="${esc(aria || label)}">
       <span class="muted sm">${esc(label)}</span>
-      <p class="headline-value">${figureHtml(value, unit)}</p>
+      <p class="hero">${figureHtml(value, unit)}</p>
       ${line ? `<p class="muted sm">${line}</p>` : ""}${footer || ""}
     </section>`;
   }
@@ -1001,7 +1058,7 @@
   /** A code, a card number or a link: a touch on the row copies it. */
   function copyRow(label, value) {
     return `<button type="button" class="list-row is-two copy-row" data-action="copy-value" data-value="${esc(value)}" aria-label="کپی ${esc(label)}">
-      <span class="row-text"><span class="row-sub">${esc(label)}</span><bdi class="row-title" dir="ltr">${esc(value)}</bdi></span>${icon("copy", 18)}</button>`;
+      <span class="row-text"><span class="row-sub">${esc(label)}</span><bdi class="row-title" dir="ltr">${esc(value)}</bdi></span><span class="btn ghost sm copy-cap">${icon("copy", 16)}<span>کپی</span></span></button>`;
   }
 
   const RECEIPT_WANTS = { photo: "تصویر رسید", any: "تصویر رسید یا متن آن", both: "تصویر رسید و متن آن" };
@@ -1010,15 +1067,15 @@
   function receiptFormHtml(paymentId, mode) {
     const id = Number(paymentId) || 0;
     const wants = RECEIPT_WANTS[mode] ? mode : "photo";
-    const textField = wants === "photo" ? "" : `<label class="form-field">${wants === "both" ? "متن رسید یا پیامک بانک" : "یا متن رسید / پیامک بانک"}
+    const textField = wants === "photo" ? "" : `<label class="form-field"><span>${wants === "both" ? "متن رسید یا پیامک بانک" : "یا متن رسید / پیامک بانک"}</span>
         <textarea name="receipt_text" rows="4" maxlength="1500" placeholder="مبلغ: ۲۵۰٬۰۰۰ تومان&#10;شماره پیگیری: ۱۲۳۴۵۶"></textarea></label>`;
     return `<form class="receipt-form" data-form="receipt" data-id="${id}" data-mode="${wants}">
       <label class="file-field"><span class="file-field-label">انتخاب تصویر رسید</span>
         <span class="muted sm">عکس JPG یا PNG، حداکثر ۸ مگابایت</span>
         <input type="file" name="receipt" class="visually-hidden" accept="image/jpeg,image/png,image/*" data-input="receipt-file"></label>
       ${textField}
+      <p class="muted sm">رسید برای شما در ربات هم فرستاده می‌شود؛ از خود ربات هم می‌توانید بفرستید.</p>
       <button type="submit" class="btn block">${icon("send", 18)}ارسال رسید</button>
-      <p class="muted sm">تصویر رسید برای شما در ربات هم فرستاده می‌شود. می‌توانید رسید را مستقیم در ربات هم بفرستید.</p>
     </form>`;
   }
 
@@ -1105,29 +1162,11 @@
         rowHtml({ title: "وضعیت سرورها", action: "goto", attrs: { view: "servers" } })])}`;
   }
 
-  /** Today's delivered sales of this desk's shop against yesterday; the line under it says the change. */
-  function todayCardHtml(t) {
-    if (!t) return "";
-    const pct = t.change_pct == null ? null : Number(t.change_pct);
-    const orders = `${num(t.orders)} سفارش`;
-    let change = "";
-    if (pct != null && Number.isFinite(pct)) {
-      change = pct === 0 ? badge("برابر با دیروز") : badge(`${num(Math.abs(pct))}٪ ${pct > 0 ? "بیشتر" : "کمتر"} از دیروز`, pct > 0 ? "ok" : "warn");
-    } else if (Number(t.revenue) > 0) {
-      change = badge("دیروز فروشی نبود");
-    }
-    return headlineHtml({
-      label: "فروش امروز", value: num(t.revenue), unit: core.currency(), aria: "امروز",
-      subHtml: [esc(orders), change].filter(Boolean).join(" · "),
-    });
-  }
-
   const DESK_TABS = [["waiting", "منتظر پاسخ"], ["answered", "پاسخ‌داده"]];
 
   /** The desk's tickets in one tab; the segmented control switches between waiting and answered. */
   function deskListHtml(items, hasMore, tab) {
-    const seg = `<div class="seg" role="group" aria-label="فهرست تیکت‌ها">${DESK_TABS.map(([id, label]) =>
-      `<button type="button" data-action="desk-tab" data-tab="${id}" aria-pressed="${id === tab}">${label}</button>`).join("")}</div>`;
+    const seg = tabsHtml(DESK_TABS.map(([id, label]) => ({ id, label })), tab, "desk-tab", "فهرست تیکت‌ها");
     if (!items || !items.length) {
       return seg + emptyHtml(tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.");
     }
@@ -1138,6 +1177,15 @@
     }));
     return `${seg}${listHtml("", rows, "تیکت‌ها")}
       ${hasMore ? '<button type="button" class="btn ghost block" data-action="desk-more">' + icon("more", 18) + 'تیکت‌های قدیمی‌تر</button>' : ""}`;
+  }
+
+  /** What the talk is about and where it stands; ``customer`` is for staff. */
+  function ticketFactsHtml(t, customer) {
+    return listHtml("", [
+      rowHtml({ title: "موضوع", valueHtml: `<bdi dir="auto">${esc(t.subject)}</bdi>`, fact: true }),
+      customer && rowHtml({ title: "مشتری", valueHtml: `<bdi dir="auto">${esc(customer)}</bdi>`, fact: true }),
+      rowHtml({ title: "وضعیت", word: t.status_fa, wordTone: TICKET_TONES[t.status] || "", fact: true }),
+    ], "مشخصات تیکت");
   }
 
   function deskBubbleHtml(m) {
@@ -1151,11 +1199,7 @@
   function deskThreadHtml(t) {
     const id = Number(t.id) || 0;
     const canned = (t.canned || []).filter((c) => c && c.title);
-    const head = `<header class="view-head">
-        <div><h1>تیکت <bdi>#${esc(num(id))}</bdi></h1></div>
-        <button type="button" class="icon-btn" data-action="desk-refresh" data-id="${id}" aria-label="به‌روزرسانی گفتگو">${icon("refresh")}</button>
-      </header>
-      ${whoHtml(t.subject, { subHtml: `<bdi dir="auto">${esc(t.customer)}</bdi> · ${badge(t.status_fa, TICKET_TONES[t.status] || "")}` })}
+    const head = `${ticketFactsHtml(t, t.customer)}
       <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map(deskBubbleHtml).join("")}</ol>`;
     if (t.is_closed) return head + '<p class="muted sm center">این تیکت بسته شده است.</p>';
     return head + `<form class="ticket-form" data-form="desk-reply" data-id="${id}">
@@ -1165,7 +1209,7 @@
         <p class="muted sm" id="desk-format-${id}"><span dir="ltr">**پررنگ**</span>، <span dir="ltr">__کج__</span> و <span dir="ltr">[متن](https://…)</span> در تلگرام قالب‌بندی می‌شوند.</p>
         <button type="submit" class="btn block">${icon("send", 18)}ارسال پاسخ</button>
       </form>
-      ${listHtml("", [actionRow("desk-close", id, "بستن تیکت", { danger: true })], "بستن تیکت")}`;
+      ${dangerButtonHtml("desk-close", id, "close", "بستن تیکت")}`;
   }
 
   /** Positive whole number or ``fallback``: the server's limit, the old default if it sent none. */
@@ -1189,8 +1233,8 @@
     const subjectHint = l.subject_hint || `کوتاه بنویسید، حداکثر ${num(subjectMax)} حرف.`;
     return `<form class="ticket-form" data-form="ticket-new" data-subject-max="${subjectMax}">
       ${categoryField}
-      <label class="form-field"><span>موضوع</span><input type="text" name="subject" autocomplete="off"><span class="muted sm">${esc(subjectHint)}</span></label>
-      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
+      <div class="form-card"><label class="form-field"><span>موضوع</span><input type="text" name="subject" autocomplete="off"><span class="muted sm">${esc(subjectHint)}</span></label>
+      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label></div>
       <button type="submit" class="btn block">${icon("check", 18)}ثبت تیکت</button>
     </form>`;
   }
@@ -1203,11 +1247,7 @@
   /** The customer's ticket: the thread, one primary «ارسال», and closing as a row below while it is open. */
   function ticketThreadHtml(t) {
     const id = Number(t.id) || 0;
-    return `<header class="view-head">
-        <div><h1>تیکت <bdi>#${esc(num(id))}</bdi></h1></div>
-        <button type="button" class="icon-btn" data-action="refresh-ticket" data-id="${id}" aria-label="به‌روزرسانی گفتگو">${icon("refresh")}</button>
-      </header>
-      ${whoHtml(t.subject, { subHtml: badge(t.status_fa, TICKET_TONES[t.status] || "") })}
+    return `${ticketFactsHtml(t)}
       <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map((m) => `<li class="bubble${m.from_staff ? " is-staff" : " is-mine"}">
         <span class="bubble-who muted sm">${m.from_staff ? "پشتیبانی" : "شما"}، ${esc(core.formatDateTime(m.created_at))}</span>
         <p class="pre-line">${esc(m.body)}</p>${m.attachment ? '<span class="muted sm">پیوست در ربات فرستاده شد</span>' : ""}</li>`).join("")}</ol>
@@ -1218,44 +1258,7 @@
           <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
           <button type="submit" class="btn block">${icon("send", 18)}ارسال</button>
         </form>`}
-      ${t.is_closed ? "" : listHtml("", [actionRow("ticket-close", id, "بستن تیکت", { danger: true })], "بستن تیکت")}`;
-  }
-
-  /** Counts as named values, one row each. ``keys``: [key, label, isMoney]. */
-  function statsHtml(stats, keys, title) {
-    const s = stats || {};
-    return listHtml(title, keys.map(([key, label, isMoney]) =>
-      rowHtml({ title: label, valueHtml: isMoney ? moneyHtml(s[key]) : figureHtml(num(s[key])), fact: true })));
-  }
-
-  /**
-   * Counts that need someone to act: an in-app screen when allowed, else the panel page when one exists.
-   * ``items``: [statKey, label, panelLinkId, inAppView, icon].
-   */
-  function attentionListHtml(stats, links, items, inAppViews) {
-    const byId = new Map((links || []).map((l) => [l.id, l]));
-    const inApp = inAppViews || new Set();
-    return listHtml("نیاز به اقدام", items
-      .filter(([key]) => Number((stats || {})[key]) > 0)
-      .map(([key, label, linkId, view, iconName]) => {
-        const link = byId.get(linkId);
-        const go = view && inApp.has(view) ? { action: "goto", attrs: { view } }
-          : link ? { action: "open-panel", attrs: { path: link.path } } : {};
-        return rowHtml({ title: label, tile: [iconName || "clock", "warn"], count: stats[key], ...go });
-      }));
-  }
-
-  // The icon of each web-panel page the server lists (by link id).
-  const PANEL_LINK_ICONS = {
-    dashboard: "chart", home: "chart", finance: "wallet", users: "users", resellers: "store", tickets: "headset", shop: "ops",
-  };
-
-  /** In-app work (``leading``) first, then one row per web-panel page from the server. */
-  function panelSectionsHtml(links, { title, leading } = {}) {
-    const panel = (links || []).map((l) =>
-      ({ action: "open-panel", attrs: { path: l.path }, icon: PANEL_LINK_ICONS[l.id] || "external", label: l.label }));
-    const missing = panel.length ? "" : `<p class="lead">آدرس پنل وب در دسترس نیست.</p>`;
-    return sectionsHtml((leading || []).concat(panel), title || "بخش‌ها") + missing;
+      ${t.is_closed ? "" : dangerButtonHtml("ticket-close", id, "close", "بستن تیکت")}`;
   }
 
   /** ``previous`` is the tab just left; it settles back down while the new one rises. */
@@ -1264,13 +1267,8 @@
       const current = item.id === active;
       const leaving = !current && previous && item.id === previous;
       const cls = `nav-btn${current ? " is-active" : ""}${leaving ? " is-leaving" : ""}`;
-      return `<button type="button" class="${cls}" data-action="goto" data-view="${esc(item.id)}"${current ? ' aria-current="page"' : ""}><span class="nav-icon">${icon(item.icon, 22)}</span><span>${esc(item.label)}</span></button>`;
+      return `<button type="button" class="${cls}" data-action="goto" data-view="${esc(item.id)}"${current ? ' aria-current="page"' : ""}><span class="nav-icon">${icon(item.icon, 21)}</span><span class="nav-label">${esc(item.label)}</span>${countHtml(item.badge, "nav-count")}</button>`;
     }).join("");
-  }
-
-  /** Visible way back for screens below a tab (Telegram's own Back button is easy to miss). */
-  function backBarHtml(label) {
-    return `<button type="button" class="back-link" data-action="back">${icon("back", 18)}<span>بازگشت به ${esc(label)}</span></button>`;
   }
 
   function guideListHtml(guides, serviceId) {
@@ -1320,11 +1318,18 @@
     return r.type_label || "";
   }
 
+  /** How far the points are from the cheapest reward they do not reach yet. */
+  function nextRewardHtml(club) {
+    const points = Number(club.points) || 0;
+    const next = (club.rewards || []).filter((r) => Number(r.cost) > points).sort((a, b) => a.cost - b.cost)[0];
+    return next ? leftBarHtml("تا جایزهٔ بعدی", `${num(next.cost - points)} امتیاز مانده`, (100 * points) / next.cost) : "";
+  }
+
   function clubPointsHtml(club) {
     const tier = club.tier || {};
     const line = [tier.name && `سطح ${tier.name}`, tier.points_to_next != null && `${pointsText(tier.points_to_next)} تا سطح بعد`,
       Number(club.month_points) > 0 && `${pointsText(club.month_points)} در این ماه`].filter(Boolean).join(" · ");
-    return headlineHtml({ label: "امتیاز شما", value: num(club.points), sub: line });
+    return headlineHtml({ label: "امتیاز شما", value: num(club.points), sub: line, footer: nextRewardHtml(club) });
   }
 
   function clubReferralHtml(ref) {
@@ -1756,8 +1761,8 @@
         item.trust && rowHtml({ title: "اعتماد مشتری", value: `${num(item.trust.score)} از ${num(100)}، ${item.trust.label}`, fact: true }),
       ], "مشخصات رسید")}
       <div class="btn-row">
-        <button type="button" class="btn" data-action="review-approve" data-id="${id}">${icon("check", 18)}تأیید پرداخت</button>
-        <button type="button" class="btn is-danger" data-action="review-reject" data-id="${id}">${icon("close", 18)}رد پرداخت</button>
+        <button type="button" class="btn" data-action="review-approve" data-id="${id}">${icon("check", 18)}تأیید</button>
+        <button type="button" class="btn is-soft-danger" data-action="review-reject" data-id="${id}">${icon("close", 18)}رد</button>
       </div>`;
   }
 
@@ -1771,7 +1776,7 @@
   }
 
   function loadingHtml(rows) {
-    return `<div class="loading" aria-busy="true" aria-label="در حال بارگذاری">${'<div class="skeleton"></div>'.repeat(Number(rows) || 3)}</div>`;
+    return `<div class="card list-card loading" aria-busy="true" aria-label="در حال بارگذاری">${'<div class="skeleton"><i></i><i></i></div>'.repeat(Number(rows) || 3)}</div>`;
   }
 
   function emptyHtml(message, cta) {
@@ -1781,10 +1786,10 @@
   /** ``opts.label`` renames the action button; ``opts.code`` is shown small for support. */
   function errorHtml(message, retry, opts) {
     const o = opts || {};
-    const label = o.label || "تلاش دوباره";
-    const button = retry ? `<button type="button" class="btn ghost sm" data-action="${esc(retry)}">${icon("refresh", 18)}${esc(label)}</button>` : "";
+    const label = o.label || "دوباره";
+    const button = retry ? `<button type="button" class="btn ghost sm" data-action="${esc(retry)}">${icon("refresh", 16)}${esc(label)}</button>` : "";
     const code = o.code ? `<p class="error-code" dir="ltr">${esc(o.code)}</p>` : "";
-    return `<div class="error-box" role="alert"><p>${esc(message)}</p>${button}${code}</div>`;
+    return `<div class="error-box" role="alert"><div class="note-text"><p>${esc(message)}</p>${code}</div>${button}</div>`;
   }
 
   /* ---------- reseller subscription ---------- */
@@ -1844,12 +1849,12 @@
   }
 
   root.PGMini.render = Object.freeze({
-    icon, badge, rowHtml, listHtml, groupHtml, moneyHtml, whoHtml, serviceState, timeLeft, serviceName, serviceRowHtml, serviceLeftHtml, serviceButtonsHtml,
-    brandHeaderHtml, noticeBannerHtml, sectionsHtml, panelSectionsHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
+    icon, badge, rowHtml, listHtml, groupHtml, moneyHtml, whoHtml, serviceState, timeLeft, serviceName, serviceRowHtml, serviceCardHtml,
+    noteHtml, headHtml, headButtonHtml, tabsHtml, brandHeaderHtml, noticeBannerHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, planGroup, planTabs, planOptionsHtml, checkoutHtml, discountFormHtml, buyConfirmHtml, discountedCheckoutHtml,
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

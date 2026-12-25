@@ -108,7 +108,7 @@ test("a typed size outside the range is not quoted and blocks the purchase", asy
   env.dispatch("input", sizeInput("gb", "۹۹"));
   await settle();
   assert.equal(quotes(env).length, before);
-  assert.ok(env.element("custom-quote").innerHTML.includes("حجم باید بین"));
+  assert.ok(env.element("custom-low").innerHTML.includes("حجم باید بین"));
   assert.equal(env.element("custom-submit").disabled, true);
   await env.mini.app.submitForm(customForm());
   assert.equal(posts(env, /custom-plan\/checkout/).length, 0);
@@ -126,7 +126,7 @@ test("«ادامه خرید» sends the quoted price once, then the order is pai
   assert.equal(sent.length, 1, "a double tap makes one order");
   assert.deepEqual(sent[0].body, { category_id: null, gb: 1, days: 1, price: 1500, code: "OFF20" });
   assert.equal(env.mini.app.state.checkout.order_id, 77);
-  assert.ok(env.element("checkout").innerHTML.includes("تأیید و پرداخت از کیف پول"));
+  assert.ok(env.element("checkout").innerHTML.includes('data-action="checkout-pay"') && env.element("checkout").innerHTML.includes("موجودی کیف پول"));
   await env.mini.app.ACTIONS["checkout-pay"](trigger({}));
   await settle();
   assert.equal(posts(env, /\/77\/pay$/).length, 1);

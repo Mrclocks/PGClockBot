@@ -129,16 +129,15 @@ class MiniAppSourceTests(unittest.TestCase):
             self.assertIn(path, paths)
 
     def test_nav_includes_account(self):
-        from app.api.miniapp_pages import _nav_for, commerce_allowed
+        from app.api.miniapp_pages import commerce_allowed
+        from app.services.authz import authz_from_shop_perm_list
+        from app.services.miniapp_shop import customer_nav
+        from app.services.miniapp_staff import MiniStaff
+        from app.services.miniapp_staff_home import staff_nav
 
-        ids = [x["id"] for x in _nav_for("user")]
-        self.assertEqual(ids, ["home", "services", "shop", "account"])
-        admin_ids = [x["id"] for x in _nav_for("admin")]
-        self.assertEqual(admin_ids, ["home", "ops"])
-        self.assertNotIn("shop", admin_ids)
-        self.assertNotIn("account", admin_ids)
-        self.assertNotIn("services", admin_ids)
-        self.assertIn("ops", [x["id"] for x in _nav_for("reseller")])
+        self.assertEqual([x["id"] for x in customer_nav()], ["home", "services", "shop", "account"])
+        admin = MiniStaff(user=None, shop_id=None, authz=authz_from_shop_perm_list(None, role="admin"))
+        self.assertEqual([x["id"] for x in staff_nav(admin)], ["home", "customers", "finance", "store", "settings"])
         self.assertFalse(commerce_allowed("admin"))
         self.assertTrue(commerce_allowed("user"))
         self.assertTrue(commerce_allowed("reseller"))

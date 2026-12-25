@@ -208,6 +208,8 @@ test("a message sent with an attachment shows a marker, never a link", async () 
 
 test("Back goes ticket → support → account → home", async () => {
   const env = await boot();
+  env.mini.app.go("account");
+  env.mini.app.go("support");
   env.mini.app.go("ticket", { ticketId: 5 });
   await settle();
   assert.ok(env.element("nav").innerHTML.includes('data-view="account" aria-current="page"'));
@@ -221,6 +223,7 @@ test("Back goes ticket → support → account → home", async () => {
 
 test("sub-pages show a visible back button to their parent", async () => {
   const env = await boot();
+  env.mini.app.go("support");
   env.mini.app.go("ticket", { ticketId: 5 });
   await settle();
   assert.ok(env.element("root").innerHTML.includes('data-action="back"'));

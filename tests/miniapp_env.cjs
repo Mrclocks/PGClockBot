@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const STATIC = path.join(__dirname, "../app/web/static");
-const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js", "miniapp/home.js",
+const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
   "miniapp/onboarding.js", "miniapp/pull.js", "miniapp/app.js"];
 
 function fakeElement(id) {
@@ -113,4 +113,23 @@ async function settle() {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 }
 
-module.exports = { loadMiniApp, trigger, settle };
+// The tabs of an admin or a shop's owner, as /api/mini/me sends them.
+const STAFF_NAV = [
+  { id: "home", label: "خانه", icon: "home", badge: 0 }, { id: "customers", label: "مشتری‌ها", icon: "users", badge: 0 },
+  { id: "finance", label: "مالی", icon: "coins", badge: 0 }, { id: "store", label: "فروشگاه", icon: "shop", badge: 0 },
+  { id: "settings", label: "تنظیمات", icon: "gear", badge: 0 },
+];
+
+/** The staff desk's payload: ``pending`` receipts and ``tickets`` wait, the web panel has one page for each area. */
+function staffDesk({ pending = 0, tickets = 0, label = "پرداخت‌ها" } = {}) {
+  const work = [
+    { key: "pending", count: pending, title: "رسید در انتظار", detail: "تأیید یا رد پرداخت‌ها", path: "/finance?tab=waiting", tone: "warn" },
+    { key: "tickets", count: tickets, title: "تیکت باز", detail: "پشتیبانی کاربران", path: "/tickets", tone: "info" },
+  ].filter((row) => row.count > 0);
+  const page = (id, path) => [{ id, label, path }];
+  return { work, trend: [], panel_base: "https://panel.example.com", pages: {
+    customers: page("users", "/users"), finance: page("payments", "/finance"), store: page("plans", "/plans"), settings: page("texts", "/texts"),
+  } };
+}
+
+module.exports = { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk };
