@@ -12,6 +12,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from app.services.bot_updates import get_update_scheduler
 from app.services.security_policy import WEBHOOK_MAX_BODY_BYTES, content_length_ok
@@ -47,7 +48,13 @@ def register_telegram_webhook(app: FastAPI, *, path: str, bot: Bot, dp: Dispatch
             data = json.loads(body)
         except json.JSONDecodeError:
             return JSONResponse({"ok": False}, status_code=400)
-        update = Update.model_validate(data, context={"bot": bot})
+        try:
+            update = Update.model_validate(data, context={"bot": bot})
+        except ValidationError as exc:
+            # The secret says it is from Telegram. Any error answer makes Telegram send it again and
+            # hold back the updates behind it, so an unreadable one is accepted and dropped.
+            logger.warning("Telegram webhook: dropped an update that could not be read (%d errors)", exc.error_count())
+            return {"ok": True}
         # Answer Telegram as soon as the update is queued, not after it is handled: a slow handler
         # would hold Telegram's delivery connection and could make it resend the update. The
         # scheduler keeps one customer's updates in order. An update queued at the moment the

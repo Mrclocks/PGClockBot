@@ -78,7 +78,7 @@ from app.services.users import (
     set_settings_bulk,
 )
 from app.services.variza_webhook import webhook_url as variza_webhook_url
-from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES, last_webhook_health, verify_main_bot_token
+from app.services.webhook_watch import SUGGEST_POLLING, WEBHOOK_CHECK_MINUTES, last_webhook_health, verify_main_bot_token
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +385,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
             ctx["webhook_full_url"] = (wh_base + wh_path) if wh_base else ""
             ctx["webhook_health"] = last_webhook_health()
+            ctx["webhook_trouble_text"] = SUGGEST_POLLING
             ctx["webhook_check_minutes"] = to_fa_digits(WEBHOOK_CHECK_MINUTES)
         elif tab == "links":
             from app.services.quick_links import build_magic_links_context
