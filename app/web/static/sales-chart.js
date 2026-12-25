@@ -1,4 +1,4 @@
-/* Dashboard sales chart: smooth monotone curve, no library. Text lives in HTML so it never stretches.
+/* Daily bars like «فروش امروز» on «خانه», no library. Text lives in HTML so it never stretches.
    The same chart draws any daily count (orders, new users) when the card names its metric. */
 (function (root) {
   'use strict';
@@ -66,50 +66,26 @@
     return { step: scale.step * unit, max: scale.max * unit };
   }
 
-  // Horizontal position of day ``index`` measured from the plot's left edge: the oldest day sits at
-  // the right edge and today at the left, as Persian text reads. Points, labels, guide and pointer
-  // all use this one measure.
+  // Centre of day ``index`` measured from the plot's left edge: the oldest day stands at the right and
+  // today at the left, as Persian text reads. Bars, labels and pointer all use this one measure.
   function dayX(index, count, width) {
-    return count <= 1 ? width / 2 : width - (width * index) / (count - 1);
+    return width - (width * (index + 0.5)) / count;
   }
 
-  // Fritsch–Carlson monotone cubic: smooth, and never overshoots the data.
-  function monotonePath(points) {
-    var n = points.length;
-    if (n === 0) return '';
-    if (n === 1) return 'M' + points[0][0] + ',' + points[0][1];
-    var dx = [], slope = [], tangent = [], i;
-    for (i = 0; i < n - 1; i++) {
-      dx[i] = points[i + 1][0] - points[i][0];
-      slope[i] = (points[i + 1][1] - points[i][1]) / dx[i];
-    }
-    tangent[0] = slope[0];
-    tangent[n - 1] = slope[n - 2];
-    for (i = 1; i < n - 1; i++) {
-      tangent[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
-    }
-    for (i = 0; i < n - 1; i++) {
-      if (slope[i] === 0) { tangent[i] = 0; tangent[i + 1] = 0; continue; }
-      var a = tangent[i] / slope[i], b = tangent[i + 1] / slope[i], s = a * a + b * b;
-      if (s > 9) {
-        var k = 3 / Math.sqrt(s);
-        tangent[i] = k * a * slope[i];
-        tangent[i + 1] = k * b * slope[i];
-      }
-    }
-    var d = 'M' + points[0][0] + ',' + points[0][1];
-    for (i = 0; i < n - 1; i++) {
-      var h = dx[i] / 3;
-      d += ' C' + (points[i][0] + h) + ',' + (points[i][1] + tangent[i] * h) + ' ' +
-        (points[i + 1][0] - h) + ',' + (points[i + 1][1] - tangent[i + 1] * h) + ' ' +
-        points[i + 1][0] + ',' + points[i + 1][1];
-    }
-    return d;
+  /** Width of a bar: at most the 22 of the bars on «خانه», and air between thirty of them. */
+  function barWidth(count, width) {
+    return Math.min(22, (width / count) * 0.62);
+  }
+
+  /** A bar with a round top from ``base`` up to ``top``; a day without anything is a low round mark, not a gap. */
+  function barPath(x, top, base, size) {
+    var r = size / 2, shoulder = Math.min(top + r, base);
+    return 'M' + (x - r) + ',' + base + ' V' + shoulder + ' A' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + shoulder + ' V' + base + ' Z';
   }
 
   var api = {
     fa: fa, fullToman: fullToman, compactToman: compactToman, niceScale: niceScale, niceCountScale: niceCountScale,
-    formatBytes: formatBytes, niceByteScale: niceByteScale, dayX: dayX, monotonePath: monotonePath,
+    formatBytes: formatBytes, niceByteScale: niceByteScale, dayX: dayX, barWidth: barWidth, barPath: barPath,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (!root.document) return;
@@ -253,51 +229,43 @@
       var tick = el('span', 'sc-ytick', value ? this.tickText(value) : '۰'); tick.style.top = top; this.plot.appendChild(tick);
     }
     var metric = this.metric;
-    var points = data.days.map(function (d, index) { return [g.x(index), g.y(d[metric])]; });
-    var path = monotonePath(points);
     var svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'sc-svg');
     svg.setAttribute('width', width); svg.setAttribute('height', height);
     svg.setAttribute('aria-hidden', 'true');
-    var area = document.createElementNS(SVG_NS, 'path');
-    area.setAttribute('d', path + ' L' + points[points.length - 1][0] + ',' + height + ' L' + points[0][0] + ',' + height + ' Z');
-    area.setAttribute('class', 'sc-area');
-    var curve = document.createElementNS(SVG_NS, 'path');
-    curve.setAttribute('d', path); curve.setAttribute('class', 'sc-line');
-    svg.appendChild(area); svg.appendChild(curve);
-    this.halo = document.createElementNS(SVG_NS, 'circle'); this.halo.setAttribute('class', 'sc-halo'); this.halo.setAttribute('r', 9);
-    this.dot = document.createElementNS(SVG_NS, 'circle'); this.dot.setAttribute('class', 'sc-dot'); this.dot.setAttribute('r', 4.5);
-    svg.appendChild(this.halo); svg.appendChild(this.dot);
+    var size = barWidth(g.count, width);
+    this.bars = data.days.map(function (d, index) {
+      var bar = document.createElementNS(SVG_NS, 'path');
+      bar.setAttribute('class', 'sc-bar');
+      bar.setAttribute('d', barPath(g.x(index), g.y(d[metric]), g.y(0), size));
+      svg.appendChild(bar);
+      return bar;
+    });
     this.plot.appendChild(svg);
-    var narrow = width < 520, days = this.days;
-    var every = days <= 7 ? (narrow ? 3 : 1) : (narrow ? 14 : 5);
+    var week = this.days <= 7, narrow = width < 520, every = narrow ? 14 : 5, days = this.days;
     data.days.forEach(function (d, index) {
       var last = index === data.days.length - 1, first = index === 0;
-      var show = first || last || (days <= 7 ? (narrow ? index === 3 : true) : index % every === 0 && index < data.days.length - 3);
-      if (!show) return;
-      var label = el('span', 'sc-xtick' + (last ? ' is-end' : first ? ' is-start' : ''), last ? 'امروز' : dayLabel(d, days));
-      if (!last && !first) label.style.left = g.x(index) + 'px';
+      if (!week && !first && !last && (index % every !== 0 || index >= data.days.length - 3)) return;
+      // Seven whole names do not fit a phone: their first letters, as on «خانه».
+      var text = week && narrow ? d.weekday.charAt(0) : last ? 'امروز' : dayLabel(d, days);
+      var atEdge = !week && (first || last);
+      var label = el('span', 'sc-xtick' + (atEdge ? (last ? ' is-end' : ' is-start') : ''), text);
+      if (!atEdge) label.style.left = g.x(index) + 'px';
       this.plot.appendChild(label);
     }, this);
-    this.guide = el('div', 'sc-guide'); this.guide.hidden = true; this.plot.appendChild(this.guide);
     this.tip = el('div', 'sc-tip'); this.tip.hidden = true; this.tip.setAttribute('role', 'status'); this.plot.appendChild(this.tip);
-    this.points = points;
     this.setActive(this.active);
   };
 
   Chart.prototype.setActive = function (index) {
     this.active = index;
-    if (!this.dot || !this.points) return;
+    if (!this.bars) return;
     var data = this.cache[this.days];
-    var shown = index == null ? this.points.length - 1 : index;
-    var p = this.points[shown];
-    this.dot.setAttribute('cx', p[0]); this.dot.setAttribute('cy', p[1]);
-    this.halo.setAttribute('cx', p[0]); this.halo.setAttribute('cy', p[1]);
-    this.halo.style.opacity = index == null ? '0.0' : '0.16';
-    this.guide.hidden = this.tip.hidden = index == null;
+    var shown = index == null ? this.bars.length - 1 : index;
+    this.bars.forEach(function (bar, at) { bar.classList.toggle('is-shown', at === shown); });
+    this.tip.hidden = index == null;
     if (index == null) return;
     var day = data.days[index];
-    this.guide.style.left = p[0] + 'px';
     this.tip.textContent = '';
     var when = this.days <= 7 ? day.weekday : dayLabel(day, this.days);
     var detail = this.isBytes ? '' : this.isCount
@@ -306,7 +274,7 @@
     this.tip.appendChild(el('span', null, when + detail));
     this.tip.appendChild(el('b', null, this.amount(day[this.metric])));
     var tipWidth = this.tip.offsetWidth, width = this.plot.clientWidth;
-    this.tip.style.left = Math.min(Math.max(p[0], tipWidth / 2), width - tipWidth / 2) + 'px';
+    this.tip.style.left = Math.min(Math.max(this.g.x(index), tipWidth / 2), width - tipWidth / 2) + 'px';
   };
 
   Chart.prototype.pick = function (event) {

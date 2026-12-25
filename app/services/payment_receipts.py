@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentReceipt, PaymentReceiptFingerprint, PaymentReviewMessage, PaymentStatus
 from app.services.formatting import format_message
+from app.services.numbers import to_fa_digits
 from app.services.receipt_texts import claim_unsent_texts, is_text_receipt
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ EXTRA_ADDED = format_message(
 EXTRA_ALREADY_SENT = format_message("✅ رسید ثبت شده", "این تصویر قبلاً برای همین پرداخت ثبت شده است.")
 EXTRA_LIMIT = format_message(
     "⚠️ رسید ثبت نشد",
-    f"برای هر پرداخت حداکثر {MAX_EXTRA_RECEIPTS + 1} تصویر رسید پذیرفته می‌شود؛ منتظر بررسی بمانید.",
+    f"برای هر پرداخت حداکثر {to_fa_digits(MAX_EXTRA_RECEIPTS + 1)} تصویر رسید پذیرفته می‌شود؛ منتظر بررسی بمانید.",
 )
 
 

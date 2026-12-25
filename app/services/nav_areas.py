@@ -1,7 +1,7 @@
 """The five areas of the web panel and the two list pages behind them (DESIGN_SYSTEM.md §7).
 
 The sidebar registry (``panel_nav``) stays the one list of pages and their visibility rules. Here the items a
-viewer already holds are gathered into a few areas — «امروز», «مشتری‌ها», «مالی», «فروشگاه» and «تنظیمات» — for the
+viewer already holds are gathered into a few areas — «خانه», «مشتری‌ها», «مالی», «فروشگاه» and «تنظیمات» — for the
 desktop sidebar and the phone bar, and into the rows of the «فروشگاه» and «تنظیمات» lists. Every item lands in
 exactly one area; one that no area claims is a row of «تنظیمات», so no page can ever become unreachable.
 """
@@ -76,7 +76,7 @@ class _AreaSpec:
     href: str = ""
 
 
-_HOME_AREA = _AreaSpec(HOME, "امروز", "home", "orange", ("home", "inbox"), HOME_HREF)
+_HOME_AREA = _AreaSpec(HOME, "خانه", "home", "orange", ("home", "inbox"), HOME_HREF)
 _WORK_AREAS: tuple[_AreaSpec, ...] = (
     _AreaSpec(CUSTOMERS, "مشتری‌ها", "users", "blue",
               ("users", "customers", "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
@@ -329,27 +329,6 @@ def hidden_areas(areas: tuple[NavArea, ...], bar: PhoneBar) -> tuple[NavArea, ..
     """Areas the phone bar does not show because chosen pages took their places."""
     shown = {item.href for item in bar.items}
     return tuple(area for area in areas if area.href not in shown)
-
-
-# --- «ساختن» on the home page -------------------------------------------------------------------------------
-
-# Page key, label, where the new thing is made (an address with a #modal opens that window there), icon.
-_CREATE_LINKS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
-    (("users", "customers"), "کاربر", "/users#modal-user-create", "users"),
-    (("plans",), "پلن", "/plans#modal-plan-unified", "plans"),
-    (("broadcast",), "پیام گروهی", "/broadcast#modal-bc-new", "megaphone"),
-)
-_CREATE_SALE = ("فروش دستی", "/deposits/new", "coins")
-
-
-def create_links(sections: Iterable[NavSection], *, can_record_sale: bool = False) -> tuple[HubRow, ...]:
-    """What this viewer can make in one tap from the home page; each opens the page that already makes it."""
-    held = {item.key for section in sections for item in section.items}
-    rows = [HubRow(label, href, "", icon) for keys, label, href, icon in _CREATE_LINKS if held & set(keys)]
-    if can_record_sale:
-        label, href, icon = _CREATE_SALE
-        rows.insert(0, HubRow(label, href, "", icon))
-    return tuple(rows)
 
 
 # --- the «فروشگاه» list -------------------------------------------------------------------------------------

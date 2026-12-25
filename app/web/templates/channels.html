@@ -167,7 +167,7 @@
   </div>
 
   <aside class="bc-side ds-page-stack">
-    {% call ds_sec('پیش‌نمایش در کانال') %}
+    {% call ds_sec('پیش‌نمایش در کانال', flush=true) %}
       {{ message_preview('#chn-text', id='chn-preview', empty='متن پست اینجا دیده می‌شود.') }}
     {% endcall %}
     <div class="bc-send">

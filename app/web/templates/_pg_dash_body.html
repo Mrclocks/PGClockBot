@@ -115,7 +115,7 @@
 </section>
 
 <section class="settings-group ov-nodes" aria-label="نودها">
-  {% call group_head('نودها') %}{% if 'pg_nodes' in (pg_perms or []) %}<a class="ov-more" href="/pg/nodes">همه</a>{% endif %}{% endcall %}
+  {% call group_head('نودها') %}{% if 'pg_nodes' in (pg_perms or []) %}<a class="li-tool" href="/pg/nodes" aria-label="همهٔ نودها">همه</a>{% endif %}{% endcall %}
   <div class="card">
   {% if not ov_nodes %}
   <p class="muted ov-empty">نودی نیست.</p>

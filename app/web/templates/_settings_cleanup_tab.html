@@ -71,10 +71,10 @@
       <p class="muted update-card-caption">وضعیت‌های روشن برای همیشه حذف می‌شوند. سرویس مشتری دست نمی‌خورد.</p>
       {% for section in purge.sections %}
       <h3 class="order-purge-title">{{ section.title }}</h3>
-      <div class="order-purge-tags" role="group" aria-label="{{ section.title }}">
+      <div class="ds-rows" role="group" aria-label="{{ section.title }}">
         {% for row in section.rows %}
         {% set tag = row.tag %}
-        <label class="ui-switch-row order-purge-tag">
+        <label class="ui-switch-row">
           <span class="ui-switch-copy">
             <strong>{{ tag.label }}</strong>
             {% if tag.hint %}<small>{{ tag.hint }}</small>{% endif %}

@@ -92,23 +92,13 @@ class ActionCenterExpiringHrefTests(unittest.IsolatedAsyncioTestCase):
         from app.services.action_center import build_action_center
 
         now = datetime.now(timezone.utc)
-        calls = {"n": 0}
 
-        async def _exec(_q):
-            calls["n"] += 1
+        async def _exec(query):
+            # Every count is 0; the longest plan is 30 days and the service scan has one row in the window.
+            longest_plan = "max(plans.duration_days)" in str(query)
             m = MagicMock()
-            # pending, tickets, failures counts → 0
-            # then max(Plan.duration_days) → 30
-            # then service scan → one row in window
-            if calls["n"] <= 3:
-                m.scalar.return_value = 0
-                m.all.return_value = []
-            elif calls["n"] == 4:
-                m.scalar.return_value = 30
-                m.all.return_value = []
-            else:
-                m.scalar.return_value = 0
-                m.all.return_value = [(now - timedelta(days=28), 30)]
+            m.scalar.return_value = 30 if longest_plan else 0
+            m.all.return_value = [(now - timedelta(days=28), 30)]
             return m
 
         session = AsyncMock()

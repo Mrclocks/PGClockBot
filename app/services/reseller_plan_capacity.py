@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan
 from app.services.formatting import format_bytes, format_number, format_toman
+from app.services.numbers import to_fa_digits
 from app.services.pg_admin_subscription import PLAN_KIND_SUBSCRIPTION, plan_kind_of
 from app.services.pg_quota import load_staff_limit_snapshot
 
@@ -69,7 +70,7 @@ async def validate_reseller_plan_capacity(
     if cap_gb is not None and cap_gb > 0 and total_gb * GIB > int(cap_gb):
         raise ValueError(f"ظرفیت این پلن از سقف حجم ادمین اصلی بیشتر است (حداکثر {format_bytes(cap_gb)})")
     if cap_users is not None and cap_users > 0 and total_users > int(cap_users):
-        raise ValueError(f"ظرفیت این پلن از سقف کاربر ادمین اصلی بیشتر است (حداکثر {int(cap_users)})")
+        raise ValueError(f"ظرفیت این پلن از سقف کاربر ادمین اصلی بیشتر است (حداکثر {to_fa_digits(int(cap_users))})")
 
 
 async def set_capacity_field(

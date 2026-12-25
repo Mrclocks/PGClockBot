@@ -68,7 +68,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           <div class="reseller-quota byte-stack">
             <span class="reseller-quota-line byte-size">{{ (usage.get('traffic_text'))|string|replace('.', '٫')|fa }}</span>
             {% if usage.get('lifetime_text') %}
-            <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
+            <small class="muted reseller-quota-life byte-size li-hide">جمع {{ usage.get('lifetime_text') }}</small>
             {% endif %}
           </div>
         </td>

@@ -51,7 +51,7 @@ from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.inbox_entries import SHOP_INBOX
-from app.bot.deposit_entries import ADMIN_DEPOSITS, SHOP_DEPOSITS, SHOP_HAND_SALE
+from app.bot.deposit_entries import ADMIN_DEPOSITS, ADMIN_HAND_SALE, SHOP_DEPOSITS, SHOP_HAND_SALE
 from app.bot.trust_entries import ADMIN_TRUST, SHOP_TRUST
 from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
@@ -915,7 +915,7 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
     elif group_id == "sales":
         extras.extend(
             _hub_entry_button(ui, entry)
-            for permission, entry in (("deposits", SHOP_DEPOSITS), ("orders_purge", SHOP_ORDER_PURGE))
+            for permission, entry in (("deposits", SHOP_HAND_SALE), ("deposits", SHOP_DEPOSITS), ("orders_purge", SHOP_ORDER_PURGE))
             if has_bot_perm(profile, permission)
         )
     elif group_id == "reports":
@@ -995,8 +995,7 @@ def reseller_manage_hub_keyboard(
         rows.append(shortcuts)
     # Search and the command center on top, like the admin panel, then the doors in pairs.
     tools = [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)]
-    sale = [[_hub_entry_button(ui, SHOP_HAND_SALE)]] if has_bot_perm(profile, "deposits") else []
-    rows.extend(arrange_buttons([tools, *sale, *_pairs(doors)], ui))
+    rows.extend(arrange_buttons([tools, *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1299,7 +1298,7 @@ def admin_broadcast_audience_keyboard(ui: dict | None = None) -> InlineKeyboardM
 def admin_plans_audience_hub_keyboard(
     ui: dict | None = None, *, pending_deliveries: int = 0, pending_payments: int = 0
 ) -> InlineKeyboardMarkup:
-    """«📦 فروش و پلن‌ها»: the plan catalogue, then orders and payment receipts."""
+    """«📦 فروش و پلن‌ها»: the plan catalogue, orders and payment receipts, then selling by hand and deposits."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
         REPLY_ACTION_ADM_PLANS_AUD_USERS,
@@ -1322,7 +1321,7 @@ def admin_plans_audience_hub_keyboard(
         if key in cb_map
     ]
     buttons.extend([_hub_entry_button(ui, ORDERS, badge=pending_deliveries), _hub_entry_button(ui, RECEIPTS, badge=pending_payments)])
-    buttons.append(_hub_entry_button(ui, ADMIN_DEPOSITS))
+    buttons.extend([_hub_entry_button(ui, ADMIN_HAND_SALE), _hub_entry_button(ui, ADMIN_DEPOSITS)])
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 

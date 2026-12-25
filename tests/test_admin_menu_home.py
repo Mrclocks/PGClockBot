@@ -70,13 +70,12 @@ def _payments_on() -> dict[str, str]:
 
 
 class HomeKeyboardTests(unittest.TestCase):
-    def test_tools_and_hand_sale_then_eight_doors_in_pairs_then_the_main_menu(self) -> None:
+    def test_tools_then_eight_doors_in_pairs_then_the_main_menu(self) -> None:
         rows = _rows(admin_menu.admin_home_keyboard(_ui()))
         self.assertEqual(rows[0], HOME_TOOLS)
-        self.assertEqual(rows[1], ["dep:n"])
-        self.assertEqual(rows[2:6], [DOORS[i : i + 2] for i in range(0, 8, 2)])
+        self.assertEqual(rows[1:5], [DOORS[i : i + 2] for i in range(0, 8, 2)])
         # PasarGuard is the last button and has its row to itself.
-        self.assertEqual(rows[6:], [["nv:adm:pg"], ["menu:home"]])
+        self.assertEqual(rows[5:], [["nv:adm:pg"], ["menu:home"]])
 
     def test_open_work_comes_first_and_only_while_there_is_some(self) -> None:
         quiet = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts()))

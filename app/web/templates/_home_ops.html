@@ -10,7 +10,7 @@
   <div class="home-head">
     <h2 class="hub-group-title" id="home-work-title">منتظر شما</h2>
     {%- if jobs %}
-    <a class="li-tool" href="/inbox">{% if inbox_badge_count | default(0) %}همهٔ {{ inbox_badge_count | num }} مورد{% else %}همهٔ موارد{% endif %}</a>
+    <a class="li-tool" href="/inbox">{% if inbox_badge_count | default(0) > 1 %}همهٔ {{ inbox_badge_count | num }} مورد{% else %}همه{% endif %}</a>
     {%- endif %}
   </div>
   <div class="ds"><div class="hub-list">

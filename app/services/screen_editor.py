@@ -20,6 +20,7 @@ from aiogram.types import MessageEntity
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.button_color_editor import PLATFORM_SCOPE
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import is_button_label_key, pack_rich_text
 from app.services.screen_titles import (
     CAPTION_HIDDEN,
@@ -149,7 +150,7 @@ def validate_button_label(text: str, *, other_labels: list[str], reserved: list[
     if "\n" in (text or "").strip():
         raise ValueError("متن دکمه باید یک خط باشد.")
     if len(label) > LABEL_MAX_LENGTH:
-        raise ValueError(f"متن دکمه حداکثر {LABEL_MAX_LENGTH} کاراکتر است.")
+        raise ValueError(f"متن دکمه حداکثر {to_fa_digits(LABEL_MAX_LENGTH)} کاراکتر است.")
     if label in reserved:
         raise ValueError("این متن برای دکمه‌های ناوبری رزرو است.")
     if label in other_labels:

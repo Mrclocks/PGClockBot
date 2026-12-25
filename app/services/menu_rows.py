@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.numbers import to_fa_digits
 from app.services.screen_editor import EditorActor
 from app.services.users import set_setting, set_settings_bulk
 
@@ -40,7 +41,7 @@ EXTERNAL_ORDER_SETTINGS = {"c.main": "menu_order", "a.main": "menu_order", "c.lo
 FINGERPRINT_LENGTH = 6
 
 TEXT_NO_NEXT_ROW = "ردیف بعدی وجود ندارد که دکمه‌ای از آن بیاید."
-TEXT_ROW_FULL = f"هر ردیف حداکثر {MAX_ROW_BUTTONS} دکمه دارد."
+TEXT_ROW_FULL = f"هر ردیف حداکثر {to_fa_digits(MAX_ROW_BUTTONS)} دکمه دارد."
 TEXT_ROW_SINGLE = "این ردیف فقط یک دکمه دارد."
 TEXT_LAYOUT_CHANGED = "دکمه‌های این منو تغییر کرده؛ چیدمان را دوباره باز کنید."
 TEXT_NOT_EDITABLE = "چیدمان این منو قابل ویرایش نیست."
