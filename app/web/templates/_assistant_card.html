@@ -1,15 +1,15 @@
 {# One result of the assistant: a row that opens its page, or a prepared change with its two buttons. #}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, icon_tile %}
 {%- set href = card_href(card) %}{% set is_waiting = card.kind == 'action' and card.target == waiting %}
 <{{ 'a' if href else 'div' }} class="asst-card{% if card.kind == 'action' %} asst-change{% endif %}"{% if href %} href="{{ href }}"{% endif %}{% if card.kind == 'action' %} data-assistant-change="{{ card.entity_id }}"{% endif %}>
-  <span class="asst-ico" aria-hidden="true">{{ icon(card_icons[card.kind]) }}</span>
+  {{ icon_tile(card_icons[card.kind]) }}
   <span class="asst-card-text"><b dir="auto">{{ card.title }}</b>{% if card.subtitle %}<small dir="auto">{{ card.subtitle }}</small>{% endif %}</span>
   {%- if card.badge and not is_waiting %}<span class="badge">{{ card.badge }}</span>{% endif %}
   {%- if href %}{{ icon('chev', 'asst-chev') }}{% endif %}
   {%- if is_waiting %}
   <span class="asst-decide">
     <button type="button" class="btn" data-assistant-decide="yes">{{ icon('check') }}تأیید</button>
-    <button type="button" class="btn btn-danger" data-assistant-decide="no">{{ icon('close') }}لغو</button>
+    <button type="button" class="btn btn-danger" data-assistant-decide="no">{{ icon('cancel') }}لغو</button>
   </span>
   {%- endif %}
 </{{ 'a' if href else 'div' }}>

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from app.api.app import create_api_app, templates
 from app.services.guide_catalog import TOPICS
 from app.services.marketing_nav import MarketingSection
-from app.services.nav_areas import build_areas, panel_nav
+from app.services.nav_areas import build_areas, panel_nav, section_settings
 from app.services.panel_nav import (
     DOCK_SLOTS,
     MINIAPP_OWNER_SHORTCUTS,
@@ -177,6 +177,28 @@ class RealRouteTests(unittest.TestCase):
         for slug, topic in TOPICS.items():
             path = str(topic.get("panel") or "").split("?")[0].rstrip("/") or "/"
             self.assertIn(path, self.routes, slug)
+
+
+class SectionSettingsTests(unittest.TestCase):
+    PAGES = ("users", "resellers", "plans", "inbox", "pg")
+
+    def gears(self, v: NavViewer) -> dict[str, str]:
+        sections = build_sidebar(v, path="/home")
+        return {page: section_settings(sections, page) for page in self.PAGES}
+
+    def test_the_owner_opens_every_sections_own_settings(self) -> None:
+        self.assertEqual(self.gears(OWNER), {
+            "users": "/settings?tab=customer", "resellers": "/resellers/settings", "plans": "/settings?tab=delivery",
+            "inbox": "/settings?tab=notifications", "pg": "/settings?tab=bot",
+        })
+
+    def test_a_shop_gets_its_own_settings_and_never_the_platforms(self) -> None:
+        gears = self.gears(viewer("reseller", perms=("users", "shop_settings")))
+        self.assertEqual((gears["users"], gears["plans"]), ("/shop-settings?tab=customer", "/shop-settings?tab=delivery"))
+        self.assertEqual((gears["resellers"], gears["pg"]), ("", ""))
+
+    def test_staff_without_the_settings_permission_get_no_gear(self) -> None:
+        self.assertEqual(set(self.gears(viewer("staff", perms=("users", "plans"))).values()), {""})
 
 
 class PasarguardColleagueAreaTests(unittest.TestCase):

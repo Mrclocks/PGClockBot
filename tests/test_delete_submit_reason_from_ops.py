@@ -119,9 +119,7 @@ class DeleteSubmitStaticTests(unittest.TestCase):
         self.assertIn('data-confirm-reason="1"', delete)
         self.assertIn('name="reason"', delete)
         edit = USER_EDIT.read_text(encoding="utf-8")
-        edel = edit.split('action="/users/{{ user.id }}/delete"', 1)[1].split("</form>", 1)[0]
-        self.assertIn('data-confirm-reason="1"', edel)
-        self.assertIn('name="reason"', edel)
+        self.assertIn("delete_user(user, wallet_amt)", edit)
 
 
 @unittest.skipUnless(_jsdom_available(), JSDOM_SKIP_REASON)

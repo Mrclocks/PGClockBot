@@ -47,10 +47,10 @@ class GuideCatalogTests(unittest.TestCase):
         # A question of the page opens its answer.
         self.assertIn('<details class="guide-qa"', html)
         css = (guide / "guide.css").read_text(encoding="utf-8")
-        # Light and dark, no gradients, clear of the phone's cut-outs, no motion when the visitor asked for none.
+        # Light and dark, one fade, clear of the phone's cut-outs, no motion when the visitor asked for none.
         self.assertIn(':root[data-theme="dark"]', css)
         self.assertIn("prefers-color-scheme: dark", css)
-        self.assertNotIn("gradient(", css)
+        self.assertEqual(css.count("gradient("), 1, "only what scrolls under the header fades")
         self.assertIn("env(safe-area-inset-top", css)
         self.assertIn("env(safe-area-inset-bottom", css)
         self.assertIn("prefers-reduced-motion", css)

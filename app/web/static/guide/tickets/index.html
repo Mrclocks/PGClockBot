@@ -17,205 +17,225 @@
 </head>
 <body>
   <header class="guide-topbar">
-    <a class="guide-round" href="../index.html" aria-label="فهرست راهنما" title="فهرست راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
-    <div class="guide-search">
-      <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <div class="guide-search" role="search">
+      <button type="button" class="guide-search-toggle" aria-label="جستجو در راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <button type="button" class="guide-search-close" aria-label="بستن جستجو"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <input type="search" id="guide-search-input" placeholder="جستجو در راهنما" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="guide-search-panel" aria-label="جستجو در راهنما" />
       <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
     </div>
-    <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></a>
+    
+    <a class="guide-heading guide-heading--back" href="../index.html" title="فهرست راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h1>پشتیبانی</h1></a>
+    
+    <div class="guide-acts">
+      <a class="guide-round guide-menu-btn" href="../index.html" data-guide-menu aria-controls="guide-nav" aria-label="همهٔ موضوع‌ها" title="همهٔ موضوع‌ها"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
+      <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></a>
+    </div>
   </header>
+  <div class="guide-dim" data-guide-menu-close></div>
   <div class="guide-layout">
-    <nav class="guide-nav" aria-label="بخش‌های راهنما">
+    <nav class="guide-nav" id="guide-nav" aria-label="بخش‌های راهنما" tabindex="-1">
+      <div class="guide-nav-head"><strong>موضوع‌ها</strong><button type="button" class="guide-nav-close" data-guide-menu-close aria-label="بستن"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">شروع</p>
-        
-        <a class="guide-nav-link" href="../start/index.html">راه‌اندازی از صفر</a>
-        
-        <a class="guide-nav-link" href="../menu/index.html">هر چیز کجاست</a>
-        
-        <a class="guide-nav-link" href="../roles/index.html">چه کسی چه می‌بیند</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">شروع</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../start/index.html">راه‌اندازی از صفر</a>
+          
+          <a class="guide-nav-link" href="../menu/index.html">هر چیز کجاست</a>
+          
+          <a class="guide-nav-link" href="../roles/index.html">چه کسی چه می‌بیند</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">کار روزانه</p>
-        
-        <a class="guide-nav-link" href="../home/index.html">امروز</a>
-        
-        <a class="guide-nav-link" href="../inbox/index.html">مرکز اقدام</a>
-        
-        <a class="guide-nav-link" href="../users/index.html">کاربران</a>
-        
-        <a class="guide-nav-link" href="../held-services/index.html">سرویس‌های غیرفعال‌شده</a>
-        
-        <a class="guide-nav-link" href="../service-import/index.html">افزودن سرویس قبلی</a>
-        
-        <a class="guide-nav-link is-active" href="../tickets/index.html" aria-current="page">پشتیبانی</a>
-        
-        <a class="guide-nav-link" href="../outage-reports/index.html">گزارش قطعی</a>
-        
-        <a class="guide-nav-link" href="../finance/index.html">مالی</a>
-        
-        <a class="guide-nav-link" href="../delivery-failed/index.html">پول داد، سرویس نگرفت</a>
-        
-        <a class="guide-nav-link" href="../deposits/index.html">واریزها و فروش دستی</a>
-        
-        <a class="guide-nav-link" href="../trust/index.html">رد رسید و اعتماد مشتری</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">کار روزانه</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../home/index.html">امروز</a>
+          
+          <a class="guide-nav-link" href="../inbox/index.html">مرکز اقدام</a>
+          
+          <a class="guide-nav-link" href="../users/index.html">کاربران</a>
+          
+          <a class="guide-nav-link" href="../held-services/index.html">سرویس‌های غیرفعال‌شده</a>
+          
+          <a class="guide-nav-link" href="../service-import/index.html">افزودن سرویس قبلی</a>
+          
+          <a class="guide-nav-link is-active" href="../tickets/index.html" aria-current="page">پشتیبانی</a>
+          
+          <a class="guide-nav-link" href="../outage-reports/index.html">گزارش قطعی</a>
+          
+          <a class="guide-nav-link" href="../finance/index.html">مالی</a>
+          
+          <a class="guide-nav-link" href="../delivery-failed/index.html">پول داد، سرویس نگرفت</a>
+          
+          <a class="guide-nav-link" href="../deposits/index.html">واریزها و فروش دستی</a>
+          
+          <a class="guide-nav-link" href="../trust/index.html">رد رسید و اعتماد مشتری</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">فروشگاه</p>
-        
-        <a class="guide-nav-link" href="../store/index.html">فروشگاه</a>
-        
-        <a class="guide-nav-link" href="../plans/index.html">پلن‌ها</a>
-        
-        <a class="guide-nav-link" href="../trial-users/index.html">کاربران تست</a>
-        
-        <a class="guide-nav-link" href="../broadcast/index.html">پیام گروهی</a>
-        
-        <a class="guide-nav-link" href="../channels/index.html">کانال‌ها</a>
-        
-        <a class="guide-nav-link" href="../discounts/index.html">تخفیف‌ها</a>
-        
-        <a class="guide-nav-link" href="../auto-discounts/index.html">تخفیف خودکار</a>
-        
-        <a class="guide-nav-link" href="../random-discounts/index.html">تخفیف تصادفی</a>
-        
-        <a class="guide-nav-link" href="../gift-codes/index.html">کد هدیه</a>
-        
-        <a class="guide-nav-link" href="../loyalty/index.html">باشگاه مشتریان</a>
-        
-        <a class="guide-nav-link" href="../referral/index.html">دعوت دوستان</a>
-        
-        <a class="guide-nav-link" href="../cashback/index.html">کش‌بک</a>
-        
-        <a class="guide-nav-link" href="../funnel/index.html">رفتار کاربر</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">فروشگاه</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../store/index.html">فروشگاه</a>
+          
+          <a class="guide-nav-link" href="../plans/index.html">پلن‌ها</a>
+          
+          <a class="guide-nav-link" href="../trial-users/index.html">کاربران تست</a>
+          
+          <a class="guide-nav-link" href="../broadcast/index.html">پیام گروهی</a>
+          
+          <a class="guide-nav-link" href="../channels/index.html">کانال‌ها</a>
+          
+          <a class="guide-nav-link" href="../discounts/index.html">تخفیف‌ها</a>
+          
+          <a class="guide-nav-link" href="../auto-discounts/index.html">تخفیف خودکار</a>
+          
+          <a class="guide-nav-link" href="../random-discounts/index.html">تخفیف تصادفی</a>
+          
+          <a class="guide-nav-link" href="../gift-codes/index.html">کد هدیه</a>
+          
+          <a class="guide-nav-link" href="../loyalty/index.html">باشگاه مشتریان</a>
+          
+          <a class="guide-nav-link" href="../referral/index.html">دعوت دوستان</a>
+          
+          <a class="guide-nav-link" href="../cashback/index.html">کش‌بک</a>
+          
+          <a class="guide-nav-link" href="../funnel/index.html">رفتار کاربر</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">نمایندگان</p>
-        
-        <a class="guide-nav-link" href="../resellers/index.html">نمایندگان</a>
-        
-        <a class="guide-nav-link" href="../reseller-plans/index.html">پلن نماینده</a>
-        
-        <a class="guide-nav-link" href="../payg/index.html">پرداخت به اندازهٔ مصرف (PAYG)</a>
-        
-        <a class="guide-nav-link" href="../reseller-applications/index.html">درخواست‌های نمایندگی</a>
-        
-        <a class="guide-nav-link" href="../shop-isolation/index.html">جدا بودن فروشگاه‌ها</a>
-        
-        <a class="guide-nav-link" href="../for-resellers/index.html">اگر نماینده هستید</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">نمایندگان</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../resellers/index.html">نمایندگان</a>
+          
+          <a class="guide-nav-link" href="../reseller-plans/index.html">پلن نماینده</a>
+          
+          <a class="guide-nav-link" href="../payg/index.html">پرداخت به اندازهٔ مصرف (PAYG)</a>
+          
+          <a class="guide-nav-link" href="../reseller-applications/index.html">درخواست‌های نمایندگی</a>
+          
+          <a class="guide-nav-link" href="../shop-isolation/index.html">جدا بودن فروشگاه‌ها</a>
+          
+          <a class="guide-nav-link" href="../for-resellers/index.html">اگر نماینده هستید</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">تنظیمات ربات</p>
-        
-        <a class="guide-nav-link" href="../settings-bot/index.html">تنظیمات ربات</a>
-        
-        <a class="guide-nav-link" href="../bot-menu/index.html">منو، دکمه‌ها و رنگ‌ها</a>
-        
-        <a class="guide-nav-link" href="../message-variables/index.html">متن‌ها و متغیرها</a>
-        
-        <a class="guide-nav-link" href="../telegram-alerts/index.html">هشدارها در تلگرام</a>
-        
-        <a class="guide-nav-link" href="../miniapp/index.html">مینی‌اپ</a>
-        
-        <a class="guide-nav-link" href="../payment-gateways/index.html">روش‌های پرداخت</a>
-        
-        <a class="guide-nav-link" href="../customer-rules/index.html">ورود، قوانین و تقلب</a>
-        
-        <a class="guide-nav-link" href="../customer-services/index.html">کارهایی که مشتری خودش می‌کند</a>
-        
-        <a class="guide-nav-link" href="../customer-alerts/index.html">اعلان‌های مشتری</a>
-        
-        <a class="guide-nav-link" href="../delivery/index.html">تحویل و آموزش اتصال</a>
-        
-        <a class="guide-nav-link" href="../faq/index.html">سوالات متداول و لینک‌های سریع</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">تنظیمات ربات</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../settings-bot/index.html">تنظیمات ربات</a>
+          
+          <a class="guide-nav-link" href="../bot-menu/index.html">منو، دکمه‌ها و رنگ‌ها</a>
+          
+          <a class="guide-nav-link" href="../message-variables/index.html">متن‌ها و متغیرها</a>
+          
+          <a class="guide-nav-link" href="../telegram-alerts/index.html">هشدارها در تلگرام</a>
+          
+          <a class="guide-nav-link" href="../miniapp/index.html">مینی‌اپ</a>
+          
+          <a class="guide-nav-link" href="../payment-gateways/index.html">روش‌های پرداخت</a>
+          
+          <a class="guide-nav-link" href="../customer-rules/index.html">ورود، قوانین و تقلب</a>
+          
+          <a class="guide-nav-link" href="../customer-services/index.html">کارهایی که مشتری خودش می‌کند</a>
+          
+          <a class="guide-nav-link" href="../customer-alerts/index.html">اعلان‌های مشتری</a>
+          
+          <a class="guide-nav-link" href="../delivery/index.html">تحویل و آموزش اتصال</a>
+          
+          <a class="guide-nav-link" href="../faq/index.html">سوالات متداول و لینک‌های سریع</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">پنل و سرور</p>
-        
-        <a class="guide-nav-link" href="../settings-panel/index.html">تنظیمات</a>
-        
-        <a class="guide-nav-link" href="../bot-connection/index.html">اتصال ربات و پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../backup/index.html">بکاپ و ریستور</a>
-        
-        <a class="guide-nav-link" href="../update/index.html">آپدیت</a>
-        
-        <a class="guide-nav-link" href="../domains/index.html">دامنه و HTTPS</a>
-        
-        <a class="guide-nav-link" href="../appearance/index.html">ظاهر و برند پنل</a>
-        
-        <a class="guide-nav-link" href="../security/index.html">رمز و امنیت</a>
-        
-        <a class="guide-nav-link" href="../assistant/index.html">دستیار هوشمند</a>
-        
-        <a class="guide-nav-link" href="../proxy/index.html">پروکسی خروجی</a>
-        
-        <a class="guide-nav-link" href="../tools/index.html">ابزار و پاکسازی</a>
-        
-        <a class="guide-nav-link" href="../service-cleanup/index.html">پاکسازی سرویس‌ها</a>
-        
-        <a class="guide-nav-link" href="../staff-actions/index.html">گزارش کارکنان</a>
-        
-        <a class="guide-nav-link" href="../bot-dashboard/index.html">نمای کلی فروشگاه</a>
-        
-        <a class="guide-nav-link" href="../connection-status/index.html">تست اتصال سرویس</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">پنل و سرور</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../settings-panel/index.html">تنظیمات</a>
+          
+          <a class="guide-nav-link" href="../bot-connection/index.html">اتصال ربات و پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../backup/index.html">بکاپ و ریستور</a>
+          
+          <a class="guide-nav-link" href="../update/index.html">آپدیت</a>
+          
+          <a class="guide-nav-link" href="../domains/index.html">دامنه و HTTPS</a>
+          
+          <a class="guide-nav-link" href="../appearance/index.html">ظاهر و برند پنل</a>
+          
+          <a class="guide-nav-link" href="../security/index.html">رمز و امنیت</a>
+          
+          <a class="guide-nav-link" href="../assistant/index.html">دستیار هوشمند</a>
+          
+          <a class="guide-nav-link" href="../proxy/index.html">پروکسی خروجی</a>
+          
+          <a class="guide-nav-link" href="../tools/index.html">ابزار و پاکسازی</a>
+          
+          <a class="guide-nav-link" href="../service-cleanup/index.html">پاکسازی سرویس‌ها</a>
+          
+          <a class="guide-nav-link" href="../staff-actions/index.html">گزارش کارکنان</a>
+          
+          <a class="guide-nav-link" href="../bot-dashboard/index.html">نمای کلی فروشگاه</a>
+          
+          <a class="guide-nav-link" href="../connection-status/index.html">تست اتصال سرویس</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">پاسارگارد</p>
-        
-        <a class="guide-nav-link" href="../pg-overview/index.html">پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-users/index.html">کاربران پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-nodes/index.html">نودها</a>
-        
-        <a class="guide-nav-link" href="../pg-groups/index.html">گروه‌ها</a>
-        
-        <a class="guide-nav-link" href="../pg-hosts/index.html">هاست‌ها</a>
-        
-        <a class="guide-nav-link" href="../pg-templates/index.html">قالب‌های کاربر</a>
-        
-        <a class="guide-nav-link" href="../pg-inbounds/index.html">اینباندها</a>
-        
-        <a class="guide-nav-link" href="../pg-admins/index.html">ادمین‌های پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-roles/index.html">نقش ادمین‌ها</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">پاسارگارد</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../pg-overview/index.html">پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../pg-users/index.html">کاربران پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../pg-nodes/index.html">نودها</a>
+          
+          <a class="guide-nav-link" href="../pg-groups/index.html">گروه‌ها</a>
+          
+          <a class="guide-nav-link" href="../pg-hosts/index.html">هاست‌ها</a>
+          
+          <a class="guide-nav-link" href="../pg-templates/index.html">قالب‌های کاربر</a>
+          
+          <a class="guide-nav-link" href="../pg-inbounds/index.html">اینباندها</a>
+          
+          <a class="guide-nav-link" href="../pg-admins/index.html">ادمین‌های پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../pg-roles/index.html">نقش ادمین‌ها</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">کمک</p>
-        
-        <a class="guide-nav-link" href="../troubleshooting/index.html">ربات یا پنل کار نمی‌کند</a>
-        
-        <a class="guide-nav-link" href="../deploy-docs/index.html">راهنما روی دامنهٔ خودتان</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">کمک</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../troubleshooting/index.html">ربات یا پنل کار نمی‌کند</a>
+          
+          <a class="guide-nav-link" href="../deploy-docs/index.html">راهنما روی دامنهٔ خودتان</a>
+          
+        </div>
+      </section>
       
     </nav>
     <main class="guide-main">
       
 <article class="guide-article">
   <header class="guide-head">
-    <div class="guide-head-row">
-      <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg></span>
-      <span class="guide-kicker">کار روزانه</span>
-    </div>
-    <h1 class="guide-title">پشتیبانی</h1>
+    <span class="guide-tile guide-tile--green" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/></svg></span>
     <p class="guide-lead">جواب دادن به تیکت مشتری و تنظیم پشتیبان‌ها.</p>
     
     <a class="guide-btn" href="/tickets" data-panel-path="/tickets"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>باز کردن در پنل</span></a>

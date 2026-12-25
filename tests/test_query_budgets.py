@@ -6,7 +6,6 @@ import importlib.util
 import unittest
 from collections.abc import Awaitable
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
@@ -108,18 +107,17 @@ class ShopSettingsLoadTests(PostgresTestCase):
         self.assertEqual((shop.enabled, shop.combine, shop.monthly_budget), (False, "best", 500))
 
 
-class RepresentativesPageTests(RoutesHarness):
-    async def test_the_list_reads_its_settings_together(self) -> None:
+class RepresentativeSettingsPageTests(RoutesHarness):
+    async def test_the_page_reads_its_settings_together(self) -> None:
         async with AsyncSession(self.engine) as session:
             await set_setting(session, "reseller_panel_base_url", "https://shops.example.com/")
             await set_setting(session, "reseller_pg_panel_base_url", "https://panel.example.com/")
         seen: list[str] = []
-        with patch("app.services.representative_unification.assert_live_parent_for_child", AsyncMock()):
-            await self.call(OWNER_SESSION, "GET", "/resellers")
-            event.listen(
-                self.engine.sync_engine, "before_cursor_execute", lambda _c, _cu, sql, *_rest: seen.append(sql)
-            )
-            page = await self.call(OWNER_SESSION, "GET", "/resellers")
+        await self.call(OWNER_SESSION, "GET", "/resellers/settings")
+        event.listen(
+            self.engine.sync_engine, "before_cursor_execute", lambda _c, _cu, sql, *_rest: seen.append(sql)
+        )
+        page = await self.call(OWNER_SESSION, "GET", "/resellers/settings")
         self.assertEqual(page.status_code, 200)
         self.assertIn("https://shops.example.com", page.text)
         self.assertIn("https://panel.example.com", page.text)

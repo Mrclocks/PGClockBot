@@ -81,7 +81,7 @@ class ToolsNavigationTests(ToolsAreaHarness):
 
     async def test_the_panel_search_finds_a_tool_under_its_area_only_for_viewers_who_may_open_it(self) -> None:
         found = (await self.get(OWNER_SESSION, "/panel-search?q=پاکسازی سرویس")).json()["results"]
-        self.assertIn({"label": "پاکسازی سرویس‌ها", "where": "ابزار و پاکسازی", "href": "/service-cleanup"}, found)
+        self.assertIn(("پاکسازی سرویس‌ها", "ابزار و پاکسازی", "/service-cleanup"), [(hit["label"], hit["where"], hit["href"]) for hit in found])
         await self.grant_shop("dashboard", "orders")
         found = (await self.get(SHOP_SESSION, "/panel-search?q=پاکسازی سرویس")).json()["results"]
         self.assertFalse([hit for hit in found if hit["href"] in ("/service-cleanup", "/tools")])

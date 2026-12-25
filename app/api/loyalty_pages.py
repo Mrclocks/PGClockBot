@@ -27,6 +27,7 @@ from app.services.loyalty_sections import (
     SETTINGS,
     TIERS,
     WHEEL,
+    WHEEL_SETTINGS,
     CLUB_PAGE_BY_TAB,
     club_page,
     can_edit_referral_text,
@@ -670,9 +671,9 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         try:
             values = wheel_settings_values(form)
         except ValueError as exc:
-            return _wheel_redirect(str(exc)[:200])
+            return _club_redirect(WHEEL_SETTINGS, err=str(exc)[:200])
         await set_settings_bulk(session, values, reseller_id=scope)
-        return _wheel_redirect(saved=True)
+        return _club_redirect(WHEEL_SETTINGS, saved=True)
 
     @app.post("/loyalty/wheel/prizes/create")
     async def loyalty_wheel_prize_create(

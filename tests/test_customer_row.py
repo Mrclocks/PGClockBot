@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import unittest
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from app.db.models import BotUser, Plan, UserService
 from app.services.color_tags import color_tag_meta
 from app.services.customer_row import CustomerRow, customer_row, person_marks
+from app.services.customer_trust import Trust
 from app.services.date_display import format_moment
 from app.services.service_volume import service_volume
 from app.services.users_ops import build_user_ops_row
@@ -90,18 +90,22 @@ class ServiceWordsTests(unittest.TestCase):
 
 
 class PersonMarkTests(unittest.TestCase):
-    def test_an_ordinary_customer_has_no_mark(self) -> None:
+    def test_the_viewer_without_the_right_sees_no_mark_of_an_ordinary_customer(self) -> None:
         self.assertEqual(person_marks(person()), [])
 
     def test_the_worst_mark_leads_and_the_rest_are_counted(self) -> None:
         marks = person_marks(person(is_blocked=True, is_demo=True), tag=color_tag_meta("red"), is_held=True)
         self.assertEqual(marks[0].text, "مسدود")
-        self.assertEqual(len(marks), 4, "the tag behind the name counts the other three")
+        self.assertEqual([m.kind for m in marks], ["state", "state", "state", "risk"])
 
-    def test_only_a_low_trust_is_worth_a_word(self) -> None:
-        self.assertEqual(person_marks(person(), trust=SimpleNamespace(is_low=False, level="normal")), [])
-        self.assertEqual([m.text for m in person_marks(person(), trust=SimpleNamespace(is_low=True, level="x"))],
-                         ["اعتماد پایین"])
+    def test_every_customer_has_a_risk_tag_and_a_trust_score_for_who_may_see_them(self) -> None:
+        marks = person_marks(person(), tag=color_tag_meta(None), trust=Trust(70, "normal"))
+        self.assertEqual([(m.kind, m.text, m.tone) for m in marks], [("risk", "مطمئن", "ok"), ("trust", "اعتماد ۷۰", "")])
+        self.assertEqual(marks[1].short, "۷۰")
+
+    def test_a_low_trust_has_the_colour_of_a_problem(self) -> None:
+        tones = {level: person_marks(person(), trust=Trust(10, level))[0].tone for level in ("trusted", "suspicious", "risky")}
+        self.assertEqual(tones, {"trusted": "ok", "suspicious": "warn", "risky": "danger"})
 
 
 class ServiceVolumeTests(unittest.TestCase):

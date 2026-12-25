@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-
+from app.services.representative_settings import RepresentativeUrls
 from tests.test_message_variables_entry import OWNER, _page
 
 DEFAULT_PANEL = "https://panel-default.example:9000"
@@ -13,17 +13,10 @@ DEFAULT_PG = "https://pg-default.example/dashboard"
 
 
 def render(*, custom_panel: str = "") -> str:
-    html = _page(
-        "resellers.html", "/resellers", OWNER,
-        owner_view=True, tab="list",
-        tabs=[{"id": "list", "href": "/resellers", "label": "لیست"}],
-        show_reseller_apply="1",
-        default_panel_url=DEFAULT_PANEL, default_pg_panel_url=DEFAULT_PG,
-        custom_panel_url=custom_panel, custom_pg_panel_url="",
-        panel_url=custom_panel or DEFAULT_PANEL, pg_panel_url=DEFAULT_PG,
-        using_custom_panel_url=bool(custom_panel), using_custom_pg_panel_url=False,
-        resellers=[], rows=[], items=[],
-    )
+    html = _page("reseller_settings.html", "/resellers/settings", OWNER, urls=RepresentativeUrls(
+        panel=custom_panel or DEFAULT_PANEL, custom_panel=custom_panel, default_panel=DEFAULT_PANEL,
+        pg_panel=DEFAULT_PG, custom_pg_panel="", default_pg_panel=DEFAULT_PG, show_apply=True,
+    ))
     return html.split('id="reseller-urls-form"', 1)[1].split("</form>", 1)[0]
 
 

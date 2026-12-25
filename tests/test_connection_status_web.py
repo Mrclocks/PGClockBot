@@ -160,7 +160,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         response = await self.client.get("/connection-status?hosts=1")
         self.assertEqual(response.status_code, 200)
         self.assertIn(ACCOUNT_MESSAGES["account_changed"], response.text)
-        self.assertIn("ثبت کاربر تست", response.text)
+        self.assertIn('href="/connection-status/account"', response.text)
         self.assertNotIn("نام متغیر 1", response.text)
         self.assertNotIn(TOKEN, response.text)
 
@@ -282,6 +282,7 @@ class MonitorWebTests(MonitorDatabaseCase):
                 with self.subTest(staff=staff, path=path):
                     self.assertEqual((await self.client.post(path, data=data)).status_code, 403)
             self.assertEqual((await self.client.get("/connection-status?hosts=1")).status_code, 403)
+            self.assertEqual((await self.client.get("/connection-status/account")).status_code, 403)
         self.panel.get_hosts.assert_not_called()
         self.panel.get_user_by_username.assert_not_called()
 
@@ -290,7 +291,6 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertEqual(response.headers["location"], "/connection-status?saved=1")
         page = await self.client.get("/connection-status")
         self.assertIn('<option value="300" selected>هر ۵ دقیقه</option>', page.text)
-        self.assertIn('<span class="hub-value">هر ۵ دقیقه</span>', page.text)
         response = await self.client.post("/connection-status/interval", data={"seconds": "45"})
         self.assertIn("error=", response.headers["location"])
         async with self.Session() as session:
@@ -339,16 +339,19 @@ class MonitorWebTests(MonitorDatabaseCase):
         title_block = text.split('class="page-title"', 1)[1].split("</div>", 2)[1]
         self.assertNotIn("<p", title_block)
 
-    async def test_the_test_card_keeps_one_action_and_the_interval_has_its_own_window(self) -> None:
+    async def test_the_interval_is_one_row_and_the_test_user_has_its_own_page(self) -> None:
         text = (await self.client.get("/connection-status")).text
         test_card = text.split('aria-label="تست خودکار"', 1)[1].split("</section>", 1)[0]
-        self.assertEqual(test_card.count("<form"), 1)
         self.assertIn('action="/connection-status/runtime"', test_card)
-        self.assertIn('data-modal-open="modal-monitor-interval"', test_card)
-        self.assertIn('data-modal-open="modal-monitor-user"', test_card)
-        interval_window = text.split('id="modal-monitor-interval"', 1)[1].split("</form>", 1)[0]
-        self.assertIn('action="/connection-status/interval"', interval_window)
-        self.assertIn('name="seconds"', interval_window)
+        self.assertIn('href="/connection-status/account"', test_card)
+        self.assertNotIn("data-modal-open", test_card)
+        interval = test_card.split('action="/connection-status/interval"', 1)[1].split("</form>", 1)[0]
+        self.assertIn('name="seconds"', interval)
+
+    async def test_a_refused_test_user_goes_back_to_its_page_with_the_reason(self) -> None:
+        response = await self.client.post("/connection-status/account", data={"username": "https://x/y z"})
+        self.assertTrue(response.headers["location"].startswith("/connection-status/account?error="), response.headers["location"])
+        self.assertEqual((await self.client.get(response.headers["location"])).status_code, 200)
 
     async def test_missing_core_warning_is_one_readable_block_with_a_copyable_command(self) -> None:
         await self.attach()
@@ -361,7 +364,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertNotIn("<bdi", warning.split("</code>", 1)[0])
 
     async def test_username_field_is_guarded_against_load_time_focus(self) -> None:
-        text = (await self.client.get("/connection-status")).text
+        text = (await self.client.get("/connection-status/account")).text
         field = text.split('id="monitor-username"', 1)[1].split(">", 1)[0]
         self.assertIn("data-focus-guard", field)
         self.assertNotIn("autofocus", text)

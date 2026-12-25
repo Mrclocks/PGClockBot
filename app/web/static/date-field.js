@@ -58,7 +58,7 @@
   }
 
   function place() {
-    window.panelMenus.place(open.box, open.button, { align: 'right' });
+    window.panelMenus.place(open.box, open.button);
   }
 
   function pick(iso) {

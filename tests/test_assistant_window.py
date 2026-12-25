@@ -166,6 +166,30 @@ class AssistantWindowTests(RoutesHarness):
         self.assertTrue(texts)
         self.assertNotIn("لیست پلن‌ها", texts)
 
+    async def test_an_empty_chat_starts_with_the_day_and_the_open_page(self) -> None:
+        await self.switch(True)
+
+        def offered(html: str) -> list[str]:
+            return re.findall(r'data-ask="([^"]+)"', html.split('class="asst-start"')[1].split("data-assistant-chips")[0])
+
+        window = (await self.call(OWNER_SESSION, "GET", WINDOW)).text
+        self.assertEqual(offered(window), ["فروش امروز", "سرویس‌های رو به پایان", "رسیدهای منتظر", "تیکت‌های بی‌پاسخ"])
+        plans = (await self.call(OWNER_SESSION, "GET", f"{WINDOW}?page=plans")).text
+        self.assertEqual(offered(plans)[:2], ["لیست پلن‌ها", "فروش امروز"])
+        his = (await self.call(OWNER_SESSION, "GET", f"{WINDOW}?customer={CUSTOMER}")).text
+        self.assertEqual(offered(his)[:2], ["سرویس‌های این مشتری", "سفارش‌های این مشتری"])
+
+    async def test_an_answer_can_be_copied_and_only_a_passing_problem_sent_again(self) -> None:
+        await self.switch(True)
+        answer = (await self.ask(FakeProvider(), {"text": "لیست پلن‌ها"})).json()["html"]
+        self.assertIn('data-copy="', answer)
+        self.assertNotIn("data-assistant-again", answer)
+        too_long = (await self.ask(FakeProvider(), {"text": "س" * 5000})).json()["html"]
+        self.assertNotIn("data-assistant-again", too_long)
+        with patch("app.api.assistant_chat_pages.ask", side_effect=assistant_chat.AssistantProblem(assistant_chat.Problem.PROVIDER, "x")):
+            late = (await self.ask(FakeProvider(), {"text": "سلام"})).json()["html"]
+        self.assertIn("data-assistant-again", late)
+
     async def test_bad_requests_reach_no_provider(self) -> None:
         await self.switch(True)
         provider = FakeProvider()

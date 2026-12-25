@@ -55,8 +55,7 @@ BOX = """(sel) => {
 }"""
 
 
-SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head .page-back",
-          ".page-head .page-title", ".page-more-btn",
+SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head-main", ".page-more-btn",
           ".page-head-actions > .btn", ".bottom-dock-bar"]
 # Brightest minus darkest pixel along a short row near the bottom of each visible shape, in a screenshot.
 SPREAD = """async ([src, sels]) => {
@@ -439,20 +438,23 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertGreater(name["scroll"], name["client"])
         self.assertEqual(name["overflow"], "ellipsis")
 
-    def test_a_page_with_a_title_keeps_its_search_folded_and_its_shapes_float_apart(self) -> None:
+    def test_a_page_with_a_title_keeps_the_search_circle_beside_one_title_capsule(self) -> None:
         def probe(page):
             page.evaluate(ACTIONS)
             return {sel: page.evaluate(BOX, sel) for sel in
                     (".topbar", ".topbar-search", ".topbar-search-glass", ".topbar-brand", ".topbar-inbox",
-                     ".page-head .page-back", ".page-head .page-title", ".page-head-actions")}
+                     ".page-head .page-back", ".page-head-main", ".page-head-actions")}
 
         got = self._run(probe, dashboard=False)
-        for sel in (".topbar-search-glass", ".topbar-brand", ".topbar-inbox"):
+        for sel in (".topbar-brand", ".topbar-inbox"):
             self.assertEqual(got[sel]["display"], "none", f"{sel} is the dashboard's")
         self.assertEqual(got[".topbar-search"]["left"], got[".topbar"]["left"])
-        header, back, title, actions = got[".topbar"], got[".page-head .page-back"], got[".page-head .page-title"], got[".page-head-actions"]
-        self.assertEqual((back["right"], back["width"], back["height"]), (header["right"], DOCK_H, DOCK_H))
-        self.assertEqual(title["right"], back["left"] - GAP)
+        header, search, back = got[".topbar"], got[".topbar-search-glass"], got[".page-head .page-back"]
+        title, actions = got[".page-head-main"], got[".page-head-actions"]
+        self.assertEqual((search["right"], search["width"], search["height"]), (header["right"], DOCK_H, DOCK_H))
+        self.assertEqual(title["right"], search["left"] - GAP)
+        self.assertEqual(back["right"], title["right"], "the arrow starts the capsule")
+        self.assertEqual((_alpha(back["background"]), back["blur"]), (0, "none"), "and has no shape of its own")
         self.assertEqual(title["height"], DOCK_H)
         self.assertEqual(actions["left"], header["left"])
         self.assertEqual(actions["height"], DOCK_H)
@@ -461,7 +463,7 @@ class FloatingHeaderTests(unittest.TestCase):
         def probe(page):
             page.evaluate(ACTIONS)
             return [page.evaluate(BOX, sel) for sel in
-                    (".page-more-btn", ".page-head-actions > .btn", ".page-more", ".page-head .page-title")]
+                    (".page-more-btn", ".page-head-actions > .btn", ".page-more", ".page-head-main")]
 
         more, primary, rest, title = self._run(probe, dashboard=False)
         for shape in (more, primary):
@@ -572,9 +574,9 @@ class FloatingHeaderTests(unittest.TestCase):
         dashboard = self._run(names, motion="no-preference")
         detail = self._run(lambda page: (page.evaluate(ACTIONS), names(page))[1], dashboard=False, motion="no-preference")
         # The bottom bar is named only while pictured: named for good, iOS Safari could leave it halfway up the screen.
-        self.assertEqual(dashboard, ["hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
+        self.assertEqual(dashboard, ["hdr-actions", "hdr-glass", "hdr-search", "hdr-title"])
         # So is the box of a page's action circles: named for good, their glass would stop blurring the page.
-        self.assertEqual(detail, ["hdr-back", "hdr-title"])
+        self.assertEqual(detail, ["hdr-glass", "hdr-search", "hdr-title"])
 
         def pictured(page):
             page.evaluate(ACTIONS)
@@ -582,7 +584,7 @@ class FloatingHeaderTests(unittest.TestCase):
             return names(page)
 
         self.assertEqual(self._run(pictured, dashboard=False, motion="no-preference"),
-                         ["dock-bar", "hdr-actions", "hdr-back", "hdr-title"])
+                         ["dock-bar", "hdr-actions", "hdr-glass", "hdr-search", "hdr-title"])
         # Reduced motion keeps plain page changes: nothing is named.
         self.assertEqual(self._run(names), [])
 

@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import flash_warn_icon, modal_title %}
 {% from "_list_input.html" import list_input %}
-{% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_switch, ico %}
+{% from "_ds.html" import ds_modal_head, ds_switch, ico %}
 {% set update_mode = bot_update_mode or env_values.get('BOT_UPDATE_MODE') or 'polling' %}
 {% set wh_url = env_values.get('WEBHOOK_URL','') %}
 {% set wh_path = env_values.get('WEBHOOK_PATH','/telegram/webhook') %}

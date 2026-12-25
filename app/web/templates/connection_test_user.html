@@ -1,0 +1,22 @@
+{# The PasarGuard user the connection tests run with. Saving stops the running tests, so it always asks. #}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header %}
+{% block title %}کاربر تست{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('user', 'کاربر تست', help='connection-status', back='/connection-status', back_label='تست اتصال سرویس') }}
+<form method="post" action="/connection-status/account" class="settings-form"
+      data-confirm="ثبت کاربر تست، تست‌های فعلی را متوقف و کانفیگ‌ها را از فهرست کاربران مخفی می‌کند. ادامه می‌دهید؟" data-confirm-title="ثبت کاربر تست" data-confirm-label="ثبت">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="card form-stack">
+    <label class="form-field" for="monitor-username">نام کاربری در پاسارگارد
+      <input id="monitor-username" name="username" dir="ltr" minlength="3" maxlength="128" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+             data-focus-guard data-lpignore="true" data-1p-ignore value="{{ username or '' }}" placeholder="MattDev" aria-describedby="monitor-account-help">
+      <small class="muted" id="monitor-account-help">کاربر فعالی که مال هیچ مشتری نیست؛ بدون رمز یا لینک</small>
+    </label>
+    <button class="btn btn-block" type="submit">{{ icon('check', 'btn-ico') }}ثبت کاربر تست</button>
+  </div>
+</form>
+</div>
+{% endblock %}

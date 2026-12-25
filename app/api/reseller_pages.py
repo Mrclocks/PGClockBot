@@ -14,7 +14,6 @@ from app.api.reseller_edit_pages import register_reseller_edit_pages
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
 from app.api.sub_representative_pages import children_page
-from app.config import normalize_pg_base_url
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.db_safe import rollback_quiet
@@ -33,7 +32,6 @@ from app.services.resellers import (
     FEATURE_PERMS,
     approve_application,
     count_waiting_applications,
-    default_reseller_panel_base_url,
     format_credentials_message,
     get_application,
     get_reseller_panel_base_url,
@@ -41,7 +39,6 @@ from app.services.resellers import (
     list_applications,
     provision_reseller,
     reject_application,
-    reseller_pg_panel_url,
 )
 from app.services.shop_identity import list_shop_identity_issues
 from app.services.telegram_target import find_target_user
@@ -50,9 +47,6 @@ from app.services.representative_desk import sub_representative_links
 from app.services.volume_allocation import apply_create_form_oversell, list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
-
-# What the list page shows of the settings, with the value of one that was never saved.
-LIST_SETTINGS = {"reseller_panel_base_url": "", "reseller_pg_panel_base_url": "", "show_reseller_apply": "1"}
 
 
 def _require_rep_mgmt(staff: dict) -> None:
@@ -94,7 +88,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             RepresentativeUnifyError,
             assert_live_parent_for_child,
         )
-        from app.services.users import get_setting_values
 
         try:
             await assert_live_parent_for_child(session, staff)
@@ -222,14 +215,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         except Exception:
             # The list still renders without live usage and role warnings.
             logger.warning("live usage of representatives unavailable", exc_info=True)
-        stored = await get_setting_values(session, LIST_SETTINGS)
-        custom_url = stored["reseller_panel_base_url"].strip()
-        default_url = await default_reseller_panel_base_url()
-        panel_url = custom_url.rstrip("/") or default_url
-        custom_pg_url = stored["reseller_pg_panel_base_url"].strip()
-        pg_panel_url = reseller_pg_panel_url(custom_pg_url)
-        default_pg_url = reseller_pg_panel_url("")
-        show_reseller_apply = stored["show_reseller_apply"]
         try:
             reseller_plans = await list_active_reseller_plans(session)
         except Exception:
@@ -266,15 +251,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "pg_roles": roles,
                 "reseller_plans": reseller_plans,
                 "can_set_children_right": is_explicit_owner_staff(staff),
-                "panel_url": panel_url,
-                "custom_panel_url": custom_url,
-                "default_panel_url": default_url,
-                "using_custom_panel_url": bool(custom_url),
-                "pg_panel_url": pg_panel_url,
-                "custom_pg_panel_url": custom_pg_url,
-                "default_pg_panel_url": default_pg_url,
-                "using_custom_pg_panel_url": bool(custom_pg_url),
-                "show_reseller_apply": show_reseller_apply,
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
@@ -285,29 +261,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "can_hold_shops": may_hold_shops(staff),
                 "shop_holds": shop_holds,
             },
-        )
-
-    @app.post("/resellers/panel-url")
-    async def reseller_panel_url_save(
-        request: Request,
-        staff: dict = Depends(require_admin),
-        session: AsyncSession = Depends(get_db),
-    ):
-        _require_rep_mgmt(staff)
-        from app.services.users import set_setting
-
-        form = await request.form()
-        bot_url = str(form.get("reseller_panel_base_url") or "").strip().rstrip("/")
-        pg_url = normalize_pg_base_url(str(form.get("reseller_pg_panel_base_url") or ""))
-        show_apply = "1" if str(form.get("show_reseller_apply") or "") in {
-            "1", "on", "true", "yes"
-        } else "0"
-        await set_setting(session, "reseller_panel_base_url", bot_url)
-        await set_setting(session, "reseller_pg_panel_base_url", pg_url)
-        await set_setting(session, "show_reseller_apply", show_apply)
-        return RedirectResponse(
-            f"/resellers?ok={_q('تنظیمات نمایندگی ذخیره شد')}",
-            status_code=303,
         )
 
     @app.post("/resellers")

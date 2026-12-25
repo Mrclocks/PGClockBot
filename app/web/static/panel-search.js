@@ -1,5 +1,5 @@
-/* Sidebar search: asks /panel-search for pages and settings the signed-in staff may open
-   and lists them under the box. Results are inserted with textContent only. */
+/* Panel search, in the phone header and the desktop sidebar: asks /panel-search for the customers, pages and settings
+   the signed-in staff may open and lists them under the box. */
 (function (root) {
   "use strict";
 
@@ -65,8 +65,10 @@
     });
   }
 
+  /** Lists the hits under the name of their kind. Texts go in as text; ``tile`` is the server's own icon markup. */
   function renderHits(doc, box, hits) {
     box.textContent = "";
+    let group = "";
     const safe = (hits || []).filter((h) => h && isSafeHref(h.href));
     if (!safe.length) {
       const empty = doc.createElement("p");
@@ -76,18 +78,32 @@
       return 0;
     }
     safe.forEach((hit, i) => {
+      if (hit.group && hit.group !== group) {
+        group = hit.group;
+        const head = doc.createElement("p");
+        head.className = "side-search-group";
+        head.textContent = group;
+        box.appendChild(head);
+      }
       const link = doc.createElement("a");
       link.className = "side-search-hit";
       link.href = hit.href;
       link.id = `panel-search-hit-${i}`;
       link.setAttribute("role", "option");
+      const tile = doc.createElement("span");
+      tile.className = "side-search-tile";
+      tile.innerHTML = hit.tile || "";
+      const words = doc.createElement("span");
+      words.className = "side-search-words";
       const label = doc.createElement("span");
+      label.dir = "auto";
       label.className = "side-search-label";
       label.textContent = hit.label;
       const where = doc.createElement("span");
       where.className = "side-search-where";
       where.textContent = hit.where;
-      link.append(label, where);
+      words.append(label, where);
+      link.append(tile, words);
       box.appendChild(link);
     });
     return safe.length;
@@ -188,21 +204,6 @@
     }
   }
 
-  /** The magnifier of a page's own header, or its row in the «⋯» window, opens the phone header's field, which lies closed under that header. */
-  function installOpeners(doc) {
-    const input = doc.querySelector(".topbar [data-panel-search-input]");
-    if (!input) return;
-    doc.querySelectorAll("[data-panel-search-open]").forEach((opener) => {
-      opener.setAttribute("aria-controls", input.id);
-      opener.addEventListener("click", () => {
-        // The row of the «⋯» window closes its window first; the field lies under it.
-        const closer = opener.closest(".ui-modal")?.querySelector("[data-modal-close]");
-        if (closer) closer.click();
-        input.focus();
-      });
-    });
-  }
-
   const api = { nextIndex, isSafeHref, normalizeQuery, renderHits, isSearchHotkey };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
@@ -210,6 +211,5 @@
     root.PanelSearch = api;
     document.querySelectorAll("[data-panel-search]").forEach(bind);
     installHotkey(document);
-    installOpeners(document);
   }
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, empty_state, nav_tabs, list_find, filter_menu %}
+{% from "macros.html" import person_tag, tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, empty_state, nav_tabs, filter_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% from "_support_tabs.html" import support_links %}
 {% from "_upload_box.html" import upload_face %}
@@ -9,13 +9,9 @@
 {% if open_supports_modal %}
 {% include "_support_settings.html" %}
 {% else %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets', own_search=true) %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets', settings='/tickets?supports=1' if can_manage_supports else none, settings_label='تنظیمات پشتیبانی') %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
-  {%- elif slot == 'primary' and can_manage_supports %}
-  <a class="btn btn-ghost page-act-icon" href="/tickets?supports=1">{{ act_label('تنظیمات', icon_name='settings') }}</a>
-  {%- elif slot == 'more' and can_create and can_manage_supports %}
-  <a class="btn btn-ghost" href="/tickets?supports=1">{{ icon('settings', 'more-ico') }}تنظیمات پشتیبانی</a>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}

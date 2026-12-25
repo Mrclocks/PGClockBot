@@ -15,8 +15,7 @@ const safe = (name) => ({ name, isDanger: false });
 const danger = { name: "حذف", isDanger: true };
 const parts = arrange([danger, safe("ویرایش"), safe("کپی"), safe("خاموش")]);
 assert.deepEqual(parts.buttons.map((a) => a.name), ["ویرایش", "کپی"], "two buttons at most, never a dangerous one");
-assert.deepEqual(parts.rows.map((a) => a.name), ["خاموش"]);
-assert.deepEqual(parts.danger, [danger], "what hurts is last");
+assert.deepEqual(parts.rest.map((a) => a.name), ["خاموش", "حذف"], "what hurts is last");
 assert.deepEqual(arrange([danger]).buttons, [], "a dangerous action alone is not made the blue button");
 
 const yes = safe("تأیید"), look = safe("بررسی واریز");

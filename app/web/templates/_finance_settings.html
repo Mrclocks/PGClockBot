@@ -8,7 +8,7 @@
 {% set open_settings = (open_finance_settings or '')|string %}
 {% set rows = [] %}
 {% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
-{% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'پلن مصرفی', 'icon': 'payg', 'href': here ~ 'settings=billing'}] %}{% endif %}
+{% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'پلن مصرفی (PAYG)', 'icon': 'payg', 'href': here ~ 'settings=billing'}] %}{% endif %}
 {% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
 {% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'page': true, 'label': 'واریزها', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
 {% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'page': true, 'label': 'اعتماد مشتریان', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}

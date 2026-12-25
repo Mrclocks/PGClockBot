@@ -1,5 +1,5 @@
 {# The rows of a detail card (DESIGN_SYSTEM.md §6): a name at one side, its value at the other, one card per group.
-   A row with a chevron leads somewhere, a row with the copy icon copies, any other row only informs.
+   A row with a chevron leads somewhere, a row to copy ends with the «کپی» capsule every copied value has, any other row only informs.
      {% call card_group('سرویس‌ها') %}{{ card_fact('کیف پول', '۱۲٬۰۰۰', unit='تومان') }}{% endcall %} #}
 {% from "_icons.html" import icon %}
 
@@ -24,15 +24,21 @@
 {%- endmacro %}
 
 {% macro card_copy(label, text) -%}
-<button type="button" class="card-row" data-copy="{{ text }}" aria-label="کپی {{ label }}">
+<div class="card-row card-row--copy">
   <span class="card-row-name">{{ label }}</span>
   <bdi class="card-row-value" dir="ltr">{{ text }}</bdi>
-  {{- icon('copy', 'card-row-end') }}
-</button>
+  <button type="button" class="magic-link-copy" data-copy="{{ text }}" data-copy-idle="کپی" aria-label="کپی {{ label }}">{{ icon('copy', 'btn-ico') }}کپی</button>
+</div>
 {%- endmacro %}
 
-{# The button of an action row; the caller puts it in its form. #}
+{# What can be done to the thing of a card, last in it: capsules side by side, two in a row at most. #}
+{% macro card_actions() -%}
+{%- set buttons = caller() -%}
+{%- if buttons | trim %}<div class="card-actions">{{ buttons }}</div>{% endif %}
+{%- endmacro %}
+
+{# One of them; the caller puts it in its form. «حذف» (the bin) always has a row of its own, after the others. #}
 {% macro card_action(label, icon_name, danger=false, name='') -%}
-<button type="submit" class="card-row card-row--act{% if danger %} card-row--danger{% endif %}"{% if name %} aria-label="{{ name }}"{% endif %}>
-  {{- icon(icon_name, 'card-row-ico') }}<span class="card-row-name">{{ label }}</span></button>
+<button type="submit" class="btn {{ 'btn-danger' if danger else 'btn-ghost' }}"{% if icon_name == 'trash' %} data-apart{% endif %}{% if name %} aria-label="{{ name }}"{% endif %}>
+  {{- icon(icon_name, 'btn-ico') }}{{ label }}</button>
 {%- endmacro %}

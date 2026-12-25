@@ -121,7 +121,8 @@ PGClockBot serves many shops and customers from one process and one PasarGuard p
   - A list is `table.table-list-sm` with `li-tap` rows (§5): the whole row opens the row's card, which holds the details and the actions. No icon, «⋯», avatar or status dot in a row; the usual state is not written, a problem is one coloured word. Only figures to compare are a real table (`table-compact`, §6-1).
   - A person's mark is `person_tag` right after the name (§5). It is the only capsule beside a name.
   - Creating or editing is a window, a setting is a page (§3, §6-2). A window opened from a window goes back one step, and an answer returns to the place it was given (`return_to`).
-  - One main action per page, the rest in the header's «⋯» (§4). A circle is always a button; a coloured square never is.
+  - One main action per page, the rest in the header's «⋯» (§4). A section that has settings opens them with the gear in its header (`page_header(settings=…)`, §7), and the back arrow returns to the page this one was opened from. A circle is always a button; a coloured square never is.
+  - `:hover` is written only for a real pointer (§4); every copied value ends with the same «کپی» capsule, and every button has a body.
   - Cards, windows and menus are solid and flat. Glass is only what floats at the edge of the screen: header shapes, bottom bar, assistant button, all 54 high (§4).
   - Notices are `.flash`/`ds-note` with the neutral capsule button, long errors go through `error_flash` (§6-3). A file or photo is chosen in the upload box (§9).
   - Sizes, spacing, radii, colours and timings are tokens (§1, §2): 20 between cards, 16 at a card's sides, 14 above and below a row. Texts are short and plain (§7-5), numbers are in Persian digits, motion follows §7-1.

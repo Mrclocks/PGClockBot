@@ -30,8 +30,10 @@
   text-align: start;
   cursor: pointer;
 }
-.list-editor-toggle:hover {
-  background: var(--control-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+  .list-editor-toggle:hover {
+    background: var(--control-bg-hover);
+  }
 }
 .list-editor-toggle:focus-visible,
 .list-editor.is-open > .list-editor-toggle {

@@ -167,6 +167,29 @@ class StylesheetRuleTests(unittest.TestCase):
         self.assertEqual(css_findings(css), [])
 
 
+class WindowAndFoldTests(unittest.TestCase):
+    def test_a_setting_in_a_window_is_found_and_an_item_is_not(self) -> None:
+        page = "app/web/templates/x.html"
+        self.assertEqual(rules(findings_for(page, "{% call ds_modal('modal-wheel-settings', 'gear', 'x') %}")), ["settings-window"])
+        self.assertEqual(rules(findings_for(page, '<div class="ui-modal ds" id="modal-reseller-settings"></div>')), ["settings-window"])
+        self.assertEqual(findings_for(page, "{% call ds_modal('modal-reward-new', 'gift', 'x') %}"), [])
+
+    def test_a_dangerous_form_inside_a_fold_is_found(self) -> None:
+        form = '<form action="/users/1/delete" data-confirm="?" data-confirm-danger="1"></form>'
+        page = "app/web/templates/x.html"
+        self.assertEqual(rules(findings_for(page, f'<details class="ds-fold"><div class="edit-section-body">{form}</div></details>')),
+                         ["danger-in-fold"])
+        in_a_row = f'<details class="ds-fold"><div class="edit-section-body"><div class="svc-item">{form}</div></div></details>'
+        self.assertEqual(findings_for(page, in_a_row), [])
+
+    def test_a_hover_that_would_stay_after_a_tap_is_found(self) -> None:
+        sheet = "app/web/static/x.css"
+        self.assertEqual(rules(findings_for(sheet, "tr:hover td { color: inherit; }")), ["sticky-hover"])
+        self.assertEqual(rules(findings_for(sheet, "@media (max-width: 9px) {\n  .a:hover { opacity: 1; }\n}")), ["sticky-hover"])
+        pointer = "@media (hover: hover) and (pointer: fine) {\n  .a { gap: 0; }\n  .a:hover { opacity: 1; }\n}\n.b { gap: 0; }"
+        self.assertEqual(findings_for(sheet, pointer), [])
+
+
 class ScopeTests(unittest.TestCase):
     def test_only_panel_templates_and_stylesheets_are_checked(self) -> None:
         self.assertEqual(findings_for("app/services/x.py", '<div class="ui-modal">'), [])

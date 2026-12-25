@@ -1,16 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import person_tag, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, search_submit, filter_menu %}
+{% from "macros.html" import person_tag, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, search_submit, filter_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}کاربران تست{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('users', 'کاربران تست', help='trial-users', back='/store', back_label='فروشگاه', own_search=true) %}
-  {%- if slot == 'primary' and settings_href %}
-  <a class="btn btn-ghost page-act-icon" href="{{ settings_href }}" aria-label="تنظیمات و محدودیت اکانت تست">{{ act_label('تنظیمات', icon_name='settings') }}</a>
-  {%- endif %}
-{% endcall %}
+{{ page_header('users', 'کاربران تست', help='trial-users', back='/store', back_label='فروشگاه', settings=settings_href, settings_label='تنظیمات و محدودیت اکانت تست') }}
 
 
 {% set q_suffix = ('q=' ~ (q | urlencode)) if q else '' %}

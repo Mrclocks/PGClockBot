@@ -24,7 +24,7 @@ data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == cod
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 {% block content %}
-{% call(slot) page_header('user', 'پاسارگارد', 'pg', help='pg-users', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, own_search=true) %}
+{% call(slot) page_header('user', 'پاسارگارد', 'pg', help='pg-users', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('ساخت کاربر') }}</button>
   {%- elif slot == 'more' and can_run_bulk %}

@@ -1,8 +1,9 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import num_stepper, children_right_field %}
 {% from "_ds.html" import ds_switch %}
-{% from "_card_rows.html" import card_fact %}
-{% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
+{% from "_card_rows.html" import card_actions, card_fact, card_group %}
+{% from "_user_card_actions.html" import block_in_shop, delete_user, hold_account %}
+{% from "_user_identity.html" import user_identity, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% set wallet_amt = display_wallet if display_wallet is defined else (user.wallet_balance or 0) %}
 {% set points_amt = display_points if display_points is defined else 0 %}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
@@ -485,95 +486,13 @@
 </div>
 </div>
 {% endif %}
-{% if can_block_in_shop|default(false) or account_hold_panel or user.role != 'admin' %}
-<div class="fold-group">
-<h2 class="hub-group-title">مسدود کردن و حذف</h2>
-<div class="fold-list">
-{% if can_block_in_shop|default(false) %}
-<details class="edit-section ds-fold" id="user-shop-block">
-  <summary><span class="ds-fold-copy edit-section-head">
-    <h3>مسدودسازی در این فروشگاه</h3>
-    <p class="muted">فقط ربات این فروشگاه بسته می‌شود. سرویس‌ها وصل می‌مانند.</p>
-  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
-  <div class="edit-section-body">
-  {% if shop_blocked %}
-  <p><span class="badge blocked">مسدود در این فروشگاه</span>{% if shop_blocked_reason %} <span class="muted" dir="auto">{{ shop_blocked_reason }}</span>{% endif %}</p>
-  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
-        data-confirm="مسدودی این مشتری در فروشگاه شما برداشته شود؟" data-confirm-title="رفع مسدودی" data-confirm-label="رفع مسدودی">
-    <input type="hidden" name="action" value="unblock" />
-    <div class="actions"><button class="btn btn-ghost" type="submit">{{ btn_icon('unlock', 'btn-ico') }}رفع مسدودی</button></div>
-  </form>
-  {% else %}
-  <form method="post" action="/users/{{ user.id }}/shop-block" class="form-stack"
-        data-confirm="این مشتری در ربات و مینی‌اپ فروشگاه شما مسدود شود؟ سرویس‌های فعلی‌اش قطع نمی‌شوند." data-confirm-title="مسدود کردن مشتری" data-confirm-label="مسدود کن" data-confirm-danger="1">
-    <input type="hidden" name="action" value="block" />
-    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
-    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('ban', 'btn-ico') }}مسدود کردن در این فروشگاه</button></div>
-  </form>
-  {% endif %}
-  </div>
-</details>
+{% set hold = account_hold_panel.hold if account_hold_panel else none %}
+{% if hold %}
+<div id="user-account-hold">{% include "_account_hold_state.html" %}</div>
 {% endif %}
-{% if account_hold_panel %}
-{% set hold = account_hold_panel.hold %}
-<details class="edit-section ds-fold" id="user-account-hold">
-  <summary><span class="ds-fold-copy edit-section-head">
-    <h3>غیرفعال‌سازی حساب</h3>
-    <p class="muted">{% if account_hold_platform %}دسترسی به همهٔ ربات‌ها بسته و همهٔ سرویس‌ها خاموش می‌شود.{% else %}دسترسی به فروشگاه شما بسته و سرویس‌هایش خاموش می‌شود.{% endif %}</p>
-  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
-  <div class="edit-section-body">
-  {% if hold %}
-  {% include "_account_hold_state.html" %}
-  {% if hold.releasable and hold.status in ('applying', 'held') %}
-  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
-        data-confirm="حساب دوباره فعال شود؟ سرویس‌هایی که با این غیرفعال‌سازی خاموش شده‌اند روشن می‌شوند؛ سرویس‌های متوقف یا منقضی خاموش می‌مانند."
-        data-confirm-title="فعال‌سازی دوبارهٔ حساب" data-confirm-label="فعال کن">
-    <input type="hidden" name="action" value="enable" />
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ حساب</button></div>
-  </form>
-  {% endif %}
-  {% else %}
-  <form method="post" action="/users/{{ user.id }}/account-hold" class="form-stack"
-        data-confirm="حساب غیرفعال و همهٔ سرویس‌های آن در پاسارگارد خاموش شوند؟ تا فعال‌سازی دوباره، مشتری به ربات دسترسی ندارد."
-        data-confirm-title="غیرفعال‌سازی حساب" data-confirm-label="غیرفعال کن" data-confirm-danger="1">
-    <input type="hidden" name="action" value="disable" />
-    <label class="form-field">علت<input name="reason" type="text" required minlength="3" maxlength="200" placeholder="الزامی" /></label>
-    <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی حساب و سرویس‌ها</button></div>
-  </form>
-  {% endif %}
-  </div>
-</details>
-{% endif %}
-{% if user.role != 'admin' %}
-<details class="edit-section ds-fold">
-  <summary><span class="ds-fold-copy edit-section-head">
-    <h3>حذف کاربر</h3>
-    <p class="muted">حساب و همهٔ سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌ها برای همیشه حذف می‌شود.</p>
-  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
-  <div class="edit-section-body">
-  {% if wallet_amt > 0 %}
-  <div class="flash warn user-edit-wallet-delete-warn">
-    <div class="flash-copy">
-      <strong class="user-edit-wallet-delete-warn-amt">موجودی کیف پول: <span dir="ltr">{{ wallet_amt | money }}</span> تومان</strong>
-      <span class="user-edit-wallet-delete-warn-note">با حذف کاربر این موجودی از بین می‌رود.</span>
-    </div>
-  </div>
-  {% endif %}
-  <form method="post" action="/users/{{ user.id }}/delete" data-window-gone class="form-stack"
-        data-confirm="{% if wallet_amt > 0 %}هشدار: موجودی کیف پول {{ wallet_amt | money }} تومان از بین می‌رود. {% endif %}کاربر و تمام سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های مرتبط کامل حذف شوند؟ این عمل برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
-        data-confirm-title="تأیید حذف کاربر"
-        data-confirm-danger="1"
-        {% if wallet_amt > 0 %}data-confirm-warn="1"{% endif %}
-        data-confirm-reason="1"
-        data-confirm-reason-label="علت حذف"
-        data-confirm-reason-name="reason"
-        data-confirm-label="حذف کاربر">
-    <input type="hidden" name="reason" value="" />
-    <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف کاربر</button>
-  </form>
-  </div>
-</details>
-{% endif %}
-</div>
-</div>
-{% endif %}
+{% if shop_blocked|default(false) and shop_blocked_reason %}{% call card_group() %}{{ card_fact('علت مسدودی', shop_blocked_reason) }}{% endcall %}{% endif %}
+{% call card_actions() %}
+{% if account_hold_panel %}{{ hold_account(user, hold, account_hold_platform) }}{% endif %}
+{% if can_block_in_shop|default(false) %}{{ block_in_shop(user, shop_blocked) }}{% endif %}
+{% if user.role != 'admin' %}{{ delete_user(user, wallet_amt) }}{% endif %}
+{% endcall %}

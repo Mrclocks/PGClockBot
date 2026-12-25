@@ -225,6 +225,29 @@ def pg_structure_sections(sections: Iterable[NavSection]) -> tuple[HubSection, .
     return (HubSection("ساختار پاسارگارد", rows),) if rows else ()
 
 
+# The settings page behind the gear of a section: the registry items that lead to it (the first one the viewer holds
+# decides whether there is a gear), and the page itself when it is not the item's own.
+_BOT_SETTINGS = ("bot_settings", "shop_settings")
+_CUSTOMER_SETTINGS = ("customer_settings", "shop_customer_settings")
+_GEARS: dict[str, tuple[tuple[str, ...], str, str]] = {
+    "users": (_CUSTOMER_SETTINGS, "", ""),
+    "resellers": (("system_settings",), "/resellers/settings", ""),
+    "plans": (_CUSTOMER_SETTINGS, "", "delivery"),
+    "inbox": (_BOT_SETTINGS, "", "notifications"),
+    "pg": (("system_settings",), "/settings", "bot"),
+}
+
+
+def section_settings(sections: Iterable[NavSection], page: str) -> str:
+    """Address of the settings page that belongs to ``page``; ``""`` for a viewer who may not open it."""
+    keys, own_path, tab = _GEARS[page]
+    held = next((item for section in sections for item in section.items if item.key in keys), None)
+    if held is None:
+        return ""
+    path = own_path or (held.href.partition("?")[0] if tab else held.href)
+    return f"{path}?tab={tab}" if tab else path
+
+
 @dataclass(frozen=True, slots=True)
 class PanelNav:
     """Everything the page frame needs to draw the menus for one viewer on one page."""
@@ -235,6 +258,10 @@ class PanelNav:
     path: str = ""
     # Area key to the pages listed under it in the sidebar; an area that is one page has no entry.
     pages: Mapping[str, tuple[BarItem, ...]] = field(default_factory=dict)
+
+    def settings_of(self, page: str) -> str:
+        """Where the gear in the header of ``page`` leads; ``""`` leaves the gear out."""
+        return section_settings(self.sections, page)
 
     @property
     def customer_tabs(self) -> tuple[BarItem, ...]:

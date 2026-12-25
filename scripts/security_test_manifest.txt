@@ -250,6 +250,7 @@ tests/test_service_import_notify.py
 tests/test_service_import_assign.py
 tests/test_service_import_assign_bot.py
 tests/test_reseller_capacity_snapshot.py
+tests/test_reseller_settings_page.py
 tests/test_reseller_capacity_view.py
 tests/test_random_payment_card.py
 tests/test_panel_alert_notifications.py
@@ -1125,3 +1126,5 @@ tests/test_link_fault_messages.py
 tests/test_keep_place.py
 # The tag behind a customer's name: a shop's private risk tag and trust never reach another shop.
 tests/test_person_tags.py
+# Customers in the panel search: only the signed-in shop's own, only with the customers list.
+tests/test_panel_search_customers.py

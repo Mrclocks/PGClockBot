@@ -54,7 +54,7 @@ AMOUNTS = """() => [...document.querySelectorAll('.user-card .card-row-value')].
 })"""
 
 
-IDS = """() => [...document.querySelectorAll('.user-card [data-copy] .card-row-value')].map((el) => {
+IDS = """() => [...document.querySelectorAll('.user-card .card-row--copy .card-row-value')].map((el) => {
   const row = el.closest('.card-row').getBoundingClientRect(), box = el.getBoundingClientRect();
   const name = el.closest('.card-row').querySelector('.card-row-name').getBoundingClientRect();
   // A label broken inside its word would be two lines high.
@@ -140,7 +140,7 @@ class RealPageMeasureTests(RoutesHarness):
         for width in (320, 390):
             for path, rows in (await self.measure(lists, width)).items():
                 with self.subTest(width=width, path=path):
-                    self.assertEqual(sorted(row["tag"] for row in rows), ["", "دمو"])
+                    self.assertEqual(sorted(row["tag"] for row in rows), ["دمو", "مطمئن"])
                     for row in rows:
                         self.assertEqual((row["below"], row["idWhole"], row["tagWhole"]), (True, True, True))
                         self.assertEqual(row["cut"], row["name"] != SHORT_NAME)

@@ -1,0 +1,40 @@
+{# The club's «تنظیمات چرخ» page: the wheel switch, what a turn costs and how often a customer may turn it. #}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_switch %}
+<form method="post" action="/loyalty/wheel/settings" class="settings-form" data-autosave>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <section class="settings-group">
+    <div class="card">{{ ds_switch('lucky_wheel_enabled', 'چرخ شانس', 'فقط وقتی باشگاه روشن است کار می‌کند.', checked=(lucky_wheel_enabled in ['1','true','yes','on'])) }}</div>
+  </section>
+  <section class="settings-group">
+    <h2 class="hub-group-title">چرخش‌ها</h2>
+    <div class="card settings-card"><div class="settings-grid">
+      <div class="setting-item full"><label class="setting-line"><span class="setting-copy">هزینهٔ هر چرخش (امتیاز)<small class="muted">۰ یعنی رایگان</small></span>
+        <input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" step="1" required value="{{ lucky_wheel_spin_cost_points }}" inputmode="numeric" dir="ltr" />
+      </label></div>
+      <div class="setting-item full"><label class="setting-line"><span class="setting-copy">چرخش رایگان هر روز<small class="muted">۰ یعنی خاموش · ساعت ۳:۳۰ بامداد تازه می‌شود</small></span>
+        <input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" step="1" required value="{{ lucky_wheel_free_spins_daily }}" inputmode="numeric" dir="ltr" />
+      </label></div>
+      <div class="setting-item full"><label class="setting-line"><span class="setting-copy">سقف چرخش در روز<small class="muted">۰ یعنی بی‌سقف</small></span>
+        <input name="lucky_wheel_daily_limit" type="number" min="0" max="100" step="1" required value="{{ lucky_wheel_daily_limit }}" inputmode="numeric" dir="ltr" />
+      </label></div>
+    </div></div>
+  </section>
+  <section class="settings-group">
+    <h2 class="hub-group-title">شرط مشتری</h2>
+    <div class="card settings-card"><div class="settings-grid">
+      <div class="setting-item full"><label class="setting-line"><span class="setting-copy">فاصلهٔ بین دو چرخش<small class="muted">۰ یعنی بدون فاصله · تا ۲۴ ساعت یا ۳۶۵ روز</small></span>
+        <input name="lucky_wheel_gap_value" type="number" min="0" max="1440" step="1" required value="{{ lucky_wheel_gap.value }}" inputmode="numeric" dir="ltr" />
+      </label></div>
+      <div class="setting-item full"><label class="setting-line" data-save-with-button><span class="setting-copy">واحد فاصله</span>
+        <select name="lucky_wheel_gap_unit">
+          {% for unit, unit_label in wheel_gap_units.items() %}<option value="{{ unit }}"{% if unit == lucky_wheel_gap.unit %} selected{% endif %}>{{ unit_label }}</option>{% endfor %}
+        </select>
+      </label></div>
+      <div class="setting-item full"><label class="setting-line"><span class="setting-copy">حداقل موجودی کیف پول (تومان)<small class="muted">۰ یعنی بدون شرط</small></span>
+        <input name="lucky_wheel_min_wallet" type="number" data-money min="0" max="{{ lucky_wheel_max_min_wallet }}" step="1" required value="{{ lucky_wheel_min_wallet }}" inputmode="numeric" dir="ltr" />
+      </label></div>
+    </div></div>
+  </section>
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button></div>
+</form>
