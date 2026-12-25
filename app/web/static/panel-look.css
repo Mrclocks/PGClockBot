@@ -462,7 +462,7 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 /* The window that chooses them: a tile, its name, arrows while it is on, and the switch at the end of the row. */
 .ds .shortcut-list { display: flex; flex-direction: column; gap: 0; padding-block: var(--space-0); }
 .ds .shortcut-list > .shortcut-row, .ds .shortcut-row > label { margin: 0; }
-.shortcut-help { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
+.ds .shortcut-help { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
 .shortcut-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--row-h); }
 .shortcut-row + .shortcut-row { border-top: 1px solid var(--border); }
 .shortcut-name { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1_5); min-width: 0; min-height: var(--row-h); cursor: pointer; }

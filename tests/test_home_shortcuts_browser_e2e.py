@@ -16,7 +16,13 @@ AVAILABLE = tuple(Shortcut(key, key, f"/{key}", "users") for key in KEYS)
 WINDOW = '{% from "_home_widgets.html" import shortcut_tiles, shortcut_window with context %}{{ shortcut_tiles(s) }}{{ shortcut_window(s) }}'
 
 
-class ShortcutWindowTests(unittest.TestCase):
+LINKED = """<!DOCTYPE html><html dir="rtl"><body><button type="button" data-modal-open="modal-x">جدید</button>
+<div class="ui-modal" id="modal-x" hidden><div class="ui-modal-panel" role="dialog"><button type="button" data-modal-close>بستن</button></div></div>
+<div class="ui-modal" id="modal-y" hidden><div class="ui-modal-panel" role="dialog"></div></div>
+<script src="/static/panel.js"></script><script src="/static/panel-ds.js"></script></body></html>"""
+
+
+class BrowserTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         from playwright.sync_api import sync_playwright
@@ -29,6 +35,30 @@ class ShortcutWindowTests(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
+
+class LinkedWindowTests(BrowserTestCase):
+    """A shortcut such as «کاربر جدید» leads to a page and opens the window its address names."""
+
+    def open(self, address: str) -> None:
+        self.page = self.browser.new_page()
+        self.addCleanup(self.page.close)
+        self.page.route("**/*", lambda route: route.fulfill(body=LINKED, content_type="text/html; charset=utf-8"))
+        self.page.route("**/static/*", lambda route: route.fulfill(
+            body=(STATIC / route.request.url.rsplit("/", 1)[1]).read_text(encoding="utf-8"), content_type="text/javascript"))
+        self.page.goto(f"http://panel.test/{address}")
+
+    def test_the_window_opens_and_a_refresh_does_not_open_it_again(self) -> None:
+        self.open("users?q=1#modal-x")
+        self.page.wait_for_selector("#modal-x.open")
+        self.assertEqual(self.page.url, "http://panel.test/users?q=1")
+
+    def test_a_window_the_page_has_no_button_for_stays_closed(self) -> None:
+        self.open("users#modal-y")
+        self.page.wait_for_function("() => window.PanelDs")
+        self.assertEqual(self.page.locator(".ui-modal.open").count(), 0)
+
+
+class ShortcutWindowTests(BrowserTestCase):
     def setUp(self) -> None:
         self.page = self.browser.new_page()
         self.addCleanup(self.page.close)
