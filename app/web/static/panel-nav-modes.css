@@ -366,6 +366,11 @@
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .page-head[data-page-head="capsule"] > .page-head-actions > .btn,
     .page-head[data-page-head="capsule"] > .page-head-actions > .row-actions > .btn { height: var(--btn-h); min-height: var(--btn-h); }
+    /* A menu button of the title row carries its words, so it is as wide as they are. */
+    .page-head[data-page-head="capsule"] > .page-head-actions > .theme-pick { height: auto; }
+    @media (min-width: 901px), (max-height: 500px) {
+      .page-head[data-page-head="capsule"] > .page-head-actions > .theme-pick > .btn { width: auto; padding-inline: var(--space-2); font-size: var(--fs-3); }
+    }
     /* The button shows the icon of the choice in effect. */
     .page-head[data-page-head="capsule"] .theme-pick .act-ico { display: none; }
     .page-head[data-page-head="capsule"] :is([data-theme-toggle="system"] .theme-is-system, [data-theme-toggle="light"] .theme-is-light, [data-theme-toggle="dark"] .theme-is-dark) { display: block; }

@@ -2960,6 +2960,8 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .settings-group-notice .muted-list { margin-top: var(--space-1); }
 /* The title stays first; what a page has to say stands under it. */
 .main-body > .flash:first-child + .page-head { order: -1; }
+.main-body:has(> .flash:first-child) > .ds-list-page { display: contents; }
+.main-body > .flash:first-child ~ .ds-list-page > .page-head { order: -1; }
 .flash > p { margin: 0; }
 .flash-copy {
   display: flex;
