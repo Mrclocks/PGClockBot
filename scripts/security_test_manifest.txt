@@ -1133,3 +1133,5 @@ tests/test_reservation_discount.py
 tests/test_gift_code_category_limit.py
 # Automatic renewal onto another category.
 tests/test_auto_renew_other_category.py
+# The home page shortcuts: per person, per permission.
+tests/test_home_shortcuts.py

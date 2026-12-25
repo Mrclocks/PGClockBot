@@ -3232,6 +3232,16 @@ class PanelInboxDismissal(Base):
     )
 
 
+class PanelHomeShortcuts(Base):
+    """The home page's shortcuts one staff member chose: page keys in their order (home_shortcuts.py)."""
+
+    __tablename__ = "panel_home_shortcuts"
+
+    staff_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    keys: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class FunnelEvent(Base):
     """Lightweight purchase-funnel analytics."""
 

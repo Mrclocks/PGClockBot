@@ -1,7 +1,7 @@
 {# The action center's rows, the same on its page and in the header's modal: a tap goes where to act, «×» hides the row
    through the inbox dismiss dialog. entries: app.services.inbox_entries.inbox_entries. #}
 {% from "_icons.html" import icon, icon_tile %}
-{# The square of one kind of work, the same on «امروز» and in the action center: the subject's own icon and colour, or by
+{# The square of one kind of work, the same on «خانه» and in the action center: the subject's own icon and colour, or by
    how urgent it is when the subject has none. #}
 {% set WORK_TONES = {'ac:pending': ('receipt', 'orange'), 'ac:delivery': ('alert', 'red'), 'ac:tickets': ('ticket', 'blue'), 'ticket_alert': ('ticket', 'blue'), 'update': ('download', 'cyan'),
                      'ac:expiring': ('time', 'orange'), 'ac:low_volume': ('traffic', 'orange'), 'ac:shop_review': ('shop', 'blue')} %}

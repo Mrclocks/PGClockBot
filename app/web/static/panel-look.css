@@ -413,7 +413,7 @@ html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-item *, .area-item, .area-toggle svg) { transition: none; }
 
-/* ===================================================================== 10. «امروز»: the first page
+/* ===================================================================== 10. «خانه»: the first page
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .home-head h2, .home-today-title { margin: 0; font-size: var(--title-size); font-weight: 700; color: var(--foreground); }
@@ -438,14 +438,18 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .stat-spark { flex: 0 1 72px; min-width: 0; height: 28px; overflow: visible; }
 .stat-spark polyline { fill: none; stroke: var(--brand); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .home-create { margin-bottom: var(--section-gap); }
-.home-create > .hub-group-title { margin-bottom: var(--space-1); }
-.home-create-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-1_5); }
+.home-create > .group-head { margin-bottom: var(--space-1); padding-inline-end: 0; }
+/* Never more than four in a row, and no row left with one tile (home_shortcuts.py counts the columns). */
+.home-create-row { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--space-1); }
+.home-create-row[data-cols="1"] { --cols: 1; }
+.home-create-row[data-cols="2"] { --cols: 2; }
+.home-create-row[data-cols="3"] { --cols: 3; }
 .home-create-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-0);
   border-radius: var(--inner-radius);
   background: var(--bg-card);
   color: var(--foreground);
@@ -454,6 +458,17 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
   text-align: center;
   text-decoration: none;
 }
+
+/* The window that chooses them: a tile, its name, arrows while it is on, and the switch at the end of the row. */
+.ds .shortcut-list { display: flex; flex-direction: column; gap: 0; padding-block: var(--space-0); }
+.ds .shortcut-list > .shortcut-row, .ds .shortcut-row > label { margin: 0; }
+.shortcut-help { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
+.shortcut-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--row-h); }
+.shortcut-row + .shortcut-row { border-top: 1px solid var(--border); }
+.shortcut-name { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1_5); min-width: 0; min-height: var(--row-h); cursor: pointer; }
+.shortcut-name > span:last-child { min-width: 0; font-size: var(--fs-row); font-weight: 600; }
+.shortcut-moves { display: flex; flex: 0 0 auto; }
+.shortcut-moves[hidden] { display: none; }
 
 /* Equal figures on one line. A figure is never narrower than its amount and unit on one line, so a long amount moves
    to a line of its own instead of leaving «تومان» under the number; its note takes the width that is left. */

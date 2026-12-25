@@ -87,7 +87,7 @@ class AssistantWindowTests(unittest.TestCase):
         shown = self.page.evaluate("""() => {
           const head = document.createElement('header');
           head.className = 'page-head'; head.dataset.pageHead = 'capsule';
-          head.innerHTML = '<div class="page-head-main"><h1>امروز</h1></div>';
+          head.innerHTML = '<div class="page-head-main"><h1>خانه</h1></div>';
           document.body.prepend(head);
           const win = document.querySelector('.asst-win').getBoundingClientRect();
           const z = (el) => Number(getComputedStyle(el).zIndex) || 0;
