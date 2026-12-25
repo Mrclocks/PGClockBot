@@ -1,11 +1,16 @@
 {# Lines of an assistant chat (assistant_chat_pages.py): the person's messages, answers with their result cards, and
    a problem or notice. Everything is escaped text; links come from card_href only. #}
 {% from "_icons.html" import icon %}
+{# What «کپی» takes: the answer and each of its results on a line of its own. #}
+{% macro copy_text(line) -%}
+{{ line.text }}{% for card in line.cards %}
+{{ card.title }}{% if card.subtitle %} · {{ card.subtitle }}{% endif %}{% endfor %}
+{%- endmacro %}
 {% macro chat_line(line) -%}
 {%- if not line.is_answer %}<div class="asst-msg asst-me">{{ line.text }}</div>
 {%- else %}<div class="asst-msg asst-ai{% if line.cards %} asst-wide{% endif %}"><p>{{ line.text }}</p>
   {%- for card in line.cards %}{% include "_assistant_card.html" %}{% endfor %}
-</div>{% endif %}
+</div><button type="button" class="asst-tool" data-copy="{{ copy_text(line) }}">{{ icon('copy') }}کپی</button>{% endif %}
 {%- endmacro %}
 {% macro setup_card() -%}
 <div class="asst-msg asst-ai asst-wide">
@@ -21,5 +26,5 @@
 {%- endmacro %}
 {% for line in lines %}{{ chat_line(line) }}{% endfor %}
 {% if needs_setup %}{{ setup_card() }}
-{% elif problem %}<div class="asst-msg asst-ai asst-problem" role="alert">{{ problem }}</div>{% endif %}
+{% elif problem %}<div class="asst-msg asst-ai asst-problem" role="alert">{{ problem }}{% if can_retry %}<button type="button" class="asst-tool" data-assistant-again>دوباره</button>{% endif %}</div>{% endif %}
 {% if notice %}<div class="asst-note">{{ notice }}</div>{% endif %}
