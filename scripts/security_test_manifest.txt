@@ -1146,3 +1146,6 @@ tests/test_home_shortcuts.py
 # Staff renewals sell the full volume, switched-off accounts are not sold to, and nothing is charged twice.
 tests/test_staff_renewal_volume.py
 tests/test_switched_off_by_hand.py
+# The panel's live limit decides; hand-added volume is kept, never priced, and a silent panel charges nothing.
+tests/test_hand_added_limits.py
+tests/test_owner_capacity_budget.py

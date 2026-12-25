@@ -20,6 +20,7 @@ from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile, Us
 from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
 from app.services.billing_mode import apply_mode_fields
 from app.services.db_safe import rollback_quiet
+from app.services.hand_added import NONE_ADDED, HandAdded, read_hand_added, with_added
 from app.services.numbers import to_fa_digits
 from app.services.org_principals import DEPTH_TWO
 from app.services.pg_quota import extract_admin_capacity
@@ -67,6 +68,8 @@ class AdminUse:
     users: int
     limit: Share
     used_bytes: int = 0
+    # Volume and users added on the panel by hand, on top of what is recorded.
+    added: HandAdded = NONE_ADDED
     customers: tuple[PanelUserLimit, ...] = ()
 
 
@@ -108,12 +111,15 @@ def _count(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
-async def read_admin_use(pg: Any, pg_username: str, *, with_customers: bool = True) -> AdminUse:
+async def read_admin_use(
+    session: AsyncSession, pg: Any, pg_username: str, *, with_customers: bool = True
+) -> AdminUse:
     """Live use of one admin; an unreadable panel refuses the change instead of looking like «nothing used».
 
     The customers are read first: traffic between the two reads then counts twice for a moment, never too little.
     """
     try:
+        added = await read_hand_added(session, pg, pg_username)
         customers = await list_panel_users_for_admin(pg, pg_username) if with_customers else []
         admin = await pg.get_admin(pg_username)
     except Exception as exc:
@@ -127,7 +133,7 @@ async def read_admin_use(pg: Any, pg_username: str, *, with_customers: bool = Tr
         used_gb=_ceil_gb(used_bytes),
         users=_count(admin.get("total_users")) or _count(admin.get("users_count")),
         limit=Share(gb=_ceil_gb(data_limit), users=max_users), used_bytes=used_bytes,
-        customers=tuple(customers),
+        added=added, customers=tuple(customers),
     )
 
 
@@ -187,7 +193,7 @@ async def parent_room(
 ) -> Room:
     """What the parent can pass on now (to ``except_child``, its present share counts as free)."""
     uname = str(parent.pg_admin_username)
-    total = total_of(await _subscription(session, uname))
+    total = with_added(total_of(await _subscription(session, uname)), use.added)
     others = await shares_passed_on(session, uname, except_child=except_child)
     needed = await needed_by(session, parent, use)
     if is_payg(parent):
@@ -215,6 +221,12 @@ def assert_fits_room(share: Share, room: Room) -> None:
         raise ShareError(USERS_REQUIRED)
     if share.users > room.users:
         raise ShareError(to_fa_digits(f"تعداد کاربر آزاد برای این زیرمجموعه {room.users} کاربر است"))
+
+
+def _less(needed: Share, added: HandAdded) -> Share:
+    """What the share itself must still cover next to the volume and users added by hand."""
+    extra = added.share
+    return Share(gb=max(KEPT_BY_PARENT, needed.gb - extra.gb), users=max(KEPT_BY_PARENT, needed.users - extra.users))
 
 
 def _assert_child_keeps_enough(new: Share, needed: Share, current: Share) -> None:
@@ -248,8 +260,8 @@ ShareChoice = Callable[[Share, Share], Share]
 async def _change(
     session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase
 ) -> ShareResult:
-    parent_use = await read_admin_use(pg, family.parent_admin)
-    child_use = await read_admin_use(pg, family.child_admin)
+    parent_use = await read_admin_use(session, pg, family.parent_admin)
+    child_use = await read_admin_use(session, pg, family.child_admin)
     try:
         parent = await lock_reseller_profile(session, family.parent_shop_id)
         child = await lock_reseller_profile(session, family.child_shop_id)
@@ -257,7 +269,7 @@ async def _change(
             raise ShareError(NOT_A_CHILD)
         was_suspended = is_payg(child) and child.billing_suspended_at is not None
         current = total_of(await _subscription(session, family.child_admin))
-        needed = await needed_by(session, child, child_use)
+        needed = _less(await needed_by(session, child, child_use), child_use.added)
         share = choose(current, needed)
         _assert_child_keeps_enough(share, needed, current)
         # A volume from before shares existed was never taken out of the parent's package.
@@ -281,7 +293,8 @@ async def _change(
         await restore_payg_reseller(session, child, commit=True, force=True)
     if charge is not None:
         await alert_parent_credit(session, family.parent_shop_id)
-    return ShareResult(share, applied=await push_family_limits(session, family.parent_admin, pg))
+    added = {family.parent_admin: parent_use.added, family.child_admin: child_use.added}
+    return ShareResult(share, applied=await push_family_limits(session, family.parent_admin, pg, added=added))
 
 
 async def set_child_share(

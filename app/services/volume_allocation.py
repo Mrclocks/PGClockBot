@@ -1,6 +1,8 @@
 """Volume allocation gate for fixed-plan reseller shops.
 
-Ceiling comes from ``PgAdminSubscription`` (base_gb + extra_gb_purchased). Allocation is the SQL
+Ceiling is the admin's live volume limit on the panel plus what it passed on to sub-representatives,
+so volume changed there by hand counts at once; while the panel cannot be read, or has not confirmed a
+new split, it is the recorded total (base_gb + extra_gb_purchased). Allocation is the SQL
 sum of non-cancelled ``UserService.quota_data_limit_bytes`` of the shop, its live
 ``VolumeHold`` rows, ``ResellerProfile.external_allocated_bytes`` (panel users without a
 local row, counted by ``volume_allocation_external``) and, for a level-1 shop, the ceilings of
@@ -18,6 +20,7 @@ is unknown is left to expire, so a timeout never frees volume the panel may have
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
@@ -28,10 +31,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerPlan, ResellerProfile, UserService, VolumeHold
+from app.services import pasarguard
 from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.formatting import format_bytes
+from app.services.hand_added import PgCapacityUnreadable, included_by_plan, live_limits_of, read_live_limits
 from app.services.numbers import to_fa_digits
 from app.services.representative_parent_state import sale_refusal
+from app.services.representative_shares import (
+    NOTHING,
+    limits_are_pending,
+    shares_by_parent,
+    shares_passed_on,
+    unconfirmed_admins,
+)
 from app.services.rich_report import RichSection, build_rich_report
 from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
 
@@ -128,21 +140,19 @@ def subscription_ceiling_gb(
     return base + max(0, int(extra_gb or 0))
 
 
-async def _included_gb_for_plan(session: AsyncSession, plan_id: int | None) -> int:
-    if not plan_id:
-        return 0
-    included = await session.scalar(
-        select(ResellerPlan.included_gb).where(ResellerPlan.id == int(plan_id))
+async def recorded_ceiling_gb(session: AsyncSession, sub: PgAdminSubscription) -> int:
+    """The sold total; a row that never stored its base counts the package's own volume."""
+    return subscription_ceiling_gb(
+        base_gb=int(sub.base_gb or 0), extra_gb=int(sub.extra_gb_purchased or 0),
+        plan_included_gb=(await included_by_plan(session, sub)).gb,
     )
-    return max(0, int(included or 0))
 
 
 async def ceiling_bytes_for_profile(session: AsyncSession, profile: ResellerProfile) -> int | None:
     """The shop's ceiling in bytes; None when it has none (no subscription, or unlimited).
 
-    Before reading the local total, best-effort syncs it up to the admin's live panel limit so a
-    capacity purchase that raised PasarGuard but lagged in ``extra_gb_purchased`` still lifts the
-    sales gate. Panel failures leave the local total unchanged.
+    A limit missing on the panel next to a recorded one keeps the recorded one: a lost limit must not
+    open the shop.
     """
     uname = (profile.pg_admin_username or "").strip()
     if not uname:
@@ -152,26 +162,15 @@ async def ceiling_bytes_for_profile(session: AsyncSession, profile: ResellerProf
     )
     if sub is None:
         return None
-    # Deferred: pg_admin_subscription imports is_hard_panel_rejection from this module.
-    from app.services.pg_admin_subscription import (
-        PgCapacityUnreadable,
-        heal_total_from_live,
-        read_live_pg_admin_capacity,
-    )
-
-    try:
-        live_gb, _live_users = await read_live_pg_admin_capacity(uname)
-        if await heal_total_from_live(session, sub, live_gb):
-            await session.flush()
-    except PgCapacityUnreadable:
-        pass
-    # Subscription plan first; if the row never stored one, the shop profile's plan.
-    plan_id = int(sub.plan_id or 0) or int(profile.plan_id or 0) or None
-    total_gb = subscription_ceiling_gb(
-        base_gb=int(sub.base_gb or 0),
-        extra_gb=int(sub.extra_gb_purchased or 0),
-        plan_included_gb=await _included_gb_for_plan(session, plan_id),
-    )
+    live = 0
+    if not await limits_are_pending(session, uname):
+        try:
+            live = (await read_live_limits(pasarguard.get_pg(), uname)).volume_bytes
+        except PgCapacityUnreadable:
+            logger.info("ceiling of shop %s is the recorded one: the panel did not answer", profile.user_id)
+    if live > 0:
+        return live + (await shares_passed_on(session, uname)).gb * int(GB)
+    total_gb = await recorded_ceiling_gb(session, sub)
     return total_gb * int(GB) if total_gb > 0 else None
 
 
@@ -492,8 +491,31 @@ async def build_allocation_snapshot(
 GATED_SHOPS_BATCH = 1000
 
 
-async def gated_allocations(session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH) -> list[tuple[int, int, int]]:
-    """``(shop_id, allocated_bytes, ceiling_bytes)`` of every gated shop with a ceiling, in 5 queries."""
+async def _live_ceilings(
+    session: AsyncSession, unames: list[str], admins: Iterable[Mapping[str, Any]]
+) -> dict[str, int]:
+    """Ceilings the panel shows, for the admins whose limits it has confirmed."""
+    wanted = set(unames)
+    live = {
+        name: limit
+        for admin in admins
+        if (name := str(admin.get("username") or "")) in wanted and (limit := live_limits_of(admin).volume_bytes) > 0
+    }
+    if not live:
+        return {}
+    waiting, shared = await unconfirmed_admins(session, list(live)), await shares_by_parent(session, list(live))
+    return {
+        name: limit + shared.get(name, NOTHING).gb * int(GB) for name, limit in live.items() if name not in waiting
+    }
+
+
+async def gated_allocations(
+    session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH, admins: Iterable[Mapping[str, Any]] = ()
+) -> list[tuple[int, int, int]]:
+    """``(shop_id, allocated_bytes, ceiling_bytes)`` of every gated shop with a ceiling, in 7 queries.
+
+    ``admins`` are the panel's admins as the caller read them; without them the recorded totals count.
+    """
     profiles = (
         await session.execute(
             select(
@@ -551,6 +573,9 @@ async def gated_allocations(session: AsyncSession, *, limit: int = GATED_SHOPS_B
         )
         if total > 0:
             ceiling_by_uname[str(uname)] = total * int(GB)
+    live_ceilings = await _live_ceilings(session, list(unames), admins)
+    # Only shops with a subscription are held against a volume.
+    ceiling_by_uname.update({str(row[0]): live_ceilings[str(row[0])] for row in subs if str(row[0]) in live_ceilings})
     shop_ids = [int(sid) for sid, _, _, _ in profiles]
     service_sums = dict(
         (
@@ -589,9 +614,12 @@ async def gated_allocations(session: AsyncSession, *, limit: int = GATED_SHOPS_B
     return out
 
 
-async def list_oversold_shop_ids(session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH) -> list[int]:
+async def list_oversold_shop_ids(
+    session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH, admins: Iterable[Mapping[str, Any]] = ()
+) -> list[int]:
     """Gated shops whose allocation already exceeds their ceiling (Owner dashboard)."""
-    return [sid for sid, allocated, ceiling in await gated_allocations(session, limit=limit) if allocated > ceiling]
+    rows = await gated_allocations(session, limit=limit, admins=admins)
+    return [sid for sid, allocated, ceiling in rows if allocated > ceiling]
 
 
 def is_hard_panel_rejection(exc: BaseException) -> bool:
@@ -684,6 +712,14 @@ def _threshold_rich(level: int, allocated_bytes: int, ceiling_bytes: int) -> Inp
     return build_rich_report(title, [RichSection(rows=[(VOLUME_LEFT_LABEL, left)])], footer=note)
 
 
+async def _panel_admins() -> list[dict[str, Any]]:
+    try:
+        return await pasarguard.get_pg().get_admins()
+    except Exception:
+        logger.warning("volume alerts use the recorded ceilings: the panel's admins are unreadable", exc_info=True)
+        return []
+
+
 async def volume_threshold_signals(session: AsyncSession) -> list[Any]:
     """One alert per gated shop; it is announced when it reaches 80% or 100% and resets below 80%.
 
@@ -702,5 +738,5 @@ async def volume_threshold_signals(session: AsyncSession) -> list[Any]:
             path="/resellers",
             rich=_threshold_rich(level, allocated, ceiling) if level else None,
         )
-        for sid, allocated, ceiling in await gated_allocations(session)
+        for sid, allocated, ceiling in await gated_allocations(session, admins=await _panel_admins())
     ]

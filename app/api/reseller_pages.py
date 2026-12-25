@@ -175,6 +175,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             except Exception:
                 logger.debug("resellers_page: ignored failure", exc_info=True)
         roles = []
+        admins: list = []
         reseller_usage: dict = {}
         roles_at_risk: list = []
         try:
@@ -223,7 +224,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             reseller_plans = []
         oversold_shop_ids: list[int] = []
         try:
-            oversold_shop_ids = await list_oversold_shop_ids(session)
+            oversold_shop_ids = await list_oversold_shop_ids(session, admins=admins or [])
         except SQLAlchemyError:
             # The warning is optional; the list page still renders without it.
             logging.getLogger(__name__).warning("oversold shop list failed", exc_info=True)

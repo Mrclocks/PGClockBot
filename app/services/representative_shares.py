@@ -114,16 +114,29 @@ async def shares_passed_on(session: AsyncSession, pg_username: str | None, *, ex
     return Share(gb=int(row[0]), users=int(row[1]))
 
 
+async def shares_by_parent(session: AsyncSession, pg_usernames: list[str]) -> dict[str, Share]:
+    """What each of these admins passed on to its sub-representatives (one query)."""
+    sub = aliased(PgAdminSubscription)
+    gb = func.coalesce(sub.base_gb, 0) + func.coalesce(sub.extra_gb_purchased, 0)
+    users = func.coalesce(sub.base_users, 0) + func.coalesce(sub.extra_users_purchased, 0)
+    query, child_name, parent_name = _family_rows("parent", func.sum(gb), func.sum(users))
+    query = query.join(sub, sub.pg_username == child_name).where(parent_name.in_(pg_usernames)).group_by(parent_name)
+    rows = await session.execute(query)
+    return {str(name): Share(gb=int(gb or 0), users=int(users or 0)) for name, gb, users in rows}
+
+
+async def unconfirmed_admins(session: AsyncSession, pg_usernames: list[str]) -> set[str]:
+    """Those of these admins whose panel limits are not confirmed yet (one query)."""
+    return set(await session.scalars(
+        select(PgAdminSubscription.pg_username).where(PgAdminSubscription.pg_username.in_(pg_usernames), limits_pending())
+    ))
+
+
 async def in_a_family(session: AsyncSession, pg_username: str | None) -> bool:
     """Whether this admin's limits are split with others, so the panel's own number is not its total."""
     if await parent_admin_of(session, pg_username) is not None:
         return True
     return await shares_passed_on(session, pg_username) != NOTHING
-
-
-async def panel_limits_of(session: AsyncSession, sub: PgAdminSubscription) -> Share:
-    """The limits this subscription's admin must have on the panel."""
-    return own_limits(total_of(sub), await shares_passed_on(session, sub.pg_username))
 
 
 async def mark_limits_changed(session: AsyncSession, *pg_usernames: str | None) -> None:

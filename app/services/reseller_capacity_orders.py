@@ -23,7 +23,7 @@ from app.services.reseller_capacity import (
     CapacityOffer,
     PanelRaiseRefused,
     PanelRaiseUnknown,
-    align_record_before_extra,
+    fill_missing_base,
     assert_kind_is_limited,
     raise_admin_limit,
     revert_extras,
@@ -160,7 +160,7 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
     try:
         offer = await _offer_for_paid_order(session, order, parsed)
         purchase = offer.purchase()
-        await align_record_before_extra(session, purchase)
+        await fill_missing_base(session, purchase)
         await record_unit_extra(session, pg_username=offer.uname, gb=offer.gb, users=offer.users)
         await session.commit()
     except Exception:
@@ -169,7 +169,7 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
         await session.commit()
         raise
     try:
-        new_limit = await raise_admin_limit(purchase, offer.raiser())
+        await raise_admin_limit(purchase, offer.raiser())
     except PanelRaiseRefused as exc:
         await revert_extras(session, purchase)
         await _set_state(session, order_id, expected=OrderStatus.DELIVERING.value, status=OrderStatus.PAID.value, pending=False)
@@ -177,13 +177,6 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
         raise ValueError(NOT_APPLIED) from exc
     except PanelRaiseUnknown as exc:
         raise CapacityPendingReview from exc
-    if offer.gb and new_limit:
-        from app.services.billing import GB
-        from app.services.pg_admin_subscription import get_subscription, heal_total_from_live
-
-        sub = await get_subscription(session, offer.uname)
-        if sub is not None:
-            await heal_total_from_live(session, sub, int(new_limit) // int(GB))
     await _set_state(session, order_id, expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False)
     await session.commit()
     await session.refresh(order)

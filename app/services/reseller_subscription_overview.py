@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.py_compat import TIMEOUT_ERRORS
 from app.services.billing import GB, is_payg
+from app.services.hand_added import shown_total
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_ADDON_VOLUME,
@@ -28,6 +29,7 @@ from app.services.pg_admin_subscription import (
     plan_has_time,
     plan_kind_of,
 )
+from app.services.representative_shares import total_of
 from app.services.reseller_capacity import (
     plan_allows_buy_extra,
     plan_extra_gb_price,
@@ -38,7 +40,7 @@ from app.services.reseller_plan_extra_packs import (
     KIND_USERS,
     active_amounts_for_plan,
 )
-from app.services.reseller_package import read_admin_usage
+from app.services.reseller_package import AdminUsage, read_admin_usage
 from app.services.wallet import get_wallet_balance
 
 logger = logging.getLogger(__name__)
@@ -74,6 +76,7 @@ class SubscriptionOverview:
     status: str
     expires_at: str | None
     days_left: int | None
+    # The whole capacity without the sold extras: the package, and what was added by hand.
     base_gb: int
     extra_gb: int
     base_users: int
@@ -113,17 +116,14 @@ def _pack_row(pack: ResellerPlan) -> PackRow:
     )
 
 
-async def _live_usage(uname: str) -> dict[str, int] | None:
+async def _live_usage(uname: str) -> AdminUsage | None:
     if not uname:
         return None
     try:
-        usage = await asyncio.wait_for(read_admin_usage(uname), USAGE_READ_TIMEOUT_SEC)
+        return await asyncio.wait_for(read_admin_usage(uname), USAGE_READ_TIMEOUT_SEC)
     except TIMEOUT_ERRORS:
         logger.warning("reseller usage read timed out admin=%s", uname)
         return None
-    if usage is None:
-        return None
-    return {"users": usage.users, "used_gb": usage.used_bytes // GB}
 
 
 def _unavailable(plan: ResellerPlan | None, profile: ResellerProfile, status: str, expired: bool) -> str | None:
@@ -146,6 +146,10 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
     status = str(sub.access_status) if sub is not None else STATUS_ACTIVE
     unavailable = _unavailable(plan, profile, status, expires is not None and expires <= now)
     invoice = compute_renew_invoice(plan, sub) if plan is not None and unavailable != NOT_AVAILABLE_PAYG else None
+    usage = await _live_usage(uname)
+    total = shown_total(total_of(sub), usage.limits if usage is not None else None)
+    extra_gb = int(sub.extra_gb_purchased or 0) if sub else 0
+    extra_users = int(sub.extra_users_purchased or 0) if sub else 0
     overview = SubscriptionOverview(
         wallet=await get_wallet_balance(session, user, shop_id=None),
         plan_name=str(plan.name or "") if plan is not None else "",
@@ -153,12 +157,12 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
         status=status,
         expires_at=expires.isoformat() if expires is not None else None,
         days_left=_days_left(expires, now),
-        base_gb=int(sub.base_gb or 0) if sub else 0,
-        extra_gb=int(sub.extra_gb_purchased or 0) if sub else 0,
-        base_users=int(sub.base_users or 0) if sub else 0,
-        extra_users=int(sub.extra_users_purchased or 0) if sub else 0,
+        base_gb=max(0, total.gb - extra_gb),
+        extra_gb=extra_gb,
+        base_users=max(0, total.users - extra_users),
+        extra_users=extra_users,
         generation=int(sub.renew_generation or 0) if sub else 0,
-        usage=await _live_usage(uname),
+        usage={"users": usage.users, "used_gb": usage.used_bytes // GB} if usage is not None else None,
         renew_total=int(invoice["total"]) if invoice and plan_has_time(plan) else None,
         renew_days=int(invoice["duration_days"]) if invoice else 0,
         renew_note=NO_TIME_RENEWAL if invoice and not plan_has_time(plan) else None,

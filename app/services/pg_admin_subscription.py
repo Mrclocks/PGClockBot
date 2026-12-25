@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -36,22 +36,35 @@ from app.services.shop_access_cut import (
 )
 from app.services.shop_ended import STATUS_ACTIVE, STATUS_EXPIRED, STATUS_REVOKED
 from app.services.formatting import format_toman
+from app.services.hand_added import (
+    NONE_ADDED,
+    HandAdded,
+    LiveLimits,
+    PgCapacityUnreadable,
+    hand_added_among,
+    hand_added_in,
+    included_by_plan,
+    limits_with,
+    read_hand_added,
+    read_live_limits,
+    with_added,
+)
 from app.services.org_principals import DEPTH_TWO
-from app.services.representative_limits import push_family_limits
+from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_shares import (
+    KEPT_BY_PARENT,
+    NOTHING,
     Share,
     assert_total_covers_shares,
     child_admins_of,
     family_total,
-    in_a_family,
     limits_are_pending,
-    own_limits,
     parent_admin_of,
     shares_passed_on,
     total_of,
 )
 from app.services.volume_allocation import is_hard_panel_rejection
-from app.services.volume_allocation_cascade import assert_child_growth_fits, assert_parent_has_room
+from app.services.volume_allocation_cascade import assert_child_growth_fits, assert_parent_has_room, parent_shop_of
 
 logger = logging.getLogger(__name__)
 
@@ -113,13 +126,6 @@ def is_addon_plan(plan: ResellerPlan | None) -> bool:
     return plan_kind_of(plan) in {PLAN_KIND_ADDON_VOLUME, PLAN_KIND_ADDON_USERS}
 
 
-class PgCapacityUnreadable(ValueError):
-    """The admin's limits could not be read from PasarGuard, so no capacity may be recorded."""
-
-
-UNREADABLE_CAPACITY = "سقف حجم و کاربر این ادمین از پاسارگارد خوانده نشد؛ اتصال پنل را بررسی و دوباره تلاش کنید"
-
-
 async def read_live_pg_admin_capacity(pg_username: str) -> tuple[int, int]:
     """Read the admin's live data limit and max users as ``(gb, users)``.
 
@@ -128,22 +134,9 @@ async def read_live_pg_admin_capacity(pg_username: str) -> tuple[int, int]:
     rounds up so it never turns into «unlimited».
     """
     from app.services.pasarguard import get_pg
-    from app.services.pg_quota import extract_admin_capacity
 
-    uname = normalize_pg_username(pg_username)
-    if not uname:
-        raise PgCapacityUnreadable(UNREADABLE_CAPACITY)
-    try:
-        admin = await get_pg().get_admin(uname)
-    except Exception:
-        logger.warning("read live PG capacity failed admin=%s", uname, exc_info=True)
-        raise PgCapacityUnreadable(UNREADABLE_CAPACITY) from None
-    if not isinstance(admin, dict) or not admin:
-        raise PgCapacityUnreadable(UNREADABLE_CAPACITY)
-    role = admin.get("role") if isinstance(admin.get("role"), dict) else None
-    data_limit_bytes, users = extract_admin_capacity(admin, role)
-    gb = -(-data_limit_bytes // GB) if data_limit_bytes > 0 else 0
-    return gb, users
+    live = await read_live_limits(get_pg(), normalize_pg_username(pg_username))
+    return -(-live.volume_bytes // GB), live.users
 
 
 def _total_gb(sub: PgAdminSubscription | None) -> int:
@@ -152,28 +145,6 @@ def _total_gb(sub: PgAdminSubscription | None) -> int:
 
 def _total_users(sub: PgAdminSubscription | None) -> int:
     return int(sub.base_users or 0) + int(sub.extra_users_purchased or 0) if sub is not None else 0
-
-
-def raise_subscription_total_to_live(sub: PgAdminSubscription, live_gb: int) -> bool:
-    """Raise recorded base/extras so their sum covers the live panel GB. Never lowers.
-
-    Bought capacity often lands on the panel first; if ``extra_gb_purchased`` was not written
-    (or ``base_gb`` stayed 0), the sales gate would keep the old package size. When ``base_gb``
-    is already set, growth beyond it is stored as extras; when base is still 0, live minus any
-    existing extras becomes the base. Returns True when the row changed.
-    """
-    live = max(0, int(live_gb or 0))
-    if live <= 0:
-        return False
-    base = max(0, int(sub.base_gb or 0))
-    extra = max(0, int(sub.extra_gb_purchased or 0))
-    if base + extra >= live:
-        return False
-    if base <= 0:
-        sub.base_gb = max(0, live - extra)
-    else:
-        sub.extra_gb_purchased = live - base
-    return True
 
 
 LIMITS_NOT_CONFIRMED = "سقف تازهٔ این نماینده هنوز در پاسارگارد تأیید نشده است؛ چند دقیقه بعد دوباره تلاش کنید"
@@ -189,18 +160,6 @@ async def read_whole_capacity(session: AsyncSession, pg_username: str) -> tuple[
     live = Share(*await read_live_pg_admin_capacity(pg_username))
     whole = family_total(live, await shares_passed_on(session, pg_username))
     return whole.gb, whole.users
-
-
-async def heal_total_from_live(session: AsyncSession, sub: PgAdminSubscription, live_gb: int) -> bool:
-    """``raise_subscription_total_to_live`` for an admin whose limits are its own.
-
-    In a family the database decides the split and the panel follows, so nothing is healed there.
-    """
-    if live_gb <= int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0):
-        return False
-    if await in_a_family(session, sub.pg_username):
-        return False
-    return raise_subscription_total_to_live(sub, live_gb)
 
 
 def _utcnow() -> datetime:
@@ -430,56 +389,33 @@ def plan_admin_limits(plan: ResellerPlan, *, current_overrides: dict[str, Any] |
     PasarGuard replaces ``permission_overrides`` as a whole, so the admin's other override keys
     (for example a per-user device cap) are carried over.
     """
-    return _capacity_payload(
-        int(getattr(plan, "included_gb", 0) or 0),
-        int(getattr(plan, "included_users", 0) or 0),
-        current_overrides,
+    return limits_payload(
+        int(getattr(plan, "included_gb", 0) or 0) * int(GB), int(getattr(plan, "included_users", 0) or 0),
+        {k: v for k, v in (current_overrides or {}).items() if v is not None},
     )
 
 
-def _capacity_payload(total_gb: int, total_users: int, current_overrides: dict[str, Any] | None) -> dict[str, Any]:
-    payload: dict[str, Any] = {}
-    if total_gb > 0:
-        payload["data_limit"] = int(total_gb * GB)
-    if total_users > 0:
-        overrides = {k: v for k, v in (current_overrides or {}).items() if v is not None}
-        overrides["max_users"] = int(total_users)
-        payload["max_users"] = int(total_users)
-        payload["permission_overrides"] = overrides
-    return payload
-
-
 async def _apply_pg_capacity(
-    pg,
-    username: str,
-    *,
-    total_gb: int,
-    total_users: int,
-    lifted: frozenset[str] = frozenset(),
+    pg, username: str, limits: LiveLimits, *, lifted: frozenset[str] = frozenset()
 ) -> None:
-    """Set admin data_limit / max_users from local SoT totals.
+    """Set the admin's data limit and user cap.
 
     0 leaves that limit as it is, unless its kind is in ``lifted``: then the limit is removed.
     """
     uname = normalize_pg_username(username)
     if not uname:
         return
-    current: dict[str, Any] | None = None
-    lift_users = EXTRA_USERS in lifted and total_users <= 0
-    if total_users > 0 or lift_users:
+    overrides: dict[str, Any] = {}
+    lift_users = EXTRA_USERS in lifted and limits.users <= 0
+    if limits.users > 0 or lift_users:
         admin = await pg.get_admin(uname)
         if isinstance(admin, dict) and isinstance(admin.get("permission_overrides"), dict):
-            current = admin["permission_overrides"]
-    payload = _capacity_payload(total_gb, total_users, current)
-    if EXTRA_GB in lifted and total_gb <= 0:
+            overrides = {k: v for k, v in admin["permission_overrides"].items() if v is not None}
+    payload = limits_payload(limits.volume_bytes, limits.users, overrides, clear_users=lift_users)
+    if EXTRA_GB in lifted and limits.volume_bytes <= 0:
         payload["data_limit"] = 0
-    if lift_users and (current or {}).get("max_users") is not None:
-        payload["permission_overrides"] = {
-            key: value for key, value in (current or {}).items() if key != "max_users" and value is not None
-        }
-    if not payload:
-        return
-    await pg.modify_admin(uname, payload)
+    if payload:
+        await pg.modify_admin(uname, payload)
 
 
 async def assert_new_admin_fits_owner_budget(session: AsyncSession, plan: ResellerPlan, pg_username: str) -> None:
@@ -506,31 +442,44 @@ def _sub_shop_principal(pg_username: Any) -> Any:
 
 
 async def _sold_capacity_of_others(session: AsyncSession, *, owner_username: str, target: str) -> tuple[int, int]:
-    """GB and user slots sold to every other panel admin, summed in SQL.
+    """GB and user slots every other panel admin has: what was sold, and what was added by hand.
 
     Sub-shops are left out because their parent's own total already covers them.
     """
-    total_gb = func.coalesce(PgAdminSubscription.base_gb, 0) + func.coalesce(
-        PgAdminSubscription.extra_gb_purchased, 0
-    )
-    total_users = func.coalesce(PgAdminSubscription.base_users, 0) + func.coalesce(
-        PgAdminSubscription.extra_users_purchased, 0
-    )
-    sold_gb = func.coalesce(
-        func.sum(case((_sub_shop_principal(PgAdminSubscription.pg_username).exists(), 0), else_=func.greatest(total_gb, 0))), 0
-    )
-    sold_users = func.coalesce(
-        func.sum(case((_sub_shop_principal(PgAdminSubscription.pg_username).exists(), 0), else_=func.greatest(total_users, 0))), 0
-    )
-    row = (
-        await session.execute(
-            select(sold_gb, sold_users).where(
-                PgAdminSubscription.access_status == STATUS_ACTIVE,
-                PgAdminSubscription.pg_username.not_in([owner_username, target]),
-            )
+    rows = await session.execute(
+        select(
+            PgAdminSubscription.pg_username, PgAdminSubscription.base_gb, PgAdminSubscription.extra_gb_purchased,
+            PgAdminSubscription.base_users, PgAdminSubscription.extra_users_purchased,
+        ).where(
+            PgAdminSubscription.access_status == STATUS_ACTIVE,
+            PgAdminSubscription.pg_username.not_in([owner_username, target]),
+            ~_sub_shop_principal(PgAdminSubscription.pg_username).exists(),
         )
-    ).one()
-    return int(row[0] or 0), int(row[1] or 0)
+    )
+    recorded = {
+        str(name): Share(
+            gb=max(0, int(base_gb or 0) + int(extra_gb or 0)), users=max(0, int(base_users or 0) + int(extra_users or 0))
+        )
+        for name, base_gb, extra_gb, base_users, extra_users in rows
+    }
+    added = await _added_by_hand_to(session, recorded)
+    return (
+        sum(total.gb for total in recorded.values()) + added.gb,
+        sum(total.users for total in recorded.values()) + added.users,
+    )
+
+
+async def _added_by_hand_to(session: AsyncSession, recorded: dict[str, Share]) -> Share:
+    from app.services.pasarguard import get_pg
+
+    if not recorded:
+        return NOTHING
+    try:
+        admins = await get_pg().get_admins()
+    except Exception:
+        logger.warning("owner capacity budget: the other admins are counted as recorded", exc_info=True)
+        return NOTHING
+    return await hand_added_among(session, recorded, admins)
 
 
 async def _is_sub_shop_admin(session: AsyncSession, pg_username: str) -> bool:
@@ -608,17 +557,16 @@ async def _assert_owner_capacity_budget(
 
 
 async def sync_pg_capacity_from_sub(
-    session: AsyncSession, sub: PgAdminSubscription, *, lifted: frozenset[str] = frozenset(), volume_only: bool = False
+    session: AsyncSession, sub: PgAdminSubscription, *, lifted: frozenset[str] = frozenset(),
+    added: HandAdded = NONE_ADDED,
 ) -> None:
-    """Write the recorded limits to the panel; ``volume_only`` leaves the user cap there as it is."""
+    """Write the recorded limits, and what was ``added`` to them by hand, to the panel."""
     from app.services.pasarguard import get_pg
 
     # Sub-representatives have their share on their own admins, so this admin gets only the rest.
-    limits = own_limits(total_of(sub), await shares_passed_on(session, sub.pg_username))
+    limits = limits_with(total_of(sub), await shares_passed_on(session, sub.pg_username), added)
     try:
-        await _apply_pg_capacity(
-            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=0 if volume_only else limits.users, lifted=lifted,
-        )
+        await _apply_pg_capacity(get_pg(), sub.pg_username, limits, lifted=lifted)
     except Exception:
         logger.exception("sync PG capacity failed admin=%s", sub.pg_username)
         raise
@@ -1132,7 +1080,7 @@ async def _refill_children(session: AsyncSession, uname: str, warnings: list[str
 
 async def _apply_renewal_on_panel(
     session: AsyncSession, sub: PgAdminSubscription, warnings: list[str], *, refills_volume: bool,
-    lifted: frozenset[str],
+    lifted: frozenset[str], added: HandAdded,
 ) -> _PanelOutcome:
     """Refill the admin's volume (a new period only), push its limits and reopen access.
 
@@ -1147,7 +1095,9 @@ async def _apply_renewal_on_panel(
     if refills_volume:
         await _refill_children(session, uname, warnings)
     if lifted or _has_capacity_totals(sub):
-        await _panel_step("capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted), warnings)
+        await _panel_step(
+            "capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted, added=added), warnings,
+        )
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
         warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ خودکار دوباره انجام می‌شود.")
@@ -1217,10 +1167,13 @@ async def renew_subscription(
     Early renewal extends from max(now, expires_at). The amount is recomputed here. The charge
     and the new period are committed before the panel is called. If the panel refuses a step the
     renewal is undone and the money returned; if it does not answer, the renewal stands and the
-    result carries a warning (no blind refund). A customer's usage is never reset. A plan with no
+    result carries a warning (no blind refund). What was added to the limits by hand is kept and not
+    priced, so a panel that cannot be read stops the renewal before the charge. A customer's usage is
+    never reset. A plan with no
     period cannot be renewed: it changes only through a pack or by moving to it (``moving``), and
     moving to it neither extends the time nor refills the volume.
     """
+    from app.services.pasarguard import get_pg
     from app.services.wallet import debit_wallet
 
     if not is_subscription_plan(plan):
@@ -1235,6 +1188,7 @@ async def renew_subscription(
     if charge_wallet and payer is None:
         raise ValueError("پرداخت‌کننده مشخص نیست")
 
+    added = await read_hand_added(session, get_pg(), sub.pg_username)
     await _claim_renewal(session, sub)
     if not is_current_capacity_plan(plan):
         # Checked before the charge; the parent stays locked until this renewal commits.
@@ -1242,7 +1196,8 @@ async def renew_subscription(
             session, pg_username=sub.pg_username,
             add_gb=max(0, int(getattr(plan, "included_gb", 0) or 0)) - int(sub.base_gb or 0),
         )
-    await assert_total_covers_shares(session, sub.pg_username, _total_after_renewal(sub, plan, moving=moving))
+    total = with_added(_total_after_renewal(sub, plan, moving=moving), added)
+    await assert_total_covers_shares(session, sub.pg_username, total)
     invoice = compute_renew_invoice(plan, sub, moving=moving)
     amount = int(invoice["total"]) if charge_wallet else 0
     if amount > 0:
@@ -1257,7 +1212,7 @@ async def renew_subscription(
     warnings: list[str] = []
     try:
         lifted = frozenset(kind for kind in EXTRA_KINDS if moving and lifts_limit(plan, kind))
-        outcome = await _apply_renewal_on_panel(session, sub, warnings, refills_volume=timed, lifted=lifted)
+        outcome = await _apply_renewal_on_panel(session, sub, warnings, refills_volume=timed, lifted=lifted, added=added)
     except _RenewRefused:
         if old_profile_plan is not None:
             await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
@@ -1473,32 +1428,27 @@ async def list_addon_plans(
 MAX_ADJUST_DAYS = 3650
 MAX_ADJUST_GB = 10_000
 VOLUME_IS_UNLIMITED = "حجم این نماینده نامحدود است و کم یا زیاد نمی‌شود؛ برای محدود کردن، پلن او را عوض کنید"
+ADJUST_REFUSED = "پاسارگارد تغییر حجم را نپذیرفت؛ چیزی تغییر نکرد"
+ADJUST_UNKNOWN = "پاسخ پاسارگارد برای تغییر حجم نرسید؛ قبل از تکرار، حجم فعلی نماینده را در پاسارگارد ببینید"
 VOLUME_WOULD_BE_ZERO = "با این کاهش حجم نماینده صفر می‌شود و صفر یعنی نامحدود؛ مقدار کمتری وارد کنید"
 
 
-def _adjusted(sub: PgAdminSubscription) -> dict[str, Any]:
+async def _adjusted(session: AsyncSession, sub: PgAdminSubscription) -> dict[str, Any]:
+    """The subscription as it is now; ``total_gb`` includes what was added on the panel by hand."""
+    from app.services.pasarguard import get_pg
+
+    total = total_of(sub)
+    try:
+        total = with_added(total, await read_hand_added(session, get_pg(), sub.pg_username))
+    except PgCapacityUnreadable:
+        logger.info("the total of %s is shown as recorded: the panel did not answer", sub.pg_username)
     return {
         "expires_at": sub.expires_at,
         "base_gb": int(sub.base_gb or 0),
         "extra_gb": int(sub.extra_gb_purchased or 0),
-        "total_gb": int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0),
+        "total_gb": total.gb,
         "pg_username": sub.pg_username,
     }
-
-
-async def _prepare_volume_change(session: AsyncSession, sub: PgAdminSubscription, gb: int, *, is_child: bool) -> None:
-    """Bring the recorded volume up to the panel's before ``gb`` is added, and refuse a change across "unlimited" (0).
-
-    A limit raised directly in PasarGuard would otherwise fall back to the recorded one plus the change.
-    A sub-representative's volume is a share its parent gave, so the record decides there.
-    """
-    if not is_child or _total_gb(sub) <= 0:
-        live_gb, _users = await read_whole_capacity(session, sub.pg_username)
-        raise_subscription_total_to_live(sub, live_gb)
-    if _total_gb(sub) <= 0:
-        raise ValueError(VOLUME_IS_UNLIMITED)
-    if _total_gb(sub) + gb <= 0:
-        raise ValueError(VOLUME_WOULD_BE_ZERO)
 
 
 def _change_volume(sub: PgAdminSubscription, gb: int) -> None:
@@ -1527,28 +1477,81 @@ def _change_days(sub: PgAdminSubscription, days: int) -> bool:
     return True
 
 
-async def _push_changed_volume(session: AsyncSession, sub: PgAdminSubscription, previous_gb: int) -> None:
-    """Check the new total and bring the panel in line with it; the record is committed."""
+async def _adjust_share(session: AsyncSession, sub: PgAdminSubscription, gb: int, parent: str) -> None:
+    """Change a sub-representative's share; it comes out of the parent's package, or goes back to it."""
+    from app.services.pasarguard import get_pg
+
+    previous_gb = _total_gb(sub)
+    if previous_gb <= 0:
+        raise ValueError(VOLUME_IS_UNLIMITED)
+    if previous_gb + gb <= 0:
+        raise ValueError(VOLUME_WOULD_BE_ZERO)
+    pg = get_pg()
+    added = {name: await read_hand_added(session, pg, name) for name in (parent, sub.pg_username)}
+    _change_volume(sub, gb)
     await session.flush()
-    await assert_total_covers_shares(session, sub.pg_username, total_of(sub))
     await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
+    # Both limits are flagged: the parent's is lowered before this one is raised.
+    await session.commit()
+    await push_family_limits(session, parent, pg, added=added)
+    await session.refresh(sub)
+
+
+async def _live_volume(session: AsyncSession, sub: PgAdminSubscription) -> tuple[int, HandAdded]:
+    """The admin's own volume limit in bytes, and what of it was added by hand; a lost limit counts as recorded."""
+    from app.services.pasarguard import get_pg
+
+    if await limits_are_pending(session, sub.pg_username):
+        raise PgCapacityUnreadable(LIMITS_NOT_CONFIRMED)
+    live = await read_live_limits(get_pg(), sub.pg_username)
+    if live.volume_bytes > 0:
+        return live.volume_bytes, await hand_added_in(session, sub.pg_username, live)
+    recorded = limits_with(total_of(sub), await shares_passed_on(session, sub.pg_username), NONE_ADDED)
+    if recorded.volume_bytes <= 0:
+        raise ValueError(VOLUME_IS_UNLIMITED)
+    return recorded.volume_bytes, NONE_ADDED
+
+
+async def _record_adjustment(
+    session: AsyncSession, sub: PgAdminSubscription, gb: int, *, added: HandAdded
+) -> None:
+    """Keep the record in step: a gift is not a sale, and a reduction takes gifts before what was sold."""
+    previous_gb = _total_gb(sub)
+    if gb < 0 and previous_gb > 0:
+        from_sold = -(-max(0, -gb * int(GB) - added.volume_bytes) // int(GB))
+        _change_volume(sub, -from_sold)
+    elif gb > 0 and await parent_shop_of(session, sub.pg_username) is not None:
+        # One from before shares existed: its recorded volume is what its parent answers for.
+        _change_volume(sub, gb)
+    await session.flush()
+    await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
+
+
+async def _adjust_own_volume(session: AsyncSession, sub: PgAdminSubscription, gb: int) -> None:
+    """Change the admin's live limit by ``gb``. More volume is the owner's gift: kept, and never priced."""
+    from app.services.pasarguard import get_pg
+
+    if int(sub.base_gb or 0) <= 0:
+        sub.base_gb = (await included_by_plan(session, sub)).gb
+    live, added = await _live_volume(session, sub)
+    target = live + gb * int(GB)
+    passed_on = await shares_passed_on(session, sub.pg_username)
+    await assert_total_covers_shares(
+        session, sub.pg_username, Share(gb=max(KEPT_BY_PARENT, passed_on.gb + target // int(GB)))
+    )
+    if target < int(GB):
+        raise ValueError(VOLUME_WOULD_BE_ZERO)
+    await _record_adjustment(session, sub, gb, added=added)
     users = _total_users(sub)
     await _assert_owner_capacity_budget(
-        session, target_pg_username=sub.pg_username, next_total_gb=_total_gb(sub), next_total_users=users,
-        previous_total_gb=previous_gb, previous_total_users=users,
+        session, target_pg_username=sub.pg_username, next_total_gb=passed_on.gb + -(-target // int(GB)),
+        next_total_users=users, previous_total_gb=passed_on.gb + -(-live // int(GB)), previous_total_users=users,
     )
-    parent = await parent_admin_of(session, sub.pg_username)
-    if parent is not None:
-        # Both limits are flagged: the parent's is lowered before this one is raised.
-        await session.commit()
-        await push_family_limits(session, parent)
-        await session.refresh(sub)
-        return
     try:
-        await sync_pg_capacity_from_sub(session, sub, volume_only=True)
-    except Exception:
-        logger.exception("admin adjust sync PG failed admin=%s", sub.pg_username)
-        raise ValueError("همگام‌سازی ظرفیت پاسارگارد ناموفق بود") from None
+        await get_pg().modify_admin(sub.pg_username, {"data_limit": target})
+    except Exception as exc:
+        logger.exception("admin adjust: writing the limit failed admin=%s", sub.pg_username)
+        raise ValueError(ADJUST_REFUSED if is_hard_panel_rejection(exc) else ADJUST_UNKNOWN) from None
     await session.commit()
 
 
@@ -1561,8 +1564,8 @@ async def admin_adjust_reseller_subscription(
 ) -> dict[str, Any]:
     """Owner-admin free adjust of reseller PG subscription days/GB (signed deltas).
 
-    Not the paid buy_extra path. Fail-closed without pg username / subscription row. A change of days
-    alone writes no limit to the panel, so a volume set directly there stays as it is.
+    Not the paid buy_extra path: added volume is a gift that renewals keep and never price.
+    Fail-closed without pg username / subscription row. A change of days alone writes no limit.
     """
     days_n = int(extra_days or 0)
     gb_n = int(extra_gb or 0)
@@ -1581,17 +1584,16 @@ async def admin_adjust_reseller_subscription(
     if sub is None:
         raise ValueError("اشتراک پاسارگارد برای این نماینده یافت نشد")
 
-    if gb_n != 0:
-        is_child = await parent_admin_of(session, uname) is not None
-        await _prepare_volume_change(session, sub, gb_n, is_child=is_child)
-    previous_gb = _total_gb(sub)
     reopens = _change_days(sub, days_n) if days_n != 0 else False
     if gb_n != 0:
-        _change_volume(sub, gb_n)
-        await _push_changed_volume(session, sub, previous_gb)
+        parent = await parent_admin_of(session, uname)
+        if parent is not None:
+            await _adjust_share(session, sub, gb_n, parent)
+        else:
+            await _adjust_own_volume(session, sub, gb_n)
     else:
         await session.commit()
     if reopens:
         await restore_subscription_access(session, sub, commit=True)
         await _sync_shop_bot(session, sub.pg_username)
-    return _adjusted(sub)
+    return await _adjusted(session, sub)
