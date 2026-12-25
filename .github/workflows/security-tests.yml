@@ -52,4 +52,4 @@ jobs:
           python -c "import app.main, app.bot, app.api.app"
 
       - name: Python compatibility tests
-        run: python -m pytest tests/test_py_compat.py -q -p no:cacheprovider
+        run: python -m pytest tests/test_py_compat.py tests/test_aiogram_loading.py -q -p no:cacheprovider

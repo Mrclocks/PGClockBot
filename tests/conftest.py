@@ -33,6 +33,18 @@ def _silence_opentelemetry_logs() -> None:
 
 _silence_opentelemetry_logs()
 
+
+def _load_aiogram_like_the_service() -> None:
+    """Run the suite with Telegram types built on demand, as ``run.py`` starts the service."""
+    try:
+        from app.aiogram_loading import load_aiogram
+    except ModuleNotFoundError:
+        return  # lightweight CI jobs install only pytest
+    load_aiogram()
+
+
+_load_aiogram_like_the_service()
+
 # The app builds its engine from DATABASE_URL at import time. Point it at the
 # test server before any app module loads, so no test can reach a database
 # named in a developer's .env.
