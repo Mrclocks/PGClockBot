@@ -60,6 +60,7 @@
   --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
   --glass-solid: #222226;
   --glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --scrim-blur: blur(6px);
   --glass-line: rgb(255 255 255 / 0.14);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05), 0 2px 12px rgb(0 0 0 / 0.4);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
@@ -844,7 +845,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet[hidden] { display: none; }
 .sheet-backdrop {
   position: absolute; inset: 0; border: 0; background: var(--pop-dim); cursor: pointer;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: var(--scrim-blur); backdrop-filter: var(--scrim-blur);
   animation: backdrop-in var(--motion-med) var(--ease-out);
 }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }

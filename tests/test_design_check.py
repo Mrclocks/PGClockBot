@@ -60,6 +60,18 @@ class TemplateRuleTests(unittest.TestCase):
         self.assertEqual(rules(template_findings('<th dir="auto">x</th>')), ["cell-direction"])
         self.assertEqual(template_findings('<td class="mono"><bdi dir="ltr">{{ u.username }}</bdi></td>'), [])
 
+    def test_a_list_whose_rows_do_not_open_is_found(self) -> None:
+        row = '<tr><td class="{}">x</td></tr></table>'
+        self.assertEqual(rules(template_findings('<table class="table">' + row.format("li-tap"))), ["list-row"])
+        self.assertEqual(rules(template_findings('<table class="table-list-sm">' + row.format("plain"))), ["list-row"])
+        self.assertEqual(template_findings('<table class="table-list-sm">' + row.format("li-tap")), [])
+        self.assertEqual(template_findings('<table class="table-compact">' + row.format("plain")), [])
+
+    def test_a_file_input_outside_the_upload_box_is_found(self) -> None:
+        field = '<input type="file" name="photo">'
+        self.assertEqual(rules(template_findings(f'<label class="form-field">{field}</label>')), ["plain-upload"])
+        self.assertEqual(template_findings(f'<label class="upload-box is-row">{field}</label>'), [])
+
     def test_a_layout_transition_is_found_and_compositor_motion_is_not(self) -> None:
         self.assertEqual(rules(css_findings(".bar i { transition: width 0.3s ease; }")), ["layout-motion"])
         self.assertEqual(rules(css_findings(".dock { transition: right var(--motion-med); }")), ["layout-motion"])
@@ -114,6 +126,21 @@ class StylesheetRuleTests(unittest.TestCase):
 
     def test_a_comment_over_several_lines_is_not_code(self) -> None:
         self.assertEqual(css_findings("/* once it was\n   color: #fff with !important\n   and font-size: 11px */\n.a { color: var(--x); }"), [])
+
+    def test_a_gradient_is_only_a_token_a_mask_or_the_edge_fade(self) -> None:
+        self.assertEqual(rules(css_findings(".card { background: linear-gradient(var(--a), var(--b)); }")), ["raw-gradient"])
+        allowed = (":root { --glow: radial-gradient(red, blue); }\n.x { -webkit-mask-image: linear-gradient(var(--a), transparent); }\n"
+                   ".y { background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent), transparent); }")
+        self.assertEqual(rules(css_findings(allowed)), [])
+        card = ".upd-hero { background: linear-gradient(var(--a), var(--b)); }"
+        self.assertEqual(findings_for("app/web/static/panel-update.css", card), [])
+
+    def test_glass_is_found_outside_the_files_that_float_at_the_edge(self) -> None:
+        self.assertEqual(rules(css_findings(".card { backdrop-filter: blur(9px); }")), ["raw-glass"])
+        self.assertEqual(css_findings(".card { backdrop-filter: none; }"), [])
+        glass = ".bar { backdrop-filter: var(--dock-glass-blur); }"
+        self.assertEqual(rules(findings_for("app/web/static/new-feature.css", glass)), ["raw-glass"])
+        self.assertEqual(findings_for("app/web/static/panel-nav-modes.css", glass), [])
 
     def test_literal_text_sizes_are_found_and_scale_tokens_are_not(self) -> None:
         css = ".a { font-size: 13px; }\n.b { font: 600 11px/1 monospace; }\n.c { font-size: var(--fs-2); }"

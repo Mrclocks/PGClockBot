@@ -134,6 +134,7 @@
   /* The live glass over the bare page, as plain colours: what a shape wears while the browser moves its picture. */
   --dock-glass-still: linear-gradient(180deg, #212125, #0f0f11);
   --dock-glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
@@ -4837,8 +4838,8 @@ form.settings-form > .actions.sticky-actions,
   /* Past the screen's end: see --edge-bleed. */
   inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
-  -webkit-backdrop-filter: blur(9px);
-  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  backdrop-filter: var(--scrim-blur);
   touch-action: none;
   opacity: 0;
   animation: ui-modal-backdrop-in var(--motion-med) var(--ease-out) forwards;

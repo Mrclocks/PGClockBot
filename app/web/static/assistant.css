@@ -17,8 +17,8 @@
   position: absolute;
   inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
-  -webkit-backdrop-filter: blur(9px);
-  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  backdrop-filter: var(--scrim-blur);
   opacity: 0;
   transition: opacity var(--sheet-out) var(--ease-in);
 }
