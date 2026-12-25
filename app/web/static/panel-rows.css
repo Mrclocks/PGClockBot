@@ -417,12 +417,14 @@
 /* The label of a value never breaks inside a word; a long value (a username) wraps instead. */
 .card-row-name:not(.is-subject) { min-width: min-content; overflow-wrap: normal; }
 /* The quiet icon of a label (fact-icons.js). */
-.has-fact-ico { display: grid; grid-template-columns: var(--ico-md) minmax(0, 1fr); align-items: center; column-gap: var(--space-1_5); }
+.has-fact-ico { display: grid; grid-template-columns: var(--ico-md) minmax(min-content, 1fr); align-items: center; column-gap: var(--space-1_5); }
 .has-fact-ico > :not(.fact-ico) { grid-column: 2; }
 .fact-ico { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: var(--muted-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-start: -2px; }
 .card-row-name.is-subject > :first-child { color: var(--foreground); font-weight: 600; }
 .card-row-name small { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted-fg); font-size: var(--fs-2); }
 .card-row-value { flex: 0 1 auto; min-width: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+/* The person a thing belongs to: the name and its tags on one line, like a list's row. */
+.card-row-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1); }
 .card-row-value small { font-size: var(--fs-2); font-weight: 400; }
 .card-row-value:not(.li-tone-warn, .li-tone-danger) small { color: var(--muted-fg); }
 .card-row-value.li-tone-muted { font-weight: 400; }

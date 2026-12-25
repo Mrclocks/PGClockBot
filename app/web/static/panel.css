@@ -4713,41 +4713,6 @@ form.settings-form > .actions.sticky-actions,
     width: 100%;
     flex: 1 1 auto;
   }
-  .ticket-status-form {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-  }
-  .ticket-status-form .form-field {
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-  .ticket-status-form > .btn,
-  .ticket-status-form > button,
-  .ticket-status-form select,
-  .ticket-status-form .ui-select {
-    width: 100%;
-    max-width: 100%;
-    display: block;
-  }
-  .ticket-status-form .ui-select-toggle {
-    width: 100%;
-  }
-  .ticket-status-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .ticket-close-form,
-  .ticket-status-actions > .ticket-close-form {
-    width: 100%;
-    margin-inline-start: 0;
-  }
-  .ticket-close-form > .btn,
-  .ticket-close-form > button {
-    width: 100%;
-    justify-content: center;
-  }
 }
 
 @media (min-width: 901px) {
@@ -6980,28 +6945,12 @@ html[data-theme="light"] .home-gauge.is-exhausted {
 }
 .ticket-tg-section { margin-top: var(--section-gap); }
 tr.is-unread td { background: var(--warn-wash); }
-/* The ticket subject opens the body: a header carries only its title. */
-.ticket-subject {
-  margin: var(--space-3) 0 var(--space-2);
-  font-size: var(--fs-3);
-  font-weight: 600;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.ticket-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  margin-bottom: var(--space-2);
-}
 /* The talk itself: the customer's messages at the start of the line, the shop's answers at its end. */
 .ticket-thread {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  margin-bottom: var(--space-2);
 }
 .ticket-msg {
   align-self: flex-start;
@@ -7029,37 +6978,8 @@ tr.is-unread td { background: var(--warn-wash); }
   font-size: var(--fs-3);
   line-height: 1.55;
 }
-.ticket-reply { margin-top: var(--space-1); }
-.ticket-closed-note { margin: var(--space-2) 0; }
-.ticket-status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: flex-end; /* RTL: left side */
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
-}
-.ticket-status-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: flex-end;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-}
-.ticket-status-form .form-field { margin: 0; min-width: 160px; flex: 1; }
-.ticket-close-form {
-  display: flex;
-  margin: 0;
-  margin-inline-start: auto; /* RTL: pin close to the left */
-}
-.ticket-close-form > .btn,
-.ticket-close-form > button {
-  margin: 0;
-}
+/* A ticket's window: what it is about, the talk, the answer and what can be done, one gap between the parts. */
+.ticket-body { display: flex; flex-direction: column; gap: var(--section-gap); }
 html[data-theme="light"] tr.is-unread td {
   background: var(--warn-wash);
 }

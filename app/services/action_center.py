@@ -10,12 +10,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
-    DeliveryFailure,
     Plan,
     Ticket,
     UserService,
 )
 from app.services.link_errors import pasarguard_error_text
+from app.services.nav_work_counts import count_queries
 from app.services.numbers import to_fa_digits
 from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
@@ -108,26 +108,19 @@ async def build_action_center(
     reseller_id: int | None = None,
     expire_days: int = 3,
 ) -> dict[str, Any]:
-    """Daily ops shortcuts: receipts, tickets, failed deliveries, expiring soon."""
+    """What waits for a person: receipts, deliveries, cancellations, emergencies, tickets, services about to end.
+
+    Each count is the one the menu shows beside «مالی» (``nav_work_counts.count_queries``), so the two never disagree.
+    """
+    queries = {kind: query for kind, (_need, query) in count_queries(reseller_id).items()}
     expire_days = max(1, min(30, int(expire_days or 3)))
 
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)
     )
-    fail_q = (
-        select(func.count())
-        .select_from(DeliveryFailure)
-        .where(DeliveryFailure.resolved_at.is_(None))
-    )
-
-    if reseller_id is None:
-        fail_q = fail_q.where(DeliveryFailure.reseller_id.is_(None))
-    else:
-        fail_q = fail_q.where(DeliveryFailure.reseller_id == int(reseller_id))
-
     pending = await count_pending_receipts(session, shop_id=reseller_id)
     tickets = int((await session.execute(tickets_q)).scalar() or 0)
-    failures = int((await session.execute(fail_q)).scalar() or 0)
+    failures = int((await session.execute(queries["delivery"])).scalar() or 0)
 
     # Expiring: only scan services that could expire in-window (created within
     # max plan length), instead of loading the full service table.
@@ -204,9 +197,31 @@ async def build_action_center(
             {
                 "key": "delivery",
                 "title": f"{to_fa_digits(failures)} تحویل ناموفق",
-                "detail": "صف تلاش مجدد",
+                "detail": "پرداخت شده، ولی سرویس به مشتری نرسیده",
                 "href": "/finance?tab=delivery",
                 "tone": "err",
+            }
+        )
+    cancellations = int((await session.execute(queries["cancellations"])).scalar() or 0)
+    if cancellations:
+        items.append(
+            {
+                "key": "cancellations",
+                "title": f"{to_fa_digits(cancellations)} درخواست لغو",
+                "detail": "تأیید یا رد لغو سرویس",
+                "href": "/finance?tab=cancellations",
+                "tone": "warn",
+            }
+        )
+    emergency = int((await session.execute(queries["emergency"])).scalar() or 0)
+    if emergency:
+        items.append(
+            {
+                "key": "emergency",
+                "title": f"{to_fa_digits(emergency)} سرویس اضطراری",
+                "detail": "درخواست منتظر جواب",
+                "href": "/emergency",
+                "tone": "warn",
             }
         )
     if tickets:
@@ -276,6 +291,8 @@ async def build_action_center(
         "pending": pending,
         "tickets": tickets,
         "failures": failures,
+        "cancellations": cancellations,
+        "emergency": emergency,
         "expiring": expiring,
         "low_volume": low_volume,
         "shop_review": shop_review,
