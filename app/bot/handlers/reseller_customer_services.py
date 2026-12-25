@@ -449,7 +449,7 @@ async def res_user_service_renew(
             staff = await _panel_staff(callback, session, db_user, target)
             if staff is None:
                 return
-            await admin_renew_service(session, svc, plan=plan, reset_traffic=True, staff=staff)
+            await admin_renew_service(session, svc, plan=plan, staff=staff)
             snap = await service_snapshot(session, svc)
         except ValueError as exc:
             await _fail_known(callback, session, exc)

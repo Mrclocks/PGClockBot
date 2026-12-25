@@ -72,6 +72,14 @@ class PureTests(unittest.TestCase):
         [extra] = uncovered_changes(self.snap(10, used=GB), renewed, Paid(renewed=True, bytes=30 * GB))
         self.assertEqual((extra.event, extra.data_limit_bytes), (ChargeEvent.ADD_VOLUME, 20 * GB))
 
+    def test_a_renewal_on_top_of_what_was_used_is_not_charged_twice(self) -> None:
+        paid = Paid(renewed=True, bytes=10 * GB)
+        for name, limit, used in (("all used", 20, 10), ("the rest was lost", 13, 3), ("the rest was carried", 20, 3)):
+            with self.subTest(name):
+                self.assertEqual(uncovered_changes(self.snap(10, used=GB), self.live(limit, used=used * GB), paid), [])
+        [extra] = uncovered_changes(self.snap(10, used=GB), self.live(25, used=10 * GB), paid)
+        self.assertEqual((extra.event, extra.data_limit_bytes), (ChargeEvent.ADD_VOLUME, 5 * GB))
+
     def test_extra_days_and_unlimited(self) -> None:
         start = int(T0.timestamp())
         changes = uncovered_changes(self.snap(10, expire=start + 5 * 86400), self.live(10, expire=start + 35 * 86400), Paid())

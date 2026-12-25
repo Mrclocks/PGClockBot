@@ -219,7 +219,7 @@ async def quick_renew_user(
     from app.services.bot_user_admin import admin_renew_service
 
     svc, plan = await _quick_renew_service(session, user, service_id=service_id, shop_id=shop_id)
-    await admin_renew_service(session, svc, plan=plan, reset_traffic=True, staff=staff)
+    await admin_renew_service(session, svc, plan=plan, staff=staff)
     label = (plan.name or svc.pg_username or f"#{svc.id}").strip()
     return svc, label
 

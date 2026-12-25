@@ -831,7 +831,6 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
                 days=None,
                 data_limit_gb=None,
                 plan=plan,
-                reset_traffic=True,
                 staff=staff,
             )
         except ValueError as e:
