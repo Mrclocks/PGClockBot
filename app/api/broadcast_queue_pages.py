@@ -10,7 +10,6 @@ from app.api.broadcast_pages import PLATFORM_PATH, BroadcastPage, redirect, regi
 from app.api.broadcast_test_pages import register_broadcast_test_routes
 from app.services.broadcast_queue import cancel_broadcast
 
-BROADCAST_PATH = PLATFORM_PATH
 PLATFORM_PAGE = BroadcastPage(None, PLATFORM_PATH)
 
 

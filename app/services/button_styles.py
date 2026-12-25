@@ -602,22 +602,6 @@ ADMIN_ONLY_GROUPS: frozenset[str] = frozenset(
     }
 )
 
-# Groups that belong to the reseller hub (shown separately from admin in the panel).
-RESELLER_HUB_GROUPS: frozenset[str] = frozenset({"منوی نماینده", "تنظیمات نماینده"})
-
-# Shared customer / shop chrome (both owner and reseller may color these).
-SHARED_GROUPS: frozenset[str] = frozenset(
-    {
-        "دکمه‌های سراسری",
-        "منوی اصلی",
-        "زیرمنوها",
-        "فروشگاه",
-        "قوانین",
-        "پرداخت",
-        "باشگاه مشتریان",
-    }
-)
-
 # Map plan-kind screen keys → catalog style id (submenu rows inherit this color).
 PLAN_KIND_STYLE_IDS: dict[str, str] = {
     "fixed": "shop_kind_fixed",

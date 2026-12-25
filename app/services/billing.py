@@ -161,14 +161,6 @@ class RateContext:
     node_id: str | None = None
 
 
-SCOPE_PRIORITY = (
-    ("node", "node_id"),
-    ("inbound", "inbound_id"),
-    ("plan", "plan_id"),
-    ("reseller", None),
-)
-
-
 async def resolve_price_per_gb(session: AsyncSession, ctx: RateContext | None = None) -> int:
     """Resolve toman/GB. Rates table overrides win by specificity; else plan; else Setting."""
     ctx = ctx or RateContext()
