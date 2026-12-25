@@ -33,4 +33,4 @@ class ListEditParamTests(RoutesHarness):
         self.assertNotIn("../logout", await self._page("/users?edit=../logout"))
 
     async def test_a_record_id_still_opens_its_edit_form(self) -> None:
-        self.assertIn("openId = 12;", await self._page("/users?edit=12"))
+        self.assertIn('data-modal-load="/users/12/edit?fragment=1"', await self._page("/users?edit=12"))

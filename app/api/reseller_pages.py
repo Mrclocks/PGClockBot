@@ -21,6 +21,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.list_query import parse_record_id
 from app.services.pasarguard import get_pg
 from app.services.new_shop_children import choice_from_form
+from app.services.person_tags import representative_tags, tags_of
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
@@ -236,6 +237,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             # The warning is optional; the list page still renders without it.
             logging.getLogger(__name__).warning("oversold shop list failed", exc_info=True)
             await rollback_quiet(session)
+        child_links = await sub_representative_links(session, [int(u.id) for u, _p in rows])
+        shop_holds = await shop_hold_rows(session, staff, [int(u.id) for u, _p in rows])
         return render(
             request,
             "resellers.html",
@@ -246,7 +249,11 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "oversold_shop_ids": oversold_shop_ids,
                 "roles_at_risk": roles_at_risk,
                 "uncapped_children": await uncapped_children(session),
-                "child_links": await sub_representative_links(session, [int(u.id) for u, _p in rows]),
+                "child_links": child_links,
+                "person_tags": await representative_tags(
+                    session, staff, rows, held=shop_holds,
+                    switched_off={user_id for user_id, link in child_links.items() if not link.is_on},
+                ),
                 "identity_issues": await list_shop_identity_issues(session),
                 "waiting_applications": await count_waiting_applications(session),
                 "tabs": _tabs("list"),
@@ -272,7 +279,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "color_tags": color_tags_for_ui(),
                 "color_tag_meta": color_tag_meta,
                 "can_hold_shops": may_hold_shops(staff),
-                "shop_holds": await shop_hold_rows(session, staff, [int(u.id) for u, _p in rows]),
+                "shop_holds": shop_holds,
             },
         )
 
@@ -403,6 +410,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             {
                 "staff": staff,
                 "apps": apps,
+                "person_tags": await tags_of(session, staff, [application.user for application in apps]),
                 "tabs": _tabs("apps"),
                 "tab": "apps",
                 "flash_ok": request.query_params.get("ok"),

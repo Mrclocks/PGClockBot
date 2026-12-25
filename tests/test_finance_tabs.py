@@ -10,6 +10,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.services.finance_tabs import FinanceTabAccess, finance_tab_access, trial_users_shop_scope
+from app.services.nav_work_counts import WorkCounts
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "app/web/templates"
 
@@ -60,6 +61,15 @@ class FinanceTabAccessTests(unittest.TestCase):
     def test_trial_users_manage_alone_does_not_open_the_list(self) -> None:
         with self.assertRaises(PermissionError):
             trial_users_shop_scope(shop_staff(["trial_users_manage"]))
+
+
+class WaitingHrefTests(unittest.TestCase):
+    def test_the_number_never_opens_an_empty_list(self) -> None:
+        access = finance_tab_access(OWNER)
+        self.assertEqual(access.waiting_href(WorkCounts(waiting=2, delivery=5)), "/finance?tab=waiting")
+        self.assertEqual(access.waiting_href(WorkCounts(delivery=17, emergency=1)), "/finance?tab=delivery")
+        self.assertEqual(access.waiting_href(WorkCounts(emergency=1)), "/emergency")
+        self.assertEqual(access.waiting_href(WorkCounts(tickets=3)), "/finance?tab=waiting")
 
 
 class FinanceTabStripTests(unittest.TestCase):

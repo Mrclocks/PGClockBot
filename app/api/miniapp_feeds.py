@@ -28,6 +28,7 @@ from app.api.miniapp_pages import (
 from app.db.models import Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
 from app.services.custom_plan_offer import custom_plan_offers
+from app.services.customer_orders import count_customer_orders
 from app.services.plan_hwid import plan_hwid_value
 from app.services.plan_start import start_applies
 from app.services.dashboard_trend import today_summary
@@ -149,13 +150,15 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
     ):
         user = await load_mini_user(session, request)
         _require_commerce(user)
+        shop_id = mini_scope(request).shop_id
         try:
-            lines = await list_activity(session, int(user.id), limit=limit, shop_id=mini_scope(request).shop_id)
+            lines = await list_activity(session, int(user.id), limit=limit, shop_id=shop_id)
+            orders = await count_customer_orders(session, int(user.id), shop_id=shop_id)
         except SQLAlchemyError:
             await rollback_quiet(session)
             log.exception("miniapp activity failed user=%s", user.id)
             raise HTTPException(503, "دریافت تراکنش‌ها ناموفق بود؛ دوباره تلاش کنید") from None
-        return _no_store({"items": [_activity_row(line) for line in lines]})
+        return _no_store({"items": [_activity_row(line) for line in lines], "orders_count": orders})
 
     @app.get("/api/mini/ops")
     async def mini_ops(request: Request, session: AsyncSession = Depends(get_db)):

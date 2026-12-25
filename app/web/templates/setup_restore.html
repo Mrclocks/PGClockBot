@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_switch %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}ریستور بکاپ{% endblock %}
 {% block auth %}
 {% set st = restore_status or {} %}
@@ -13,7 +14,7 @@
       <p>ریستور بکاپ نصب قبلی</p>
     </div>
 
-    {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+    {% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
     {% if flash_ok and not running %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
     {% if st.state == 'error' and not running %}<div class="flash err">ریستور قبلی انجام نشد و همه‌چیز به حالت قبل برگشت: {{ st.message or st.error }}</div>{% endif %}
 
@@ -88,17 +89,14 @@
       <h2 class="setup-title">آپلود بکاپ</h2>
       {% if missing_backup %}<div class="flash err">فایل بکاپ پیدا نشد؛ دوباره آپلود کنید.</div>{% endif %}
       <ul class="setup-hint">
-        <li>از سرور قبلی بکاپ «شامل .env» بگیرید.</li>
+        <li>از سرور قبلی بکاپ «شامل <bdi dir="ltr">.env</bdi>» بگیرید.</li>
         <li>دامنه را در DNS به IP این سرور وصل کنید.</li>
         <li>تا تأیید نکنید چیزی عوض نمی‌شود.</li>
         <li>فایل بزرگ‌تر از ۵۰۰ مگابایت را از منوی <code dir="ltr">pgclock.sh</code> برگردانید.</li>
       </ul>
       <label class="upload-box">
         <input type="file" name="file" accept=".zip,.enc,application/zip" required />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب فایل بکاپ</span>
-        <span class="upload-box-hint muted"><span dir="ltr">.zip</span> یا <span dir="ltr">.zip.enc</span></span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+        {{ upload_face('فایل بکاپ', '<span dir="ltr">.zip</span> یا <span dir="ltr">.zip.enc</span>' | safe, 'انتخاب فایل', kind='file') }}
       </label>
       <label>رمز بکاپ
         <input name="passphrase" type="password" dir="ltr" maxlength="200" autocomplete="off" />

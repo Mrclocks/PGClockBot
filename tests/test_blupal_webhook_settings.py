@@ -69,6 +69,16 @@ class FinancePaymentSettingsWebhookTests(PostgresTestCase):
         ):
             return blupal_webhook.webhook_url(tenant_key)
 
+    async def test_each_shop_sees_its_own_card_confirmation_address(self) -> None:
+        for staff, owner in ((OWNER, "platform"), (RESELLER, f"shop/{SHOP}")):
+            transport = httpx.ASGITransport(app=self._app(staff))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                page = (await client.get("/finance?tab=orders&settings=payment")).text
+            with self.subTest(owner=owner):
+                found = re.search(r'/payments/settlement/card-auto/([^"]*)/webhook" id="card-auto-url"', page)
+                self.assertIsNotNone(found)
+                self.assertEqual(found.group(1), owner)
+
     async def test_owner_sees_the_main_shop_address_on_the_finance_page(self) -> None:
         url, hint = await self._modal(OWNER)
         self.assertEqual(url, self._expected(0))

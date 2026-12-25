@@ -1,0 +1,38 @@
+{# The rows of a detail card (DESIGN_SYSTEM.md §6): a name at one side, its value at the other, one card per group.
+   A row with a chevron leads somewhere, a row with the copy icon copies, any other row only informs.
+     {% call card_group('سرویس‌ها') %}{{ card_fact('کیف پول', '۱۲٬۰۰۰', unit='تومان') }}{% endcall %} #}
+{% from "_icons.html" import icon %}
+
+{% macro card_group(title='') -%}
+{%- set rows = caller() -%}
+{%- if rows | trim %}
+<section class="card-group"{% if title %} aria-label="{{ title }}"{% endif %}>
+  {%- if title %}<h4 class="card-group-title">{{ title }}</h4>{% endif %}
+  <div class="card-rows">{{ rows }}</div>
+</section>
+{%- endif %}
+{%- endmacro %}
+
+{# ``sub`` is a second line under the name; ``tone`` (warn, danger, muted) colours the value alone;
+   ``is_subject`` is a row whose name is the thing itself (a service), not the label of a value. #}
+{% macro card_fact(label, value, unit='', sub='', href='', tone='', is_subject=false) -%}
+<{{ 'a' if href else 'div' }} class="card-row"{% if href %} href="{{ href }}"{% endif %}>
+  <span class="card-row-name{% if is_subject %} is-subject{% endif %}"><span dir="auto">{{ label }}</span>{% if sub %}<small>{{ sub }}</small>{% endif %}</span>
+  <span class="card-row-value{% if tone %} li-tone-{{ tone }}{% endif %}">{{ value }}{% if unit %} <small>{{ unit }}</small>{% endif %}</span>
+  {%- if href %}{{ icon('chev', 'card-row-end') }}{% endif %}
+</{{ 'a' if href else 'div' }}>
+{%- endmacro %}
+
+{% macro card_copy(label, text) -%}
+<button type="button" class="card-row" data-copy="{{ text }}" aria-label="کپی {{ label }}">
+  <span class="card-row-name">{{ label }}</span>
+  <bdi class="card-row-value" dir="ltr">{{ text }}</bdi>
+  {{- icon('copy', 'card-row-end') }}
+</button>
+{%- endmacro %}
+
+{# The button of an action row; the caller puts it in its form. #}
+{% macro card_action(label, icon_name, danger=false, name='') -%}
+<button type="submit" class="card-row card-row--act{% if danger %} card-row--danger{% endif %}"{% if name %} aria-label="{{ name }}"{% endif %}>
+  {{- icon(icon_name, 'card-row-ico') }}<span class="card-row-name">{{ label }}</span></button>
+{%- endmacro %}

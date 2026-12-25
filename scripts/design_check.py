@@ -51,10 +51,20 @@ LAYOUT_MOTION = re.compile(
 )
 SVG_TAG = re.compile(r'<svg\b(?=[^>]*viewBox="0 0 (?:24 24|16 16)")')
 ICON_SET = "app/web/templates/_icons.html"
+# Surfaces are flat: a gradient lives in a token, a mask or the fade at the screen's edge, and on the update card.
+GRADIENT = re.compile(r"(?<![\w-])(-?[a-z][a-z-]*)\s*:([^;}]*gradient\([^;}]*)")
+GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css"})
+# Glass is only what floats at the edge of the screen; these files draw it.
+BLUR = re.compile(r"(?<![\w-])backdrop-filter\s*:\s*([^;}]*)")
+GLASS_TOKENS = ("var(--dock-glass-blur)", "var(--glass-blur)")
+GLASS_HOMES = frozenset(
+    f"app/web/static/{name}.css" for name in ("assistant-button", "miniapp", "panel-ds", "panel-nav-modes", "panel-rows")
+)
 
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
 STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour",
-                          "raw-font-size", "raw-radius", "raw-gap", "raw-space"})
+                          "raw-font-size", "raw-radius", "raw-gap", "raw-space", "list-row", "plain-upload", "raw-gradient",
+                          "raw-glass"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -69,6 +79,10 @@ RULE_HELP = {
     "inline-svg": "icons come from icon() in _icons.html, not hand-written <svg> in templates (§2)",
     "raw-gap": "gaps come from the spacing tokens (var(--space-*), var(--section-gap)) or 0 (§1)",
     "raw-space": "padding and margin come from the spacing tokens; an icon's own room is written as calc() (§1)",
+    "list-row": "every list is a table.table-list-sm whose rows are li-tap; only figures to compare are a table.table-compact (§5, §6-1)",
+    "plain-upload": "a file input sits in label.upload-box with upload_face() from _upload_box.html (§9)",
+    "raw-gradient": "cards and buttons are flat; a gradient is only a token, a mask or the edge fade (§4)",
+    "raw-glass": "only what floats at the screen's edge is glass; a blur comes from a token (§4)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
@@ -90,6 +104,8 @@ class _TemplateScanner(HTMLParser):
         self._stack: list[tuple[str, set[str]]] = []
         self._cancel_candidate: tuple[int, set[str]] | None = None
         self._cancel_text: list[str] = []
+        self._open_table: tuple[int, bool, bool] | None = None
+        self._has_tap_row = False
 
     def _modal_classes(self) -> set[str] | None:
         for _tag, classes in reversed(self._stack):
@@ -109,6 +125,13 @@ class _TemplateScanner(HTMLParser):
             self.findings.append(Finding("cell-direction", line, values["dir"]))
         if "style" in values and not _only_custom_properties(values["style"]):
             self.findings.append(Finding("inline-style", line, values["style"][:60]))
+        if tag == "table":
+            self._open_table = (line, "table-list-sm" in classes, "table-compact" in classes)
+            self._has_tap_row = False
+        if "li-tap" in values.get("class", ""):
+            self._has_tap_row = True
+        if tag == "input" and values.get("type") == "file" and not any("upload-box" in opened for _tag, opened in self._stack):
+            self.findings.append(Finding("plain-upload", line, values.get("name", "")))
         if tag in ("button", "a") and "data-modal-close" in values and "btn" in classes:
             self._cancel_candidate = (line, classes)
             self._cancel_text = []
@@ -132,6 +155,11 @@ class _TemplateScanner(HTMLParser):
             if modal is not None and "ds-dialog" not in modal and any(word in label for word in CANCEL_WORDS):
                 self.findings.append(Finding("form-modal-cancel", line, label))
             self._cancel_candidate = None
+        if tag == "table" and self._open_table is not None:
+            line, is_list, is_figures = self._open_table
+            if not is_figures and not (is_list and self._has_tap_row):
+                self.findings.append(Finding("list-row", line, "table"))
+            self._open_table = None
         # Tolerate unbalanced markup from Jinja branches: close up to the nearest matching tag.
         for index in range(len(self._stack) - 1, -1, -1):
             if self._stack[index][0] == tag:
@@ -183,6 +211,16 @@ def css_findings(source: str) -> list[Finding]:
         # Token definitions (--name: #hex) are where colours and sizes are allowed to live.
         code = TOKEN_DEF.sub("", code)
         findings.extend(Finding("raw-colour", number, match.group(0)) for match in RAW_COLOUR.finditer(code))
+        findings.extend(
+            Finding("raw-gradient", number, match.group(0)[:60])
+            for match in GRADIENT.finditer(code)
+            if "mask" not in match.group(1) and "var(--edge-fade)" not in match.group(2)
+        )
+        findings.extend(
+            Finding("raw-glass", number, match.group(0)[:60])
+            for match in BLUR.finditer(code)
+            if not code.lstrip().startswith("@supports") and match.group(1).strip() != "none" and not match.group(1).strip().startswith("var(--")
+        )
         findings.extend(Finding("raw-font-size", number, match.group(0)[:60]) for match in FONT_SIZE.finditer(code))
         findings.extend(Finding("important", number, code.strip()[:60]) for _ in IMPORTANT.finditer(code))
         findings.extend(Finding("layout-motion", number, match.group(0)[:60]) for match in LAYOUT_MOTION.finditer(code))
@@ -224,8 +262,21 @@ def findings_for(path: str, source: str) -> list[Finding]:
         found = template_findings(source)
         return [f for f in found if f.rule != "inline-svg"] if path == ICON_SET else found
     if is_stylesheet(path):
-        return css_findings(source)
+        found = css_findings(source)
+        if path in GRADIENT_HOMES:
+            found = [f for f in found if f.rule != "raw-gradient"]
+        return found if path in GLASS_HOMES else found + _glass_uses(source)
     return []
+
+
+def _glass_uses(source: str) -> list[Finding]:
+    """Uses of the glass tokens in a stylesheet that draws nothing floating at the screen's edge."""
+    return [
+        Finding("raw-glass", number, line.strip()[:60])
+        for number, line in enumerate(source.splitlines(), start=1)
+        for match in BLUR.finditer(line)
+        if match.group(1).strip() in GLASS_TOKENS
+    ]
 
 
 def _git(*args: str) -> str:

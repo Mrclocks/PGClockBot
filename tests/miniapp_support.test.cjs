@@ -202,7 +202,7 @@ test("a message sent with an attachment shows a marker, never a link", async () 
   env.mini.app.go("ticket", { ticketId: 5 });
   await settle();
   const html = env.element("root").innerHTML;
-  assert.ok(html.includes("📎"));
+  assert.ok(html.includes("پیوست"));
   assert.ok(!html.includes("/attachment/"));
 });
 

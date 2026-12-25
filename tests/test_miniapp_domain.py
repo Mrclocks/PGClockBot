@@ -254,7 +254,7 @@ class DomainsPageTests(unittest.TestCase):
     def test_mini_app_card_shows_its_domain_and_address(self) -> None:
         html = self.render({"domain": "panel.example.com", "miniapp_domain": "app.example.com",
                             "public_miniapp": "https://app.example.com/miniapp/"})
-        self.assertIn("<h2>مینی‌اپ</h2>", html)
+        self.assertIn('<h2 class="hub-group-title">مینی‌اپ</h2>', html)
         self.assertIn('name="miniapp_domain" value="app.example.com"', html)
         self.assertNotRegex(html, r'name="miniapp_same_domain" value="1"\s+checked')
         self.assertIn("https://app.example.com/miniapp/", html)

@@ -79,8 +79,10 @@ async def prior_refund_count(session: AsyncSession, *, user_id: int, shop_id: in
 def elapsed_label(moment: datetime, now: datetime) -> str:
     """«۲ ساعت پیش», for a time in the past."""
     elapsed = max(timedelta(0), now - moment)
+    if elapsed < timedelta(minutes=1):
+        return "همین حالا"
     if elapsed < timedelta(hours=1):
-        return "کمتر از یک ساعت پیش"
+        return f"{to_fa_digits(int(elapsed.total_seconds() // 60))} دقیقه پیش"
     if elapsed < timedelta(days=1):
         return f"{to_fa_digits(int(elapsed.total_seconds() // 3600))} ساعت پیش"
     return f"{to_fa_digits(elapsed.days)} روز پیش"

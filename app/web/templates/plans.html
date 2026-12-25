@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, switch_chip, page_header, act_label, modal_title, row_actions, table_select_head, table_select_cell, table_bulk_bar, empty_state, list_find %}
+{% from "macros.html" import switch, switch_chip, page_header, act_label, modal_title, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find, row_state %}
 {% block title %}پلن‌ها{% endblock %}
 {% block content %}
 {% set plan_tabs = ['users'] + (['resellers'] if is_platform_admin else []) + ['categories', 'packs'] %}
@@ -11,11 +11,11 @@
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
 {% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'categories': 'دسته‌ها', 'packs': 'حجم و زمان اضافه'} %}
 {% set in_store = plans_tab != 'categories' %}
-{% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها')) %}
+{% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), own_search=true) %}
   {%- if slot == 'primary' and plans_tab == 'categories' %}
-  <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید', 'دسته') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید') }}</button>
   {%- elif slot == 'primary' %}
-  <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن', 'بسته' if plans_tab == 'packs' else 'پلن') }}</button>
+  <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن') }}</button>
   {%- elif slot == 'more' and plans_tab == 'users' %}
   <a class="btn btn-ghost" href="/plans?tab=categories">{{ icon('tag', 'more-ico') }}همهٔ دسته‌ها</a>
   {%- endif %}
@@ -48,9 +48,9 @@
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-wrap" data-bulk-select>
+  <table class="table-compact table-list-sm li-tap li-wrap" data-bulk-select>
     <thead>
-      <tr>{{ table_select_head() }}<th>نام</th><th>قیمت</th><th class="col-hide-sm">مدت</th><th>حجم</th><th class="col-hide-sm">منبع پاسارگارد</th><th>وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ plans | length | num }} پلن</span></th></tr>
+      <tr>{{ table_select_head() }}<th>نام</th><th>قیمت</th><th class="col-hide-sm">مدت</th><th>حجم</th><th class="col-hide-sm">منبع پاسارگارد</th><th>وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count" data-select-count>{{ plans | length | num }} پلن</span>{{ list_select_button() }}</th></tr>
     </thead>
     <tbody id="plan-category-board">
     {% set board = plan_board %}
@@ -83,7 +83,6 @@
         <td colspan="8"><div class="plan-cat-cell"><div class="plan-cat-head-row"><span class="plan-cat-name">بیرون از دسته‌ها</span></div></div></td>
       </tr>
       <tr>
-        <td class="col-select"><span class="li-mark" aria-hidden="true">{{ icon('trial') }}</span></td>
         <td class="li-title">پلن تست</td>
         <td class="li-value">رایگان</td>
         <td class="col-hide-sm">{% if trial %}{{ (trial.duration_days) | fa }} روز{% else %}—{% endif %}</td>
@@ -93,8 +92,8 @@
           {% else %}<span>یک بار برای هر مشتری</span>{% endif %}
         </td>
         <td class="mono col-hide-sm">
-          {% if trial and trial.pg_template_id %}قالب #{{ trial.pg_template_id }}
-          {% elif trial and trial.pg_group_ids %}گروه {{ trial.pg_group_ids }}
+          {% if trial and trial.pg_template_id %}قالب {{ trial.pg_template_id | fa }}
+          {% elif trial and trial.pg_group_ids %}گروه {{ trial.pg_group_ids | string | fa }}
           {% else %}—{% endif %}
         </td>
         <td class="li-badge">
@@ -113,7 +112,6 @@
       </tr>
       {% if custom_board and custom_board.shop.enabled %}{{ custom_plan_row(custom_board.shop) }}{% endif %}
       <tr>
-        <td class="col-select"><span class="li-mark" aria-hidden="true">{{ icon('wholesale') }}</span></td>
         <td class="li-title">فروش عمده</td>
         <td class="li-value">تخفیف پلکانی</td>
         <td class="col-hide-sm">—</td>
@@ -141,7 +139,7 @@
 <div class="card card-flush" id="plan-categories">
   <h2 class="sr-only">دسته‌ها</h2>
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     <thead>
       <tr>
         <th>نام</th>
@@ -172,7 +170,7 @@
       {% endif %}
       <tr>
         <td class="li-title"><span dir="auto">{{ c.name }}</span></td>
-        <td class="li-sub"><span>{% if (c.audience or 'users') == 'resellers' %}نمایندگان{% else %}کاربران{% endif %}</span> <span class="li-only">· {{ linked | length | num }} پلن{% if linked_packs %} · {{ linked_packs | length | num }} بسته{% endif %}</span></td>
+        <td class="li-sub"><span>{% if (c.audience or 'users') == 'resellers' %}نمایندگان{% else %}کاربران{% endif %}</span> <span class="li-only">{{ linked | length | num }} پلن{% if linked_packs %} · {{ linked_packs | length | num }} بسته{% endif %}</span></td>
         <td class="li-wide col-hide-sm muted">{{ cat_style_label }}</td>
         <td class="li-wide col-hide-sm">
           {% if linked %}
@@ -226,10 +224,9 @@
 <div class="card card-flush" id="user-service-addons">
   <h2 class="sr-only">بسته‌های حجم و زمان</h2>
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     <thead>
       <tr>
-        <th class="col-select"></th>
         <th>نام</th>
         <th class="col-hide-sm">برچسب</th>
         <th>نوع</th>
@@ -243,12 +240,11 @@
     <tbody>
     {% for a in service_addon_packs or [] %}
       <tr>
-        <td class="col-select"><span class="li-mark" aria-hidden="true">{{ a.amount | int | fa }}</span></td>
         <td class="li-title"><span dir="auto">{{ a.name }}</span></td>
         <td class="col-hide-sm muted">{% if a.is_general or not a.category_id %}عمومی{% elif plan_category_map and plan_category_map.get(a.category_id) %}{{ plan_category_map.get(a.category_id).name }}{% else %}—{% endif %}</td>
         <td class="li-sub">
           <span>{% if a.kind == 'duration' %}زمان{% else %}حجم{% endif %}</span>
-          <span class="li-only">· {% if a.kind == 'duration' %}{{ a.amount | int | fa }} روز{% else %}{{ a.amount | gb }}{% endif %} · {% if a.is_general or not a.category_id %}عمومی{% elif plan_category_map and plan_category_map.get(a.category_id) %}{{ plan_category_map.get(a.category_id).name }}{% else %}—{% endif %}</span>
+          <span class="li-only">{% if a.kind == 'duration' %}{{ a.amount | int | fa }} روز{% else %}{{ a.amount | gb }}{% endif %} · {% if a.is_general or not a.category_id %}عمومی{% elif plan_category_map and plan_category_map.get(a.category_id) %}{{ plan_category_map.get(a.category_id).name }}{% endif %}</span>
         </td>
         <td class="mono">{% if a.kind == 'duration' %}{{ a.amount | int | fa }} روز{% else %}{{ a.amount | gb }}{% endif %}</td>
         <td class="li-value">{{ a.price | money }} تومان</td>
@@ -281,7 +277,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز بسته‌ای نساخته‌اید.', 'plans', colspan=8, action_label='بستهٔ جدید', action_modal='modal-plan-unified') }}
+      {{ empty_state('هنوز بسته‌ای نساخته‌اید.', 'plans', colspan=7, action_label='بستهٔ جدید', action_modal='modal-plan-unified') }}
     {% endfor %}
     </tbody>
   </table>
@@ -307,7 +303,7 @@
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -315,13 +311,13 @@
         <th>قیمت ورود</th>
         <th>وضعیت</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ fixed_reseller_plans | length | num }} پلن</span></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ fixed_reseller_plans | length | num }} پلن</span>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for p in fixed_reseller_plans %}
       <tr data-bulk-ops="{% if p.is_system %}{% else %}toggle,delete{% endif %}">
-        {{ table_select_cell(p.id, (p.name or '؟')|trim|first) }}
+        {{ table_select_cell(p.id) }}
         {% set is_system_plan = p.is_system or (p.plan_kind or '') == 'current_capacity' %}
         <td class="li-title"><span dir="auto">{{ p.name }}</span>{% if is_system_plan %} <span class="badge li-hide">سیستمی</span>{% endif %}{% if p.description %}<br class="li-hide"><small class="muted li-hide">{{ p.description }}</small>{% endif %}</td>
         <td class="li-value">{% if p.price %}{{ p.price | money }} تومان{% else %}رایگان{% endif %}</td>
@@ -359,7 +355,7 @@
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -369,13 +365,13 @@
         <th class="col-hide-sm">گروه‌ها</th>
         <th>وضعیت</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ payg_reseller_plans | length | num }} پلن</span></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ payg_reseller_plans | length | num }} پلن</span>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for p in payg_reseller_plans %}
       <tr data-bulk-ops="toggle,delete">
-        {{ table_select_cell(p.id, (p.name or '؟')|trim|first) }}
+        {{ table_select_cell(p.id) }}
         <td class="li-title"><span dir="auto">{{ p.name }}</span>{% if p.description %}<br class="li-hide"><small class="muted li-hide">{{ p.description }}</small>{% endif %}</td>
         <td class="li-value">{{ p.price | money }} تومان</td>
         <td class="col-hide-sm li-sub"><span>هر گیگ {% if p.price_per_gb %}{{ p.price_per_gb | money }} تومان{% else %}بدون نرخ{% endif %}</span></td>
@@ -412,7 +408,7 @@
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -423,18 +419,18 @@
         <th>قیمت</th>
         <th>وضعیت</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ addon_reseller_plans | length | num }} بسته</span></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ addon_reseller_plans | length | num }} بسته</span>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for p in addon_reseller_plans %}
       <tr data-bulk-ops="toggle,delete">
-        {{ table_select_cell(p.id, (p.name or '؟')|trim|first) }}
+        {{ table_select_cell(p.id) }}
         <td class="li-title"><span dir="auto">{{ p.name }}</span>{% if p.description %}<br class="li-hide"><small class="muted li-hide">{{ p.description }}</small>{% endif %}</td>
         <td class="col-hide-sm muted">{% if p.category_id and reseller_plan_category_map and reseller_plan_category_map.get(p.category_id) %}{{ reseller_plan_category_map.get(p.category_id).name }}{% else %}—{% endif %}</td>
         <td class="li-sub">
           <span>{% if p.plan_kind == 'addon_users' %}کاربر{% else %}حجم{% endif %}</span>
-          <span class="li-only">· {% if p.plan_kind == 'addon_users' %}+{{ (p.addon_users or 0) | fa }} کاربر{% else %}+{{ (p.addon_gb or 0) | fa }} گیگ{% endif %}{% if p.category_id and reseller_plan_category_map and reseller_plan_category_map.get(p.category_id) %} · {{ reseller_plan_category_map.get(p.category_id).name }}{% endif %}</span>
+          <span class="li-only">{% if p.plan_kind == 'addon_users' %}+{{ (p.addon_users or 0) | fa }} کاربر{% else %}+{{ (p.addon_gb or 0) | fa }} گیگ{% endif %}{% if p.category_id and reseller_plan_category_map and reseller_plan_category_map.get(p.category_id) %} · {{ reseller_plan_category_map.get(p.category_id).name }}{% endif %}</span>
         </td>
         <td class="mono">{% if p.plan_kind == 'addon_users' %}+{{ (p.addon_users or 0) | fa }} کاربر{% else %}+{{ (p.addon_gb or 0) | fa }} گیگ{% endif %}</td>
         <td class="li-value">{{ p.price | money }} تومان</td>
@@ -1241,25 +1237,18 @@
 {% set t = view.terms %}
 {% set issue = custom_limit_issue if view.category is none else none %}
       <tr class="plan-custom-row">
-        <td class="col-select"><span class="li-mark" aria-hidden="true">{{ icon('custom') }}</span></td>
         <td class="li-title">پلن دلخواه</td>
         <td class="li-value">گیگی {{ t.price_per_gb | money }} تومان</td>
         <td class="col-hide-sm">{{ t.min_days | fa }}–{{ t.max_days | fa }} روز</td>
         <td class="li-sub">
-          {% if issue %}<span class="li-only badge warn">خارج از سقف</span>{% endif %}
           <span>{{ t.min_gb | fa }} تا {{ t.max_gb | fa }} گیگ · {{ t.min_days | fa }} تا {{ t.max_days | fa }} روز</span>
         </td>
         <td class="mono col-hide-sm">
-          {% if view.link.template_id %}قالب #{{ view.link.template_id }}
-          {% elif view.link.group_ids %}گروه {{ view.link.group_ids }}
+          {% if view.link.template_id %}قالب {{ view.link.template_id | fa }}
+          {% elif view.link.group_ids %}گروه {{ view.link.group_ids | string | fa }}
           {% else %}<span class="badge warn">بدون اتصال</span>{% endif %}
         </td>
-        <td class="li-badge">
-          <div class="status-tags">
-            <span class="badge active">روشن</span>
-            {% if issue %}<span class="badge warn li-hide" title="{{ issue }}">خارج از سقف</span>{% endif %}
-          </div>
-        </td>
+        <td class="li-badge">{{ row_state(([('warn', 'خارج از سقف')] if issue else []) + [('active', 'روشن')]) }}</td>
         <td class="col-actions">
           {% call row_actions() %}
             <a class="btn btn-sm" href="/plans/custom/{{ view.place }}/edit">{{ btn_icon('edit', 'btn-ico') }}ویرایش</a>
@@ -1285,37 +1274,30 @@
       {% set tpl_missing = p.pg_template_id and (p.pg_template_id|int) not in (pg_live_template_ids or []) %}
       {% set pg_empty = (not p.pg_template_id) and not p.pg_group_ids and not p.pg_panel_groups %}
       <tr data-bulk-ops="toggle,delete" data-state="{{ 'on' if p.is_active else 'off' }}"{% if tone %} data-tone="{{ tone }}"{% endif %}>
-        {{ table_select_cell(p.id, (p.data_limit_gb|int|fa) if p.data_limit_gb else '∞') }}
+        {{ table_select_cell(p.id) }}
         <td class="li-title">
           <span class="plan-name-cell">
             <span dir="auto">{{ p.name }}</span>
-            {% if tpl_missing or pg_empty %}<span class="badge warn li-hide" title="این پلن قالب یا گروه پاسارگارد ندارد">منبع ناقص</span>{% endif %}
           </span>
         </td>
         <td class="li-value">{{ p.price | money }} تومان</td>
         <td class="col-hide-sm">{% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</td>
         <td class="li-sub">
-          {#- On phones line two: volume · duration, then the warnings (the category is the group the row sits in). -#}
+          {#- On phones line two: volume · duration (the category is the group the row sits in). -#}
           <span class="li-fold">{% if p.data_limit_gb is not none %}{{ p.data_limit_gb | gb }}{% else %}نامحدود{% endif -%}
-            <span class="li-only">&nbsp;· {% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</span></span>
-          {% if plan_limit_issues and plan_limit_issues.get(p.id) %}<span class="li-only badge warn">خارج از سقف</span>{% endif %}
-          {% if tpl_missing or pg_empty %}<span class="li-only badge warn">منبع ناقص</span>{% endif %}
+            <span class="li-only"> · {% if p.duration_days %}{{ (p.duration_days) | fa }} روز{% else %}نامحدود{% endif %}</span></span>
         </td>
         <td class="li-wide mono col-hide-sm">
           {% if p.pg_template_id %}
-            قالب #{{ p.pg_template_id }}
+            قالب {{ p.pg_template_id | fa }}
             {% if tpl_missing %}<span class="badge warn" title="این قالب در پاسارگارد پیدا نشد">خالی</span>{% endif %}
-          {% elif p.pg_group_ids %}گروه {{ p.pg_group_ids }}
+          {% elif p.pg_group_ids %}گروه {{ p.pg_group_ids | string | fa }}
           {% elif p.pg_panel_groups %}گروه‌های پیش‌فرض پنل
           {% else %}—{% endif %}
         </td>
         <td class="li-badge">
-          <div class="status-tags">
-            {% if p.is_active %}<span class="badge active">روشن</span>{% else %}<span class="badge neutral">خاموش</span>{% endif %}
-            {% if plan_limit_issues and plan_limit_issues.get(p.id) %}
-            <span class="badge warn li-hide" title="{{ plan_limit_issues.get(p.id) }}">خارج از سقف</span>
-            {% endif %}
-          </div>
+          {% set issues = ([('warn', 'منبع ناقص')] if tpl_missing or pg_empty else []) + ([('warn', 'خارج از سقف')] if plan_limit_issues and plan_limit_issues.get(p.id) else []) %}
+          {{ row_state(issues + [('active', 'روشن')] if p.is_active else [('neutral', 'خاموش')] + issues) }}
         </td>
         <td class="col-actions">
           {% call row_actions() %}

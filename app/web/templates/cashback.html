@@ -104,12 +104,12 @@
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'کش‌بک', help='cashback', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-cb-rule-new">{{ act_label('قانون جدید', 'قانون') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-cb-rule-new">{{ act_label('قانون جدید') }}</button>
   {%- endif %}
 {% endcall %}
 
 
-<form method="post" action="/cashback/settings" class="form-stack ds-page-form">
+<form method="post" action="/cashback/settings" class="form-stack ds-page-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_toggle_sec('کش‌بک', 'بخشی از خرید به کیف پول مشتری برمی‌گردد.', 'enabled', 'cb-enabled', settings.enabled) %}
     <div class="ds-grid-2">
@@ -139,7 +139,7 @@
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>قانون‌ها</h2></div>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr>
       <th>نام</th><th>مقدار</th><th class="col-hide-sm">سقف</th><th class="col-hide-sm">خریدها</th><th class="col-status">وضعیت</th>
       <th class="col-actions"><span class="sr-only">اقدام</span></th>

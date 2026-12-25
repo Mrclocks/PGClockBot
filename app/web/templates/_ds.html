@@ -1,5 +1,5 @@
 {# Design-language building blocks (styles: panel-ds.css, behavior: panel-ds.js). #}
-{% from "macros.html" import modal_title %}
+{% from "macros.html" import modal_title, row_actions %}
 {# Imported as icon_svg: ds_modal_head takes a parameter named icon, which would hide the macro. #}
 {% from "_icons.html" import icon as icon_svg, label_icon %}
 
@@ -116,19 +116,32 @@
 </div>
 {%- endmacro %}
 
-{# One item of a list that is not a table: a tap on the row opens its window (ds_modal), «⋯» holds what else can be
-   done (the caller, optional). Without a ``modal`` the row only shows. ``mark`` is one or two characters or an icon; ``state`` is True, False or None. #}
-{% macro item_row(modal, mark, title, sub='', value='', state=none, state_text='', id='') -%}
-<div class="item-row"{% if id %} id="{{ id }}"{% endif %}{% if state is not none %} data-state="{{ 'on' if state else 'off' }}"{% endif %}>
-  <{% if modal %}button type="button" data-modal-open="{{ modal }}"{% else %}div{% endif %} class="item-open">
-    <span class="li-mark" aria-hidden="true">{{ mark }}</span>
-    <span class="item-copy"><strong dir="auto" data-find-text>{{ title }}</strong>{% if sub %}<small>{{ sub }}</small>{% endif %}</span>
-    <span class="item-end">{% if value %}<b>{{ value }}</b>{% endif %}
-      {%- if state_text %}<span class="badge {{ 'active' if state else 'neutral' }}">{{ state_text }}</span>
-      {%- elif state is not none %}<span class="badge {{ 'active' if state else 'neutral' }}">{{ 'روشن' if state else 'خاموش' }}</span>{% endif %}</span>
-  </{{ 'button' if modal else 'div' }}>
-  {%- if caller is defined %}{{ caller() }}{% endif %}
-</div>
+{# A list of things with an edit window: the same table every list is (DESIGN_SYSTEM.md §5), filled with item_row. ``columns``
+   names the parts of a row for its card and the wide screen: name, second line, value, state. #}
+{% macro item_table(columns, count='', id='', search='') -%}
+<div class="card card-flush">{{ search }}<div class="table-wrap"><table class="table-compact table-list-sm li-tap" data-item-list{% if id %} id="{{ id }}"{% endif %}>
+  <thead><tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}<th class="col-actions"><span class="sr-only">اقدام</span></th>
+    <th class="li-head" scope="col"><span class="li-count">{{ count }}</span></th></tr></thead>
+  <tbody>{{ caller() }}</tbody>
+</table></div></div>
+{%- endmacro %}
+
+{# One row of item_table. ``modal`` is the window its card edits it in; the caller holds what else can be done. ``state`` is
+   True, False or None; the usual state is said in the card only, ``state_text`` is another word for it. #}
+{% macro item_row(modal, title, sub='', value='', state=none, state_text='', id='', open_label='ویرایش') -%}
+{%- set others = caller() if caller is defined else '' -%}
+<tr{% if id %} id="{{ id }}"{% endif %}{% if state is not none %} data-state="{{ 'on' if state else 'off' }}"{% endif %}>
+  <td class="li-title"><span dir="auto" data-find-text>{{ title }}</span></td>
+  <td class="li-sub">{{ sub }}</td>
+  <td class="li-value">{{ value }}</td>
+  <td class="li-badge">{% if state is not none %}<span class="badge {{ 'active' if state else 'neutral' }}">{{ state_text or ('روشن' if state else 'خاموش') }}</span>{% endif %}</td>
+  <td class="col-actions">
+    {%- if modal or others %}{% call row_actions() %}
+    {% if modal %}<button type="button" class="btn btn-sm" data-modal-open="{{ modal }}">{{ label_icon(open_label) }}{{ open_label }}</button>{% endif %}
+    {{ others }}
+    {% endcall %}{% endif -%}
+  </td>
+</tr>
 {%- endmacro %}
 
 {# A modal whose body is loaded from the server each time it opens (table-list.js, fragment-form.js). The opener is a

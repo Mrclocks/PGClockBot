@@ -11,7 +11,8 @@ from tests.test_ui_polish_browser_e2e import WEB, _launch, _Pages
 
 LONG = "پلن ویژهٔ سه‌ماههٔ خانوادگی با حجم دویست گیگابایت و اتصال هم‌زمان ده دستگاه برای همهٔ اعضا"
 ROOTS = "".join(f'<link rel="stylesheet" href="/static/{name}">' for name in
-                ("panel.css", "panel-ds.css", "panel-nav-modes.css", "panel-look.css"))
+                ("panel.css", "panel-ds.css", "panel-nav-modes.css", "panel-look.css",
+                 "panel-rows.css"))
 
 
 def _dismiss_button() -> str:
@@ -32,7 +33,7 @@ def _page(theme: str) -> str:
 </div>
 <div class="card"><table class="table-list-sm" id="list"><tbody><tr>
 <td class="li-title"><button type="button" class="cell-user-link" dir="auto">{LONG}</button> <span class="li-only li-id" dir="ltr">(#9103)</span></td></tr></tbody></table></div>
-<div class="user-card-row-actions-grid" id="grid"><form><button class="btn btn-sm">تمدید</button></form>
+<div class="card-rows page-more-rows" id="grid"><form><button class="btn btn-sm">تمدید</button></form>
 <form><button class="btn btn-sm btn-danger">غیرفعال‌سازی حساب</button></form>
 <form><button class="btn btn-sm btn-danger">مسدود</button></form></div>
 <a class="topbar-inbox" href="/inbox"><span class="topbar-inbox-count">۱</span></a>
@@ -125,7 +126,7 @@ class UiRulesTests(unittest.IsolatedAsyncioTestCase):
                 self.assertGreater(got["dangerSpread"], 12, "a dangerous button stays red")
                 self.assertEqual((got["area"], got["title"]), ("22px", "700"))
                 self.assertEqual(got["dismiss"], "پنهان کن")
-                self.assertEqual((got["outside"], got["gridGap"]), (0, 8), "user card buttons are whole, 8 apart")
+                self.assertEqual((got["outside"], got["gridGap"]), (0, 0), "actions in a card are whole rows of one box")
                 self.assertEqual(got["bell"], "۵", "the bell follows the home page's «همهٔ … مورد»")
                 self.assertEqual(got["option"], {"cut": True, "dots": "ellipsis"})
                 self.assertEqual(got["name"], {"cut": True, "dots": "ellipsis", "lines": 1})

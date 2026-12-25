@@ -172,10 +172,10 @@ class UserPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
         self.fetch.assert_not_awaited()
 
-    async def test_the_card_shows_the_initial_and_points_at_the_scoped_photo(self) -> None:
+    async def test_the_card_points_at_the_scoped_photo_and_draws_no_letter_in_its_place(self) -> None:
         response = await self.client.get(f"/users/{CUSTOMER}/card")
         self.assertIn(f'src="/users/{CUSTOMER}/photo"', response.text)
-        self.assertIn("<span>C</span>", response.text)
+        self.assertNotIn("<span>C</span>", response.text)
 
 
 class FakeBot:

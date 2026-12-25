@@ -8,7 +8,7 @@
 </nav>
 
 {% if section == 'alerts' %}
-<form method="post" action="/notifications" class="settings-form notify-form">
+<form method="post" action="/notifications" class="settings-form notify-form" data-autosave>
   <div class="card settings-card">
     <div class="notify-list ui-switch-list">
     {% for key, title, help, default in notify_items %}
@@ -31,17 +31,19 @@
 </form>
 
 {% if tab_groups %}
-<form method="post" action="/settings?tab=notifications" enctype="multipart/form-data" class="settings-form" id="settings-form-operations">
+<form method="post" action="/settings?tab=notifications" enctype="multipart/form-data" class="settings-form" id="settings-form-operations" data-autosave>
   {% for group_name in tab_groups %}
   {% set fields = groups[group_name] %}
+  <section class="settings-group">
+  {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2 class="hub-group-title">{{ group_name }}</h2>{% endif %}
   <div class="card settings-card">
-    {% if tab_groups|length > 1 and group_name != groups[group_name][0][1] %}<h2>{{ group_name }}</h2>{% endif %}
     <div class="settings-grid">
     {% for field in fields %}
       {% include "_settings_field.html" %}
     {% endfor %}
     </div>
   </div>
+  </section>
   {% endfor %}
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره گزارش و عملیات</button>
@@ -83,7 +85,7 @@
 
 {% call ds_sec('اعلان‌های این ربات', sid='notify-bot-routes') %}
   <p class="ds-note">{{ ico('info') }}<span>رسید و تیکت همیشه از ربات اصلی می‌آید.</span></p>
-  <form method="post" action="/notifications/bot/routes" class="form-stack">
+  <form method="post" action="/notifications/bot/routes" class="form-stack" data-autosave>
     <div class="ui-switch-list">
     {% for item in notify_bot_items|default([]) %}
       {{ ds_switch(item.route, item.title, help=('از ربات اعلان' if item.enabled else 'این هشدار در «هشدارها» خاموش است'), checked=item.routed) }}

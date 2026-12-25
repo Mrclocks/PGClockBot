@@ -31,7 +31,7 @@ CASES = {
     "Zx9 whatever": UNKNOWN_REASON,
     "": UNKNOWN_REASON,
 }
-NOTE = re.compile(r'<td class="li-more li-note[^"]*"[^>]*>(.*?)</td>', re.S)
+NOTE = re.compile(r'<span class="li-note">(.*?)</span>', re.S)
 
 
 class FailureReasonTests(RoutesHarness):

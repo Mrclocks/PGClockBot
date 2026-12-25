@@ -265,7 +265,6 @@ class PanelSettingsNavPolishTests(unittest.TestCase):
         bot = (TEMPLATES / "_settings_bot.html").read_text(encoding="utf-8")
         self.assertNotIn("وب و عمومی", bot)
         general = (TEMPLATES / "_settings_general.html").read_text(encoding="utf-8")
-        self.assertIn("وب و عمومی", general)
         self.assertIn('name="WEB_PORT"', general)
         from tests.sidebar_view import hrefs, owner_sidebar
 

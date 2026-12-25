@@ -1,0 +1,20 @@
+{% from "_icons.html" import icon %}
+{% from "macros.html" import empty_state %}
+{# What an empty kind of work says: that it is empty, and which other kinds do have someone waiting. #}
+{% macro waiting_empty(finance_tab, access, counts, text, icon_name) -%}
+<div class="card">{{ empty_state(text, icon_name) }}</div>
+{%- set busy = namespace(rows=[]) %}
+{%- for tab in access.action_tabs() if tab.key != finance_tab and counts and counts[tab.key] is defined and counts[tab.key] %}
+{%- set busy.rows = busy.rows + [tab] %}
+{%- endfor %}
+{%- if busy.rows %}
+<section class="card-group waiting-else">
+  <h2 class="card-group-title">جای دیگر منتظر شما</h2>
+  <div class="card-rows">
+    {%- for tab in busy.rows %}
+    <a class="card-row" href="{{ tab.href }}"><span class="card-row-name is-subject"><span>{{ tab.label }}</span></span><span class="card-row-value">{{ counts[tab.key] | num }}</span>{{ icon('chev', 'card-row-end') }}</a>
+    {%- endfor %}
+  </div>
+</section>
+{%- endif %}
+{%- endmacro %}

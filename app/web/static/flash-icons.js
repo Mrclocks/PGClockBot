@@ -4,11 +4,12 @@
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
+  // Bare marks: the circle around them is the icon's own box.
   const PATHS = {
-    ok: ["M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M8 12.2l2.8 2.8L16.5 9"],
-    warn: ["M12 4l9 16H3z", "M12 10v4M12 17h.01"],
-    info: ["M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0", "M12 11v5M12 8h.01"],
-    err: ["M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0", "M9 9l6 6M15 9l-6 6"],
+    ok: ["M5.5 12.5l4.5 4.5L18.5 8"],
+    warn: ["M12 5v8.5M12 18.5h.01"],
+    info: ["M12 11v8M12 5.5h.01"],
+    err: ["M12 5v8.5M12 18.5h.01"],
   };
 
   function toneOf(flash) {
@@ -22,8 +23,8 @@
     box.setAttribute("data-flash-tone", tone);
     const svg = doc.createElementNS(SVG_NS, "svg");
     const attributes = {
-      viewBox: "0 0 24 24", width: "15", height: "15", fill: "none", stroke: "currentColor",
-      "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round",
+      viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", stroke: "currentColor",
+      "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round",
     };
     Object.keys(attributes).forEach((name) => svg.setAttribute(name, attributes[name]));
     PATHS[tone].forEach((d) => {

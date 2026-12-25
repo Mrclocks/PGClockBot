@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, empty_state %}
+{% from "macros.html" import person_tag, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}درخواست‌های نمایندگی{% endblock %}
 {% block content %}
@@ -12,38 +12,38 @@
     {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} درخواست رد شوند؟ هزینهٔ پرداخت‌شده به کیف پول متقاضی برمی‌گردد.', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-item-list data-bulk-select>
     <thead>
-      <tr>{{ table_select_head() }}<th class="col-id">#</th><th class="col-user">کاربر</th><th class="col-hide-sm col-name">پلن</th><th class="col-amount">مبلغ</th><th class="col-status">وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ apps | length | num }} درخواست</span></th></tr>
+      <tr>{{ table_select_head() }}<th class="col-id">#</th><th class="col-user">کاربر</th><th class="col-hide-sm col-name">پلن</th><th class="col-amount">مبلغ</th><th class="col-status">وضعیت</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count" data-select-count>{{ apps | length | num }} درخواست</span>{{ list_select_button() }}</th></tr>
     </thead>
     <tbody>
     {% for a in apps %}
       <tr data-bulk-ops="{% if a.status == 'awaiting_approval' %}approve,reject{% elif a.status == 'pending_payment' %}reject{% endif %}">
-        {{ table_select_cell(a.id, ((a.user.full_name or a.user.username or '؟') if a.user else '؟')|trim|first) }}
-        <td class="mono">{{ a.id }}</td>
+        {{ table_select_cell(a.id) }}
+        <td class="mono">{{ a.id | fa }}</td>
         <td class="li-title">
-          {{ user_card_link(a.user.id if a.user else none, (a.user.full_name or a.user.username or '—') if a.user else '—', 'applications', context='درخواست ' ~ (a.id | num)) }}
+          {{ user_card_link(a.user.id if a.user else none, (a.user.full_name or a.user.username or a.user.telegram_id) if a.user else '—', 'applications', context='درخواست ' ~ (a.id | num)) }}{{ person_tag((person_tags or {}).get(a.user.id) if a.user else none) }}
           <br class="li-hide"><small class="muted mono li-hide">{{ a.user.telegram_id if a.user else '' }}</small>
         </td>
-        <td class="col-hide-sm li-sub">{% if a.user %}<bdi class="li-only" dir="ltr">{{ a.user.telegram_id }}</bdi>{% endif %}<span>{{ a.plan.name if a.plan else '—' }}</span>{% if a.requested_username %} <small class="muted mono" dir="ltr" title="نام کاربری درخواستی">{{ a.requested_username }}</small>{% endif %} <span class="li-only">· درخواست <bdi dir="ltr">#{{ a.id }}</bdi></span></td>
-        <td class="mono li-value">{{ (a.plan.price if a.plan else 0) | money }}</td>
+        <td class="col-hide-sm li-sub"><span class="li-only">درخواست {{ a.id | fa }}</span>{% if a.plan %}<span>{{ a.plan.name }}</span>{% endif %}{% if a.requested_username %} <small class="muted mono" dir="ltr" title="نام کاربری درخواستی">{{ a.requested_username }}</small>{% endif %}</td>
+        <td class="mono li-value">{{ (a.plan.price if a.plan else 0) | money }} <span class="li-only">تومان</span></td>
         <td class="li-badge">
           {% if a.status == 'awaiting_approval' %}<span class="badge pending">منتظر تأیید</span>
           {% elif a.status == 'pending_payment' %}<span class="badge pending">منتظر پرداخت</span>
-          {% elif a.status == 'approved' %}<span class="badge approved">تأیید شده</span>
-          {% elif a.status == 'rejected' %}<span class="badge rejected">رد شده</span>
-          {% elif a.status == 'cancelled' %}<span class="badge">لغو شده</span>
+          {% elif a.status == 'approved' %}<span class="badge approved">تأییدشده</span>
+          {% elif a.status == 'rejected' %}<span class="badge rejected">ردشده</span>
+          {% elif a.status == 'cancelled' %}<span class="badge neutral">لغوشده</span>
           {% else %}<span class="badge">{{ a.status }}</span>{% endif %}
         </td>
         <td class="col-actions">
           {% if a.status == 'awaiting_approval' %}
           {% call row_actions() %}
           <form method="post" action="/resellers/applications/{{ a.id }}/approve" data-confirm="این درخواست نمایندگی تأیید شود؟" data-confirm-title="تأیید درخواست" data-confirm-label="تأیید"><button class="btn btn-sm" type="submit">{{ btn_icon('check', 'btn-ico') }}تأیید</button></form>
-          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="این درخواست رد شود؟ اگر هزینه‌ای پرداخت شده باشد به کیف پول متقاضی برمی‌گردد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد</button></form>
+          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="این درخواست رد شود؟ اگر هزینه‌ای پرداخت شده باشد به کیف پول متقاضی برمی‌گردد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد</button></form>
           {% endcall %}
           {% elif a.status == 'pending_payment' %}
           {% call row_actions() %}
-          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="درخواست منتظر پرداخت رد/لغو شود؟ کاربر می‌تواند دوباره درخواست بدهد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد / لغو</button></form>
+          <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="درخواست منتظر پرداخت رد/لغو شود؟ کاربر می‌تواند دوباره درخواست بدهد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد / لغو</button></form>
           {% endcall %}
           {% else %}
           <span class="muted li-hide">—</span>

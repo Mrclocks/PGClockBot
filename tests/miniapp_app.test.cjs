@@ -69,13 +69,13 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 test("service times and usage read in Persian digits and calendar", async () => {
-  const detail = service(7, { traffic: "27.9 از 30 گیگ", expire_days_label: "3 روز", expire: "2026/10/26 · 3 روز",
+  const detail = service(7, { traffic: "2.1 از 30 گیگ", traffic_left_of: "27.9 از 30 گیگ", expire_days_label: "3 روز", expire: "2026/10/26 · 3 روز",
     expire_at: "2026-10-26T12:00:00+00:00", online_at: "2026-10-24T08:00:00+00:00" });
   const env = await boot({ routes: router([[/GET \/api\/mini\/service\/7$/, () => ({ status: 200, body: { service: detail } })]]) });
   env.mini.app.go("service", { serviceId: 7 });
   await settle();
   const html = env.element("root").innerHTML;
-  assert.ok(html.includes("۲۷٫۹ از ۳۰ گیگ") && html.includes("۳ روز"));
+  assert.ok(/<bdi>۲۷٫۹<\/bdi> <small>از ۳۰ گیگ<\/small>/.test(html));
   assert.ok(!/2026|منقضی/.test(html), "no Gregorian date and no 'expired' on the last connection");
   assert.ok(html.includes("۱۴۰۵"), "dates use the Persian calendar");
 });
@@ -110,14 +110,14 @@ test("Telegram's top insets apply only while the app is fullscreen", async () =>
   assert.equal(attrs["data-fullscreen"], "0");
 });
 
-test("launch reads only /me and escapes customer text", async () => {
+test("launch reads /me and, once, the service the home opens on, and escapes customer text", async () => {
   const env = await boot({ routes: router() });
-  assert.deepEqual(env.calls.map((c) => c.url), ["/api/mini/me"]);
+  assert.deepEqual(env.calls.map((c) => c.url), ["/api/mini/me", "/api/mini/service/7"]);
   assert.equal(env.calls[0].headers["X-Telegram-Init-Data"], "query_id=x&hash=y");
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img src=x"));
   assert.ok(!html.includes("<img src=x"));
-  assert.ok(html.includes('<bdi>۵۰۰٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "the balance with its unit beside it");
+  assert.ok(html.includes("<bdi>۵۰۰٬۰۰۰</bdi>\u00a0<small>تومان</small>"), "the balance with its unit beside it");
   assert.ok(env.element("nav").innerHTML.includes('aria-current="page"'));
 });
 
@@ -460,12 +460,38 @@ test("subscription links: only http(s) opens and copy flashes its label", async 
 });
 
 test("on-hold and unknown services never read as unlimited", async () => {
-  const { expireDaysLabel } = loadMiniApp({ routes: router() }).mini.render;
-  assert.equal(expireDaysLabel({ status: "on_hold", expire_days: null }), "پس از اتصال");
-  assert.equal(expireDaysLabel({ pending_start: true, status: "active" }), "پس از اتصال");
-  assert.equal(expireDaysLabel({ status: "active", error: "timeout" }), "—");
-  assert.equal(expireDaysLabel({ status: "—" }), "—");
-  assert.equal(expireDaysLabel({ status: "active", expire_days_label: "۳ روز" }), "۳ روز");
+  const { timeLeft, serviceLeftHtml, serviceState } = loadMiniApp({ routes: router() }).mini.render;
+  assert.equal(timeLeft({ status: "on_hold", expire_days: null }), null);
+  assert.equal(serviceState({ status: "on_hold" })[0], "شروع نشده");
+  assert.equal(timeLeft({ status: "active", error: "timeout" }), null);
+  assert.equal(timeLeft({ status: "—", expire_days_label: "—" }), null);
+  assert.equal(serviceState({ status: "—" })[0], "نامعلوم");
+  assert.equal(serviceLeftHtml({ status: "—", traffic: "—", expire_days_label: "—" }), "");
+  assert.equal(timeLeft({ status: "active", expire_days: 3 }).text, "۳ روز");
+  assert.equal(timeLeft({ status: "active", expire_days: null, expire_days_label: "نامحدود" }).text, "بدون پایان");
+});
+
+test("the last day is told in hours, and never as zero days", async () => {
+  const { timeLeft } = loadMiniApp({ routes: router() }).mini.render;
+  const inMinutes = (m) => new Date(Date.now() + m * 60000).toISOString();
+  assert.equal(timeLeft({ status: "active", expire_days: 1, expire_at: inMinutes(5 * 60 + 10) }).text, "۵ ساعت");
+  assert.equal(timeLeft({ status: "active", expire_days: 1, expire_at: inMinutes(20) }).text, "کمتر از ۱ ساعت");
+});
+
+test("a list says امروز, دیروز or فردا with the time, any other day by its date; details say both", async () => {
+  const { formatDateTime, formatMoment } = loadMiniApp({ routes: router() }).mini.core;
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  assert.equal(formatDateTime("2026-12-24T11:00:00Z", now), "امروز ۱۴:۳۰");
+  assert.equal(formatDateTime("2026-12-23T05:45:00Z", now), "دیروز ۰۹:۱۵");
+  assert.equal(formatDateTime("2026-12-25T06:30:00Z", now), "فردا ۱۰:۰۰");
+  assert.equal(formatDateTime("2026-12-20T06:30:00Z", now), "۱۴۰۵/۰۹/۲۹");
+  assert.equal(formatMoment("2026-12-24T11:00:00Z"), "۱۴۰۵/۱۰/۰۳ · ۱۴:۳۰");
+  assert.equal(formatDateTime("nonsense", now), "");
+});
+
+test("only a decimal mark becomes «٫»; the full stop of a sentence stays", async () => {
+  const { faDigits } = loadMiniApp({ routes: router() }).mini.core;
+  assert.equal(faDigits("1.5 گیگ مانده است. بعد از 30 روز."), "۱٫۵ گیگ مانده است. بعد از ۳۰ روز.");
 });
 
 test("server errors in English are not shown to the customer", async () => {

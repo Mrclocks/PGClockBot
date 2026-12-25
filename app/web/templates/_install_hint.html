@@ -1,0 +1,69 @@
+{# «نصب روی گوشی»: one row on the first page after signing in, and the window with the steps for this device
+   (DESIGN_SYSTEM.md §7-7). Both stay hidden until install-hint.js says that the panel can be installed here; it also
+   remembers «بستن» for 30 days. The page that shows the row also calls install_window(), outside any part that the
+   page draws again. #}
+{% from "_icons.html" import icon, icon_tile %}
+{% from "_ds.html" import ds_modal_head %}
+
+{% macro install_card() -%}
+<section class="ds install-hint" aria-label="نصب پنل روی این دستگاه">
+  <div class="hub-list"><div class="hub-row">
+    {{ icon_tile('phone', class_name='hub-ico') }}
+    <span class="hub-text"><span class="hub-label">نصب پنل</span><span class="hub-desc">مثل یک اپ، بدون نوار مرورگر</span></span>
+    <button type="button" class="btn btn-sm" data-install-open>{{ icon('download', 'btn-ico') }}نصب</button>
+    <button type="button" class="icon-btn install-hint-close" data-install-close aria-label="بستن پیشنهاد نصب">{{ icon('close') }}</button>
+  </div></div>
+</section>
+{%- endmacro %}
+
+{# One browser part drawn small: `url` an address bar with a round button in it or beside it, `item` one menu row, `bar`
+   the top bar of a Mac, `ask` the last question. What to tap is blue. Only a picture: the sentence above it says it. #}
+{% macro install_pic(kind, value='') -%}
+<span class="install-pic" dir="ltr" aria-hidden="true">
+  {%- if kind == 'url-in' %}<span class="install-url"><span>panel.example.com</span><i>{{ icon(value) }}</i></span>{{ icon('dots-v') }}
+  {%- elif kind == 'url-by' %}<span class="install-url"><span>panel.example.com</span></span><i>{{ icon(value) }}</i>
+  {%- elif kind == 'item' %}<span class="install-item"><span>{{ value }}</span>{{ icon('plus-square') }}</span>
+  {%- elif kind == 'bar' %}<b>Safari</b><mark>{{ value }}</mark><span>Edit</span><span>View</span>
+  {%- else %}<span class="install-cancel">Cancel</span><mark>{{ value }}</mark>{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro install_steps(platform, about, steps) -%}
+<div class="install-guide" data-install-steps="{{ platform }}" hidden>
+  <p class="muted">{{ about }}</p>
+  <ol class="card install-steps">
+    {%- for title, kind, value in steps %}
+    <li><span class="install-step"><b aria-hidden="true">{{ loop.index | num }}</b><strong>{{ title }}</strong></span>{{ install_pic(kind, value) }}</li>
+    {%- endfor %}
+  </ol>
+</div>
+{%- endmacro %}
+
+{% macro install_window(logo='/static/logo.png') -%}
+<link rel="stylesheet" href="/static/panel-install.css?v={{ asset_v('panel-install.css') if asset_v is defined else app_version }}" />
+<div class="ui-modal ds" id="modal-install" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
+    {{ ds_modal_head('phone', 'نصب پنل', 'modal-install-title') }}
+    <div class="ds-body">
+      <img class="install-app" src="{{ logo }}" alt="" width="76" height="76" />
+      {{ install_steps('ios', 'آیکونش کنار بقیهٔ اپ‌ها می‌آید', [
+        ('دکمهٔ اشتراک‌گذاری را بزنید؛ اگر نیست، اول «•••»', 'url-by', 'share'),
+        ('این ردیف را بزنید', 'item', 'Add to Home Screen'),
+        ('Add را بزنید', 'ask', 'Add')]) }}
+      {{ install_steps('android', 'آیکونش کنار بقیهٔ اپ‌ها می‌آید', [
+        ('منوی مرورگر را باز کنید', 'url-by', 'dots-v'),
+        ('این ردیف را بزنید؛ شاید Install app باشد', 'item', 'Add to Home screen'),
+        ('Install را بزنید', 'ask', 'Install')]) }}
+      {{ install_steps('mac', 'در پنجرهٔ خودش باز می‌شود و در Dock می‌ماند', [
+        ('بالای صفحه، File را باز کنید', 'bar', 'File'),
+        ('این ردیف را بزنید', 'item', 'Add to Dock…'),
+        ('Add را بزنید', 'ask', 'Add')]) }}
+      {{ install_steps('desktop', 'در پنجرهٔ خودش باز می‌شود، بدون نوار مرورگر', [
+        ('این آیکون را در نوار نشانی بزنید', 'url-in', 'download'),
+        ('Install را بزنید', 'ask', 'Install')]) }}
+    </div>
+  </div>
+</div>
+<script src="/static/install-hint.js?v={{ asset_v('install-hint.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{%- endmacro %}

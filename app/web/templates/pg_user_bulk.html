@@ -90,9 +90,9 @@
 </div>
 {% endif %}
 
-<div class="card ds">
-  <div class="form-stack">
-    <h2 class="ds-sec-title">عملیات قبلی</h2>
+<section class="ds settings-group">
+  <h2 class="hub-group-title">عملیات قبلی</h2>
+  <div class="card"><div class="form-stack">
     {% if history %}
     <ul class="bc-lines">
       {% for row in history %}
@@ -110,6 +110,6 @@
     {% else %}
     {{ empty_state('هنوز عملیات گروهی اجرا نشده است.', 'users') }}
     {% endif %}
-  </div>
-</div>
+  </div></div>
+</section>
 {% endblock %}

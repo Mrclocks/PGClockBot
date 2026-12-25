@@ -248,7 +248,7 @@ class CleanupRoutesTests(CleanupCase):
                                cleanup_error_at=NOW)
         response = await self.call_as(SHOP_SESSION, "GET", "/service-cleanup")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("چرا سرویس‌های سررسیده هنوز حذف نشده‌اند", response.text)
+        self.assertIn("سررسیده‌هایی که حذف نشده‌اند", response.text)
         self.assertIn("حذف در پنل انجام نشد", response.text)
         self.assertNotIn("پنل برای این سرویس جواب نداد", response.text)
 

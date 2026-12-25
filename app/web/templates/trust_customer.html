@@ -1,36 +1,34 @@
 {% extends "base.html" %}
+{% from "_card_rows.html" import card_group, card_fact, card_copy %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state, num_stepper %}
 {% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
-{% from "_trust.html" import trust_badge, trust_delta %}
+{% from "_trust.html" import trust_delta %}
 {% set name = customer.full_name or customer.username or customer.telegram_id %}
 {% block title %}اعتماد مشتری{% endblock %}
 {% block content %}
 <div class="ds">
 {% call(slot) page_header('payments', 'اعتماد مشتری', help='trust', back='/trust', back_label='اعتماد مشتریان') %}
   {%- if slot == 'primary' and can_change %}
-  <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', 'امتیاز', icon_name='edit') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', icon_name='edit') }}</button>
   {%- endif %}
 {% endcall %}
 {% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
-{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+{% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
 
-<div class="card">
-  <div class="card-flush-head"><h2 dir="auto">{{ name }}</h2>{{ trust_badge(trust) }}</div>
-  <div class="user-card"><section class="edit-section user-card-stats" aria-label="خلاصهٔ اعتماد"><dl>
-    <div><dt>امتیاز</dt><dd>{{ trust.score | num }} <small>از ۱۰۰</small></dd></div>
-    <div><dt>رسید ردشده</dt><dd>{{ trust.rejections | num }}</dd></div>
-    <div><dt>رسید جعلی</dt><dd>{{ trust.fakes | num }}</dd></div>
-    <div><dt>شناسهٔ تلگرام</dt><dd><small><bdi dir="ltr">{{ customer.telegram_id or '—' }}</bdi></small></dd></div>
-  </dl></section></div>
-  {% if fakes_elsewhere %}
-  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر {{ fakes_elsewhere | num }} رسید جعلی از او ثبت کرده‌اند.</span></div>
-  {% endif %}
-</div>
+{% call card_group(name) %}
+  {{ card_fact('امتیاز', trust.score | num, unit='از ' ~ (100 | num), sub=trust.label, tone='warn' if trust.is_low else '') }}
+  {{ card_fact('رسید ردشده', trust.rejections | num) }}
+  {{ card_fact('رسید جعلی', trust.fakes | num) }}
+  {% if customer.telegram_id %}{{ card_copy('آیدی تلگرام', customer.telegram_id) }}{% endif %}
+{% endcall %}
+{% if fakes_elsewhere %}
+<div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر {{ fakes_elsewhere | num }} رسید جعلی از او ثبت کرده‌اند.</span></div>
+{% endif %}
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>سابقه</h2></div>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr>
       <th>مورد</th><th>اثر</th><th>ثبت</th><th class="col-hide-sm">توضیح</th><th class="col-status">وضعیت</th>
       <th class="col-actions"><span class="sr-only">اقدام</span></th>

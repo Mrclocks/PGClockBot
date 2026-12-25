@@ -287,7 +287,7 @@ class CardButtonTests(unittest.TestCase):
         health.reset()
         health.record_success(0.05)
         html = self._render(health.snapshot())
-        self.assertIn("عادی", html)
+        self.assertIn("سلامت ارتباط با پاسارگارد", html)
         self.assertNotIn("ارتباط مجدد", html)
         self.assertNotIn('action="/pg-link/reconnect"', html)
 

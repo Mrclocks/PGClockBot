@@ -159,6 +159,9 @@ class DemoUserTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(dashboard["pending"], 2)
         platform = await bot_panel_summary(self.session)
         self.assertEqual(platform["services"], 1)
+        # The same people «گزارش» counts: the two pages must not disagree about how many customers there are.
+        report = await build_finance_report(self.session, reseller_id=None)
+        self.assertEqual(platform["users"], report["ops"]["total_users"])
         self.assertEqual(platform["pending"], 2)
         self.assertEqual((await bot_dashboard_summary(self.session))["pending_orders"], 1)
         self.assertEqual((await admin_customer_counts(self.session))["orders"], 2)

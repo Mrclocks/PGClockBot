@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from app.services.date_display import format_date, format_month
+from app.services.date_display import format_date, format_moment, format_month
 from app.services.formatting import (
     format_bytes,
     format_bytes_ratio,
@@ -59,6 +59,11 @@ def display_datetime(value: Any) -> str:
     return _date_text(value, lambda moment: format_date(moment, with_time=True))
 
 
+def display_moment(value: Any) -> str:
+    """«امروز ۱۴:۳۰» or «دیروز ۰۹:۱۵»; any other day is its date alone. For the end of a list row."""
+    return _date_text(value, format_moment)
+
+
 def display_month(value: Any) -> str:
     return _date_text(value, format_month)
 
@@ -74,4 +79,5 @@ WEB_NUMBER_FILTERS: dict[str, Callable[..., str]] = {
     "date": display_date,
     "datetime": display_datetime,
     "month": display_month,
+    "moment": display_moment,
 }

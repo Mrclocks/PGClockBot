@@ -1,8 +1,8 @@
-"""REAL browser E2E: a button looks the same inside a notice as anywhere else (DESIGN_SYSTEM.md, هشدارها).
+"""REAL browser E2E: every button inside a notice is the same neutral capsule (DESIGN_SYSTEM.md §6-3).
 
-A notice is a card whose icon alone carries the severity. Its buttons used to take the notice's colour, so the same
-action was yellow in one place and brand-coloured in another; now a main, neutral or red button is one colour everywhere,
-with any brand colour.
+A notice is a tinted box whose tint and icon carry the severity. A brand-coloured, green or yellow button on that tint
+fought with it, so whatever the button does it is one plain capsule there, with any brand colour; only a red action
+keeps its red words.
 """
 
 from __future__ import annotations
@@ -64,14 +64,17 @@ class NoticeButtonToneTests(unittest.TestCase):
                 finally:
                     browser.close()
 
-    def test_every_button_keeps_its_colour_inside_every_notice(self) -> None:
-        pairs = {"warn-btn": "plain", "warn-ok": "plain-ok", "warn-danger": "plain-danger", "warn-ghost": "plain-ghost",
-                 "err-btn": "plain", "ok-btn": "plain"}
+    def test_every_button_is_one_neutral_capsule_inside_every_notice(self) -> None:
         for theme, brand in (("dark", ""), ("light", ""), ("dark", "purple")):
             colours = self._colours(theme, brand)
-            for inside, outside in pairs.items():
-                with self.subTest(theme=theme, brand=brand, button=inside):
-                    self.assertEqual(colours[inside], colours[outside])
+            capsule = colours["warn-btn"]
+            self.assertEqual(capsule["text"], "255,255,255" if theme == "dark" else "0,0,0")
+            self.assertNotIn(capsule["fill"], (colours["main"], colours["warn"]["fill"]))
+            for button in ("warn-ok", "warn-warn", "warn-ghost", "err-btn", "ok-btn"):
+                with self.subTest(theme=theme, brand=brand, button=button):
+                    self.assertEqual(colours[button], capsule)
+            with self.subTest(theme=theme, brand=brand, button="warn-danger"):
+                self.assertNotEqual(colours["warn-danger"]["text"], capsule["text"])
 
     def test_the_main_button_wears_the_brand_and_the_red_one_does_not(self) -> None:
         for theme, brand in (("dark", ""), ("light", ""), ("dark", "purple")):
@@ -80,10 +83,12 @@ class NoticeButtonToneTests(unittest.TestCase):
                 self.assertEqual(colours["plain"]["fill"], colours["main"])
                 self.assertNotEqual(colours["plain-danger"]["fill"], colours["main"])
 
-    def test_the_three_notices_share_one_box(self) -> None:
-        colours = self._colours("light")
-        self.assertEqual(colours["warn"], colours["err"])
-        self.assertEqual(colours["warn"], colours["ok"])
+    def test_each_severity_has_its_own_tint_and_the_same_text_colour(self) -> None:
+        for theme in ("light", "dark"):
+            colours = self._colours(theme)
+            with self.subTest(theme=theme):
+                self.assertEqual(len({colours[kind]["fill"] for kind in ("warn", "err", "ok")}), 3)
+                self.assertEqual(len({colours[kind]["text"] for kind in ("warn", "err", "ok")}), 1)
 
 
 if __name__ == "__main__":

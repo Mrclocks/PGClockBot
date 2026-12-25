@@ -1,15 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
+{% from "macros.html" import person_tag, switch, oversell_create_switch, children_right_field, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
+{% from "_edit_window.html" import edit_window, edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers') %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', own_search=true) %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-reseller-settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</button>
   <form method="post" action="/resellers/roles/safe"
@@ -48,12 +49,12 @@
 {% endif %}
 
 {% if oversold_shop_ids %}
-<div class="flash warn"><p class="flash-copy">حجم این نماینده‌ها از سقف بیشتر است: {% for sid in oversold_shop_ids %} <a href="/resellers/{{ sid }}/edit">#{{ sid }}</a>{% if not loop.last %}، {% endif %} {% endfor %}</p></div>
+<div class="flash warn"><p class="flash-copy">حجم این نماینده‌ها از سقف بیشتر است: {% for sid in oversold_shop_ids %} <a href="/resellers/{{ sid }}/edit">{{ sid | fa }}</a>{% if not loop.last %}، {% endif %} {% endfor %}</p></div>
 {% endif %}
 
 {% if identity_issues %}
 <div class="flash warn"><div class="flash-copy">
-  <p>حساب پاسارگارد این نماینده‌ها درست وصل نیست: {% for item in identity_issues %}<a href="/resellers/{{ item.user_id }}/edit"{% if item.issue == 'no_pg_admin' %} title="ادمین پاسارگارد ندارد"{% else %} title="نام ورود به وب با ادمین پاسارگارد یکی نیست"{% endif %}>{{ item.web_username or ('#' ~ item.user_id) }}</a>{% if not loop.last %}، {% endif %}{% endfor %}</p>
+  <p>حساب پاسارگارد این نماینده‌ها درست وصل نیست: {% for item in identity_issues %}<a href="/resellers/{{ item.user_id }}/edit"{% if item.issue == 'no_pg_admin' %} title="ادمین پاسارگارد ندارد"{% else %} title="نام ورود به وب با ادمین پاسارگارد یکی نیست"{% endif %}>{{ item.web_username or (item.user_id | fa) }}</a>{% if not loop.last %}، {% endif %}{% endfor %}</p>
 </div></div>
 {% endif %}
 
@@ -80,7 +81,7 @@
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm" data-sortable data-bulk-select>
+  <table class="table-compact table-list-sm li-tap" data-sortable data-bulk-select>
     <thead>
       <tr>
         {{ table_select_head() }}
@@ -96,49 +97,35 @@
         <th class="col-hide-sm" data-sort-type="text">راه‌اندازی</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ rows | length | num }} نماینده</span>
-          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
-        </th>
+          <span class="li-count" data-select-count>{{ rows | length | num }} نماینده</span>
+          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for u, p in rows %}
       {% set usage = (reseller_usage or {}).get(u.id) or {} %}
       {% set turned_off = u.id in child_links and not child_links[u.id].is_on %}
+      {% set oversold = oversold_shop_ids and u.id in oversold_shop_ids %}
       {% set telegram_text = u.telegram_id if u.telegram_id > 0 else 'بدون تلگرام' %}
       <tr data-bulk-ops="grant_miniapp,delete_reseller,delete_user">
-        {{ table_select_cell(u.id, (u.full_name or u.username or '؟')|trim|first) }}
+        {{ table_select_cell(u.id) }}
         <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
-          <div class="cell-name">
-            <span class="cell-name-primary">
-              {% set tag = color_tag_meta(u.color_tag) if color_tag_meta is defined else none %}
-              {% set oversold = oversold_shop_ids and u.id in oversold_shop_ids %}
-              {{ user_card_link(u.id, u.full_name or u.username or '—', 'resellers', title=true, context='این نماینده') }}
-              {% if tag %}<span class="badge badge-risk-tag li-hide" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
-              {% if oversold %}
-              <span class="badge rejected li-hide">تجاوز از سقف حجم</span>
-              {% endif %}
-            </span>
-          </div>
+          {{ user_card_link(u.id, u.full_name or u.username or u.telegram_id, 'resellers', title=true, context='این نماینده') }}{{ person_tag((person_tags or {}).get(u.id)) }}
         </td>
         <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi>{{ telegram_text }}</bdi></td>
         <td class="col-hide-sm" data-sort-value="{{ u.role }}">
           {{ role_tag(u) }}
         </td>
         <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
-          {#- On phones line two: billing mode, the tags that matter and the bot (or the Telegram id without one). -#}
-          {% if (p.billing_mode or 'fixed') == 'payg' %}
-          <span class="badge info">PAYG</span>
-          {% else %}
-          <span class="badge fixed">ثابت</span>
-          {% endif %}
-          {% if oversold %}<span class="li-only badge rejected">تجاوز از سقف حجم</span>{% endif %}
-          {% if tag and tag.key != color_tag_meta(none).key %}<span class="li-only badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
-          <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text }}{% endif %}</bdi>
+          {#- On phones line two: what is wrong with the shop, how many users it has, its bot. -#}
+          {% if oversold %}<span class="badge rejected">تجاوز از سقف حجم</span>{% endif %}
+          <span class="li-hide">{{ 'PAYG' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
+          {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | fa }}</bdi> کاربر</span>{% endif %}
+          <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text | string | fa }}{% endif %}</bdi>
         </td>
-        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
+        <td class="li-hide" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
           {% if shop_holds.get(u.id) %}
-          <span class="badge blocked">غیرفعال کامل</span>
+          <span class="badge rejected">غیرفعال</span>
           {% elif p.billing_suspended_at %}
           <span class="badge rejected">مسدود</span>
           {% elif p.is_active and not turned_off %}
@@ -151,13 +138,8 @@
           <span class="reseller-quota-line" dir="ltr">{{ usage.get('users_text') or '—' }}</span>
         </td>
         <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}" data-sort-value="{{ usage.get('traffic_used') if usage.get('traffic_used') is not none else usage.get('traffic_text') or '' }}">
-          <div class="reseller-quota byte-stack">
-            <span class="reseller-quota-line byte-size li-hide">{{ usage.get('traffic_text') or '—' }}</span>
-            {%- if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') }}</bdi> کاربر</span>{% endif %}
-            {% if usage.get('lifetime_text') %}
-            <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
-            {% endif %}
-          </div>
+          <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '' }}</span>
+          {% if usage.get('lifetime_text') %}<small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>{% endif %}
         </td>
         <td class="li-wide mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
         <td class="mono col-hide-sm" data-sort-value="{{ p.bot_username or '' }}"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
@@ -166,8 +148,8 @@
           {% call row_actions() %}
             <button type="button" class="btn btn-ghost btn-sm"
                     data-modal-open="modal-reseller-edit"
-                    data-edit-url="/resellers/{{ u.id }}/edit?fragment=1"
-                    data-edit-title="ویرایش نماینده #{{ u.id }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
+                    data-modal-load="/resellers/{{ u.id }}/edit?fragment=1"
+                    data-modal-load-target="reseller-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/resellers/{{ u.id }}/delete"
                   data-confirm="نمایندگی حذف شود؟ ادمین پاسارگارد متصل هم حذف می‌شود و علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید."
                   data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
@@ -201,8 +183,8 @@
           {% endif %}
             <button type="button" class="btn btn-ghost btn-sm"
                     data-modal-open="modal-reseller-color"
-                    data-edit-url="/resellers/{{ u.id }}/color-tag?fragment=1"
-                    data-edit-title="تگ ریسک #{{ u.id }}">{{ icon('tag', 'btn-ico') }}تگ ریسک</button>
+                    data-modal-load="/resellers/{{ u.id }}/color-tag?fragment=1"
+                    data-modal-load-target="modal-reseller-color-body">{{ icon('tag', 'btn-ico') }}تگ ریسک</button>
           {% endcall %}
         </td>
       </tr>
@@ -298,20 +280,8 @@
   </div>
 </div>
 
-<div class="ui-modal ds" id="modal-reseller-edit" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel ui-modal-panel-xl" role="dialog" aria-modal="true" aria-labelledby="reseller-edit-title">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('reseller-edit', 'ویرایش نماینده', tone='brand', heading_id='reseller-edit-title') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <div id="reseller-edit-body" class="edit-modal-body">
-      <p class="muted">در حال بارگذاری…</p>
-    </div>
-  </div>
-</div>
+{{ edit_window('reseller', 'reseller-edit', 'ویرایش نماینده') }}
+{% if open_edit %}{{ edit_window_start('reseller', open_edit, flash_ok, flash_err) }}{% endif %}
 
 <div class="ui-modal ds" id="modal-reseller-settings" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
@@ -370,67 +340,5 @@
 {{ user_card_modals(return_page='resellers') }}
 {{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرنماینده', tone='brand') }}
 
-<div class="ui-modal ds" id="modal-reseller-color" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="reseller-color-title">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('reseller-color', 'تگ ریسک', tone='brand', heading_id='reseller-color-title') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <div id="reseller-color-body" class="edit-modal-body">
-      <p class="muted">در حال بارگذاری…</p>
-    </div>
-  </div>
-</div>
-{% endblock %}
-
-{% block page_scripts %}
-<script>
-(function(){
-  function bindFragmentModal(modalId, bodyId, titleId, openAttr){
-    const body = document.getElementById(bodyId);
-    const titleEl = document.getElementById(titleId);
-    if (!body) return null;
-    async function load(url, title){
-      body.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
-      if (titleEl && title) titleEl.textContent = title;
-      try {
-        const resp = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        body.innerHTML = await resp.text();
-        if (typeof window.enhanceAllSelects === 'function') window.enhanceAllSelects(body);
-        document.dispatchEvent(new CustomEvent('panel:dom-ready', { detail: { root: body } }));
-      } catch (e) {
-        body.innerHTML = '<div class="flash err">بارگذاری ناموفق بود.</div>';
-      }
-    }
-    document.addEventListener('click', function(e){
-      const btn = e.target.closest('[data-modal-open="' + openAttr + '"][data-edit-url]');
-      if (!btn) return;
-      load(btn.getAttribute('data-edit-url'), btn.getAttribute('data-edit-title') || '');
-    });
-    return { load: load, modalId: modalId };
-  }
-
-  const edit = bindFragmentModal('modal-reseller-edit', 'reseller-edit-body', 'reseller-edit-title', 'modal-reseller-edit');
-  bindFragmentModal('modal-reseller-color', 'reseller-color-body', 'reseller-color-title', 'modal-reseller-color');
-
-  const openId = {{ (open_edit or '')|tojson }};
-  const flashOk = {{ (flash_ok or '')|tojson }};
-  const flashErr = {{ (flash_err or '')|tojson }};
-  if (openId && edit) {
-    let url = '/resellers/' + openId + '/edit?fragment=1';
-    if (flashOk) url += '&ok=' + encodeURIComponent(flashOk);
-    if (flashErr) url += '&err=' + encodeURIComponent(flashErr);
-    const open = function(){
-      if (window.openModal) window.openModal('modal-reseller-edit');
-      edit.load(url, 'ویرایش نماینده #' + openId);
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open);
-    else setTimeout(open, 0);
-  }
-})();
-</script>
+{{ ds_fragment_modal('modal-reseller-color', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

@@ -15,12 +15,14 @@ from app.services.db_safe import rollback_quiet
 from app.services.finance_tabs import opens_reports
 from app.services.host_gauges import empty_host_gauges, gauges_json, local_host_gauges
 from app.services.job_metrics import job_metrics
+from app.services.person_tags import people_by_id, tags_of
 from app.services.resource_cost import HEAVY_LABEL, job_usage_rows
 from app.services.shop_scope import empty_shop_stats
 
 logger = logging.getLogger(__name__)
 
-TREND_DAYS = 7
+TREND_DAYS = {"month": 30}
+DEFAULT_TREND_DAYS = 7
 
 
 async def _local_host() -> dict:
@@ -30,25 +32,32 @@ async def _local_host() -> dict:
     return host
 
 
-async def _figures(session: AsyncSession, viewer: overview.Viewer, period: str) -> dict:
+async def _figures(session: AsyncSession, viewer: overview.Viewer, period: str, staff: dict) -> dict:
     """Everything the page draws for one shop; a failed part shows empty, never an error page."""
     totals = await overview.shop_totals(session, viewer)
+    trend_days = TREND_DAYS.get(period, DEFAULT_TREND_DAYS)
+    people: dict = {}
+    tags: dict = {}
     try:
         kpis = await overview.period_kpis(session, reseller_id=viewer.shop_id, period=period)
-        trend = await sales_trend(session, reseller_id=viewer.shop_id, days=TREND_DAYS)
+        trend = await sales_trend(session, reseller_id=viewer.shop_id, days=trend_days)
         payments, orders = await overview.recent_rows(session, viewer)
+        people = await people_by_id(session, [row.user_id for row in (*payments, *orders)])
+        tags = await tags_of(session, staff, people.values())
     except Exception:
         logger.exception("bot overview figures failed shop=%s", viewer.shop_id)
         await rollback_quiet(session)
         empty = overview.PeriodFigures(revenue=0, delivered=0, new_users=0)
         kpis = overview.PeriodKpis(period=period, current=empty, previous=empty)
-        trend, payments, orders = empty_trend(TREND_DAYS), [], []
+        trend, payments, orders = empty_trend(trend_days), [], []
     return {
         "stats": totals,
         "kpis": kpis,
         "trend": trend,
         "recent_payments": payments,
         "recent_orders": orders,
+        "people": people,
+        "person_tags": tags,
     }
 
 
@@ -77,7 +86,7 @@ def register_bot_overview_pages(app, *, render, require_perm, require_admin, get
             ctx["bot_setup_needed"] = True
             return render(request, "dashboard.html", ctx)
         if viewer.has_shop:
-            ctx.update(await _figures(session, viewer, period))
+            ctx.update(await _figures(session, viewer, period, staff))
         if viewer.has_shop and viewer.shop_id is None:
             try:
                 ctx["host_gauges"] = await asyncio.to_thread(local_host_gauges, wait_cpu=0.0)

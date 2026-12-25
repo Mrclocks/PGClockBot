@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const context = vm.createContext({ URL, Intl });
-for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/render.js"]) {
+for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../app/web/static", file), "utf8"), context);
 }
 const { render } = context.PGMini;
@@ -16,8 +16,9 @@ const html = render.renewPreviewHtml(
   1,
   2,
 );
-assert.ok(html.indexOf("⚠️ توجه") < html.indexOf("حجم مانده"), "the warning comes before the preview lines");
+assert.ok(html.indexOf("توجه") > 0 && html.indexOf("توجه") < html.indexOf("حجم مانده"), "the warning comes before the preview lines");
 assert.ok(html.includes('role="alert"'));
+assert.match(html, /row-title">حجم مانده<[^]*۱٫۵ GB \(از بین می‌رود\)/, "a result line is a named value in Persian digits");
 assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;") && !html.includes("<b>x</b>"), "warning text is escaped");
 
 const plain = render.renewPreviewHtml({ plan_name: "Monthly", price: 1000, lines: ["a"], warnings: [], notice: "" }, 1, 2);

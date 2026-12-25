@@ -4,9 +4,10 @@
 {% set enabled_metrics = daily_report_enabled_metrics or [] %}
 {% set metric_groups = daily_report_metric_groups or [] %}
 {% set settings_action = settings_action or ('/shop-settings?tab=daily_report' if shop_mode|default(false) else '/settings?tab=daily_report') %}
-<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form">
+<form method="post" action="{{ settings_action }}" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
+  <section class="settings-group">
+  <h2 class="hub-group-title">ارسال گزارش</h2>
   <div class="card settings-card">
-    <h2>ارسال گزارش</h2>
     <div class="settings-grid">
       {% for field in groups.get('گزارش روزانه', []) %}
         {% if field[0] != 'admin_daily_report_template' %}
@@ -15,9 +16,11 @@
       {% endfor %}
     </div>
   </div>
+  </section>
 
+  <section class="settings-group">
+  <h2 class="hub-group-title">آمار داخل گزارش</h2>
   <div class="card settings-card">
-    <h2>آمار داخل گزارش</h2>
     <p class="muted update-card-caption">فقط موارد روشن در گزارش می‌آید.{% if actor == 'owner' %} نمایندگان آمار مالک را نمی‌بینند.{% endif %}</p>
     {% for g in metric_groups %}
     <div class="ui-switch-section">
@@ -40,9 +43,11 @@
     </div>
     {% endfor %}
   </div>
+  </section>
 
+  <section class="settings-group">
+  <h2 class="hub-group-title">متن گزارش</h2>
   <div class="card settings-card">
-    <h2>متن گزارش</h2>
     <p class="muted update-card-caption">متغیرها را در متن بگذارید. <a href="/message-variables">فهرست متغیرها</a></p>
     <div class="settings-grid">
       {% for field in groups.get('گزارش روزانه', []) %}
@@ -52,6 +57,7 @@
       {% endfor %}
     </div>
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره گزارش روزانه</button>

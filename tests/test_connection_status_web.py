@@ -78,7 +78,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertEqual(response.status_code, 200)
         self.assertLess(response.text.index("نام متغیر 1"), response.text.index("نام متغیر 2"))
         self.assertIn("قابل تست نیست", response.text)
-        self.assertIn("disabled aria-describedby=", response.text)
+        self.assertEqual(response.text.count("افزودن به تست</button>"), 1, "only the config that can be tested is offered")
 
     async def test_config_picker_does_not_need_host_or_inbound_api_access(self) -> None:
         await self.attach()
@@ -290,7 +290,7 @@ class MonitorWebTests(MonitorDatabaseCase):
         self.assertEqual(response.headers["location"], "/connection-status?saved=1")
         page = await self.client.get("/connection-status")
         self.assertIn('<option value="300" selected>هر ۵ دقیقه</option>', page.text)
-        self.assertIn("بررسی هر ۵ دقیقه انجام می‌شود", page.text)
+        self.assertIn('<span class="hub-value">هر ۵ دقیقه</span>', page.text)
         response = await self.client.post("/connection-status/interval", data={"seconds": "45"})
         self.assertIn("error=", response.headers["location"])
         async with self.Session() as session:
@@ -339,15 +339,16 @@ class MonitorWebTests(MonitorDatabaseCase):
         title_block = text.split('class="page-title"', 1)[1].split("</div>", 2)[1]
         self.assertNotIn("<p", title_block)
 
-    async def test_the_test_card_keeps_one_action_and_the_interval_has_its_own_card(self) -> None:
+    async def test_the_test_card_keeps_one_action_and_the_interval_has_its_own_window(self) -> None:
         text = (await self.client.get("/connection-status")).text
-        test_card = text.split('aria-labelledby="test-runtime-title"', 1)[1].split("</section>", 1)[0]
+        test_card = text.split('aria-label="تست خودکار"', 1)[1].split("</section>", 1)[0]
         self.assertEqual(test_card.count("<form"), 1)
         self.assertIn('action="/connection-status/runtime"', test_card)
-        interval_card = text.split('aria-labelledby="monitor-interval-title"', 1)[1].split("</section>", 1)[0]
-        self.assertIn('action="/connection-status/interval"', interval_card)
-        self.assertIn('name="seconds"', interval_card)
-        self.assertLess(text.index("test-runtime-title"), text.index("monitor-interval-title"))
+        self.assertIn('data-modal-open="modal-monitor-interval"', test_card)
+        self.assertIn('data-modal-open="modal-monitor-user"', test_card)
+        interval_window = text.split('id="modal-monitor-interval"', 1)[1].split("</form>", 1)[0]
+        self.assertIn('action="/connection-status/interval"', interval_window)
+        self.assertIn('name="seconds"', interval_window)
 
     async def test_missing_core_warning_is_one_readable_block_with_a_copyable_command(self) -> None:
         await self.attach()

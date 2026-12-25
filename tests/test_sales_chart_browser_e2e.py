@@ -6,7 +6,6 @@ panel.css and sales-chart.js. Skipped when Playwright is not installed.
 
 from __future__ import annotations
 
-import json
 import re
 import unittest
 
@@ -17,7 +16,7 @@ from tests.test_ui_polish_browser_e2e import _launch, _Pages
 
 DESKTOP = {"width": 900, "height": 700}
 REVENUE_7 = [3_200_000, 4_100_000, 2_600_000, 5_400_000, 3_900_000, 6_100_000, 4_820_000]
-PERSIAN_DIGITS = re.compile("[۰-۹]")
+LATIN_DIGITS = re.compile("[0-9]")
 
 
 def _trend(days: int) -> dict:
@@ -29,8 +28,8 @@ def _trend(days: int) -> dict:
     return trend
 
 
-def _chart_page() -> str:
-    card = templates.get_template("_home_sales_chart.html").render(trend=_trend(7))
+def _chart_page(days: int) -> str:
+    card = templates.get_template("_home_sales_chart.html").render(trend=_trend(days), chart_days=days)
     return (
         '<!doctype html><html lang="fa" dir="rtl" data-theme="dark"><head><meta charset="utf-8">'
         '<link rel="stylesheet" href="/static/panel.css"></head>'
@@ -49,17 +48,15 @@ class SalesChartBrowserTests(unittest.TestCase):
         except ImportError as exc:  # pragma: no cover
             raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
 
-    def _with_chart(self, check) -> None:
+    def _with_chart(self, check, days: int = 7) -> None:
         from playwright.sync_api import sync_playwright
 
-        server = _Pages({"/chart": _chart_page()})
+        server = _Pages({"/chart": _chart_page(days)})
         server.start()
         try:
             with sync_playwright() as p:
                 browser = _launch(p)
                 page = browser.new_page(viewport=DESKTOP)
-                body = json.dumps(_trend(30))
-                page.route("**/home/sales-trend*", lambda route: route.fulfill(content_type="application/json", body=body))
                 page.goto(f"http://127.0.0.1:{server.port}/chart")
                 page.wait_for_selector(".sc-dot")
                 check(page)
@@ -116,24 +113,23 @@ class SalesChartBrowserTests(unittest.TestCase):
 
         self._with_chart(check)
 
-    def test_month_view_labels_use_latin_digits_in_date_order(self) -> None:
+    def test_month_view_labels_use_persian_digits_in_date_order(self) -> None:
         def check(page) -> None:
-            page.click('[data-range="30"]')
-            # The week view already has seven labels; wait for the month labels (they carry day numbers).
+            # The month labels carry day numbers.
             page.wait_for_function(
-                "Array.from(document.querySelectorAll('.sc-xtick')).some(t => /\\d/.test(t.textContent))"
+                "Array.from(document.querySelectorAll('.sc-xtick')).some(t => /[۰-۹]/.test(t.textContent))"
             )
             ticks = sorted(self._ticks(page), key=lambda tick: -tick[1])
             labels = [text for text, _ in ticks]
             self.assertEqual(labels[-1], "امروز")
             for text in labels:
-                self.assertIsNone(PERSIAN_DIGITS.search(text), text)
+                self.assertIsNone(LATIN_DIGITS.search(text), text)
             day_numbers = [int(re.match(r"\d+", text).group()) for text in labels[1:-1]]
             # Within one month the day of the month grows from right to left; a month change resets it.
             drops = sum(1 for a, b in zip(day_numbers, day_numbers[1:]) if b < a)
             self.assertLessEqual(drops, 1, labels)
 
-        self._with_chart(check)
+        self._with_chart(check, days=30)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,9 @@
    Telegram offers no API for it, so this card only guides: the steps, the address to paste and
    the status Telegram reports. Expects: main_app (MainAppGuide) or nothing. #}
 {% if main_app %}
+<section class="settings-group">
+<h2 class="hub-group-title">دکمهٔ «Open» در جستجوی تلگرام</h2>
 <div class="card settings-card" id="miniapp-main-app">
-  <h2>دکمهٔ «Open» در جستجوی تلگرام</h2>
   <p class="muted update-card-caption">دکمهٔ «Open» را کنار نام ربات می‌آورد. فقط از BotFather روشن می‌شود.</p>
   <p>وضعیت در تلگرام: {% if main_app.enabled %}<span class="badge ok">روشن</span> {% elif main_app.enabled is none %}<span class="badge neutral">نامشخص</span> {% else %}<span class="badge warn">خاموش</span>{% endif %}</p>
   {% if main_app.url %}
@@ -33,4 +34,5 @@
   <p class="flash warn">مینی‌اپ به HTTPS نیاز دارد. اول دامنه و گواهی را در تنظیمات فعال کنید.</p>
   {% endif %}
 </div>
+</section>
 {% endif %}

@@ -95,7 +95,7 @@ _IMAGE_SIGNATURES = (
 )
 
 STATUS_LABELS = {
-    PaymentStatus.PENDING.value: "در انتظار",
+    PaymentStatus.PENDING.value: "منتظر تأیید",
     PaymentStatus.APPROVED.value: "تأیید شد",
     PaymentStatus.REJECTED.value: "رد شد",
 }

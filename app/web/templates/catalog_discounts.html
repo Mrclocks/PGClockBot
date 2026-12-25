@@ -10,7 +10,7 @@
 {% set announcement_labels = {'running': 'در صف ارسال', 'paused': 'متوقف', 'completed': 'تکمیل‌شده', 'review': 'نیازمند بررسی'} %}
 {% set announcement_tones = {'running': 'info', 'paused': 'warn', 'completed': 'ok', 'review': 'danger'} %}
 {% call(slot) page_header('discounts', 'تخفیف پلن‌ها', help='discounts', back='/store', back_label='فروشگاه') %}
-  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید', 'تخفیف') }}</button>{% endif -%}
+  {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید') }}</button>{% endif -%}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/catalog-discounts'), 'تخفیف‌ها') }}{% endif %}
 
@@ -20,7 +20,7 @@
 <div class="card card-flush">
   <h2 class="sr-only">تخفیف‌ها</h2>
   <div class="table-wrap">
-    <table class="table-compact table-list-sm">
+    <table class="table-compact table-list-sm li-tap">
       <thead>
         <tr>
           <th class="col-text">عنوان</th>
@@ -42,13 +42,13 @@
           <td class="col-hide-sm li-sub">
             {#- On phones line two: scope · mode · end, then the announcement. -#}
             <span>{{ scopes.get(row.scope) }}</span>
-            <span class="li-only">· {{ modes.get(row.mode) }} · {% if row.ends_at %}تا <bdi dir="ltr">{{ deadlines.get(row.id) }}</bdi>{% else %}دائمی{% endif %}</span>
+            <span class="li-only">{{ modes.get(row.mode) }} · {% if row.ends_at %}تا <bdi dir="ltr">{{ deadlines.get(row.id) }}</bdi>{% else %}دائمی{% endif %}</span>
             {% if row.campaign_id %}<span class="li-only badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% endif %}
           </td>
           <td class="li-wide col-hide-sm">{{ modes.get(row.mode) }}</td>
           <td class="cell-tight li-value"><span dir="ltr">{{ row.reduction_value | num if row.reduction_kind == 'percent' else row.reduction_value | money }}</span> {{ '٪' if row.reduction_kind == 'percent' else 'تومان' }}</td>
           <td class="li-wide cell-tight">{% if row.ends_at %}<span dir="ltr" class="mono">{{ deadlines.get(row.id) }}</span> <small class="muted">(تهران)</small>{% else %}دائمی{% endif %}</td>
-          <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'ثبت‌شده' if row.is_active else 'متوقف‌شده' }}</span></td>
+          <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'روشن' if row.is_active else 'خاموش' }}</span></td>
           <td class="li-wide col-hide-sm cell-tight">{% if row.campaign_id %}<span class="badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="col-actions">
             {% if row.is_active %}

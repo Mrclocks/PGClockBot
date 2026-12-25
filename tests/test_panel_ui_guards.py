@@ -115,7 +115,7 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
         ap = (ROOT / "app/web/templates/_settings_appearance.html").read_text(encoding="utf-8")
         self.assertIn("image-setting", ap)
         # The profile photo says its one limit inside the upload box, and only there.
-        self.assertRegex(ap, r'(?s)<strong>عکس پروفایل</strong>\s*<label class="file-label upload-box">.*فقط JPG')
+        self.assertRegex(ap, r"(?s)<label class=\"upload-box\">.*upload_face\('عکس پروفایل', 'فقط JPG'")
         self.assertEqual(ap.count("فقط JPG"), 1)
 
         pwa = (ROOT / "app/web/templates/_settings_pwa.html").read_text(encoding="utf-8")
@@ -257,8 +257,8 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         for boxed in ("background:", "border:", "backdrop-filter:"):
             self.assertNotIn(boxed, body)
 
-    def test_shell_chrome_matches_modal_frost(self):
-        """Mobile topbar / drawer use the same frost tokens."""
+    def test_shell_chrome_matches_the_modal_surface(self):
+        """Mobile topbar / drawer use the solid surface of the modals."""
         css = CSS.read_text(encoding="utf-8")
         # Prefer the fixed chrome block (not the short `.topbar { direction: ltr; }`)
         top = re.search(
@@ -267,7 +267,7 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         )
         self.assertIsNotNone(top)
         top_body = top.group(1)
-        self.assertIn("backdrop-filter: var(--modal-frost-blur);", top_body)
+        self.assertNotIn("backdrop-filter", top_body)
         self.assertIn("border-bottom: 1px solid var(--modal-frost-line);", top_body)
         self.assertIn("var(--topbar-pad-bottom)", top_body)
         self.assertIn("padding: var(--safe-top) var(--space-2) var(--topbar-pad-bottom);", top_body)

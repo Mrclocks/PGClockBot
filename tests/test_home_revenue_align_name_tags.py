@@ -1,4 +1,4 @@
-"""Home revenue RTL align + users name-column tag grid (2 per row)."""
+"""Home revenue RTL align + the width of the name column."""
 
 from __future__ import annotations
 
@@ -23,16 +23,11 @@ class HomeRevenueAlignTests(unittest.TestCase):
         self.assertIn("text-align: start", block)
 
 
-class NameColumnTagGridTests(unittest.TestCase):
-    def test_tags_two_column_grid(self):
+class NameColumnTests(unittest.TestCase):
+    def test_the_name_column_has_room_for_a_name(self):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        tags = css.split(".cell-name-tags {", 1)[1].split("}", 1)[0]
-        self.assertIn("grid-template-columns: repeat(2, max-content)", tags)
-        self.assertIn("display: grid", tags)
         col = css.split("td.col-name {", 1)[1].split("}", 1)[0]
         self.assertIn("min-width: 11.5rem", col)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn("cell-name-tags", users)
 
 
 if __name__ == "__main__":

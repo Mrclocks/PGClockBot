@@ -5,9 +5,11 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
+from app.services.customer_row import person_marks
+
 
 HOSTILE = '<img src=x onerror="alert(1)">'
-IDENTITY = '<section class="edit-section edit-section--identity">'
+IDENTITY = '<header class="person-head">'
 
 
 def person(*, role: str, blocked: bool = False, name: str = "علی") -> SimpleNamespace:
@@ -28,7 +30,7 @@ def render_user_edit(user: SimpleNamespace) -> str:
     return render("_user_edit_body.html", user=user, can_manage_users=True, reseller_plans=[])
 
 
-def render_reseller_edit(user: SimpleNamespace) -> str:
+def render_reseller_edit(user: SimpleNamespace, **context) -> str:
     profile = SimpleNamespace(
         id=1, user_id=user.id, wallet_balance=0, max_users=10, max_traffic_gb=100, billing_suspended=False,
         billing_suspended_at=None, billing_watermark_bytes=0, is_active=True, pg_admin_username="shop",
@@ -36,7 +38,7 @@ def render_reseller_edit(user: SimpleNamespace) -> str:
     )
     return render(
         "_reseller_edit_body.html", user=user, profile=profile, is_payg=False, topup_nonce="n" * 16,
-        wallet_balance=0, billing_rate=1500, min_unsuspend=40_000, staff={"role": "admin"}, pg_limits=None,
+        wallet_balance=0, billing_rate=1500, min_unsuspend=40_000, staff={"role": "admin"}, pg_limits=None, **context,
     )
 
 
@@ -47,27 +49,27 @@ class IdentityHeaderTests(unittest.TestCase):
         self.assertLess(header, html.index("تگ ریسک"), "the header comes before any setting")
         self.assertIn('data-copy="@ali_shop"', html)
         self.assertIn('data-copy="5501"', html)
-        self.assertIn('src="/users/7/photo"', html)
-        self.assertIn(">نماینده</span>", html)
-        self.assertIn(">فعال</span>", html)
+        self.assertNotIn(">فعال</span>", html, "the usual state is not written")
 
     def test_a_blocked_reseller_is_marked_blocked(self) -> None:
-        html = render_reseller_edit(person(role="reseller", blocked=True))
-        self.assertIn('<span class="badge blocked">مسدود</span>', html)
-        self.assertNotIn(">فعال</span>", html.split(IDENTITY)[1].split("</section>")[0])
+        user = person(role="reseller", blocked=True)
+        html = render_reseller_edit(user, person_tags=person_marks(user))
+        header = html.split(IDENTITY)[1].split("</header>")[0]
+        self.assertIn('<span class="person-tag person-tag--danger">مسدود</span>', header)
+        self.assertIn(">نماینده</span>", header)
 
     def test_user_edit_uses_the_same_header(self) -> None:
         html = render_user_edit(person(role="user"))
         self.assertEqual(html.count(IDENTITY), 1)
-        self.assertIn('<h3 class="user-identity-name"><bdi>علی</bdi></h3>', html)
-        self.assertIn('src="/users/7/photo"', html)
+        self.assertIn('<h3 class="person-name"><bdi>علی</bdi></h3>', html)
+        self.assertNotIn("person-tag", html, "an ordinary customer has no tag")
 
-    def test_a_person_without_username_gets_only_the_id_chip(self) -> None:
+    def test_a_person_without_username_gets_only_the_id(self) -> None:
         user = person(role="user")
         user.username = None
         html = render_user_edit(user)
-        self.assertEqual(html.count('class="user-id-chip"'), 1)
-        self.assertIn('data-copy="5501"', html)
+        self.assertNotIn("یوزرنیم", html)
+        self.assertEqual(html.count('data-copy="5501"'), 1)
 
     def test_a_hostile_username_is_escaped_in_the_copy_value(self) -> None:
         user = person(role="reseller")

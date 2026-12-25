@@ -188,13 +188,19 @@
     }
   }
 
-  /** The magnifier of a page's own header opens the phone header's field, which lies closed under that header. */
+  /** The magnifier of a page's own header, or its row in the «⋯» window, opens the phone header's field, which lies closed under that header. */
   function installOpeners(doc) {
     const input = doc.querySelector(".topbar [data-panel-search-input]");
-    const opener = input && doc.querySelector("[data-panel-search-open]");
-    if (!opener) return;
-    opener.setAttribute("aria-controls", input.id);
-    opener.addEventListener("click", () => input.focus());
+    if (!input) return;
+    doc.querySelectorAll("[data-panel-search-open]").forEach((opener) => {
+      opener.setAttribute("aria-controls", input.id);
+      opener.addEventListener("click", () => {
+        // The row of the «⋯» window closes its window first; the field lies under it.
+        const closer = opener.closest(".ui-modal")?.querySelector("[data-modal-close]");
+        if (closer) closer.click();
+        input.focus();
+      });
+    });
   }
 
   const api = { nextIndex, isSafeHref, normalizeQuery, renderHits, isSearchHotkey };

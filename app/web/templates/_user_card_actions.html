@@ -1,0 +1,73 @@
+{# What can be done to a customer from their card. Each form asks first, and its route checks the right again.
+   ``return_to`` (user-card-actions.js) brings the answer back to the list the card was opened over. #}
+{% from "_card_rows.html" import card_action %}
+
+{% macro renew_service(user, service, shown_name) -%}
+<form method="post" action="/users/{{ user.id }}/quick-renew"
+      data-confirm="سرویس «{{ shown_name }}» با پلن فعلی تمدید شود؟ مصرف ریست می‌شود."
+      data-confirm-title="تمدید سریع"
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت تمدید"
+      data-confirm-reason-name="reason"
+      data-confirm-label="تمدید">
+  <input type="hidden" name="reason" value="" />
+  <input type="hidden" name="service_id" value="{{ service.id }}" />
+  {{ card_action('تمدید', 'refresh', name='تمدید سرویس ' ~ shown_name) }}
+</form>
+{%- endmacro %}
+
+{% macro hold_account(user, hold, is_platform) -%}
+{% if not hold %}
+<form method="post" action="/users/{{ user.id }}/account-hold"
+      data-confirm="{% if is_platform %}دسترسی این کاربر به همهٔ ربات‌ها بسته و همهٔ سرویس‌هایش در پاسارگارد خاموش شوند؟{% else %}دسترسی این مشتری به فروشگاه شما بسته و سرویس‌هایش در فروشگاه شما خاموش شوند؟{% endif %} تا فعال‌سازی دوباره همین‌طور می‌ماند."
+      data-confirm-title="غیرفعال‌سازی حساب"
+      data-confirm-danger="1"
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت غیرفعال‌سازی"
+      data-confirm-reason-name="reason"
+      data-confirm-label="غیرفعال کن">
+  <input type="hidden" name="action" value="disable" />
+  <input type="hidden" name="reason" value="" />
+  {{ card_action('غیرفعال‌سازی حساب', 'power', danger=true) }}
+</form>
+{% elif hold.releasable and hold.status in ('applying', 'held') %}
+<form method="post" action="/users/{{ user.id }}/account-hold"
+      data-confirm="حساب دوباره فعال شود؟"
+      data-confirm-title="فعال‌سازی دوبارهٔ حساب"
+      data-confirm-label="فعال کن">
+  <input type="hidden" name="action" value="enable" />
+  {{ card_action('فعال‌سازی دوباره', 'refresh') }}
+</form>
+{% endif %}
+{%- endmacro %}
+
+{% macro block_user(user) -%}
+<form method="post" action="/users/{{ user.id }}/block"
+      {% if user.is_blocked -%}
+      data-confirm="مسدودیت این کاربر برداشته شود؟ پیام برای کاربر ارسال می‌شود."
+      data-confirm-title="رفع مسدودی"
+      data-confirm-label="رفع مسدودی"
+      {%- else -%}
+      data-confirm="این کاربر مسدود شود؟ پیام برای کاربر ارسال می‌شود."
+      data-confirm-title="تأیید مسدودسازی"
+      data-confirm-warn="1"
+      data-confirm-label="مسدود کردن"
+      {%- endif %}>
+  {{ card_action('رفع مسدودی', 'unlock') if user.is_blocked else card_action('مسدود کردن', 'ban', danger=true) }}
+</form>
+{%- endmacro %}
+
+{% macro delete_user(user, wallet_balance) -%}
+<form method="post" action="/users/{{ user.id }}/delete" data-window-gone
+      data-confirm="{% if wallet_balance > 0 %}هشدار: موجودی کیف پول این کاربر {{ wallet_balance | money }} تومان است و با حذف از بین می‌رود. {% endif %}کاربر و تمام سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های مرتبط کامل حذف شوند؟ این عمل برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
+      data-confirm-title="تأیید حذف کاربر"
+      data-confirm-danger="1"
+      {% if wallet_balance > 0 %}data-confirm-warn="1"{% endif %}
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت حذف"
+      data-confirm-reason-name="reason"
+      data-confirm-label="حذف کاربر">
+  <input type="hidden" name="reason" value="" />
+  {{ card_action('حذف کاربر', 'trash', danger=true) }}
+</form>
+{%- endmacro %}

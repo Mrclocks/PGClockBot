@@ -165,7 +165,7 @@
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'تخفیف خودکار', help='auto-discounts', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
-  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون جدید', 'قانون') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون جدید') }}</button>
   {%- endif %}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/discount-rules'), 'تخفیف‌ها') }}{% endif %}
@@ -185,7 +185,7 @@
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>قانون‌ها</h2></div>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr>
       <th>نام</th><th>مقدار</th><th class="col-hide-sm">چه کسانی</th><th class="col-hide-sm">استفاده</th>
       <th class="col-hide-sm">{{ report_days | num }} روز اخیر</th><th class="col-status">وضعیت</th>
@@ -201,7 +201,7 @@
         <td class="col-hide-sm li-sub">{{ audience_labels.get(r.audience, r.audience) }} · {{ purchases }}</td>
         <td class="li-wide col-hide-sm">{{ r.used_count | num }}{% if r.max_uses is not none %} از {{ r.max_uses | num }}{% endif %}</td>
         {% set result = rule_results.get(r.id) %}
-        <td class="col-hide-sm li-sub">{% if result %}{{ result.orders | num }} خرید · تخفیف <bdi dir="ltr">{{ result.discount | money }}</bdi> · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% else %}—{% endif %}</td>
+        <td class="col-hide-sm li-sub">{% if result %}{{ result.orders | num }} خرید · تخفیف <bdi dir="ltr">{{ result.discount | money }}</bdi> · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% endif %}</td>
         <td class="cell-tight li-badge">
           {% if views[r.id].is_expired %}<span class="badge neutral">پایان‌یافته</span>
           {% else %}<span class="badge {{ 'ok' if r.enabled else 'neutral' }}">{{ 'روشن' if r.enabled else 'خاموش' }}</span>{% endif %}
@@ -230,7 +230,7 @@
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>کوپن‌های خودکار</h2></div>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr>
       <th>کوپن</th><th>مقدار</th><th class="col-hide-sm">اعتبار</th><th class="col-hide-sm">{{ report_days | num }} روز اخیر</th><th class="col-status">وضعیت</th>
       <th class="col-actions"><span class="sr-only">اقدام</span></th>
@@ -241,10 +241,10 @@
       {% set p = programs.get(trigger) %}
       <tr>
         <td class="li-title"><span>{{ label }}</span></td>
-        <td class="cell-tight li-value">{% if p %}<bdi dir="ltr">{{ p.percent | num }}%</bdi>{% else %}—{% endif %}</td>
-        <td class="col-hide-sm li-sub">{% if p %}{{ p.valid_days | num }} روز{% else %}—{% endif %}</td>
+        <td class="cell-tight li-value">{% if p %}<bdi dir="ltr">{{ p.percent | num }}%</bdi>{% endif %}</td>
+        <td class="col-hide-sm li-sub">{% if p %}{{ p.valid_days | num }} روز{% endif %}</td>
         {% set result = coupon_results.get(trigger) %}
-        <td class="col-hide-sm li-sub">{% if result and result.issued %}{{ result.issued | num }} صادر · {{ result.used | num }} استفاده{% if result.sales %} · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% endif %}{% else %}—{% endif %}</td>
+        <td class="col-hide-sm li-sub">{% if result and result.issued %}{{ result.issued | num }} صادر · {{ result.used | num }} استفاده{% if result.sales %} · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% endif %}{% endif %}</td>
         <td class="cell-tight li-badge"><span class="badge {{ 'ok' if p and p.enabled else 'neutral' }}">{{ 'روشن' if p and p.enabled else 'خاموش' }}</span></td>
         <td class="col-actions">
           {% call row_actions() %}

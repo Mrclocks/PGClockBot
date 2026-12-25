@@ -15,7 +15,7 @@
     {{ ds_modal_head('chat', 'سوال جدید' if key == 'new' else 'ویرایش سوال', mid ~ '-title') }}
     <form method="post" action="{{ '/faq' if key == 'new' else '/faq/' ~ key }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+      {% if is_open and flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
       {% call ds_sec('سوال و جواب', extra_class='ds-sec-first') %}
         <label class="form-field">سوال
           <input name="question" required maxlength="120" value="{{ d.question if d else '' }}" placeholder="مثلاً: لینک اشتراک وصل نمی‌شود؟" />
@@ -55,7 +55,7 @@
 <div class="ds ds-settings">
 {% call(slot) page_header(settings_area.icon, 'سوالات متداول', help=(page_guide|default({})).id or settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
   {%- if slot == 'primary' and can_add %}
-  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال جدید', 'سوال') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-faq-new">{{ act_label('سوال جدید') }}</button>
   {%- endif %}
 {% endcall %}
 
@@ -69,7 +69,7 @@
 
 <div class="card card-flush">
   <h2 class="sr-only">سوال‌ها</h2>
-  <div class="table-wrap"><table class="table-compact table-list-sm">
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     {% if items %}
     <thead><tr>
       <th>سوال</th><th class="col-hide-sm">آمار</th><th class="col-status">وضعیت</th>

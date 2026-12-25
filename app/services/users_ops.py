@@ -163,6 +163,8 @@ class ServiceSummary:
     plan_name: str = ""
     pg_username: str = ""
     customer_name: str = ""
+    # When it ends, as shown; None = no end, or not known yet.
+    expires_at: datetime | None = None
 
     @property
     def expire_tone(self) -> ExpireTone:
@@ -192,6 +194,8 @@ class UserOpsRow:
     no_service: bool = True
     has_alert: bool = False
     urgency: int = 0  # higher = more urgent
+    # The rows behind ``services``, for what a summary does not hold (customer_row.py).
+    records: list[UserService] = field(default_factory=list)
     # Scoped purse for the current staff shop (platform or ShopWallet) — never
     # cross-tenant. Template must use this, not raw user.wallet_balance.
     wallet_balance: int = 0
@@ -289,6 +293,7 @@ def _summarize_service(
         plan_name=((getattr(plan, "name", None) or "").strip() if plan else ""),
         pg_username=(getattr(svc, "pg_username", None) or "").strip(),
         customer_name=(getattr(svc, "display_name", None) or "").strip(),
+        expires_at=exp,
     )
 
 
@@ -301,11 +306,12 @@ def build_user_ops_row(
 ) -> UserOpsRow:
     expire_days = max(1, min(30, int(expire_days or DEFAULT_EXPIRE_DAYS)))
     now = now or _utcnow()
-    snaps = [_summarize_service(s, expire_days=expire_days, now=now) for s in services]
+    records = list(services)
+    snaps = [_summarize_service(s, expire_days=expire_days, now=now) for s in records]
     # Alerted services first (then soonest expiry) so UI default selection matches
     snaps.sort(key=lambda s: (0 if s.has_alert else 1, s.sort_expire, s.sort_volume, s.id))
 
-    row = UserOpsRow(user=user, services=snaps, service_count=len(snaps))
+    row = UserOpsRow(user=user, services=snaps, service_count=len(snaps), records=records)
     row.no_service = len(snaps) == 0
     if not snaps:
         return row

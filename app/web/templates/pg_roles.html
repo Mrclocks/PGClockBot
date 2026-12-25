@@ -7,7 +7,7 @@
 {% call(slot) page_header('key', 'نقش ادمین‌ها', 'pg', help='pg-roles', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-role-create"
-    data-modal-load="/pg/roles/new" data-modal-load-target="modal-pg-role-create-body">{{ act_label('ساخت نقش', 'نقش') }}</button>
+    data-modal-load="/pg/roles/new" data-modal-load-target="modal-pg-role-create-body">{{ act_label('ساخت نقش') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
@@ -17,7 +17,7 @@
   {{ empty_state('نقشی برای نمایش نیست.', 'key') }}
   {% else %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm">
+  <table class="table-compact table-list-sm li-tap">
     <thead>
       <tr>
         <th class="col-name">نام</th>
@@ -33,9 +33,9 @@
     {% for role in roles %}
       <tr>
         <td class="li-title"><bdi>{{ role.name }}</bdi></td>
-        <td class="li-badge"><span class="badge {{ 'approved' if role.is_owner else 'neutral' }}">{{ 'مالک' if role.is_owner else role.reach }}</span></td>
+        <td class="li-badge"><span class="badge {{ 'approved' if role.is_owner else 'neutral' }}{% if role.reach == 'ندارد' %} li-hide{% endif %}">{{ 'مالک' if role.is_owner else role.reach }}</span></td>
         <td class="li-value">{{ role.users | fa }}</td>
-        <td class="muted col-hide-sm li-sub"><span class="li-only">حجم </span>{{ role.volume | fa }}<span class="li-only"> · مدت {{ role.period | fa }}</span></td>
+        <td class="muted col-hide-sm li-sub"><span><span class="li-only">حجم </span>{{ role.volume | fa }}</span><span class="li-only">مدت {{ role.period | fa }}</span></td>
         <td class="li-wide muted col-hide-sm">{{ role.period | fa }}</td>
         <td class="col-actions">
           {% if not role.is_owner %}

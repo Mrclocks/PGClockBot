@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon %}
 {# Lucky wheel editor — the club's «چرخ شانس» page #}
-{% from "macros.html" import row_actions, empty_state %}
-{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row %}
+{% from "macros.html" import person_tag, empty_state %}
+{% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
@@ -48,19 +48,16 @@
 {% elif pool_size == 0 %}<div class="flash err"><p class="flash-copy">هیچ بخش روشنی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</p></div>{% endif %}
 {% if pool_size > 16 %}<div class="flash warn"><p class="flash-copy">با بیشتر از ۱۶ بخش، مینی‌اپ جایزه‌ها را فهرستی نشان می‌دهد.</p></div>{% endif %}
 {% if live_prizes %}
-<p class="li-count todo-count">{{ live_prizes | length | fa }} بخش</p>
-<div class="item-list">
+{% call item_table(['بخش', 'جزئیات', 'شانس', 'وضعیت'], (live_prizes | length | fa) ~ ' بخش') %}
   {% for prize in live_prizes %}
-  {% call item_row('wheel-prize-' ~ prize.id, positions.get(prize.id, loop.index) | num, prize.label, prize_caption(prize), 'شانس ' ~ chances[prize.id] if prize.id in chances else '', prize.id in chances, '' if prize.id in chances or not prize.enabled else 'سقف پر شده') %}
-    {% call row_actions() %}
+  {% call item_row('wheel-prize-' ~ prize.id, prize.label, 'خانهٔ ' ~ (positions.get(prize.id, loop.index) | num) ~ ' · ' ~ prize_caption(prize), 'شانس ' ~ chances[prize.id] if prize.id in chances else '', prize.id in chances, '' if prize.id in chances or not prize.enabled else 'سقف پر شده') %}
     <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/archive"
           data-confirm="این بخش حذف شود؟ از استخر چرخش خارج می‌شود." data-confirm-title="حذف بخش چرخ" data-confirm-danger="1" data-confirm-label="حذف">
       <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
     </form>
-    {% endcall %}
   {% endcall %}
   {% endfor %}
-</div>
+{% endcall %}
 {% else %}
 <div class="card">{{ empty_state('هنوز بخشی روی چرخ نیست.', 'loyalty', action_label='بخش جدید', action_modal='modal-wheel-new') }}</div>
 {% endif %}
@@ -68,7 +65,7 @@
 <div class="card card-flush">
   <div class="card-flush-head"><h2>چرخش‌های اخیر</h2></div>
     <div class="table-wrap">
-      <table class="table-compact table-list-sm">
+      <table class="table-compact table-list-sm li-tap" data-item-list>
         <thead>
           <tr>
             <th>شناسه</th>
@@ -82,8 +79,8 @@
         <tbody>
           {% for row in wheel_spins %}
           <tr>
-            <td class="mono">#{{ row.id }}</td>
-            <td class="li-title">{{ user_card_link(row.user_id, row.user_label, 'loyalty') }} <span class="li-only li-id" dir="ltr">(#{{ row.id }})</span></td>
+            <td class="mono">{{ row.id | fa }}</td>
+            <td class="li-title">{{ user_card_link(row.user_id, row.user_label, 'loyalty') }}{{ person_tag((person_tags or {}).get(row.user_id)) }}</td>
             <td class="li-sub"><span dir="auto">{{ row.prize_label_snapshot }}</span> <span class="muted">({{ wheel_prize_type_labels.get(row.prize_type, row.prize_type) }})</span></td>
             <td class="mono li-value">{% if row.used_free_spin %}رایگان{% else %}{{ row.cost_points | num }}{% endif %}</td>
             <td class="li-badge"><span class="badge neutral">{{ row.status }}</span></td>

@@ -1,6 +1,7 @@
 {% from "_list_input.html" import list_input %}
 {% from "macros.html" import setting_help, setting_guide_link, setting_guides %}
 {% from "_icons.html" import icon %}
+{% from "_upload_box.html" import upload_face %}
 {% set key = field[0] %}
 {% set label = field[1] %}
 {% set kind = field[2] if field|length > 2 else 'text' %}
@@ -19,7 +20,7 @@
   'btn_force_join', 'btn_force_join_check',
   'btn_guides', 'btn_guide_open_link',
   'terms_entry_btn', 'terms_buy_user_btn', 'terms_buy_reseller_btn',
-  'receipt_accepts', 'receipt_dup_policy',
+  'receipt_accepts', 'receipt_dup_policy', 'card_auto_webhook_secret',
 ] %}
 {# A field tied to another field's value (see SETTING_VISIBILITY) starts hidden when that value does not show it. #}
 {% set rule = (setting_visibility|default({})).get(key) %}
@@ -260,7 +261,6 @@
   </div>
   {% elif kind == 'image' %}
   <div class="image-setting">
-    <strong>{{ label }}</strong>
     {% if val %}
     <div class="image-preview">
       <img src="/media/{{ val }}" alt="پیش‌نمایش" />
@@ -270,13 +270,9 @@
       </button>
     </div>
     {% endif %}
-    <label class="file-label upload-box">آپلود عکس جدید
+    <label class="upload-box">
       <input name="s_{{ key }}" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
-      <span class="upload-box-plus" aria-hidden="true">+</span>
-      <span class="upload-box-title">انتخاب فایل</span>
-      <span class="upload-box-hint muted">PNG، JPG، WEBP یا GIF</span>
-      <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-      <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+      {{ upload_face(label, 'PNG، JPG، WEBP یا GIF', 'انتخاب عکس') }}
     </label>
     {{ setting_help(help) }}
   </div>
@@ -299,3 +295,12 @@
   </label>
   {% endif %}
 </div>
+{% if key == 'card_auto_webhook_secret' and card_auto_webhook_url %}
+<div class="setting-item full magic-link-item">
+  <span class="magic-link-label" id="card-auto-url-label">نشانی وب‌هوک</span>
+  <div class="magic-link-field has-copy" dir="ltr">
+    <input class="magic-link-input" type="text" readonly value="{{ card_auto_webhook_url }}" id="card-auto-url" aria-labelledby="card-auto-url-label" />
+    <button type="button" class="magic-link-copy" data-copy="{{ card_auto_webhook_url }}" data-copy-from="#card-auto-url" data-copy-idle="کپی" aria-label="کپی نشانی وب‌هوک">{{ icon('copy', 'btn-ico') }}کپی</button>
+  </div>
+</div>
+{% endif %}

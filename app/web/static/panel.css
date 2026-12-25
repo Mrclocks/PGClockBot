@@ -16,7 +16,7 @@
   /* Solid success fill: a switch that is on, a credited amount. */
   --ok-solid: #30b854;
   /* Placeholder / example text inside inputs — muted in both themes */
-  --placeholder: #a5a5ab;
+  --placeholder: #aeaeb2;
   --border: #38383a;
   --input: #38383a;
   --ring: #5cb8ff;
@@ -109,43 +109,47 @@
      Side inset of the header, bar and menu: the page gutter (.main's var(--space-2)) at every width that has them,
      tablets too, so their edges are the edges of the cards between them. */
   --dock-inline: var(--space-2);
+  /* The bar (with the assistant's circle) is a compact row in the middle of a tablet, not a strip across it. */
+  --dock-side: max(var(--dock-inline), calc((100vw - 480px) / 2));
   /* Below the status bar and Dynamic Island with the panel's own top air (--safe-top: the inset plus 16px in a
      phone browser, plus 24px in the installed web app), never closer than 12px to the screen edge. */
   --hdr-top: max(var(--dock-edge), var(--safe-top));
   --sheet-in: 420ms;
   --sheet-out: 260ms;
-  /* The phone menu's glass sits over the menu dim: it brightens what it blurs by as much as the dim darkened it
-     (1 / (1 - dim alpha)), so the glass reads like the undimmed header and bar instead of a grey film. */
-  --sheet-dim-lift: brightness(1);
   --dock-ico: 21px;
   --dock-label-fs: var(--fs-1);
   /* One soft shadow for the header shapes, the bar and their menus: a faint contact line and a light lift. It
      stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
-  /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
-     dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
-     the light theme has white glass with a darker hairline (overridden below). It is mostly its own colour: a solid
-     blue button sliding under the bar must not read as a lit section. */
-  --dock-glass-bg: rgb(40 40 44 / 0.86);
-  /* What the glass looks like over the bare page, as one solid colour: header shapes wear it while they move
-     between pages, so the moment they turn back into live glass (a new page opens at its top, over the bare
-     page) nothing changes. */
+  /* Glass of the phone header shapes and of the bottom bar's row, and of nothing else: windows and menus are solid
+     (DESIGN_SYSTEM.md §2). Thin at the bottom and thicker at the top, so the colour of the page lives on under it; the
+     blur keeps that colour from reading as words or a lit section, and the page fades out before it gets there
+     (--edge-fade). The edge catches light: brightest where light falls on it from above, faint on the far side. A dark
+     shadow does not show on a dark page, so there the glass is a step lighter than the page. */
+  --dock-glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
+  /* What the glass looks like over the bare page: the shapes wear it while they move between pages, and on a device
+     without blur. */
   --dock-glass-solid: #222226;
-  --dock-glass-blur: blur(14px) saturate(1.4);
+  /* The live glass over the bare page, as plain colours: what a shape wears while the browser moves its picture. */
+  --dock-glass-still: linear-gradient(180deg, #212125, #0f0f11);
+  --dock-glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
-  --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05);
+  /* How much of the page is left right at the screen's edge, under the header and the bar. */
+  --edge-fade: 86%;
+  /* Two soft lights behind the pages before entry: the brand's blue at one corner and orange at the other. */
+  --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
      blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
-  /* Shared matte glass — modal sticky chrome + shell topbar/footers/mobile drawer.
-     Keep the mix/blur numbers identical everywhere (see .ui-modal-head). */
-  --modal-frost-bg: rgb(28 28 30 / 0.7);
-  --modal-frost-bg-fallback: #1c1c1e;
-  --modal-frost-blur: blur(34px) saturate(1.8);
+  /* The solid colour of a modal's head and foot and of the phone header's box. */
+  --modal-frost-bg: #1c1c1e;
   --modal-frost-line: transparent;
   /* Control size tiers (see «Control size tiers» at the end of this file). */
   --btn-h: 46px;
+  --sheet-min-h: 280px;
   --ctl-sm-h: 34px;
   --tag-h: 28px;
   /* Spacing scale — 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 */
@@ -247,29 +251,36 @@
   --btn-main: var(--brand);
   --btn-main-fg: #ffffff;
   --btn-danger: #d70015;
-  /* The matte window: modal, menu and drawer; the boxes and fields on it are see-through too. */
-  --sheet-bg: rgb(28 28 30 / 0.7);
-  --sheet-solid: #1c1c1e;
-  --sheet-bar: rgb(28 28 30 / 0.6);
-  --sheet-box: rgb(255 255 255 / 0.08);
+  /* The window: modal, menu and drawer, solid; only the page behind it is dimmed and blurred. */
+  --sheet-bg: #1c1c1e;
+  --sheet-bar: #1c1c1e;
+  --sheet-box: #2c2c2e;
   --sheet-field: rgb(255 255 255 / 0.09);
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.4);
   --sheet-dim: rgb(0 0 0 / 0.5);
-  --menu-bg: rgb(56 56 62 / 0.8);
+  --menu-bg: #2c2c30;
   --sheet-radius: 36px;
   /* Section colours of the icon tiles. */
   --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0; --tile-gray: #8e8e93;
   --tile-red: #ff4245; --tile-pink: #db34f2; --tile-cyan: #00b5dc; --tile-fg: #ffffff;
   /* Assistant wave. */
   --wave-1: rgb(109 124 255 / 0.32); --wave-2: rgb(219 52 242 / 0.5); --wave-3: rgb(0 113 227 / 0.78);
-  --fs-6: 28px;
+  --fs-6: 28px; --fs-hero: 34px;
   --fs-row: 16px;
   --row-h: 60px;
+  /* Air above and below what a row draws: 14 from the letters themselves. A Persian line keeps more empty room under
+     its letters than over them, so a row of a list that ends in small grey text takes less padding there. */
+  --row-air: 12px; --row-air-top: 12px; --row-air-end: 7px;
+  /* The chevron is drawn in the middle of its box; this much of the box is empty on its far side, so its tip, not its
+     box, stands 16 from the card's edge like the text on the other side. */
+  --chev-pull: -5px;
   --act-h: 50px;
   /* An icon tile and its icon; the readable width of a page on a wide screen. */
   --tile-h: 30px;
   --tile-ico-h: 18px;
+  /* A notice: its round icon, and how much of its tone the box takes. */
+  --note-ico: 22px; --note-tint: 12%; --note-air: 14px; --note-btn: rgb(255 255 255 / 0.14);
   --r-tile: 8px;
   /* The two ends of the scale, for a fill that must stay itself in both themes. */
   --white: #ffffff; --black: #000000;
@@ -646,20 +657,6 @@ html[data-theme="light"] .channel-badge-dev {
   white-space: nowrap;
   font-weight: 500;
 }
-/* Two tags per row; 3rd wraps. Column grows via .col-name min-width. */
-.cell-name-tags {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  justify-content: start;
-  align-items: center;
-  gap: var(--space-0);
-  width: max-content;
-  max-width: 100%;
-}
-.cell-name-tags > .badge {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
 .cell-name-primary > .alert-dot {
   flex: 0 0 auto;
 }
@@ -819,87 +816,6 @@ html[data-theme="light"] .color-tag-select-wrap.is-tagged .ui-select-label {
 html[data-theme="light"] .badge.badge-risk-tag {
   color: color-mix(in srgb, var(--tag-color, var(--tag-default)) 58%, var(--foreground));
   background: color-mix(in srgb, var(--tag-color, var(--tag-default)) 14%, var(--card));
-  border-color: var(--edge);
-  font-weight: 600;
-}
-.badge.badge-inline {
-  font-size: var(--fs-1);
-  padding: var(--space-hair) var(--space-1);
-  line-height: 1.35;
-  flex: 0 0 auto;
-}
-/* Users table — service / volume / expiry always-visible separate columns */
-.users-svc-name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  min-width: 0;
-  font-weight: 500;
-  vertical-align: middle;
-}
-.users-svc-name-text {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Alert cue = dot only (no orange cell tint). Select vertically centered in row. */
-.users-svc-select-wrap {
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-.users-svc-select-wrap .ui-select,
-.users-svc-ui.ui-select {
-  margin-top: 0;
-  width: 100%;
-  max-width: 100%;
-}
-.users-svc-select-wrap .users-svc-select {
-  width: 100%;
-  max-width: 100%;
-}
-.ui-select-menu.users-svc-boxed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
-  padding: var(--space-0);
-}
-.ui-select-menu.users-svc-boxed button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  border: 1px solid var(--edge);
-  background: var(--control-bg, var(--bg-elevated, var(--bg-card)));
-  color: var(--muted-fg);
-  border-radius: var(--menu-item-radius);
-  min-height: 36px;
-  padding: var(--space-1);
-  white-space: normal;
-  text-align: right;
-  line-height: 1.35;
-}
-.users-svc-menu-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: inherit;
-}
-.ui-select-toggle .alert-dot {
-  flex: 0 0 auto;
-}
-.ui-select-menu.users-svc-boxed button:hover {
-  background: var(--control-bg-hover, var(--bg-hover));
-  color: var(--foreground);
-  border-color: var(--edge);
-}
-.ui-select-menu.users-svc-boxed button.active {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--foreground);
   border-color: var(--edge);
   font-weight: 600;
 }
@@ -1333,7 +1249,7 @@ label > small.muted,
 label:has(> input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), > select, > .ui-select, > textarea, > .pw-field) > small.muted,
 .form-field > small.muted {
   order: 10;
-  margin-top: var(--space-1);
+  margin-top: var(--hint-gap, var(--space-1));
   margin-bottom: 0;
 }
 label:has(> input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), > select, > .ui-select, > textarea, > .pw-field) > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
@@ -2283,7 +2199,7 @@ a.btn.btn-danger {
   font-weight: var(--btn-fw);
 }
 .btn-warn {
-  color: var(--btn-main-fg) !important;
+  color: var(--btn-main-fg);
   border: 0;
   background: var(--btn-main);
   font-weight: var(--btn-fw);
@@ -2471,7 +2387,6 @@ a.btn.btn-danger {
 .page-back:active { transform: scale(0.96); }
 .page-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* act_label(): desktop shows the full label only. */
-.act-short,
 .btn > .act-ico { display: none; }
 .page-act-icon > .act-ico { display: inline-block; }
 /* A frequent action that is not «create» (e.g. finance settings): icon and label on desktop, a round icon button
@@ -2571,10 +2486,8 @@ a.btn.btn-danger {
 .table-list-sm .li-hide { display: none !important; }
 /* A cell the list uses stays visible even where the table hides it for width. */
 .table-list-sm > tbody > tr > td.col-hide-sm:is(.li-title, .li-value) { display: block !important; }
-.table-list-sm > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
+.table-list-sm:not(.li-tap) > tbody > tr > td.col-hide-sm:is(.li-sub, .li-badge) { display: flex !important; }
 .table-list-sm .li-only { display: inline; }
-/* A piece only the wide table of a .li-columns list shows (panel-look.css). */
-@media (max-width: 1199px) { .table-list-sm > tbody > tr > td .li-desk[class] { display: none; } }
 .table-list-sm > :is(thead, tbody) > tr > .col-select {
   grid-area: sel;
   grid-row: 1 / 3;
@@ -2678,7 +2591,6 @@ a.btn.btn-danger {
   mask-image: linear-gradient(to right, transparent, var(--black) var(--space-2));
 }
 .table-list-sm > tbody > tr > td.li-sub > * { flex: 0 0 auto; }
-.table-list-sm .li-sub .users-svc-name { display: inline-flex; align-items: center; gap: var(--space-0); }
 /* .li-wrap: a piece that does not fit takes a line of its own instead of leaving the row; inside a piece, .li-cut
    gives way so that .li-keep stays whole, and .li-fold may break between its words. */
 .table-list-sm.li-wrap > tbody > tr { grid-template-rows: 22px minmax(22px, auto) auto; }
@@ -2687,7 +2599,6 @@ a.btn.btn-danger {
 .table-list-sm.li-wrap > tbody > tr > td.li-sub > * { max-width: 100%; }
 .table-list-sm.li-wrap .li-sub .li-fold { white-space: normal; }
 .table-list-sm .li-sub .li-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.table-list-sm .li-sub .li-keep { flex: 0 0 auto; }
 
 /* Side column: the value on line one, the status on line two, both at the inline end. */
 .table-list-sm .li-value {
@@ -2705,37 +2616,6 @@ a.btn.btn-danger {
 .table-list-sm .li-tone-warn { color: var(--warn-fg); }
 .table-list-sm > tbody > tr > td.li-badge:not(:has(.badge)) { font-size: var(--fs-2); color: var(--muted-fg); white-space: nowrap; }
 .table-list-sm .li-tone-danger { color: var(--destructive-fg); }
-
-/* Every chip (tags, status, «N سرویس») is 20px tall with its text and icon centred. */
-.table-list-sm :is(.li-sub, .li-badge, .li-meta) :is(.badge, .li-expand) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-hair);
-  box-sizing: border-box;
-  height: 20px;
-  /* The general .badge min-height (--tag-h, 28) would outgrow this 22px row and be cut by its overflow. */
-  min-height: 0;
-  margin: 0;
-  padding: 0 var(--space-1);
-  border-width: 1px;
-  border-style: solid;
-  border-radius: var(--control-radius);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.table-list-sm .li-expand {
-  border-color: var(--edge);
-  background: transparent;
-  color: var(--foreground);
-  font-family: inherit;
-  cursor: pointer;
-}
-.table-list-sm .li-expand svg { width: 12px; height: 12px; transition: transform var(--motion-fast, var(--motion-fast)) ease; }
-.table-list-sm .li-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* The nested list «N سرویس» opens: same columns and line heights as the rows. */
 .table-list-sm > tbody > tr > td.li-more { grid-area: more; overflow: visible; white-space: normal; }
@@ -2767,109 +2647,9 @@ a.btn.btn-danger {
 /* A child's own «⋯» (one service of a user) sits under the row's menu button, same size. */
 .table-list-sm .li-child > .row-actions { grid-area: act; align-self: center; justify-self: center; width: 32px; height: 32px; min-height: 32px; overflow: visible; }
 .table-list-sm .li-child .row-actions-toggle--icon { box-sizing: border-box; width: 32px; height: 32px; margin: 0; }
-.table-list-sm .li-child > .li-badge .badge { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 20px; min-height: 0; padding: 0 var(--space-1); font-size: var(--fs-1); font-weight: 600; line-height: 1; }
 
 /* Who the person is (_user_identity.html), at the top of the user card and the user and reseller edit modals:
    photo and name with badges, then the @username and the id, each a full-width row that copies on tap. */
-.user-identity { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.user-identity-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.user-identity-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.ds .user-identity-name { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
-.user-identity-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; }
-.user-identity-ids { display: flex; flex-direction: column; gap: var(--space-2); }
-.user-id-chip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  height: var(--ctl-h);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--edge);
-  border-radius: var(--control-radius);
-  background: var(--control-bg);
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--fs-3);
-  cursor: pointer;
-}
-.user-id-chip:hover { background: var(--control-bg-hover); }
-.user-id-chip:focus-visible { outline: 2px solid var(--ring, var(--brand)); outline-offset: 2px; }
-.user-id-chip-label { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
-.user-id-chip-value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; text-align: end; }
-.user-id-chip-ico { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted-fg); }
-.user-id-chip.is-copied { justify-content: center; }
-
-/* User card (modal): the identity box, then account facts as label / value lines, then one line per service. */
-.user-card { display: flex; flex-direction: column; gap: var(--space-3); }
-.user-card-photo {
-  position: relative;
-  flex: 0 0 56px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--muted);
-  color: var(--muted-fg);
-  font-size: var(--fs-4);
-  font-weight: 600;
-}
-.user-card-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--motion-fast) ease; }
-.user-card-photo img.is-loaded { opacity: 1; }
-.user-card-service {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
-  padding: var(--space-1_5) var(--space-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-}
-.user-card-service + .user-card-service { margin-top: var(--space-1); }
-.user-card-service > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-width: 0; }
-.user-card-service > div:first-child { font-size: var(--fs-3); }
-.user-card-service > div.muted { font-size: var(--fs-2); }
-.user-card-service .li-tone-warn { color: var(--warn-fg); font-weight: 600; }
-.user-card-service .li-tone-danger { color: var(--destructive-fg); font-weight: 600; }
-/* Wallet, points, purchases and membership: a 2×2 grid of label over value, split by thin lines, not four boxes. */
-.ds .edit-section.user-card-stats { padding: 0; overflow: hidden; }
-.user-card-stats dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
-.user-card-stats dl > div { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--space-2) var(--space-3); }
-.user-card-stats dl > div:nth-child(even) { border-inline-start: 1px solid var(--border); }
-.user-card-stats dl > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
-.user-card-stats dt { color: var(--muted-fg); font-size: var(--fs-2); }
-.user-card-stats dd { margin: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
-.user-card-stats dd > :is(.money, .count) { white-space: nowrap; }
-.user-card-stats dd > .count { display: block; }
-.user-card-stats dd small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
-/* Receipt trust: one full-width row that opens the customer's trust history; the level and the arrow at its end. */
-.user-card-stats dl > .user-card-trust {
-  position: relative;
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-.user-card-trust dd:last-child { display: flex; grid-area: 1 / 2 / span 2; align-items: center; gap: var(--space-1_5); }
-.user-card-trust a { color: inherit; text-decoration: none; }
-.user-card-trust a::after { content: ""; position: absolute; inset: 0; }
-.user-card-trust a:focus-visible { outline: none; }
-.user-card-trust a:focus-visible::after { outline: 2px solid var(--ring); outline-offset: -2px; }
-.user-card-trust-chev { width: 16px; height: 16px; color: var(--muted-fg); }
-@media (hover: hover) { .user-card-trust:hover { background: var(--control-bg); } }
-/* Inside a section box the services are plain lines split by dividers, not boxes inside a box. */
-.edit-section > .user-card-service { padding-inline: 0; border: 0; border-radius: 0; }
-.edit-section > .user-card-service + .user-card-service { margin-top: 0; border-top: 1px solid var(--border); }
-.user-card-empty { margin: 0; }
-.user-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.user-card-actions .btn { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
-/* The row's «⋯» actions copied into the card (user-card-actions.js): two to a line when both names fit whole,
-   otherwise one under the other. A form is one cell, so its button lines up with the plain buttons. */
-.user-card-row-actions-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.user-card-row-actions .user-card-row-actions-grid > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; }
-.user-card-row-actions-grid > form { display: flex; margin: 0; }
-.user-card-row-actions-grid :is(.btn, button) { width: 100%; }
 
 .card > .table-wrap {
   border: 1px solid var(--edge);
@@ -3035,67 +2815,24 @@ tr:last-child td { border-bottom: 0; }
 td.mono { font-size: inherit; }
 input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 
-/* Unified chip tags — compact, soft, one rhythm for badge / ver / role */
+/* The state of a thing is a word in its colour, never a capsule: a tinted capsule is only for a person (.person-tag). */
 .badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-height: 20px;
-  padding: 0 var(--space-1);
-  border-radius: var(--control-radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-2);
+  gap: var(--space-0);
   color: var(--muted-fg);
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
   font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
+  line-height: 1.4;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
-  vertical-align: middle;
+  vertical-align: baseline;
 }
-.badge {
-  background: var(--wash-2);
-  color: var(--muted-fg);
-  border-color: var(--edge);
-}
-.badge.ok, .badge.active, .badge.approved, .badge.delivered, .badge.answered,
-.badge.connected, .badge.healthy {
-  background: var(--ok-wash);
-  color: var(--ok-text);
-  border-color: var(--edge);
-}
-.badge.warn, .badge.pending, .badge.awaiting, .badge.open,
-.badge.connecting {
-  background: var(--warn-wash);
-  color: var(--warn-text);
-  border-color: var(--edge);
-}
-.badge.danger, .badge.bad, .badge.rejected, .badge.blocked, .badge.cancelled, .badge.failed,
-.badge.error, .badge.unhealthy {
-  background: var(--danger-wash);
-  color: var(--danger-text);
-  border-color: var(--edge);
-}
-.badge.info, .badge.paid,
-.badge.role-reseller {
-  background: var(--info-wash);
-  color: var(--info-fg);
-  border-color: var(--edge);
-}
-.badge.role-admin {
-  background: var(--wash-3);
-  color: var(--foreground);
-  border-color: var(--edge);
-}
-.badge.role-user, .badge.fixed, .badge.neutral {
-  background: var(--wash-2);
-  color: var(--muted-fg);
-  border-color: var(--edge);
-}
+.badge:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy) { color: var(--ok-fg); }
+.badge:is(.warn, .pending, .awaiting, .open, .connecting) { color: var(--warn-fg); }
+.badge:is(.danger, .bad, .rejected, .blocked, .cancelled, .failed, .error, .unhealthy) { color: var(--destructive-fg); }
+.badge:is(.info, .paid, .role-reseller) { color: var(--brand-fg); }
+.badge.role-admin { color: var(--foreground); }
 
 /* Status column: chips sit in a row when there is room, wrap with a real gap. */
 .status-tags {
@@ -3119,20 +2856,40 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 
 .flash {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1_5);
   border-radius: var(--radius);
-  padding: var(--card-pad);
+  padding: var(--row-air-top) var(--card-pad);
   margin: 0 0 var(--section-gap);
   border: 0;
   color: var(--foreground);
   font-size: var(--fs-3);
   line-height: 1.6;
-  background: var(--bg-card);
+  background: color-mix(in srgb, var(--flash-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
   text-align: start;
   animation: flash-in var(--motion-med) var(--ease-out) both;
 }
 /* Author .flash { display:flex } would otherwise override UA [hidden] on login */
+/* Inside a card or a window it is one of the boxes there: tighter air and the smaller corner. */
+:is(.card, .ui-modal, .settings-card) .flash:not(.is-floating) { padding: var(--space-1_5); border-radius: var(--inner-radius); }
+.card:not(.card-flush) .flash:not(.is-floating) { margin: 0; }
+/* Several notices in a row are one box of rows, not a stack of boxes. */
+.flash:not(.is-floating, [hidden]):has(+ .flash:not(.is-floating, [hidden])) { margin-bottom: 1px; border-end-start-radius: 0; border-end-end-radius: 0; }
+.flash:not(.is-floating, [hidden]) + .flash:not(.is-floating, [hidden]) { border-start-start-radius: 0; border-start-end-radius: 0; }
+/* The words after the first line wait behind «جزئیات», across from it. */
+.flash-more { flex: 1 1 auto; min-width: 0; }
+.flash-more > summary { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-1_5); list-style: none; cursor: pointer; }
+.flash-more > summary::-webkit-details-marker { display: none; }
+.flash-more > summary > span:last-child, .flash .btn:not(.btn-danger) {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: var(--ctl-sm-h); min-height: 0; padding: 0 var(--space-1_5); border: 0;
+  border-radius: var(--control-radius); --btn-fg: var(--foreground); background: var(--note-btn); color: var(--foreground); box-shadow: none; font-size: var(--fs-2); font-weight: 600; white-space: nowrap;
+}
+/* The capsule is taller than the first line, so it reaches into the air around it and the box keeps its height. */
+.flash-more > summary > span:last-child { margin-block: calc((var(--note-ico) - var(--ctl-sm-h)) / 2); }
+.flash-more > summary > strong { font-weight: 600; }
+.flash-more > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: var(--r-tile); }
+.flash-more > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0); margin-top: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); }
+.flash-more > div > .btn { margin-top: var(--space-1); }
 .flash[hidden] {
   display: none !important;
 }
@@ -3175,22 +2932,23 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 @media (max-width: 640px) {
   .flash.home-update-banner { column-gap: var(--space-1_5); row-gap: var(--space-1_5); justify-content: flex-start; }
   .flash.home-update-banner > .home-update-copy { flex: 1 1 0; }
-  .flash.home-update-banner > .home-update-copy + .btn { margin-inline-start: calc(var(--tile-h) + var(--space-1_5)); }
+  .flash.home-update-banner > .home-update-copy + .btn { margin-inline-start: calc(var(--note-ico) + var(--space-1_5)); }
   .flash.home-update-banner::after { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: calc(-1 * var(--space-1_5)); }
   .flash.home-update-banner > .home-update-copy + .btn { order: 2; }
 }
-/* The box is a card like any other; only its icon carries the severity (DESIGN_SYSTEM.md, هشدارها). */
+/* A breath of the tone over the whole box and a small round icon in it, beside the first line (DESIGN_SYSTEM.md, هشدارها). */
 .flash.ok { --flash-tone: var(--tile-green); }
 .flash.err { --flash-tone: var(--tile-red); }
 .flash.warn { --flash-tone: var(--tile-orange); }
 
-/* Icon box while flash-icons.js has not run yet: the same square without its picture. */
+/* The icon's place while flash-icons.js has not run yet: the same circle without its picture. */
 .flash::before {
   content: "";
-  flex: 0 0 var(--tile-h);
-  width: var(--tile-h);
-  height: var(--tile-h);
-  border-radius: var(--r-tile);
+  flex: 0 0 var(--note-ico);
+  width: var(--note-ico);
+  height: var(--note-ico);
+  margin-top: 1px;
+  border-radius: 50%;
   background: var(--flash-tone, var(--tile-blue));
 }
 /* Icon drawn in the page by flash-icons.js or the template; replaces the ::before box, which some mobile
@@ -3198,22 +2956,25 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .flash.flash-has-ico::before,
 .flash:has(> .flash-ico)::before { content: none; }
 .flash-ico {
-  flex: 0 0 var(--tile-h);
+  flex: 0 0 var(--note-ico);
   display: grid;
   place-items: center;
-  width: var(--tile-h);
-  height: var(--tile-h);
-  border-radius: var(--r-tile);
+  width: var(--note-ico);
+  height: var(--note-ico);
+  margin-top: 1px;
+  border-radius: 50%;
   background: var(--flash-tone, var(--tile-blue));
   color: var(--tile-fg);
 }
-.flash-ico svg { width: var(--tile-ico-h); height: var(--tile-ico-h); }
+.flash-ico svg { width: 14px; height: 14px; stroke-width: 2.6; }
 /* A group's warning sits inside its box, under the title */
 .settings-card > .settings-group-notice {
   align-items: flex-start;
   margin: 0 0 var(--space-2);
 }
 .settings-group-notice .muted-list { margin-top: var(--space-1); }
+.main-body > .flash.err:first-child + .page-head { order: -1; }
+.flash > p { margin: 0; }
 .flash-copy {
   display: flex;
   flex-direction: column;
@@ -3244,9 +3005,6 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .auth-panel > .flash {
   margin: 0;
 }
-/* Inside a card a notice is a quiet field-coloured box with the same icon. */
-.auth-form > .flash,
-.auth-panel > .flash { padding: var(--space-1_5); border-radius: var(--inner-radius); background: var(--fill); }
 .form-stack > p.muted {
   margin: 0;
 }
@@ -3287,7 +3045,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   display: grid;
   place-items: center;
   padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-2) + var(--safe-right)) calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
-  background: var(--background);
+  background: var(--auth-glow), var(--background);
 }
 .auth-panel {
   width: min(420px, 100%);
@@ -3755,105 +3513,29 @@ form.settings-form > .sticky-actions,
   border-radius: var(--radius);
   background: var(--background);
 }
-/* One row like any other field: a round plus, what to choose, what is allowed, then the chosen file's name. */
-.upload-box {
-  position: relative;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-1_5);
-  min-height: var(--row-h);
-  margin-top: var(--space-1);
-  padding: var(--space-1_5) var(--space-2);
-  border-radius: var(--inner-radius);
-  background: var(--control-bg);
-  cursor: pointer;
-  text-align: start;
-  box-sizing: border-box;
-}
-.upload-box > * { grid-column: 2; }
-.upload-box:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
-.upload-box input[type="file"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  font-size: 0;
-}
-.upload-box-plus {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  grid-column: 1;
-  grid-row: 1 / span 3;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--bg-card);
-  color: var(--foreground);
-  font-size: var(--fs-5);
-  font-weight: 500;
-  line-height: 1;
-}
-.upload-box-title {
-  font-size: var(--title-size);
-  font-weight: 600;
-  color: var(--foreground);
-}
-.upload-box-hint,
-.upload-box-name {
-  font-size: var(--fs-2);
-  line-height: 1.5;
-  max-width: 100%;
-  word-break: break-word;
-}
-.upload-box.has-file .upload-box-name {
-  color: var(--ok-fg);
-}
-.upload-box-progress {
-  display: block;
-  width: min(220px, 80%);
-  height: 6px;
-  margin-top: var(--space-1);
-  border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--muted) 70%, var(--border));
-  overflow: hidden;
-}
-.upload-box-progress[hidden] { display: none !important; }
-.upload-box-progress-bar {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
-.upload-box.is-uploading {
-  pointer-events: none;
-  opacity: 0.92;
-}
-.upload-toast {
+/* «It is done»: one small capsule at the foot of the screen that goes by itself, wherever the answer came from. */
+.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast {
   position: fixed;
   z-index: 5000;
   inset-inline: var(--space-2);
   bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
-  max-width: 420px;
-  margin-inline: auto;
-  left: 0;
-  right: 0;
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: color-mix(in srgb, var(--bg-elevated, var(--bg-card)) 92%, var(--ok-solid));
-  color: var(--ok-fg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(420px, calc(100vw - 2 * var(--space-2)));
+  min-height: var(--btn-h);
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1_5);
+  border-radius: var(--inner-radius);
+  background: var(--menu-bg);
+  color: var(--foreground);
   box-shadow: var(--menu-shadow);
   font-size: var(--fs-3);
-  font-weight: 600;
-  text-align: center;
+  line-height: 1.6;
+  text-align: start;
+  pointer-events: none;
   animation: upload-toast-in var(--motion-fast) ease both;
 }
 @keyframes upload-toast-in {
@@ -3871,10 +3553,6 @@ form.settings-form > .sticky-actions,
   font-size: var(--fs-2);
   color: var(--muted-fg);
   margin-bottom: var(--space-1);
-}
-.file-label.upload-box {
-  gap: var(--space-1);
-  font-size: inherit;
 }
 
 .force-channels {
@@ -4372,6 +4050,7 @@ form.settings-form > .actions.sticky-actions,
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--row-air) 0;
   min-height: var(--row-h);
   color: var(--foreground);
   font-size: var(--fs-3);
@@ -4380,18 +4059,22 @@ form.settings-form > .actions.sticky-actions,
 }
 .bot-conn + .bot-conn { border-top: 1px solid var(--border); }
 .bot-conn-ico {
-  width: 15px;
-  height: 15px;
+  box-sizing: border-box;
+  width: var(--tile-h);
+  height: var(--tile-h);
+  padding: calc((var(--tile-h) - var(--tile-ico-h)) / 2);
   flex: 0 0 auto;
+  border-radius: var(--r-tile);
+  background: var(--tile-gray);
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  color: var(--muted-fg);
+  color: var(--tile-fg);
 }
-.bot-conn.is-ok .bot-conn-ico { color: var(--ok); }
-.bot-conn.is-err .bot-conn-ico { color: var(--destructive); }
+.bot-conn.is-ok .bot-conn-ico { background: var(--tile-green); }
+.bot-conn.is-err .bot-conn-ico { background: var(--tile-red); }
 .bot-conn-text {
   display: flex;
   flex-direction: column;
@@ -4502,18 +4185,14 @@ form.settings-form > .actions.sticky-actions,
   display: block;
   max-height: 220px;
   overflow: auto;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-family: var(--font);
   font-size: var(--fs-1);
   direction: ltr;
   text-align: left;
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--muted);
   margin: 0;
   max-width: 100%;
-  box-sizing: border-box;
 }
 .ssl-status-line {
   margin: 0;
@@ -4601,20 +4280,6 @@ form.settings-form > .actions.sticky-actions,
   font-size: var(--fs-3);
   line-height: 1.5;
 }
-.snap-list { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
-.snap-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--bg-card);
-}
-.snap-row strong { display: block; font-size: var(--fs-3); }
-.snap-row small { color: var(--muted-fg); font-size: var(--fs-2); }
 
 /* Topbar + hamburger (mobile) — fixed so it always stays on screen while scrolling */
 .topbar {
@@ -4626,10 +4291,8 @@ form.settings-form > .actions.sticky-actions,
   /* Top unchanged (safe-area only); bottom: half page-title-gap under the 58px content band */
   padding: var(--safe-top) var(--space-2) var(--topbar-pad-bottom);
   border-bottom: 1px solid var(--modal-frost-line);
-  /* Same matte glass as .ui-modal-head / sticky save */
+  /* The colour of .ui-modal-head and the sticky save. */
   background: var(--modal-frost-bg);
-  backdrop-filter: var(--modal-frost-blur);
-  -webkit-backdrop-filter: var(--modal-frost-blur);
   position: fixed;
   top: 0;
   left: 0;
@@ -4660,8 +4323,6 @@ form.settings-form > .actions.sticky-actions,
   color: var(--muted-fg);
   line-height: 1;
 }
-
-/* Reduced transparency (system setting): the header shapes, the bar and the × keep their glass almost solid. */
 
 /* Top safe inset extras — keep on :root (bare props inside @media are dropped). */
 @media (max-width: 900px) {
@@ -5177,8 +4838,8 @@ form.settings-form > .actions.sticky-actions,
   /* Past the screen's end: see --edge-bleed. */
   inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
-  -webkit-backdrop-filter: blur(9px);
-  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: var(--scrim-blur);
+  backdrop-filter: var(--scrim-blur);
   touch-action: none;
   opacity: 0;
   animation: ui-modal-backdrop-in var(--motion-med) var(--ease-out) forwards;
@@ -5245,17 +4906,14 @@ html[data-theme="light"] {
   --op-asiatech: #1e3a8a;
   --op-red: #b91c1c;
   --op-other: var(--scroll-thumb);
-  --modal-frost-bg: rgb(242 242 247 / 0.72);
-  --modal-frost-bg-fallback: #f2f2f7;
+  --modal-frost-bg: #f2f2f7;
 }
-/* Shared matte glass for head + footer (identical look). */
+/* Head and foot of a window share one colour. */
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save {
   z-index: 3;
   box-sizing: border-box;
   background: var(--modal-frost-bg);
-  backdrop-filter: var(--modal-frost-blur);
-  -webkit-backdrop-filter: var(--modal-frost-blur);
 }
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head {
   position: sticky;
@@ -5297,15 +4955,6 @@ html[data-theme="light"] {
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save {
   background: var(--modal-frost-bg);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
-  .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save,
-  .topbar,
-  .bottom-dock-bar,
-  .site-footer {
-    background: var(--modal-frost-bg-fallback);
-  }
 }
 .ui-modal-scroll {
   flex: 1 1 auto;
@@ -5632,9 +5281,6 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   display: flex;
   flex-direction: column;
   gap: 0;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  overflow: hidden;
   min-width: 0;
 }
 .svc-item {
@@ -5642,11 +5288,11 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-2);
-  border-bottom: 1px solid var(--border);
-  background: transparent;
+  padding-block: var(--space-2);
 }
-.svc-item:last-child { border-bottom: 0; }
+.svc-item:first-child { padding-top: 0; }
+.svc-item:last-child { padding-bottom: 0; }
+.svc-item + .svc-item { border-top: 1px solid var(--border); }
 .svc-item-main {
   display: flex;
   flex-direction: column;
@@ -6379,7 +6025,7 @@ td.col-address {
 
 /* Kebab: mobile/small-tablet media + overflow-driven .force-kebab */
 @media (max-width: 1100px) {
-  .col-hide-sm { display: none !important; }
+  .col-hide-sm:not(.li-tap :is(.li-sub, .li-badge)) { display: none !important; }
   table,
   .table-compact { min-width: 0 !important; }
   th, td { padding: var(--space-2); font-size: var(--fs-3); }
@@ -6588,17 +6234,20 @@ html[data-theme="light"] {
   --danger: var(--destructive);
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
-  --sheet-dim-lift: brightness(1.22);
-  --dock-glass-bg: rgb(255 255 255 / 0.86);
+  --note-tint: 9%;
+  --dock-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
+  --dock-glass-blur: blur(13px) saturate(1.9) brightness(1.03);
   --dock-glass-solid: #fdfdfe;
-  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
-     standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
+  --note-btn: #fff;
+  --dock-glass-still: linear-gradient(180deg, #fcfcff, #fbfbff);
+  /* White glass on white cards: a dark hairline outside the bright edge and a soft lift keep the shapes standing off
+     the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
-  --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.65);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09);
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
   --brand-base: #0071e3;
   --brand-deep: #0064cc;
-  --dock-shadow: 0 2px 12px rgb(27 27 43 / 0.09);
+  --dock-shadow: 0 1px 3px rgb(27 27 43 / 0.06), 0 3px 12px rgb(27 27 43 / 0.13);
   --fill: #e5e5ea;
   --fill-strong: #d9d9df;
   --sel-soft: rgb(0 0 0 / 0.06);
@@ -6606,15 +6255,14 @@ html[data-theme="light"] {
   --seg-bg: #e5e5ea;
   --seg-on: #ffffff;
   --btn-danger: #d70015;
-  --sheet-bg: rgb(242 242 247 / 0.72);
-  --sheet-solid: #f2f2f7;
-  --sheet-bar: rgb(242 242 247 / 0.6);
-  --sheet-box: rgb(255 255 255 / 0.7);
+  --sheet-bg: #f2f2f7;
+  --sheet-bar: #f2f2f7;
+  --sheet-box: #ffffff;
   --sheet-field: rgb(118 118 128 / 0.1);
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.6);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.12);
   --sheet-dim: rgb(0 0 0 / 0.28);
-  --menu-bg: rgb(255 255 255 / 0.8);
+  --menu-bg: #ffffff;
   --tile-orange: #f08300; --tile-blue: #0071e3; --tile-green: #2fb350; --tile-violet: #6155f5; --tile-red: #ff383c;
   --tile-pink: #cb30e0; --tile-cyan: #00a5cc;
   --wash-1: rgb(24 24 27 / 0.02); --wash-2: rgb(24 24 27 / 0.04); --wash-3: rgb(24 24 27 / 0.06); --wash-4: rgb(24 24 27 / 0.12);
@@ -6760,68 +6408,12 @@ html[data-theme="light"] .section-tabs .tab-btn.active:hover {
   background: color-mix(in srgb, var(--brand-base) 18%, transparent);
   color: var(--brand-fg);
 }
-html[data-theme="light"] .upload-box.has-file .upload-box-name {
-  color: var(--ok-text);
-}
 html[data-theme="light"] .stat-ico { background: var(--muted); color: var(--muted-fg); }
-html[data-theme="light"] .auth-wrap {
-  background: var(--background);
-}
 html[data-theme="light"] .auth-panel:not(.auth-panel--stage) {
   background: var(--bg-card);
 }
 html[data-theme="light"] th { color: var(--foreground); }
 
-/* Badges / tags — readable on light surfaces (same compact chip metrics) */
-html[data-theme="light"] .badge {
-  border-color: var(--edge);
-  background: var(--wash-2);
-  color: var(--muted-fg);
-}
-html[data-theme="light"] .badge.ok,
-html[data-theme="light"] .badge.active,
-html[data-theme="light"] .badge.approved,
-html[data-theme="light"] .badge.delivered,
-html[data-theme="light"] .badge.answered,
-html[data-theme="light"] .badge.connected,
-html[data-theme="light"] .badge.healthy {
-  background: var(--ok-wash);
-  color: var(--ok-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.warn,
-html[data-theme="light"] .badge.pending,
-html[data-theme="light"] .badge.awaiting,
-html[data-theme="light"] .badge.open,
-html[data-theme="light"] .badge.connecting {
-  background: var(--warn-wash);
-  color: var(--warn-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.danger,
-html[data-theme="light"] .badge.bad,
-html[data-theme="light"] .badge.rejected,
-html[data-theme="light"] .badge.blocked,
-html[data-theme="light"] .badge.cancelled,
-html[data-theme="light"] .badge.failed,
-html[data-theme="light"] .badge.error,
-html[data-theme="light"] .badge.unhealthy {
-  background: var(--danger-wash);
-  color: var(--danger-text);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.info,
-html[data-theme="light"] .badge.paid,
-html[data-theme="light"] .badge.role-reseller {
-  background: var(--info-wash);
-  color: var(--brand-fg);
-  border-color: var(--edge);
-}
-html[data-theme="light"] .badge.role-admin {
-  background: var(--wash-3);
-  color: var(--foreground);
-  border-color: var(--edge);
-}
 html[data-theme="light"] .identity-chip {
   border-color: var(--edge);
   background: var(--wash-2);
@@ -6858,14 +6450,11 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
 /* —— Overall home dashboard —— */
 .home-update-banner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
   flex-wrap: wrap;
   margin-bottom: var(--section-gap);
-}
-.home-update-banner::before {
-  align-self: center;
 }
 .home-update-copy {
   display: flex;
@@ -7197,9 +6786,6 @@ html[data-theme="light"] .pg-node-metric {
   text-align: start;
   padding: var(--card-pad);
 }
-.dash-bot-setup::before {
-  margin-top: var(--space-0);
-}
 .dash-bot-setup-inner {
   display: flex;
   flex-direction: column;
@@ -7316,10 +6902,6 @@ html[data-theme="light"] .pg-node-metric {
 .home-period-metrics dd[dir="ltr"] {
   display: block;
   text-align: right;
-}
-.home-action-empty {
-  margin: 0;
-  font-size: var(--fs-3);
 }
 html[data-theme="light"] .home-period {
   background: var(--wash-1);
@@ -7456,31 +7038,6 @@ html[data-theme="light"] .home-period {
   border-color: var(--edge);
   background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
-.backup-health-tag {
-  margin-inline-start: var(--space-1);
-  vertical-align: middle;
-  font-size: var(--fs-2);
-}
-
-.home-action-card {
-  margin-bottom: var(--section-gap);
-}
-.home-action-card h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--title-size);
-  font-weight: 700;
-}
-.home-action-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-1);
-  transition: background var(--motion-fast) var(--ease-standard);
-}
 .inbox-dismiss-btn {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -7575,32 +7132,6 @@ html[data-theme="light"] .home-period {
 #form-inbox-dismiss .actions .btn {
   width: 100%;
   justify-content: center;
-}
-.home-action-leading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.home-action-item:hover {
-  background: var(--wash-3);
-}
-.home-action-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-hair);
-  min-width: 0;
-}
-.home-action-copy strong {
-  font-size: var(--fs-3);
-  font-weight: 600;
-}
-.home-action-item.tone-err {
-  border-color: var(--edge);
-}
-.home-action-item.tone-warn {
-  border-color: var(--edge);
 }
 .home-panels {
   display: grid;
@@ -7935,21 +7466,6 @@ html[data-theme="light"] .alert-dot {
 }
 html[data-theme="light"] .ticket-attach {
   background: var(--wash-1);
-}
-/* Top referrers: equal columns (user | invite count) */
-.col-count {
-  width: 50%;
-  white-space: nowrap;
-  text-align: center;
-}
-.table-compact th.col-count,
-.table-compact td.col-count {
-  width: 50%;
-  padding-inline: var(--space-2);
-}
-.loyalty-referrers .table-compact th:not(.col-count):first-child,
-.loyalty-referrers .table-compact td:not(.col-count):first-child {
-  width: 50%;
 }
 .home-panel-neutral {
   border: 1px solid var(--edge);
@@ -9257,8 +8773,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 }
 
 /* ---- Bot and PasarGuard overviews: server meters, live traffic, users share, nodes ---- */
-.ov-head { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1_5); }
-.ov-head > :first-child { flex: 1 1 auto; min-width: 0; }
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }
 .ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-fg) 22%, transparent); }
 .ov-live.is-stale i { background: var(--muted-fg); box-shadow: none; }
@@ -9295,25 +8809,16 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--section-gap); margin-bottom: var(--section-gap); }
 .ov-tables > .card { margin-bottom: 0; }
 
-.ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.ov-rate small { display: block; color: var(--muted-fg); font-size: var(--fs-2); }
-.ov-rate strong { display: block; margin-top: var(--space-0); font-size: var(--fs-5); line-height: 1.3; text-align: start; }
+.ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); }
+.ov-rate { --line: var(--brand); display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--row-air-top) var(--card-pad); border-radius: var(--inner-radius); background: var(--bg-card); }
+.ov-rate[data-dir="up"] { --line: var(--ok-fg); }
+.ov-rate strong { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; text-align: end; }
 .ov-rate strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
-.ov-rate[data-dir="up"] small::before { content: "↑ "; color: var(--chart-up); }
-.ov-rate[data-dir="down"] small::before { content: "↓ "; color: var(--ok-fg); }
-.ov-chart { display: none; }
-.ov-chart.has-data { display: block; }
-.ov-chart-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-0) var(--space-2); margin-bottom: var(--space-1); font-size: var(--fs-2); }
-.ov-chart-head b { color: var(--foreground); font-weight: 600; }
-.ov-chart-legend { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.ov-chart-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
-.ov-chart-legend i { width: 14px; height: 3px; border-radius: var(--control-radius); background: var(--line); }
-.ov-chart-span { margin-inline-start: auto; }
-.ov-spark { display: block; width: 100%; height: 72px; overflow: visible; }
-.ov-spark polyline { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.ov-spark .ov-spark-fill { fill: color-mix(in srgb, var(--line) 14%, transparent); stroke: none; }
-.ov-spark-up, .ov-chart-legend [data-dir="up"] { --line: var(--chart-up); }
-.ov-spark-down, .ov-chart-legend [data-dir="down"] { --line: var(--ok-fg); }
+.ov-rates-foot { margin: var(--space-1) 0 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); }
+.ov-rates-foot b { color: var(--foreground); font-weight: 600; }
+.ov-spark { display: block; width: 100%; height: 40px; margin-top: var(--space-0); overflow: visible; }
+.ov-spark polyline { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ov-spark .ov-spark-fill { fill: color-mix(in srgb, var(--line) 12%, transparent); stroke: none; }
 
 .ov-share { display: flex; height: 10px; gap: var(--space-hair); border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
 .ov-share i { flex: 0 0 calc(var(--w) * 1%); min-width: 3px; background: var(--seg); }
@@ -9341,6 +8846,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-node-traffic > div { display: flex; justify-content: space-between; gap: var(--space-1); }
 .ov-node-traffic dt { color: var(--muted-fg); white-space: nowrap; }
 .ov-node-traffic dd { margin: 0; white-space: nowrap; }
+.ov-node-traffic bdi { font-weight: 600; }
 
 @media (max-width: 820px) {
   .ov-tables { grid-template-columns: 1fr; gap: var(--section-gap); }
@@ -9413,22 +8919,9 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   /* The auto-delete switch and the grace period: one full-width column, like every switch list. */
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin-top: var(--space-1);
   align-items: end;
-}
-.order-purge-tag .ui-switch-copy {
-  align-items: flex-start;
-  gap: var(--space-hair);
-  min-width: 0;
-}
-.order-purge-tag .ui-switch-copy .badge {
-  flex: 0 0 auto;
-  width: fit-content;
-}
-.order-purge-tag .ui-switch-copy small {
-  color: var(--muted-fg);
-  line-height: 1.35;
 }
 @media (max-width: 640px) {
   .order-purge-tags { grid-template-columns: 1fr; }
@@ -9447,44 +8940,21 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   }
 }
 
-/* Connection health card: title at the start, a compact status badge at the end. */
-.link-health-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  flex-wrap: wrap;
-}
-.link-health-head > h2 { margin: 0; }
-.link-health-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 0 0 auto;
-}
-.link-health-actions > .badge {
-  flex: 0 0 auto;
-  width: auto;
-  white-space: nowrap;
-}
-.link-health-reconnect {
-  display: inline-flex;
-  margin: 0;
-}
-/* Summary row: four figures across on wide cards, two by two on phones. */
-.link-health-summary { margin-bottom: var(--space-2); }
-.link-health-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container home-periods (min-width: 640px) {
-  .link-health-figures { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* The link to PasarGuard: what matters first, then one group for each detail. */
+.link-health { container: link-health / inline-size; display: flex; flex-direction: column; gap: var(--section-gap); }
+.link-health > .settings-group > .card, .link-health-grid > .settings-group > .card { margin: 0; }
+.link-health .ov-facts dd { font-size: var(--fs-3); }
+@container link-health (min-width: 640px) {
+  .link-health .ov-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 }
 /* Detail boxes share one row on wide cards and stretch to the same height. */
 .link-health-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-2);
+  gap: var(--section-gap);
   align-items: stretch;
 }
-@container home-periods (min-width: 640px) {
+@container link-health (min-width: 640px) {
   .link-health-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }
 /* Label-and-value rows; the three-column form is a small table (label, median, p95). */
@@ -9501,7 +8971,8 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   padding-block: var(--space-0);
   border-bottom: 1px solid var(--border);
 }
-.link-health-rows > div:last-child { border-bottom: 0; }
+.link-health-rows > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.link-health-rows > div:first-child { padding-top: 0; }
 .link-health-rows-3 > div { grid-template-columns: minmax(0, 1fr) 4.75rem 4.75rem; }
 .link-health-rows dt {
   margin: 0;
@@ -9524,8 +8995,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   color: var(--muted-fg);
 }
 .link-health-foot {
-  margin: auto 0 0;
-  padding-top: var(--space-1);
+  margin: 0;
   font-size: var(--fs-2);
 }
 
@@ -9679,7 +9149,7 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) 
 /* A colour card's menu sits at the bottom, so menus in one row line up even when a label wraps. */
 .btn-color-card > .ui-select, .btn-color-card > select { margin-top: auto; }
 /* «سیستم» tag on alerts about the panel itself. */
-.notify-system-badge { margin-inline-start: var(--space-0); font-size: var(--fs-1); vertical-align: middle; }
+.notify-system-badge { margin-inline-start: var(--space-0); font-size: var(--fs-1); line-height: 1; }
 
 /* Empty list (DESIGN_SYSTEM.md §6-3): icon square, one sentence, the create action if any. A table whose only row
    is the empty one has nothing to name or select, so its column headers and «انتخاب همه» are not shown. */
@@ -9724,9 +9194,6 @@ td.cell-wrap { white-space: normal; }
 .renew-form { margin-top: var(--space-2); }
 .backup-actions { flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .backup-auto-toggle { margin-top: var(--space-2); }
-.snap-row-wrap { flex-wrap: wrap; gap: var(--space-1); }
-.snap-main { flex: 1 1 220px; min-width: 0; }
-.snap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .color-tag-select option[style] { color: var(--opt-color); font-weight: 600; }
 
 /* A list search submits with the same round magnifier as the search in the header (DESIGN_SYSTEM.md §7). */
@@ -9816,7 +9283,7 @@ td.cell-wrap { white-space: normal; }
 #plan-category-board > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
 .plan-cat-head-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-sm-h); padding-inline: var(--card-pad) 0; }
 .plan-cat-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: var(--plan-cat-tone); }
-.plan-cat-name { font-size: var(--fs-row); font-weight: 700; color: var(--foreground); }
+.plan-cat-name { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .plan-cat-count { font-size: var(--fs-2); color: var(--muted-fg); }
 .plan-cat-actions { margin-inline-start: auto; display: flex; }
 /* The heading menu is always the round «⋯», on desktop too, whatever width the table has. */

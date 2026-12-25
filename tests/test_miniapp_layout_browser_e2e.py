@@ -1,33 +1,45 @@
-"""The Mini App on a narrow phone: one-line shortcut names on equal tiles, a price that never squeezes the plan's name,
-and a bottom bar that does not take the colour of what slides under it."""
+"""The Mini App on a narrow phone: section rows of one height, values and chevrons on one edge, a price that never squeezes the plan's name,
+and a bottom bar whose text stays readable over whatever slides under it."""
 
 from __future__ import annotations
 
 import base64
 import unittest
 
-from tests.test_floating_header_browser_e2e import TINT
+from tests.test_floating_header_browser_e2e import READABLE, READS
 from tests.test_ui_polish_browser_e2e import _launch, _Pages
 
-LABELS = ("خرید سرویس", "تمدید سرویس", "سرویس‌های من", "شارژ کیف پول", "آموزش اتصال", "پشتیبانی", "دعوت و جوایز", "گردونه شانس")
+LABELS = ("خرید سرویس تازه", "آموزش اتصال", "کد هدیه و دعوت", "گردونه شانس")
 PLAN = "پلن ویژهٔ سه‌ماههٔ خانوادگی"
-TILES = "".join(f'<button class="shortcut"><span class="shortcut-icon"></span><span class="shortcut-label">{label}</span></button>'
-                for label in LABELS)
+CHEVRON = '<svg width="16" height="16"></svg>'
+SECTIONS = "".join(f'<button class="list-row has-tile"><span class="row-icon"></span><span class="row-text"><span class="row-title">'
+                   f"{label}</span></span>{CHEVRON}</button>" for label in LABELS)
+FACTS = f"""<button class="list-row is-fact"><span class="row-text"><span class="row-title">کیف پول</span></span><span class="row-end">
+<span class="row-value"><bdi>۱۲٬۵۰۰٬۰۰۰</bdi>&nbsp;<small>تومان</small></span></span>{CHEVRON}</button>
+<button class="list-row is-two"><span class="row-text"><span class="row-title">سرویس گوشی دختر بزرگم در دانشگاه</span>
+<span class="row-sub">۱۲۸٫۵ گیگ مانده از ۲۵۶</span></span><span class="row-end"><span class="row-value">بدون پایان</span></span>{CHEVRON}</button>"""
 PAGE = f"""<!doctype html><html lang="fa" dir="rtl" data-theme="THEME"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/miniapp.css"><body>
-<main class="view"><div class="shortcut-grid">{TILES}</div>
+<main class="view"><div class="card list-card" id="sections">{SECTIONS}</div><div class="card list-card" id="facts">{FACTS}</div>
 <div class="plan-list"><label class="plan-option"><input type="radio"><span class="plan-meta"><strong>{PLAN}</strong>
 <span class="muted sm">۳۰ روز، ۳۰ گیگ</span></span><span class="plan-price"><s><bdi>۱۵۰٬۰۰۰ تومان</bdi></s> <b><bdi>۱۲۷٬۵۰۰ تومان</bdi></b>
-<div class="muted">تخفیف تا ۱۴۰۵/۱۰/۵، ۹:۲۱</div></span></label></div></main>
+<div class="muted">تخفیف تا ۱۴۰۵/۱۰/۵، ۹:۲۱</div></span></label>
+<button class="plan-option"><span class="plan-meta"><strong>{PLAN}</strong></span><span class="plan-price">۳۹۰٬۰۰۰</span>{CHEVRON}</button></div></main>
 <nav class="tabbar" id="bar"></nav></body></html>"""
 LOOK = """() => {
   const rect = (el) => el.getBoundingClientRect(), lines = (el) => { const range = document.createRange(); range.selectNodeContents(el);
     return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; };
-  const labels = [...document.querySelectorAll('.shortcut-label')], tiles = [...document.querySelectorAll('.shortcut')];
+  const labels = [...document.querySelectorAll('#sections .row-title')], rows = [...document.querySelectorAll('#sections .list-row')];
+  const facts = [...document.querySelectorAll('#facts .list-row')];
+  const beside = (el) => rect(el.querySelector('svg')).top < rect(el.querySelector('strong')).bottom;
   const row = document.querySelector('.plan-option');
   return { cut: labels.filter((el) => el.scrollWidth > el.clientWidth || lines(el) > 1).map((el) => el.textContent),
-           sizes: [...new Set(tiles.map((el) => `${Math.round(rect(el).width)}x${Math.round(rect(el).height)}`))].length,
+           sizes: [...new Set(rows.map((el) => Math.round(rect(el).height)))],
+           apart: facts.every((el) => rect(el.querySelector('.row-end')).right <= rect(el.querySelector('.row-text')).left),
+           value: facts.map((el) => lines(el.querySelector('.row-value > *') || el.querySelector('.row-value'))),
+           ends: [...new Set([...rows, ...facts].map((el) => Math.round(rect(el.querySelector('svg')).left)))].length,
+           chevron: beside(document.querySelector('button.plan-option')),
            name: lines(row.querySelector('strong')), page: document.documentElement.scrollWidth - innerWidth,
            price: rect(row.querySelector('.plan-price')).left >= rect(row).left };
 }"""
@@ -53,21 +65,22 @@ class MiniAppLayoutTests(unittest.TestCase):
         page.evaluate("() => Promise.all([400, 600, 700].map((weight) => document.fonts.load(`${weight} 12px Vazirmatn`)))")
         return page
 
-    def test_shortcuts_are_one_line_on_equal_tiles_and_a_plan_keeps_its_name(self) -> None:
+    def test_rows_keep_one_height_and_one_edge_and_a_plan_keeps_its_name(self) -> None:
         for width in (320, 360, 390, 430):
             with self.subTest(width=width):
                 look = self.open("light", width).evaluate(LOOK)
-                self.assertEqual((look["cut"], look["sizes"], look["page"], look["price"]), ([], 1, 0, True))
+                self.assertEqual((look["cut"], look["sizes"], look["page"], look["price"]), ([], [58], 0, True))
+                self.assertEqual((look["apart"], look["value"], look["ends"], look["chevron"]), (True, [1, 1], 1, True))
                 if width == 320:
                     self.assertEqual(look["name"], 1)
 
-    def test_a_solid_button_behind_the_bar_does_not_colour_it(self) -> None:
+    def test_text_on_the_bar_stays_readable_over_a_solid_button(self) -> None:
         for theme in ("light", "dark"):
             page = self.open(theme, 390)
             page.evaluate(SLAB)
             shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
             with self.subTest(theme=theme):
-                self.assertLess(page.evaluate(TINT, [shot, "#bar"]), 45)
+                self.assertGreaterEqual(page.evaluate(READS, [shot, "#bar"]), READABLE)
 
 
 if __name__ == "__main__":

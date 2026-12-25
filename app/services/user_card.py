@@ -8,20 +8,26 @@ shown only to the shop that may read the person's private marks.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus
+from app.services.account_hold_actions import ShopHoldRow, customer_hold_rows, customer_hold_scope
 from app.services.authz import authz_from_staff, can_shop
-from app.services.bot_user_admin import load_user_services
+from app.services.bot_user_admin import customer_service_actions, load_user_services
 from app.services.color_tags import ColorTag, color_tag_meta
 from app.services.customer_marks import marks_of
+from app.services.customer_row import ServiceLine, service_lines
+from app.services.date_display import format_date
 from app.services.loyalty import points_balance
+from app.services.platform_identity import is_explicit_owner_staff
+from app.services.users import is_protected_admin
 from app.services.users_ops import ServiceSummary, build_user_ops_row
+from app.services.users_quick import can_quick_renew
 from app.services.wallet import get_wallet_balance
-from app.services.date_display import format_long_date
 
 # The card and its message form are part of the users list, so they need its right.
 USER_CARD_PERMISSION = "dashboard"
@@ -67,12 +73,41 @@ class UserCard:
     joined: str
     risk_tag: ColorTag | None
     services: list[ServiceSummary] = field(default_factory=list)
+    # The same services in words, in the same order.
+    lines: list[ServiceLine] = field(default_factory=list)
+    renewable_ids: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class UserCardRights:
+    """What the viewer may do from the card; every route checks its own right again."""
+
+    can_renew: bool = False
+    can_hold: bool = False
+    can_block: bool = False
+    can_delete: bool = False
+    # The words of the hold question: the owner switches the whole account off, a shop only its own part.
+    is_platform: bool = False
+    hold: ShopHoldRow | None = None
+
+
+async def user_card_rights(session: AsyncSession, staff: dict[str, Any], user: BotUser) -> UserCardRights:
+    """The card's sensitive actions for ``staff``; the same whichever page the card was opened from."""
+    is_owner = is_explicit_owner_staff(staff)
+    is_protected = is_protected_admin(user)
+    holds = await customer_hold_rows(session, staff, [int(user.id)])
+    return UserCardRights(
+        can_renew=bool(customer_service_actions(staff).get("update")),
+        can_hold=customer_hold_scope(staff) is not None and not is_protected,
+        can_block=is_owner and not is_protected,
+        can_delete=is_owner and not is_protected,
+        is_platform=is_owner,
+        hold=holds.get(int(user.id)),
+    )
 
 
 def _joined_text(created_at: datetime | None) -> str:
-    if created_at is None:
-        return "—"
-    return format_long_date(created_at)
+    return format_date(created_at) if created_at else ""
 
 
 async def _paid_orders(session: AsyncSession, user_id: int, shop_id: int | None) -> tuple[int, int]:
@@ -112,4 +147,6 @@ async def build_user_card(
         joined=_joined_text(user.created_at),
         risk_tag=color_tag_meta((await marks_of(session, shop_id, user)).tag) if show_private_marks else None,
         services=row.services,
+        lines=service_lines(row, now=datetime.now(timezone.utc)),
+        renewable_ids=frozenset(int(service.id) for service in row.records if can_quick_renew(service)),
     )

@@ -190,7 +190,7 @@ async def bot_panel_summary(session: AsyncSession) -> dict[str, Any]:
     row = (
         await session.execute(
             select(
-                select(func.count()).select_from(BotUser).where(BotUser.is_demo.is_(False)).scalar_subquery(),
+                select(func.count()).select_from(BotUser).where(shop_member_clause(None), BotUser.is_demo.is_(False)).scalar_subquery(),
                 orders_expr,
                 select(func.count()).select_from(UserService).where(shop_services_clause(None), non_demo_customer(UserService.bot_user_id)).scalar_subquery(),
                 pending_expr,

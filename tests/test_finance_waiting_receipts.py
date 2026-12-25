@@ -12,8 +12,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Order, OrderStatus, Payment, ResellerProfile
+from app.db.models import BotUser, CustomerTrustEvent, Order, OrderStatus, Payment, ResellerProfile
 from app.services.finance_payment_list import count_of, payment_list_query
+from app.services.numbers import to_fa_digits
 from app.services.operator_queues import count_pending_receipts
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
@@ -22,7 +23,7 @@ BUYER, SHOP_BUYER, OTHER_BUYER, DEMO_BUYER = 50, 51, 52, 53
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 PHOTO = "AgACAgQAAxkBAAI"
 APPROVE = re.compile(r'action="/payments/(\d+)/approve"')
-COUNTER = re.compile(r'class="li-count todo-count">\s*([۰-۹]+) رسید')
+COUNTER = re.compile(r'class="li-count">\s*([۰-۹]+) رسید')
 
 
 class WaitingReceiptsCase(RoutesHarness):
@@ -83,7 +84,7 @@ class WaitingPageTests(WaitingReceiptsCase):
         self.assertEqual(COUNTER.findall(page), ["۱"])
         payments = await self.call(OWNER_SESSION, "GET", "/finance?tab=payments")
         for payment_id in (photo, no_receipt, gateway):
-            self.assertIn(f"#{payment_id}", payments.text)
+            self.assertIn(to_fa_digits(payment_id), payments.text)
 
     async def test_a_shop_sees_its_own_order_and_topup_receipts_and_nobody_elses(self) -> None:
         order = await self.pay(user=SHOP_BUYER, shop=SHOP, receipt_days=3)
@@ -96,13 +97,29 @@ class WaitingPageTests(WaitingReceiptsCase):
         self.assertEqual(APPROVE.findall(page), [str(order), str(topup)])
         self.assertEqual(await self.listed(SHOP, waiting=False), [topup, order])
 
-    async def test_the_receipt_opens_beside_the_row_and_not_from_its_menu(self) -> None:
-        await self.pay()
+    async def test_a_plain_receipt_is_approved_at_once_and_a_doubtful_one_asks_first(self) -> None:
+        plain = await self.pay()
         page = await self.waiting_page(OWNER_SESSION)
-        row = page[page.index('id="waiting-list"'):]
-        opener, menu = row.index("todo-receipt"), row.index("row-actions-menu")
-        self.assertLess(opener, menu)
-        self.assertNotIn("todo-receipt", row[menu:])
+        self.assertNotIn("data-confirm", self.approve_form(page, plain))
+        async with self.Session() as session:
+            session.add(CustomerTrustEvent(user_id=BUYER, shop_id=None, kind="reject", delta=-30, title="t", actor="a"))
+            await session.commit()
+        page = await self.waiting_page(OWNER_SESSION)
+        self.assertIn("اعتماد مشتری پایین است", self.approve_form(page, plain))
+
+    @staticmethod
+    def approve_form(page: str, payment_id: int) -> str:
+        return re.search(rf'<form[^>]*action="/payments/{payment_id}/approve"[^>]*>', page).group(0)
+
+    async def test_an_empty_list_leads_to_the_work_that_does_wait(self) -> None:
+        async with self.Session() as session:
+            session.add(Order(id=77, user_id=BUYER, amount=1000, status=OrderStatus.PAID.value,
+                              created_at=NOW - timedelta(days=2)))
+            await session.commit()
+        page = await self.waiting_page(OWNER_SESSION)
+        self.assertIn("رسیدی منتظر تأیید نیست", page)
+        self.assertRegex(page, r'class="card-row" href="/finance\?tab=delivery".*?<span class="card-row-value">۱</span>')
+        self.assertRegex(page, r'<a class="active" href="/finance\?tab=delivery"[^>]*>(?:<[^>]+>)*منتظر')
 
 
 class WaitingQueryTests(WaitingReceiptsCase):

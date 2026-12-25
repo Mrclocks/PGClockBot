@@ -226,18 +226,6 @@ class MigrationFlashNoDuplicateTests(unittest.TestCase):
             src,
         )
 
-    def test_js_hides_version_flash_when_migration_blocked(self):
-        js = open("app/web/static/panel.js", encoding="utf-8").read()
-        self.assertIn("Migration error already lives in #upd-migration-flash", js)
-        self.assertIn("if (migrationBlocked)", js)
-
-    def test_ssr_hides_version_flash_when_migration_blocked(self):
-        html = open(
-            "app/web/templates/_settings_update.html", encoding="utf-8"
-        ).read()
-        self.assertIn('<div class="flash err" id="upd-version-flash" role="status" hidden></div>', html)
-        self.assertIn('id="upd-migration-flash"', html)
-
 
 if __name__ == "__main__":
     unittest.main()

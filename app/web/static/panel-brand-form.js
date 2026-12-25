@@ -23,6 +23,13 @@
       });
     });
 
+    // The colour is saved at once (settings-autosave.js), so the panel around the form takes it at once too.
+    form.addEventListener('panel:setting-saved', function (event) {
+      if (event.detail.name !== 'panel_brand_color') return;
+      if (event.detail.values[0]) document.documentElement.setAttribute('data-brand', event.detail.values[0]);
+      else document.documentElement.removeAttribute('data-brand');
+    });
+
     if (nameIn && nameOut) {
       nameIn.addEventListener('input', function () {
         nameOut.textContent = nameIn.value.trim() || fallbackName;

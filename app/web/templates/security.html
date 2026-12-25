@@ -14,13 +14,13 @@
 
 
 <form method="post" action="/security/credentials" class="settings-form" autocomplete="off" id="security-credentials-form">
+  {% set login_fixed = principal_login or (shop_login and shop_login.has_pg_admin) %}
+  <section class="settings-group">
+  <h2 class="hub-group-title">{{ 'رمز ورود' if login_fixed else 'نام کاربری و رمز' }}</h2>
   <div class="card settings-card">
-    {% set login_fixed = principal_login or (shop_login and shop_login.has_pg_admin) %}
     {% if login_fixed %}
-    <h2>تغییر رمز</h2>
     <p class="muted update-card-caption">نام ورود: <strong dir="ltr">{{ principal_login or shop_login.pg_username }}</strong>. رمز در وب‌پنل و پاسارگارد عوض می‌شود. {% if shop_login and shop_login.is_split %}نام وب <strong dir="ltr">{{ shop_login.web_username }}</strong> هم با ذخیره یکی می‌شود.{% endif %}</p>
     {% else %}
-    <h2>تغییر نام کاربری و رمز</h2>
     <p class="muted update-card-caption">نام فعلی: <strong dir="ltr">{{ current_username }}</strong></p>
     {% endif %}
     <div class="settings-grid">
@@ -65,6 +65,7 @@
       </div>
     </div>
   </div>
+  </section>
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تغییرات</button>
   </div>

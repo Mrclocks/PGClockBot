@@ -39,6 +39,14 @@ STATUS_LABELS = {
     STATUS_FAILED: "ناموفق، طبق روال سفارش ناموفق تعیین تکلیف شد",
     STATUS_CANCELLED: "لغو و برگشت به کیف پول",
 }
+# The same states in one short word, for the staff list.
+STAFF_LABELS = {
+    STATUS_RESERVED: "منتظر فعال‌سازی",
+    STATUS_ACTIVATING: "در حال فعال‌سازی",
+    STATUS_DONE: "فعال‌شده",
+    STATUS_FAILED: "ناموفق",
+    STATUS_CANCELLED: "لغوشده",
+}
 # Why a reservation was closed without being applied (``closed_reason``).
 CLOSED_BY_CUSTOMER = "customer"
 CLOSED_BY_STAFF = "staff"

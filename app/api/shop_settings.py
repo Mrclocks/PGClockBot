@@ -29,6 +29,7 @@ from app.services.resellers import (
 from app.api.guide_media_pages import SHOP_BASE, guides_media_view
 from app.services.authz import shop_feature_allowed
 from app.services.bot_link import settings_bot_status, shop_bot_status, shop_token_error
+from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.entry_approval_config import GROUP_TITLE as ENTRY_APPROVAL_GROUP, PERMISSION as ENTRY_APPROVAL_PERM
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
@@ -266,6 +267,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         ctx: dict = {
             "staff": staff,
             "blupal_webhook_url": blupal_webhook_url(rid) if tab == "payment" else "",
+            "card_auto_webhook_url": card_auto_webhook_url(rid) if tab == "payment" else "",
             "variza_webhook_url": variza_webhook_url(rid) if tab == "payment" else "",
             "values": values,
             "groups": groups,

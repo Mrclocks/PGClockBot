@@ -62,6 +62,13 @@ def bot_user_panel_label(user: Any = None, *, fallback_id: int | None = None) ->
     return str(uid or fallback_id or "—")
 
 
+def customer_name(user: Any = None, *, fallback_id: int | None = None) -> str:
+    """The name alone, as every list of customers in the panel writes it; the card has the username and the id."""
+    if user is None:
+        return str(fallback_id or "—")
+    return user.full_name or user.username or str(user.telegram_id)
+
+
 def bot_user_ticket_who(user: Any = None, *, fallback_id: int | None = None) -> str:
     """Ticket list/detail who-line: name/@username plus copyable Telegram id when known."""
     from app.services.platform_identity import deliverable_telegram_id
@@ -505,7 +512,7 @@ def ticket_status_fa(status: str | None) -> str:
 
 
 ORDER_STATUS_FA = {
-    "pending": "در انتظار",
+    "pending": "منتظر پرداخت",
     "awaiting_receipt": "منتظر رسید",
     "awaiting_approval": "منتظر تأیید",
     "paid": "پرداخت‌شده",
@@ -526,7 +533,7 @@ NODE_STATUS_FA = {
     "connected": "متصل",
     "connecting": "در حال اتصال",
     "error": "خطا",
-    "disabled": "غیرفعال",
+    "disabled": "خاموش",
     "healthy": "سالم",
     "unhealthy": "ناسالم",
     "online": "آنلاین",

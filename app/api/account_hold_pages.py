@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.user_pages import _redirect_user
+from app.api.user_pages import _redirect_user, redirect_to_opener
 from app.services.account_hold_actions import disable_customer, disable_shop, enable_customer, enable_shop
 from app.services.db_safe import rollback_quiet
 
@@ -56,7 +56,8 @@ def register_account_hold_pages(app: FastAPI, *, require_staff: Callable, get_db
         action = str(form.get("action") or "")
 
         def redirect(**kw: str) -> RedirectResponse:
-            return _redirect_user(user_id, **kw)
+            # From the edit window back to it; from the card back to the list it was opened over.
+            return redirect_to_opener(form, "/users", **kw) if form.get("return_to") else _redirect_user(user_id, **kw)
 
         if action == "disable":
             return await _act(session, lambda: disable_customer(session, staff, user_id, form.get("reason")),

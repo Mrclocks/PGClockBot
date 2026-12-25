@@ -345,6 +345,8 @@ tests/test_psp_gateways.py
 tests/test_bot_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
+tests/test_user_list_button_tones.py
+tests/test_users_service_renew.py
 tests/test_user_photo.py
 tests/test_custom_plan_shop_limits.py
 tests/test_custom_plan_cleanup.py
@@ -1120,3 +1122,6 @@ tests/test_sidebar_pages.py
 # Failed deliveries and connection checks: no raw provider or database text, token or internal address on a page or in a log.
 tests/test_delivery_failure_reasons.py
 tests/test_link_fault_messages.py
+tests/test_keep_place.py
+# The tag behind a customer's name: a shop's private risk tag and trust never reach another shop.
+tests/test_person_tags.py

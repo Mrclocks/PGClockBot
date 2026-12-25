@@ -235,10 +235,12 @@ async def save_pwa_from_form(session: AsyncSession, form: Any) -> tuple[bool, st
     return True, "تنظیمات وب‌اپ ذخیره شد"
 
 
-def build_manifest(cfg: dict[str, Any]) -> dict[str, Any]:
+def build_manifest(cfg: dict[str, Any], theme: str = "dark") -> dict[str, Any]:
     name = (cfg.get("name") or DEFAULT_NAME).strip() or DEFAULT_NAME
     short = (cfg.get("short_name") or name).strip() or name
     desc = (cfg.get("description") or DEFAULT_DESCRIPTION).strip() or DEFAULT_DESCRIPTION
+    # The page's own colour in each theme (panel.css, --background): the launch screen does not flash.
+    launch_colour = "#f2f2f7" if theme == "light" else "#000000"
     return {
         "name": name,
         "short_name": short[:40],
@@ -248,8 +250,8 @@ def build_manifest(cfg: dict[str, Any]) -> dict[str, Any]:
         "display": "standalone",
         "id": "/home",
         "orientation": "any",
-        "background_color": "#09090b",
-        "theme_color": "#09090b",
+        "background_color": launch_colour,
+        "theme_color": launch_colour,
         "lang": "fa",
         "dir": "rtl",
         "icons": [

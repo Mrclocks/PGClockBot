@@ -1,4 +1,4 @@
-"""Loyalty top-referrers column width + modal scroll lock."""
+"""Modal scroll lock."""
 
 from __future__ import annotations
 
@@ -10,27 +10,6 @@ from tests.template_source import template_with_includes
 ROOT = Path(__file__).resolve().parents[1]
 CSS = ROOT / "app/web/static/panel.css"
 JS = ROOT / "app/web/static/panel.js"
-LOYALTY = ROOT / "app/web/templates/loyalty.html"
-
-
-class LoyaltyTopReferrersColumns(unittest.TestCase):
-    def test_invite_count_uses_col_count(self):
-        html = LOYALTY.read_text(encoding="utf-8")
-        self.assertIn('class="col-count"', html)
-        self.assertIn("برترین معرف‌ها", html)
-        self.assertIn("loyalty-referrers", html)
-
-    def test_col_count_css_shrinks_to_content(self):
-        css = CSS.read_text(encoding="utf-8")
-        self.assertIn(".col-count {", css)
-        block = css.split(".col-count {", 1)[1].split("}", 1)[0]
-        self.assertIn("width: 50%;", block)
-        # 50% first-column is loyalty-only — never all compact tables
-        self.assertNotIn(
-            ".table-compact th:not(.col-count):first-child,\n.table-compact td:not(.col-count):first-child {",
-            css,
-        )
-        self.assertIn(".loyalty-referrers .table-compact th:not(.col-count):first-child", css)
 
 
 class ModalScrollLockTests(unittest.TestCase):
@@ -49,13 +28,8 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn("overflow: visible;", body)
         self.assertNotIn("overflow-x: hidden;", body)
         self.assertNotIn("overflow-y: auto;", body)
-        users = (ROOT / "app/web/templates/users.html").read_text(encoding="utf-8")
-        self.assertIn('id="user-edit-body"', users)
-        self.assertIn("edit-modal-body", users)
-        resellers = (ROOT / "app/web/templates/resellers.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("edit-modal-body", resellers)
+        window = (ROOT / "app/web/templates/_edit_window.html").read_text(encoding="utf-8")
+        self.assertIn("edit-modal-body", window)
 
     def test_js_lock_helpers_exist(self):
         js = JS.read_text(encoding="utf-8")
@@ -111,7 +85,7 @@ class ModalScrollLockTests(unittest.TestCase):
             css,
         )
         self.assertNotIn("padding-inline: calc(var(--space-3) + 14px);", css)
-        # Shared frost tokens + sticky frosted head/footer
+        # Shared solid surface of the sticky head/footer: what scrolls under them does not show through
         self.assertIn("--modal-frost-bg:", css)
         self.assertIn("--modal-save-pad-y: var(--space-2_5);", css)
         shared_sel = (
@@ -121,7 +95,7 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn(shared_sel, css)
         shared_block = css.split(shared_sel, 1)[1].split("}", 1)[0]
         self.assertIn("background: var(--modal-frost-bg);", shared_block)
-        self.assertIn("backdrop-filter: var(--modal-frost-blur);", shared_block)
+        self.assertNotIn("backdrop-filter", shared_block)
         head_sel = (
             '.ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head {'
         )

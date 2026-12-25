@@ -20,6 +20,7 @@ from app.services.alert_thresholds import normalize_threshold_form
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.bot_link import settings_bot_status
+from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.crypto_rate_rules import normalize_rules_form
@@ -237,6 +238,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         ctx: dict = {
             "staff": staff,
             "blupal_webhook_url": blupal_webhook_url(0) if tab == "payment" else "",
+            "card_auto_webhook_url": card_auto_webhook_url(None) if tab == "payment" else "",
             "variza_webhook_url": variza_webhook_url(0) if tab == "payment" else "",
             "values": values,
             "groups": groups,

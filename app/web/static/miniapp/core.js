@@ -138,7 +138,9 @@
 
   /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
   function faDigits(value) {
-    return String(value == null ? "" : value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]).replace(/\./g, "٫");
+    return String(value == null ? "" : value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])
+      // Only a decimal mark: the full stop of a sentence stays a full stop.
+      .replace(/([۰-۹])\.(?=[۰-۹])/g, "$1٫");
   }
 
   /** The Intl date locale for the Owner's chosen calendar (fa-number.js); plain Persian when it is missing. */
@@ -147,27 +149,46 @@
     return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
   }
 
-  /** A date in the Owner's chosen calendar (Jalali by default), without the time. */
-  function formatDate(iso) {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (!Number.isFinite(d.getTime())) return "";
-    try {
-      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }).format(d);
-    } catch (_) {
-      return d.toLocaleDateString(dateLocale());
-    }
+  // Every date in the product is read on Tehran time, whatever the phone is set to.
+  const TIME_ZONE = "Asia/Tehran";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function validDate(iso) {
+    const d = iso ? new Date(iso) : null;
+    return d && Number.isFinite(d.getTime()) ? d : null;
   }
 
-  function formatDateTime(iso) {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (!Number.isFinite(d.getTime())) return "";
-    try {
-      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" }).format(d);
-    } catch (_) {
-      return d.toLocaleString(dateLocale());
-    }
+  function dateParts(d) {
+    const parts = new Intl.DateTimeFormat(dateLocale(), {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE,
+    }).formatToParts(d);
+    const read = (type) => (parts.find((p) => p.type === type) || { value: "" }).value;
+    return { date: `${read("year")}/${read("month")}/${read("day")}`, time: `${read("hour")}:${read("minute")}` };
+  }
+
+  /** A date in the Owner's chosen calendar (Jalali by default), without the time: «۱۴۰۵/۱۰/۰۳». */
+  function formatDate(iso) {
+    const d = validDate(iso);
+    return d ? dateParts(d).date : "";
+  }
+
+  /** When something happened, as a list says it: «امروز ۱۴:۳۰», «دیروز ۰۹:۱۵», «فردا ۱۰:۰۰», else the date. */
+  function formatDateTime(iso, now) {
+    const d = validDate(iso);
+    if (!d) return "";
+    const { date, time } = dateParts(d);
+    const today = Number(now) || Date.now();
+    const near = [["امروز", 0], ["دیروز", -DAY_MS], ["فردا", DAY_MS]]
+      .find(([, shift]) => dateParts(new Date(today + shift)).date === date);
+    return near ? `${near[0]} ${time}` : date;
+  }
+
+  /** The full moment, for the details of one thing: «۱۴۰۵/۱۰/۰۳ · ۱۴:۳۰». */
+  function formatMoment(iso) {
+    const d = validDate(iso);
+    if (!d) return "";
+    const { date, time } = dateParts(d);
+    return `${date} · ${time}`;
   }
 
   const MINUTE_MS = 60 * 1000;
@@ -372,6 +393,11 @@
   /** Flash «کپی شد» on the button, then restore its own label. */
   function markCopied(btn) {
     if (!btn) return;
+    // A row keeps its words, so the message says it.
+    if (/\blist-row\b/.test(String(btn.className || ""))) {
+      toast("کپی شد");
+      return;
+    }
     // Only the words change: the button's icon is its own node and stays.
     const words = Array.from(btn.childNodes || []).find((node) => node.nodeType === 3 && node.textContent.trim()) || btn;
     if (!btn.dataset.copyIdle) btn.dataset.copyIdle = (words.textContent || "").trim() || "کپی لینک";
@@ -545,7 +571,7 @@
   }
 
   const core = Object.freeze({
-    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatRelative, faDigits,
+    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatMoment, formatRelative, faDigits,
     haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
     applyTheme, applyBrand, initTelegram, requestWriteAccessOnce,
     onHomeScreenChange, canAddToHomeScreen, addToHomeScreen,

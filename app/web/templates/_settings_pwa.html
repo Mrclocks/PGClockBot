@@ -1,12 +1,14 @@
 {% from "_icons.html" import icon as btn_icon %}
+{% from "_upload_box.html" import upload_face %}
 {% if mobile_bar %}{% include "_settings_mobile_bar.html" %}{% endif %}
 {% set shop_mode = false %}
 {% include "_panel_brand_card.html" %}
 
 {% set p = pwa or {} %}
-<form method="post" action="/settings?tab=pwa" enctype="multipart/form-data" class="settings-form" id="pwa-form">
+<form method="post" action="/settings?tab=pwa" enctype="multipart/form-data" class="settings-form" id="pwa-form" data-autosave>
+  <section class="settings-group">
+  <h2 class="hub-group-title">وب‌اپ (PWA)</h2>
   <div class="card settings-card">
-    <h2>وب‌اپ (PWA)</h2>
     <p class="muted update-card-caption">پنل را مثل اپ روی گوشی نصب کنید.</p>
 
     <div class="settings-grid">
@@ -36,14 +38,9 @@
       </div>
       <div class="setting-item full">
         <div class="image-setting">
-          <strong>آیکن وب‌اپ</strong>
-          <label class="file-label upload-box">
+          <label class="upload-box">
             <input name="pwa_icon" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" />
-            <span class="upload-box-plus" aria-hidden="true">+</span>
-            <span class="upload-box-title">انتخاب آیکن</span>
-            <span class="upload-box-hint muted">PNG یا JPG مربعی</span>
-            <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-            <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+            {{ upload_face('آیکن وب‌اپ', 'PNG یا JPG مربعی', 'انتخاب عکس') }}
           </label>
           <small class="muted">خالی = لوگوی پنل</small>
           <div class="ap-photo-row">
@@ -60,14 +57,16 @@
       </div>
     </div>
   </div>
+  </section>
 
   <div class="actions sticky-actions">
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره وب‌اپ</button>
   </div>
 </form>
 
+<section class="settings-group">
+<h2 class="hub-group-title">نصب روی دستگاه</h2>
 <div class="card settings-card">
-  <h2>نصب روی دستگاه</h2>
   <ol class="update-steps">
     <li class="done"><span class="step-dot"></span><span>پنل را با آدرس HTTPS باز کنید.</span></li>
     <li class="done"><span class="step-dot"></span><span>در کروم: منوی ⋮ ← «نصب برنامه».</span></li>
@@ -79,3 +78,4 @@
     · <span dir="ltr">{{ p.get('short_name') }}</span>
   </p>
 </div>
+</section>
