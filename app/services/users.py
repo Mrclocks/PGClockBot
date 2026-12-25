@@ -2269,7 +2269,9 @@ SETTING_GROUPS = {
             "card_auto_webhook_secret",
             "رمز امضای وب‌هوک",
             "password",
-            "حداقل ۱۶ کاراکتر، برای هدر X-Signature. خالی = بدون تغییر",
+            "حداقل ۱۶ کاراکتر، برای هدر X-Signature (HMAC-SHA256 بدنه). خالی = بدون تغییر. "
+            "نشانی وب‌هوک: /payments/settlement/card-auto/platform/webhook و برای فروشگاه نماینده "
+            "/payments/settlement/card-auto/shop/{reseller_id}/webhook",
         ),
         (
             "card_auto_hint_text",

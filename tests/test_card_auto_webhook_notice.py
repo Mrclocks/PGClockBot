@@ -14,11 +14,18 @@ from app.api.settlement_pages import register_settlement_pages
 from app.db.models import Base, BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus, Role
 from app.services import payment_settlement
 from app.services.payment_providers.card_auto import dumps_canonical, sign_payload
-from app.services.users import set_setting
+from app.services.users import SETTING_GROUPS, set_setting
 from tests.postgres_support import scoped_async_engine
 
 SECRET = "notice-secret-16ch"
 AMOUNT = 15_000
+
+
+class CardAutoWebhookAddressTests(unittest.TestCase):
+    def test_the_settings_page_names_the_addresses_the_server_listens_on(self) -> None:
+        hints = {field[0]: field[3] for fields in SETTING_GROUPS.values() for field in fields if len(field) > 3}
+        self.assertIn("/payments/settlement/card-auto/platform/webhook", hints["card_auto_webhook_secret"])
+        self.assertIn("/payments/settlement/card-auto/shop/{reseller_id}/webhook", hints["card_auto_webhook_secret"])
 
 
 class CardAutoWebhookNoticeTests(unittest.IsolatedAsyncioTestCase):
