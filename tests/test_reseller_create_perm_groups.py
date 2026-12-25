@@ -15,9 +15,6 @@ def create_modal() -> str:
     html = _page(
         "resellers.html", "/resellers", OWNER,
         owner_view=True, tab="list", tabs=[{"id": "list", "href": "/resellers", "label": "لیست"}],
-        show_reseller_apply="1", default_panel_url="", default_pg_panel_url="",
-        custom_panel_url="", custom_pg_panel_url="", panel_url="", pg_panel_url="",
-        using_custom_panel_url=False, using_custom_pg_panel_url=False,
         resellers=[], rows=[], items=[], feature_perms=FEATURE_PERMS, pg_roles=[],
         reseller_plans=[SimpleNamespace(id=1, name="p", billing_mode="fixed", price_per_gb=0)],
     )

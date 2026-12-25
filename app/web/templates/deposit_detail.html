@@ -1,28 +1,22 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import page_header, act_label, search_submit %}
-{% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
+{% from "_ds.html" import ico %}
 {% from "_deposit.html" import deposit_badge %}
 {% from "_deposit.html" import sale_fields with context %}
 {% set is_manual = record.source == 'manual' %}
 {% set needs_check = record.delivery_status in ['check', 'delivering'] %}
 {% block title %}واریز{% endblock %}
 
-{% macro reason_dialog(id, title, action, label, text, danger=true) %}
-<div class="ui-modal ds ds-dialog" id="{{ id }}" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-title">
-    {{ ds_modal_head('receipt', title, id ~ '-title') }}
-    <form method="post" action="/deposits/{{ record.id }}/{{ action }}" class="form-stack ds-body">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% call ds_sec('دلیل', extra_class='ds-sec-first') %}
-        <p class="muted">{{ text }}</p>
-        <label class="form-field">دلیل <input name="reason" required maxlength="200" autocomplete="off" /></label>
-      {% endcall %}
-      {{ ds_foot(label, primary_class='btn btn-danger' if danger else 'btn', cancel=true) }}
-    </form>
-  </div>
-</div>
+{# One step that needs a reason: the panel's confirm dialog asks for it. #}
+{% macro reason_form(action, title, label, text) %}
+<form method="post" action="/deposits/{{ record.id }}/{{ action }}" id="deposit-{{ action }}"
+      data-confirm="{{ text }}" data-confirm-title="{{ title }}" data-confirm-label="{{ label }}"
+      data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="reason">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="reason" value="">
+  {{ caller() if caller else '' }}
+</form>
 {% endmacro %}
 
 {% macro line(title, value, ltr=false) %}{% if value %}<li><div class="bc-line-copy"><strong>{{ title }}</strong></div><span class="bc-line-value deposit-value"><bdi{% if ltr %} dir="ltr"{% endif %}>{{ value }}</bdi></span></li>{% endif %}{% endmacro %}
@@ -31,7 +25,7 @@
 <div class="ds">
 {% call(slot) page_header('receipt', 'واریز ' ~ (record.id | fa), help='deposits', back='/deposits', back_label='واریزها') %}
   {%- if slot == 'primary' and can_override and record.status == 'used' %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-release">{{ act_label('آزاد کردن', icon_name='refresh') }}</button>
+  <button type="submit" form="deposit-release" class="btn btn-ghost">{{ act_label('آزاد کردن', icon_name='refresh') }}</button>
   {%- endif %}
 {% endcall %}
 
@@ -85,7 +79,9 @@
     <button type="submit" class="btn">{{ btn_icon('search', 'btn-ico') }}بررسی در پنل</button>
   </form>
   {% else %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-deposit-retry">{{ btn_icon('refresh', 'btn-ico') }}تحویل نشده؛ اجازهٔ تلاش دوباره</button>
+  {% call reason_form('retry', 'تلاش دوباره برای تحویل', 'اجازهٔ تلاش دوباره', 'اول در پنل ببینید سرویسی ساخته یا تمدید نشده باشد.') %}
+  <button type="submit" class="btn btn-ghost">{{ btn_icon('refresh', 'btn-ico') }}تحویل نشده؛ اجازهٔ تلاش دوباره</button>
+  {% endcall %}
   {% endif %}
 </div>
 </section>
@@ -161,10 +157,7 @@
 </div>
 
 {% if can_override and record.status == 'used' %}
-{{ reason_dialog('modal-deposit-release', 'آزاد کردن واریز', 'release', 'آزاد کردن', 'رسید دوباره قابل استفاده می‌شود. سرویس یا اعتبار داده‌شده برنمی‌گردد.') }}
-{% endif %}
-{% if needs_check and is_manual and not can_check %}
-{{ reason_dialog('modal-deposit-retry', 'تلاش دوباره برای تحویل', 'retry', 'اجازهٔ تلاش دوباره', 'اول در پنل ببینید سرویسی ساخته یا تمدید نشده باشد.') }}
+{{ reason_form('release', 'آزاد کردن واریز', 'آزاد کردن', 'رسید دوباره قابل استفاده می‌شود. سرویس یا اعتبار داده‌شده برنمی‌گردد.') }}
 {% endif %}
 <script src="/static/deposits.js?v={{ asset_v('deposits.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endblock %}

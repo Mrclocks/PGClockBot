@@ -49,7 +49,7 @@
           <select name="billing_mode" id="edit-billing-mode">
             <option value="fixed" {% if (plan.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
             {% if not is_system_plan %}
-            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
+            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>مصرفی (PAYG)</option>
             {% endif %}
           </select>
         </label>

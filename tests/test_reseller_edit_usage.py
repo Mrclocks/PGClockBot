@@ -74,12 +74,14 @@ class ResellerEditUsageTests(unittest.TestCase):
         self.assertIn("سقف تعداد کاربران پر شده است", _render(payg=False, pg_limits=_limits(users_used=20)))
         self.assertNotIn("سقف تعداد کاربران پر شده است", _render(payg=False, pg_limits=_limits()))
 
-    def test_delete_warning_keeps_the_balance_in_one_line_of_copy(self) -> None:
-        html = _render(payg=False, balance=450_000)
-        box = html.split("user-edit-wallet-delete-warn-amt")[1].split("</strong>")[0]
-        self.assertIn("۴۵۰٬۰۰۰", box)
-        self.assertIn('<div class="flash-copy">', html.split("user-edit-wallet-delete-warn-amt")[0][-200:])
-        self.assertNotIn("user-edit-wallet-delete-warn", _render(payg=False, balance=0))
+    def test_the_confirm_of_a_full_delete_names_the_balance_that_is_lost(self) -> None:
+        def question(html: str) -> str:
+            return html.split('/delete-user"', 1)[1].split(">", 1)[0]
+
+        with_balance = question(_render(payg=False, balance=450_000))
+        self.assertIn("۴۵۰٬۰۰۰", with_balance)
+        self.assertIn('data-confirm-reason="1"', with_balance)
+        self.assertNotIn("موجودی کیف پول", question(_render(payg=False, balance=0)))
 
 
 if __name__ == "__main__":

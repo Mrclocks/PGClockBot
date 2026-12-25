@@ -51,7 +51,13 @@
           <button type="button" class="btn" data-modal-open="cancel-approve-{{ row.id }}">{{ btn_icon('check', 'btn-ico') }}{{ 'تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید' }}</button>
           {% endif %}
           {% if row.status == 'pending' %}
-          <button type="button" class="btn btn-danger" data-modal-open="cancel-reject-{{ row.id }}">{{ btn_icon('close', 'btn-ico') }}رد</button>
+          <form method="post" action="/service-cancellations/{{ row.id }}/reject"
+                data-confirm="درخواست لغو رد شود؟ علت برای مشتری فرستاده می‌شود." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد درخواست"
+                data-confirm-reason="1" data-confirm-reason-label="علت رد" data-confirm-reason-name="note">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="note" value="">
+            <button type="submit" class="btn btn-danger">{{ btn_icon('close', 'btn-ico') }}رد</button>
+          </form>
           {% endif %}
         {% endcall %}
         {% endif %}
@@ -83,19 +89,6 @@
   </label>
   </div>
   {{ ds_foot('تأیید لغو' if row.status == 'pending' else 'ادامهٔ تأیید') }}
-</form>
-{% endcall %}
-{% endif %}
-{% if row.status == 'pending' %}
-{% call ds_modal('cancel-reject-' ~ row.id, 'ban', 'رد درخواست') %}
-<form method="post" action="/service-cancellations/{{ row.id }}/reject" class="form-stack ds-body">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <div class="ds-card">
-  <label class="form-field">علت رد
-    <textarea name="note" maxlength="1000" required placeholder="برای مشتری فرستاده می‌شود"></textarea>
-  </label>
-  </div>
-  {{ ds_foot('رد درخواست', primary_class='btn btn-danger') }}
 </form>
 {% endcall %}
 {% endif %}

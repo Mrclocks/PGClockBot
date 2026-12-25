@@ -3,6 +3,9 @@
     "id": "start",
     "title": "راه‌اندازی از صفر",
     "summary": "از نصب روی سرور تا اولین فروش، قدم‌به‌قدم.",
+    "group": "شروع",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z\"/></svg>",
     "aliases": [
       "نصب",
       "ویزارد",
@@ -18,6 +21,9 @@
     "id": "menu",
     "title": "هر چیز کجاست",
     "summary": "پنج بخش پنل و جای هر صفحه.",
+    "group": "شروع",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z\"/></svg>",
     "aliases": [
       "منو",
       "نقشه",
@@ -32,6 +38,9 @@
     "id": "roles",
     "title": "چه کسی چه می‌بیند",
     "summary": "فرق مالک، نماینده، زیرنماینده و ادمین پاسارگارد.",
+    "group": "شروع",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z\"/></svg>",
     "aliases": [
       "نقش",
       "نقش‌ها و دسترسی‌ها",
@@ -47,6 +56,9 @@
     "id": "home",
     "title": "امروز",
     "summary": "کارهای منتظر شما، فروش امروز و ساختن سریع در یک صفحه.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z\"/></svg>",
     "aliases": [
       "خانه",
       "داشبورد",
@@ -60,6 +72,9 @@
     "id": "inbox",
     "title": "مرکز اقدام",
     "summary": "فهرست کامل کارهایی که منتظر شماست.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z\"/><path d=\"M10 18a2 2 0 0 0 4 0\"/></svg>",
     "aliases": [
       "اعلان",
       "اعلان‌ها",
@@ -73,6 +88,9 @@
     "id": "users",
     "title": "کاربران",
     "summary": "پیدا کردن مشتری، سرویس‌ها، کیف پول، پیام و تمدید.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"8\" r=\"3.5\"/><path d=\"M3.5 20a6.5 6.5 0 0 1 13 0\"/><path d=\"M15.6 4.8a3.5 3.5 0 0 1 0 6.4\"/><path d=\"M18.2 14.3A6.5 6.5 0 0 1 20.5 20\"/></svg>",
     "aliases": [
       "مشتری",
       "مشتریان",
@@ -87,6 +105,9 @@
     "id": "held-services",
     "title": "سرویس‌های غیرفعال‌شده",
     "summary": "سرویس‌هایی که شما با نوشتن علت خاموش کرده‌اید.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"6.5\" y=\"5\" width=\"3.5\" height=\"14\" rx=\"1\"/><rect x=\"14\" y=\"5\" width=\"3.5\" height=\"14\" rx=\"1\"/></svg>",
     "aliases": [
       "غیرفعال",
       "تعلیق",
@@ -99,6 +120,9 @@
     "id": "service-import",
     "title": "افزودن سرویس قبلی",
     "summary": "وصل کردن سرویسی که مشتری از قبل دارد.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4v11\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M5 20h14\"/></svg>",
     "aliases": [
       "سرویس قبلی",
       "اتصال اشتراک",
@@ -112,6 +136,9 @@
     "id": "tickets",
     "title": "پشتیبانی",
     "summary": "جواب دادن به تیکت مشتری و تنظیم پشتیبان‌ها.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z\"/><path d=\"M12 9v6\"/></svg>",
     "aliases": [
       "تیکت",
       "پشتیبان",
@@ -125,6 +152,9 @@
     "id": "outage-reports",
     "title": "گزارش قطعی",
     "summary": "مشتری‌ها می‌گویند کدام کانفیگ، با کدام اینترنت و در کدام استان وصل نمی‌شود.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 9v4M12 16h.01\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/></svg>",
     "aliases": [
       "قطعی",
       "قطع",
@@ -139,6 +169,9 @@
     "id": "finance",
     "title": "مالی",
     "summary": "رسیدها، سفارش‌ها، تحویل‌های ناموفق و گزارش فروش.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><ellipse cx=\"12\" cy=\"6.5\" rx=\"7.5\" ry=\"3\"/><path d=\"M4.5 6.5V12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6.5M4.5 12v5.5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V12\"/></svg>",
     "aliases": [
       "مدیریت مالی",
       "پرداخت",
@@ -149,13 +182,16 @@
       "رزرو",
       "لغو"
     ],
-    "body": " تأیید رسید \n  «مالی › منتظر» را باز کنید و عکس رسید را ببینید.  مبلغ، زمان و چهار رقم آخر کارت را با حساب بانکتان مقایسه کنید.  «تأیید» را بزنید تا سرویس ساخته یا کیف پول شارژ شود.  اگر درست نیست «رد» را بزنید و دلیل را انتخاب کنید. دلیل برای مشتری فرستاده می‌شود.  \n   تب «منتظر»: رسیدهایی که باید تأیید یا رد شوند  \n مثال \n نرگس ۵۰٬۰۰۰ تومان شارژ کرده است. رسید را باز می‌کنید، مبلغ در حساب بانک هست، «تأیید» را می‌زنید و کیف پولش همان لحظه شارژ می‌شود. \n بخش‌های صفحه \n     بخش  کارش      گزارش  درآمد، فروش، کاربر جدید و ماندگاری مشتری    سفارش‌ها  همهٔ خریدها با وضعیتشان    پرداخت‌ها  رسیدها و شارژها    منتظر  رسیدها، تحویل ناموفق، درخواست لغو و تمدید خودکار؛ از دکمهٔ کنار جستجو عوض کنید    نمایندگان مصرفی  داخل «گزارش»: مصرف و بدهی نماینده‌هایی که به اندازهٔ مصرف می‌پردازند     \n چرخ‌دندهٔ بالای صفحه: پرداخت، پلن مصرفی، دلیل‌های رد رسید، واریزها، اعتماد مشتریان، خروجی اکسل و پاکسازی. \n نکته‌ها \n  «ابطال» یک پرداخت تأییدشده، مبلغ شارژ را از کیف پول کم می‌کند. اگر مشتری پول را خرج کرده باشد انجام نمی‌شود.  خرید کاربر دمو در گزارش حساب نمی‌شود.  برای خروجی اکسل، «تنظیمات مالی › خروجی اکسل» را بزنید و بازه را انتخاب کنید؛ حداکثر ۳۶۶ روز.  \n خطاهای رایج \n تأیید کردم ولی سرویس ساخته نشد \n در «منتظر»، دکمهٔ کنار جستجو را روی «تحویل ناموفق» بگذارید. دلیل خطا کنار سفارش است و از همان‌جا دوباره تحویل می‌دهید. بیشتر وقت‌ها پاسارگارد وصل نیست یا گروه پلن درست نیست. \n رسید در فهرست نیست \n فیلتر وضعیت را پاک کنید. اگر رسید برای ربات نماینده است، فقط همان نماینده آن را می‌بیند. ",
+    "body": " تأیید رسید \n  «مالی › منتظر» را باز کنید و عکس رسید را ببینید.  مبلغ، زمان و چهار رقم آخر کارت را با حساب بانکتان مقایسه کنید.  «تأیید» را بزنید تا سرویس ساخته یا کیف پول شارژ شود.  اگر درست نیست «رد» را بزنید و دلیل را انتخاب کنید. دلیل برای مشتری فرستاده می‌شود.  \n   تب «منتظر»: رسیدهایی که باید تأیید یا رد شوند  \n مثال \n نرگس ۵۰٬۰۰۰ تومان شارژ کرده است. رسید را باز می‌کنید، مبلغ در حساب بانک هست، «تأیید» را می‌زنید و کیف پولش همان لحظه شارژ می‌شود. \n بخش‌های صفحه \n     بخش  کارش      گزارش  درآمد، فروش، کاربر جدید و ماندگاری مشتری    سفارش‌ها  همهٔ خریدها با وضعیتشان    پرداخت‌ها  رسیدها و شارژها    منتظر  رسیدها، تحویل ناموفق، درخواست لغو و تمدید خودکار؛ از دکمهٔ کنار جستجو عوض کنید    نمایندگان مصرفی (PAYG)  داخل «گزارش»: مصرف و بدهی نماینده‌هایی که به اندازهٔ مصرف می‌پردازند     \n چرخ‌دندهٔ بالای صفحه: پرداخت، پلن مصرفی (PAYG)، دلیل‌های رد رسید، واریزها، اعتماد مشتریان، خروجی اکسل و پاکسازی. \n نکته‌ها \n  «ابطال» یک پرداخت تأییدشده، مبلغ شارژ را از کیف پول کم می‌کند. اگر مشتری پول را خرج کرده باشد انجام نمی‌شود.  خرید کاربر دمو در گزارش حساب نمی‌شود.  برای خروجی اکسل، «تنظیمات مالی › خروجی اکسل» را بزنید و بازه را انتخاب کنید؛ حداکثر ۳۶۶ روز.  \n خطاهای رایج \n تأیید کردم ولی سرویس ساخته نشد \n در «منتظر»، دکمهٔ کنار جستجو را روی «تحویل ناموفق» بگذارید. دلیل خطا کنار سفارش است و از همان‌جا دوباره تحویل می‌دهید. بیشتر وقت‌ها پاسارگارد وصل نیست یا گروه پلن درست نیست. \n رسید در فهرست نیست \n فیلتر وضعیت را پاک کنید. اگر رسید برای ربات نماینده است، فقط همان نماینده آن را می‌بیند. ",
     "href": "finance/index.html"
   },
   {
     "id": "delivery-failed",
     "title": "پول داد، سرویس نگرفت",
     "summary": "تحویل ناموفق را پیدا و درست کنید.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 11a8 8 0 0 0-14.5-4.5L4 8\"/><path d=\"M4 4v4h4\"/><path d=\"M4 13a8 8 0 0 0 14.5 4.5L20 16\"/><path d=\"M20 20v-4h-4\"/></svg>",
     "aliases": [
       "تحویل ناموفق",
       "تحویل",
@@ -169,6 +205,9 @@
     "id": "deposits",
     "title": "واریزها و فروش دستی",
     "summary": "ثبت فروش بیرون از ربات و جلوگیری از رسید تکراری.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 4h10a2 2 0 0 1 2 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 0 1 2-2z\"/><path d=\"M9 9h6M9 13h4\"/></svg>",
     "aliases": [
       "فروش دستی",
       "واریز مصرف‌شده",
@@ -182,6 +221,9 @@
     "id": "trust",
     "title": "رد رسید و اعتماد مشتری",
     "summary": "دلیل‌های آمادهٔ رد رسید و امتیازی که مشتری بدحساب را نشان می‌دهد.",
+    "group": "کار روزانه",
+    "tone": "green",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z\"/></svg>",
     "aliases": [
       "دلیل رد",
       "دلیل‌های رد رسید",
@@ -196,6 +238,9 @@
     "id": "store",
     "title": "فروشگاه",
     "summary": "هر چیزی که می‌فروشید و هر کاری که فروش را بیشتر می‌کند.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z\"/><path d=\"M8 9V7a4 4 0 0 1 8 0v2\"/></svg>",
     "aliases": [
       "بازاریابی",
       "marketing",
@@ -208,6 +253,9 @@
     "id": "plans",
     "title": "پلن‌ها",
     "summary": "ساختن پلن، دسته، بستهٔ حجم و زمان، تست، دلخواه و فروش عمده.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h10\"/><path d=\"M18 15v4M16 17h4\"/></svg>",
     "aliases": [
       "تعرفه",
       "پکیج",
@@ -225,6 +273,9 @@
     "id": "trial-users",
     "title": "کاربران تست",
     "summary": "چه کسانی تست گرفته‌اند و کدامشان خرید کرده‌اند.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"13\" r=\"7\"/><path d=\"M12 9v4l2.5 1.5M9 3h6\"/></svg>",
     "aliases": [
       "تست",
       "اکانت تست",
@@ -237,6 +288,9 @@
     "id": "broadcast",
     "title": "پیام گروهی",
     "summary": "پیام به گروهی از کاربران، با عکس، دکمه و زمان‌بندی.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.5 3.5 3.5 10.6l6.6 2.8 2.8 6.6z\"/><path d=\"M10.1 13.4l4.3-4.3\"/></svg>",
     "aliases": [
       "همگانی",
       "برودکست",
@@ -251,6 +305,9 @@
     "id": "channels",
     "title": "کانال‌ها",
     "summary": "پست با دکمهٔ خرید در کانال، از داخل پنل.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 4.5 2.8 11.3c-.9.4-.9 1.6.1 1.9l4.5 1.4 1.7 5.3c.3.8 1.3 1 1.9.4l2.5-2.4 4.6 3.4c.7.5 1.7.1 1.9-.7L23 5.7c.2-.9-.8-1.6-2-1.2z\"/><path d=\"M7.4 14.6 17.5 8l-7.4 7.5\"/></svg>",
     "aliases": [
       "کانال",
       "پست کانال",
@@ -263,6 +320,9 @@
     "id": "discounts",
     "title": "تخفیف‌ها",
     "summary": "تخفیف زمان‌دار یا کاهش دائمی قیمت.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.6 6.6a1.5 1.5 0 0 1-2.1 0z\"/><circle cx=\"8\" cy=\"8\" r=\"1.4\"/></svg>",
     "aliases": [
       "تخفیف",
       "کاهش قیمت",
@@ -276,6 +336,9 @@
     "id": "auto-discounts",
     "title": "تخفیف خودکار",
     "summary": "تخفیف بدون کد، برای اولین خرید، مشتری قدیمی یا برگشتی.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"8.5\" width=\"17\" height=\"4\" rx=\"1\"/><path d=\"M5 12.5V20h14v-7.5\"/><path d=\"M12 8.5V20\"/><path d=\"M12 8.5C10.5 5.5 7 5.5 7 7.3c0 1.4 3 1.2 5 1.2zM12 8.5c1.5-3 5-3 5-1.2 0 1.4-3 1.2-5 1.2z\"/></svg>",
     "aliases": [
       "کوپن",
       "تخفیف خودکار",
@@ -290,6 +353,9 @@
     "id": "random-discounts",
     "title": "تخفیف تصادفی",
     "summary": "کمی تفاوت در مبلغ هر سفارش تا رسیدها با هم قاطی نشوند.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg>",
     "aliases": [
       "مبلغ یکتا",
       "تخفیف رندوم",
@@ -302,6 +368,9 @@
     "id": "gift-codes",
     "title": "کد هدیه",
     "summary": "کد شارژ کیف پول یا کد تخفیف درصدی.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"8.5\" width=\"17\" height=\"4\" rx=\"1\"/><path d=\"M5 12.5V20h14v-7.5\"/><path d=\"M12 8.5V20\"/><path d=\"M12 8.5C10.5 5.5 7 5.5 7 7.3c0 1.4 3 1.2 5 1.2zM12 8.5c1.5-3 5-3 5-1.2 0 1.4-3 1.2-5 1.2z\"/></svg>",
     "aliases": [
       "کد تخفیف",
       "شارژ",
@@ -314,6 +383,9 @@
     "id": "loyalty",
     "title": "باشگاه مشتریان",
     "summary": "امتیاز خرید، جایزه، سطح و چرخ شانس.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.8 7.5 16.7l.9-5L4.8 8.2l5-.7L12 3z\"/></svg>",
     "aliases": [
       "امتیاز",
       "گردونه",
@@ -329,6 +401,9 @@
     "id": "referral",
     "title": "دعوت دوستان",
     "summary": "پاداش کسی که دوستش را می‌آورد و هدیهٔ هر دو طرف.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"8\" r=\"3.5\"/><path d=\"M3.5 20a6.5 6.5 0 0 1 13 0\"/><path d=\"M15.6 4.8a3.5 3.5 0 0 1 0 6.4\"/><path d=\"M18.2 14.3A6.5 6.5 0 0 1 20.5 20\"/></svg>",
     "aliases": [
       "رفرال",
       "معرف",
@@ -343,6 +418,9 @@
     "id": "cashback",
     "title": "کش‌بک",
     "summary": "بخشی از خرید به کیف پول مشتری برمی‌گردد.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2.5\"/><path d=\"M16 12.5h5\"/></svg>",
     "aliases": [
       "برگشت پول",
       "cashback",
@@ -356,6 +434,9 @@
     "id": "funnel",
     "title": "رفتار کاربر",
     "summary": "مشتری در کدام قدم خرید را رها می‌کند.",
+    "group": "فروشگاه",
+    "tone": "orange",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M7 12h10M10 17h4\"/></svg>",
     "aliases": [
       "فانل",
       "ریزش",
@@ -369,6 +450,9 @@
     "id": "resellers",
     "title": "نمایندگان",
     "summary": "ساختن نماینده، پلنش، دسترسی‌هایش و ربات خودش.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"7.5\" r=\"3.4\"/><path d=\"M3.5 19.5a6.5 6.5 0 0 1 10-5.5\"/><path d=\"M18 13l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z\"/></svg>",
     "aliases": [
       "نمایندگی",
       "ریسلر",
@@ -383,6 +467,9 @@
     "id": "reseller-plans",
     "title": "پلن نماینده",
     "summary": "اشتراک ثابت، پرداخت به اندازهٔ مصرف و بستهٔ اضافه برای نماینده‌ها.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h10\"/><path d=\"M18 15v4M16 17h4\"/></svg>",
     "aliases": [
       "پلن نمایندگی",
       "اشتراک ثابت",
@@ -396,6 +483,9 @@
     "id": "payg",
     "title": "پرداخت به اندازهٔ مصرف (PAYG)",
     "summary": "نماینده کیف پولش را شارژ می‌کند و هزینهٔ مصرف از آن کم می‌شود.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M13 3L5 14h6l-1 7 8-11h-6z\"/></svg>",
     "aliases": [
       "پی‌جی",
       "اعتبار",
@@ -403,24 +493,30 @@
       "مصرفی",
       "بدهی"
     ],
-    "body": " قدم‌ها \n  «مالی › تنظیمات مالی › پلن مصرفی» را باز کنید و آن را روشن کنید.  حداقل موجودی و رفتار اتمام موجودی را بگذارید.  یک «پلن نماینده» از نوع PAYG بسازید و به نماینده بدهید.  موجودی، مصرف ماه و بدهی هر نماینده را در «مالی › گزارش › نمایندگان مصرفی» ببینید.  \n مثال \n هر گیگ ۱٬۵۰۰ تومان است. مشتری‌های نماینده امروز ۲۰ گیگ مصرف کرده‌اند و ۳۰٬۰۰۰ تومان از کیف پول نماینده کم می‌شود. \n اعتبار \n می‌توانید به نماینده اعتبار بدهید تا بعد از خالی شدن کیف پول هم بفروشد. آخر ماه صورت‌حساب می‌سازد. اگر سر موعد نپردازد، اول ساخت کاربر، بعد تمدید و در آخر کل حساب بسته می‌شود. روزهایش را در همان تنظیمات تعیین می‌کنید. \n نکته‌ها \n  با پرداخت بدهی، همهٔ محدودیت‌ها خودکار برداشته می‌شود.  «بازبینی هزینه‌ها» جایی است که پاسارگارد جواب روشن نداده و پول تا تصمیم شما نگه داشته شده است.  \n خطاهای رایج \n نماینده نمی‌تواند کاربر بسازد \n موجودی‌اش از حداقل کمتر است یا بدهی عقب‌افتاده دارد. کیف پولش را شارژ کند. \n مبنای هزینهٔ PAYG نامعتبر است \n در پلن مشخص کنید هزینه از روی حجم است یا تعداد کاربر. ",
+    "body": " قدم‌ها \n  «مالی › تنظیمات مالی › پلن مصرفی (PAYG)» را باز کنید و آن را روشن کنید.  حداقل موجودی و رفتار اتمام موجودی را بگذارید.  یک «پلن نماینده» از نوع PAYG بسازید و به نماینده بدهید.  موجودی، مصرف ماه و بدهی هر نماینده را در «مالی › گزارش › نمایندگان مصرفی (PAYG)» ببینید.  \n مثال \n هر گیگ ۱٬۵۰۰ تومان است. مشتری‌های نماینده امروز ۲۰ گیگ مصرف کرده‌اند و ۳۰٬۰۰۰ تومان از کیف پول نماینده کم می‌شود. \n اعتبار \n می‌توانید به نماینده اعتبار بدهید تا بعد از خالی شدن کیف پول هم بفروشد. آخر ماه صورت‌حساب می‌سازد. اگر سر موعد نپردازد، اول ساخت کاربر، بعد تمدید و در آخر کل حساب بسته می‌شود. روزهایش را در همان تنظیمات تعیین می‌کنید. \n نکته‌ها \n  با پرداخت بدهی، همهٔ محدودیت‌ها خودکار برداشته می‌شود.  «بازبینی هزینه‌ها» جایی است که پاسارگارد جواب روشن نداده و پول تا تصمیم شما نگه داشته شده است.  \n خطاهای رایج \n نماینده نمی‌تواند کاربر بسازد \n موجودی‌اش از حداقل کمتر است یا بدهی عقب‌افتاده دارد. کیف پولش را شارژ کند. \n مبنای هزینهٔ PAYG نامعتبر است \n در پلن مشخص کنید هزینه از روی حجم است یا تعداد کاربر. ",
     "href": "payg/index.html"
   },
   {
     "id": "reseller-applications",
     "title": "درخواست‌های نمایندگی",
     "summary": "تأیید یا رد کسی که از ربات درخواست داده است.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4a5 5 0 0 1 5 5v2.2l1.8 3.3H5.2L7 11.2V9a5 5 0 0 1 5-5z\"/><path d=\"M10 18a2 2 0 0 0 4 0\"/></svg>",
     "aliases": [
       "درخواست نماینده",
       "تأیید نمایندگی"
     ],
-    "body": " قدم‌ها \n  در «نمایندگان» دکمهٔ «…» و «تنظیمات نمایندگی» را بزنید و «نمایش درخواست نمایندگی» را روشن کنید.  درخواست‌ها در صفحهٔ «درخواست‌های نمایندگی» می‌آید.  مشخصات شخص و پلنی را که خواسته ببینید.  «تأیید» یا «رد» را بزنید. با تأیید، نماینده با همان پلن ساخته می‌شود.  \n مثال \n رضا در ربات «درخواست نمایندگی» را می‌زند و پلن «۵۰۰ گیگ» را انتخاب می‌کند. اینجا «تأیید» را می‌زنید و اطلاعات ورود برایش می‌رود. \n نکته‌ها \n  پیش از روشن کردن دکمه، پلن نماینده بسازید.  نشانی پنلی که برای نماینده فرستاده می‌شود در همان «تنظیمات نمایندگی» است.  \n خطاهای رایج \n دکمهٔ درخواست در ربات نیست \n کلید آن خاموش است یا هیچ پلن نمایندهٔ روشنی ندارید. ",
+    "body": " قدم‌ها \n  در «نمایندگان» چرخ‌دندهٔ بالای صفحه را بزنید و «نمایش درخواست نمایندگی» را روشن کنید.  درخواست‌ها در صفحهٔ «درخواست‌های نمایندگی» می‌آید.  مشخصات شخص و پلنی را که خواسته ببینید.  «تأیید» یا «رد» را بزنید. با تأیید، نماینده با همان پلن ساخته می‌شود.  \n مثال \n رضا در ربات «درخواست نمایندگی» را می‌زند و پلن «۵۰۰ گیگ» را انتخاب می‌کند. اینجا «تأیید» را می‌زنید و اطلاعات ورود برایش می‌رود. \n نکته‌ها \n  پیش از روشن کردن دکمه، پلن نماینده بسازید.  نشانی پنلی که برای نماینده فرستاده می‌شود در همان «تنظیمات نمایندگی» است.  \n خطاهای رایج \n دکمهٔ درخواست در ربات نیست \n کلید آن خاموش است یا هیچ پلن نمایندهٔ روشنی ندارید. ",
     "href": "reseller-applications/index.html"
   },
   {
     "id": "shop-isolation",
     "title": "جدا بودن فروشگاه‌ها",
     "summary": "هر ربات فقط مشتری و سرویس خودش را می‌بیند.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"10\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 10V7.5a4 4 0 0 1 8 0V10\"/><path d=\"M12 14.5v1.5\"/></svg>",
     "aliases": [
       "ایزوله",
       "تفکیک",
@@ -435,6 +531,9 @@
     "id": "for-resellers",
     "title": "اگر نماینده هستید",
     "summary": "فروشگاه خودتان را راه بیندازید و اشتراکتان را تمدید کنید.",
+    "group": "نمایندگان",
+    "tone": "violet",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z\"/><path d=\"M8 9V7a4 4 0 0 1 8 0v2\"/></svg>",
     "aliases": [
       "اشتراک من",
       "نمایندهٔ تازه",
@@ -448,6 +547,9 @@
     "id": "settings-bot",
     "title": "تنظیمات ربات",
     "summary": "نام، خوش‌آمد، منو، متن‌ها، رنگ‌ها و هشدارهای ربات.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2.5\"/><path d=\"M12 8V5H9\"/><path d=\"M2 14h2M20 14h2\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.1\"/><circle cx=\"14.5\" cy=\"13.5\" r=\"1.1\"/><path d=\"M9.5 17h5\"/></svg>",
     "aliases": [
       "تنظیمات فروشگاه",
       "متن ربات",
@@ -462,6 +564,9 @@
     "id": "bot-menu",
     "title": "منو، دکمه‌ها و رنگ‌ها",
     "summary": "ترتیب دکمه‌های ربات، نوشته و رنگ هر کدام.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg>",
     "aliases": [
       "منوی ربات",
       "کیبورد",
@@ -476,6 +581,9 @@
     "id": "message-variables",
     "title": "متن‌ها و متغیرها",
     "summary": "عوض کردن متن پیام‌ها و پر شدن خودکار نام و مبلغ.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 12h8M8 15h5\"/></svg>",
     "aliases": [
       "متغیر",
       "متغیرهای پیام",
@@ -490,6 +598,9 @@
     "id": "telegram-alerts",
     "title": "هشدارها در تلگرام",
     "summary": "کدام خبرها به تلگرام شما بیاید.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 9v4M12 16h.01\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/></svg>",
     "aliases": [
       "هشدار",
       "هشدارهای پنل در تلگرام",
@@ -505,6 +616,9 @@
     "id": "miniapp",
     "title": "مینی‌اپ",
     "summary": "فروشگاه داخل خود تلگرام، با رنگ دلخواه شما.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 9h16l-1.2 10.2A2 2 0 0 1 16.8 21H7.2a2 2 0 0 1-2-1.8L4 9z\"/><path d=\"M8 9V7a4 4 0 0 1 8 0v2\"/></svg>",
     "aliases": [
       "mini app",
       "وب اپ",
@@ -518,6 +632,9 @@
     "id": "payment-gateways",
     "title": "روش‌های پرداخت",
     "summary": "کارت به کارت، درگاه آنلاین، رمزارز، کیف پول و استارز.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2.5\"/><path d=\"M3 10.5h18M7 15h3\"/></svg>",
     "aliases": [
       "درگاه",
       "درگاه‌های پرداخت",
@@ -543,6 +660,9 @@
     "id": "customer-rules",
     "title": "ورود، قوانین و تقلب",
     "summary": "کانال اجباری، ورود با تأیید، قوانین و جلوگیری از رسید جعلی.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>",
     "aliases": [
       "عضویت اجباری",
       "کانال اجباری",
@@ -559,6 +679,9 @@
     "id": "customer-services",
     "title": "کارهایی که مشتری خودش می‌کند",
     "summary": "تمدید خودکار، توقف موقت، انتقال، رزرو، تغییر لینک، اضطراری و لغو.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h9M17 5v4M19 7h1\"/><path d=\"M4 12h3M11 10v4M13 12h7\"/><path d=\"M4 17h11M19 15v4M21 17h-1\"/></svg>",
     "aliases": [
       "تمدید خودکار",
       "توقف موقت",
@@ -575,6 +698,9 @@
     "id": "customer-alerts",
     "title": "اعلان‌های مشتری",
     "summary": "یادآوری پایان حجم و زمان و خبرهای سرویس به مشتری.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg>",
     "aliases": [
       "هشدار کمبود",
       "یادآوری",
@@ -588,6 +714,9 @@
     "id": "delivery",
     "title": "تحویل و آموزش اتصال",
     "summary": "نام سرویس، QR اشتراک و آموزش وصل شدن.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z\"/><path d=\"M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2\"/></svg>",
     "aliases": [
       "نام‌گذاری",
       "قالب نام",
@@ -602,6 +731,9 @@
     "id": "faq",
     "title": "سوالات متداول و لینک‌های سریع",
     "summary": "جواب آماده برای سؤال پرتکرار و لینک مستقیم به هر بخش ربات.",
+    "group": "تنظیمات ربات",
+    "tone": "cyan",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.6 9.2a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6\"/><path d=\"M12 17h.01\"/></svg>",
     "aliases": [
       "سوال",
       "سؤالات متداول",
@@ -615,19 +747,25 @@
     "id": "settings-panel",
     "title": "تنظیمات",
     "summary": "فهرست همهٔ تنظیمات و جای هر کدام.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18.8 10.3 21.1 10.6v2.8l-2.3.3-.8 1.9 1.4 1.9-2 1.9-1.9-1.4-1.9.8-.3 2.3h-2.8l-.3-2.3-1.9-.8-1.9 1.4-1.9-1.9 1.4-1.9-.8-1.9-2.3-.3v-2.8l2.3-.3.8-1.9-1.4-1.9 1.9-1.9 1.9 1.4 1.9-.8.3-2.3h2.8l.3 2.3 1.9.8 1.9-1.4 1.9 1.9-1.4 1.9z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>",
     "aliases": [
       "تنظیمات سیستم",
       "تنظیمات وب پنل",
       "عمومی",
       "پورت"
     ],
-    "body": " چه چیزی کجاست \n     ردیف  داخلش چیست      تنظیمات ربات  خوش‌آمد، منو، متن‌ها، رنگ‌ها، مینی‌اپ و هشدارها    مشتری و سرویس  لینک‌ها، قوانین، سوالات، تحویل، کارهای مشتری و اعلان‌هایش    پاسارگارد  نودها، کاربران و ساختار    تنظیمات سیستم  عمومی، ظاهر، دامنه، اتصال، آپدیت، دستیار و پروکسی    ابزار و پاکسازی  پاکسازی، سلامت، نگهداری، بکاپ و تست اتصال    گزارش کارکنان  چه کسی چه کاری کرده است    رمز و امنیت  رمز، ورود دومرحله‌ای و دستگاه‌ها     \n پرداخت در «مالی» و تیکت در «پشتیبانی» تنظیم می‌شود؛ هر دو با چرخ‌دندهٔ بالای همان صفحه. \n   صفحهٔ تنظیمات  \n مثال \n دنبال ساعت گزارش روزانه هستید. «گزارش» را در جستجوی همین صفحه بنویسید و نتیجه را بزنید. \n نکته‌ها \n  بالای فهرست جستجو هست. نام تنظیم را بنویسید تا پیدا شود.  روشن یا تیره بودن پنل پایین همین فهرست است: «گوشی»، «روشن» یا «تیره». فقط برای همین دستگاه شما عوض می‌شود.  پورت پنل را در «تنظیمات سیستم › عمومی» با پورت پاسارگارد یکی نگذارید.  \n خطاهای رایج \n پورت نامعتبر است \n عدد باید بین ۱ تا ۶۵۵۳۵ و خالی باشد؛ پورت پاسارگارد را ننویسید. ",
+    "body": " چه چیزی کجاست \n     ردیف  داخلش چیست      تنظیمات ربات  خوش‌آمد، منو، متن‌ها، رنگ‌ها، مینی‌اپ و هشدارها    مشتری و سرویس  لینک‌ها، قوانین، سوالات، تحویل، کارهای مشتری و اعلان‌هایش    پاسارگارد  نودها، کاربران و ساختار    تنظیمات سیستم  عمومی، ظاهر، دامنه، اتصال، آپدیت، دستیار و پروکسی    ابزار و پاکسازی  پاکسازی، سلامت، نگهداری، بکاپ و تست اتصال    گزارش کارکنان  چه کسی چه کاری کرده است    رمز و امنیت  رمز، ورود دومرحله‌ای و دستگاه‌ها     \n پرداخت در «مالی» و تیکت در «پشتیبانی» تنظیم می‌شود؛ هر دو با چرخ‌دندهٔ بالای همان صفحه. \n   صفحهٔ تنظیمات  \n مثال \n دنبال ساعت گزارش روزانه هستید. «گزارش» را در ذره‌بین بالای صفحه بنویسید و نتیجه را بزنید. \n نکته‌ها \n  ذره‌بین بالای هر صفحه همهٔ تنظیم‌ها را هم پیدا می‌کند. نام تنظیم را بنویسید.  دایرهٔ بالای همین صفحه روشن و تیره را عوض می‌کند: «مثل گوشی»، «روشن» یا «تیره». فقط برای همین دستگاه شما.  پورت پنل را در «تنظیمات سیستم › عمومی» با پورت پاسارگارد یکی نگذارید.  \n خطاهای رایج \n پورت نامعتبر است \n عدد باید بین ۱ تا ۶۵۵۳۵ و خالی باشد؛ پورت پاسارگارد را ننویسید. ",
     "href": "settings-panel/index.html"
   },
   {
     "id": "bot-connection",
     "title": "اتصال ربات و پاسارگارد",
     "summary": "توکن ربات، ادمین‌ها و ورود به پاسارگارد.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0\"/><circle cx=\"12\" cy=\"19\" r=\"1\"/></svg>",
     "aliases": [
       "توکن",
       "توکن ربات",
@@ -644,6 +782,9 @@
     "id": "backup",
     "title": "بکاپ و ریستور",
     "summary": "نگه داشتن اطلاعات و برگرداندن آن.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4v11\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M5 20h14\"/></svg>",
     "aliases": [
       "پشتیبان",
       "ریستور",
@@ -659,6 +800,9 @@
     "id": "update",
     "title": "آپدیت",
     "summary": "گرفتن نسخهٔ تازه بدون از دست رفتن اطلاعات.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 11a8 8 0 0 0-14.5-4.5L4 8\"/><path d=\"M4 4v4h4\"/><path d=\"M4 13a8 8 0 0 0 14.5 4.5L20 16\"/><path d=\"M20 20v-4h-4\"/></svg>",
     "aliases": [
       "به‌روزرسانی",
       "نسخه",
@@ -674,6 +818,9 @@
     "id": "domains",
     "title": "دامنه و HTTPS",
     "summary": "نشانی امن پنل و مینی‌اپ.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/></svg>",
     "aliases": [
       "ssl",
       "گواهی",
@@ -688,6 +835,9 @@
     "id": "appearance",
     "title": "ظاهر و برند پنل",
     "summary": "نام، لوگو، رنگ، نوار گوشی و نصب پنل مثل اپ.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2s-.8-1.5-.8-2.4c0-1 .8-1.6 1.8-1.6h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z\"/><path d=\"M7.5 11h.01M10 7.5h.01M14.5 7.5h.01\"/></svg>",
     "aliases": [
       "برند",
       "لوگو",
@@ -705,6 +855,9 @@
     "id": "security",
     "title": "رمز و امنیت",
     "summary": "رمز پنل، ورود دومرحله‌ای و دستگاه‌های واردشده.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"15.5\" r=\"4.5\"/><path d=\"M11.3 12.2 19.5 4M16 7.5l2.8 2.8M13.4 10.1l1.8 1.8\"/></svg>",
     "aliases": [
       "رمز عبور",
       "امنیت",
@@ -720,6 +873,9 @@
     "id": "assistant",
     "title": "دستیار هوشمند",
     "summary": "پرسیدن از پنل به‌جای گشتن.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z\"/><path d=\"M18.5 16v4.5M16.25 18.25h4.5\"/></svg>",
     "aliases": [
       "هوش مصنوعی",
       "ai",
@@ -735,6 +891,9 @@
     "id": "proxy",
     "title": "پروکسی خروجی",
     "summary": "وقتی سرور به تلگرام، پاسارگارد یا درگاه نمی‌رسد.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/></svg>",
     "aliases": [
       "proxy",
       "socks5",
@@ -748,6 +907,9 @@
     "id": "tools",
     "title": "ابزار و پاکسازی",
     "summary": "سلامت سیستم، نگهداری سرور و پاک کردن چیزهای مانده.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.3-.4-.4-2.3 2.6-2.6z\"/></svg>",
     "aliases": [
       "نگهداری",
       "سلامت سیستم",
@@ -765,6 +927,9 @@
     "id": "service-cleanup",
     "title": "پاکسازی سرویس‌ها",
     "summary": "سرویس تمام‌شده‌ای که تمدید نشده، بعد از مهلت خودش حذف می‌شود.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3\"/></svg>",
     "aliases": [
       "حذف خودکار",
       "سرویس منقضی",
@@ -778,6 +943,9 @@
     "id": "staff-actions",
     "title": "گزارش کارکنان",
     "summary": "چه کسی، کی، چه کاری کرده است.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 4h10a2 2 0 0 1 2 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 0 1 2-2z\"/><path d=\"M9 9h6M9 13h4\"/></svg>",
     "aliases": [
       "لاگ",
       "گزارش کار",
@@ -791,6 +959,9 @@
     "id": "bot-dashboard",
     "title": "نمای کلی فروشگاه",
     "summary": "فروش، کاربران و وضعیت سرور ربات در یک نگاه.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg>",
     "aliases": [
       "آمار ربات",
       "نمای کلی ربات",
@@ -805,6 +976,9 @@
     "id": "connection-status",
     "title": "تست اتصال سرویس",
     "summary": "ربات خودش کانفیگ‌ها را آزمایش می‌کند و سالم بودنشان را نشان می‌دهد.",
+    "group": "پنل و سرور",
+    "tone": "gray",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12h4l3-8 4 16 3-8h4\"/></svg>",
     "aliases": [
       "وضعیت اتصال",
       "تست اتصال",
@@ -819,6 +993,9 @@
     "id": "pg-overview",
     "title": "پاسارگارد",
     "summary": "سلامت سرور و راه رسیدن به کاربران، نودها و ساختار.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"8.5\" y=\"13\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>",
     "aliases": [
       "pasarguard",
       "اتصال pg",
@@ -833,6 +1010,9 @@
     "id": "pg-users",
     "title": "کاربران پاسارگارد",
     "summary": "حجم، انقضا، دستگاه و لینک هر حساب روی سرور.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"3.2\"/><path d=\"M5 19a7 7 0 0 1 14 0\"/></svg>",
     "aliases": [
       "یوزر vpn",
       "حجم",
@@ -847,6 +1027,9 @@
     "id": "pg-nodes",
     "title": "نودها",
     "summary": "وصل بودن سرورهای خروجی و اتصال دوباره.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"7\" rx=\"2\"/><rect x=\"3\" y=\"13\" width=\"18\" height=\"7\" rx=\"2\"/><path d=\"M7 7.5h.01M7 16.5h.01\"/></svg>",
     "aliases": [
       "سرور",
       "نود",
@@ -860,6 +1043,9 @@
     "id": "pg-groups",
     "title": "گروه‌ها",
     "summary": "کدام اینباندها برای کاربر باز باشد.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16v10H4z\"/><path d=\"M8 7V5h8v2\"/></svg>",
     "aliases": [
       "گروه",
       "group"
@@ -871,6 +1057,9 @@
     "id": "pg-hosts",
     "title": "هاست‌ها",
     "summary": "نشانی‌ای که در کانفیگ مشتری دیده می‌شود.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/></svg>",
     "aliases": [
       "host",
       "هاست",
@@ -883,6 +1072,9 @@
     "id": "pg-templates",
     "title": "قالب‌های کاربر",
     "summary": "الگوی آمادهٔ حجم، مدت و گروه.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 12h8M8 15h5\"/></svg>",
     "aliases": [
       "قالب",
       "تمپلیت",
@@ -895,6 +1087,9 @@
     "id": "pg-inbounds",
     "title": "اینباندها",
     "summary": "فهرست ورودی‌های هستهٔ پاسارگارد؛ فقط برای دیدن.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16M12 4v16\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>",
     "aliases": [
       "inbound",
       "ورودی",
@@ -907,6 +1102,9 @@
     "id": "pg-admins",
     "title": "ادمین‌های پاسارگارد",
     "summary": "چه کسی وارد پاسارگارد شود و با چه سقفی.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"15.5\" r=\"4.5\"/><path d=\"M11.3 12.2 19.5 4M16 7.5l2.8 2.8M13.4 10.1l1.8 1.8\"/></svg>",
     "aliases": [
       "ادمین فرعی",
       "sudo",
@@ -919,6 +1117,9 @@
     "id": "pg-roles",
     "title": "نقش ادمین‌ها",
     "summary": "هر نقش چه کارهایی می‌تواند بکند.",
+    "group": "پاسارگارد",
+    "tone": "blue",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 5 6v5c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6l-7-3z\"/></svg>",
     "aliases": [
       "نقش pg",
       "role",
@@ -931,6 +1132,9 @@
     "id": "troubleshooting",
     "title": "ربات یا پنل کار نمی‌کند",
     "summary": "از کجا شروع کنم؛ به ترتیب.",
+    "group": "کمک",
+    "tone": "red",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.3-.4-.4-2.3 2.6-2.6z\"/></svg>",
     "aliases": [
       "خطا",
       "مشکل",
@@ -947,6 +1151,9 @@
     "id": "deploy-docs",
     "title": "راهنما روی دامنهٔ خودتان",
     "summary": "همین راهنما را روی یک سایت جدا بگذارید.",
+    "group": "کمک",
+    "tone": "red",
+    "icon": "<svg class=\"guide-ico\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/></svg>",
     "aliases": [
       "انتشار راهنما",
       "nginx",

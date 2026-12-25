@@ -97,23 +97,26 @@ class UsersTableTests(RoutesHarness):
             with self.subTest(width=width):
                 self.assertEqual(look["heads"], COLUMNS)
                 self.assertTrue(all(href.startswith("/users") for href in look["sortable"]))
-                self.assertEqual(look["row"], ["سارا", "۲ روز", "۳۰ گیگ", "۲۵٬۰۰۰"])
+                self.assertEqual(look["row"], ["سارا مطمئن اعتماد ۷۰", "۲ روز", "۳۰ گیگ", "۲۵٬۰۰۰"])
                 self.assertLessEqual(look["under"], 1, "each value stands under its column's name")
                 self.assertEqual(look["page"], 0)
 
     async def test_a_phone_keeps_the_two_line_rows(self) -> None:
         look = (await asyncio.to_thread(_look, await self.html(), (390,)))[390]
         self.assertEqual(look["heads"], [])
-        self.assertEqual(look["row"], ["سارا", "۲ روز"])
+        self.assertEqual(look["row"], ["سارا مطمئن اعتماد ۷۰", "۲ روز"])
         self.assertIn("۳۰ گیگ", look["body"])
 
-    async def test_only_what_sets_a_person_apart_is_tagged(self) -> None:
+    async def test_every_customer_has_a_risk_and_a_trust_tag_and_only_an_unusual_state_is_written(self) -> None:
         found = await asyncio.to_thread(_look, await self.html(), (1280, 390))
         for width, look in found.items():
             with self.subTest(width=width):
                 self.assertIn("دمو", look["body"])
                 self.assertIn("مسدود", look["body"])
-                for usual in ("کاربر ", "مطمئن", "عادی"):
+                self.assertEqual(look["body"].count("اعتماد ۷۰"), 3)
+                # «مطمئن» is not written beside «مسدود».
+                self.assertEqual(look["body"].count("مطمئن"), 2)
+                for usual in ("کاربر ", "عادی"):
                     self.assertNotIn(usual, look["body"])
 
     async def test_the_filter_menu_counts_what_needs_action_and_a_filtered_list_says_so(self) -> None:

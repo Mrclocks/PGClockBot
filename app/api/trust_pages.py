@@ -17,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser
 from app.services import customer_trust as trust
 from app.services.authz import authz_from_staff, can_shop
-from app.services.customer_row import LOW_TRUST
 from app.services.db_safe import rollback_quiet
 from app.services.list_query import build_list_pager, normalize_search_q, parse_list_page
 from app.services.person_tags import tags_of
@@ -129,7 +128,7 @@ def register_trust_pages(
         context = await _list_context(request, session, _shop_of(staff))
         tags = await tags_of(session, staff, [row.user for row in context["rows"]])
         # The page is about trust: its own column says it, so the tag names only what else sets the person apart.
-        others = {user_id: [word for word in words if word.text != LOW_TRUST] for user_id, words in tags.items()}
+        others = {user_id: [word for word in words if word.kind != "trust"] for user_id, words in tags.items()}
         return render(request, "trust.html", context | {"staff": staff, "person_tags": others})
 
     @app.get(PAGE + "/{user_id}", response_class=HTMLResponse)

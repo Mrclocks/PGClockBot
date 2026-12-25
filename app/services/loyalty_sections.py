@@ -16,6 +16,7 @@ SETTINGS = "settings"
 RULES = "rules"
 REWARDS = "rewards"
 WHEEL = "wheel"
+WHEEL_SETTINGS = "wheel-settings"
 TIERS = "tiers"
 REFERRAL = "referral"
 TRANSACTIONS = "transactions"
@@ -53,7 +54,9 @@ CLUB_PAGES: tuple[ClubPage, ...] = (
     ClubPage(TRANSACTIONS, "club_transactions", "تراکنش‌ها", "تراکنش‌های امتیاز",
              "تعدیل دستی و آخرین تراکنش‌های امتیاز", "receipt"),
 )
-CLUB_PAGE_BY_TAB: dict[str, ClubPage] = {page.tab: page for page in CLUB_PAGES}
+# A page under one of the club's pages: it has no row of its own in the marketing list.
+WHEEL_SETTINGS_PAGE = ClubPage(WHEEL_SETTINGS, "club_wheel", "تنظیمات چرخ", "تنظیمات چرخ", "", "settings")
+CLUB_PAGE_BY_TAB: dict[str, ClubPage] = {page.tab: page for page in (*CLUB_PAGES, WHEEL_SETTINGS_PAGE)}
 
 # ``?settings=…`` opened the old settings modal; each value now has its own page.
 _LEGACY_SETTINGS = {"1": SETTINGS, "true": SETTINGS, "yes": SETTINGS, "club": SETTINGS, RULES: RULES,
@@ -73,7 +76,7 @@ def club_pages_for(staff: Mapping[str, Any]) -> tuple[ClubPage, ...]:
 
 def club_page(tab: str | None, staff: Mapping[str, Any]) -> ClubPage:
     """The page for ``tab``; an unknown tab or one this staff member may not open is the overview."""
-    allowed = {page.tab: page for page in club_pages_for(staff)}
+    allowed = {page.tab: page for page in (*club_pages_for(staff), WHEEL_SETTINGS_PAGE)}
     return allowed.get(str(tab or "").strip(), CLUB_PAGE_BY_TAB[OVERVIEW])
 
 

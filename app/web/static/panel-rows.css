@@ -31,7 +31,9 @@
 .table-list-sm.li-tap > tbody > tr > td.col-select { display: none; }
 /* The name is the button of the whole row: its touch area covers the row, and a screen reader hears one control. */
 .table-list-sm.li-tap .li-title .cell-name-link::after { content: ""; position: absolute; inset: 0; }
-.table-list-sm.li-tap .li-title .cell-name-link:hover { text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .table-list-sm.li-tap .li-title .cell-name-link:hover { text-decoration: none; }
+}
 .table-list-sm.li-tap .li-title .cell-name-link:focus-visible { outline: 0; }
 .table-list-sm.li-tap .li-title .cell-name-link:focus-visible::after { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--r-tile); }
 @media (hover: hover) {
@@ -46,15 +48,14 @@
 .table-list-sm.li-tap > tbody > tr > td.li-title { display: flex; align-items: center; gap: var(--space-1); }
 .table-list-sm.li-tap > tbody > tr > td.li-title > * { flex: 0 0 auto; }
 .table-list-sm.li-tap > tbody > tr > td.li-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The name of a receipt that waits: the same name-and-tag pair outside a table. */
 /* Line two is one line of plain words with a dot between them; what does not fit ends in «…», never inside a word. */
 .table-list-sm.li-tap > tbody > tr > td.li-sub { display: block; align-self: start; height: auto; min-height: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
 .table-list-sm.li-tap .li-sub > :not(.li-hide) { display: inline; white-space: nowrap; }
-.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, .li-join, :empty)::before { content: " · "; display: inline; width: auto; height: auto; margin: 0; background: none; color: var(--muted-fg); }
+.table-list-sm.li-tap .li-sub > :not(.li-hide, :empty) ~ :not(.li-hide, :empty)::before { content: " · "; display: inline; width: auto; height: auto; margin: 0; background: none; color: var(--muted-fg); }
 .table-list-sm.li-tap .li-sub.li-sub:not(:has(> :not(.li-hide)))::before { content: none; }
 .ds .table-list-sm.li-tap > tbody > tr > td.li-sub.og-tags-cell { width: auto; min-width: 0; white-space: nowrap; }
 .table-list-sm.li-tap .li-sub .og-tag + .og-tag::before { content: " · "; margin: 0; }
-/* Who the person is: one tinted capsule behind the name. A state of the thing is a coloured word, never a capsule. */
+/* Who the person is: small tinted capsules behind the name (state, risk, trust). A state of the thing is a coloured word, never a capsule. */
 .person-tag {
   display: inline-flex;
   flex: 0 0 auto;
@@ -71,8 +72,17 @@
   line-height: 1;
   white-space: nowrap;
 }
+.person-tag--ok { color: var(--ok-text); }
+.person-tag-ico { width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The tags of one person stand closer together than the name and the first of them. */
+.person-tag + .person-tag { margin-inline-start: calc(-1 * var(--space-0)); }
+.person-tags .person-tag + .person-tag { margin: 0; }
 .person-tag--warn { color: var(--warn-fg); }
 .person-tag--danger { color: var(--destructive-fg); }
+/* On the narrowest phones the name comes first: an ordinary trust waits for the card, a low one stays. */
+@media (max-width: 359px) {
+  .li-title .person-tag:has(> .person-tag-ico):not(.person-tag--warn, .person-tag--danger) { display: none; }
+}
 .person-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin: 0; }
 /* The value is read before the line under the name, so it is never the part that is cut. */
 .table-list-sm.li-tap > tbody > tr > td.li-value { grid-area: value; align-self: center; overflow: visible; font-size: var(--fs-row); font-weight: 700; line-height: 22px; }
@@ -274,7 +284,10 @@
   font-size: var(--fs-3);
   white-space: nowrap;
 }
-.table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:is(:hover, :active) { background: var(--sel-soft); }
+.table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:active { background: var(--sel-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op:hover { background: var(--sel-soft); }
+}
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op.btn-danger { color: var(--destructive-fg); }
 .table-bulk-bar:has(+ .table-wrap > .li-tap) .table-bulk-op-count { min-width: 0; padding: 0; background: none; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; transform: none; }
 @media (max-width: 900px) {
@@ -351,11 +364,16 @@
 .person-state > * + *::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
 
 .user-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-/* Two equal halves; a pair whose whole labels do not fit beside each other stands one under the other. */
-.card-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.card-buttons > * { flex: 1 1 0; min-width: max-content; }
-.card-buttons :is(.btn, button.btn) { width: 100%; }
-.card-buttons > form { display: flex; margin: 0; }
+/* The buttons of a card: capsules, two equal halves in a row, a third one alone over the whole width. A pair whose
+   whole labels do not fit beside each other stands one under the other. */
+.card-buttons, .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+:is(.card-buttons, .card-actions) > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; margin: 0; }
+:is(.card-buttons, .card-actions) > form { display: flex; }
+:is(.card-buttons, .card-actions) :is(.btn, button.btn) { width: 100%; }
+/* What can be done stands on the sheet like the boxes above it. */
+.card-actions .btn-ghost { background: var(--sheet-box, var(--bg-card)); }
+/* Deleting is never beside another button. */
+.card-actions > :is([data-apart], :has(> [data-apart])) { order: 1; flex-basis: 100%; }
 .ui-modal.ds .ds-foot-btns > form { display: flex; flex: 2 1 0; margin: 0; }
 .card-photo { display: flex; flex-direction: column; gap: var(--space-1); }
 .card-photo .receipt-text { margin: 0; }
@@ -370,7 +388,6 @@
 .card-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; }
 .card-group-title { margin: 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .card-rows { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--bg-card); }
-.card-rows form { margin: 0; }
 .card-row {
   position: relative;
   display: flex;
@@ -389,7 +406,7 @@
   text-align: start;
   text-decoration: none;
 }
-.card-rows > * + .card-row::before, .card-rows > * + form > .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
+.card-rows > * + .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
 /* The line starts where the words do, past the icon. */
 .card-rows > * + .card-row:has(> .has-fact-ico)::before { inset-inline-start: calc(var(--card-pad) + var(--ico-md) + var(--space-1_5)); }
 :is(a, button).card-row { cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard); }
@@ -409,19 +426,20 @@
 .card-row-value small { font-size: var(--fs-2); font-weight: 400; }
 .card-row-value:not(.li-tone-warn, .li-tone-danger) small { color: var(--muted-fg); }
 .card-row-value.li-tone-muted { font-weight: 400; }
-.card-row :is(.card-row-end, .card-row-ico) { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card-row .card-row-end { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card-row-end { margin-inline-end: -2px; color: var(--muted-fg); }
 .card-row.is-long { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-0); }
 .card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
 .card-row .status-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
+/* A value to copy: its capsule ends as far from the card's edge as from the row's lines. */
+.card-row--copy > .magic-link-copy { margin-inline-end: calc(-1 * var(--space-1)); }
 .card-row .li-go, a.card-row > .card-row-end { margin-inline-end: var(--chev-pull); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }
-.card-row .card-row-ico { width: var(--ico-sm); height: var(--ico-sm); }
-.card-row--act .card-row-name { color: inherit; }
-.card-row--danger { color: var(--destructive-fg); }
 
 /* The rows of the «⋯» window of a page (page-head.js): the page's own buttons and links, shown as card rows. */
+/* The gear of the page as a row: only where the header has no room for it (panel-nav-modes.css). */
+:is(.page-more, .page-more-rows) > a.btn.page-settings-row { display: none; }
 .page-more-rows :is(.btn, a.btn, button.btn) {
   position: relative;
   display: flex;

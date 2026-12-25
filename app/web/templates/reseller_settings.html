@@ -1,0 +1,53 @@
+{# «تنظیمات نمایندگی»: the request button of the bot, the addresses a new representative is sent, and re-reading the
+   capacities from PasarGuard. #}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header %}
+{% from "_ds.html" import ds_switch %}
+{% macro in_use(custom, current, default) -%}
+<small class="muted field-hint-stack url-in-use">
+  <span>{% if custom %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %} <code dir="ltr">{{ current or '—' }}</code></span>
+  {% if custom %}<span>پیش‌فرض: <code dir="ltr">{{ default or '— تنظیم نشده —' }}</code></span>{% endif %}
+</small>
+{%- endmacro %}
+{% block title %}تنظیمات نمایندگی{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('settings', 'تنظیمات نمایندگی', help='resellers', back='/resellers', back_label='نمایندگان') }}
+<form method="post" action="/resellers/panel-url" class="settings-form" id="reseller-urls-form" data-autosave>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <section class="settings-group">
+    <h2 class="hub-group-title">ربات</h2>
+    <div class="card">{{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', 'در منوی ربات اصلی', urls.show_apply) }}</div>
+  </section>
+  <section class="settings-group">
+    <h2 class="hub-group-title">نشانی‌هایی که برای نماینده فرستاده می‌شود</h2>
+    <div class="card form-stack">
+      <label class="form-field">آدرس وب‌پنل ربات
+        <input name="reseller_panel_base_url" value="{{ urls.custom_panel }}" placeholder="{{ urls.default_panel }}" dir="ltr" />
+        {{ in_use(urls.custom_panel, urls.panel, urls.default_panel) }}
+      </label>
+      <label class="form-field">آدرس پنل پاسارگارد
+        <input name="reseller_pg_panel_base_url" value="{{ urls.custom_pg_panel }}" placeholder="{{ urls.default_pg_panel }}" dir="ltr" />
+        {{ in_use(urls.custom_pg_panel, urls.pg_panel, urls.default_pg_panel) }}
+      </label>
+      {% if urls.custom_panel or urls.custom_pg_panel %}
+      <button class="btn btn-ghost btn-block" type="button" data-clear-fields="reseller_panel_base_url,reseller_pg_panel_base_url"
+              data-clear-and-submit>{{ icon('refresh', 'btn-ico') }}بازگشت آدرس‌ها به پیش‌فرض</button>
+      {% endif %}
+    </div>
+  </section>
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button></div>
+</form>
+<form method="post" action="/resellers/repair-capacity" class="settings-group"
+      data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
+      data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <h2 class="hub-group-title">ظرفیت نماینده‌ها</h2>
+  <div class="card form-stack">
+    <p class="muted">اگر ظرفیت نماینده‌ای صفر ثبت شده، دوباره از پاسارگارد خوانده می‌شود. در پاسارگارد چیزی عوض نمی‌شود.</p>
+    <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
+  </div>
+</form>
+</div>
+{% endblock %}

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from app.api.app import templates
 from app.db.models import BotUser, BotUserShop, Plan, ResellerProfile, UserService
-from app.services.customer_row import Word
+from app.services.customer_row import Mark
 from app.services.person_tags import representative_tags, tags_by_panel_username, tags_for_ids, tags_of
 from app.services.user_card import USER_CARD_PERMISSION
 from tests.postgres_support import PostgresTestCase, add_shop_users
@@ -43,19 +43,19 @@ class PersonTagsTests(PostgresTestCase):
             ])
             await session.commit()
 
-    async def test_an_ordinary_customer_has_no_tag_and_a_blocked_one_leads_with_it(self) -> None:
+    async def test_every_customer_has_risk_and_trust_and_a_blocked_one_leads_with_that(self) -> None:
         async with self.Session() as session:
             tags = await tags_for_ids(session, PLATFORM, [1, 2, None])
-        self.assertEqual(texts(tags, 1), [])
+        self.assertEqual(texts(tags, 1), ["مطمئن", "اعتماد ۷۰"])
         self.assertEqual(texts(tags, 2)[0], "مسدود")
-        self.assertGreater(len(tags[2]), 1, "the risk tag comes after it")
+        self.assertEqual([mark.kind for mark in tags[2]], ["state", "risk", "trust"])
 
     async def test_the_risk_tag_of_one_shop_is_not_shown_to_another(self) -> None:
         async with self.Session() as session:
             own = await tags_for_ids(session, shop_staff(SHOP), [1])
             other = await tags_for_ids(session, shop_staff(OTHER_SHOP), [1])
-        self.assertEqual(len(own[1]), 1)
-        self.assertEqual(other[1], [])
+        self.assertEqual(texts(own, 1), ["ریسک بالا"])
+        self.assertEqual(texts(other, 1), ["مطمئن"], "the other shop sees its own tag, which nobody has set")
 
     async def test_a_panel_username_leads_only_to_the_viewers_own_customer(self) -> None:
         async with self.Session() as session:
@@ -76,20 +76,33 @@ class PersonTagsTests(PostgresTestCase):
             rows = [(await session.get(BotUser, profile.user_id), profile) for profile in (running, stopped)]
             tags = await representative_tags(session, PLATFORM, rows, held=set(), switched_off=set())
             held = await representative_tags(session, PLATFORM, rows[:1], held={SHOP}, switched_off=set())
-        self.assertEqual((texts(tags, SHOP), texts(tags, OTHER_SHOP)), ([], ["غیرفعال"]))
-        self.assertEqual(texts(held, SHOP), ["غیرفعال"])
+        plain = ["مطمئن", "اعتماد ۷۰"]
+        self.assertEqual((texts(tags, SHOP), texts(tags, OTHER_SHOP)), (plain, ["غیرفعال", *plain]))
+        self.assertEqual(texts(held, SHOP), ["غیرفعال", *plain])
 
 
 class PersonTagMarkupTests(unittest.TestCase):
-    def render(self, name: str, words: list[Word] | None) -> str:
+    def render(self, name: str, words: list[Mark] | None) -> str:
         return str(getattr(templates.env.get_template("macros.html").make_module({}), name)(words))
 
     def test_a_list_writes_the_first_tag_and_counts_the_rest_inside_it(self) -> None:
-        html = self.render("person_tag", [Word("مسدود", "danger"), Word("ریسک", "warn")])
+        html = self.render("person_tag", [Mark("مسدود", "danger"), Mark("دمو")])
         self.assertEqual(html.count("person-tag--danger"), 1)
         self.assertIn("مسدود <bdi>+۱</bdi></span>", html)
-        self.assertIn('title="مسدود، ریسک"', html)
-        self.assertNotIn("+", self.render("person_tag", [Word("نماینده", "")]))
+        self.assertIn('title="مسدود، دمو"', html)
+        self.assertNotIn("+", self.render("person_tag", [Mark("نماینده", "")]))
+
+    def test_a_list_always_writes_the_risk_and_the_trust_beside_the_state(self) -> None:
+        risk, trust = Mark("ریسک", "warn", "risk"), Mark("اعتماد ۴۰", "warn", "trust", "۴۰")
+        html = self.render("person_tag", [Mark("نماینده"), risk, trust])
+        self.assertEqual(html.count('class="person-tag'), 3 + 1, "three tags and the picture of trust")
+        self.assertIn('title="اعتماد ۴۰ از ۱۰۰"', html)
+        self.assertNotIn("<bdi>", html)
+
+    def test_a_blocked_customer_is_not_called_safe_beside_it(self) -> None:
+        safe = Mark("مطمئن", "ok", "risk")
+        self.assertIn("مطمئن", self.render("person_tag", [Mark("نماینده"), safe]))
+        self.assertNotIn("مطمئن", self.render("person_tag", [Mark("مسدود", "danger"), safe]))
 
     def test_nobody_without_a_mark_gets_an_empty_tag(self) -> None:
         for words in ([], None):
@@ -97,7 +110,7 @@ class PersonTagMarkupTests(unittest.TestCase):
             self.assertEqual(self.render("person_tag_line", words), "")
 
     def test_the_card_writes_every_tag_and_escapes_it(self) -> None:
-        html = self.render("person_tag_line", [Word("مسدود", "danger"), Word("<b>", "warn")])
+        html = self.render("person_tag_line", [Mark("مسدود", "danger"), Mark("<b>", "warn")])
         self.assertEqual(html.count('class="person-tag '), 2)
         self.assertIn("&lt;b&gt;", html)
 
@@ -106,7 +119,7 @@ class IdentityTagTests(unittest.TestCase):
     def test_the_edit_window_shows_the_same_tags_under_the_name(self) -> None:
         user = SimpleNamespace(full_name="علی", username="ali", telegram_id=5)
         module = templates.env.get_template("_user_identity.html").make_module({})
-        html = str(module.user_identity(user, [Word("مسدود", "danger")]))
+        html = str(module.user_identity(user, [Mark("مسدود", "danger")]))
         self.assertLess(html.index("علی"), html.index("مسدود"))
         self.assertLess(html.index("مسدود"), html.index('data-copy="5"'))
 

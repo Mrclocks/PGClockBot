@@ -4,7 +4,7 @@
 {% from "_install_hint.html" import install_card, install_window %}
 {% block title %}نمای کلی پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'پاسارگارد', 'pg', help='pg-overview', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% call(slot) page_header('overview', 'پاسارگارد', 'pg', help='pg-overview', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, settings=nav.settings_of('pg') if nav is defined and nav else none, settings_label='تنظیمات اتصال پاسارگارد') %}
   {%- if slot == 'primary' and pg_external_url %}
   <a class="btn btn-ghost page-act-icon" href="{{ pg_external_url }}" target="_blank" rel="noopener">{{ act_label('ورود به پاسارگارد', icon_name='external') }}</a>
   {%- endif %}

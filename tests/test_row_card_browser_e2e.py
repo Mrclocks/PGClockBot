@@ -19,8 +19,8 @@ CARD = """() => { const card = document.getElementById('item-card-body');
   const text = (el) => el.textContent.replace(/\\s+/g, ' ').trim();
   return { title: text(document.getElementById('item-card-title')), name: text(card.querySelector('.person-name')),
            buttons: [...card.querySelectorAll('.card-buttons .btn')].map(text),
-           last: [...card.querySelectorAll('.page-more-rows .btn')].map(text).pop(),
-           facts: Object.fromEntries([...card.querySelectorAll('.card-rows:not(.page-more-rows) .card-row')]
+           last: [...card.querySelectorAll('.card-actions .btn')].map(text).pop(),
+           facts: Object.fromEntries([...card.querySelectorAll('.card-rows .card-row')]
              .map((row) => [text(row.firstElementChild), text(row.children[1] || row)])) }; }"""
 # How many of the row's own forms are in the row, and how many exist on the page: moved, never copied.
 FORMS = """() => { const all = [...document.querySelectorAll('form[action*="/charge-codes/"], form[action*="/gift-codes/"]')]

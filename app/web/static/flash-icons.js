@@ -13,7 +13,7 @@
   };
 
   function toneOf(flash) {
-    return Object.keys(PATHS).find((tone) => flash.classList.contains(tone)) || "";
+    return Object.keys(PATHS).find((tone) => flash.classList.contains(tone)) || "info";
   }
 
   function buildIcon(doc, tone) {
@@ -44,7 +44,7 @@
       if (!drawn || drawn === tone) return;
       current.remove();
     }
-    if (tone) flash.insertBefore(buildIcon(flash.ownerDocument, tone), flash.firstChild);
+    flash.insertBefore(buildIcon(flash.ownerDocument, tone), flash.firstChild);
   }
 
   function drawWithin(node) {

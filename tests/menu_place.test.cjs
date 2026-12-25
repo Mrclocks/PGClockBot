@@ -6,8 +6,8 @@ const view = { left: 0, top: 0, right: 390, bottom: 700 };
 const button = (top, left = 40, width = 300) => ({ left, right: left + width, top, bottom: top + 46 });
 const size = { width: 180, height: 240 };
 
-// Room below: 8 under the button, on its right edge.
-assert.deepEqual(menuBox(button(100), size, view), { left: 160, top: 154, width: 180, height: 240, up: false, scrolls: false });
+// Room below: 8 under the button, on the left edge, where a list has its opening mark.
+assert.deepEqual(menuBox(button(100), size, view), { left: 40, top: 154, width: 180, height: 240, up: false, atRight: false, scrolls: false });
 // No room below: 8 above it.
 const up = menuBox(button(600), size, view);
 assert.equal(up.up, true);
@@ -19,9 +19,9 @@ assert.equal(tall.scrolls, true);
 assert.equal(tall.top + tall.height, 692);
 // The longest list is capped even with room to spare.
 assert.equal(menuBox(button(20), { width: 180, height: 500 }, view, { limit: 280 }).height, 280);
-// A «⋯» button shares its left edge, and the right one when the menu would leave the screen.
-assert.equal(menuBox(button(100, 16, 34), size, view, { align: "left" }).left, 16);
-assert.equal(menuBox(button(100, 340, 34), size, view, { align: "left" }).left, 194);
+// It takes the right edge only when the menu would leave the screen.
+assert.equal(menuBox(button(100, 16, 34), size, view).left, 16);
+assert.equal(menuBox(button(100, 340, 34), size, view).left, 194);
 
 // Wherever the button is and however small the screen (a keyboard is up), the menu stays on the visible part.
 for (const bottom of [240, 420, 700]) {

@@ -22,10 +22,13 @@ from app.services import assistant_models, assistant_settings
 from app.services.assistant_actions import NOT_FOUND, ActionStatus, Asker, change_card
 from app.services.assistant_cards import Card, CardKind
 from app.services.assistant_chat import (
-    OFF, AssistantProblem, Problem, ask, decide_change, new_chat_key, suggestions_for,
+    OFF, AssistantProblem, Problem, ask, decide_change, new_chat_key, starters_for, suggestions_for,
 )
 from app.services.assistant_history import ChatLine, last_chat_key, load_chat
 from app.services.assistant_queries import Place, ToolScope, person_name
+from app.services.assistant_suggestions import (
+    BLOCKED, EXPIRING, HIS_ORDERS, HIS_SERVICES, NO_SERVICE, PANEL_USERS, PLANS, RECEIPTS, RESELLERS, SETTINGS_ON, TICKETS, TODAY,
+)
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_sections
 from app.services.panel_nav import viewer_from_context
@@ -58,6 +61,14 @@ CARD_ICONS: dict[CardKind, str] = {
     CardKind.PAYMENT: "card", CardKind.TICKET: "chat", CardKind.REPORT: "sales", CardKind.PLACE: "gear",
     CardKind.PLAN: "plans", CardKind.SETTING: "sliders", CardKind.PANEL: "server", CardKind.ACTION: "edit",
 }
+
+# The picture of each question an empty chat can offer.
+STARTER_ICONS: dict[str, str] = {
+    TODAY: "sales", EXPIRING: "time", RECEIPTS: "receipt", TICKETS: "ticket", PLANS: "plans", PANEL_USERS: "server",
+    RESELLERS: "reseller", NO_SERVICE: "users", BLOCKED: "ban", SETTINGS_ON: "sliders", HIS_SERVICES: "nodes", HIS_ORDERS: "cart",
+}
+# Sending the same words again can help only here; the other problems need something done first.
+_WORTH_ANOTHER_TRY = frozenset({Problem.PROVIDER, Problem.BUSY})
 
 
 def card_href(card: Card) -> str:
@@ -126,6 +137,7 @@ def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_adm
             "model": next((m.provider_label for m in models if m.role), ""),
             "customer_name": await _customer_name(session, customer),
             "suggestions": await suggestions_for(session, asker, chat_key=chat_key, page=page, customer_id=customer),
+            "starters": await starters_for(session, asker, page=page, customer_id=customer), "starter_icons": STARTER_ICONS,
             **_CARD_CONTEXT,
         })
         response.headers["Cache-Control"] = "no-store"
@@ -156,10 +168,11 @@ def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_adm
                 "html": html, "chat_key": answer.chat_key, "suggestions": await suggested(session, asker, chat_key, body),
             })
         except AssistantProblem as problem:
-            html = lines_html(request, [], problem=str(problem), needs_setup=problem.kind is Problem.SETUP)
+            html = lines_html(request, [], problem=str(problem), needs_setup=problem.kind is Problem.SETUP,
+                              can_retry=problem.kind in _WORTH_ANOTHER_TRY)
         except Exception:  # last resort: the window must get an answer, never a stack trace
             logger.exception("assistant question failed")
-            html = lines_html(request, [], problem=FAILED)
+            html = lines_html(request, [], problem=FAILED, can_retry=True)
         return JSONResponse({"html": html, "chat_key": chat_key})
 
     @app.post(DECIDE_PATH)

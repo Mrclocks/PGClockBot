@@ -191,11 +191,6 @@
 </div>
 {%- endmacro %}
 
-{# «روشن / خاموش» of anything the shop can switch: green and grey, the same words everywhere. #}
-{% macro on_off(is_on) -%}
-<span class="badge {{ 'active' if is_on else 'neutral' }}">{{ 'روشن' if is_on else 'خاموش' }}</span>
-{%- endmacro %}
-
 {# An empty list (DESIGN_SYSTEM.md §6-3): the icon of its subject in a tinted square, one sentence saying why it is
    empty, and the page's own create action when the viewer may use it (``action_modal`` opens a modal,
    ``action_href`` follows a link). A search or a filter that found nothing offers ``undo_label`` instead: the way back
@@ -248,12 +243,26 @@
 </td>
 {%- endmacro %}
 
-{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important tag, with the count of the
-   others inside the same capsule. ``words`` comes from services/person_tags.py; an ordinary customer has none. #}
+{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important state with the count of the
+   others inside the same capsule, then the risk tag and the trust score. ``words`` comes from services/person_tags.py;
+   a blocked or stopped customer is not called «مطمئن» beside it. #}
+{% macro _tag(word, title='') -%}
+<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
+{%- endmacro %}
 {% macro person_tag(words) -%}
-{%- if words -%}
-<span class="person-tag{% if words[0].tone in ('warn', 'danger') %} person-tag--{{ words[0].tone }}{% endif %}"{% if words | length > 1 %} title="{{ words | map(attribute='text') | join('، ') }}"{% endif %}>{{ words[0].text }}{% if words | length > 1 %} <bdi>+{{ (words | length - 1) | fa }}</bdi>{% endif %}</span>
+{%- set words = words or [] -%}
+{%- set states = words | selectattr('kind', 'equalto', 'state') | list -%}
+{%- if states -%}
+{%- call _tag(states[0], states | map(attribute='text') | join('، ') if states | length > 1 else '') -%}
+{{ states[0].text }}{% if states | length > 1 %} <bdi>+{{ (states | length - 1) | fa }}</bdi>{% endif %}
+{%- endcall -%}
 {%- endif -%}
+{%- for word in words if word.kind == 'risk' and not (word.tone == 'ok' and states and states[0].tone == 'danger') -%}
+{%- call _tag(word, 'ریسک: ' ~ word.text) -%}{{ word.text }}{%- endcall -%}
+{%- endfor -%}
+{%- for word in words if word.kind == 'trust' -%}
+{%- call _tag(word, word.text ~ ' از ۱۰۰') -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
+{%- endfor -%}
 {%- endmacro %}
 
 {# The state of a row: the word that matters most is written, the others wait for the card. ``words`` are
@@ -265,7 +274,7 @@
 {# Every tag of one person, centred under the name of their card. #}
 {% macro person_tag_line(words) -%}
 {%- if words -%}
-<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
+<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
 {%- endif -%}
 {%- endmacro %}
 
@@ -340,7 +349,8 @@
 {%- endmacro %}
 
 {# The page header (DESIGN_SYSTEM.md §7). One markup for both layouts: a title row on desktop and, on phones, the
-   content of the capsule header (the title, and at most two circles at the far end: search or «⋯», then the primary).
+   content of the capsule header: beside the search circle, which stands at the same place on every page (base.html),
+   the title with its back arrow, and at most two circles at the far end («⋯», then the primary).
    Actions come from a call block so permission checks, forms and CSRF stay in the page:
      {% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}
        {% if slot == 'primary' %}<button type="button" class="btn" data-modal-open="m">{{ icon('plus', 'btn-ico') }}افزودن پلن</button>{% endif %}
@@ -348,17 +358,17 @@
      {% endcall %}
    «primary» holds at most one action; everything in «more» sits beside it on desktop and in the «⋯» window on phones.
    The page's guide is the link at its end; «؟» beside the title is only for a page without that link.
-   ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
+   ``back`` turns the page into a detail page: a back arrow at the start of the title capsule replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
+   ``settings`` is the address of the section's own settings: a gear between «⋯» and the primary action, on every section
+   that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
    ``note`` is one short word group beside the title (the date on «امروز»).
-   ``own_search`` says the page has a search of its own, so the header shows no second magnifier (§7).
    ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, own_search=false) -%}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
-{%- set search_in_more = capsule and (own_search or (has_primary and has_more)) -%}
 <div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
@@ -366,20 +376,13 @@
     {%- endif %}
     {{ page_title(icon_name, title, tone, help, note) }}
   </div>
-  {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
-  {%- if has_primary or has_more or capsule %}
-  <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
-    {#- One magnifier per page: beside a list's own search, and where «+» and «⋯» already fill the two circles, the
-        panel search is a row of «⋯». -#}
-    {%- if capsule and not search_in_more %}
-    <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
-    {%- endif %}
-    {%- if has_more or search_in_more %}
+  {%- if has_primary or has_more or settings %}
+  <div class="page-head-actions">
+    {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
-      {%- if search_in_more %}
-      <button type="button" class="btn btn-ghost page-more-search" data-panel-search-open>{{ icon('search', 'more-ico') }}جستجو در همهٔ پنل</button>
-      {%- endif %}
+      {#- The narrowest phones have no room for a third circle: there the gear is a row of this window. -#}
+      {%- if settings and has_primary %}<a class="btn btn-ghost page-settings-row" href="{{ settings }}">{{ icon('settings', 'more-ico') }}{{ settings_label }}</a>{% endif %}
     </div>
     <button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-haspopup="dialog"
             data-modal-open="modal-page-more">{{ icon('dots') }}</button>
@@ -393,6 +396,9 @@
         <div class="card-rows page-more-rows" data-page-more-rows></div>
       </div>
     </div>
+    {%- endif %}
+    {%- if settings %}
+    <a class="btn btn-ghost page-act-icon page-settings" href="{{ settings }}" aria-label="{{ settings_label }}" title="{{ settings_label }}">{{ act_label('تنظیمات', icon_name='settings') }}</a>
     {%- endif %}
     {{ primary }}
   </div>

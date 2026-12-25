@@ -2,17 +2,16 @@
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
 {% from "macros.html" import person_tag, switch, oversell_create_switch, children_right_field, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
-{% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
+{% from "_ds.html" import ds_fragment_modal, ds_perm_groups %}
 {% from "_edit_window.html" import edit_window, edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', own_search=true) %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', settings=nav.settings_of('resellers') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- elif slot == 'more' %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-reseller-settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</button>
   <form method="post" action="/resellers/roles/safe"
         data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
         data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
@@ -283,60 +282,6 @@
 {{ edit_window('reseller', 'reseller-edit', 'ویرایش نماینده') }}
 {% if open_edit %}{{ edit_window_start('reseller', open_edit, flash_ok, flash_err) }}{% endif %}
 
-<div class="ui-modal ds" id="modal-reseller-settings" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-reseller-settings-title">
-    {{ ds_modal_head('settings', 'تنظیمات نمایندگی', 'modal-reseller-settings-title') }}
-    <div class="ds-body form-stack">
-    <form method="post" action="/resellers/panel-url" class="form-stack" id="reseller-urls-form">
-      {% call ds_sec('درخواست و آدرس‌ها', extra_class='ds-sec-first') %}
-        <div class="ds-rows">
-          {{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', checked=(show_reseller_apply in ['1','true','yes','on']),
-                       help='در منوی ربات اصلی') }}
-        </div>
-        <label class="form-field">آدرس وب‌پنل ربات (نماینده)
-          <input name="reseller_panel_base_url" value="{{ custom_panel_url or '' }}" placeholder="{{ default_panel_url }}" dir="ltr" />
-          <small class="muted field-hint-stack url-in-use">
-            <span>
-              {% if using_custom_panel_url %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %}
-              <code dir="ltr">{{ panel_url }}</code>
-            </span>
-            {% if using_custom_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_panel_url }}</code></span>{% endif %}
-          </small>
-        </label>
-        <label class="form-field">آدرس پنل پاسارگارد
-          <input name="reseller_pg_panel_base_url" value="{{ custom_pg_panel_url or '' }}" placeholder="{{ default_pg_panel_url }}" dir="ltr" />
-          <small class="muted field-hint-stack url-in-use">
-            <span>
-              {% if using_custom_pg_panel_url %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %}
-              <code dir="ltr">{{ pg_panel_url or '—' }}</code>
-            </span>
-            {% if using_custom_pg_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_pg_panel_url or '— تنظیم نشده —' }}</code></span>{% endif %}
-          </small>
-        </label>
-        <small class="muted">در پیام تأیید نمایندگی می‌آید. خالی: پیش‌فرض</small>
-      {% endcall %}
-      <div class="actions">
-        <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
-        {% if custom_panel_url or custom_pg_panel_url %}
-        <button class="btn btn-ghost" type="button" data-clear-fields="reseller_panel_base_url,reseller_pg_panel_base_url"
-                data-clear-and-submit>{{ icon('refresh', 'btn-ico') }}بازگشت آدرس‌ها به پیش‌فرض</button>
-        {% endif %}
-      </div>
-    </form>
-    <form method="post" action="/resellers/repair-capacity" class="form-stack"
-          data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
-          data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
-      {% call ds_sec('همگام‌سازی ظرفیت از پاسارگارد') %}
-        <p class="muted">ظرفیت نماینده‌های بدون سقف، دوباره از پاسارگارد خوانده می‌شود. چیزی در پاسارگارد عوض نمی‌شود.</p>
-      {% endcall %}
-      <div class="actions">
-        <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
-      </div>
-    </form>
-    </div>
-  </div>
-</div>
 {{ user_card_modals(return_page='resellers') }}
 {{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرنماینده', tone='brand') }}
 

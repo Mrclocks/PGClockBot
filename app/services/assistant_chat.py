@@ -32,7 +32,7 @@ from app.services.assistant_providers import ProviderError, Turn
 from app.services.assistant_queries import ToolScope, person_name
 from app.services.assistant_settings import load_config
 from app.services.assistant_shortcuts import find_shortcut
-from app.services.assistant_suggestions import Suggestion, focused_customer, suggest
+from app.services.assistant_suggestions import Suggestion, focused_customer, starters, suggest
 from app.services.assistant_tools import run_directly
 from app.services.assistant_usage import MonthUsage, add_usage, load_usage
 from app.services.command_data_search import DataKind, DataScope, is_subscription_link, search_data
@@ -249,6 +249,11 @@ async def suggestions_for(
         session, asker.scope, page=page, has_customer=bool(customer_id or focused_customer(cards)), cards=cards,
         asked=[line.text for line in lines if not line.is_answer],
     )
+
+
+async def starters_for(session: AsyncSession, asker: Asker, *, page: str, customer_id: int) -> list[Suggestion]:
+    """The first questions an empty chat offers someone looking at ``page``."""
+    return await starters(session, asker.scope, page=page, has_customer=bool(customer_id))
 
 
 async def _answer(

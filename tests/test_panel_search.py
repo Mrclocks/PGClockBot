@@ -30,10 +30,10 @@ class PanelSearchScopeTests(unittest.TestCase):
     def test_owner_finds_card_to_card_settings_in_bot_settings(self) -> None:
         self.assertTrue(any(h.startswith("/settings?tab=") for h in hrefs(OWNER, "کارت")))
 
-    def test_payment_settings_open_the_finance_settings_modal(self) -> None:
+    def test_payment_settings_open_their_page_in_the_finance_area(self) -> None:
         self.assertIn("/finance?tab=orders&settings=payment", hrefs(OWNER, "تأیید خودکار کارت"))
 
-    def test_modal_settings_need_the_page_that_hosts_the_modal(self) -> None:
+    def test_area_settings_need_the_menu_entry_of_their_area(self) -> None:
         links = [e.section_id for e in search_entries(NO_SETTINGS)]
         self.assertFalse(any(h.startswith(("/finance", "/tickets", "/loyalty")) for h in links))
 
@@ -87,13 +87,17 @@ class PanelSearchRouteTests(unittest.TestCase):
         async def reseller_staff() -> dict:
             return {"role": "reseller", "username": "shop", "permissions": ["dashboard", "shop_settings"]}
 
-        register_panel_search_pages(app, require_staff=reseller_staff)
+        async def no_database() -> None:
+            return None
+
+        register_panel_search_pages(app, require_staff=reseller_staff, get_db=no_database)
         res = TestClient(app).get("/panel-search", params={"q": "کارت"})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers["cache-control"], "no-store")
         results = res.json()["results"]
         self.assertTrue(results)
-        self.assertEqual(set(results[0]), {"label", "where", "href"})
+        self.assertEqual(set(results[0]), {"label", "where", "href", "group", "tile"})
+        self.assertIn('<span class="tile tile--', results[0]["tile"])
         self.assertFalse(any(urlsplit(r["href"]).path == "/settings" for r in results))
 
 

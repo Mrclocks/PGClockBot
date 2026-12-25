@@ -63,7 +63,7 @@ class DomainSettingsTemplateTests(unittest.TestCase):
 
     def test_support_settings_are_a_page(self):
         html = (TEMPLATES / "tickets.html").read_text(encoding="utf-8")
-        self.assertIn('href="/tickets?supports=1"', html)
+        self.assertIn("settings='/tickets?supports=1' if can_manage_supports", html)
         self.assertIn("_support_settings.html", html)
         self.assertNotIn("modal-supports-settings", html)
 
@@ -85,8 +85,9 @@ class DomainSettingsTemplateTests(unittest.TestCase):
         self.assertNotIn("tab == 'payment'", html)
         self.assertNotIn("tab == 'reseller'", html)
 
-    def test_reseller_settings_live_on_resellers_page(self):
-        html = (TEMPLATES / "resellers.html").read_text(encoding="utf-8")
+    def test_reseller_settings_have_their_own_page_under_the_list(self):
+        self.assertIn("nav.settings_of('resellers')", (TEMPLATES / "resellers.html").read_text(encoding="utf-8"))
+        html = (TEMPLATES / "reseller_settings.html").read_text(encoding="utf-8")
         self.assertIn("تنظیمات نمایندگی", html)
         self.assertIn("show_reseller_apply", html)
         self.assertIn("reseller_panel_base_url", html)
@@ -314,14 +315,15 @@ class PanelSettingsNavPolishTests(unittest.TestCase):
         self.assertIn("direction: ltr", block)
         self.assertNotIn("position: relative", block)
         self.assertIn("--magic-link-h: var(--btn-h)", block)
-        self.assertIn("--magic-copy-h: var(--ctl-sm-h)", block)
-        self.assertIn("--magic-copy-w: 4.75rem", block)
         inp = css.split(".magic-link-field .magic-link-input {", 1)[1].split("}", 1)[0]
         self.assertIn("text-overflow: ellipsis", inp)
         self.assertIn("text-align: left", inp)
         self.assertIn("font-size: var(--fs-1) !important", inp)
         self.assertIn("flex: 1 1 auto", inp)
         btn = css.split(".magic-link-copy {", 1)[1].split("}", 1)[0]
+        # The capsule brings its own size: a card's «یوزرنیم» row has the same one outside a link field.
+        self.assertIn("--magic-copy-h: var(--ctl-sm-h)", btn)
+        self.assertIn("--magic-copy-w: 4.75rem", btn)
         self.assertIn("flex: 0 0 var(--magic-copy-w)", btn)
         self.assertIn("width: var(--magic-copy-w)", btn)
         self.assertIn("height: var(--magic-copy-h)", btn)

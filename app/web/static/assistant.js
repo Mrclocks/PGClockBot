@@ -4,6 +4,7 @@
   "use strict";
 
   const OPEN_CLASS = "asst-open";
+  const EDGE_ROOM = 8;
   const PHONE = "(max-width: 900px)";
   const UNSURE = "ارتباط با پنل قطع شد؛ صفحه را تازه کنید تا ببینید انجام شده یا نه.";
   const FAILED = "ارتباط با پنل قطع شد؛ دوباره بفرستید.";
@@ -11,6 +12,11 @@
   /** Height of the part of the page frame the keyboard covers, from the visible area's size and place. */
   function keyboardInset(innerHeight, viewHeight, viewTop) {
     return Math.max(0, Math.round(innerHeight - viewHeight - viewTop));
+  }
+
+  /** Whether the suggestions step aside: nobody has asked yet, an answer is on its way, or a message is being written. */
+  function chipsFolded({ started, busy, text }) {
+    return !started || busy || String(text || "").trim() !== "";
   }
 
   /** What may be sent: trimmed, not empty, and only while no answer is on its way. */
@@ -29,9 +35,25 @@
     const chips = find("chips");
     let chatKey = win.dataset.chatKey;
     let busy = false;
+    let lastQuestion = "";
+
+    function foldChips() {
+      chips.hidden = chipsFolded({ started: hello.hidden, busy, text: input.value });
+    }
 
     const isOpen = () => page.classList.contains(OPEN_CLASS);
     const toEnd = () => { log.scrollTop = log.scrollHeight; };
+
+    /** On a phone focus would raise the keyboard over what nobody has read yet. */
+    function focusInput() {
+      if (!root.matchMedia(PHONE).matches) input.focus({ preventScroll: true });
+    }
+
+    /** Show the end of the chat, but never past the question: a long answer is read from its first line. */
+    function showAnswerTo(question) {
+      const above = question.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, log.scrollTop + above - EDGE_ROOM);
+    }
 
     function setOpen(open) {
       page.classList.toggle(OPEN_CLASS, open);
@@ -42,8 +64,7 @@
       if (!open) { button.focus({ preventScroll: true }); return; }
       if (root.panelWindows) root.panelWindows.opened();
       toEnd();
-      // On a phone focus would raise the keyboard over a window nobody has read yet.
-      if (!root.matchMedia(PHONE).matches) input.focus({ preventScroll: true });
+      focusInput();
     }
 
     function showBusy() {
@@ -51,6 +72,7 @@
       status.textContent = busy ? "در حال کار" : status.dataset.idle;
       button.toggleAttribute("aria-busy", false);
       if (busy && !isOpen()) button.setAttribute("aria-busy", "true");
+      foldChips();
     }
 
     function bubble(className, text) {
@@ -84,7 +106,6 @@
         chip.textContent = item.label;
         return chip;
       }));
-      chips.scrollLeft = 0;
     }
 
     /** Apply or drop a prepared change; the server answers with its card as it is now. */
@@ -105,13 +126,35 @@
       }
     }
 
-    async function ask(raw) {
+    /** A failed message with its «دوباره»; the button sends the same words again. */
+    function failed(text) {
+      const row = bubble("asst-ai asst-problem", text);
+      const again = doc.createElement("button");
+      again.type = "button";
+      again.className = "asst-tool";
+      again.dataset.assistantAgain = "";
+      again.textContent = "دوباره";
+      row.appendChild(again);
+    }
+
+    /** Ask the last question again in place of the pair that failed. */
+    function askAgain(problem) {
+      if (busy || !lastQuestion) return;
+      const question = problem.previousElementSibling;
+      if (question && question.classList.contains("asst-me")) question.remove();
+      problem.remove();
+      if (input.value.trim() === lastQuestion) input.value = "";
+      ask(lastQuestion, input.value);
+    }
+
+    async function ask(raw, draft = "") {
       const text = sendable(raw, busy);
       if (!text) return;
       busy = true;
       hello.hidden = true;
-      input.value = "";
-      bubble("asst-me", text);
+      lastQuestion = text;
+      input.value = draft;
+      const question = bubble("asst-me", text);
       const waiting = bubble("asst-ai asst-typing", "");
       waiting.setAttribute("aria-label", "در حال فکر کردن");
       showBusy();
@@ -121,13 +164,12 @@
         waiting.insertAdjacentHTML("beforebegin", answer.html);
         showSuggestions(answer.suggestions);
       } catch (error) {
-        bubble("asst-ai asst-problem", FAILED);
-        if (!input.value) input.value = text;
+        failed(FAILED);
       } finally {
         waiting.remove();
         busy = false;
         showBusy();
-        toEnd();
+        showAnswerTo(question);
       }
     }
 
@@ -136,17 +178,22 @@
       chatKey = "";
       lines.replaceChildren();
       hello.hidden = false;
-      input.focus({ preventScroll: true });
+      foldChips();
+      log.scrollTop = 0;
+      focusInput();
     }
 
     button.addEventListener("click", () => setOpen(!isOpen()));
     doc.querySelector(".asst-dim").addEventListener("click", () => setOpen(false));
     find("new").addEventListener("click", newChat);
     send.addEventListener("click", () => ask(input.value));
-    chips.addEventListener("click", (event) => {
-      const chip = event.target.closest(".asst-chip");
-      if (chip) ask(chip.dataset.ask);
+    log.addEventListener("click", (event) => {
+      const offered = event.target.closest("[data-ask]");
+      if (offered) ask(offered.dataset.ask, input.value);
+      const again = event.target.closest("[data-assistant-again]");
+      if (again) askAgain(again.closest(".asst-problem"));
     });
+    input.addEventListener("input", foldChips);
     lines.addEventListener("click", (event) => {
       const choice = event.target.closest("[data-assistant-decide]");
       if (choice) decide(choice.closest("[data-assistant-change]"), choice.dataset.assistantDecide === "yes");
@@ -161,8 +208,12 @@
     const view = root.visualViewport;
     if (view) {
       const place = () => {
-        if (isOpen()) win.style.setProperty("--asst-kb", `${keyboardInset(root.innerHeight, view.height, view.offsetTop)}px`);
+        if (!isOpen()) return;
+        // iOS pushes the page up under its keyboard: the window follows the part that is still seen, top and bottom.
+        win.style.setProperty("--asst-kb", `${keyboardInset(root.innerHeight, view.height, view.offsetTop)}px`);
+        win.style.setProperty("--asst-top", `${Math.max(0, Math.round(view.offsetTop))}px`);
       };
+      input.addEventListener("focus", place);
       view.addEventListener("resize", place);
       view.addEventListener("scroll", place);
     }
@@ -171,7 +222,7 @@
     setOpen(true);
   }
 
-  const api = { keyboardInset, sendable, mount };
+  const api = { chipsFolded, keyboardInset, sendable, mount };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.panelAssistant = api;
 })(typeof window !== "undefined" ? window : globalThis);

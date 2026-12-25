@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, switch_chip, page_header, act_label, modal_title, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find, row_state %}
+{% from "macros.html" import page_header, act_label, modal_title, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find, row_state %}
 {% block title %}پلن‌ها{% endblock %}
 {% block content %}
 {% set plan_tabs = ['users'] + (['resellers'] if is_platform_admin else []) + ['categories', 'packs'] %}
@@ -11,7 +11,7 @@
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
 {% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'categories': 'دسته‌ها', 'packs': 'حجم و زمان اضافه'} %}
 {% set in_store = plans_tab != 'categories' %}
-{% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), own_search=true) %}
+{% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), settings=nav.settings_of('plans') if nav is defined and nav else none, settings_label='تنظیمات تحویل سرویس') %}
   {%- if slot == 'primary' and plans_tab == 'categories' %}
   <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید') }}</button>
   {%- elif slot == 'primary' %}
@@ -30,9 +30,9 @@
 {% endif %}
 
 {# flash_ok / flash_err rendered once in base.html #}
-{% if pg_error %}<div class="flash warn">{{ pg_error }}. پلن ذخیره می‌شود ولی سرویس تحویل نمی‌شود.</div>{% endif %}
+{% if pg_error %}<div class="flash warn">{{ (pg_error | string).rstrip('. ') }}. پلن ذخیره می‌شود ولی سرویس تحویل نمی‌شود.</div>{% endif %}
 {% if role_blocked_plans %}<div class="flash warn">برای تحویل، این پلن‌ها باید قالب داشته باشند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
-{% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status">{{ uncategorized_notice.text }} <a href="#plan-cat-other">دیدن پلن‌های بدون دسته</a></div>{% endif %}
+{% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status"><p class="flash-copy">{{ uncategorized_notice.text }}</p><a class="btn btn-ghost btn-sm" href="#plan-cat-other" aria-label="دیدن پلن‌های بدون دسته">نمایش</a></div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف حساب پاسارگارد', caption='', box_captions=false) }}
 
@@ -494,7 +494,7 @@
       {% for strip, kinds in [
         ('plan-kinds-users', [('fixed', '', 'ثابت'), ('custom', '', 'دلخواه'), ('trial', '', 'تست'), ('wholesale', '', 'عمده')]),
         ('plan-kinds-packs', [('addon_volume', '', 'حجم'), ('addon_duration', '', 'زمان')])]
-        + ([('plan-kinds-resellers', [('fixed', '', 'ثابت'), ('payg', '', 'مصرفی'), ('addon_volume', 'addon_users', 'بسته')]),
+        + ([('plan-kinds-resellers', [('fixed', '', 'ثابت'), ('payg', '', 'مصرفی (PAYG)'), ('addon_volume', 'addon_users', 'بسته')]),
             ('plan-pack-kind', [('addon_volume', '', 'حجم'), ('addon_users', '', 'کاربر')])] if is_platform_admin else []) %}
       <div class="sales-seg ds-seg" role="radiogroup" aria-label="{{ 'نوع بسته' if 'pack' in strip else 'نوع پلن' }}" data-ds-choice data-ds-target="#plan-kind" id="{{ strip }}" hidden>
         {% for value, also, title in kinds %}<button type="button" role="radio" data-value="{{ value }}"{% if also %} data-ds-also="{{ also }}"{% endif %}>{{ title }}</button>{% endfor %}
@@ -890,7 +890,7 @@
     'resellers:addon_volume': 'فقط برای نماینده‌هایی که اشتراک دارند.',
     'resellers:addon_users': 'فقط برای نماینده‌هایی که اشتراک دارند.',
   };
-  const RESELLER_KIND_LABELS = {fixed: 'اشتراک ثابت', payg: 'مصرفی', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
+  const RESELLER_KIND_LABELS = {fixed: 'اشتراک ثابت', payg: 'مصرفی (PAYG)', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
 
   function toNumber(raw){
     return Number(String(raw == null ? '' : raw).replace(/[^\d.]/g, '')) || 0;

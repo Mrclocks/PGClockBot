@@ -28,7 +28,7 @@
       data-confirm-label="غیرفعال کن">
   <input type="hidden" name="action" value="disable" />
   <input type="hidden" name="reason" value="" />
-  {{ card_action('غیرفعال‌سازی حساب', 'power', danger=true) }}
+  {{ card_action('غیرفعال کردن', 'power', danger=true) }}
 </form>
 {% elif hold.releasable and hold.status in ('applying', 'held') %}
 <form method="post" action="/users/{{ user.id }}/account-hold"
@@ -57,6 +57,27 @@
 </form>
 {%- endmacro %}
 
+{% macro block_in_shop(user, is_blocked) -%}
+<form method="post" action="/users/{{ user.id }}/shop-block"
+      {% if is_blocked -%}
+      data-confirm="مسدودی این مشتری در فروشگاه شما برداشته شود؟"
+      data-confirm-title="رفع مسدودی"
+      data-confirm-label="رفع مسدودی"
+      {%- else -%}
+      data-confirm="این مشتری در ربات و مینی‌اپ فروشگاه شما مسدود شود؟ سرویس‌های فعلی‌اش قطع نمی‌شوند."
+      data-confirm-title="مسدود کردن مشتری"
+      data-confirm-danger="1"
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت مسدودی"
+      data-confirm-reason-name="reason"
+      data-confirm-label="مسدود کن"
+      {%- endif %}>
+  <input type="hidden" name="action" value="{{ 'unblock' if is_blocked else 'block' }}" />
+  <input type="hidden" name="reason" value="" />
+  {{ card_action('رفع مسدودی', 'unlock') if is_blocked else card_action('مسدود کردن', 'ban', danger=true) }}
+</form>
+{%- endmacro %}
+
 {% macro delete_user(user, wallet_balance) -%}
 <form method="post" action="/users/{{ user.id }}/delete" data-window-gone
       data-confirm="{% if wallet_balance > 0 %}هشدار: موجودی کیف پول این کاربر {{ wallet_balance | money }} تومان است و با حذف از بین می‌رود. {% endif %}کاربر و تمام سفارش‌ها، سرویس‌ها، پرداخت‌ها و تیکت‌های مرتبط کامل حذف شوند؟ این عمل برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
@@ -69,5 +90,34 @@
       data-confirm-label="حذف کاربر">
   <input type="hidden" name="reason" value="" />
   {{ card_action('حذف کاربر', 'trash', danger=true) }}
+</form>
+{%- endmacro %}
+
+{% macro delete_representative(user) -%}
+<form method="post" action="/resellers/{{ user.id }}/delete" data-window-gone
+      data-confirm="نمایندگی و ادمین پاسارگارد متصل حذف شوند؟ علت برای کاربر ارسال می‌شود. حساب، سفارش‌ها و کیف پولش می‌ماند."
+      data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
+      data-confirm-danger="1"
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت حذف نمایندگی"
+      data-confirm-reason-name="reason"
+      data-confirm-label="حذف نمایندگی و ادمین">
+  <input type="hidden" name="reason" value="" />
+  {{ card_action('حذف نمایندگی', 'trash', danger=true) }}
+</form>
+{%- endmacro %}
+
+{% macro delete_representative_account(user, wallet_balance) -%}
+<form method="post" action="/resellers/{{ user.id }}/delete-user" data-window-gone
+      data-confirm="{% if wallet_balance > 0 %}هشدار: موجودی کیف پول {{ wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر، نمایندگی، ادمین پاسارگارد، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
+      data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
+      data-confirm-danger="1"
+      {% if wallet_balance > 0 %}data-confirm-warn="1"{% endif %}
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت حذف کامل کاربر"
+      data-confirm-reason-name="reason"
+      data-confirm-label="حذف کامل">
+  <input type="hidden" name="reason" value="" />
+  {{ card_action('حذف کامل کاربر', 'trash', danger=true) }}
 </form>
 {%- endmacro %}

@@ -214,9 +214,8 @@ class AdminWalletAdjustUiContractTests(unittest.TestCase):
         self.assertIn("wallet-mode-btn--debit", form)
         self.assertIn("wallet-mode-btn--credit", form)
         self.assertIn("card_fact('کیف پول'", edit)
-        self.assertIn("user-edit-wallet-delete-warn", edit)
-        self.assertIn("user-edit-wallet-delete-warn-amt", edit)
-        self.assertIn("user-edit-wallet-delete-warn-note", edit)
+        # The balance a delete loses is said in the question itself, the same one as in the card.
+        self.assertIn("delete_user(user, wallet_amt)", edit)
         self.assertNotIn("مبلغ منفی", edit)
         self.assertNotIn("-۵۰,۰۰۰", edit)
 

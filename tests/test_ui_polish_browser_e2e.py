@@ -12,7 +12,6 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 
 import uvicorn
@@ -156,22 +155,21 @@ class BrowserTests(AppPagesCase):
             server.stop()
 
     async def test_the_repair_button_spans_the_card_on_a_phone(self):
-        with patch("app.services.representative_unification.assert_live_parent_for_child", AsyncMock()):
-            html = await self.fetch("/resellers")
+        html = await self.fetch("/resellers/settings")
 
         def check(browser, base):
             page = browser.new_page(viewport=MOBILE)
-            page.goto(base + "/resellers")
-            page.evaluate("() => { document.getElementById('modal-reseller-settings').hidden = false; }")
+            page.goto(base + "/resellers/settings")
             sizes = page.evaluate(
                 """() => { const b = document.querySelector('form[action="/resellers/repair-capacity"] button');
-                  const form = b.closest('form').getBoundingClientRect(); const r = b.getBoundingClientRect();
+                  const card = getComputedStyle(b.parentElement); const r = b.getBoundingClientRect();
+                  const form = { width: b.parentElement.clientWidth - parseFloat(card.paddingLeft) - parseFloat(card.paddingRight) };
                   return [Math.round(r.width), Math.round(form.width)]; }"""
             )
             self.assertGreater(sizes[0], 0)
             self.assertEqual(sizes[0], sizes[1], sizes)
 
-        await asyncio.to_thread(self._with_browser, {"/resellers": html}, check)
+        await asyncio.to_thread(self._with_browser, {"/resellers/settings": html}, check)
 
     def test_the_tag_picker_has_no_circle_colours_each_option_and_fits_one_row(self):
         def check(browser, base):
