@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from app.config import DATA_DIR, ROOT_DIR, get_settings, normalize_pg_base_url
 from app.services.server_address import server_address
 from app.services.web_auth import load_web_admin
+from app.services.web_secret_cache import web_secret_cache
 from app.services.webhook_address import telegram_port_error
 import logging
 
@@ -469,6 +470,7 @@ def update_env_keys(updates: dict[str, str | int | None]) -> Path:
     except OSError:
         pass
     get_settings.cache_clear()
+    web_secret_cache.clear()
     return ENV_PATH
 
 
@@ -492,9 +494,13 @@ def _existing_valid_web_secret() -> str:
 
     Container/environment secrets win. A persisted .env value is also valid.
     Placeholders are ignored so they cannot become the live encryption key.
+    Read again only after the environment or the .env file changed.
     """
-    import os
+    return web_secret_cache.get(ENV_PATH, _read_web_secret)
 
+
+def _read_web_secret() -> str:
+    """The first usable secret of the environment, .env and the settings, which are loaded again here."""
     candidates: list[str] = []
     try:
         candidates.append(os.environ.get("WEB_SECRET") or "")
