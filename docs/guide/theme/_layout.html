@@ -17,23 +17,35 @@
 </head>
 <body>
   <header class="guide-topbar">
-    <a class="guide-round" href="{{ root }}index.html" aria-label="فهرست راهنما" title="فهرست راهنما">{{ icon('menu') }}</a>
-    <div class="guide-search">
-      {{ icon('search') }}
+    <div class="guide-search" role="search">
+      <button type="button" class="guide-search-toggle" aria-label="جستجو در راهنما">{{ icon('search') }}</button>
+      <button type="button" class="guide-search-close" aria-label="بستن جستجو">{{ icon('close') }}</button>
       <input type="search" id="guide-search-input" placeholder="جستجو در راهنما" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="guide-search-panel" aria-label="جستجو در راهنما" />
       <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
     </div>
-    <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل">{{ icon('home') }}</a>
+    {% if page_id %}
+    <a class="guide-heading guide-heading--back" href="{{ root }}index.html" title="فهرست راهنما">{{ icon('back') }}<h1>{{ title }}</h1></a>
+    {% else %}
+    <div class="guide-heading">{{ icon('help') }}<h1>راهنما</h1></div>
+    {% endif %}
+    <div class="guide-acts">
+      {% if page_id %}<a class="guide-round guide-menu-btn" href="{{ root }}index.html" data-guide-menu aria-controls="guide-nav" aria-label="همهٔ موضوع‌ها" title="همهٔ موضوع‌ها">{{ icon('menu') }}</a>{% endif %}
+      <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل">{{ icon('home') }}</a>
+    </div>
   </header>
+  <div class="guide-dim" data-guide-menu-close></div>
   <div class="guide-layout">
-    <nav class="guide-nav" aria-label="بخش‌های راهنما">
+    <nav class="guide-nav" id="guide-nav" aria-label="بخش‌های راهنما" tabindex="-1">
+      <div class="guide-nav-head"><strong>موضوع‌ها</strong><button type="button" class="guide-nav-close" data-guide-menu-close aria-label="بستن">{{ icon('close') }}</button></div>
       {% for group in nav_groups %}
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">{{ group.title }}</p>
-        {% for item in group.topics %}
-        <a class="guide-nav-link{% if item.id == page_id %} is-active{% endif %}" href="{{ root }}{{ item.slug }}/index.html"{% if item.id == page_id %} aria-current="page"{% endif %}>{{ item.title }}</a>
-        {% endfor %}
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">{{ group.title }}</h2>
+        <div class="guide-nav-list">
+          {% for item in group.topics %}
+          <a class="guide-nav-link{% if item.id == page_id %} is-active{% endif %}" href="{{ root }}{{ item.slug }}/index.html"{% if item.id == page_id %} aria-current="page"{% endif %}>{{ item.title }}</a>
+          {% endfor %}
+        </div>
+      </section>
       {% endfor %}
     </nav>
     <main class="guide-main">
