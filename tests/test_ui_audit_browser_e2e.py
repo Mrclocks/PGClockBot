@@ -1,0 +1,95 @@
+"""The UI audit's measurements: a page that keeps the design rules is clean, and each planted defect is reported."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from tests.test_ui_polish_browser_e2e import _launch
+
+MEASURES = (Path(__file__).resolve().parent.parent / "scripts/ui_audit_page.cjs").read_text(encoding="utf-8")
+STYLES = """
+* { box-sizing: border-box; margin: 0; }
+body { font: 15px/1.6 sans-serif; background: #f2f2f7; color: #000; }
+#main { display: flex; flex-direction: column; gap: 20px; padding: 16px; }
+.card { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 28px; background: #fff; }
+.row { display: flex; gap: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 16px; border: 0; flex: 0 0 auto;
+  border-radius: 999px; font: 600 15px/1 sans-serif; white-space: nowrap; background: #0071e3; color: #fff; }
+input { width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 999px; font: 16px sans-serif; background: #e5e5ea; }
+label { flex: 1 1 0; min-width: 0; }
+.ui-modal { position: fixed; inset: 0; display: none; }
+.ui-modal.open { display: block; background: #fff; }
+"""
+PAGE = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>{STYLES}</style><body><main id="main">
+<section class="card" id="one"><h2 style="font-size:15px">کارت</h2><p id="note" style="color:#6c6c70">توضیح کوتاه</p>
+<div class="row" id="row"><button class="btn" id="save">ذخیره</button><button class="btn" id="more">بررسی دوباره</button></div></section>
+<section class="card" id="two"><div class="row"><label id="first"><span>نام</span><input value="علی"></label>
+<label id="second"><span>مبلغ</span><input value="12"></label></div></section></main>
+<div class="ui-modal" id="window"><button class="btn" id="inside">ساخت</button></div></body></html>"""
+# One defect each: the rule that must report it, and the script that plants it on the clean page.
+LAYOUT_DEFECTS = {
+    "SCROLL": "one.style.width = '900px'",
+    "FONT": "note.style.fontSize = '14px'",
+    "RADIUS": "one.style.borderRadius = '18px'",
+    "HEIGHT": "save.style.height = more.style.height = '40px'",
+    "ROW": "save.style.height = '34px'",
+    "CENTRE": "save.style.paddingBottom = '10px'",
+    "GAP": "main.style.gap = '16px'",
+    "PAD": "one.style.paddingInline = '12px'",
+    "OUTSIDE": "row.style.marginInline = '-24px'; row.style.width = '420px'",
+    "PAIR": "second.firstElementChild.style.cssText = 'display:block;height:40px'",
+}
+LABEL_DEFECTS = {
+    "outside": "save.style.width = '30px'",
+    "on two lines": "more.style.cssText = 'width:90px;white-space:normal;line-height:1.4'",
+    "broken inside a word": "save.style.cssText = 'width:48px;padding:0 10px;overflow-wrap:anywhere;white-space:normal'",
+}
+
+
+class UiAuditMeasureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        cls.driver = sync_playwright().start()
+        cls.addClassCleanup(cls.driver.stop)
+        cls.browser = _launch(cls.driver)
+        cls.addClassCleanup(cls.browser.close)
+
+    def _found(self, plant: str = "", measure: str = "measureLayout") -> list[dict[str, str]]:
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        page.set_content(PAGE)
+        page.evaluate("(plant) => { const main = document.getElementById('main'); new Function('main', plant)(main); }", plant)
+        return page.evaluate(f"() => {{ const module = {{}}; {MEASURES}\n return {measure}(); }}")
+
+    def test_a_page_that_keeps_the_rules_is_clean(self) -> None:
+        self.assertEqual(self._found(), [])
+        self.assertEqual(self._found(measure="measureContrast"), [])
+
+    def test_each_planted_defect_is_reported_by_its_rule(self) -> None:
+        for rule, plant in LAYOUT_DEFECTS.items():
+            with self.subTest(rule=rule):
+                self.assertIn(rule, {found["rule"] for found in self._found(plant)})
+
+    def test_a_label_that_spills_wraps_or_breaks_is_reported(self) -> None:
+        for words, plant in LABEL_DEFECTS.items():
+            with self.subTest(label=words):
+                self.assertTrue([found for found in self._found(plant) if found["rule"] == "LABEL" and words in found["text"]])
+
+    def test_pale_text_is_reported_against_what_is_really_behind_it(self) -> None:
+        pale = self._found("note.style.color = '#aeaeb2'", "measureContrast")
+        self.assertEqual([found["rule"] for found in pale], ["CONTRAST"])
+        self.assertEqual(self._found("note.style.color = '#aeaeb2'; one.style.background = '#1c1c1e'; one.style.color = '#fff'", "measureContrast"), [])
+
+    def test_an_open_window_is_what_is_measured(self) -> None:
+        behind = "note.style.fontSize = '14px'; document.getElementById('window').classList.add('open');"
+        self.assertEqual(self._found(behind), [])
+        self.assertEqual({found["rule"] for found in self._found(behind + "inside.style.height = '40px'")}, {"HEIGHT"})
+
+
+if __name__ == "__main__":
+    unittest.main()

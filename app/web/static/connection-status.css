@@ -89,14 +89,12 @@
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--wash-3);
   color: var(--foreground);
   font-size: var(--fs-2);
   overflow-wrap: anywhere;
   user-select: all;
 }
-
-html[data-theme="light"] .connection-command { background: rgba(0, 0, 0, 0.04); }
 
 /* Equal-height result tiles: three on desktop, two plus a full-width one on phones. */
 .connection-stats {

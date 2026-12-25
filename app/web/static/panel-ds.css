@@ -4,16 +4,15 @@
 
 /* ===================================================================== 1. Tokens */
 .ds {
-  --g1: 4px; --g2: 8px; --g3: 12px; --g4: 16px; --g6: 24px; --g8: 32px;
-  --box-pad: var(--g4);          /* inside every box, all four sides */
-  --box-gap: var(--g4);          /* between items inside a box */
+  --box-pad: var(--space-2);          /* inside every box, all four sides */
+  --box-gap: var(--space-2);          /* between items inside a box */
   --sec-gap: var(--section-gap); /* between boxes / sections: the panel's one box gap (panel.css) */
   --ctl-h: var(--btn-h);         /* 46: fields, selects, buttons, tabs, icon buttons */
   --cmp-h: var(--ctl-sm-h);      /* 34: compact controls */
   --num-w: 96px;                 /* number box in a list row (amount); 72 on phones */
   --money-w: 160px;              /* price box in a list row */
   --lbl-h: var(--tag-h);         /* 28: status tags, counters */
-  --track-pad: 3px;              /* pad 3 + item 40 + 3 = 46 */
+  --unit-w: 56px;                /* room for the unit written inside a box */
   --box-radius: var(--radius);
   --inner-radius: 22px;
   --line: var(--border);
@@ -23,11 +22,6 @@
   --sel-fg: var(--brand-fg);
   --box-bg: var(--bg-card);
   --inner-bg: var(--control-bg);
-  /* Legacy names kept for templates and scripts that read them. */
-  --ds-1: var(--g1); --ds-2: var(--g2); --ds-3: var(--g3); --ds-4: var(--g4); --ds-6: var(--g6);
-  --ds-control-h: var(--ctl-h); --ds-tab-h: var(--ctl-h); --ds-chip-h: var(--ctl-h); --ds-tag-h: var(--lbl-h);
-  --ds-sel-line: var(--sel-line); --ds-sel-bg: var(--sel-bg); --ds-sel-fg: var(--sel-fg);
-  --ds-divider: var(--dash);
 }
 .ds [hidden], .ds[hidden] { display: none !important; }
 
@@ -40,8 +34,8 @@
 }
 
 /* ===================================================================== 2. Buttons */
-.ds .btn, .ds a.btn { height: var(--ctl-h); min-height: var(--ctl-h); padding: 0 var(--g4); gap: var(--g2); font-size: var(--fs-3); }
-.ds .btn-sm, .ds a.btn-sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--g3); font-size: var(--fs-2); }
+.ds .btn, .ds a.btn { height: var(--ctl-h); min-height: var(--ctl-h); padding: 0 var(--space-2); gap: var(--space-1); font-size: var(--fs-3); }
+.ds .btn-sm, .ds a.btn-sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .ds .icon-btn { width: var(--ctl-h); height: var(--ctl-h); min-height: var(--ctl-h); padding: 0; flex: 0 0 auto; }
 .ds .icon-btn .ico { width: 18px; height: 18px; }
 /* The last step of a delete: solid red. «انصراف» beside it is the neutral body. */
@@ -49,81 +43,81 @@
 
 /* ===================================================================== 3. Modal shell */
 .ui-modal.ds .ui-modal-panel {
-  --modal-frost-pad: var(--g4);
+  --modal-frost-pad: var(--space-2);
   --modal-scrollbar-room: 0px;
-  --modal-save-pad-y: var(--g3);
+  --modal-save-pad-y: var(--space-1_5);
 }
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   gap: 0;
-  padding: 0 var(--g4) calc(var(--modal-save-footer-h, 0px) + var(--g4));
+  padding: 0 var(--space-2) calc(var(--modal-save-footer-h, 0px) + var(--space-2));
   scrollbar-gutter: auto;
 }
 /* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
    it ends 24 above the edge, safe area included, so the last box does not sit on the bottom of the sheet. */
-.ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--g4); }
+.ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--space-2); }
 .ui-modal.ds:not(.ds-dialog) .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll:not(:has(.ds-foot)) {
-  padding-bottom: calc(var(--g6) + var(--safe-bottom));
+  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
 }
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
 /* A dialog without a footer (a progress dialog) ends 16 above the edge, safe area included. */
-.ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll:not(:has(.ds-foot)) { padding-bottom: calc(var(--g4) + var(--safe-bottom)); }
-.ui-modal.ds.ds-dialog .ui-modal-scroll > form { gap: var(--g4); }
+.ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll:not(:has(.ds-foot)) { padding-bottom: calc(var(--space-2) + var(--safe-bottom)); }
+.ui-modal.ds.ds-dialog .ui-modal-scroll > form { gap: var(--space-2); }
 .ui-modal.ds.ds-dialog form .ds-body { padding-top: 0; }
-.ui-modal.ds.ds-dialog .ds-body { gap: var(--g4); }
-.ui-modal.ds.ds-dialog .ui-modal-scroll .ds-foot { margin: 0 calc(-1 * var(--g4)); }
+.ui-modal.ds.ds-dialog .ds-body { gap: var(--space-2); }
+.ui-modal.ds.ds-dialog .ui-modal-scroll .ds-foot { margin: 0 calc(-1 * var(--space-2)); }
 @media (max-width: 640px) {
   /* A phone sheet floats 8 from the edges and is as tall as what it holds. */
-  .ui-modal.ds { padding: calc(var(--g3) + var(--safe-top)) var(--g2) max(var(--g2), var(--safe-bottom)); align-items: flex-end; }
+  .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) max(var(--space-1), var(--safe-bottom)); align-items: flex-end; }
   .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
 }
 
 /* Header: 16 on every side, one 44px row (icon · title · switch · close), optional second row. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
 .ui-modal.ds .ui-modal-head {
-  display: flex; flex-direction: column; gap: var(--g3);
-  margin: 0 calc(-1 * var(--g4)) 0; padding: var(--g3) !important;
+  display: flex; flex-direction: column; gap: var(--space-1_5);
+  margin: 0 calc(-1 * var(--space-2)) 0; padding: var(--space-1_5) !important;
   border-bottom: 0;
 }
 .ui-modal.ds .ds-head-row, .ui-modal.ds .ui-modal-head:not(.ds-head) {
-  display: flex; flex-direction: row; align-items: center; gap: var(--g3); width: 100%; min-height: var(--ctl-h);
+  display: flex; flex-direction: row; align-items: center; gap: var(--space-1_5); width: 100%; min-height: var(--ctl-h);
 }
 /* The title sits in the middle; the room of the close button is kept free at the other end too. */
 .ui-modal.ds .modal-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; }
 .ui-modal.ds .modal-title .page-title-ico { display: none; }
-.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--g3)); }
+.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
 .ui-modal.ds .ds-head-row:not(:has(> .icon-btn)) > .modal-title { padding-inline-start: 0; }
-.ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: var(--space-hair); min-width: 0; }
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-modal.ds .ui-modal-head .icon-btn { margin: 0; }
 
 /* Body: sections 24 apart, the first 16 below the header. */
 .ui-modal.ds .ds-body, .ui-modal.ds .ui-modal-scroll > form, .ui-modal.ds .ds-stack {
-  display: flex; flex-direction: column; gap: var(--sec-gap); padding: var(--g4) 0 0; margin: 0;
+  display: flex; flex-direction: column; gap: var(--sec-gap); padding: var(--space-2) 0 0; margin: 0;
 }
 .ui-modal.ds .ui-modal-scroll > .ds-sec:first-of-type,
 .ui-modal.ds .ds-body > .ds-sec, .ui-modal.ds .ds-sec { padding: 0; margin: 0; scroll-margin-top: 160px; }
 
 /* Fragment bodies (user card, user and reseller edit) sit 16 below the header like a form body, not against its line. */
-.ui-modal.ds .edit-modal-body { padding-top: var(--g4); }
+.ui-modal.ds .edit-modal-body { padding-top: var(--space-2); }
 /* A body loaded on open (ds_fragment_modal): its form brings its own 16; a bare line or message gets it here. */
-.ui-modal.ds .fragment-body > :is(p, .flash, .ds-note) { margin: var(--g4) 0 0; }
+.ui-modal.ds .fragment-body > :is(p, .flash, .ds-note) { margin: var(--space-2) 0 0; }
 
 /* Footer: pinned, same padding for one or two buttons, safe area included. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save,
 .ui-modal.ds .ds-foot {
-  display: flex !important; flex-direction: column; gap: var(--g2) !important;
-  padding: var(--g3) var(--g4) var(--g4) !important;
+  display: flex !important; flex-direction: column; gap: var(--space-1) !important;
+  padding: var(--space-1_5) var(--space-2) var(--space-2) !important;
   border-top: 0;
 }
 .ui-modal.ds .ds-foot-btns, .ui-modal.ds .ui-modal-sticky-save > .actions {
-  display: flex; flex-wrap: wrap; gap: var(--g2); width: 100%; margin: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-1); width: 100%; margin: 0;
 }
-.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; min-width: max-content; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-row); }
+.ui-modal.ds .ds-foot-btns > .btn, .ui-modal.ds .ui-modal-sticky-save .btn { flex: 1 1 0; width: auto; min-width: max-content; height: var(--act-h); min-height: var(--act-h); margin: 0; font-size: var(--fs-3); }
 /* A dialog pairs the action (two shares) with «انصراف» (one share). */
 .ui-modal.ds .ds-foot-btns > .btn:first-child:not(:only-child) { flex-grow: 2; }
 .ui-modal.ds .ds-foot-warn {
-  display: flex; align-items: center; gap: var(--g2); min-height: var(--cmp-h); padding: 0 var(--g3);
+  display: flex; align-items: center; gap: var(--space-1); min-height: var(--cmp-h); padding: 0 var(--space-1_5);
   border-radius: var(--control-radius); text-decoration: none; font-size: var(--fs-2); color: var(--foreground); box-sizing: border-box;
   background: color-mix(in srgb, var(--warn) 12%, transparent); border: 1px solid var(--edge);
 }
@@ -148,7 +142,7 @@
 .ui-modal.ds.open.is-settled:not(.is-closing) .ui-modal-panel { animation: none; }
 @media (max-width: 640px) {
   /* A phone sheet slides in whole, without fading. */
-  .ui-modal.ds:not(.ds-dialog) { --ds-slide: calc(100% + var(--g4)); --ds-slide-opacity: 1; }
+  .ui-modal.ds:not(.ds-dialog) { --ds-slide: calc(100% + var(--space-2)); --ds-slide-opacity: 1; }
   .ui-modal.ds.open:not(.is-closing) .ui-modal-panel { animation-duration: var(--motion-slow); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -161,7 +155,7 @@
 }
 
 /* ===================================================================== 4. Sections and boxes */
-.ds .ds-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--lbl-h); margin: 0 0 var(--g2); }
+.ds .ds-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); margin: 0 0 var(--space-1); }
 /* A title alone needs no room for an action, so the space above its letters is not padded out. */
 .ds .ds-sec-head:has(> :only-child) { min-height: 0; }
 /* A section that turns on and off (rule 6, ds_toggle_sec): the card's first row is its header (title, one line, switch);
@@ -183,7 +177,7 @@
 /* First and last child carry no vertical margin, so a box's top and bottom space are equal. */
 .ds .ds-card > *, .ds .settings-card > *, .ds .edit-section > *, .ds .form-stack > *, .ds .settings-grid > * { margin-block: 0; }
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
-.ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--g3); align-items: start; }
+.ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--space-1_5); align-items: start; }
 /* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
 .ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
 /* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
@@ -193,7 +187,7 @@
   /* :not(#ds-pair) only raises specificity above panel.css's label:has(> input…) flex stack, which otherwise keeps a
      field with a bare input out of the shared rows. [hidden] still wins: its display:none is marked important. */
   .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) {
-    display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--space-1); align-content: start;
   }
   /* No field of the grid has a hint: no third row, whose gap would show as empty room under the last fields. */
   .ds .ds-grid-2:not(:has(> .form-field > small)) > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) { grid-row: span 2; }
@@ -205,10 +199,10 @@
 .ds-row-alone { grid-column: 1 / -1; }
 .ds .ds-desc, .ds .settings-card > p.muted, .ds .edit-section-head p.muted { margin: 0; font-size: var(--fs-2); line-height: 1.7; color: var(--muted-fg); }
 .ds .settings-card > h2, .ds .edit-section-head h3, .ds .edit-section > h3 { margin: 0; font-size: var(--fs-3); font-weight: 700; line-height: 1.4; }
-.ds .settings-card > h2 + p.muted { margin-top: calc(var(--g2) - var(--box-gap)); }
-.ds .edit-section-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0; }
+.ds .settings-card > h2 + p.muted { margin-top: calc(var(--space-1) - var(--box-gap)); }
+.ds .edit-section-head { display: flex; flex-direction: column; gap: var(--space-0); margin: 0; }
 /* A section title with its status badge at the far end of the same line. */
-.ds .edit-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
+.ds .edit-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
 /* A setting on one line (name at the right, value at the left) is a row of its own, like a switch. */
@@ -218,7 +212,7 @@
    grid has any) in a third. */
 @media (min-width: 821px) {
   .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row) > .form-field:not(#ds-pair) {
-    display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: var(--g2); align-items: end;
+    display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: var(--space-1); align-items: end;
   }
   .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row):has(> .form-field:not([hidden]) > small) > .form-field:not(#ds-pair) { grid-row: span 3; }
   .ds :is(.settings-grid, .form-row):has(> .form-field > .ds-label-row) > .form-field > small { align-self: start; }
@@ -230,12 +224,12 @@
   display: flex; flex-direction: column; gap: var(--box-gap); position: relative;
   padding: var(--box-pad); border-radius: var(--inner-radius); border: 1px solid var(--edge); background: var(--inner-bg); margin: 0;
 }
-.ds .pay-dest-rows { display: flex; flex-direction: column; gap: var(--g3); }
+.ds .pay-dest-rows { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .pay-dest-row > .ds-del.pay-dest-remove-btn { position: absolute; top: calc(var(--box-pad) - 10px); left: calc(var(--box-pad) - 10px); width: 40px; height: 40px; }
 
 /* ===================================================================== 5. Fields */
 .ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
-  display: flex; flex-direction: column; gap: var(--g2); margin: 0; font-size: var(--fs-3); font-weight: 500;
+  display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
 }
 .ds .form-field > small, .ds .setting-item small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
 .ds input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), .ds select {
@@ -245,14 +239,14 @@
 .ds :is(.pw-field, .ui-select) { margin-top: 0; }
 .ds .ui-select-toggle { height: var(--ctl-h); min-height: var(--ctl-h); box-sizing: border-box; }
 .ds textarea { margin: 0; }
-.ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--lbl-h); }
+.ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); }
 .ds .ds-req { color: var(--destructive-fg); font-weight: 700; }
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it
    never drifts towards the unit. */
-.ds .ds-unit input { width: 100%; padding-left: 56px; padding-right: var(--g3); }
+.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-1_5); }
 .ds .ds-unit-label {
-  position: absolute; inset-block: 0; left: var(--g4); display: flex; align-items: center; padding-top: 2px;
+  position: absolute; inset-block: 0; left: var(--space-2); display: flex; align-items: center; padding-top: var(--space-hair);
   font-size: var(--fs-2); font-weight: 400; line-height: 1; color: var(--muted-fg); pointer-events: none;
 }
 /* A number box without a unit (count, sort order, numeric id) shows its number in the middle, in forms and in list
@@ -265,26 +259,26 @@
 .ds .ds-unit.is-unlimited input::-webkit-calendar-picker-indicator { opacity: 0; }
 /* «نامحدود» shows where the number would: on the right. */
 .ds .ds-unit.is-unlimited::after {
-  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: 56px; right: var(--g3); display: flex; align-items: center; justify-content: flex-start;
+  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: 56px; right: var(--space-1_5); display: flex; align-items: center; justify-content: flex-start;
   font-size: var(--fs-3); color: var(--muted-fg); pointer-events: none;
 }
 .ds .ds-mini {
-  min-height: var(--lbl-h); padding: 0 var(--g3); border-radius: var(--control-radius); border: 1px solid var(--edge);
+  min-height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); border: 1px solid var(--edge);
   background: transparent; color: var(--muted-fg); font: inherit; font-size: var(--fs-2); font-weight: 500; cursor: pointer;
 }
 .ds .ds-mini[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--edge); color: var(--sel-fg); }
 .ds .ds-link-btn {
-  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: var(--lbl-h);
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--lbl-h);
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* A note is a quiet neutral box; only its small icon carries the tone, the same as a page's notices. */
 .ds .ds-note {
-  display: flex; align-items: center; gap: var(--g3); padding: var(--g3); border-radius: var(--inner-radius);
+  display: flex; align-items: center; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
   background: color-mix(in srgb, var(--foreground) 5%, transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
-  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: 5px; border-radius: var(--r-sm);
+  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: calc((26px - 16px) / 2); border-radius: var(--r-sm);
   background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .ds .ds-note[hidden] { display: none; }
@@ -292,28 +286,28 @@
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
 .ds .ds-note[data-tone="warn"] { --note-tone: var(--tile-orange); }
 /* A restart in progress: the note's words over the update page's bar (restart-wait.js). */
-.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--g3); --tone: var(--brand); }
+.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--space-1_5); --tone: var(--brand); }
 /* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
 .ds form[inert] { opacity: 0.5; }
 /* A colour field is a plain field, never a box inside the card. */
 .ds .btn-color-card, .ds .plan-color-card {
   padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important;
-  display: flex; flex-direction: column; gap: var(--g2); margin: 0;
+  display: flex; flex-direction: column; gap: var(--space-1); margin: 0;
 }
-.ds .plan-color-field { display: flex; flex-direction: column; gap: var(--g2); margin: 0; }
+.ds .plan-color-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; }
 .ds .plan-color-field .plan-color-hint { margin: 0; }
 .ds .btn-color-label { font-size: var(--fs-3); font-weight: 500; line-height: 1.25; }
 
 /* ===================================================================== 6. Tracks: one rule for every tab strip and switch */
 .ds .section-tabs:not(.settings-subtabs), .ds .ds-seg, .ds .sales-seg {
-  display: flex; align-items: center; gap: var(--g1); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  display: flex; align-items: center; gap: var(--space-0); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
   min-height: var(--ctl-h); height: var(--ctl-h); padding: var(--track-pad); margin: 0;
   border: 1px solid var(--edge); border-radius: var(--control-radius); background: var(--seg-bg); box-sizing: border-box;
 }
 .ds .section-tabs::-webkit-scrollbar, .ds .ds-seg::-webkit-scrollbar, .ds .sales-seg::-webkit-scrollbar { display: none; }
 .ds .section-tabs:not(.settings-subtabs) a, .ds .section-tabs:not(.settings-subtabs) .tab-btn,
 .ds .ds-seg button, .ds .sales-seg button, .ds .sales-seg a {
-  flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--g4); margin: 0; gap: 6px;
+  flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--space-2); margin: 0; gap: var(--space-1);
   border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground);
   font: inherit; font-size: var(--fs-3); font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: none;
 }
@@ -326,9 +320,9 @@
 .ds .ds-seg button { flex: 1 1 0; }
 .ds .ds-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .ds .sales-seg { width: auto; display: inline-flex; }
-.ds .sales-seg button, .ds .sales-seg a { flex: 0 0 auto; padding: 0 var(--g3); font-size: var(--fs-2); }
+.ds .sales-seg button, .ds .sales-seg a { flex: 0 0 auto; padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .ds .ds-tab-count {
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--control-radius); font-size: var(--fs-1);
+  min-width: 20px; height: 20px; padding: 0 var(--space-0); border-radius: var(--control-radius); font-size: var(--fs-1);
   background: var(--bg-card); color: var(--muted-fg); border: 1px solid var(--edge);
 }
 /* Rows of tabs: 16 below every row; a topic row and its page chips sit 8 apart. */
@@ -337,25 +331,25 @@
 
 /* ===================================================================== 7. Choices, chips and tags */
 
-.ds .ds-chips { display: grid; grid-template-columns: repeat(var(--ds-chip-cols, 5), minmax(0, 1fr)); gap: var(--g2); }
+.ds .ds-chips { display: grid; grid-template-columns: repeat(var(--ds-chip-cols, 5), minmax(0, 1fr)); gap: var(--space-1); }
 .ds .ds-chips button {
-  min-width: 0; min-height: var(--ctl-h); padding: 0 var(--g2); border-radius: var(--control-radius); border: 1px solid var(--edge);
+  min-width: 0; min-height: var(--ctl-h); padding: 0 var(--space-1); border-radius: var(--control-radius); border: 1px solid var(--edge);
   background: transparent; color: var(--foreground); font: inherit; font-size: var(--fs-3); cursor: pointer;
 }
 .ds .ds-chips button[aria-checked="true"] { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-line); font-weight: 600; }
 
-.ds .ds-types { display: flex; flex-direction: column; gap: var(--g2); }
+.ds .ds-types { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .ds-types-2 { display: grid; grid-template-columns: 1fr 1fr; }
 .ds .ds-type {
-  position: relative; display: flex; align-items: center; gap: var(--g3); margin: 0; min-height: 76px;
-  padding: var(--g4); border-radius: var(--inner-radius); border: 1px solid var(--edge); box-sizing: border-box;
+  position: relative; display: flex; align-items: center; gap: var(--space-1_5); margin: 0; min-height: 76px;
+  padding: var(--space-2); border-radius: var(--inner-radius); border: 1px solid var(--edge); box-sizing: border-box;
   background: transparent; font: inherit; color: inherit; text-align: start; cursor: pointer;
   transition: border-color var(--motion-fast), background var(--motion-fast);
 }
-.ds .ds-types-2 .ds-type { gap: var(--g2); }
+.ds .ds-types-2 .ds-type { gap: var(--space-1); }
 .ds .ds-type-ico { flex: 0 0 var(--ctl-h); height: var(--ctl-h); border-radius: var(--inner-radius); display: grid; place-items: center; background: var(--muted); color: var(--muted-fg); }
 .ds .ds-type-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .ds-type-copy strong { font-size: var(--fs-3); font-weight: 600; }
 .ds .ds-type-copy small { font-size: var(--fs-2); color: var(--muted-fg); line-height: 1.5; }
 .ds .ds-radio { flex: 0 0 20px; height: 20px; border-radius: var(--control-radius); border: 2px solid var(--line); box-sizing: border-box; }
@@ -365,9 +359,9 @@
 .ds .ds-types-2 .ds-radio { display: none; }
 
 /* Multi-select tags (groups, inbounds) and tag toggles. */
-.ds .ds-tags, .ds .ui-switch-grid { display: flex; flex-wrap: wrap; gap: var(--g2); }
+.ds .ds-tags, .ds .ui-switch-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds .ds-tag, .ds .ui-switch-chip {
-  position: relative; gap: 6px; min-height: var(--cmp-h); padding: 0 var(--g3); margin: 0;
+  position: relative; gap: var(--space-1); min-height: var(--cmp-h); padding: 0 var(--space-1_5); margin: 0;
   border-radius: var(--control-radius); border: 1px solid var(--edge); background: color-mix(in srgb, var(--foreground) 6%, transparent); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
 }
 .ds .form-field > small.ds-need, .ds .ds-need { color: var(--danger-text); font-size: var(--fs-2); }
@@ -387,7 +381,7 @@
 
 /* Status tags and counters. */
 .ds .badge, .ds .ds-badge, .ds .ds-meta {
-  min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--g3); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--g1);
+  min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--space-0);
 }
 .ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
 .ds .ds-badge { background: var(--muted); color: var(--muted-fg); }
@@ -397,21 +391,21 @@
 .ds .ui-switch-row.ds-switch, .ds .setting-item > .ui-switch-row, .ds .setting-item > .toggle-row, .ds .ui-switch-list > .ui-switch-row {
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   background: transparent !important; box-shadow: none !important;
-  min-height: var(--sw-h); align-items: center !important; gap: var(--g3);
+  min-height: var(--sw-h); align-items: center !important; gap: var(--space-1_5);
 }
 /* The row is as tall as its switch, so a card has the same air above its first line and below its last. A finger
    still gets a full control: the row answers 8 above and below itself. */
 .ds .setting-item > :is(.ui-switch-row, .toggle-row) { position: relative; }
-.ds .setting-item > :is(.ui-switch-row, .toggle-row)::before { content: ""; position: absolute; inset: calc(-1 * var(--g2)) 0; }
-.ds .ui-switch-copy { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .setting-item > :is(.ui-switch-row, .toggle-row)::before { content: ""; position: absolute; inset: calc(-1 * var(--space-1)) 0; }
+.ds .ui-switch-copy { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 /* Risk switch: the switch, then its danger note, 12 apart inside one settings cell. */
-.ds .setting-item--risk:not([hidden]) { display: flex; flex-direction: column; gap: var(--g3); }
+.ds .setting-item--risk:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .ui-switch-copy strong { font-size: var(--fs-3); font-weight: 500; }
 .ds .ui-switch-copy small { font-size: var(--fs-2); line-height: 1.6; }
 /* Consecutive switches: one divided list, 12 above and below every divider; none at the ends. */
 .ds .ds-rows, .ds .ui-switch-list { display: flex; flex-direction: column; gap: 0; margin: 0; }
 .ds .ds-rows > p { margin: 0; }
-.ds .ds-rows > .ui-switch-row, .ds .ui-switch-list > .ui-switch-row { padding: var(--g3) 0 !important; }
+.ds .ds-rows > .ui-switch-row, .ds .ui-switch-list > .ui-switch-row { padding: var(--space-1_5) 0 !important; }
 .ds .ds-rows > .ui-switch-row:first-child, .ds .ui-switch-list > .ui-switch-row:first-child { padding-top: 0 !important; }
 .ds .ds-rows > .ui-switch-row:last-child, .ds .ui-switch-list > .ui-switch-row:last-child { padding-bottom: 0 !important; }
 .ds .ds-rows > .ui-switch-row + .ui-switch-row, .ds .ui-switch-list > .ui-switch-row + .ui-switch-row { border-top: 1px solid var(--line) !important; }
@@ -419,11 +413,11 @@
 .ds .ds-rows > .ui-switch-row[hidden]:first-child + .ui-switch-row { border-top: 0 !important; padding-top: 0 !important; }
 
 /* ===================================================================== 9. Accordion with counters */
-.ds .ds-acc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--g1) var(--g3); padding: var(--g3) var(--g4); font-size: var(--fs-3); }
+.ds .ds-acc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-0) var(--space-1_5); padding: var(--space-1_5) var(--space-2); font-size: var(--fs-3); }
 .ds .ds-acc-top b { font-size: var(--fs-3); }
 .ds .ds-acc-top small { font-size: var(--fs-2); color: var(--muted-fg); }
 .ds .ds-acc { border-top: 1px solid var(--line); }
-.ds .ds-acc summary { list-style: none; display: flex; align-items: center; gap: var(--g2); min-height: 56px; padding: 0 var(--g4); cursor: pointer; font-size: var(--fs-3); font-weight: 500; }
+.ds .ds-acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-1); min-height: 56px; padding: 0 var(--space-2); cursor: pointer; font-size: var(--fs-3); font-weight: 500; }
 .ds .ds-acc summary::-webkit-details-marker { display: none; }
 .ds .ds-acc summary > svg:not(.ds-chev) { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 /* Title may shrink; counter + chevron must stay fully visible (ds-card-flush clips overflow). */
@@ -439,17 +433,17 @@
 .ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child > .form-stack { width: auto; margin-inline: var(--box-pad); padding-block: var(--box-pad); border-top: 1px solid var(--line); }
 /* Two switch lists in a row there (one of them can hide on its own) read as one divided list. */
 .ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child > .form-stack > .ui-switch-list:not([hidden]) + .ui-switch-list { border-top: 1px solid var(--line); padding-top: var(--box-gap); }
-.ds .ds-acc-note { margin: 0 var(--g4) var(--g3); font-size: var(--fs-2); color: var(--muted-fg); }
+.ds .ds-acc-note { margin: 0 var(--space-2) var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
 /* Summary and rows are all 56 high with their content centred, and a line separates every row —
    the summary from the first row too — so the space on both sides of each line is the same. */
-.ds .ds-acc-rows { display: flex; flex-direction: column; padding: 0 var(--g4); }
-.ds .ds-acc > .ds-acc-rows > .ui-switch-row.ds-switch { padding: var(--g2) 0 !important; min-height: 56px; border-top: 1px solid var(--line) !important; }
+.ds .ds-acc-rows { display: flex; flex-direction: column; padding: 0 var(--space-2); }
+.ds .ds-acc > .ds-acc-rows > .ui-switch-row.ds-switch { padding: var(--space-1) 0 !important; min-height: 56px; border-top: 1px solid var(--line) !important; }
 .ds .ds-acc-rows .ui-switch-copy strong { font-size: var(--fs-3); font-weight: 400; }
 /* A permission with levels instead of on and off: the same row, with a select where the switch stands. */
-.ds .ds-acc-rows > .ds-grant { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: 56px; padding: var(--g2) 0; border-top: 1px solid var(--line); }
+.ds .ds-acc-rows > .ds-grant { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: 56px; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
 .ds .ds-grant-label { flex: 1 1 auto; min-width: 0; font-size: var(--fs-3); }
 .ds .ds-grant > .ui-select, .ds .ds-grant > select { flex: 0 0 148px; width: 148px; }
-.ds .wheel-prize-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--g1); }
+.ds .wheel-prize-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
 .ds .wheel-prize-copy .ds-acc-title { font-weight: 600; }
 .ds .wheel-prize-caption {
   font-size: var(--fs-2); color: var(--muted-fg); font-weight: 400; overflow: hidden;
@@ -460,13 +454,13 @@
 @media (max-width: 520px) {
   .ds .wheel-prize-edit-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.ds .wheel-prize-body { padding: 0 var(--g4) var(--g4); }
+.ds .wheel-prize-body { padding: 0 var(--space-2) var(--space-2); }
 
 /* ===================================================================== 10. Editable row lists (packs) */
 .ds .ds-list { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: visible; }
 .ds .ds-list-head, .ds .ds-list-row {
   display: grid; grid-template-columns: var(--num-w) minmax(0, 1fr) 96px var(--ctl-h);
-  align-items: center; gap: var(--g2); padding: 0 var(--g3);
+  align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5);
 }
 .ds .ds-list-head { min-height: var(--cmp-h); font-size: var(--fs-2); color: var(--muted-fg); border-bottom: 1px solid var(--line); }
 .ds .ds-list-head span { white-space: nowrap; }
@@ -474,14 +468,14 @@
 .ds .ds-list-head > span:first-child, .ds .ds-list-head > span:nth-child(3) { text-align: center; overflow: hidden; text-overflow: ellipsis; }
 /* A price typed in a list row is a compact box too, wide enough for a seven-digit amount. */
 .ds .ds-list-value > input { display: block; width: 100%; max-width: var(--money-w); }
-.ds .ds-list-row { position: relative; padding-block: var(--g3); margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.ds .ds-list-row { position: relative; padding-block: var(--space-1_5); margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 /* Buttons under a message: what the button opens and its text (with the link under it) share the width. */
 .ds .ds-list-row > * { margin: 0; }
 .ds .ds-list-row + .ds-list-row { border-top: 1px solid var(--line) !important; }
 .ds .ds-list-row input { height: var(--ctl-h); min-height: var(--ctl-h); font-size: var(--fs-3); font-weight: 600; }
 .ds .ds-list-value { font-size: var(--fs-3); color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds .ds-list-value bdi { color: var(--foreground); font-weight: 600; }
-.ds .ds-pack-amt input { padding-inline: var(--g2); }
+.ds .ds-pack-amt input { padding-inline: var(--space-1); }
 .ds .ds-pack-amt .ds-unit-label { display: none; }
 .ds .ds-del {
   width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 1px solid transparent; background: none;
@@ -491,20 +485,20 @@
 .ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 .ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
 .ds .ds-add {
-  gap: 6px; min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
+  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
   font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .pay-dest-add-row {
   min-height: var(--ctl-h); border-radius: var(--control-radius); border: 1px solid var(--edge) !important; background: none;
   color: var(--sel-fg); font-size: var(--fs-3); font-weight: var(--btn-fw);
 }
-.ds.extra-packs-editor, .ds .extra-packs-editor { display: flex; flex-direction: column; gap: var(--g3); }
+.ds.extra-packs-editor, .ds .extra-packs-editor { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds.extra-packs-editor[hidden], .ds .extra-packs-editor[hidden] { display: none; }
 /* Colour of a pack: a compact chip with the colour dot and its name. */
 .ds .ds-dot-select { justify-self: stretch; min-width: 0; }
 .ds .ds-dot-select .ui-select { width: 100%; min-width: 0; margin: 0; }
 .ds .ds-dot-select .ui-select-toggle {
-  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--g2) !important; gap: 6px;
+  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--space-1) !important; gap: var(--space-1);
   border-radius: var(--control-radius); justify-content: center; font-size: var(--fs-2);
 }
 .ds .ds-dot-select .ui-select-caret { display: none; }
@@ -512,10 +506,10 @@
   content: ""; flex: 0 0 12px; width: 12px; height: 12px; border-radius: var(--control-radius); box-sizing: border-box;
   border: 1.5px solid var(--muted-fg); background: transparent;
 }
-.ds .ds-dot-select[data-value=""] .ui-select-toggle::before { border-color: var(--line); background: #fff; }
-.ds .ds-dot-select[data-value="primary"] .ui-select-toggle::before { border: 0; background: #3b82f6; }
-.ds .ds-dot-select[data-value="success"] .ui-select-toggle::before { border: 0; background: #22c55e; }
-.ds .ds-dot-select[data-value="danger"] .ui-select-toggle::before { border: 0; background: #ef4444; }
+.ds .ds-dot-select[data-value=""] .ui-select-toggle::before { border-color: var(--line); background: var(--white); }
+.ds .ds-dot-select[data-value="primary"] .ui-select-toggle::before { border: 0; background: var(--tile-blue); }
+.ds .ds-dot-select[data-value="success"] .ui-select-toggle::before { border: 0; background: var(--tile-green); }
+.ds .ds-dot-select[data-value="danger"] .ui-select-toggle::before { border: 0; background: var(--tile-red); }
 .ds .ds-dot-select .ui-select-label { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-3) !important; font-weight: 500; }
 /* «پیش‌فرض» has no colour of its own, so it shows no dot. */
 .ds .ds-dot-select:is([data-value="inherit"], :not([data-value])) .ui-select-toggle::before { display: none; }
@@ -523,32 +517,32 @@
   .ds { --num-w: 72px; }
   /* A phone row still fits a seven-digit typed price: a slimmer colour chip and less side padding (inputs keep
      16px text on phones so iOS does not zoom on focus). */
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: 6px; padding-inline: var(--g2); }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: 6px; }
-  .ds .ds-dot-select .ui-select-toggle { padding: 0 6px !important; }
+  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: var(--space-0); padding-inline: var(--space-1); }
+  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
+  .ds .ds-dot-select .ui-select-toggle { padding: 0 var(--space-1) !important; }
 }
 @media (max-width: 379px) {
   .ds { --num-w: 64px; }
   .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 76px 40px; }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--g1); }
+  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
 }
 
 /* ===================================================================== 11. Confirmations */
-.ds .ds-confirm { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--g3); padding: 0 var(--g2); }
+.ds .ds-confirm { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1_5); padding: 0 var(--space-1); }
 .ds .ds-confirm p { margin: 0; font-size: var(--fs-3); line-height: 1.8; }
 .ds .ds-confirm-ico { width: 56px; height: 56px; border-radius: var(--control-radius); display: grid; place-items: center; background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .ds .ds-confirm-ico svg { width: 26px; height: 26px; fill: none; stroke: var(--warn); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ===================================================================== 12. Pages */
-.ds .page-head { margin-bottom: var(--g4); }
+.ds .page-head { margin-bottom: var(--space-2); }
 .ds .settings-form > .actions, .ds .sticky-actions, .ds .settings-card > .actions, .ds .edit-section .actions {
-  display: flex; justify-content: flex-start; gap: var(--g2); margin: 0;
+  display: flex; justify-content: flex-start; gap: var(--space-1); margin: 0;
 }
 .ds .sticky-actions .btn, .ds .settings-card > .actions .btn, .ds .edit-section .actions .btn { min-width: 160px; }
 
 /* ===================================================================== 13. Narrow screens */
 @media (max-width: 374px) {
-  .ui-modal.ds .ds-head-row { gap: var(--g2); }
+  .ui-modal.ds .ds-head-row { gap: var(--space-1); }
   /* Two or three buttons in one line keep their whole label by giving up side padding. */
   .ds :is(.wallet-mode-btn, .svc-item-links > .btn, .todo-acts .btn:not(.todo-receipt)) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
@@ -562,7 +556,7 @@
 :is(.side, .topbar) .side-search {
   position: relative; display: flex; align-items: center; gap: var(--space-1);
   min-height: var(--btn-h); height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
-  border: 0; border-radius: var(--control-radius); background: var(--control-bg, rgba(255, 255, 255, 0.04));
+  border: 0; border-radius: var(--control-radius); background: var(--control-bg);
   box-sizing: border-box;
 }
 :is(.side, .topbar) .side-search > .nav-ico { flex: 0 0 18px; width: 18px; height: 18px; color: var(--muted-fg); margin: 0; }
@@ -583,7 +577,7 @@
 }
 :is(.side, .topbar) .side-search-results[hidden] { display: none; }
 :is(.side, .topbar) .side-search-hit {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--btn-h);
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-hair); min-height: var(--btn-h);
   padding: var(--space-1) var(--space-1_5); border-radius: var(--inner-radius); color: var(--foreground); text-decoration: none;
 }
 :is(.side, .topbar) .side-search-hit + .side-search-hit::before {
@@ -734,7 +728,7 @@
   content: "";
   position: absolute;
   top: 0;
-  inset-inline: calc(var(--g3) + var(--cmp-h) + var(--g3)) var(--g3);
+  inset-inline: calc(var(--space-1_5) + var(--cmp-h) + var(--space-1_5)) var(--space-1_5);
   border-top: 1px solid var(--border);
 }
 .ds .inbox-row:has(.inbox-row-link:is(:hover, :focus-visible, :active))::before,
@@ -745,7 +739,7 @@
   flex: 0 0 var(--cmp-h);
   width: var(--cmp-h);
   height: var(--cmp-h);
-  margin-inline: var(--g1) var(--g3);
+  margin-inline: var(--space-0) var(--space-1_5);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -763,16 +757,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--g2);
+  gap: var(--space-1);
   min-height: var(--ctl-h);
-  padding-inline: var(--g4);
+  padding-inline: var(--space-2);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   color: var(--muted-fg);
   font-size: var(--fs-2);
   text-decoration: none;
 }
-.ds .inbox-hidden-go { display: inline-flex; align-items: center; gap: var(--g1); color: var(--foreground); font-weight: 600; }
+.ds .inbox-hidden-go { display: inline-flex; align-items: center; gap: var(--space-0); color: var(--foreground); font-weight: 600; }
 .ds .inbox-hidden-go svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ds .inbox-hidden-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
@@ -793,7 +787,7 @@
    24 below the form, a muted section title 8 above its table, no divider. */
 .ui-modal.ds .gift-codes-recent-title,
 .ui-modal.ds .form-stack + .gift-codes-recent-title {
-  margin: var(--sec-gap) 0 var(--g2) !important; padding: 0 var(--g1) !important; border: 0 !important;
+  margin: var(--sec-gap) 0 var(--space-1) !important; padding: 0 var(--space-0) !important; border: 0 !important;
   font-size: var(--fs-3) !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--muted-fg) !important;
 }
 .ui-modal.ds .ui-modal-scroll > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
@@ -817,19 +811,19 @@
 .ds :is(.ds-card, .settings-card, .edit-section, .pay-dest-row) > :last-child { margin-bottom: 0; }
 /* …but a list of switches keeps its rows: 12 above and below each, and a line between them.
    A hidden input between or before the rows changes neither the line nor the top edge of the list. */
-.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) { padding: var(--g3) 0 !important; }
+.ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) { padding: var(--space-1_5) 0 !important; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):first-child,
 .ds :is(.ds-rows, .ui-switch-list) > input[type="hidden"]:first-child + .ui-switch-row:not(.ui-switch-chip) { padding-top: 0 !important; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip):last-child { padding-bottom: 0 !important; }
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) + .ui-switch-row,
 .ds :is(.ds-rows, .ui-switch-list) > .ui-switch-row:not(.ui-switch-chip) ~ input[type="hidden"] + .ui-switch-row { border-top: 1px solid var(--line) !important; }
-.ds .support-enabled { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--sw-h); font-size: var(--fs-3); font-weight: 500; }
-.ds .ui-switch-section { display: flex; flex-direction: column; gap: var(--g2); }
+.ds .support-enabled { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: var(--sw-h); font-size: var(--fs-3); font-weight: 500; }
+.ds .ui-switch-section { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .pay-dest-fields { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
 .ds .pay-dest-fields > label:not(.support-enabled), .ds .pay-dest-fields > .form-field {
-  display: flex; flex-direction: column; gap: var(--g2); margin: 0; font-size: var(--fs-3); font-weight: 500; line-height: 1.25;
+  display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500; line-height: 1.25;
 }
-.ds .pay-dest-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0 0 var(--g3); }
+.ds .pay-dest-head { display: flex; flex-direction: column; gap: var(--space-0); margin: 0 0 var(--space-1_5); }
 html[data-theme="light"] .ds .btn-color-card .ui-select[data-tone="default"] .ui-select-toggle,
 html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .ui-select-toggle {
   background: var(--control-bg); border-color: var(--edge); color: var(--foreground);
@@ -837,17 +831,17 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* In a container that spaces its children with gap, no child adds its own vertical margin. */
 .ds :is(.ds-body, .settings-form, .settings-main, .form-stack, .ds-card, .settings-card, .edit-section, .pay-dest-fields, .pay-dest-rows) > :where(:not(.ds-acc:last-child)) { margin-block: 0 !important; }
 /* A section whose on/off switch is its header: title and switch share one row. */
-.ds .settings-card > .settings-card-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); padding: 0 !important; border: 0 !important; background: none !important; }
+.ds .settings-card > .settings-card-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); padding: 0 !important; border: 0 !important; background: none !important; }
 .ds .settings-card > .settings-card-switch h2 { margin: 0; font-size: var(--fs-3); font-weight: 700; line-height: 1.25; }
 /* Flush cards (a title over an edge-to-edge table): every title has 16 above and 16 below; a description
    sits 8 under its title and 16 above the table; a second title has 8 of top padding: with the last row's
    16 of padding that makes 24 between sections. */
-.ds .card-flush > :is(h2, h3, .card-subhead):not(.sr-only) { margin: 0 !important; padding: var(--g4) var(--g4) var(--g4) !important; line-height: 1.25; }
-.ds .card-flush > :is(h2, h3, .card-subhead) + p.muted { margin: 0 !important; padding: 0 var(--g4) var(--g4) !important; }
-.ds .card-flush > :is(h2, h3, .card-subhead):has(+ p.muted) { padding-bottom: var(--g2) !important; }
+.ds .card-flush > :is(h2, h3, .card-subhead):not(.sr-only) { margin: 0 !important; padding: var(--space-2) var(--space-2) var(--space-2) !important; line-height: 1.25; }
+.ds .card-flush > :is(h2, h3, .card-subhead) + p.muted { margin: 0 !important; padding: 0 var(--space-2) var(--space-2) !important; }
+.ds .card-flush > :is(h2, h3, .card-subhead):has(+ p.muted) { padding-bottom: var(--space-1) !important; }
 .ds .card-flush > .table-wrap + :is(h2, h3, .card-subhead) { padding-top: var(--space-3) !important; }
 /* Plan naming is part of its card: separated by space like every other group in a card, not by a line. */
-.ds .plan-naming-block { margin-top: var(--g2); padding-top: 0; border-top: 0; }
+.ds .plan-naming-block { margin-top: var(--space-1); padding-top: 0; border-top: 0; }
 /* The small select is the compact tier (36), like every other compact control. */
 .ds .ui-select-sm .ui-select-toggle { height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; }
 /* Tag filter in the search row must match the adjacent search .btn (44 + capsule).
@@ -869,16 +863,16 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* A page section after a box starts 24 below it (the box's own margin); its title sits 8 above its description
    and the description 16 above what follows. */
 .ds .main-body > section.ticket-tg-section { margin-top: 0; }
-.ds .main-body .section-title { margin: 0 0 var(--g2); line-height: 1.25; }
+.ds .main-body .section-title { margin: 0 0 var(--space-1); line-height: 1.25; }
 /* The address in use: its badge (default / custom) leads the line, so it sits in the same place for every field. */
-.ds .url-in-use > span { display: flex; align-items: center; gap: var(--g2); min-width: 0; }
+.ds .url-in-use > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .ds .url-in-use > span > .badge { flex: 0 0 auto; }
 .ds .url-in-use code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Buttons in a card's action row share the row and wrap to a second row before their text overflows. */
-.ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) { display: flex; flex-wrap: wrap; gap: var(--g2); }
+.ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) > .btn { flex: 1 1 160px; min-width: 0; white-space: nowrap; }
 /* Service stats (volume, time left): label above, value below, both from the reading edge, so the pills match. */
-.ds .svc-stat-pill { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: var(--g1); padding: var(--g3); }
+.ds .svc-stat-pill { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: var(--space-0); padding: var(--space-1_5); }
 .ds .svc-stat-pill > .muted { font-size: var(--fs-2); line-height: 1.25; }
 .ds .svc-stat-pill > strong { align-self: stretch; font-size: var(--fs-3); line-height: 1.3; text-align: right; white-space: normal; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .ds .svc-stat-part { white-space: nowrap; }
@@ -889,16 +883,16 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
    the whole row is the target. Two columns of groups on wide screens. */
 .ds .settings-hub { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .settings-hub + .hub-group { margin-top: var(--sec-gap); }
-.ds .hub-group { display: flex; flex-direction: column; gap: var(--g2); min-width: 0; }
+.ds .hub-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .ds .hub-group-title { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 1.4; }
 .ds .hub-list { display: flex; flex-direction: column; padding: 0 var(--box-pad); border-radius: var(--radius); background: var(--bg-card); }
 .ds .hub-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--g3);
+  gap: var(--space-1_5);
   min-height: var(--row-h);
-  padding: var(--g2) 0;
+  padding: var(--space-1) 0;
   color: var(--foreground);
   text-decoration: none;
 }
@@ -911,7 +905,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   content: "";
   position: absolute;
   top: 0;
-  inset-inline: calc(var(--tile-h) + var(--g3)) 0;
+  inset-inline: calc(var(--tile-h) + var(--space-1_5)) 0;
   border-top: 1px solid var(--line);
 }
 .ds :is(a, button).hub-row > * { transition: opacity var(--motion-fast) var(--ease-standard); }
@@ -919,11 +913,11 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .hub-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--control-radius); }
 .ds .hub-row .badge { flex: 0 0 auto; }
 .ds .status-hub .hub-chev { min-width: var(--ico-sm); }
-.ds .hub-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .hub-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .hub-label { font-size: var(--fs-row); font-weight: 600; line-height: 1.4; }
 .ds .hub-desc { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .ds .hub-row--danger .hub-label { color: var(--destructive-fg); }
-.ds .hub-row--static { flex-wrap: wrap; padding-block: var(--g3); }
+.ds .hub-row--static { flex-wrap: wrap; padding-block: var(--space-1_5); }
 .ds .hub-chev { display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
 .ds .hub-chev svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The one row of a settings page: its sections share the bar equally. */
@@ -938,12 +932,12 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-main > *, .ds .bc-side > * { margin: 0; }
 @media (min-width: 1100px) {
   .ds .bc-compose { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: start; }
-  .ds .bc-side { position: sticky; top: var(--g4); }
+  .ds .bc-side { position: sticky; top: var(--space-2); }
 }
 .ds .bc-groups { width: 100%; }
 .ds .bc-groups button { flex: 1 1 0; }
 .ds .bc-reach {
-  display: flex; align-items: center; gap: var(--g3); padding: var(--g3) var(--g4);
+  display: flex; align-items: center; gap: var(--space-1_5); padding: var(--space-1_5) var(--space-2);
   border-radius: var(--inner-radius); background: var(--sel-bg); border: 1px solid var(--edge);
 }
 .ds .bc-reach-ico {
@@ -951,7 +945,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--sel-fg);
 }
 .ds .bc-reach-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .bc-reach-copy { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .bc-reach-copy { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .bc-reach-copy strong { font-size: var(--fs-4); font-weight: 700; color: var(--foreground); }
 .ds .bc-reach-copy small { font-size: var(--fs-2); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .bc-reach.is-loading .bc-reach-copy strong { opacity: 0.5; }
@@ -959,7 +953,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-reach.is-error .bc-reach-ico { background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--danger-text); }
 .ds .bc-reach.is-error small { color: var(--danger-text); white-space: normal; }
 /* The send button, then the test send (a ghost button) and its one status line, empty until a test is sent. */
-.ds .bc-send { display: flex; flex-direction: column; gap: var(--g2); margin: 0; }
+.ds .bc-send { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; }
 .ds .bc-send > * { margin: 0; }
 /* The chosen photo or video, shown above the Telegram preview bubble. */
 .ds .bc-media-preview { overflow: hidden; border-radius: var(--inner-radius); border: 1px solid var(--edge); background: var(--card); }
@@ -974,11 +968,11 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-test-status.is-error { color: var(--danger-text); }
 /* Detail of one sent message: divided lines of a label (with a one-line hint) and its count. */
 .ds .bc-lines { list-style: none; display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; }
-.ds .bc-lines > li { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--ctl-h); margin: 0; padding: var(--g3) 0; }
+.ds .bc-lines > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: var(--ctl-h); margin: 0; padding: var(--space-1_5) 0; }
 .ds .bc-lines > li:first-child { padding-top: 0; }
 .ds .bc-lines > li:last-child { padding-bottom: 0; }
 .ds .bc-lines > li + li { border-top: 1px solid var(--line); }
-.ds .bc-line-copy { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .bc-line-copy { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .bc-line-copy strong { font-size: var(--fs-3); font-weight: 500; }
 .ds .bc-line-copy small { font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
 .ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
@@ -995,35 +989,35 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .msg-btn-dot[data-tone="primary"] { border-color: transparent; background: var(--info); }
 .ds .msg-btn-dot[data-tone="success"] { border-color: transparent; background: var(--ok); }
 .ds .msg-btn-dot[data-tone="danger"] { border-color: transparent; background: var(--destructive); }
-.ds .msg-btn-body { display: flex; flex-direction: column; gap: var(--g4); padding: 0 var(--g4) var(--g4); }
+.ds .msg-btn-body { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
 .ds .msg-btn-body > * { margin: 0; }
-.ds .msg-btn-targets { display: flex; flex-direction: column; gap: var(--g3); }
-.ds .msg-btn-group { display: flex; flex-direction: column; gap: var(--g2); }
+.ds .msg-btn-targets { display: flex; flex-direction: column; gap: var(--space-1_5); }
+.ds .msg-btn-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .msg-btn-group-title { font-size: var(--fs-2); color: var(--muted-fg); }
 .ds .msg-btn-chips { --ds-chip-cols: 3; }
 /* A target name is never cut: on a narrow phone it wraps to a second line inside its chip. */
-.ds .msg-btn-chips button { height: auto; min-height: var(--ctl-h); padding-block: var(--g1); white-space: normal; line-height: 1.35; }
-.ds .msg-btn-actions { display: flex; align-items: center; gap: var(--g2); }
+.ds .msg-btn-chips button { height: auto; min-height: var(--ctl-h); padding-block: var(--space-0); white-space: normal; line-height: 1.35; }
+.ds .msg-btn-actions { display: flex; align-items: center; gap: var(--space-1); }
 .ds .msg-btn-actions .btn-danger { margin-inline-start: auto; }
 .ds .msg-btn-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .msg-btn-presets { display: flex; flex-wrap: wrap; gap: var(--g2); }
+.ds .msg-btn-presets { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 @media (max-width: 600px) {
   .ds .msg-btn-chips { --ds-chip-cols: 2; }
 }
 
 /* The message as the customer sees it: a chat background, the text bubble, then the buttons two to a row. */
 .ds .tg-preview {
-  display: flex; flex-direction: column; gap: var(--g1); padding: var(--g4);
+  display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2);
   border-radius: var(--inner-radius); background: color-mix(in srgb, var(--info) 7%, var(--muted));
 }
-.ds .tg-bubble { padding: var(--g3) var(--g4); border-radius: var(--inner-radius); background: var(--card); border: 1px solid var(--line); }
+.ds .tg-bubble { padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--card); border: 1px solid var(--line); }
 .ds .tg-text { margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .ds .tg-text.is-empty { color: var(--muted-fg); }
-.ds .tg-keys { display: flex; flex-direction: column; gap: var(--g1); }
+.ds .tg-keys { display: flex; flex-direction: column; gap: var(--space-0); }
 .ds .tg-keys:empty { display: none; }
-.ds .tg-key-row { display: flex; gap: var(--g1); }
+.ds .tg-key-row { display: flex; gap: var(--space-0); }
 .ds .tg-key {
-  flex: 1 1 0; min-width: 0; min-height: var(--cmp-h); padding: 0 var(--g2); border: 0; border-radius: var(--r-sm);
+  flex: 1 1 0; min-width: 0; min-height: var(--cmp-h); padding: 0 var(--space-1); border: 0; border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--foreground) 9%, var(--card)); color: var(--foreground);
   font: inherit; font-size: var(--fs-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
@@ -1036,20 +1030,20 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 
 /* Saved button sets in their modal. */
 .ds .msg-preset-list { list-style: none; margin: 0; padding: 0; }
-.ds .msg-preset-row { display: flex; align-items: center; gap: var(--g3); min-height: 56px; padding: var(--g2) var(--g4); }
+.ds .msg-preset-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: 56px; padding: var(--space-1) var(--space-2); }
 .ds .msg-preset-row + .msg-preset-row { border-top: 1px solid var(--line); }
 .ds .msg-preset-row form { margin: 0; }
-.ds .msg-preset-copy { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .msg-preset-copy { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .msg-preset-copy strong { font-size: var(--fs-3); font-weight: 600; }
 .ds .msg-preset-copy small { font-size: var(--fs-2); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds .msg-preset-empty { margin: 0; padding: var(--g4); font-size: var(--fs-2); }
+.ds .msg-preset-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-2); }
 
 /* ===================================================================== 17. Panel update page (DESIGN_SYSTEM.md §6-4)
    One version card whose colour is its state (data-tone), and a changelog card; side by side on a desktop. */
 .ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
 @media (min-width: 1100px) { .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds.upd .upd-card { display: flex; flex-direction: column; gap: var(--box-gap); margin: 0; }
-.ds.upd .upd-head { display: flex; align-items: center; gap: var(--g3); }
+.ds.upd .upd-head { display: flex; align-items: center; gap: var(--space-1_5); }
 .ds.upd .upd-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--fs-4); font-weight: 700; }
 .ds.upd .upd-head small { color: var(--muted-fg); font-size: var(--fs-2); }
 .ds.upd .upd-head .icon-btn { border-radius: 50%; }
@@ -1057,26 +1051,26 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 
 .ds .upd-hero {
   --tone: var(--brand); --tone-fg: var(--brand-fg);
-  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: var(--g3);
-  padding: var(--g6) var(--g4) var(--g4); border-radius: var(--inner-radius);
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
+  padding: var(--space-3) var(--space-2) var(--space-2); border-radius: var(--inner-radius);
   border: 1px solid var(--edge);
   background: var(--inner-bg);
 }
 .ds .upd-hero[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-fg); }
 .ds .upd-hero[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-fg); }
 .ds .upd-hero[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--destructive-fg); }
-.ds .upd-versions { display: flex; align-items: flex-end; justify-content: center; gap: var(--g4); }
-.ds .upd-ver { display: flex; flex-direction: column; align-items: center; gap: var(--g1); }
+.ds .upd-versions { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-2); }
+.ds .upd-ver { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); }
 .ds .upd-ver small { color: var(--muted-fg); font-size: var(--fs-2); }
 .ds .upd-ver strong {
   font-size: var(--fs-5); line-height: 1.2; font-weight: 800; color: var(--tone-fg);
   text-shadow: 0 0 24px color-mix(in srgb, var(--tone) 45%, transparent);
 }
 .ds .upd-ver.is-old strong { color: var(--muted-fg); font-size: var(--fs-4); font-weight: 600; text-shadow: none; }
-.ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--g1); }
+.ds .upd-arrow { display: grid; place-items: center; color: var(--tone-fg); margin-bottom: var(--space-0); }
 .ds .upd-arrow .ico { width: 20px; height: 20px; }
 .ds .upd-status {
-  display: inline-flex; align-items: center; gap: var(--g2); max-width: 100%; padding: 6px 14px;
+  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-0) var(--space-2);
   border-radius: var(--control-radius); background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: var(--tone-fg); font-size: var(--fs-2); font-weight: 600; text-align: center;
 }
@@ -1086,37 +1080,37 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 }
 .ds .upd-status .ico { flex: 0 0 auto; width: 15px; height: 15px; stroke-width: 2.4; }
 .ds .upd-meta { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
-.ds .upd-prog { width: 100%; display: flex; flex-direction: column; gap: var(--g2); }
+.ds .upd-prog { width: 100%; display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .upd-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
 .ds .upd-fill {
   height: 100%; width: 100%; border-radius: inherit; transform-origin: right center; transform: scaleX(calc(var(--p, 0) / 100));
   background: var(--tone); box-shadow: 0 0 12px color-mix(in srgb, var(--tone) 60%, transparent);
   transition: transform var(--motion-med) ease;
 }
-.ds .upd-progline { display: flex; justify-content: space-between; gap: var(--g3); font-size: var(--fs-2); color: var(--muted-fg); }
+.ds .upd-progline { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
 .ds .upd-progline b { color: var(--foreground); font-weight: 600; }
 
-.ds .upd-field { display: flex; flex-direction: column; gap: var(--g2); }
+.ds .upd-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .upd-field > span { font-size: var(--fs-3); font-weight: 600; }
 .ds .upd-hint { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
 .ds .upd-note {
-  display: flex; gap: var(--g3); margin: 0; padding: var(--g3); border-radius: var(--inner-radius);
+  display: flex; gap: var(--space-1_5); margin: 0; padding: var(--space-1_5); border-radius: var(--inner-radius);
   background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.8;
 }
-.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; }
+.ds .upd-note .ico { flex: 0 0 auto; width: 18px; height: 18px; margin-top: var(--space-hair); }
 /* While an update runs only its progress and the stay-on-page note show. */
 .ds.upd[data-show-ops="1"] .upd-busy-hide,
 .ds.upd[data-show-ops="0"] .upd-busy-only { display: none; }
 
 .ds .upd-notes { display: flex; flex-direction: column; }
-.ds .upd-notes-ver { margin: var(--g3) 0 var(--g1); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 700; text-align: end; }
+.ds .upd-notes-ver { margin: var(--space-1_5) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 700; text-align: end; }
 .ds .upd-notes-ver:first-child { margin-top: 0; }
-.ds .upd-note-row { --c: var(--brand-fg); display: flex; gap: var(--g3); align-items: flex-start; padding: var(--g3) 0; border-top: 1px solid var(--border); }
+.ds .upd-note-row { --c: var(--brand-fg); display: flex; gap: var(--space-1_5); align-items: flex-start; padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
 .ds .upd-note-row:first-child, .ds .upd-notes-ver + .upd-note-row { border-top: 0; padding-top: 0; }
 .ds .upd-note-row[data-tone="fix"] { --c: var(--ok-fg); }
 .ds .upd-note-row[data-tone="security"] { --c: var(--warn-fg); }
 .ds .upd-tag {
-  flex: 0 0 auto; min-width: 64px; padding: 3px 10px; border-radius: var(--control-radius); text-align: center; white-space: nowrap;
+  flex: 0 0 auto; min-width: 64px; padding: var(--space-hair) var(--space-1); border-radius: var(--control-radius); text-align: center; white-space: nowrap;
   background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: var(--fs-1); font-weight: 700; line-height: 1.6;
 }
 .ds .upd-note-row p { flex: 1 1 auto; margin: 0; font-size: var(--fs-3); line-height: 1.75; overflow-wrap: anywhere; }
@@ -1141,7 +1135,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* ===================================================================== Outage reports (outage_reports.html)
    Operator and province tags sit side by side: each operator keeps its own colour (--op-* tokens), every
    province takes the panel's brand colour, so the two kinds read apart at a glance. */
-.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); }
+.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-0); }
 .ds .badge.og-tag {
   border-color: var(--edge);
   background: color-mix(in srgb, var(--tag-color) 14%, transparent);
@@ -1163,23 +1157,23 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
    tags taking the remaining width so they wrap as rows of chips rather than a column. */
 .ds .og-table td.og-config { min-width: 9rem; max-width: 14rem; white-space: normal; }
 .ds .og-config-name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds .og-people { display: block; margin-top: var(--g1); font-size: var(--fs-2); line-height: 1.5; color: var(--muted-fg); }
+.ds .og-people { display: block; margin-top: var(--space-0); font-size: var(--fs-2); line-height: 1.5; color: var(--muted-fg); }
 .ds .og-count { white-space: nowrap; }
-.ds .og-count > small { display: block; margin-top: var(--g1); font-size: var(--fs-1); }
+.ds .og-count > small { display: block; margin-top: var(--space-0); font-size: var(--fs-1); }
 .ds .og-table td.og-tags-cell { width: 100%; min-width: 12rem; white-space: normal; }
 .ds .og-table .li-child > .li-value { font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
 /* In the list the tags are chips of line two itself, so they scroll sideways with it. */
 .ds .table-list-sm td.li-sub .og-tags,
 .ds .table-list-sm .li-child .og-tags { display: contents; }
 .ds .table-list-sm .og-tags > * { flex: 0 0 auto; }
-.ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--g1); overflow-x: auto; scrollbar-width: none; }
+.ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--space-0); overflow-x: auto; scrollbar-width: none; }
 
 /* ---------- Deposits: verdict tones, long record values and receipt photos ---------- */
 .ds .bc-line-value.deposit-value { flex: 0 1 auto; min-width: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
-.ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--g3); }
+.ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-1_5); }
 .ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
-.ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--g3); }
-.ds .deposit-qr { display: block; width: 200px; max-width: 100%; margin: var(--g3) auto 0; border-radius: var(--inner-radius); }
+.ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--space-1_5); }
+.ds .deposit-qr { display: block; width: 200px; max-width: 100%; margin: var(--space-1_5) auto 0; border-radius: var(--inner-radius); }
 #deposit-verdict:empty, [data-deposit-account]:empty { display: none; }
 #deposit-verdict[aria-busy="true"] { opacity: .6; }
 
@@ -1187,15 +1181,15 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
    The status card beside the wallet and extras, then the other packages as boxes. */
 .ds .sub-top { display: grid; gap: var(--section-gap); align-items: start; }
 @media (min-width: 1100px) { .ds .sub-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.ds .card.sub-stack { gap: var(--g4); }
+.ds .card.sub-stack { gap: var(--space-2); }
 .ds .sub-stack > * { margin: 0; }
 .ds .sub-go, .ds .sub-go > .btn { width: 100%; margin: 0; }
 .ds .sub-top > .card { margin: 0; }
-.ds .card.sub-wallet { flex-direction: row; align-items: center; gap: var(--g3); }
-.ds .sub-wallet-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--g1); }
+.ds .card.sub-wallet { flex-direction: row; align-items: center; gap: var(--space-1_5); }
+.ds .sub-wallet-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
 .ds .sub-wallet-copy small, .ds .sub-wallet-copy span { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .ds .sub-wallet-copy strong { font-size: var(--fs-4); font-weight: 700; }
-.ds .sub-extra { display: flex; align-items: flex-end; gap: var(--g2); }
+.ds .sub-extra { display: flex; align-items: flex-end; gap: var(--space-1); }
 .ds .sub-extra > .form-field { flex: 1 1 auto; min-width: 0; margin: 0; }
 .ds .sub-extra > .btn { flex: 0 0 auto; }
 .ds .sub-packs {
@@ -1203,12 +1197,12 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   display: grid; gap: var(--section-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
 }
 .ds .sub-pack {
-  display: flex; flex-direction: column; gap: var(--g4); margin: 0; padding: var(--g4);
+  display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-2);
   border: 1px solid var(--edge); border-radius: var(--inner-radius); background: color-mix(in srgb, var(--foreground) 3%, transparent);
 }
-.ds .sub-pack-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
+.ds .sub-pack-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .ds .sub-pack-head strong { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
 .ds .sub-pack-price { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
 .ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
 .ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
-.ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--g2); margin-top: auto; }
+.ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }

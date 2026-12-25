@@ -69,7 +69,7 @@ class TemplateRuleTests(unittest.TestCase):
 
     def test_a_raw_gap_is_found_and_a_token_gap_is_not(self) -> None:
         self.assertEqual(rules(css_findings(".grid { gap: 12px; }")), ["raw-gap"])
-        self.assertEqual(rules(css_findings(".grid { row-gap: 10px; column-gap: var(--g4); }")), ["raw-gap"])
+        self.assertEqual(rules(css_findings(".grid { row-gap: 10px; column-gap: var(--space-2); }")), ["raw-gap"])
         self.assertEqual(css_findings(".grid { gap: var(--section-gap); }"), [])
         self.assertEqual(css_findings(".grid { gap: var(--space-1, 0.25rem) 0; }"), [])
 
@@ -107,12 +107,26 @@ class StylesheetRuleTests(unittest.TestCase):
         css = ".x { color: #ff0000; border: 1px solid #abc; }"
         self.assertEqual(rules(css_findings(css)), ["raw-colour", "raw-colour"])
 
+    def test_a_colour_function_is_a_literal_colour_but_a_mix_of_tokens_is_not(self) -> None:
+        css = (".a { background: rgba(0, 0, 0, 0.3); }\n.b { color: hsl(20 80% 50%); }\n"
+               ".c { color: color-mix(in srgb, var(--ok) 20%, transparent); }\n.d { --line: rgb(1 2 3); color: var(--line); }")
+        self.assertEqual(rules(css_findings(css)), ["raw-colour", "raw-colour"])
+
+    def test_a_comment_over_several_lines_is_not_code(self) -> None:
+        self.assertEqual(css_findings("/* once it was\n   color: #fff with !important\n   and font-size: 11px */\n.a { color: var(--x); }"), [])
+
     def test_literal_text_sizes_are_found_and_scale_tokens_are_not(self) -> None:
         css = ".a { font-size: 13px; }\n.b { font: 600 11px/1 monospace; }\n.c { font-size: var(--fs-2); }"
         self.assertEqual(rules(css_findings(css)), ["raw-font-size", "raw-font-size"])
 
     def test_scale_definitions_may_hold_literal_sizes(self) -> None:
         self.assertEqual(css_findings(":root {\n  --fs-1: 11px;\n  --radius: 20px;\n}"), [])
+
+    def test_literal_padding_and_margin_are_found(self) -> None:
+        css = (".a { padding: 6px 14px; }\n.b { margin-top: 0.75rem; }\n.c { margin: 0 -16px; }\n"
+               ".d { padding: 0 var(--space-2); margin: 0 auto; }\n.e { padding-left: calc(var(--space-2) + 14px); }\n"
+               ".f { margin-top: 1px; }\n.g { padding: calc((28px - var(--ico-sm)) / 2) 0; }\n.h { scroll-padding: 90px; }")
+        self.assertEqual([(f.rule, f.line) for f in css_findings(css)], [("raw-space", 1), ("raw-space", 2), ("raw-space", 3)])
 
     def test_literal_radii_are_found_but_zero_and_percent_are_not(self) -> None:
         css = ".a { border-radius: 12px; }\n.b { border-top-left-radius: 0; }\n.c { border-radius: 50%; }\n.d { border-radius: var(--radius); }"

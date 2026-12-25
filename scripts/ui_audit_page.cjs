@@ -1,0 +1,158 @@
+'use strict';
+/* The measurements of scripts/ui_audit.cjs, run inside the page. Every number comes from docs/DESIGN_SYSTEM.md §1, §2
+   and §4; what is measured is the box the browser drew, never the stylesheet. Each function is self-contained because
+   Playwright sends its source to the page. Returns [{rule, text}]. */
+
+/** Sizes, gaps, radii, fonts, spills and scroll of what is open now: the front window, or else the page. */
+function measureLayout() {
+  const FONTS = [12, 13, 15, 16, 17, 22, 28], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
+  const CARD_GAP = 20, CARD_PAD = 16;
+  const found = new Map();
+  const rect = (el) => el.getBoundingClientRect();
+  const css = (el) => getComputedStyle(el);
+  const label = (el) => {
+    const words = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    const names = String(el.className.baseVal ?? el.className).split(' ').filter(Boolean).slice(0, 3).join('.');
+    return `${el.tagName.toLowerCase()}${names ? '.' + names : ''} «${words}»`;
+  };
+  const add = (rule, text, el) => { const line = `${text} ${el ? label(el) : ''}`.trim(); found.set(rule + line, { rule, text: line }); };
+  const shown = (el) => {
+    const box = rect(el);
+    return box.width > 2 && box.height > 2 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  };
+  const windowOpen = [...document.querySelectorAll('.ui-modal.open')].filter(shown).pop();
+  const root = windowOpen || document.querySelector('#main') || document.body;
+  const ownText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
+  const textBoxes = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), boxes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.data.trim() || !shown(node.parentElement)) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      boxes.push(...[...range.getClientRects()].filter((box) => box.height > 0 && box.width > 0));
+    }
+    return boxes;
+  };
+  const all = [...root.querySelectorAll('*')].filter((el) => !el.closest('svg, .sr-only, [data-audit-skip]') && shown(el));
+
+  // Horizontal scroll: of the page, and of the open window.
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) add('SCROLL', `page ${wide}px wider than the screen`);
+  for (const el of all) {
+    const style = css(el), box = rect(el);
+    if (el.matches('.ui-modal-scroll, .card, .table-wrap') && el.scrollWidth > el.clientWidth + 1 && style.overflowX !== 'visible') {
+      add('SCROLL', `${el.scrollWidth - el.clientWidth}px`, el);
+    }
+    if (ownText(el)) {
+      const size = parseFloat(style.fontSize);
+      if (!FONTS.some((font) => Math.abs(font - size) < 0.1)) add('FONT', `${size}px`, el);
+    }
+    const radius = parseFloat(style.borderTopLeftRadius), short = Math.min(box.width, box.height);
+    const painted = !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || parseFloat(style.borderTopWidth) > 0;
+    const capsule = style.borderTopLeftRadius.includes('%') || radius >= short / 2 - 1;
+    if (painted && radius > 0 && short >= 20 && !capsule && !RADII.includes(radius)) add('RADIUS', `${radius}px`, el);
+  }
+
+  // Buttons and fields: height, the whole label on one line inside the button, centred.
+  const controls = all.filter((el) => el.matches('.btn, .icon-btn, .ui-select-toggle, .section-tabs a, input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=file], [type=color]), select'));
+  for (const el of controls) {
+    const box = rect(el), style = css(el);
+    if (el.matches('.btn, .icon-btn, input, .ui-select-toggle') && !HEIGHTS.some((height) => Math.abs(height - box.height) <= 1)) {
+      add('HEIGHT', `${box.height.toFixed(0)}px`, el);
+    }
+    if (el.matches('input, select')) continue;
+    const texts = textBoxes(el), trimmed = [el, ...el.querySelectorAll('*')].some((part) => !['none', undefined, ''].includes(css(part).textBoxTrim));
+    if (!texts.length) continue;
+    const left = Math.min(...texts.map((b) => b.left)), right = Math.max(...texts.map((b) => b.right));
+    const top = Math.min(...texts.map((b) => b.top)), bottom = Math.max(...texts.map((b) => b.bottom));
+    const over = Math.max(box.left - left, right - box.right, el.matches('.btn') ? el.scrollWidth - el.clientWidth : 0);
+    if (over > 1 && !el.matches('.ui-select-toggle')) add('LABEL', `${over.toFixed(0)}px outside`, el);
+    if (el.matches('.btn') && bottom - top > parseFloat(style.fontSize) * 2.2) add('LABEL', 'on two lines', el);
+    else if (!trimmed && bottom - top < parseFloat(style.fontSize) * 1.9 && Math.abs((top + bottom) / 2 - (box.top + box.bottom) / 2) > 1.6) {
+      add('CENTRE', `${((top + bottom) / 2 - (box.top + box.bottom) / 2).toFixed(1)}px`, el);
+    }
+  }
+  // A word broken in the middle, in any button.
+  for (const el of all.filter((item) => item.closest('button, .btn') && !item.closest('bdi') && ownText(item) && !/\s/.test(item.textContent.trim()))) {
+    if (new Set(textBoxes(el).map((box) => Math.round(box.top))).size > 1) add('LABEL', 'broken inside a word', el);
+  }
+  for (const el of all) { // controls that share a row share its height
+    if (!/flex|grid/.test(css(el).display)) continue;
+    const row = [...el.children].filter((child) => controls.includes(child) && !child.matches('.icon-btn'));
+    const first = row[0] && rect(row[0]);
+    for (const other of row.slice(1)) {
+      const box = rect(other), shared = Math.min(first.bottom, box.bottom) - Math.max(first.top, box.top);
+      if (shared > 0.5 * Math.min(first.height, box.height) && Math.abs(first.height - box.height) > 2) add('ROW', `${first.height.toFixed(0)} beside ${box.height.toFixed(0)}`, other);
+    }
+  }
+
+  // Cards: 20 to the next one, 16 inside, and nothing reaching past the edge.
+  const cards = all.filter((el) => el.matches('.card, .settings-card, .stat, .home-panel') && !el.closest('.ui-modal-head') && parseFloat(css(el).borderTopLeftRadius) >= 20);
+  for (const card of cards) {
+    const style = css(card), box = rect(card);
+    const pads = [style.paddingInlineStart, style.paddingInlineEnd].map(parseFloat);
+    if (!card.matches('.stat') && pads.some((pad) => pad !== 0 && Math.abs(pad - CARD_PAD) > 0.6)) add('PAD', pads.join('/'), card);
+    for (const child of card.querySelectorAll('*')) {
+      if (!shown(child) || child.closest('svg, .sr-only') || css(child).position === 'absolute') continue;
+      const out = Math.max(box.left - rect(child).left, rect(child).right - box.right);
+      let clip = child.parentElement;
+      while (clip !== card && css(clip).overflowX === 'visible') clip = clip.parentElement;
+      if (out > 1 && clip === card) { add('OUTSIDE', `${out.toFixed(0)}px past its card`, child); break; }
+    }
+    if (cards.some((other) => other !== card && other.contains(card))) continue;
+    let next = null;
+    for (const other of cards) {
+      if (other === card || other.contains(card) || card.contains(other) || other.parentElement !== card.parentElement) continue;
+      const near = rect(other), beside = Math.min(box.right, near.right) - Math.max(box.left, near.left);
+      const gap = beside > 1 ? near.top - box.bottom : Math.min(box.bottom, near.bottom) - Math.max(box.top, near.top) > 1 ? Math.max(near.left - box.right, box.left - near.right) : Infinity;
+      if (gap >= -1 && gap < 60 && (!next || gap < next.gap)) next = { gap, other };
+    }
+    if (next && Math.abs(next.gap - CARD_GAP) > 1) add('GAP', `${next.gap.toFixed(0)}px after ${label(card)} before`, next.other);
+  }
+
+  // Fields side by side start on one line.
+  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper');
+  const fields = all.filter((el) => el.matches('label, .form-field') && boxOf(el) && shown(boxOf(el)));
+  for (const field of fields) {
+    const next = field.nextElementSibling;
+    if (!fields.includes(next) || Math.abs(rect(field).top - rect(next).top) > 1) continue;
+    const off = rect(boxOf(field)).top - rect(boxOf(next)).top;
+    if (Math.abs(off) > 1) add('PAIR', `${off.toFixed(0)}px between ${label(field)} and`, next);
+  }
+  return [...found.values()];
+}
+
+/** Text against what is really behind it, in the theme that is on now (at least 4.5). */
+function measureContrast() {
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), memo = {};
+  const rgba = (colour) => {
+    if (!memo[colour]) { pen.clearRect(0, 0, 1, 1); pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); memo[colour] = [...pen.getImageData(0, 0, 1, 1).data]; }
+    return memo[colour];
+  };
+  const light = (c) => [0.2126, 0.7152, 0.0722].reduce((sum, part, i) => { const v = c[i] / 255; return sum + part * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+  const over = (top, base) => { const a = top[3] / 255; return [0, 1, 2].map((i) => top[i] * a + base[i] * (1 - a)).concat(255); };
+  const behind = (el) => {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const layer = rgba(getComputedStyle(node).backgroundColor);
+      if (layer[3]) layers.push(layer);
+      if (layer[3] > 250) break;
+    }
+    return layers.reduceRight((base, layer) => over(layer, base), rgba('Canvas'));
+  };
+  // The colours were just switched: land every colour change now instead of measuring half way.
+  document.getAnimations().forEach((move) => { if (move.effect && move.effect.getComputedTiming().endTime < 5000) move.finish(); });
+  const open = [...document.querySelectorAll('.ui-modal.open')].pop();
+  const found = new Map();
+  for (const el of (open || document.body).querySelectorAll('*')) {
+    if (![...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim())) continue;
+    if (el.closest('svg, .sr-only, :disabled, [aria-disabled="true"], [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const style = getComputedStyle(el), base = behind(el), a = light(base), b = light(over(rgba(style.color), base));
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio >= 4.45) continue;
+    const name = `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')}`;
+    found.set(name, { rule: 'CONTRAST', text: `${ratio.toFixed(1)} ${name} «${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}»` });
+  }
+  return [...found.values()];
+}
+
+module.exports = { measureLayout, measureContrast };
