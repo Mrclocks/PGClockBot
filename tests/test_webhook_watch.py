@@ -27,12 +27,14 @@ def _settings(url: str = "https://bot.example.com", path: str = "/telegram/webho
     return SimpleNamespace(webhook_url=url, webhook_path=path, webhook_secret_token="secret", admin_ids=list(admins))
 
 
-def _bot(url: str = "", *, error_age: timedelta | None = None, pending: int = 0, fail: bool = False) -> AsyncMock:
+def _bot(url: str = "", *, error_age: timedelta | None = None, pending: int = 0, fail: bool = False,
+         error: str | None = None) -> AsyncMock:
     bot = AsyncMock()
     info = SimpleNamespace(
         url=url,
         pending_update_count=pending,
         last_error_date=(datetime.now(timezone.utc) - error_age) if error_age is not None else None,
+        last_error_message=error,
     )
     bot.get_webhook_info = AsyncMock(side_effect=TelegramNetworkError(method=None, message="x") if fail else None,
                                      return_value=info)
@@ -46,6 +48,9 @@ class WatchCase(unittest.IsolatedAsyncioTestCase):
         served.start()
         self.addCleanup(served.stop)
         self.addCleanup(watch._last_alert.clear)
+        trouble = patch.object(watch, "_trouble_since", None)
+        trouble.start()
+        self.addCleanup(trouble.stop)
         patcher = patch.object(watch, "get_settings", return_value=_settings())
         self.settings = patcher.start()
         self.addCleanup(patcher.stop)
@@ -112,6 +117,61 @@ class CheckTests(WatchCase):
         self.assertTrue(watch.should_alert(health, now=100.0 + watch.ALERT_REPEAT_SECONDS))
         ok = watch.WebhookHealth(watch.OK, "webhook", EXPECTED, EXPECTED, 0, datetime.now(timezone.utc))
         self.assertFalse(watch.should_alert(ok, now=0.0))
+
+
+class TroubleTests(WatchCase):
+    """Telegram's own error text, and when the panel suggests going back to polling."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        watch.mark_served_webhook("/telegram/webhook")
+
+    async def check_at(self, minute: int, bot: AsyncMock) -> watch.WebhookHealth:
+        with patch.object(watch.time, "monotonic", return_value=1_000.0 + minute * 60):
+            health = await watch.check_webhook(bot)
+        assert health is not None
+        return health
+
+    async def test_the_error_text_is_kept_without_secrets_and_only_while_it_is_recent(self) -> None:
+        text = f"Connection timed out {TOKEN}"
+        health = await watch.check_webhook(_bot(EXPECTED, error_age=timedelta(minutes=2), error=text))
+        self.assertIn("Connection timed out", health.error_message)
+        self.assertNotIn(TOKEN, health.error_message)
+        old = await watch.check_webhook(_bot(EXPECTED, error_age=timedelta(hours=2), error=text))
+        self.assertEqual(old.error_message, "")
+
+    async def test_one_error_or_a_short_queue_does_not_suggest_polling(self) -> None:
+        failing = _bot(EXPECTED, error_age=timedelta(minutes=1), error="Connection timed out")
+        for minute in (0, 5, 10, 15):
+            self.assertFalse((await self.check_at(minute, failing)).suggests_polling, minute)
+        self.assertFalse((await self.check_at(20, _bot(EXPECTED, pending=watch.BACKLOG_LIMIT - 1))).suggests_polling)
+        self.assertFalse((await self.check_at(25, failing)).suggests_polling, "the count starts again after a good check")
+
+    async def test_lasting_errors_or_a_lasting_queue_suggest_polling_and_change_nothing(self) -> None:
+        for name, bot in (
+            ("errors", _bot(EXPECTED, error_age=timedelta(minutes=1), error="Connection timed out")),
+            ("queue", _bot(EXPECTED, pending=watch.BACKLOG_LIMIT)),
+        ):
+            with self.subTest(name), patch.object(watch, "_trouble_since", None):
+                self.assertFalse((await self.check_at(0, bot)).suggests_polling)
+                self.assertFalse((await self.check_at(10, _bot(fail=True))).suggests_polling)
+                self.assertTrue((await self.check_at(20, bot)).suggests_polling)
+                bot.set_webhook.assert_not_awaited()
+                bot.delete_webhook.assert_not_awaited()
+
+    async def test_a_polling_bot_is_never_told_to_use_polling(self) -> None:
+        watch.mark_served_polling()
+        for minute in (0, 30):
+            self.assertFalse((await self.check_at(minute, _bot(pending=500))).suggests_polling)
+
+    def test_the_alert_carries_the_error_and_the_suggestion(self) -> None:
+        health = watch.WebhookHealth(
+            watch.DELIVERY_ERROR, "webhook", EXPECTED, EXPECTED, 12, datetime.now(timezone.utc),
+            error_message="Read <timeout> expired", suggests_polling=True,
+        )
+        card = watch.alert_card(health)
+        self.assertIn("Read <timeout> expired", [row.value for row in card.rows])
+        self.assertEqual(len(card.notes), 2)
 
 
 class JobTests(WatchCase):
@@ -196,6 +256,20 @@ class SettingsCardTests(unittest.TestCase):
         self.assertIn("۳ پیام در صف تلگرام", html)
         self.assertIn('action="/settings/bot/webhook-check"', html)
         self.assertNotIn("رسیدن پیام‌ها", self.render(webhook_health=None))
+
+    def test_the_card_shows_telegrams_error_escaped_and_the_way_back_to_polling(self) -> None:
+        def page(**health: object) -> str:
+            state = watch.WebhookHealth(
+                watch.DELIVERY_ERROR, "webhook", EXPECTED, EXPECTED, 3, datetime.now(timezone.utc), **health
+            )
+            return self.render(webhook_health=state, webhook_trouble_text=watch.SUGGEST_POLLING)
+
+        html = page(error_message="<b>Connection timed out</b>")
+        self.assertIn("&lt;b&gt;Connection timed out&lt;/b&gt;", html)
+        self.assertNotIn(watch.SUGGEST_POLLING, html)
+        self.assertIn(watch.SUGGEST_POLLING, page(error_message="Connection timed out", suggests_polling=True))
+        self.assertIn(watch.SUGGEST_POLLING, page(suggests_polling=True))
+        self.assertNotIn("آخرین خطای تلگرام", page())
 
 
 class TokenTests(PostgresTestCase):

@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,7 +18,7 @@ from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP
 from app.services.order_purge import purge_panel_context
 from app.services.person_tags import people_by_id, tags_for_ids, tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
-from app.db.models import BotUser, Order, Payment, Plan
+from app.db.models import BotUser, Order, Payment
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label
@@ -33,15 +33,16 @@ from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, res
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
-    ilike_pattern,
     list_offset,
     normalize_search_q,
     parse_list_page,
 )
 from app.services import customer_trust as trust
 from app.services.panel_sidebar_counts import refresh_work_counts
+from app.services.order_search import order_search_clause, payment_search_clause
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
+from app.services.receipt_matching import receipt_matches_for_page
 from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
@@ -51,47 +52,6 @@ from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
-
-
-def _sql_substr(col, pat: str):
-    """Case-insensitive substring match."""
-    return func.lower(cast(col, String)).like(pat, escape="\\")
-
-
-def _order_search_clause(pat: str):
-    return or_(
-        _sql_substr(Order.id, pat),
-        _sql_substr(Order.status, pat),
-        _sql_substr(Order.payment_method, pat),
-        _sql_substr(Order.amount, pat),
-        _sql_substr(Order.note, pat),
-        _sql_substr(Order.user_id, pat),
-        _sql_substr(Order.plan_id, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-        _sql_substr(Plan.name, pat),
-    )
-
-
-def _payment_search_clause(pat: str, needle: str):
-    parts = [
-        _sql_substr(Payment.id, pat),
-        _sql_substr(Payment.user_id, pat),
-        _sql_substr(Payment.order_id, pat),
-        _sql_substr(Payment.amount, pat),
-        _sql_substr(Payment.status, pat),
-        _sql_substr(Payment.method, pat),
-        _sql_substr(Payment.review_note, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-    ]
-    if "شارژ" in needle:
-        parts.append(Payment.is_wallet_topup.is_(True))
-    if "خرید" in needle:
-        parts.append(Payment.is_wallet_topup.is_(False))
-    return or_(*parts)
 
 
 async def _receipt_ctx(session: AsyncSession, payments: list[Payment]) -> dict[str, dict]:
@@ -386,25 +346,15 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     return render(request, "finance.html", ctx)
                 base_filters.append(Order.reseller_id == rid)
 
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            join_user_plan = bool(search_q)
-
             count_q = select(func.count()).select_from(Order)
             list_q = select(Order).options(
                 selectinload(Order.plan), selectinload(Order.user)
             )
-            if join_user_plan:
-                count_q = count_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
-                list_q = list_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
             for f in base_filters:
                 count_q = count_q.where(f)
                 list_q = list_q.where(f)
             if search_q:
-                clause = _order_search_clause(search_pat)
+                clause = order_search_clause(search_q)
                 count_q = count_q.where(clause)
                 list_q = list_q.where(clause)
 
@@ -456,16 +406,13 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             }
 
         elif tab in {"payments", WAITING} and can_payments:
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            needle = search_q.casefold() if search_q else ""
-
             shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
             if shop_id is None and not is_platform_admin(staff):
                 ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
                 return render(request, "finance.html", ctx)
             list_q = payment_list_query(shop_id, waiting=tab == WAITING)
             if search_q:
-                list_q = list_q.where(_payment_search_clause(search_pat, needle))
+                list_q = list_q.where(payment_search_clause(search_q))
             count_q = count_of(list_q)
 
             total = int((await session.scalar(count_q)) or 0)
@@ -514,34 +461,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             )
             ctx["payment_voids"] = await list_voids(session, [int(p.id) for p in payments])
             ctx.update(await _trust_context(session, staff, authz, payments))
-            # Soft receipt match suggestions for pending payments
-            from app.services.users import on as _on
-            from app.services.receipt_matching import suggest_receipt_matches
-
-            values = ctx.get("values") or {}
-            if _on(values.get("receipt_auto_match_enabled", "1")):
-                try:
-                    window = int(values.get("receipt_match_window_minutes") or 120)
-                except Exception:
-                    window = 120
-                rid_scope = None if is_platform_admin(staff) else shop_owner_id(staff)
-                matches: dict[int, list] = {}
-                for p in payments:
-                    if p.status != "pending" or not p.receipt_file_id:
-                        continue
-                    try:
-                        # A savepoint: a failed suggestion must not expire the rows the page still renders.
-                        async with session.begin_nested():
-                            matches[int(p.id)] = await suggest_receipt_matches(
-                                session,
-                                payment=p,
-                                window_minutes=window,
-                                reseller_id=rid_scope,
-                            )
-                    except Exception:  # noqa: BLE001 - suggestions are optional; the page shows the payment without them
-                        logger.warning("receipt match suggestion failed payment=%s", p.id, exc_info=True)
-                        continue
-                ctx["receipt_matches"] = matches
+            # The page's own values are empty for staff who may not open the finance settings.
+            values = ctx["values"] or await get_all_settings(session, reseller_id=shop_id)
+            ctx["receipt_matches"] = await receipt_matches_for_page(session, payments, values, shop_id=shop_id)
 
         elif tab == "delivery" and can_orders:
             from app.services.db_safe import rollback_quiet
