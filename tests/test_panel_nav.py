@@ -51,7 +51,7 @@ def active(v: NavViewer, path: str, tab: str = "") -> list[str]:
 class SidebarPerRoleTests(unittest.TestCase):
     def test_owner_sees_system_shop_and_pasarguard_sections_in_order(self) -> None:
         nav = labels(OWNER)
-        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
+        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
         self.assertEqual(nav["shop"], ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی",
                                        "پیام گروهی", "بازاریابی", "مشتری و سرویس", "تنظیمات ربات"])
         self.assertLessEqual(len(nav["shop"]), 10)
@@ -62,7 +62,7 @@ class SidebarPerRoleTests(unittest.TestCase):
         sections = build_sidebar(RESELLER, path="/home")
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
-        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
+        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
         self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
@@ -92,7 +92,7 @@ class SidebarPerRoleTests(unittest.TestCase):
     def test_pasarguard_staff_sees_only_granted_pages(self) -> None:
         nav = labels(PG_STAFF)
         self.assertNotIn("shop", nav)
-        self.assertEqual(nav["system"], ["امروز", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
+        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
         self.assertEqual(nav["pg"], ["کاربران", "هاست‌ها"])
 
     def test_no_item_appears_twice_for_any_role(self) -> None:
@@ -266,7 +266,7 @@ class BottomBarTests(unittest.TestCase):
     def test_owner_bar_holds_dashboard_plans_finance_and_users(self) -> None:
         dock = build_dock(build_sidebar(OWNER, path="/home"))
         self.assertEqual([i.key for i in dock.items], ["home", "plans", "finance", "users"])
-        self.assertEqual([i.short_label for i in dock.items], ["امروز", "پلن‌ها", "مالی", "کاربران"])
+        self.assertEqual([i.short_label for i in dock.items], ["خانه", "پلن‌ها", "مالی", "کاربران"])
 
     def test_action_center_is_not_in_the_default_bar(self) -> None:
         for v in (OWNER, RESELLER, PG_STAFF, viewer("reseller", perms=("dashboard",)), viewer("staff")):
@@ -329,7 +329,7 @@ class RenderedBottomBarTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<a href="([^"]+)" class="bottom-dock-item', bar),
                          ["/home", "/users", "/finance", "/store", "/panel-settings"])
         self.assertEqual(re.findall(r'class="bottom-dock-label">([^<]+)<', bar),
-                         ["امروز", "مشتری‌ها", "مالی", "فروشگاه", "تنظیمات"])
+                         ["خانه", "مشتری‌ها", "مالی", "فروشگاه", "تنظیمات"])
         self.assertIn('aria-current="page"', bar.split('href="/users"')[0])
         self.assertEqual(bar.count('aria-current="page"'), 1)
 

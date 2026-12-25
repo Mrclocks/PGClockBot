@@ -9,12 +9,13 @@
 </ul>
 {%- endmacro %}
 
-{# The state box of the update page (DESIGN_SYSTEM.md §6-4) with the subscription's own headline, then its bars. #}
+{# The state card (DESIGN_SYSTEM.md §6-4) with the subscription's own headline, then its bars. #}
 {% macro subscription_status(card) -%}
-<div class="upd-hero" data-tone="{{ card.tone }}">
-  <div class="upd-ver"><small>{{ card.caption }}</small><strong>{{ card.headline }}</strong></div>
-  <span class="upd-status">{{ icon('check', 'ico') }}<i aria-hidden="true"></i><span>{{ card.status }}</span></span>
-  {% if card.expires_at_iso %}<p class="upd-meta">پایان اشتراک: <bdi>{{ card.expires_at_iso | datetime }}</bdi></p>{% endif %}
+<div class="run-card" data-tone="{{ card.tone }}">
+  <small class="run-meta">{{ card.caption }}</small>
+  <strong class="run-num">{{ card.headline }}</strong>
+  <span class="run-state">{{ card.status }}</span>
+  {% if card.expires_at_iso %}<small class="run-meta">پایان اشتراک: <bdi>{{ card.expires_at_iso | datetime }}</bdi></small>{% endif %}
 </div>
 {% for label, meter in card.meters %}{{ quota_bar(meter, label) }}{% endfor %}
 {% if card.total and not card.meters %}{{ capacity_lines(card.total.gb, card.total.users) }}{% endif %}

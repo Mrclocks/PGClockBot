@@ -19,6 +19,8 @@ _TONES = frozenset({TONE_WARN, TONE_ERR, TONE_NEUTRAL})
 _ACTION_CENTER_ICONS: dict[str, str] = {
     "pending": "receipt",
     "delivery": "queue",
+    "cancellations": "ban",
+    "emergency": "time",
     "tickets": "ticket",
     "expiring": "time",
     "shop_review": "shop",

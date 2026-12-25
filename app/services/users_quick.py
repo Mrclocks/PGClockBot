@@ -13,6 +13,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, UserService
+from app.services.chat_records import keeps_sent
 from app.services.message_buttons import (
     ButtonInput,
     ButtonRules,
@@ -21,12 +22,12 @@ from app.services.message_buttons import (
     sender_screen_labels,
     shop_may_link,
 )
+from app.services.numbers import to_fa_digits
 from app.services.service_scope import list_customer_services
 from app.services.users_ops import (
     approx_expire_at,
     load_services_by_user_ids,
 )
-from app.services.chat_records import keeps_sent
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def normalize_staff_message(raw: str) -> str:
     if not text:
         raise ValueError("متن پیام خالی است")
     if len(text) > MAX_STAFF_MESSAGE_LEN:
-        raise ValueError(f"متن پیام حداکثر {MAX_STAFF_MESSAGE_LEN} کاراکتر باشد")
+        raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
     return _TAG_RE.sub("", text)
 
 
@@ -238,7 +239,7 @@ async def bulk_staff_dm(
     if not targets:
         raise ValueError("گیرنده‌ای برای ارسال نیست")
     if len(targets) > MAX_BULK_RECIPIENTS:
-        raise ValueError(f"حداکثر {MAX_BULK_RECIPIENTS} گیرنده در هر ارسال")
+        raise ValueError(f"حداکثر {to_fa_digits(MAX_BULK_RECIPIENTS)} گیرنده در هر ارسال")
 
     plain = normalize_staff_message(text)
     payload = wrap_staff_dm(html.escape(plain), actor=actor)

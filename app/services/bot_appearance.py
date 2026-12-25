@@ -12,8 +12,9 @@ from aiogram.types import BufferedInputFile, InputProfilePhotoStatic
 
 from app.services.bot_link import TOKEN_MISSING, bot_api_fault
 from app.services.link_errors import SHOP_TELEGRAM_ERRORS, TELEGRAM_ERRORS, LinkFault
-from app.services.users import set_settings_bulk
+from app.services.numbers import to_fa_digits
 from app.services.outbound_proxy import telegram_session
+from app.services.users import set_settings_bulk
 
 log = logging.getLogger(__name__)
 
@@ -49,12 +50,12 @@ def validate_appearance_form(
     short_description: str,
 ) -> str | None:
     if len(name) > NAME_MAX:
-        return f"نام ربات حداکثر {NAME_MAX} کاراکتر است"
+        return f"نام ربات حداکثر {to_fa_digits(NAME_MAX)} کاراکتر است"
     # description = empty-chat text (متن وسط); short_description = profile caption (کپشن)
     if len(description) > DESCRIPTION_MAX:
-        return f"متن وسط صفحه حداکثر {DESCRIPTION_MAX} کاراکتر است"
+        return f"متن وسط صفحه حداکثر {to_fa_digits(DESCRIPTION_MAX)} کاراکتر است"
     if len(short_description) > SHORT_DESCRIPTION_MAX:
-        return f"کپشن / درباره حداکثر {SHORT_DESCRIPTION_MAX} کاراکتر است"
+        return f"کپشن / درباره حداکثر {to_fa_digits(SHORT_DESCRIPTION_MAX)} کاراکتر است"
     return None
 
 
@@ -334,7 +335,7 @@ async def update_bot_profile_text(
     api_field, limit, label = PROFILE_TEXT_FIELDS[key]
     cleaned = (value or "").strip()
     if len(cleaned) > limit:
-        raise ValueError(f"{label} حداکثر {limit} کاراکتر است.")
+        raise ValueError(f"{label} حداکثر {to_fa_digits(limit)} کاراکتر است.")
     if not (token or "").strip():
         raise ValueError(PROFILE_NO_TOKEN)
     current = await fetch_appearance(token or "")

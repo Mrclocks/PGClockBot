@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 from aiogram.types import MessageEntity
 
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import (
     SCREEN_TEXT_KEY_PREFIXES,
     custom_emoji_html,
@@ -207,7 +208,7 @@ def validate_screen_title(text: str) -> str:
         raise ValueError("تیتر باید یک خط باشد.")
     title = " ".join(raw.split())
     if len(title) > TITLE_MAX_LENGTH:
-        raise ValueError(f"تیتر حداکثر {TITLE_MAX_LENGTH} کاراکتر است.")
+        raise ValueError(f"تیتر حداکثر {to_fa_digits(TITLE_MAX_LENGTH)} کاراکتر است.")
     if _FORBIDDEN_CHARS & set(title):
         raise ValueError("تیتر نمی‌تواند < یا > یا & داشته باشد.")
     return title
@@ -219,9 +220,9 @@ def validate_screen_caption(text: str) -> str:
     if not caption:
         raise ValueError("توضیح نمی‌تواند خالی باشد؛ برای پنهان کردن، دکمهٔ «نمایش نده» را بزنید.")
     if len(caption) > CAPTION_MAX_LENGTH:
-        raise ValueError(f"توضیح حداکثر {CAPTION_MAX_LENGTH} کاراکتر است.")
+        raise ValueError(f"توضیح حداکثر {to_fa_digits(CAPTION_MAX_LENGTH)} کاراکتر است.")
     if caption.count("\n") >= CAPTION_MAX_LINES:
-        raise ValueError(f"توضیح حداکثر {CAPTION_MAX_LINES} خط است.")
+        raise ValueError(f"توضیح حداکثر {to_fa_digits(CAPTION_MAX_LINES)} خط است.")
     return caption
 
 
@@ -242,7 +243,7 @@ _AUDIENCE_GROUPS = (
     ("a.", "تیتر و توضیح منوهای ادمین"),
     ("r.", "تیتر و توضیح منوهای نماینده"),
 )
-_TITLE_HINT = "یک خط، حداکثر 64 حرف."
+_TITLE_HINT = "یک خط، حداکثر ۶۴ حرف."
 _CAPTION_HINT = "برای پنهان شدن فقط «-» بنویسید."
 
 

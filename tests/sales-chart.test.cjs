@@ -30,22 +30,23 @@ for (const peak of [0, 1, 3, 7, 11, 37, 240]) {
 }
 assert.strictEqual(chart.niceCountScale(3).max, 4);
 
-// Oldest day at the right edge, today at the left edge, evenly spaced.
-assert.strictEqual(chart.dayX(0, 7, 600), 600);
-assert.strictEqual(chart.dayX(6, 7, 600), 0);
-assert.strictEqual(chart.dayX(3, 7, 600), 300);
+// Oldest day at the right, today at the left, each in the middle of an equal share of the width.
+assert.strictEqual(chart.dayX(0, 7, 700), 650);
+assert.strictEqual(chart.dayX(6, 7, 700), 50);
+assert.strictEqual(chart.dayX(3, 7, 700), 350);
 assert.strictEqual(chart.dayX(0, 1, 600), 300);
 
-// A monotone curve never goes above the highest or below the lowest control value.
-const points = [[0, 100], [50, 20], [100, 20], [150, 90], [200, 10]];
-const path = chart.monotonePath(points);
-const numbers = path.match(/-?\d+(\.\d+)?/g).map(Number);
-const ys = [];
-for (let i = 1; i < numbers.length; i += 2) ys.push(numbers[i]);
-assert.ok(Math.min(...ys) >= 10 - 1e-9 && Math.max(...ys) <= 100 + 1e-9, 'no overshoot');
-assert.ok(path.startsWith('M0,100'));
-assert.strictEqual(chart.monotonePath([]), '');
-assert.strictEqual(chart.monotonePath([[5, 5]]), 'M5,5');
+// Bars never touch and stay inside the plot, whatever the number of days and the width of the screen.
+for (const [count, width] of [[1, 260], [7, 260], [30, 260], [30, 900], [7, 1200]]) {
+  const size = chart.barWidth(count, width);
+  assert.ok(size <= 22 && size < width / count, `${count} days in ${width}`);
+  assert.ok(chart.dayX(count - 1, count, width) - size / 2 >= 0, 'today is not cut');
+  assert.ok(chart.dayX(0, count, width) + size / 2 <= width, 'the oldest day is not cut');
+}
+
+// A bar is as high as its figure; a day without anything is a low mark standing on the base line.
+assert.strictEqual(chart.barPath(50, 20, 100, 20), 'M40,100 V30 A10,10 0 0 1 60,30 V100 Z');
+assert.strictEqual(chart.barPath(50, 100, 100, 20), 'M40,100 V100 A10,10 0 0 1 60,100 V100 Z');
 console.log('sales-chart ok');
 
 // Traffic: the largest unit that keeps the figure at one or more, and round steps in that unit.

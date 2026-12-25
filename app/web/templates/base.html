@@ -104,9 +104,9 @@
   {%- endif -%}
   {%- endmacro %}
   <div class="shell">
-    {# Phone header: logo, brand and version, the action center and the panel search. Shown on «امروز» only; every other page has its own title there. #}
+    {# Phone header: logo, brand and version, the action center and the panel search. Shown on «خانه» only; every other page has its own title there. #}
     <header class="topbar mobile-only">
-      <a class="topbar-brand" href="/home" aria-label="امروز">
+      <a class="topbar-brand" href="/home" aria-label="خانه">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <span class="topbar-brand-text">
           <strong dir="auto">{{ brand_name }}</strong>
@@ -144,7 +144,7 @@
 
     <aside class="side" id="sidebar" aria-label="منوی اصلی">
       <div class="side-panel">
-      <a class="brand desk-only" href="/home" aria-label="امروز">
+      <a class="brand desk-only" href="/home" aria-label="خانه">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <div>
           <strong dir="auto">{{ brand_name }}</strong>
@@ -224,7 +224,7 @@
         {% set _principal_modal_open = open_detail|default(false) %}
         {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
         {% if flash_err and not open_edit and not _principal_modal_open %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
-        {# «امروز» puts it beside its own notices, as one box. #}
+        {# «خانه» puts it beside its own notices, as one box. #}
         {% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}
         {% block content %}{% endblock %}
       </div>

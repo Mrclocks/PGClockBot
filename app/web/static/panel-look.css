@@ -156,7 +156,7 @@
 .ds .card.card-flush > :is(p.muted, .card-flush-note):not(.sr-only) { margin: 0; padding: 0 var(--card-pad) var(--space-1_5); }
 .card.card-flush > .table-wrap { border-radius: var(--radius); background: var(--bg-card); }
 .card.card-flush > :not(.table-wrap, .search-bar, .card-flush-head, .table-bulk-bar, h2, h3, p, .ds-note, .card-flush-note, .list-pager, form, script) { border-radius: var(--radius); background: var(--bg-card); }
-.card.card-flush > .list-pager { padding: var(--space-1_5) 0 0; border-top: 0; }
+.card.card-flush > .list-pager { padding: var(--space-1_5) var(--card-pad) 0; border-top: 0; }
 .table-bulk-bar { margin-bottom: var(--space-1_5); padding: var(--space-1); border-bottom: 0; border-radius: var(--radius); background: var(--bg-card); }
 .table-bulk-bar .table-bulk-count { padding-inline-start: var(--space-1); }
 
@@ -413,7 +413,7 @@ html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-item *, .area-item, .area-toggle svg) { transition: none; }
 
-/* ===================================================================== 10. «امروز»: the first page
+/* ===================================================================== 10. «خانه»: the first page
    What waits for you, today's sales, making something new, a few figures, and the state of the connections. */
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .home-head h2, .home-today-title { margin: 0; font-size: var(--title-size); font-weight: 700; color: var(--foreground); }
@@ -438,14 +438,18 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .stat-spark { flex: 0 1 72px; min-width: 0; height: 28px; overflow: visible; }
 .stat-spark polyline { fill: none; stroke: var(--brand); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .home-create { margin-bottom: var(--section-gap); }
-.home-create > .hub-group-title { margin-bottom: var(--space-1); }
-.home-create-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-1_5); }
+.home-create > .group-head { margin-bottom: var(--space-1); padding-inline-end: 0; }
+/* Never more than four in a row, and no row left with one tile (home_shortcuts.py counts the columns). */
+.home-create-row { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--space-1); }
+.home-create-row[data-cols="1"] { --cols: 1; }
+.home-create-row[data-cols="2"] { --cols: 2; }
+.home-create-row[data-cols="3"] { --cols: 3; }
 .home-create-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-0);
   border-radius: var(--inner-radius);
   background: var(--bg-card);
   color: var(--foreground);
@@ -455,10 +459,25 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
   text-decoration: none;
 }
 
+/* The window that chooses them: a tile, its name, arrows while it is on, and the switch at the end of the row. */
+.ds .shortcut-list { display: flex; flex-direction: column; gap: 0; padding-block: var(--space-0); }
+.ds .shortcut-list > .shortcut-row, .ds .shortcut-row > label { margin: 0; }
+.ds .shortcut-help { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
+.shortcut-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--row-h); }
+.shortcut-row + .shortcut-row { border-top: 1px solid var(--border); }
+.shortcut-name { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-1); min-width: 0; min-height: var(--row-h); cursor: pointer; }
+.shortcut-name > span:last-child { min-width: 0; font-size: var(--fs-row); font-weight: 600; }
+.shortcut-moves { display: flex; flex: 0 0 auto; gap: var(--space-0); }
+.shortcut-moves[hidden] { display: none; }
+/* On the narrowest phones the arrows are narrower, so the names keep whole words; their height stays a full touch. */
+@media (max-width: 359px) {
+  .ds .shortcut-moves > .icon-btn { width: var(--ctl-sm-h); }
+}
+
 /* Equal figures on one line. A figure is never narrower than its amount and unit on one line, so a long amount moves
    to a line of its own instead of leaving «تومان» under the number; its note takes the width that is left. */
 .kpi-strip { display: flex; flex-wrap: wrap; gap: var(--space-1_5); margin-bottom: var(--section-gap); }
-.kpi { display: block; flex: 1 1 96px; box-sizing: border-box; min-width: max-content; padding: var(--space-2) var(--space-1_5); border-radius: var(--inner-radius); background: var(--bg-card); color: inherit; text-align: center; text-decoration: none; }
+.kpi { display: block; flex: 1 1 96px; box-sizing: border-box; min-width: max-content; padding: var(--space-2); border-radius: var(--inner-radius); background: var(--bg-card); color: inherit; text-align: start; text-decoration: none; }
 .kpi small, .kpi-d { display: block; width: 0; min-width: 100%; font-size: var(--fs-2); color: var(--muted-fg); }
 .kpi strong { display: block; margin-block: var(--space-0); font-size: var(--fs-5); line-height: 1.3; white-space: nowrap; }
 .kpi-d.up { color: var(--ok-text); }
@@ -471,7 +490,7 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .status-box .hub-row[data-state="warn"] { --st-tone: var(--warn-fg); }
 .status-box .hub-row[data-state="err"] { --st-tone: var(--destructive); }
 .status-box .hub-row[data-state="neutral"] { --st-tone: var(--muted-fg); }
-.status-box .hub-value { display: flex; align-items: center; gap: var(--space-1); }
+.status-box .hub-value { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .status-box .hub-value::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--st-tone); }
 .st { --st-tone: var(--ok); display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1) var(--card-pad); color: var(--foreground); font-size: var(--fs-3); text-decoration: none; }
 .st[data-state="warn"] { --st-tone: var(--warn-fg); }
@@ -487,12 +506,12 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 @media (hover: hover) { :is(.home-create-item, a.home-today, a.stat-card, .kpi-link, a.st):hover { background: var(--fill); } }
 
 /* ===================================================================== 11. Figures
-   Every small figure of the panel, whatever page it is on: the name above, the number under it, centred on the
-   lighter step. A figure that is a link opens its list; the chosen one is a touch lighter. */
+   Every small figure of the panel, whatever page it is on: the name above, the number under it, starting where the text
+   starts, on the lighter step. A figure that is a link opens its list; the chosen one is a touch lighter. */
 .home-panel-grid > .stat {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   gap: var(--space-0);
   box-sizing: border-box;
@@ -500,21 +519,21 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
   height: auto;
   min-height: 76px;
   max-height: none;
-  padding: var(--space-1_5) var(--space-1);
+  padding: var(--space-1_5) var(--space-2);
   border: 0;
   border-radius: var(--inner-radius);
   background: var(--bg-card);
   color: inherit;
-  text-align: center;
+  text-align: start;
   text-decoration: none;
 }
 .card .home-panel-grid > .stat { background: var(--control-bg); }
 .home-panel-grid > .stat .stat-ico { display: none; }
-.home-panel-grid > .stat strong { width: auto; margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; text-align: center; }
+.home-panel-grid > .stat strong { width: auto; margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; text-align: start; }
 .home-panel-grid { gap: var(--space-1_5); }
 .home-panel-grid > .stat .stat-top { display: block; width: 100%; }
 .home-panel-grid > .stat .stat-top > span:last-child { white-space: normal; font-size: var(--fs-2); color: var(--muted-fg); }
-.home-panel-grid > .stat small { margin: 0; text-align: center; font-size: var(--fs-2); }
+.home-panel-grid > .stat small { margin: 0; text-align: start; font-size: var(--fs-2); }
 a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* Four figures make two pairs on a phone, never three and one. */
 @media (max-width: 640px) {
@@ -740,7 +759,7 @@ form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bot
 @media (max-width: 900px) { html:has(.bottom-dock) form[data-autosave] > .actions:not([hidden]) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); } }
 /* A settings group is a title on the page and a card under it, as every other list is. */
 .settings-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.settings-group > .settings-card { margin: 0; }
+.settings-group > .card { margin: 0; }
 .group-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--lbl-h); padding-inline-end: var(--box-pad); }
 .group-head > .hub-group-title { flex: 1 1 auto; min-width: 0; }
 /* A long text on a settings page: one row that opens it (settings-text-rows.js). */

@@ -134,7 +134,7 @@
     {% call ds_sec('دسترسی‌های نماینده', sid='reseller-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true) %}
       <div id="reseller-perms-box" data-ds-perms>
         <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span>
-          <button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
+          <button type="button" class="li-tool" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh') }}پیشنهادی</button></div>
         {{ ds_perm_groups(feature_perm_groups()) }}
       </div>
     {% endcall %}

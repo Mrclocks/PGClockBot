@@ -31,8 +31,9 @@ from app.db.models import (
 from app.services import auto_renew_timing as timing
 from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
-from app.services.renewal_category import may_renew_onto, offered_plans
-from app.services.service_renewals import current_plan_of
+from app.services.renewal_category import is_other_category
+from app.services.renewal_category_settings import allows_other_category
+from app.services.service_renewals import current_plan_of, renewal_offer
 from app.services.account_hold_guard import is_service_held
 from app.services.service_freeze_guard import is_frozen
 from app.services.service_reservation_guard import assert_no_open_reservation, has_open_reservation
@@ -143,14 +144,33 @@ async def automation_choices(session: AsyncSession, service: UserService | None 
 
     plans = [p for p in await list_active_plans(session, include_trial=False) if p.price >= 0]
     if service is not None:
-        current = await current_plan_of(session, service)
-        plans = offered_plans(plans, current_plan=current)
+        plans = await _offered_renewals(session, service, plans, shop_id=current_shop_reseller_id())
     packs = await list_shop_packs(session)
     return {
         "renew": plans,
         "duration": [p for p in packs if p.kind == "duration" and valid_pack(p)],
         "volume": [p for p in packs if p.kind == "volume" and valid_pack(p)],
     }
+
+
+async def _offered_renewals(
+    session: AsyncSession, service: UserService, plans: list[Plan], *, shop_id: int | None
+) -> list[Plan]:
+    """The plans of ``plans`` the service may renew onto, by the same rule as renewing by hand.
+
+    Each is marked when it is another category's: such a renewal carries nothing over.
+    """
+    ui = await get_all_settings(session, reseller_id=int(shop_id or 0))
+    current = await current_plan_of(session, service)
+    offered = renewal_offer(plans, current_plan=current, other_category=allows_other_category(ui))
+    for plan in offered:
+        setattr(plan, timing.OTHER_CATEGORY_MARK, is_other_category(current, plan))
+    return offered
+
+
+def leaves_category(action: str, choice: object) -> bool:
+    """Whether an automatic renewal onto ``choice`` moves the service to another category."""
+    return action == "renew" and bool(getattr(choice, timing.OTHER_CATEGORY_MARK, False))
 
 
 async def automation_settings(
@@ -186,7 +206,7 @@ async def automation_settings(
                 "unavailable": bool(enabled or choice_id)
                 and await selected_choice(session, row, action) is None,
                 "choices": [
-                    {"id": c.id, "name": c.name, **displayed_quote(c).payload()}
+                    {"id": c.id, "name": c.name, "other_category": leaves_category(action, c), **displayed_quote(c).payload()}
                     for c in choices[action]
                 ],
             }
@@ -220,15 +240,10 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
     if action == "renew":
         if choice.is_trial or choice.price < 0:
             return None
-        return choice if await _renewal_allowed(session, row, choice) else None
+        service = await session.get(UserService, row.service_id)
+        offered = await _offered_renewals(session, service, [choice], shop_id=row.shop_id) if service else []
+        return choice if offered else None
     return choice if choice.kind == action and valid_pack(choice) else None
-
-
-async def _renewal_allowed(session: AsyncSession, row: ServiceAutomation, choice: Plan) -> bool:
-    """Only a plan of the service's own category (renewal_category)."""
-    service = await session.get(UserService, row.service_id)
-    current = await current_plan_of(session, service) if service is not None else None
-    return may_renew_onto(current, choice)
 
 
 async def claim_automation(session: AsyncSession, service_id: int) -> str | None:

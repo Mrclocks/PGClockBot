@@ -41,9 +41,11 @@ class HandSaleBotTests(DepositBotCase):
             await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == SHOP).values(pg_admin_username="shop41"))
             await session.commit()
 
-    async def test_the_shop_home_opens_it_and_a_receipt_becomes_an_account(self) -> None:
+    async def test_the_shops_sales_group_opens_it_and_a_receipt_becomes_an_account(self) -> None:
         await self.prepare()
         await self.tap("nv:res:home")
+        self.assertNotIn("dep:n", self.data())
+        await self.tap("nv:res:grp:sales")
         self.assertIn("dep:n", self.data())
         await self.tap("dep:n")
         await self.sim.type(PHOTO_ONLY)
@@ -120,7 +122,9 @@ class HandSaleBotTests(DepositBotCase):
             await self.tap(data)
         self.assertEqual((await self.records(), self.panel.calls), ([], []))
 
-    async def test_the_owner_finds_it_on_the_admin_home(self) -> None:
+    async def test_the_owner_finds_it_under_sales_and_plans(self) -> None:
         await self.open_platform()
         await self.tap("nv:adm:home")
+        self.assertNotIn("dep:n", self.data())
+        await self.tap("nv:adm:plans")
         self.assertIn("dep:n", self.data())

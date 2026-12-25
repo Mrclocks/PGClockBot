@@ -45,6 +45,7 @@ from app.api.login_guard import client_ip as _client_ip
 from app.api.maintenance_pages import register_maintenance_pages
 from app.api.marketing_pages import register_marketing_pages
 from app.api.nav_pages import nav_for_request, register_nav_pages
+from app.api.home_shortcuts import register_home_shortcuts
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.notify_bot_pages import register_notify_bot_pages
 from app.api.order_purge_pages import register_order_purge_pages
@@ -1742,6 +1743,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_trial_reset_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
     register_login_brand(app, session_factory=SessionLocal)
+    register_home_shortcuts(app, require_staff=require_staff, get_db=get_db, render=render)
     register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_assign_pages(app, require_staff=require_staff, get_db=get_db)
