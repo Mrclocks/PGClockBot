@@ -16,6 +16,7 @@ from app.db.models import BotUser, ResellerProfile, ShopStaffAction
 from app.services import assistant_settings, maintenance
 from app.services.updates import local_version
 from app.services import users as users_service
+from app.services.users import set_setting
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 
