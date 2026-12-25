@@ -6900,6 +6900,7 @@ tr.is-unread td { background: var(--warn-wash); }
 html[data-theme="light"] tr.is-unread td {
   background: var(--warn-wash);
 }
+.ticket-msg > .btn { margin-top: var(--space-1); }
 .ticket-attach {
   display: inline-flex;
   align-items: center;
