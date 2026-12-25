@@ -235,6 +235,12 @@ def _filtered(query: Select, scope: int | None, filters: CustomerFilter, stats) 
     return query
 
 
+async def _count(session: AsyncSession, scope: int | None, filters: CustomerFilter, now: datetime) -> int:
+    # The sort does not change how many there are, so the services are only read for a filter that needs them.
+    stats = _service_stats(scope, now) if filters.ops in FILTER_KEYS else None
+    return int(await session.scalar(_filtered(select(func.count()).select_from(BotUser), scope, filters, stats)) or 0)
+
+
 async def customer_page(
     session: AsyncSession,
     *,
@@ -244,16 +250,20 @@ async def customer_page(
     size: int,
     filters: CustomerFilter | None = None,
     now: datetime | None = None,
+    total: int | None = None,
 ) -> CustomerPage:
-    """Page ``page`` (0-based) of the shop's customers in ``sort`` order; a page past the end shows the last."""
+    """Page ``page`` (0-based) of the shop's customers in ``sort`` order; a page past the end shows the last.
+
+    ``total`` is how many customers ``filters`` holds when the caller has counted them already.
+    """
     scope = normalize_shop_id(shop_id)
     sort = parse_sort(sort, options=WEB_SORT_OPTIONS)
     filters = filters or CustomerFilter()
     now = now or datetime.now(timezone.utc)
     needs_stats = sort == SORT_URGENT or filters.ops in FILTER_KEYS
     stats = _service_stats(scope, now) if needs_stats else None
-    counted = _filtered(select(func.count()).select_from(BotUser), scope, filters, stats)
-    total = int(await session.scalar(counted) or 0)
+    if total is None:
+        total = await _count(session, scope, filters, now)
     count = max(1, -(-total // size))
     index = min(max(0, int(page)), count - 1)
     query = _ordered(_filtered(select(BotUser), scope, filters, stats), sort, scope, now, stats)
