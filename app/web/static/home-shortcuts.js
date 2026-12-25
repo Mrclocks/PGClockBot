@@ -1,5 +1,5 @@
 /* «میان‌بر» on the home page: a switch or an arrow in its window is saved at once, and the tiles behind it follow. The
-   rows are the order: the tiles stand as the rows that are on. A change that was not saved goes back. */
+   rows that are on stand first, and their order is the order of the tiles. A change that was not saved goes back. */
 (function (root) {
   "use strict";
 
@@ -32,6 +32,32 @@
       row.querySelector('[data-step="-1"]').disabled = at === 0;
       row.querySelector('[data-step="1"]').disabled = at === on.length - 1;
     });
+  }
+
+  function place(row) { return Number(row.dataset.place); }
+
+  /** Puts the rows in this order; each one that moves slides there from where it was. */
+  function lay(order) {
+    var from = order.map(function (row) { return row.getBoundingClientRect().top; });
+    order.forEach(function (row) { list.append(row); });
+    order.forEach(function (row, index) {
+      var away = from[index] - row.getBoundingClientRect().top;
+      if (!away) return;
+      row.style.transition = "none";
+      row.style.transform = "translateY(" + away + "px)";
+    });
+    void list.offsetHeight;
+    order.forEach(function (row) { row.style.transition = row.style.transform = ""; });
+  }
+
+  /** What is on stands first, the last one turned on at its end; the rest wait below in their own order. */
+  function gather(changed) {
+    var on = chosen().filter(function (row) { return row !== changed; });
+    if (box(changed).checked) on.push(changed);
+    lay(on.concat(rows().filter(function (row) { return on.indexOf(row) === -1; })
+      .sort(function (a, b) { return place(a) - place(b); })));
+    // Moving a node drops its focus.
+    box(changed).focus({ preventScroll: true });
   }
 
   function goBack() {
@@ -84,7 +110,11 @@
   }
 
   form.addEventListener("submit", function (event) { event.preventDefault(); });
-  form.addEventListener("change", function () { dress(); save(); });
+  form.addEventListener("change", function (event) {
+    gather(event.target.closest("[data-shortcut-row]"));
+    dress();
+    save();
+  });
   form.addEventListener("click", function (event) {
     var button = event.target.closest("[data-step]"), row = button && button.closest("[data-shortcut-row]");
     if (!row || !move(row, Number(button.dataset.step))) return;

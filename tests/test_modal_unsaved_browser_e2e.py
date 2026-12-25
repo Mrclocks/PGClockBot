@@ -75,6 +75,13 @@ class ModalUnsavedE2E(unittest.TestCase):
                 self.page.click("#open")
                 self.page.wait_for_selector("#modal-x.open")
 
+    def test_a_form_that_stores_every_change_at_once_closes_without_a_question(self) -> None:
+        self.page.evaluate("document.querySelector('#modal-x form').setAttribute('data-saves-itself', '')")
+        self.page.fill("#name", "طلایی")
+        self.page.click("#close")
+        self.assertFalse(self.is_open("modal-x"))
+        self.assertFalse(self.is_open("modal-confirm"))
+
     def test_an_edit_that_was_undone_is_not_an_edit(self) -> None:
         self.page.click("#name")
         self.page.fill("#name", "طلایی")

@@ -224,10 +224,7 @@
         </header>
         {% if m.body %}<p class="ticket-msg-body">{{ m.body }}</p>{% endif %}
         {% if m.attachment_path %}
-        <a class="ticket-attach" href="/tickets/panel/{{ t.id }}/attachment/{{ m.id }}" rel="noopener">
-          {{ icon('external', 'ico') }}
-          <span>{{ m.attachment_name or 'دانلود پیوست' }}</span>
-        </a>
+        <a class="btn btn-ghost btn-sm" href="/tickets/panel/{{ t.id }}/attachment/{{ m.id }}" rel="noopener">{{ icon('download', 'btn-ico') }}<span dir="auto">{{ m.attachment_name or 'دانلود پیوست' }}</span></a>
         {% endif %}
       </article>
       {% endfor %}
