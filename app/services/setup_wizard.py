@@ -29,26 +29,6 @@ SETUP_GATE_TTL_SEC = 15 * 60
 # A wizard step that waits for another server may keep its own link open, but never longer than this.
 SETUP_GATE_MAX_SEC = 4 * 60 * 60
 
-# Keys the wizard may write; unknown keys in .env are preserved on merge.
-WIZARD_ENV_KEYS = (
-    "BOT_TOKEN",
-    "BOT_USERNAME",
-    "ADMIN_IDS",
-    "PG_BASE_URL",
-    "PG_SUBSCRIPTION_PATH",
-    "PG_USERNAME",
-    "PG_PASSWORD",
-    "PG_API_KEY",
-    "WEB_HOST",
-    "WEB_PORT",
-    "WEB_SECRET",
-    "PUBLIC_BASE_URL",
-    "CURRENCY",
-    "WEBHOOK_URL",
-    "WEBHOOK_PATH",
-)
-
-
 def _ensure_data_dir() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 

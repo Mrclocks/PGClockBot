@@ -24,8 +24,6 @@ Loader = Callable[..., Awaitable[list[Item]]]
 Saver = Callable[..., Awaitable[list[Item]]]
 
 TEXT_MAX = 128
-NETWORK_MAX = 32
-ADDRESS_MAX = 256
 _ASSET = re.compile(r"^[A-Za-z0-9]{2,16}$")
 _NETWORK = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 _ADDRESS = re.compile(r"^[A-Za-z0-9:_-]{8,256}$")

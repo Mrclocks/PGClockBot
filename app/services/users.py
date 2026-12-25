@@ -1532,7 +1532,6 @@ PANEL_SETTINGS_TABS: list[tuple[str, str]] = [
     ("update", "آپدیت"),
 ]
 PANEL_SETTINGS_KEYS = {t[0] for t in PANEL_SETTINGS_TABS}
-ALL_SETTINGS_TABS: list[tuple[str, str]] = [*SETTINGS_TABS, *PANEL_SETTINGS_TABS]
 
 BUTTON_LABELS_GROUP = "متن دکمه‌های منو"
 

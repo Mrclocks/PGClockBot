@@ -20,8 +20,6 @@ from app.services.settings_hub import HubRow, HubSection
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 TOOLS_LIST_HREF = "/tools"
-TOOLS_TITLE = "ابزار و پاکسازی"
-TOOLS_ICON = "tools"
 
 SERVICE_CLEANUP = "service_cleanup"
 ORDER_CLEANUP = "order_cleanup"

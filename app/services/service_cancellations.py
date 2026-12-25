@@ -310,10 +310,6 @@ async def pending_cancellation_count(session, shop_id) -> int:
     )
 
 
-async def has_pending_cancellations(session, shop_id) -> bool:
-    return (await pending_cancellation_count(session, shop_id)) > 0
-
-
 async def list_cancellation_requests(session, shop_id, *, before: int | None = None, limit: int = 50):
     """Shop-scoped cancellation rows newest-first. Returns (rows, next_before)."""
     limit = max(1, min(int(limit), 100))

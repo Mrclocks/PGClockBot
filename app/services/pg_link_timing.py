@@ -127,16 +127,17 @@ async def attach_trace(request: httpx.Request) -> None:
     request.extensions["trace"] = _RequestTrace(endpoint_label(request.method, request.url.path))
 
 
-def _percentile(values: list[float], fraction: float) -> int | None:
+def percentile(values: list[float], fraction: float) -> int | None:
     if not values:
         return None
     ordered = sorted(values)
+    # Nearest-rank percentile.
     index = min(len(ordered) - 1, max(0, math.ceil(fraction * len(ordered)) - 1))
     return round(ordered[index])
 
 
 def _phase(values: list[float]) -> dict[str, int | None]:
-    return {"p50_ms": _percentile(values, 0.5), "p95_ms": _percentile(values, 0.95), "count": len(values)}
+    return {"p50_ms": percentile(values, 0.5), "p95_ms": percentile(values, 0.95), "count": len(values)}
 
 
 def _slowest_endpoints(samples: list[TimingSample]) -> list[dict[str, Any]]:
