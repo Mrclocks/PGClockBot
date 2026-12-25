@@ -21,10 +21,10 @@ class AdminResetTests(unittest.IsolatedAsyncioTestCase):
         await _client({"id": 7, "username": "shop"}, request).reset_admin_usage("shop")
         request.assert_awaited_once_with("POST", "/api/admin/by-id/7/reset")
 
-    async def test_falls_back_to_the_username_routes_on_not_found(self) -> None:
-        request = AsyncMock(side_effect=[PasarGuardError("x", 404), PasarGuardError("x", 405), {}])
+    async def test_falls_back_to_the_username_route_on_not_found(self) -> None:
+        request = AsyncMock(side_effect=[PasarGuardError("x", 404), {}])
         await _client({"id": 7, "username": "a b/c"}, request).reset_admin_usage("a b/c")
-        self.assertEqual(request.await_args_list[-1].args[1], "/api/admin/a%20b%2Fc/reset")
+        self.assertEqual(request.await_args_list[-1].args[1], "/api/admin/by-username/a%20b%2Fc/reset")
 
     async def test_a_refusal_is_not_retried_on_another_route(self) -> None:
         request = AsyncMock(side_effect=PasarGuardError("no permission", 403))

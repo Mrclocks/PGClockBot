@@ -137,7 +137,7 @@ class UsageClientTests(unittest.IsolatedAsyncioTestCase):
         client = PasarGuardClient.__new__(PasarGuardClient)
         client.request = AsyncMock(return_value={})
         await client.get_admin_usage("a/../b?x", period="day")
-        self.assertEqual(client.request.call_args.args, ("GET", "/api/admin/a%2F..%2Fb%3Fx/usage"))
+        self.assertEqual(client.request.call_args.args, ("GET", "/api/admin/by-username/a%2F..%2Fb%3Fx/usage"))
 
 
 if __name__ == "__main__":
