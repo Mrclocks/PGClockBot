@@ -116,6 +116,27 @@ class PspCheckoutTakeoverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first.id, first.checkout_url), (second.id, second.checkout_url))
         self.assertEqual(await self._rows(), 1)
 
+    async def test_the_losing_retry_does_not_block_the_winner_from_saving_its_link(self) -> None:
+        await self._checkout()
+        await self._set_attempt(status=SettlementStatus.FAILED.value, age_seconds=5)
+        self.provider.calls = 0
+        claim = payment_settlement._take_over_psp_settlement
+        both_read = asyncio.Barrier(2)
+
+        async def overlapping_claim(session, existing, fields):
+            await both_read.wait()
+            claimed = await claim(session, existing, fields)
+            if claimed is not None:
+                # Keep the claim uncommitted until the other request waits on the same row.
+                await asyncio.sleep(0.3)
+            return claimed
+
+        with patch.object(payment_settlement, "_take_over_psp_settlement", overlapping_claim):
+            first, second = await asyncio.gather(self._checkout(), self._checkout())
+
+        self.assertEqual(self.provider.calls, 1)
+        self.assertEqual((first.id, first.checkout_url), (second.id, second.checkout_url))
+
     async def test_an_attempt_still_waiting_for_its_link_is_not_taken_over(self) -> None:
         await self._checkout()
         await self._set_attempt(status=SettlementStatus.CREATED.value, age_seconds=5)
