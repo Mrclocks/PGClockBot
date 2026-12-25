@@ -332,10 +332,10 @@
     </form>
     <form method="post" action="/tickets/bot/{{ t.id }}/note" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <details class="ds-acc">
-        <summary><span class="ds-acc-title">یادداشت داخلی</span>{{ icon('chev', 'ds-chev') }}</summary>
-        <div class="form-stack">
+      <section class="ds-sec ds-sec-first"><div class="fold-list">
+      <details class="ds-fold">
+        <summary><span class="ds-fold-copy"><strong>یادداشت داخلی</strong></span><span class="ds-fold-chev" aria-hidden="true">{{ icon('chev-down') }}</span></summary>
+        <div class="ds-card form-stack">
           <label class="form-field">متن یادداشت
             <textarea name="body" rows="2" required maxlength="2000"></textarea>
             <small class="muted">فقط پشتیبان‌ها می‌بینند.</small>
