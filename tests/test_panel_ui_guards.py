@@ -115,7 +115,7 @@ class FieldHintAndPlaceholderTests(unittest.TestCase):
         ap = (ROOT / "app/web/templates/_settings_appearance.html").read_text(encoding="utf-8")
         self.assertIn("image-setting", ap)
         # The profile photo says its one limit inside the upload box, and only there.
-        self.assertRegex(ap, r'(?s)<strong>عکس پروفایل</strong>\s*<label class="file-label upload-box">.*فقط JPG')
+        self.assertRegex(ap, r"(?s)<label class=\"upload-box\">.*upload_face\('عکس پروفایل', 'فقط JPG'")
         self.assertEqual(ap.count("فقط JPG"), 1)
 
         pwa = (ROOT / "app/web/templates/_settings_pwa.html").read_text(encoding="utf-8")

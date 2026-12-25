@@ -33,7 +33,7 @@
 {% endif %}
 {% include "_finance_settings.html" %}
 {% else %}
-{% call(slot) page_header('coins', 'مالی', help='finance') %}
+{% call(slot) page_header('coins', 'مالی', help='finance', own_search=finance_tab not in ('reports', 'automation')) %}
   {%- if slot == 'primary' and has_finance_settings %}
   <a class="btn btn-ghost page-act-icon" href="/finance?tab={{ finance_tab }}&settings=list">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}
@@ -361,7 +361,7 @@
 
 {% elif finance_tab == 'delivery' and can_orders %}
 {% if stuck_only_order_ids or delivery_failures %}
-<div class="ds-note">{{ ico('info') }}<span>«ادامه تحویل» سرویس را می‌سازد یا تمدید می‌کند. «ارسال مجدد پیام» فقط پیام را دوباره می‌فرستد. «حذف از لیست» فقط همین ردیف را برمی‌دارد و سفارش عوض نمی‌شود.</span></div>
+<div class="ds-note ds-note--page">{{ ico('info') }}<span>«ادامه تحویل» سرویس را می‌سازد یا تمدید می‌کند. «ارسال مجدد پیام» فقط پیام را دوباره می‌فرستد. «حذف از لیست» فقط همین ردیف را برمی‌دارد و سفارش عوض نمی‌شود.</span></div>
 {% endif %}
 <div class="card card-flush">
   {{ table_bulk_bar('/finance/delivery/bulk-action', [
@@ -397,11 +397,12 @@
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'stuck' }}">
           <span class="li-only">سفارش {{ oid | fa }}</span>
           {% set why = (stuck_reasons or {}).get(oid) %}
-          <span class="badge warn badge-inline" title="{{ diag.detail_fa if diag else '' }}">{{ why.kind if why else (diag.label_fa if diag else 'تحویل ناقص') }}</span>
+          <span class="li-note">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</span>
+          <span class="badge warn badge-inline li-hide" title="{{ diag.detail_fa if diag else '' }}">{{ why.kind if why else (diag.label_fa if diag else 'تحویل ناقص') }}</span>
           {% set renewed = (renewal_services or {}).get(oid) %}
-          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
+          {% if renewed %}<small class="muted text-block li-hide">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
-          <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
+          <small class="muted text-block li-hide">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
         <td class="mono li-value" data-sort-value="0"></td>
@@ -416,7 +417,6 @@
             {{ stuck_close_actions(oid, (stuck_reasons or {}).get(oid)) }}
           {% endcall %}
         </td>
-        <td class="li-more li-note">{{ why.reason if why else 'پرداخت شده ولی سرویسی ساخته نشد' }}</td>
       </tr>
     {% endfor %}
     {% for f in delivery_failures %}
@@ -431,19 +431,20 @@
         <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}</td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'fail' }}">
           <span class="li-only">سفارش {{ f.order_id | fa }}</span>
+          <span class="li-note">{{ (failure_reasons or {}).get(f.id) or 'علت مشخص نیست' }}</span>
           {% if diag and diag.kind == 'approved_resend' %}
-          <span class="badge pending badge-inline" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
+          <span class="badge pending badge-inline li-hide" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
           {% elif diag and diag.kind == 'approved_fulfill' %}
-          <span class="badge warn badge-inline" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
+          <span class="badge warn badge-inline li-hide" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
           {% elif diag %}
-          <span class="badge neutral badge-inline" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
+          <span class="badge neutral badge-inline li-hide" title="{{ diag.detail_fa }}">{{ diag.label_fa }}</span>
           {% else %}
-          <span class="badge warn badge-inline">تحویل ناموفق</span>
+          <span class="badge warn badge-inline li-hide">تحویل ناموفق</span>
           {% endif %}
           {% set renewed = (renewal_services or {}).get(f.order_id) %}
-          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
+          {% if renewed %}<small class="muted text-block li-hide">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
-          <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
+          <small class="muted text-block li-hide">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
         </td>
         <td class="mono li-value" data-sort-value="{{ f.attempts }}"><span class="li-only">تلاش </span>{{ f.attempts | num }}</td>
@@ -467,7 +468,6 @@
           {% endcall %}
         </td>
         {#- A sentence of ours (delivery_failure_reasons.py); the stored error may name the panel or the database. -#}
-        <td class="li-more li-note">{{ (failure_reasons or {}).get(f.id) or 'علت مشخص نیست' }}</td>
       </tr>
     {% else %}
       {% if not (stuck_only_order_ids or []) %}

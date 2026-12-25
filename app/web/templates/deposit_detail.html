@@ -36,7 +36,7 @@
 {% endcall %}
 
 <div class="card">
-  <ul class="bc-lines">
+  <ul class="bc-lines deposit-lines">
     {{ line('مبلغ', (record.amount | money) ~ ' تومان') }}
     {{ line('وضعیت', deposit_badge(record) | striptags) }}
     {{ line('منبع', 'ثبت دستی' if is_manual else 'ربات، پرداخت ' ~ (record.payment_ref | fa)) }}

@@ -156,7 +156,8 @@
   function separate(copy) {
     Array.prototype.filter.call(copy.children, function (part) { return !isEmptyText(part.textContent); }).forEach(function (part, index) {
       var before = part.previousSibling;
-      if (index && !(before && before.nodeType === 3 && before.textContent.trim())) part.before(' · ');
+      var hasOwnLine = part.matches('.text-block');
+      if (index && !hasOwnLine && !(before && before.nodeType === 3 && before.textContent.trim())) part.before(' · ');
     });
   }
 

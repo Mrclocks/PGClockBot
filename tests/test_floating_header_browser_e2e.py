@@ -26,8 +26,10 @@ STATIC = ROOT / "app" / "web" / "static"
 PHONE = {"width": 390, "height": 844}
 DOCK_H = 54
 GAP = 8
-# How much of the glass is its own colour, per theme (--dock-glass-bg).
-GLASS_ALPHA = {"dark": 0.86, "light": 0.86}
+# The glass is thin enough to see the blurred page through it, and thick enough to stay a surface (--dock-glass-bg).
+GLASS_ALPHA = (0.3, 0.65)
+# Text on the glass keeps this contrast, whatever colour slides under it.
+READABLE = 7
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
 
 # The markup page_header() renders for a primary action and «⋯» (macros.html), added to the settings header.
@@ -47,7 +49,7 @@ BOX = """(sel) => {
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height, display: cs.display,
-           visibility: cs.visibility, background: cs.backgroundColor, blur: cs.backdropFilter,
+           visibility: cs.visibility, background: cs.backgroundImage === 'none' ? cs.backgroundColor : cs.backgroundImage, blur: cs.backdropFilter,
            shadow: cs.boxShadow, clip: cs.clipPath, name: cs.viewTransitionName, color: cs.color,
            border: cs.borderTopColor, radius: cs.borderTopLeftRadius };
 }"""
@@ -101,7 +103,16 @@ BRIGHTEST = """async ([src, sel]) => {
 
 
 # The distance between the strongest and the weakest colour channel at the top middle of a shape, in a screenshot.
-TINT = """async ([src, sel]) => {
+PIXEL = """async (src) => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 30, 40, 1, 1, 0, 0, 1, 1);
+  return [...ctx.getImageData(0, 0, 1, 1).data];
+}"""
+READS = """async ([src, sel]) => {
   const img = new Image();
   img.src = src;
   await img.decode();
@@ -110,9 +121,15 @@ TINT = """async ([src, sel]) => {
   canvas.height = img.height;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0);
-  const r = document.querySelector(sel).getBoundingClientRect();
-  const [red, green, blue] = ctx.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + 4), 1, 1).data;
-  return Math.max(red, green, blue) - Math.min(red, green, blue);
+  const el = document.querySelector(sel), r = el.getBoundingClientRect();
+  const light = (color) => { const [red, green, blue] = [...color].slice(0, 3).map((part) => part / 255)
+    .map((part) => part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue; };
+  const glass = light(ctx.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + 4), 1, 1).data);
+  ctx.fillStyle = getComputedStyle(document.body).color;
+  ctx.fillRect(0, 0, 1, 1);
+  const text = light(ctx.getImageData(0, 0, 1, 1).data);
+  return (Math.max(glass, text) + 0.05) / (Math.min(glass, text) + 0.05);
 }"""
 
 
@@ -169,6 +186,13 @@ FAKE_VIEWPORT = """() => {
   Object.defineProperty(window, 'visualViewport', { value: target, configurable: true });
   window.__viewport = target;
 }"""
+
+
+def _is_glass(box: dict) -> bool:
+    """A blurred shape whose every colour lets the page behind it through, within the range of the design."""
+    colours = re.findall(r"rgba?\([^)]*\)", box["background"])
+    low, high = GLASS_ALPHA
+    return "blur(" in box["blur"] and bool(colours) and all(low <= _alpha(colour) <= high for colour in colours)
 
 
 def _alpha(color: str) -> float:
@@ -288,7 +312,9 @@ class FloatingHeaderTests(unittest.TestCase):
 
         for theme in ("light", "dark"):
             rows = self._run(probe, theme=theme)
-            self.assertEqual(rows["edge"], [rows["page"]] * len(rows["edge"]), f"{theme}: {rows}")
+            # The page fades out along this edge, and a fade is drawn with one step of noise.
+            for value in rows["edge"]:
+                self.assertAlmostEqual(value, rows["page"], delta=1, msg=f"{theme}: {rows}")
 
     def test_the_folded_brand_keeps_a_whole_circle_edge(self) -> None:
         def probe(page):
@@ -310,10 +336,10 @@ class FloatingHeaderTests(unittest.TestCase):
         # glass comes back after a page transition.
         def probe(page):
             page.evaluate(ACTIONS) if page.query_selector('.page-head[data-page-head="capsule"]') else None
-            live = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
+            live = page.evaluate(PIXEL, "data:image/png;base64," + base64.b64encode(page.screenshot()).decode())
             page.evaluate("() => document.documentElement.classList.add('hdr-swapping')")
             page.wait_for_timeout(50)
-            shot = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
+            shot = page.evaluate(PIXEL, "data:image/png;base64," + base64.b64encode(page.screenshot()).decode())
             shapes = {sel: page.evaluate(BOX, sel) for sel in SHAPES if page.query_selector(sel)
                       and page.evaluate("(sel) => document.querySelector(sel).checkVisibility()", sel)}
             return live, shot, shapes
@@ -324,27 +350,41 @@ class FloatingHeaderTests(unittest.TestCase):
                 # The bottom bar, over the page's content, keeps its live glass: its transition layer carries the
                 # blur (tests/test_header_motion_browser_e2e.py).
                 bar = shapes.pop(".bottom-dock-bar")
-                self.assertAlmostEqual(_alpha(bar["background"]), GLASS_ALPHA[theme], places=2, msg=theme)
-                self.assertNotEqual(bar["blur"], "none", theme)
+                self.assertTrue(_is_glass(bar), f"{theme}: {bar}")
                 self.assertGreaterEqual(len(shapes), 3)
                 for sel, box in shapes.items():
-                    self.assertEqual(_alpha(box["background"]), 1, f"{theme}: {sel} is opaque while pictured")
+                    colours = re.findall(r"rgba?\([^)]*\)", box["background"])
+                    self.assertEqual({_alpha(colour) for colour in colours}, {1.0}, f"{theme}: {sel} is opaque while pictured")
                     self.assertEqual(box["blur"], "none", f"{theme}: {sel}")
-                self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
+                for before, after in zip(live, swapping, strict=True):
+                    self.assertAlmostEqual(before, after, delta=1, msg=f"{theme}: the same colour as the live glass at the top of the page")
 
     def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:
         shapes = (".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".bottom-dock-bar")
         for theme in ("dark", "light"):
             got = self._run(lambda page: {sel: page.evaluate(BOX, sel) for sel in shapes}, theme=theme)
             bar = got[".bottom-dock-bar"]
-            self.assertAlmostEqual(_alpha(bar["background"]), GLASS_ALPHA[theme], places=2, msg=f"{theme}: bar glass")
-            self.assertNotEqual(bar["blur"], "none", theme)
+            self.assertTrue(_is_glass(bar), f"{theme}: {bar}")
             for sel in shapes:
                 self.assertEqual(got[sel]["background"], bar["background"], f"{theme}: {sel} glass")
                 self.assertEqual(got[sel]["blur"], bar["blur"], f"{theme}: {sel} blur")
 
-    def test_a_solid_button_behind_the_bar_does_not_colour_it(self) -> None:
-        """How far the channels of one bar pixel stand apart with the default blue right behind the whole bar."""
+    def test_the_assistant_button_has_the_height_and_the_glass_of_the_header_and_the_bar(self) -> None:
+        sheet = (STATIC / "assistant-button.css").as_uri()
+        shapes = (".bottom-dock-bar", ".topbar-brand", ".asst-btn")
+        for width in (320, 390, 820):
+            def probe(page):
+                page.add_style_tag(url=sheet)
+                page.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<button class=\"asst-btn\"></button>')")
+                return [page.evaluate(BOX, sel) for sel in shapes]
+
+            for box in self._run(probe, theme="light", viewport={"width": width, "height": 844}):
+                with self.subTest(width=width):
+                    self.assertEqual(box["height"], DOCK_H)
+                    self.assertTrue(_is_glass(box), box)
+
+    def test_text_on_the_bar_stays_readable_over_a_solid_button(self) -> None:
+        """The contrast of the page's text on the bar with the default blue right behind the whole bar."""
         def probe(page):
             page.evaluate("""() => {
               const slab = document.createElement('div');
@@ -352,10 +392,10 @@ class FloatingHeaderTests(unittest.TestCase):
               document.body.append(slab);
             }""")
             shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
-            return page.evaluate(TINT, [shot, ".bottom-dock-bar"])
+            return page.evaluate(READS, [shot, ".bottom-dock-bar"])
 
         for theme in ("dark", "light"):
-            self.assertLess(self._run(probe, theme=theme), 45, theme)
+            self.assertGreaterEqual(self._run(probe, theme=theme), READABLE, theme)
 
     def test_reduced_transparency_makes_the_shared_glass_solid(self) -> None:
         def probe(page):

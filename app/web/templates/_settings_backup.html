@@ -1,6 +1,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import flash_warn_icon, row_actions %}
 {% from "_ds.html" import ico, ds_modal_head, ds_sec, ds_switch, ds_foot %}
+{% from "_upload_box.html" import upload_face %}
 {% set st = restore_status or {} %}
 {% set restore_ops = st.state == 'running' or st.awaiting_restart or st.state == 'error' or st.restart_required %}
 {% set section = 'restore' if (restore_ops or request.query_params.get('section') == 'restore') else 'backup' %}
@@ -20,9 +21,7 @@
   <form method="post" action="/settings/shop-import" enctype="multipart/form-data" class="form-stack">
     <label class="upload-box">
       <input type="file" name="file" accept=".json,application/json" required />
-      <span class="upload-box-plus" aria-hidden="true">+</span>
-      <span class="upload-box-title">انتخاب فایل JSON</span>
-      <span class="upload-box-hint muted">خروجی قبلی را اینجا رها کنید</span>
+      {{ upload_face('فایل JSON', 'خروجی قبلی را اینجا رها کنید', 'انتخاب فایل', kind='file') }}
     </label>
     <label class="ui-switch-row">
       <span class="ui-switch-copy"><strong>جایگزینی پلن‌های فعلی</strong><small>اگر خاموش باشد فقط اضافه می‌شود</small></span>
@@ -320,11 +319,7 @@
     <p class="muted update-card-caption">فایل <span dir="ltr">.zip</span> یا <span dir="ltr">.zip.enc</span> تا ۵۰۰ مگابایت. فایل بزرگ‌تر را از منوی <code dir="ltr">pgclock.sh</code> برگردانید.</p>
     <label class="upload-box">
       <input type="file" name="file" accept=".zip,.enc,application/zip" required />
-      <span class="upload-box-plus" aria-hidden="true">+</span>
-      <span class="upload-box-title">انتخاب فایل بکاپ</span>
-      <span class="upload-box-hint muted">فایل بکاپ را انتخاب کنید یا اینجا رها کنید</span>
-      <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-      <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+      {{ upload_face('فایل بکاپ', 'فایل بکاپ را انتخاب کنید یا اینجا رها کنید', 'انتخاب فایل', kind='file') }}
     </label>
     <div class="settings-grid">
       <div class="setting-item full">

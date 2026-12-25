@@ -3,6 +3,7 @@
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}پیام گروهی{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
@@ -171,13 +172,9 @@
 
     {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
     {% call ds_sec('عکس یا ویدیو', side=media_side) %}
-      <label class="file-label upload-box">
+      <label class="upload-box">
         <input name="media" id="bc-media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" data-bc-media />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
-        <span class="upload-box-hint muted">عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-        <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+        {{ upload_face('فایلی انتخاب نشده', 'عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت', 'انتخاب عکس یا ویدیو') }}
       </label>
       <button type="button" class="btn btn-ghost btn-sm" data-bc-media-clear hidden>{{ icon('trash', 'btn-ico') }}حذف فایل</button>
       <small class="muted">متن زیر فایل می‌آید؛ حداکثر {{ caption_max|default(1024) | fa }} حرف.</small>

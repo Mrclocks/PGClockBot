@@ -1,0 +1,52 @@
+{# «نصب روی گوشی»: one row on the first page after signing in, and the window with the steps for this device
+   (DESIGN_SYSTEM.md §7-7). Both stay hidden until install-hint.js says that the panel can be installed here; it also
+   remembers «بستن» for 30 days. The page that shows the row also calls install_window(), outside any part that the
+   page draws again. #}
+{% from "_icons.html" import icon, icon_tile %}
+{% from "_ds.html" import ds_modal_head %}
+
+{% macro install_card() -%}
+<section class="ds install-hint" aria-label="نصب پنل روی این دستگاه">
+  <div class="hub-list"><div class="hub-row">
+    {{ icon_tile('phone', class_name='hub-ico') }}
+    <span class="hub-text"><span class="hub-label">نصب پنل</span><span class="hub-desc">مثل یک اپ، بدون نوار مرورگر</span></span>
+    <button type="button" class="btn btn-sm" data-install-open>{{ icon('download', 'btn-ico') }}نصب</button>
+    <button type="button" class="icon-btn install-hint-close" data-install-close aria-label="بستن پیشنهاد نصب">{{ icon('close') }}</button>
+  </div></div>
+</section>
+{%- endmacro %}
+
+{% macro install_steps(platform, steps) -%}
+<ol class="install-steps" data-install-steps="{{ platform }}" hidden>
+  {%- for icon_name, title, note in steps %}
+  <li><span class="install-step-pic" aria-hidden="true">{{ icon(icon_name) }}</span><span class="hub-text"><strong>{{ loop.index | num }}. {{ title }}</strong><small class="muted">{{ note }}</small></span></li>
+  {%- endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro install_window() -%}
+<div class="ui-modal ds" id="modal-install" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
+    {{ ds_modal_head('phone', 'نصب پنل', 'modal-install-title') }}
+    <div class="ds-body">
+      {{ install_steps('ios', [
+        ('share', 'دکمهٔ اشتراک‌گذاری را بزنید', 'پایین سافاری؛ اگر نیست، اول «•••» را بزنید'),
+        ('plus-square', 'Add to Home Screen را بزنید', 'در فهرستی که باز می‌شود، کمی پایین‌تر'),
+        ('check', 'Add را بزنید', 'آیکون پنل کنار بقیهٔ اپ‌ها می‌آید')]) }}
+      {{ install_steps('android', [
+        ('dots-v', 'منوی مرورگر را باز کنید', 'سه نقطهٔ بالای صفحه'),
+        ('phone', 'Install app یا Add to Home screen را بزنید', 'نامش در هر مرورگر کمی فرق دارد'),
+        ('check', 'Install را بزنید', 'آیکون پنل کنار بقیهٔ اپ‌ها می‌آید')]) }}
+      {{ install_steps('mac', [
+        ('menu', 'منوی File را باز کنید', 'نوار بالای صفحهٔ مک، در سافاری'),
+        ('plus-square', 'Add to Dock را بزنید', 'نام پنل را همان‌جا می‌شود عوض کرد'),
+        ('check', 'Add را بزنید', 'پنل در Dock می‌ماند')]) }}
+      {{ install_steps('desktop', [
+        ('monitor', 'آیکون نصب را در نوار نشانی بزنید', 'سمت راست نشانی صفحه، در کروم و اج'),
+        ('check', 'Install را بزنید', 'پنل در پنجرهٔ خودش باز می‌شود')]) }}
+    </div>
+  </div>
+</div>
+<script src="/static/install-hint.js?v={{ asset_v('install-hint.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{%- endmacro %}

@@ -109,6 +109,8 @@
      Side inset of the header, bar and menu: the page gutter (.main's var(--space-2)) at every width that has them,
      tablets too, so their edges are the edges of the cards between them. */
   --dock-inline: var(--space-2);
+  /* The bar (with the assistant's circle) is a compact row in the middle of a tablet, not a strip across it. */
+  --dock-side: max(var(--dock-inline), calc((100vw - 480px) / 2));
   /* Below the status bar and Dynamic Island with the panel's own top air (--safe-top: the inset plus 16px in a
      phone browser, plus 24px in the installed web app), never closer than 12px to the screen edge. */
   --hdr-top: max(var(--dock-edge), var(--safe-top));
@@ -121,16 +123,23 @@
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
   /* Glass of the phone header shapes and of the bottom bar's row, and of nothing else: windows and menus are solid
-     (DESIGN_SYSTEM.md §2). It is mostly its own colour, so a blue button sliding under the bar does not read as a lit
-     section. A dark shadow does not show on a dark page, so the dark theme sets the shapes apart with glass a step
-     lighter than the page, a light edge and a faint top highlight. */
-  --dock-glass-bg: rgb(40 40 44 / 0.86);
+     (DESIGN_SYSTEM.md §2). Thin at the bottom and thicker at the top, so the colour of the page lives on under it; the
+     blur keeps that colour from reading as words or a lit section, and the page fades out before it gets there
+     (--edge-fade). The edge catches light: brightest where light falls on it from above, faint on the far side. A dark
+     shadow does not show on a dark page, so there the glass is a step lighter than the page. */
+  --dock-glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
   /* What the glass looks like over the bare page: the shapes wear it while they move between pages, and on a device
      without blur. */
   --dock-glass-solid: #222226;
-  --dock-glass-blur: blur(14px) saturate(1.4);
+  /* The live glass over the bare page, as plain colours: what a shape wears while the browser moves its picture. */
+  --dock-glass-still: linear-gradient(180deg, #212125, #0f0f11);
+  --dock-glass-blur: blur(14px) saturate(1.9) brightness(1.12);
   --dock-glass-line: rgb(255 255 255 / 0.14);
-  --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05);
+  /* How much of the page is left right at the screen's edge, under the header and the bar. */
+  --edge-fade: 86%;
+  /* Two soft lights behind the pages before entry: the brand's blue at one corner and orange at the other. */
+  --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
      blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
@@ -139,6 +148,7 @@
   --modal-frost-line: transparent;
   /* Control size tiers (see «Control size tiers» at the end of this file). */
   --btn-h: 46px;
+  --sheet-min-h: 280px;
   --ctl-sm-h: 34px;
   --tag-h: 28px;
   /* Spacing scale — 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 */
@@ -255,13 +265,21 @@
   --tile-red: #ff4245; --tile-pink: #db34f2; --tile-cyan: #00b5dc; --tile-fg: #ffffff;
   /* Assistant wave. */
   --wave-1: rgb(109 124 255 / 0.32); --wave-2: rgb(219 52 242 / 0.5); --wave-3: rgb(0 113 227 / 0.78);
-  --fs-6: 28px;
+  --fs-6: 28px; --fs-hero: 34px;
   --fs-row: 16px;
   --row-h: 60px;
+  /* Air above and below what a row draws: 14 from the letters themselves. A Persian line keeps more empty room under
+     its letters than over them, so a row of a list that ends in small grey text takes less padding there. */
+  --row-air: 12px; --row-air-top: 12px; --row-air-end: 7px;
+  /* The chevron is drawn in the middle of its box; this much of the box is empty on its far side, so its tip, not its
+     box, stands 16 from the card's edge like the text on the other side. */
+  --chev-pull: -5px;
   --act-h: 50px;
   /* An icon tile and its icon; the readable width of a page on a wide screen. */
   --tile-h: 30px;
   --tile-ico-h: 18px;
+  /* A notice: its round icon, and how much of its tone the box takes. */
+  --note-ico: 22px; --note-tint: 12%; --note-air: 14px; --note-btn: rgb(255 255 255 / 0.14);
   --r-tile: 8px;
   /* The two ends of the scale, for a fill that must stay itself in both themes. */
   --white: #ffffff; --black: #000000;
@@ -1230,7 +1248,7 @@ label > small.muted,
 label:has(> input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), > select, > .ui-select, > textarea, > .pw-field) > small.muted,
 .form-field > small.muted {
   order: 10;
-  margin-top: var(--space-1);
+  margin-top: var(--hint-gap, var(--space-1));
   margin-bottom: 0;
 }
 label:has(> input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), > select, > .ui-select, > textarea, > .pw-field) > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
@@ -2837,22 +2855,40 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 
 .flash {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1_5);
   border-radius: var(--radius);
-  padding: var(--card-pad);
+  padding: var(--row-air-top) var(--card-pad);
   margin: 0 0 var(--section-gap);
   border: 0;
   color: var(--foreground);
   font-size: var(--fs-3);
   line-height: 1.6;
-  background: var(--bg-card);
+  background: color-mix(in srgb, var(--flash-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
   text-align: start;
   animation: flash-in var(--motion-med) var(--ease-out) both;
 }
 /* Author .flash { display:flex } would otherwise override UA [hidden] on login */
-/* A note inside a card starts where the card's other lines start. */
-.card:not(.card-flush) .flash:not(.is-floating) { margin: 0; padding: 0; }
+/* Inside a card or a window it is one of the boxes there: tighter air and the smaller corner. */
+:is(.card, .ui-modal, .settings-card) .flash:not(.is-floating) { padding: var(--space-1_5); border-radius: var(--space-2); }
+.card:not(.card-flush) .flash:not(.is-floating) { margin: 0; }
+/* Several notices in a row are one box of rows, not a stack of boxes. */
+.flash:not(.is-floating, [hidden]):has(+ .flash:not(.is-floating, [hidden])) { margin-bottom: 1px; border-end-start-radius: 0; border-end-end-radius: 0; }
+.flash:not(.is-floating, [hidden]) + .flash:not(.is-floating, [hidden]) { border-start-start-radius: 0; border-start-end-radius: 0; }
+/* The words after the first line wait behind «جزئیات», across from it. */
+.flash-more { flex: 1 1 auto; min-width: 0; }
+.flash-more > summary { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-1_5); list-style: none; cursor: pointer; }
+.flash-more > summary::-webkit-details-marker { display: none; }
+.flash-more > summary > span:last-child, .flash .btn:not(.btn-danger) {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: var(--ctl-sm-h); min-height: 0; padding: 0 var(--space-1_5); border: 0;
+  border-radius: var(--control-radius); --btn-fg: var(--foreground); background: var(--note-btn); color: var(--foreground); box-shadow: none; font-size: var(--fs-2); font-weight: 600; white-space: nowrap;
+}
+/* The capsule is taller than the first line, so it reaches into the air around it and the box keeps its height. */
+.flash-more > summary > span:last-child { margin-block: calc((var(--note-ico) - var(--ctl-sm-h)) / 2); }
+.flash-more > summary > strong { font-weight: 600; }
+.flash-more > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: var(--r-tile); }
+.flash-more > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0); margin-top: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); }
+.flash-more > div > .btn { margin-top: var(--space-1); }
 .flash[hidden] {
   display: none !important;
 }
@@ -2895,22 +2931,23 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 @media (max-width: 640px) {
   .flash.home-update-banner { column-gap: var(--space-1_5); row-gap: var(--space-1_5); justify-content: flex-start; }
   .flash.home-update-banner > .home-update-copy { flex: 1 1 0; }
-  .flash.home-update-banner > .home-update-copy + .btn { margin-inline-start: calc(var(--tile-h) + var(--space-1_5)); }
+  .flash.home-update-banner > .home-update-copy + .btn { margin-inline-start: calc(var(--note-ico) + var(--space-1_5)); }
   .flash.home-update-banner::after { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: calc(-1 * var(--space-1_5)); }
   .flash.home-update-banner > .home-update-copy + .btn { order: 2; }
 }
-/* The box is a card like any other; only its icon carries the severity (DESIGN_SYSTEM.md, هشدارها). */
+/* A breath of the tone over the whole box and a small round icon in it, beside the first line (DESIGN_SYSTEM.md, هشدارها). */
 .flash.ok { --flash-tone: var(--tile-green); }
 .flash.err { --flash-tone: var(--tile-red); }
 .flash.warn { --flash-tone: var(--tile-orange); }
 
-/* Icon box while flash-icons.js has not run yet: the same square without its picture. */
+/* The icon's place while flash-icons.js has not run yet: the same circle without its picture. */
 .flash::before {
   content: "";
-  flex: 0 0 var(--tile-h);
-  width: var(--tile-h);
-  height: var(--tile-h);
-  border-radius: var(--r-tile);
+  flex: 0 0 var(--note-ico);
+  width: var(--note-ico);
+  height: var(--note-ico);
+  margin-top: 1px;
+  border-radius: 50%;
   background: var(--flash-tone, var(--tile-blue));
 }
 /* Icon drawn in the page by flash-icons.js or the template; replaces the ::before box, which some mobile
@@ -2918,22 +2955,25 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .flash.flash-has-ico::before,
 .flash:has(> .flash-ico)::before { content: none; }
 .flash-ico {
-  flex: 0 0 var(--tile-h);
+  flex: 0 0 var(--note-ico);
   display: grid;
   place-items: center;
-  width: var(--tile-h);
-  height: var(--tile-h);
-  border-radius: var(--r-tile);
+  width: var(--note-ico);
+  height: var(--note-ico);
+  margin-top: 1px;
+  border-radius: 50%;
   background: var(--flash-tone, var(--tile-blue));
   color: var(--tile-fg);
 }
-.flash-ico svg { width: var(--tile-ico-h); height: var(--tile-ico-h); }
+.flash-ico svg { width: 14px; height: 14px; stroke-width: 2.6; }
 /* A group's warning sits inside its box, under the title */
 .settings-card > .settings-group-notice {
   align-items: flex-start;
   margin: 0 0 var(--space-2);
 }
 .settings-group-notice .muted-list { margin-top: var(--space-1); }
+.main-body > .flash.err:first-child + .page-head { order: -1; }
+.flash > p { margin: 0; }
 .flash-copy {
   display: flex;
   flex-direction: column;
@@ -2964,9 +3004,6 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .auth-panel > .flash {
   margin: 0;
 }
-/* Inside a card a notice is a quiet field-coloured box with the same icon. */
-.auth-form > .flash,
-.auth-panel > .flash { padding: var(--space-1_5); border-radius: var(--inner-radius); background: var(--fill); }
 .form-stack > p.muted {
   margin: 0;
 }
@@ -3007,7 +3044,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   display: grid;
   place-items: center;
   padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-2) + var(--safe-right)) calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
-  background: var(--background);
+  background: var(--auth-glow), var(--background);
 }
 .auth-panel {
   width: min(420px, 100%);
@@ -3475,105 +3512,29 @@ form.settings-form > .sticky-actions,
   border-radius: var(--radius);
   background: var(--background);
 }
-/* One row like any other field: a round plus, what to choose, what is allowed, then the chosen file's name. */
-.upload-box {
-  position: relative;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-1_5);
-  min-height: var(--row-h);
-  margin-top: var(--space-1);
-  padding: var(--space-1_5) var(--space-2);
-  border-radius: var(--inner-radius);
-  background: var(--control-bg);
-  cursor: pointer;
-  text-align: start;
-  box-sizing: border-box;
-}
-.upload-box > * { grid-column: 2; }
-.upload-box:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
-.upload-box input[type="file"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  font-size: 0;
-}
-.upload-box-plus {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  grid-column: 1;
-  grid-row: 1 / span 3;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--bg-card);
-  color: var(--foreground);
-  font-size: var(--fs-5);
-  font-weight: 500;
-  line-height: 1;
-}
-.upload-box-title {
-  font-size: var(--title-size);
-  font-weight: 600;
-  color: var(--foreground);
-}
-.upload-box-hint,
-.upload-box-name {
-  font-size: var(--fs-2);
-  line-height: 1.5;
-  max-width: 100%;
-  word-break: break-word;
-}
-.upload-box.has-file .upload-box-name {
-  color: var(--ok-fg);
-}
-.upload-box-progress {
-  display: block;
-  width: min(220px, 80%);
-  height: 6px;
-  margin-top: var(--space-1);
-  border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--muted) 70%, var(--border));
-  overflow: hidden;
-}
-.upload-box-progress[hidden] { display: none !important; }
-.upload-box-progress-bar {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
-.upload-box.is-uploading {
-  pointer-events: none;
-  opacity: 0.92;
-}
-.upload-toast {
+/* «It is done»: one small capsule at the foot of the screen that goes by itself, wherever the answer came from. */
+.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast {
   position: fixed;
   z-index: 5000;
   inset-inline: var(--space-2);
   bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
-  max-width: 420px;
-  margin-inline: auto;
-  left: 0;
-  right: 0;
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: color-mix(in srgb, var(--bg-elevated, var(--bg-card)) 92%, var(--ok-solid));
-  color: var(--ok-fg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(420px, calc(100vw - 2 * var(--space-2)));
+  min-height: var(--btn-h);
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1_5);
+  border-radius: var(--inner-radius);
+  background: var(--menu-bg);
+  color: var(--foreground);
   box-shadow: var(--menu-shadow);
   font-size: var(--fs-3);
-  font-weight: 600;
-  text-align: center;
+  line-height: 1.6;
+  text-align: start;
+  pointer-events: none;
   animation: upload-toast-in var(--motion-fast) ease both;
 }
 @keyframes upload-toast-in {
@@ -3591,10 +3552,6 @@ form.settings-form > .sticky-actions,
   font-size: var(--fs-2);
   color: var(--muted-fg);
   margin-bottom: var(--space-1);
-}
-.file-label.upload-box {
-  gap: var(--space-1);
-  font-size: inherit;
 }
 
 .force-channels {
@@ -4092,6 +4049,7 @@ form.settings-form > .actions.sticky-actions,
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--row-air) 0;
   min-height: var(--row-h);
   color: var(--foreground);
   font-size: var(--fs-3);
@@ -4100,18 +4058,22 @@ form.settings-form > .actions.sticky-actions,
 }
 .bot-conn + .bot-conn { border-top: 1px solid var(--border); }
 .bot-conn-ico {
-  width: 15px;
-  height: 15px;
+  box-sizing: border-box;
+  width: var(--tile-h);
+  height: var(--tile-h);
+  padding: calc((var(--tile-h) - var(--tile-ico-h)) / 2);
   flex: 0 0 auto;
+  border-radius: var(--r-tile);
+  background: var(--tile-gray);
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  color: var(--muted-fg);
+  color: var(--tile-fg);
 }
-.bot-conn.is-ok .bot-conn-ico { color: var(--ok); }
-.bot-conn.is-err .bot-conn-ico { color: var(--destructive); }
+.bot-conn.is-ok .bot-conn-ico { background: var(--tile-green); }
+.bot-conn.is-err .bot-conn-ico { background: var(--tile-red); }
 .bot-conn-text {
   display: flex;
   flex-direction: column;
@@ -5318,9 +5280,6 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   display: flex;
   flex-direction: column;
   gap: 0;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  overflow: hidden;
   min-width: 0;
 }
 .svc-item {
@@ -5328,11 +5287,11 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-2);
-  border-bottom: 1px solid var(--border);
-  background: transparent;
+  padding-block: var(--space-2);
 }
-.svc-item:last-child { border-bottom: 0; }
+.svc-item:first-child { padding-top: 0; }
+.svc-item:last-child { padding-bottom: 0; }
+.svc-item + .svc-item { border-top: 1px solid var(--border); }
 .svc-item-main {
   display: flex;
   flex-direction: column;
@@ -6274,16 +6233,20 @@ html[data-theme="light"] {
   --danger: var(--destructive);
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
-  --dock-glass-bg: rgb(255 255 255 / 0.86);
+  --note-tint: 9%;
+  --dock-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
+  --dock-glass-blur: blur(13px) saturate(1.9) brightness(1.03);
   --dock-glass-solid: #fdfdfe;
-  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
-     standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
+  --note-btn: #fff;
+  --dock-glass-still: linear-gradient(180deg, #fcfcff, #fbfbff);
+  /* White glass on white cards: a dark hairline outside the bright edge and a soft lift keep the shapes standing off
+     the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
-  --dock-glass-highlight: inset 0 0 0 0.5px rgb(255 255 255 / 0.65);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09);
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
   --brand-base: #0071e3;
   --brand-deep: #0064cc;
-  --dock-shadow: 0 2px 12px rgb(27 27 43 / 0.09);
+  --dock-shadow: 0 1px 3px rgb(27 27 43 / 0.06), 0 3px 12px rgb(27 27 43 / 0.13);
   --fill: #e5e5ea;
   --fill-strong: #d9d9df;
   --sel-soft: rgb(0 0 0 / 0.06);
@@ -6444,13 +6407,7 @@ html[data-theme="light"] .section-tabs .tab-btn.active:hover {
   background: color-mix(in srgb, var(--brand-base) 18%, transparent);
   color: var(--brand-fg);
 }
-html[data-theme="light"] .upload-box.has-file .upload-box-name {
-  color: var(--ok-text);
-}
 html[data-theme="light"] .stat-ico { background: var(--muted); color: var(--muted-fg); }
-html[data-theme="light"] .auth-wrap {
-  background: var(--background);
-}
 html[data-theme="light"] .auth-panel:not(.auth-panel--stage) {
   background: var(--bg-card);
 }
@@ -6492,14 +6449,11 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
 /* —— Overall home dashboard —— */
 .home-update-banner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
   flex-wrap: wrap;
   margin-bottom: var(--section-gap);
-}
-.home-update-banner::before {
-  align-self: center;
 }
 .home-update-copy {
   display: flex;
@@ -6830,9 +6784,6 @@ html[data-theme="light"] .pg-node-metric {
   justify-content: flex-start;
   text-align: start;
   padding: var(--card-pad);
-}
-.dash-bot-setup::before {
-  margin-top: var(--space-0);
 }
 .dash-bot-setup-inner {
   display: flex;
@@ -8857,25 +8808,16 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--section-gap); margin-bottom: var(--section-gap); }
 .ov-tables > .card { margin-bottom: 0; }
 
-.ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.ov-rate small { display: block; color: var(--muted-fg); font-size: var(--fs-2); }
-.ov-rate strong { display: block; margin-top: var(--space-0); font-size: var(--fs-5); line-height: 1.3; text-align: start; }
+.ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); }
+.ov-rate { --line: var(--brand); display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--row-air-top) var(--card-pad); border-radius: var(--inner-radius); background: var(--bg-card); }
+.ov-rate[data-dir="up"] { --line: var(--ok-fg); }
+.ov-rate strong { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; text-align: end; }
 .ov-rate strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
-.ov-rate[data-dir="up"] small::before { content: "↑ "; color: var(--chart-up); }
-.ov-rate[data-dir="down"] small::before { content: "↓ "; color: var(--ok-fg); }
-.ov-chart { display: none; }
-.ov-chart.has-data { display: block; }
-.ov-chart-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-0) var(--space-2); margin-bottom: var(--space-1); font-size: var(--fs-2); }
-.ov-chart-head b { color: var(--foreground); font-weight: 600; }
-.ov-chart-legend { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.ov-chart-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
-.ov-chart-legend i { width: 14px; height: 3px; border-radius: var(--control-radius); background: var(--line); }
-.ov-chart-span { margin-inline-start: auto; }
-.ov-spark { display: block; width: 100%; height: 72px; overflow: visible; }
-.ov-spark polyline { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.ov-spark .ov-spark-fill { fill: color-mix(in srgb, var(--line) 14%, transparent); stroke: none; }
-.ov-spark-up, .ov-chart-legend [data-dir="up"] { --line: var(--chart-up); }
-.ov-spark-down, .ov-chart-legend [data-dir="down"] { --line: var(--ok-fg); }
+.ov-rates-foot { margin: var(--space-1) 0 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); }
+.ov-rates-foot b { color: var(--foreground); font-weight: 600; }
+.ov-spark { display: block; width: 100%; height: 40px; margin-top: var(--space-0); overflow: visible; }
+.ov-spark polyline { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ov-spark .ov-spark-fill { fill: color-mix(in srgb, var(--line) 12%, transparent); stroke: none; }
 
 .ov-share { display: flex; height: 10px; gap: var(--space-hair); border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
 .ov-share i { flex: 0 0 calc(var(--w) * 1%); min-width: 3px; background: var(--seg); }
@@ -9206,7 +9148,7 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) 
 /* A colour card's menu sits at the bottom, so menus in one row line up even when a label wraps. */
 .btn-color-card > .ui-select, .btn-color-card > select { margin-top: auto; }
 /* «سیستم» tag on alerts about the panel itself. */
-.notify-system-badge { margin-inline-start: var(--space-0); font-size: var(--fs-1); vertical-align: middle; }
+.notify-system-badge { margin-inline-start: var(--space-0); font-size: var(--fs-1); line-height: 1; }
 
 /* Empty list (DESIGN_SYSTEM.md §6-3): icon square, one sentence, the create action if any. A table whose only row
    is the empty one has nothing to name or select, so its column headers and «انتخاب همه» are not shown. */

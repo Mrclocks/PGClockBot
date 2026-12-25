@@ -15,7 +15,7 @@
     {{ ds_modal_head('chat', 'سوال جدید' if key == 'new' else 'ویرایش سوال', mid ~ '-title') }}
     <form method="post" action="{{ '/faq' if key == 'new' else '/faq/' ~ key }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+      {% if is_open and flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
       {% call ds_sec('سوال و جواب', extra_class='ds-sec-first') %}
         <label class="form-field">سوال
           <input name="question" required maxlength="120" value="{{ d.question if d else '' }}" placeholder="مثلاً: لینک اشتراک وصل نمی‌شود؟" />

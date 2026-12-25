@@ -70,6 +70,8 @@
   /* A phone sheet floats 8 from the edges and is as tall as what it holds. */
   .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) max(var(--space-1), var(--safe-bottom)); align-items: flex-end; }
   .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
+  /* A window with little in it is still a window a thumb can aim at, not a strip on the edge. */
+  .ui-modal.ds:not(.ds-dialog) .ui-modal-panel { min-height: var(--sheet-min-h); }
 }
 
 /* Header: 16 on every side, one 44px row (icon · title · switch · close), optional second row. */
@@ -166,6 +168,8 @@
 /* ===================================================================== 4. Sections and boxes */
 .ds .ds-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); margin: 0 0 var(--space-1); }
 /* A title alone needs no room for an action, so the space above its letters is not padded out. */
+/* A bare word or link beside the title keeps the title's distance from the edge; a button has its own shape. */
+.ds .ds-sec-head > :is(.badge, .ds-link-btn, small, .muted):last-child { margin-inline-end: var(--box-pad); }
 .ds .ds-sec-head:has(> :only-child) { min-height: 0; }
 /* A section that turns on and off (rule 6, ds_toggle_sec): the card's first row is its header (title, one line, switch);
    the title reads as the card's title, and the body opens under it with the card's own gap. */
@@ -242,7 +246,7 @@
 
 /* ===================================================================== 5. Fields */
 .ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
-  display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
+  --hint-gap: 0px; display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
 }
 .ds .form-field > small, .ds .setting-item small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
 .ds input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), .ds select {
@@ -285,16 +289,24 @@
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* A note is a quiet neutral box; only its small icon carries the tone, the same as a page's notices. */
+/* A note is a page's notice inside a card: the same tint and the same round icon beside its first line. */
 .ds .ds-note {
-  display: flex; align-items: center; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--foreground) 5%, transparent); font-size: var(--fs-2); line-height: 1.6;
+  display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--space-2);
+  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
-  flex: 0 0 auto; box-sizing: border-box; width: 26px; height: 26px; padding: calc((26px - 16px) / 2); border-radius: var(--r-sm);
-  background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  flex: 0 0 auto; box-sizing: border-box; width: var(--note-ico); height: var(--note-ico); padding: var(--space-0); border-radius: 50%;
+  background: var(--note-tone, var(--tile-blue)); fill: none; stroke: var(--tile-fg); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
 }
+/* The icon stands in a circle already; its own circle would be a second one. */
+.ds .ds-note > svg > circle[r="9"] { display: none; }
 .ds .ds-note[hidden] { display: none; }
+.ds .card-flush > .ds-note { margin-bottom: var(--space-1_5); }
+/* On the page itself a note is the page's notice (.flash): the same colour, corner and air. */
+.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .card.card-flush.table-host > .ds-note, .ds .ds-note--page {
+  padding: var(--note-air) var(--box-pad); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
+}
 .ds .ds-note[data-tone="danger"] { --note-tone: var(--tile-red); }
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
 .ds .ds-note[data-tone="warn"] { --note-tone: var(--tile-orange); }
@@ -360,6 +372,8 @@
   transition: border-color var(--motion-fast), background var(--motion-fast);
 }
 .ds .ds-types-2 .ds-type { gap: var(--space-1); }
+/* Choices that explain themselves in a sentence need the whole width of a phone. */
+@media (max-width: 600px) { .ds .ds-types-2:has(.ds-type-copy small) { grid-template-columns: 1fr; } }
 .ds .ds-type-ico { flex: 0 0 var(--ctl-h); height: var(--ctl-h); border-radius: var(--inner-radius); display: grid; place-items: center; background: var(--muted); color: var(--muted-fg); }
 .ds .ds-type-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
@@ -415,6 +429,10 @@
 /* Risk switch: the switch, then its danger note, 12 apart inside one settings cell. */
 .ds .setting-item--risk:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .ui-switch-copy strong { font-size: var(--fs-3); font-weight: 500; }
+/* The tag stays beside the name: a long name wraps in its own column, the tag never drops under it. */
+.ds .ui-switch-copy strong:has(> :is(.ds-badge, .badge)) { display: flex; align-items: baseline; gap: var(--space-1); }
+.ds .ui-switch-copy strong > .badge { min-height: 0; }
+.ds .ui-switch-copy strong > :is(.ds-badge, .badge) { flex: 0 0 auto; }
 .ds .ui-switch-copy small { font-size: var(--fs-2); line-height: 1.6; }
 /* Consecutive switches: one divided list, 12 above and below every divider; none at the ends. */
 .ds .ds-rows, .ds .ui-switch-list { display: flex; flex-direction: column; gap: 0; margin: 0; }
@@ -430,7 +448,7 @@
 .ds .ds-acc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-0) var(--space-1_5); padding: var(--space-1_5) var(--space-2); font-size: var(--fs-3); }
 .ds .ds-acc-top b { font-size: var(--fs-3); }
 .ds .ds-acc-top small { font-size: var(--fs-2); color: var(--muted-fg); }
-.ds .ds-acc { border-top: 1px solid var(--line); }
+.ds .ds-acc { position: relative; }
 .ds .ds-acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-1); min-height: 56px; padding: 0 var(--space-2); cursor: pointer; font-size: var(--fs-3); font-weight: 500; }
 .ds .ds-acc summary::-webkit-details-marker { display: none; }
 .ds .ds-acc summary > svg:not(.ds-chev) { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
@@ -906,7 +924,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   align-items: center;
   gap: var(--space-1_5);
   min-height: var(--row-h);
-  padding: var(--space-1) 0;
+  padding: var(--row-air) 0;
   color: var(--foreground);
   text-decoration: none;
 }
@@ -932,7 +950,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .hub-desc { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .ds .hub-row--danger .hub-label { color: var(--destructive-fg); }
 .ds .hub-row--static { flex-wrap: wrap; padding-block: var(--space-1_5); }
-.ds .hub-chev { display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
+.ds .hub-chev { margin-inline-end: calc(var(--chev-pull) - 1px); display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
 .ds .hub-chev svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The one row of a settings page: its sections share the bar equally. */
 .ds .settings-sections { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
@@ -987,6 +1005,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-lines > li:last-child { padding-bottom: 0; }
 .ds .bc-lines > li + li { border-top: 1px solid var(--line); }
 .ds .bc-line-copy { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
+.ds .bc-line-copy.has-fact-ico { display: grid; }
+.ds .bc-line-copy.has-fact-ico > strong { color: var(--muted-fg); font-weight: 400; }
 .ds .bc-line-copy strong { font-size: var(--fs-3); font-weight: 500; }
 .ds .bc-line-copy small { font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
 .ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
@@ -1211,9 +1231,24 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }
 
 /* The answer to an action when the page came back scrolled or under a window (window-place.js): above everything. */
-.flash.is-floating {
+.flash.err.is-floating {
   position: fixed; z-index: 5000; inset-inline: var(--space-2); top: calc(var(--space-2) + var(--safe-top));
   width: fit-content; max-width: min(420px, calc(100% - 2 * var(--space-2))); margin: 0 auto; padding: var(--space-1_5) var(--space-2);
-  box-sizing: border-box; border-radius: var(--radius); background: var(--sheet-bg); box-shadow: var(--menu-shadow);
+  box-sizing: border-box; border-radius: var(--inner-radius); background: color-mix(in srgb, var(--flash-tone) var(--note-tint), var(--menu-bg)); box-shadow: var(--menu-shadow);
 }
 .flash.is-floating .flash-close { width: var(--cmp-h); height: var(--cmp-h); min-height: var(--cmp-h); padding: 0; margin-inline-start: auto; flex: 0 0 auto; }
+
+/* The offer to install the panel (_install_hint.html): hidden until install-hint.js finds that it can be installed. */
+.install-hint { display: none; }
+html.can-install .install-hint { display: block; }
+/* A small round × in a full-size touch area. */
+html[data-theme] .install-hint .install-hint-close { position: relative; margin-inline: calc(-1 * var(--space-1)); background: none; }
+.install-hint .install-hint-close::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 16%, transparent); }
+.install-hint .install-hint-close svg { position: relative; width: 12px; height: 12px; stroke-width: 2.6; color: var(--muted-fg); }
+.install-steps { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.install-steps[hidden] { display: none; }
+.install-steps li { display: flex; align-items: center; gap: var(--space-1_5); }
+.install-steps strong { font-size: var(--fs-row); font-weight: 600; }
+.install-steps small { font-size: var(--fs-2); }
+.install-step-pic { display: grid; flex: 0 0 auto; place-items: center; width: var(--dock-h); height: var(--dock-h); border-radius: var(--inner-radius); background: var(--bg-card); }
+.install-step-pic svg { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

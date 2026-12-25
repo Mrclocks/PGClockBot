@@ -45,6 +45,13 @@ class PageHeaderTests(unittest.TestCase):
         self.assertEqual(actions.count("<button"), 1)
         self.assertIn('aria-label="جستجو در پنل" data-panel-search-open', actions)
 
+    def test_a_page_with_its_own_search_has_the_panel_search_in_its_menu(self) -> None:
+        html = render("{{ page_header('trust', 'اعتماد مشتریان', own_search=true) }}")
+        self.assertNotIn('class="page-search-btn"', html)
+        menu = html.split('class="page-more"', 1)[1].split("</div>", 1)[0]
+        self.assertEqual(menu.count("data-panel-search-open"), 1)
+        self.assertIn('data-modal-open="modal-page-more"', html)
+
     def test_the_dashboard_title_leaves_the_search_to_the_dashboard_header(self) -> None:
         self.assertNotIn("data-panel-search-open", render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
 

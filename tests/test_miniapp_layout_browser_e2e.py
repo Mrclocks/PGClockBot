@@ -1,12 +1,12 @@
 """The Mini App on a narrow phone: section rows of one height, values and chevrons on one edge, a price that never squeezes the plan's name,
-and a bottom bar that does not take the colour of what slides under it."""
+and a bottom bar whose text stays readable over whatever slides under it."""
 
 from __future__ import annotations
 
 import base64
 import unittest
 
-from tests.test_floating_header_browser_e2e import TINT
+from tests.test_floating_header_browser_e2e import READABLE, READS
 from tests.test_ui_polish_browser_e2e import _launch, _Pages
 
 LABELS = ("خرید سرویس تازه", "آموزش اتصال", "کد هدیه و دعوت", "گردونه شانس")
@@ -74,13 +74,13 @@ class MiniAppLayoutTests(unittest.TestCase):
                 if width == 320:
                     self.assertEqual(look["name"], 1)
 
-    def test_a_solid_button_behind_the_bar_does_not_colour_it(self) -> None:
+    def test_text_on_the_bar_stays_readable_over_a_solid_button(self) -> None:
         for theme in ("light", "dark"):
             page = self.open(theme, 390)
             page.evaluate(SLAB)
             shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
             with self.subTest(theme=theme):
-                self.assertLess(page.evaluate(TINT, [shot, "#bar"]), 45)
+                self.assertGreaterEqual(page.evaluate(READS, [shot, "#bar"]), READABLE)
 
 
 if __name__ == "__main__":

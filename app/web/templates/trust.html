@@ -5,7 +5,7 @@
 {% block title %}اعتماد مشتریان{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'اعتماد مشتریان', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}{% endcall %}
+{% call(slot) page_header('payments', 'اعتماد مشتریان', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی', own_search=true) %}{% endcall %}
 
 {% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
 <div class="card card-flush">
@@ -56,7 +56,7 @@
 {% if report %}
 <div class="card card-flush">
   <div class="card-flush-head"><h2>دلیل‌های رد در {{ report_days | num }} روز گذشته</h2></div>
-  <div class="hub-list">{% for title, count in report %}<div class="hub-row"><span class="hub-text"><span class="hub-label" dir="auto">{{ title }}</span></span><span class="hub-value">{{ count | num }} بار</span></div>{% endfor %}</div>
+  <div class="hub-list">{% for title, count in report %}<div class="hub-row"><span class="hub-text"><span class="hub-label"><bdi>{{ title }}</bdi></span></span><span class="hub-value">{{ count | num }} بار</span></div>{% endfor %}</div>
 </div>
 {% endif %}
 </div>

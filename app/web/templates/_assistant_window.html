@@ -3,11 +3,11 @@
 <div class="asst-dim" data-assistant-close></div>
 <section class="asst-win" id="assistant-window" role="dialog" aria-labelledby="assistant-title" data-chat-key="{{ chat_key }}" inert>
   <header class="asst-head">
+    <button type="button" class="asst-round" data-assistant-new aria-label="گفتگوی تازه">{{ icon('plus') }}</button>
     <div class="asst-head-text">
       <h2 id="assistant-title">دستیار هوشمند</h2>
       <p class="muted"><i class="asst-dot{% if not model %} is-off{% endif %}" aria-hidden="true"></i><span data-assistant-status data-idle="{{ model ~ '، آماده' if model else 'هنوز مدلی اضافه نشده' }}">{{ model ~ '، آماده' if model else 'هنوز مدلی اضافه نشده' }}</span></p>
     </div>
-    <button type="button" class="asst-round" data-assistant-new aria-label="گفتگوی تازه">{{ icon('plus') }}</button>
     <a class="asst-round" href="/settings/assistant" aria-label="تنظیمات دستیار">{{ icon('gear') }}</a>
   </header>
   <div class="asst-log" data-assistant-log aria-live="polite">

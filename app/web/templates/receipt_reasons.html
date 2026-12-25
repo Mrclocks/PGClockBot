@@ -13,7 +13,7 @@
     {{ ds_modal_head('message', 'دلیل جدید' if key == 'new' else (title if is_system else 'ویرایش دلیل'), mid ~ '-title') }}
     <form method="post" action="/receipt-reasons/{{ key }}" class="form-stack ds-body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+      {% if is_open and flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
       {% call ds_sec('متن‌ها', extra_class='ds-sec-first') %}
         {% if not is_system %}
         <label class="form-field">عنوان

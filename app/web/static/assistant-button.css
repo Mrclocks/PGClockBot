@@ -103,9 +103,9 @@
 html:has(.asst-btn) .main-body { padding-bottom: calc(var(--asst-size) + var(--space-2)); }
 
 @media (max-width: 900px) {
-  :root { --asst-inline: var(--dock-inline); --asst-bottom: var(--dock-bottom); }
+  :root { --asst-inline: var(--dock-side); --asst-bottom: var(--dock-bottom); }
   /* At the left end, with the bar giving up its width: one row of two shapes, 8 apart. */
-  html:has(.asst-btn) .bottom-dock { inset-inline-end: calc(var(--dock-inline) + var(--dock-h) + var(--space-1)); }
+  html:has(.asst-btn) .bottom-dock { inset-inline-end: calc(var(--dock-side) + var(--dock-h) + var(--space-1)); }
   html:has(.asst-btn) .main-body { padding-bottom: 0; }
   /* Steps aside together with the bar. */
   body.modal-open .asst-btn,

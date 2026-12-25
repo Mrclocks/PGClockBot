@@ -56,14 +56,20 @@
   --sheet-box: #3a3a3c;
   /* The square of work that waits (a paused service, receipts to review). */
   --waiting: #c25700;
-  /* The glass of the panel's phone header and bottom bar. */
-  --glass-bg: rgba(40, 40, 44, 0.86);
-  --glass-blur: blur(14px) saturate(1.4);
-  --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
+  /* The glass of the panel's phone header and bottom bar, with the same values (panel.css, --dock-glass-*). */
+  --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
+  --glass-solid: #222226;
+  --glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --glass-line: rgb(255 255 255 / 0.14);
+  --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05), 0 2px 12px rgb(0 0 0 / 0.4);
+  /* How much of the page is left right at the screen's edge, under the header and the bar. */
+  --edge-fade: 86%;
   /* The sheet and the result popup are the same glass, thicker so their text reads over the page. */
   --pop-glass: color-mix(in srgb, var(--card) 86%, transparent);
   --pop-blur: blur(24px) saturate(1.8);
   --pop-dim: rgba(0, 0, 0, 0.45);
+  /* How strongly a notice is tinted with its tone. */
+  --note-tint: 12%; --note-air: 14px; --chev-pull: -5px;
 
 
   /* The panel's corners: 28 card, 22 box inside a card, 36 sheet, 8 icon tile, and a full capsule for controls. */
@@ -151,9 +157,13 @@
   --sheet-bg: #f2f2f7;
   --sheet-card: #ffffff;
   --sheet-box: #f0f0f3;
-  --glass-bg: rgba(255, 255, 255, 0.86);
-  --glass-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+  --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
+  --glass-solid: #fdfdfe;
+  --glass-blur: blur(13px) saturate(1.9) brightness(1.03);
+  --glass-line: rgb(255 255 255 / 0.65);
+  --glass-shadow: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
+  --note-tint: 9%;
 }
 
 /* Tints of the (possibly custom) accent. Without color-mix the default blue's tints above stay. */
@@ -224,9 +234,22 @@ svg { flex-shrink: 0; }
    The header row paints nothing; each shape is its own glass. On a tab: the title capsule at the
    start and actions at the end. On a sub-screen: the back circle, then the title capsule. */
 .view-head > div, .view-head .icon-btn, .back-link, .head-btn, .tabbar {
-  border: 0; background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  border: 1px solid var(--glass-line); background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --glass-blur: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); }
+}
+/* The page fades into its own colour before it reaches the header and the bar, so words under the glass never mix
+   with the words on it. */
+body::before, body:not(.no-tabbar)::after {
+  content: ""; position: fixed; z-index: 14; inset-inline: 0; pointer-events: none;
+}
+body::before { top: 0; height: calc(var(--hdr-top) + var(--dock-h) + var(--space-3)); background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 12%, transparent); }
+body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--nav-h) + var(--space-2)); background: linear-gradient(transparent, color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 88%); }
 .view-head {
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);
@@ -417,6 +440,7 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .list-card > :not(:last-child)::after {
   content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 1px; background: var(--border);
 }
+.list-card > :has(> .fact-ico):not(:last-child)::after { inset-inline-start: calc(20px + var(--space-1_5)); }
 .list-card > .has-tile:not(:last-child)::after { inset-inline-start: calc(var(--tile) + var(--space-1_5)); }
 /* A touched row is shaded to the card's edges. */
 button.list-row::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--space-2)); background: var(--fg); opacity: 0; pointer-events: none; }
@@ -440,6 +464,8 @@ div.list-row { cursor: default; }
 /* A named value: the name is quiet and the value is what is read. */
 .list-row.is-fact .row-title { color: var(--muted-fg); font-weight: 400; }
 .list-row > svg:last-child { flex-shrink: 0; color: var(--muted-fg); }
+/* The chevron's drawing, not its empty box, ends at the row's edge. */
+:is(.list-row, .plan-option) > svg[width="16"]:last-child { margin-inline-end: var(--chev-pull); }
 .list-row.is-danger { color: var(--danger); }
 .list-row.is-danger > svg:last-child { color: inherit; }
 .copy-row .row-title { font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -600,7 +626,10 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 .plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .plan-meta strong { font-size: var(--fs-3); font-weight: 600; overflow-wrap: anywhere; }
 .plan-meta strong[dir] { text-align: right; }
-.plan-meta .badge { align-self: flex-start; font-size: var(--fs-2); }
+/* A tag stands beside the name it tells about, never under it; a long name wraps and the tag keeps its words whole. */
+.plan-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.plan-name strong { min-width: 0; }
+.plan-name .badge { flex-shrink: 0; padding: 1px var(--space-1); border-radius: var(--control-radius); background: color-mix(in srgb, currentColor 12%, transparent); font-size: var(--fs-1); white-space: nowrap; }
 .plan-price { flex-shrink: 0; text-align: end; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
 /* A reduced price: the old amount over the new one, the end date under it, so the plan's name keeps its line. */
 :is(.plan-price, .is-total > span) :is(s, .muted) { display: block; color: var(--muted-fg); font-weight: 400; font-size: var(--fs-2); }
@@ -609,6 +638,9 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
   position: relative; min-height: var(--row-h); padding: var(--space-1) 0;
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3);
 }
+/* The quiet icon of a label (fact-icons.js). */
+.fact-ico { width: 20px; height: 20px; flex-shrink: 0; margin-inline-start: -2px; fill: none; stroke: var(--muted-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sum-row > .fact-ico + span { margin-inline-end: auto; }
 .sum-row > :last-child { font-weight: 600; text-align: end; overflow-wrap: anywhere; }
 .sum-row.is-total > :last-child { font-size: var(--fs-4); font-weight: 700; }
 /* The unit is small and quiet everywhere, so the figure is what is read. */
@@ -626,6 +658,8 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 }
 .form-field textarea { padding: var(--space-1_5) var(--space-2); resize: vertical; border-radius: var(--inner-radius); }
 .form-field > span:first-child { font-weight: 600; }
+/* Words outside a card start where the words inside it do. */
+:is(.view, .group, .sheet) .form-field > span:first-child, .inline-error { padding-inline: var(--space-2); }
 :is(.form-field, .code-line, .stepper) :is(input, textarea):focus { box-shadow: inset 0 0 0 2px var(--accent-line); outline: none; }
 .sheet-body form:not([class]) { display: flex; flex-direction: column; gap: var(--space-2); }
 /* A field on the page itself takes the card's colour, or it would sink into the ground. */
@@ -733,20 +767,25 @@ input[type="checkbox"]:checked::after {
   padding: var(--space-3) var(--space-2); color: var(--muted-fg); text-align: center;
 }
 .empty > svg { color: var(--muted-fg); }
-:is(.view, .group, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }
-/* Like the panel's notices: an ordinary card with a red icon, never a coloured card. */
-.error-box {
-  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1);
-  min-height: calc(var(--tile) + 2 * var(--space-1_5)); padding: var(--space-1_5) var(--space-2);
-  padding-inline-start: calc(var(--space-2) + var(--tile) + var(--space-1_5)); border-radius: var(--inner-radius);
-  background: var(--card); color: var(--fg); font-size: var(--fs-3);
+:is(.view, .group, .svc-stack, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }
+/* The panel's notice: a light tint of its tone over the card, a small round mark on the first line, words beside it. */
+.error-box, .note {
+  --note-tone: var(--waiting);
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-0);
+  padding: var(--note-air) var(--space-2); padding-inline-start: calc(var(--space-2) + 22px + var(--space-1_5)); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--note-tone) var(--note-tint), var(--card)); color: var(--fg); font-size: var(--fs-3);
 }
-.error-box::before {
-  content: "!"; position: absolute; inset-block-start: var(--space-1_5); inset-inline-start: var(--space-2);
-  display: grid; place-items: center; width: var(--tile); height: var(--tile); border-radius: var(--r-tile);
-  background: var(--danger-solid); color: var(--on-solid); font-size: var(--fs-4); font-weight: 700;
+.error-box { --note-tone: var(--danger-solid); }
+.error-box > .btn { margin-top: var(--space-1); }
+.note > strong { font-weight: 600; }
+.note > span { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; overflow-wrap: anywhere; }
+.error-box::before, .note::before {
+  content: "!"; position: absolute; inset-block-start: 15px; inset-inline-start: var(--space-2);
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--note-tone); color: var(--on-solid); font-size: var(--fs-2); font-weight: 700; line-height: 1;
 }
-.card .error-box { background: var(--box-bg); }
+:is(.card, .sheet) :is(.error-box, .note) { border-radius: var(--space-2); padding-block: var(--space-1_5); }
+:is(.card, .sheet) :is(.error-box, .note)::before { inset-block-start: 13px; }
 /* The reason code a customer can quote to support. */
 .error-box .error-code { margin: 0; color: var(--muted-fg); font-size: var(--fs-1); }
 

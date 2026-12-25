@@ -6,7 +6,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('users', 'کاربران تست', help='trial-users', back='/store', back_label='فروشگاه') %}
+{% call(slot) page_header('users', 'کاربران تست', help='trial-users', back='/store', back_label='فروشگاه', own_search=true) %}
   {%- if slot == 'primary' and settings_href %}
   <a class="btn btn-ghost page-act-icon" href="{{ settings_href }}" aria-label="تنظیمات و محدودیت اکانت تست">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}

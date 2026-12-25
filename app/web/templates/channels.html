@@ -3,6 +3,7 @@
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ds_modal_head, ds_foot, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -136,12 +137,9 @@
 
     {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
     {% call ds_sec('عکس یا ویدیو', side=media_side) %}
-      <label class="file-label upload-box">
+      <label class="upload-box">
         <input name="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
-        <span class="upload-box-hint muted">عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+        {{ upload_face('فایلی انتخاب نشده', 'عکس تا ۱۰ و ویدیو تا ۵۰ مگابایت', 'انتخاب عکس یا ویدیو') }}
       </label>
     {% endcall %}
 

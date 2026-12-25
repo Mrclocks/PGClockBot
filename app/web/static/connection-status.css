@@ -1,17 +1,7 @@
-.connection-setup {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--section-gap);
-  margin-bottom: var(--section-gap);
-  align-items: stretch;
-}
-
-.connection-setup > .settings-group { display: flex; flex-direction: column; }
-.connection-setup > .settings-group > .card { flex: 1; margin-bottom: 0; }
-
-@media (max-width: 760px) {
-  .connection-setup { grid-template-columns: minmax(0, 1fr); }
-}
+.connection-setup { display: flex; flex-direction: column; gap: var(--space-1_5); }
+.connection-setup > .flash { margin: 0; }
+.connection-setup .btn-block { width: 100%; }
+.connection-foot { margin: 0; padding-inline: var(--card-pad); font-size: var(--fs-2); }
 
 /* A card's own action row sits in the card's flex gap, not on top of it. */
 .card > .actions,

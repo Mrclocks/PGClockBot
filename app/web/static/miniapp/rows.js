@@ -62,6 +62,11 @@
     return `<svg aria-hidden="true" focusable="false" width="${s}" height="${s}" viewBox="0 0 24 24" ${STROKE}>${ICON_PATHS[name] || ICON_PATHS.home}</svg>`;
   }
 
+  /** The quiet icon of a label in a details list (fact-icons.js); the same drawings as in the panel. */
+  function factIcon(label) {
+    return root.FactIcons ? root.FactIcons.svgFor(label) : "";
+  }
+
   const WORD_TONES = new Set(["ok", "warn", "danger"]);
   const BADGE_MAX = 99;
 
@@ -94,7 +99,8 @@
 
   /**
    * The one row. ``title`` with an optional second line, then the value, a state word or a count, and a chevron only
-   * when a touch leads on. ``fact`` is a named value (quiet name, strong value); ``tile`` is a section's coloured
+   * when a touch leads on. ``fact`` is a named value (quiet name, strong value) with its label's icon; ``mark`` gives
+   * that icon to a row beside them; ``tile`` is a section's coloured
    * square: its icon, or [icon, "warn"] for work that waits. ``*Html`` arguments are markup the caller escaped.
    */
   function rowHtml(row) {
@@ -106,7 +112,7 @@
     const value = r.valueHtml || (r.value === undefined || r.value === "" ? "" : esc(r.value));
     const tone = WORD_TONES.has(r.valueTone) ? ` is-${r.valueTone}` : "";
     const end = `${value ? `<span class="row-value${tone}">${value}</span>` : ""}${word}`;
-    const body = `${tileIcon ? `<span class="row-icon${tileTone === "warn" ? " is-warn" : ""}">${icon(tileIcon, 18)}</span>` : ""}
+    const body = `${tileIcon ? `<span class="row-icon${tileTone === "warn" ? " is-warn" : ""}">${icon(tileIcon, 18)}</span>` : r.fact || r.mark ? factIcon(r.title) : ""}
       <span class="row-text"><span class="row-title"${dir}>${r.titleHtml || esc(r.title)}</span>${sub ? `<span class="row-sub">${sub}</span>` : ""}</span>
       ${end || r.endHtml ? `<span class="row-end">${end}${r.endHtml || ""}</span>` : ""}${countHtml(r.count)}`;
     const cls = `list-row${sub ? " is-two" : ""}${r.fact ? " is-fact" : ""}${tileIcon ? " has-tile" : ""}${r.danger ? " is-danger" : ""}`;
@@ -154,6 +160,6 @@
   }
 
   root.PGMini.rows = Object.freeze({
-    icon, badge, countHtml, figureHtml, moneyHtml, rowHtml, listHtml, groupHtml, whoHtml, stateHtml, leftBarHtml, splitAmount,
+    icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, listHtml, groupHtml, whoHtml, stateHtml, leftBarHtml, splitAmount,
   });
 })(typeof window === "object" ? window : globalThis);

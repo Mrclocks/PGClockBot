@@ -54,11 +54,14 @@
         (items ? '<ul class="guides-media-list">' + items + '</ul>' : '<p class="muted">هنوز فایلی اضافه نشده است.</p>') +
         (full
           ? ''
-          : '<label class="file-label upload-box">' +
+          : '<label class="upload-box is-row">' +
               '<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" data-media-upload />' +
-              '<span class="upload-box-plus" aria-hidden="true">+</span>' +
-              '<span class="upload-box-title">افزودن عکس یا ویدیو</span>' +
-              '<span class="upload-box-hint muted">JPG، PNG، WEBP یا ویدیوی MP4</span>' +
+              '<span class="upload-face"><span class="upload-art upload-art--photo" aria-hidden="true"><i></i><i></i><i>' +
+                '<svg viewBox="0 0 24 24"><path d="M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9h.01"/></svg></i>' +
+                '<b><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></b></span>' +
+              '<span class="upload-box-title">عکس یا ویدیو</span>' +
+              '<span class="upload-box-hint">JPG، PNG، WEBP یا MP4</span>' +
+              '<span class="upload-pick">افزودن</span></span>' +
             '</label>') +
         '<p class="muted">عکس تا ۱۰ مگابایت، ویدیوی MP4 تا ۵۰ مگابایت. برای آموزش تازه، اول تنظیمات را ذخیره کنید.</p>' +
         (status ? '<p class="guides-media-status" role="status">' + esc(status) + '</p>' : '') +

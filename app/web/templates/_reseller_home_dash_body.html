@@ -1,8 +1,8 @@
 {# Reseller dash body — single root #home-dash for /home/body swap. #}
 {% from "macros.html" import page_header, card_title %}
 {% from "_icons.html" import icon %}
+{% from "_install_hint.html" import install_card %}
 <div class="home-dash" id="home-dash">
-{% if request is defined and request.url.path == '/home/body' %}{% include "_pg_connection_notice.html" %}{% endif %}
 {% if dashboard_degraded %}
 <div class="flash warn home-update-banner">
   <div class="home-update-copy">
@@ -16,7 +16,7 @@
 {% call(slot) page_header('home', 'امروز', help='home', phone=false, note=today_label|default('')) %}
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
-
+{{ install_card() }}
 
 {% if bot_setup_needed %}
 <div class="flash err dash-bot-setup">
@@ -49,6 +49,7 @@
 {% set pg_detail = 'بررسی نشده' if (pg_health and pg_health.unchecked) else (('نسخه ' ~ pg_health.version) if (pg_health and pg_health.ok and pg_health.version) else ('آنلاین' if (pg_health and pg_health.ok) else ((pg_health.error if pg_health else none) or 'قطع'))) %}
 {% set _ = tiles.append({'name': 'پاسارگارد', 'detail': pg_detail, 'state': pg_state, 'icon': 'pg', 'href': '/pg'}) %}
 {#- A shop without a token already has its own card above, with the way to fix it; one problem is told once. -#}
+{% include "_pg_connection_notice.html" %}
 {{ connection_banner(tiles[1:] if bot_setup_needed else tiles) }}
 {% include "_home_ops.html" %}
 {% if subscription is defined and subscription %}{{ subscription_line(subscription) }}{% endif %}
@@ -56,7 +57,7 @@
 {{ create_tiles(create_links|default(())) }}
 <section class="settings-group">
   <h2 class="hub-group-title">یک نگاه</h2>
-  {{ glance(periods) }}
+  {{ glance(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
 </section>
 {{ status_tiles(tiles) }}
 {% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}

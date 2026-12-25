@@ -46,7 +46,7 @@
   <span class="home-bars" role="img" aria-label="فروش هفت روز گذشته">
     {%- for d in days %}
     <span class="home-bar{% if loop.last %} is-today{% endif %}" title="{{ d.weekday }}: {{ d.revenue | money }} تومان">
-      <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="10" y="{{ 100 - ([(d.revenue * 100 / top) | int, 8] | max if top else 8) }}" height="100"/></svg>
+      <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><path d="M5 100V{{ 100 - ((d.revenue * 82 / top) | int if top else 0) }}"/></svg>
       <small>{{ d.weekday[:1] }}</small>
     </span>
     {%- endfor %}
@@ -55,13 +55,33 @@
 </{{ tag }}>
 {%- endmacro %}
 
-{# People who came today, beside the week. Receipts and tickets are counted once, under «منتظر شما». #}
-{% macro glance(periods) -%}
+{# Seven days as one thin line, today at the left end as in the bars; a flat week is a line along the foot. #}
+{% macro sparkline(values) -%}
+{% set top = values | max %}
+<svg class="stat-spark" viewBox="0 0 60 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{% for v in values %}{{ 60 - loop.index0 * 10 }},{{ 22 - ((v * 20 / top) | int if top else 0) }} {% endfor %}"/></svg>
+{%- endmacro %}
+
+{# One small figure of the home page: today's number, its week in grey, and the week as a line. #}
+{% macro stat_card(label, today, week, values, href=none) -%}
+{% set tag = 'a' if href else 'div' %}
+<{{ tag }} class="stat-card"{% if href %} href="{{ href }}"{% endif %}>
+  <span class="stat-card-label">{{ label }}</span>
+  <span class="stat-card-line"><strong>{{ today | num }}</strong>{% if values %}{{ sparkline(values) }}{% endif %}</span>
+  <small>این هفته: {{ week | num }}</small>
+</{{ tag }}>
+{%- endmacro %}
+
+{# People who came and services renewed today, beside the week. Receipts and tickets are counted once, under «منتظر شما». #}
+{% macro glance(periods, trend=none, renewals_href=none) -%}
+{% set days = (trend or {}).days or [] %}
 {% set day = (periods or {}).day or {} %}
 {% set week = (periods or {}).week or {} %}
-<div class="ds home-glance"><div class="hub-list">
-  <a class="hub-row" href="/users">{{ icon_tile('user', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کاربر جدید</span><small class="muted">هفتهٔ اخیر: {{ (week.new_users or 0) | num }}</small></span><span class="hub-value">{{ (day.new_users or 0) | num }}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
-</div></div>
+{% set people = days | map(attribute='new_users') | list %}
+{% set renewals = days | map(attribute='renewals') | list %}
+<div class="home-glance">
+  {{ stat_card('کاربر جدید', day.new_users or 0, week.new_users or 0, people, '/users') }}
+  {{ stat_card('تمدید', renewals | last if renewals else 0, renewals | sum, renewals, renewals_href) }}
+</div>
 {%- endmacro %}
 
 {# One-tap tiles for making something new (nav_areas.create_links). #}
@@ -95,17 +115,19 @@
 {% macro connection_banner(tiles) -%}
 {%- set failing = tiles | selectattr('state', 'equalto', 'err') | list -%}
 {%- if failing %}
-<div class="flash err home-update-banner" role="alert">
-  <div class="home-update-copy">
-    <strong>اتصال برقرار نیست</strong>
+<div class="flash err" role="alert">
+  <details class="flash-more">
+    <summary><strong>اتصال برقرار نیست</strong><span>جزئیات</span></summary>
+    <div>
     {%- for t in failing %}
     <span>{{ t.name }}: {{ t.detail }}</span>
     {%- if t.icon in ('bot', 'pg') and t.update({'detail': 'قطع'}) %}{% endif %}
     {%- endfor %}
-  </div>
-  {%- if failing[0].href %}
-  <a class="btn btn-sm btn-ghost" href="{{ failing[0].href }}">{{ icon('eye', 'btn-ico') }}بررسی</a>
-  {%- endif %}
+    {%- if failing[0].href %}
+    <a class="btn btn-sm" href="{{ failing[0].href }}">{{ icon('eye', 'btn-ico') }}بررسی</a>
+    {%- endif %}
+    </div>
+  </details>
 </div>
 {%- endif %}
 {%- endmacro %}

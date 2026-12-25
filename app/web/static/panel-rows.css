@@ -2,7 +2,7 @@
    several of them, and the rows inside the card (.card-row). A name on one side, what matters about it on the
    other, one plain chevron where a touch leads on. */
 :root {
-  --row-tap-h: 66px;
+  --row-tap-h: 69px;
   --card-row-h: 48px;
   --photo-min-h: 160px;
   --photo-max-h: 320px;
@@ -19,12 +19,12 @@
 /* ===================================================================== 1. The rows of a list */
 .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan])) {
   grid-template-areas: "title value go" "sub value go" "more more more";
-  grid-template-columns: minmax(0, 1fr) auto var(--ico-xs);
+  grid-template-columns: minmax(0, 1fr) auto calc(var(--ico-xs) + var(--chev-pull));
   grid-template-rows: auto auto auto;
   align-content: center;
   gap: var(--space-0) var(--space-1);
   min-height: var(--row-tap-h);
-  padding: var(--space-1) var(--card-pad);
+  padding: var(--row-air-top) var(--card-pad) var(--row-air-end);
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
 .table-list-sm.li-tap > tbody > tr + tr::before { inset-inline: var(--card-pad); }
@@ -172,19 +172,19 @@
 @media (min-width: 1100px) {
   .table-list-sm.li-tap.li-cols-1:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 value go" "sub x1 value go" "more more more more";
-    grid-template-columns: minmax(0, 1fr) repeat(1, minmax(0, 8.5rem)) 10rem var(--ico-xs);
+    grid-template-columns: minmax(0, 1fr) repeat(1, minmax(0, 8.5rem)) 10rem calc(var(--ico-xs) + var(--chev-pull));
     column-gap: var(--space-2);
   }
   .table-list-sm.li-tap.li-cols-1:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 value go" "sub x1 badge go" "more more more more"; }
   .table-list-sm.li-tap.li-cols-2:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 x2 value go" "sub x1 x2 value go" "more more more more more";
-    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 8.5rem)) 10rem var(--ico-xs);
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 8.5rem)) 10rem calc(var(--ico-xs) + var(--chev-pull));
     column-gap: var(--space-2);
   }
   .table-list-sm.li-tap.li-cols-2:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 value go" "sub x1 x2 badge go" "more more more more more"; }
   .table-list-sm.li-tap.li-cols-3:not(.is-selecting, .is-narrow) > tbody > tr:not(:has(> td[colspan])) {
     grid-template-areas: "title x1 x2 x3 value go" "sub x1 x2 x3 value go" "more more more more more more";
-    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 8.5rem)) 10rem var(--ico-xs);
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 8.5rem)) 10rem calc(var(--ico-xs) + var(--chev-pull));
     column-gap: var(--space-2);
   }
   .table-list-sm.li-tap.li-cols-3:not(.is-selecting, .is-narrow) > tbody > tr:has(> td.li-badge .badge:not(:is(.ok, .active, .approved, .delivered, .answered, .connected, .healthy, .li-hide))) { grid-template-areas: "title x1 x2 x3 value go" "sub x1 x2 x3 badge go" "more more more more more more"; }
@@ -351,7 +351,9 @@
 .person-state > * + *::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
 
 .user-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.card-buttons { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--space-1); }
+/* Two equal halves; a pair whose whole labels do not fit beside each other stands one under the other. */
+.card-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.card-buttons > * { flex: 1 1 0; min-width: max-content; }
 .card-buttons :is(.btn, button.btn) { width: 100%; }
 .card-buttons > form { display: flex; margin: 0; }
 .ui-modal.ds .ds-foot-btns > form { display: flex; flex: 2 1 0; margin: 0; }
@@ -378,7 +380,7 @@
   width: 100%;
   min-height: var(--card-row-h);
   margin: 0;
-  padding: var(--space-1) var(--card-pad);
+  padding: var(--row-air) var(--card-pad);
   border: 0;
   background: none;
   color: var(--foreground);
@@ -388,6 +390,8 @@
   text-decoration: none;
 }
 .card-rows > * + .card-row::before, .card-rows > * + form > .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
+/* The line starts where the words do, past the icon. */
+.card-rows > * + .card-row:has(> .has-fact-ico)::before { inset-inline-start: calc(var(--card-pad) + var(--ico-md) + var(--space-1_5)); }
 :is(a, button).card-row { cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard); }
 @media (hover: hover) { :is(a, button).card-row:hover { background: var(--wash-2); } }
 :is(a, button).card-row:active { background: var(--fill); }
@@ -395,6 +399,10 @@
 .card-row-name { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-0); min-width: 0; color: var(--muted-fg); line-height: 1.5; overflow-wrap: anywhere; }
 /* The label of a value never breaks inside a word; a long value (a username) wraps instead. */
 .card-row-name:not(.is-subject) { min-width: min-content; overflow-wrap: normal; }
+/* The quiet icon of a label (fact-icons.js). */
+.has-fact-ico { display: grid; grid-template-columns: var(--ico-md) minmax(0, 1fr); align-items: center; column-gap: var(--space-1_5); }
+.has-fact-ico > :not(.fact-ico) { grid-column: 2; }
+.fact-ico { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: var(--muted-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-start: -2px; }
 .card-row-name.is-subject > :first-child { color: var(--foreground); font-weight: 600; }
 .card-row-name small { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted-fg); font-size: var(--fs-2); }
 .card-row-value { flex: 0 1 auto; min-width: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
@@ -402,11 +410,12 @@
 .card-row-value:not(.li-tone-warn, .li-tone-danger) small { color: var(--muted-fg); }
 .card-row-value.li-tone-muted { font-weight: 400; }
 .card-row :is(.card-row-end, .card-row-ico) { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.card-row-end { color: var(--muted-fg); }
+.card-row-end { margin-inline-end: -2px; color: var(--muted-fg); }
 .card-row.is-long { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-0); }
 .card-row.is-long .card-row-value { font-weight: 400; text-align: start; }
 .card-row .status-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .card-row .status-tags > * + *::before, .card-row .badge + .badge::before { content: "·"; margin-inline: var(--space-0); color: var(--muted-fg); }
+.card-row .li-go, a.card-row > .card-row-end { margin-inline-end: var(--chev-pull); }
 .card-row .li-go { display: grid; flex: 0 0 auto; margin-inline-start: auto; color: var(--muted-fg); }
 .card-row .card-row-ico { width: var(--ico-sm); height: var(--ico-sm); }
 .card-row--act .card-row-name { color: inherit; }
@@ -421,7 +430,7 @@
   box-sizing: border-box;
   width: 100%;
   height: auto;
-  min-height: var(--card-row-h);
+  min-height: 56px;
   padding: var(--space-1) var(--card-pad);
   border: 0;
   border-radius: 0;

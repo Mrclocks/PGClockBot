@@ -90,13 +90,6 @@
       if (options) options.addEventListener("input", function () { isChanged = true; sync(); });
       sync();
     }
-    const file = document.querySelector("[data-migrate-file]");
-    const name = document.querySelector("[data-migrate-file-name]");
-    if (file && name) {
-      file.addEventListener("change", function () {
-        name.textContent = file.files && file.files[0] ? file.files[0].name : "فایلی انتخاب نشده";
-      });
-    }
   }
 
   /* navigator.clipboard needs HTTPS and a permission; the wizard usually runs on plain HTTP, so copying the

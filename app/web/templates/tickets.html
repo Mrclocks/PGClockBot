@@ -3,12 +3,13 @@
 {% from "macros.html" import person_tag, tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, empty_state, nav_tabs, list_find, filter_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_modals with context %}
 {% from "_support_tabs.html" import support_links %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}پشتیبانی{% endblock %}
 {% block content %}
 {% if open_supports_modal %}
 {% include "_support_settings.html" %}
 {% else %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets') %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets', own_search=true) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
   {%- elif slot == 'primary' and can_manage_supports %}
@@ -172,13 +173,9 @@
         <textarea name="body" rows="5" placeholder="شرح مشکل یا درخواست…"></textarea>
         <small class="muted">متن یا فایل پیوست — حداقل یکی لازم است</small>
       </label>
-      <label class="file-label upload-box">پیوست (اختیاری)
+      <label class="upload-box is-row">
         <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.csv,.log,image/*" />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب فایل</span>
-        <span class="upload-box-hint muted">تصویر، PDF، ZIP، متن یا آفیس — تا ۱۲ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-        <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+        {{ upload_face('پیوست', 'اختیاری؛ تصویر، PDF، ZIP، متن یا آفیس تا ۱۲ مگابایت', 'انتخاب', kind='file') }}
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
@@ -235,13 +232,9 @@
       <label class="form-field">پاسخ
         <textarea name="body" rows="3" placeholder="متن پاسخ…"></textarea>
       </label>
-      <label class="file-label upload-box">پیوست (اختیاری)
+      <label class="upload-box is-row">
         <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.csv,.log,image/*" />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب فایل</span>
-        <span class="upload-box-hint muted">تصویر، PDF، ZIP، متن یا آفیس — تا ۱۲ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-        <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+        {{ upload_face('پیوست', 'اختیاری؛ تصویر، PDF، ZIP، متن یا آفیس تا ۱۲ مگابایت', 'انتخاب', kind='file') }}
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
@@ -330,13 +323,9 @@
         <textarea name="body" rows="3" placeholder="متن پاسخ…" aria-describedby="tg-reply-format">{{ canned_prefill }}</textarea>
         <small class="muted" id="tg-reply-format">پررنگ: <bdi dir="ltr">**متن**</bdi> · لینک: <bdi dir="ltr">[متن](https://…)</bdi></small>
       </label>
-      <label class="file-label upload-box">عکس یا فایل (اختیاری)
+      <label class="upload-box is-row">
         <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,image/jpeg,image/png,image/webp,application/pdf,text/plain" />
-        <span class="upload-box-plus" aria-hidden="true">+</span>
-        <span class="upload-box-title">انتخاب فایل</span>
-        <span class="upload-box-hint muted">عکس، PDF یا متن تا ۱۰ مگابایت</span>
-        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-        <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+        {{ upload_face('عکس یا فایل', 'اختیاری؛ عکس، PDF یا متن تا ۱۰ مگابایت', 'انتخاب', kind='file') }}
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">

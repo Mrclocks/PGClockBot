@@ -13,6 +13,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" id="meta-color-scheme" />
   <meta name="theme-color" content="#000000" id="meta-theme-color" />
+  <link rel="manifest" href="/manifest.webmanifest" id="panel-manifest" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -41,10 +42,11 @@
       var scheme = document.getElementById("meta-color-scheme");
       if (meta) meta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#000000");
       if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : "dark");
+      /* The launch screen of the installed panel has the colour of its theme (app/services/pwa.py). */
+      if (theme === "light") document.getElementById("panel-manifest").setAttribute("href", "/manifest.webmanifest?theme=light");
     } catch (e) {}
   })();
   </script>
-  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/pwa/icon/180" />
   {# Minimal FOUC guard only — hide the desk brand + set canvas colour if
      panel.css is late. No second drawer/shell model (that fought panel.css). #}
@@ -68,6 +70,7 @@
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-rows.css?v={{ asset_v('panel-rows.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/upload-box.css?v={{ asset_v('upload-box.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
   {% block head %}{% endblock %}
@@ -221,8 +224,9 @@
            is reopening, the same message is shown inside the modal instead. #}
         {% set _principal_modal_open = open_detail|default(false) %}
         {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-        {% if flash_err and not open_edit and not _principal_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
-        {% include "_pg_connection_notice.html" %}
+        {% if flash_err and not open_edit and not _principal_modal_open %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
+        {# «امروز» puts it beside its own notices, as one box. #}
+        {% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}
         {% block content %}{% endblock %}
       </div>
       {% include "_site_footer.html" %}
@@ -318,6 +322,8 @@
     </div>
   </div>
   <script src="/static/flash-icons.js?v={{ asset_v('flash-icons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/upload-box.js?v={{ asset_v('upload-box.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/fact-icons.js?v={{ asset_v('fact-icons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/money-inputs.js?v={{ money_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-search.js?v={{ asset_v('panel-search.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/side-nav.js?v={{ asset_v('side-nav.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

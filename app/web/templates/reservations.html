@@ -10,7 +10,7 @@
 {{ finance_tabs('reservations', finance_access, counts=work_counts) }}
 {{ waiting_tools('reservations', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-{% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+{% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
 {% if rows %}
 <div class="card card-flush">
   <div class="table-wrap">

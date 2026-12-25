@@ -8,6 +8,9 @@
   var PREVIEW_LENGTH = 80;
   var MODAL_ID = "modal-settings-text";
 
+  /** A Persian line that starts with an emoji or a Latin word («QR …») still reads from the right. */
+  function directionOf(text) { return /[\u0600-\u06FF]/.test(text) ? "rtl" : "auto"; }
+
   /** One line of what the text says, without its tags; an empty text means the default one is sent. */
   function previewOf(text) {
     var line = String(text || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
@@ -16,7 +19,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { previewOf: previewOf, DEFAULT_TEXT: DEFAULT_TEXT };
+    module.exports = { previewOf: previewOf, directionOf: directionOf, DEFAULT_TEXT: DEFAULT_TEXT };
     return;
   }
 
@@ -72,7 +75,9 @@
   }
 
   function refresh(row, field) {
-    row.querySelector("small").textContent = previewOf(field.value);
+    var line = row.querySelector("small");
+    line.textContent = previewOf(field.value);
+    line.dir = directionOf(line.textContent);
   }
 
   function submit(event) {
@@ -125,7 +130,6 @@
       var copy = make("span", "setting-copy");
       copy.appendChild(make("strong", "", title));
       copy.appendChild(make("small", "muted"));
-      copy.lastChild.dir = "auto";
       row.appendChild(copy);
       row.appendChild(icon("M15 6l-6 6 6 6"));
       row.lastChild.setAttribute("class", "hub-chev");

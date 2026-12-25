@@ -351,12 +351,14 @@
    ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
    ``note`` is one short word group beside the title (the date on «امروز»).
+   ``own_search`` says the page has a search of its own, so the header shows no second magnifier (§7).
    ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true) -%}
+{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, own_search=false) -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
+{%- set search_in_more = capsule and (own_search or (has_primary and has_more)) -%}
 <div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
@@ -367,14 +369,15 @@
   {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
   {%- if has_primary or has_more or capsule %}
   <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
-    {#- A phone has room for two circles; with both «+» and «⋯» the panel search is a row of «⋯». -#}
-    {%- if capsule and not (has_primary and has_more) %}
+    {#- One magnifier per page: beside a list's own search, and where «+» and «⋯» already fill the two circles, the
+        panel search is a row of «⋯». -#}
+    {%- if capsule and not search_in_more %}
     <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
     {%- endif %}
-    {%- if has_more %}
+    {%- if has_more or search_in_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
-      {%- if capsule and has_primary %}
+      {%- if search_in_more %}
       <button type="button" class="btn btn-ghost page-more-search" data-panel-search-open>{{ icon('search', 'more-ico') }}جستجو در همهٔ پنل</button>
       {%- endif %}
     </div>
@@ -457,6 +460,18 @@
 
 {# Warning icon drawn in the markup for alerts shown later by script: some mobile browsers
    do not paint the ::before icon of an element that was hidden when the page loaded. #}
+{# A page's error: the reason on one line and, when there is more to say, the rest behind «جزئیات» (DESIGN_SYSTEM.md, هشدارها). #}
+{% macro error_flash(text, role='') -%}
+{%- set text = text | string %}
+{%- set mark = '. ' if '. ' in text else '؛ ' %}
+{%- set parts = text.partition(mark) %}
+<div class="flash err"{% if role %} role="{{ role }}"{% endif %}>
+{%- if text | length > 90 and parts[2] -%}
+<details class="flash-more"><summary><span>{{ parts[0] }}.</span><span>جزئیات</span></summary><div><span>{{ parts[2] }}</span></div></details>
+{%- else -%}{{ text }}{%- endif -%}
+</div>
+{%- endmacro %}
+
 {% macro flash_warn_icon() -%}
-<span class="flash-ico" aria-hidden="true">{{ icon('warn') }}</span>
+<span class="flash-ico" aria-hidden="true">{{ icon('mark') }}</span>
 {%- endmacro %}

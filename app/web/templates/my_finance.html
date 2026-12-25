@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_my_account_tabs.html" import my_account_tabs %}
+{% from "_upload_box.html" import upload_face %}
 {% block title %}اشتراک من{% endblock %}
 {% set charge_events = {'create': 'ساخت', 'renew': 'تمدید', 'add_volume': 'افزایش حجم', 'add_days': 'افزایش روز', 'reset': 'ریست ترافیک', 'reactivate': 'فعال‌سازی دوباره', 'child_share': 'حجم زیرمجموعه'} %}
 {% set charge_labels = {'pending': 'در حال انجام', 'settled': 'قطعی', 'refunded': 'برگشت داده شد', 'review': 'در بررسی'} %}
@@ -47,7 +48,10 @@
     {% if topup.needs_receipt %}
     <form method="post" action="/my-subscription/wallet/topup/{{ topup.payment_id }}/receipt" enctype="multipart/form-data" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label class="form-field">تصویر رسید{% if topup.receipt_mode == 'any' %} (یا فقط متن آن){% endif %} <input type="file" name="receipt" accept="image/*"{% if topup.receipt_mode != 'any' %} required{% endif %} /></label>
+      <label class="upload-box">
+        <input type="file" name="receipt" accept="image/*"{% if topup.receipt_mode != 'any' %} required{% endif %} />
+        {{ upload_face('تصویر رسید' ~ (' (یا فقط متن آن)' if topup.receipt_mode == 'any' else ''), 'JPG، PNG یا WEBP', 'انتخاب عکس') }}
+      </label>
       {% if topup.receipt_mode in ('any', 'both') %}
       <label class="form-field">متن رسید یا پیامک بانک <textarea name="receipt_text" rows="4" maxlength="1500" placeholder="مبلغ: ۲۵۰٬۰۰۰ تومان&#10;شماره پیگیری: ۱۲۳۴۵۶"{% if topup.receipt_mode == 'both' %} required{% endif %}></textarea></label>
       {% endif %}

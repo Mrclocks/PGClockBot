@@ -8,7 +8,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('gift', 'کد هدیه', help='gift-codes', back='/store', back_label='فروشگاه') %}
+{% call(slot) page_header('gift', 'کد هدیه', help='gift-codes', back='/store', back_label='فروشگاه', own_search=true) %}
   {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-gift-new">{{ act_label('کد جدید') }}</button>{% endif -%}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/gift-codes'), 'تخفیف‌ها') }}{% endif %}

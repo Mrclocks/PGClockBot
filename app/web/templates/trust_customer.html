@@ -14,7 +14,7 @@
   {%- endif %}
 {% endcall %}
 {% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
-{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+{% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
 
 {% call card_group(name) %}
   {{ card_fact('امتیاز', trust.score | num, unit='از ' ~ (100 | num), sub=trust.label, tone='warn' if trust.is_low else '') }}

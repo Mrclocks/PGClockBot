@@ -451,6 +451,7 @@ function readCsrfToken() {
         const metaScheme = document.getElementById('meta-color-scheme');
         if (metaColor) metaColor.setAttribute('content', dark ? '#000000' : '#f2f2f7');
         if (metaScheme) metaScheme.setAttribute('content', dark ? 'dark' : 'light');
+        document.getElementById('panel-manifest')?.setAttribute('href', '/manifest.webmanifest' + (dark ? '' : '?theme=light'));
       }
       apply();
       if (menu) {
@@ -1742,18 +1743,6 @@ function readCsrfToken() {
       }
     });
 
-    /* Upload box file name preview */
-    document.addEventListener('change', (e) => {
-      const input = e.target;
-      if (!input || input.type !== 'file') return;
-      const box = input.closest('.upload-box');
-      if (!box) return;
-      const nameEl = box.querySelector('[data-upload-name]');
-      const file = input.files && input.files[0];
-      if (nameEl) nameEl.textContent = file ? file.name : 'فایلی انتخاب نشده';
-      box.classList.toggle('has-file', !!file);
-    });
-
     /* Multipart forms: progress bar inside upload boxes + success toast */
     (function initUploadProgress(){
       function ensureProgress(box){
@@ -1774,6 +1763,7 @@ function readCsrfToken() {
         wrap.hidden = false;
         if (bar) bar.style.setProperty('--p', String(Math.max(0, Math.min(100, pct))));
         box.classList.add('is-uploading');
+        if (window.PGClockUploadBox) window.PGClockUploadBox.showProgress(box, pct);
       }
       function clearProgress(box){
         const wrap = box.querySelector('.upload-box-progress');
@@ -2347,7 +2337,7 @@ function readCsrfToken() {
           '<label class="form-field" id="confirm-reason-wrap">' +
             '<span id="confirm-reason-label">' + escapeHtml(label) + '</span>' +
             '<textarea id="confirm-reason" name="confirm_reason" rows="3" ' +
-              'placeholder="حداقل ' + min + ' کاراکتر" autocomplete="off"></textarea>' +
+              'placeholder="حداقل ' + Number(min).toLocaleString('fa-IR') + ' کاراکتر" autocomplete="off"></textarea>' +
           '</label>';
         const input = document.getElementById('confirm-reason');
         if (input) {
@@ -2452,7 +2442,7 @@ function readCsrfToken() {
             const v = commitReasonInput(reasonInput);
             const min = activeReasonMin || 3;
             if (reasonCharLen(v) < min) {
-              showReasonError(reasonInput, activeReasonLabel + ' باید حداقل ' + min + ' کاراکتر باشد.');
+              showReasonError(reasonInput, activeReasonLabel + ' باید حداقل ' + Number(min).toLocaleString('fa-IR') + ' کاراکتر باشد.');
               return;
             }
             clearReasonError();

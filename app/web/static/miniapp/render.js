@@ -4,7 +4,7 @@
 
   const core = root.PGMini.core;
   const { esc, num, money, faDigits } = core;
-  const { icon, badge, countHtml, figureHtml, moneyHtml, rowHtml, listHtml, groupHtml, whoHtml, stateHtml, leftBarHtml } = root.PGMini.rows;
+  const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, listHtml, groupHtml, whoHtml, stateHtml, leftBarHtml } = root.PGMini.rows;
 
   /** One choice out of a few, as chips on the page: a phone's own picker would leave the design. */
   function pickList(name, label, choices) {
@@ -239,9 +239,9 @@
     if (!url) return "";
     return listHtml("اتصال", [
       rowHtml({ title: "لینک اشتراک", valueHtml: `<bdi dir="ltr">${esc(maskedUrl(url))}</bdi>`, fact: true, action: "copy-link", attrs: { id }, goIcon: "copy" }),
-      features.qr && rowHtml({ title: "نمایش QR کد", action: "show-qr", attrs: { id } }),
-      rowHtml({ title: "باز کردن لینک", action: "open-link", attrs: { id } }),
-      rowHtml({ title: "آموزش اتصال", action: "guides", attrs: { id } }),
+      features.qr && rowHtml({ title: "نمایش QR کد", mark: true, action: "show-qr", attrs: { id } }),
+      rowHtml({ title: "باز کردن لینک", mark: true, action: "open-link", attrs: { id } }),
+      rowHtml({ title: "آموزش اتصال", mark: true, action: "guides", attrs: { id } }),
     ]);
   }
 
@@ -274,13 +274,13 @@
   function adminHoldNoticeHtml(s) {
     if (!s.admin_hold) return "";
     const reason = String(s.admin_hold.reason || "").trim();
-    return alertHtml("pause", "این سرویس توسط مدیریت غیرفعال شده است",
+    return alertHtml("این سرویس توسط مدیریت غیرفعال شده است",
       `${reason ? `علت: <bdi dir="auto">${esc(reason)}</bdi><br>` : ""}زمان باقی‌مانده حفظ می‌شود. تا فعال شدن دوباره، هیچ تغییری روی این سرویس ممکن نیست.`);
   }
 
-  /** What stops or waits on this screen: one card with the orange square; ``subHtml`` is escaped by the caller. */
-  function alertHtml(iconName, title, subHtml) {
-    return `<div class="card list-card" role="status">${rowHtml({ title, subHtml, tile: [iconName, "warn"] })}</div>`;
+  /** What stops or waits on this screen: the orange notice; ``subHtml`` is escaped by the caller. */
+  function alertHtml(title, subHtml) {
+    return `<div class="note" role="status"><strong>${esc(title)}</strong><span>${subHtml}</span></div>`;
   }
 
   function serviceActionsHtml(s, features) {
@@ -319,11 +319,11 @@
   function freezeNoticeHtml(s) {
     const state = s.controls && s.controls.freeze_state;
     if (!state) return "";
-    if (!isFrozen(s)) return alertHtml("pause", "تغییر وضعیت توقف در حال اعمال است", "تا چند دقیقهٔ دیگر روی سرویس اعمال می‌شود.");
+    if (!isFrozen(s)) return alertHtml("تغییر وضعیت توقف در حال اعمال است", "تا چند دقیقهٔ دیگر روی سرویس اعمال می‌شود.");
     const until = core.formatDate(state.resume_by);
     const resume = s.controls.freeze === "resume"
       ? `<button type="button" class="btn block" data-action="service-resume" data-id="${Number(s.id) || 0}">${icon("play", 18)}ادامهٔ سرویس</button>` : "";
-    return alertHtml("pause", "سرویس متوقف است",
+    return alertHtml("سرویس متوقف است",
       `${until ? `روز ${esc(until)} خودکار ادامه پیدا می‌کند؛ ` : ""}روزهای باقی‌مانده حفظ شده‌اند.`) + resume;
   }
 
@@ -417,7 +417,7 @@
       const checked = id === Number(selectedId);
       return `<label class="plan-option${checked ? " is-selected" : ""}">
         <input type="radio" name="plan" value="${id}" data-action="select-plan" data-id="${id}"${checked ? " checked" : ""}>
-        <span class="plan-meta"><strong>${esc(p.name)}</strong>${p.is_trial ? badge("تست", "ok") : ""}<span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong>${p.is_trial ? badge("تست", "ok") : ""}</span><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>
       </label>`;
     }).join("")}${offers.map((o) => customPlanOptionHtml(o, selectedId === customKey(o))).join("")}</div>`;
@@ -509,8 +509,8 @@
     return `<form class="checkout code-form" data-form="custom-plan" aria-label="پلن دلخواه">
       ${customStepperHtml("gb", draft.gb, offer.min_gb, offer.max_gb)}
       ${customStepperHtml("days", draft.days, offer.min_days, offer.max_days)}
-      <div class="card list-card"><div class="sum-row"><span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
-      <div class="sum-row is-total"><span>قابل پرداخت</span><span id="custom-quote">${customQuoteHtml(quote)}</span></div></div>
+      <div class="card list-card"><div class="sum-row">${factIcon("موجودی کیف پول")}<span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
+      <div class="sum-row is-total">${factIcon("قابل پرداخت")}<span>قابل پرداخت</span><span id="custom-quote">${customQuoteHtml(quote)}</span></div></div>
       ${showCode ? `<label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
         <input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters"></label>` : ""}
       <div id="custom-low">${customLowBalanceHtml(quote, wallet, f)}</div>
@@ -523,12 +523,12 @@
     const enough = Number(checkout.amount) <= (Number(wallet) || 0);
     const discount = Number(checkout.discount) || 0;
     return `<section class="checkout" aria-label="خلاصهٔ سفارش پلن دلخواه">
-      <div class="card list-card"><div class="sum-row"><span class="muted">پلن</span><strong>${esc((offer && offer.name) || "پلن دلخواه")}</strong></div>
-      <div class="sum-row"><span class="muted">حجم</span><span>${esc(num(checkout.gb))} گیگ</span></div>
-      <div class="sum-row"><span class="muted">مدت</span><span>${esc(num(checkout.days))} روز</span></div>
-      ${discount ? `<div class="sum-row"><span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
-      <div class="sum-row"><span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(discount)}</span></div>` : ""}
-      <div class="sum-row is-total"><span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
+      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc((offer && offer.name) || "پلن دلخواه")}</strong></div>
+      <div class="sum-row">${factIcon("حجم")}<span class="muted">حجم</span><span>${esc(num(checkout.gb))} گیگ</span></div>
+      <div class="sum-row">${factIcon("مدت")}<span class="muted">مدت</span><span>${esc(num(checkout.days))} روز</span></div>
+      ${discount ? `<div class="sum-row">${factIcon("قیمت")}<span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
+      <div class="sum-row">${factIcon("تخفیف")}<span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(discount)}</span></div>` : ""}
+      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
@@ -592,9 +592,9 @@
     const price = Number(plan.price) || 0;
     const enough = price <= (Number(wallet) || 0);
     return `<section class="checkout" aria-label="خلاصهٔ سفارش">
-      <div class="card list-card"><div class="sum-row"><span class="muted">پلن</span><span>${esc(plan.name)}</span></div>
-      <div class="sum-row"><span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
-      <div class="sum-row is-total"><span>قابل پرداخت</span><span>${priceHtml(plan)}</span></div></div>
+      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><span>${esc(plan.name)}</span></div>
+      <div class="sum-row">${factIcon("موجودی کیف پول")}<span class="muted">موجودی کیف پول</span><span>${moneyHtml(wallet)}</span></div>
+      <div class="sum-row is-total">${factIcon("قابل پرداخت")}<span>قابل پرداخت</span><span>${priceHtml(plan)}</span></div></div>
       ${showCode ? `<form class="code-form" data-form="discount">
         <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
           <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
@@ -611,8 +611,8 @@
     if (!plan) return emptyHtml("پلن انتخاب نشده است.");
     const pid = Number(plan.id) || 0;
     const confirmLabel = plan.is_trial ? "تأیید و دریافت سرویس تست" : "تأیید و پرداخت از کیف پول";
-    return `<div class="card list-card"><div class="sum-row"><span class="muted">پلن</span><strong>${esc(plan.name)}</strong></div>
-      <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(plan)}</span></div></div>
+    return `<div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(plan.name)}</strong></div>
+      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(plan)}</span></div></div>
       <p class="sm">${esc(planMetaText(plan))}</p>
       <div class="btn-col">
         <button type="button" class="btn block" data-action="confirm-buy" data-id="${pid}">${icon("check", 18)}${esc(confirmLabel)}</button>
@@ -623,10 +623,10 @@
   function discountedCheckoutHtml(checkout, plan, wallet, options) {
     const enough = Number(checkout.amount) <= (Number(wallet) || 0);
     return `<section class="checkout" aria-label="خلاصهٔ سفارش با تخفیف">
-      <div class="card list-card"><div class="sum-row"><span class="muted">پلن</span><strong>${esc(plan ? plan.name : "")}</strong></div>
-      <div class="sum-row"><span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
-      <div class="sum-row"><span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(checkout.discount)}</span></div>
-      <div class="sum-row is-total"><span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
+      <div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(plan ? plan.name : "")}</strong></div>
+      <div class="sum-row">${factIcon("قیمت")}<span class="muted">قیمت</span><s>${moneyHtml(checkout.original_amount)}</s></div>
+      <div class="sum-row">${factIcon("تخفیف")}<span class="muted">تخفیف <bdi dir="ltr">${esc(checkout.code)}</bdi></span><span class="is-plus tx-amt"><span aria-hidden="true">−</span>${moneyHtml(checkout.discount)}</span></div>
+      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${moneyHtml(checkout.amount)}</span></div></div>
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml()}
       <div class="btn-col">
@@ -651,7 +651,7 @@
   function renewPlanButton(p, serviceId) {
     const relation = RENEWAL_RELATIONS[p.relation];
     return `<button type="button" class="plan-option" data-action="preview-renew" data-id="${Number(serviceId) || 0}" data-plan="${Number(p.id) || 0}">
-        <span class="plan-meta"><strong>${esc(p.name)}</strong>${relation ? badge(relation[0], relation[1]) : ""}<span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong>${relation ? badge(relation[0], relation[1]) : ""}</span><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>${icon("chevron", 16)}
       </button>`;
   }
@@ -725,8 +725,8 @@
   function renewPreviewHtml(preview, serviceId, planId) {
     const sid = Number(serviceId) || 0;
     const pid = Number(planId) || 0;
-    return `<div class="card list-card"><div class="sum-row"><span class="muted">پلن</span><strong>${esc(preview.plan_name)}</strong></div>
-      <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
+    return `<div class="card list-card"><div class="sum-row">${factIcon("پلن")}<span class="muted">پلن</span><strong>${esc(preview.plan_name)}</strong></div>
+      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
       ${previewWarningsHtml(preview.warnings)}
       ${previewLinesHtml(preview.lines)}
       ${preview.notice ? `<p class="muted sm">${esc(faDigits(preview.notice))}</p>` : ""}
@@ -750,9 +750,9 @@
     const sid = Number(serviceId) || 0;
     const pid = Number(packId) || 0;
     const k = kind === "duration" ? "duration" : "volume";
-    return `<div class="card list-card"><div class="sum-row"><span class="muted">بسته</span><strong>${esc(preview.pack_name)}</strong></div>
-      <div class="sum-row"><span class="muted">افزایش</span><span><bdi>+${esc(faDigits(preview.amount_label))}</bdi></span></div>
-      <div class="sum-row is-total"><span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
+    return `<div class="card list-card"><div class="sum-row">${factIcon("بسته")}<span class="muted">بسته</span><strong>${esc(preview.pack_name)}</strong></div>
+      <div class="sum-row">${factIcon("افزایش")}<span class="muted">افزایش</span><span><bdi>+${esc(faDigits(preview.amount_label))}</bdi></span></div>
+      <div class="sum-row is-total">${factIcon("مبلغ")}<span>مبلغ</span><span>${priceHtml(preview)}</span></div></div>
       ${previewWarningsHtml(preview.warnings)}
       ${previewLinesHtml(preview.lines)}
       ${preview.notice ? `<p class="muted sm">${esc(faDigits(preview.notice))}</p>` : ""}

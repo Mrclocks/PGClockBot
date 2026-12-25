@@ -1,13 +1,13 @@
 {# Single-root dash body for /home and /home/body fragment swap. #}
 {% from "macros.html" import page_header, card_title %}
 {% from "_icons.html" import icon %}
+{% from "_install_hint.html" import install_card %}
 {% set ov = overview %}
 {% set bot = ov.bot %}
 {% set nodes = ov.nodes %}
 {% set show_pg_nodes = show_pg_nodes if show_pg_nodes is defined else ('pg_nodes' in (staff.get('pg_permissions') or [])) %}
 
 <div class="home-dash" id="home-dash">
-  {% if request is defined and request.url.path == '/home/body' %}{% include "_pg_connection_notice.html" %}{% endif %}
   {% if dashboard_degraded %}
   <div class="flash warn home-update-banner">
     <div class="home-update-copy">
@@ -24,6 +24,7 @@
 
   {% from "_home_widgets.html" import glance, status_tiles, update_notice, connection_banner, sales_card, create_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}
+  {{ install_card() }}
 
   {% set tiles = [] %}
   {% set bot_state = 'neutral' if bot.unchecked else ('ok' if bot.ok else 'err') %}
@@ -46,6 +47,7 @@
   {#- What the setup card asks for is not told a second time as a warning. -#}
   {% set setup = setup_card | default(none) %}
   {% set asked = setup.open_keys if setup else () %}
+  {% include "_pg_connection_notice.html" %}
   {{ connection_banner(tiles | rejectattr('icon', 'in', asked) | list) }}
   {% if setup %}{{ setup_steps_card(setup, csrf_token | default('')) }}{% endif %}
   {% include "_home_ops.html" %}
@@ -53,7 +55,7 @@
   {{ create_tiles(create_links|default(())) }}
   <section class="settings-group">
     <h2 class="hub-group-title">یک نگاه</h2>
-    {{ glance(periods) }}
+    {{ glance(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
   </section>
 
   {{ status_tiles(tiles) }}

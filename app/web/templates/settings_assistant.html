@@ -38,7 +38,7 @@
   {{ empty_state('هنوز مدلی وصل نشده.', 'spark') }}
   {%- endfor %}
   {% endcall %}
-  <p class="ds-desc">اگر مدل اصلی جواب ندهد، بکاپ جواب می‌دهد.</p>
+  <p class="ds-desc page-intro">اگر مدل اصلی جواب ندهد، بکاپ جواب می‌دهد.</p>
   <div class="actions"><a class="btn" href="/settings/assistant/models/new">{{ btn_icon('plus', 'btn-ico') }}افزودن مدل</a></div>
 
   {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} danger{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
