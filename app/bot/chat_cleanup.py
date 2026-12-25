@@ -13,7 +13,6 @@ delete window).
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from collections import OrderedDict
@@ -29,6 +28,7 @@ from aiogram.types import Message, ReplyKeyboardMarkup
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.chat_message_ledger import KIND_HOME, KIND_THROWAWAY, StoredMessage, load_chat, writer
 from app.services.db_safe import rollback_quiet
 from app.services.reminder_messages import forget_reminder, take_reminders
@@ -48,8 +48,8 @@ DELETE_BATCH = 100
 KEPT_PER_CHAT = 50
 # A failed delete that may work later (rate limit, network): the ids go back on the list for the next sweep.
 TRANSIENT_DELETE_ERRORS = (TelegramRetryAfter, TelegramNetworkError, TelegramServerError)
-# The stored list could not be read. On Python 3.10 asyncio's timeout is not the built-in one.
-STORED_LIST_ERRORS = (SQLAlchemyError, OSError, TimeoutError, asyncio.TimeoutError)
+# The stored list could not be read.
+STORED_LIST_ERRORS = (SQLAlchemyError, OSError, *TIMEOUT_ERRORS)
 
 _cleanup_on: ContextVar[bool] = ContextVar("chat_cleanup_on", default=False)
 _preserve_reminders: ContextVar[bool] = ContextVar("chat_cleanup_preserve_reminders", default=False)

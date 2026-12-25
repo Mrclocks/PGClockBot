@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.billing import GB, is_payg
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
@@ -117,7 +118,7 @@ async def _live_usage(uname: str) -> dict[str, int] | None:
         return None
     try:
         usage = await asyncio.wait_for(read_admin_usage(uname), USAGE_READ_TIMEOUT_SEC)
-    except TimeoutError:
+    except TIMEOUT_ERRORS:
         logger.warning("reseller usage read timed out admin=%s", uname)
         return None
     if usage is None:
