@@ -138,7 +138,7 @@
         </td>
         <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}" data-sort-value="{{ usage.get('traffic_used') if usage.get('traffic_used') is not none else usage.get('traffic_text') or '' }}">
           <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '' }}</span>
-          {% if usage.get('lifetime_text') %}<small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>{% endif %}
+          {% if usage.get('lifetime_text') %}<small class="muted reseller-quota-life byte-size li-hide">جمع {{ usage.get('lifetime_text') }}</small>{% endif %}
         </td>
         <td class="li-wide mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
         <td class="mono col-hide-sm" data-sort-value="{{ p.bot_username or '' }}"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
@@ -233,7 +233,7 @@
         <span class="form-label">تگ ریسک</span>
         {% set selected_color = 'green' %}
         {% include "_color_tag_picker.html" %}
-        <small class="muted">دیفالت «مطمئن» — فقط کارکنان می‌بینند</small>
+        <small class="muted">پیش‌فرض «مطمئن»؛ فقط کارکنان می‌بینند</small>
       </div>
       {% endif %}
 

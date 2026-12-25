@@ -36,6 +36,10 @@ function routes(state) {
       state.posts.push(body);
       return { status: 200, body: { ok: true } };
     }
+    if (url === "/api/mini/service/7/reservation/quote") {
+      state.quotes = [...(state.quotes || []), body];
+      return state.refuse ? { status: 400, body: { detail: state.refuse } } : { status: 200, body: { price: 240, discount: 60, code: "SAVE20" } };
+    }
     if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: [service()], next_before_id: null } };
     return { status: 404, body: { detail: "not found" } };
   };
@@ -112,6 +116,44 @@ test("a double tap pays once, sends the price shown, and a declined confirm pays
   await env.mini.app.submitForm(payForm("abc"));
   await settle();
   assert.equal(state.posts.length, 1, "a broken price is never sent");
+});
+
+test("the code field follows the shop's switch, and an accepted code sets the price that is paid", () => {
+  const render = renderOnly();
+  const open = { ...offer(), discount_code_enabled: true };
+  assert.ok(!render.reservationConfirmHtml(offer(), 7, 3).includes("reservation-code"), "no field while codes are off");
+  assert.ok(render.reservationConfirmHtml(open, 7, 3).includes('data-form="reservation-code" data-id="7" data-plan="3"'));
+  const quoted = render.reservationConfirmHtml(open, 7, 3, { price: 240, discount: 60, code: HOSTILE });
+  assert.ok(!quoted.includes("<img") && !quoted.includes("reservation-code"), "the code is escaped and the field is gone");
+  assert.ok(quoted.includes('data-price="240"'));
+});
+
+test("applying a code asks the server and paying sends the code with its price", async () => {
+  const state = { offer: { ...offer(), discount_code_enabled: true }, posts: [] };
+  const env = await boot(state, () => true);
+  await env.mini.app.ACTIONS.reservation(trigger({ "data-id": 7 }));
+  await settle();
+  const button = trigger({});
+  const attrs = { "data-form": "reservation-code", "data-id": "7", "data-plan": "3" };
+  await env.mini.app.submitForm({
+    getAttribute: (name) => (name in attrs ? attrs[name] : null), querySelector: () => button,
+    elements: { code: { value: " save20 " } },
+  });
+  await settle();
+  assert.deepEqual(state.quotes, [{ plan_id: 3, code: "save20" }]);
+  const form = payForm(240);
+  const read = form.getAttribute;
+  form.getAttribute = (name) => (name === "data-code" ? "SAVE20" : read(name));
+  await env.mini.app.submitForm(form);
+  await settle();
+  assert.deepEqual(state.posts, [{ plan_id: 3, price: 240, code: "SAVE20" }]);
+});
+
+test("an automatic renewal plan of another category is marked and explained", () => {
+  const render = renderOnly();
+  const data = (other) => ({ actions: [{ action: "renew", choices: [{ id: 3, name: "x", price: 1, other_category: other }] }] });
+  assert.ok(render.automationHtml(data(true), 7).includes("از نو شروع"));
+  assert.ok(!render.automationHtml(data(false), 7).includes("از نو شروع"));
 });
 
 (async () => {

@@ -19,6 +19,7 @@ function measureLayout() {
     return `${el.tagName.toLowerCase()}${names ? '.' + names : ''} «${words}»`;
   };
   const add = (rule, text, el) => { const line = `${text} ${el ? label(el) : ''}`.trim(); found.set(rule + line, { rule, text: line }); };
+  const FIELD_PAD = 16;
   const shown = (el) => {
     const box = rect(el);
     return box.width > 2 && box.height > 2 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -110,6 +111,14 @@ function measureLayout() {
       if (gap >= -1 && gap < 60 && (!next || gap < next.gap)) next = { gap, other };
     }
     if (next && Math.abs(next.gap - CARD_GAP) > 1) add('GAP', `${next.gap.toFixed(0)}px after ${label(card)} before`, next.other);
+  }
+
+  // The words of a box keep 16 from its edges; only a number in the middle of its box may sit closer.
+  for (const field of document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=color]), textarea')) {
+    const style = css(field);
+    if (!shown(field) || style.textAlign === 'center' || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px')) continue;
+    const room = Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight));
+    if (room < FIELD_PAD) add('INSET', `${room}px from the edge of its box`, field);
   }
 
   // Fields side by side start on one line.

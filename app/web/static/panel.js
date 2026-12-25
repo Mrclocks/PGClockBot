@@ -11,6 +11,11 @@ function escapeHtml(value) {
 
 /* The colour a bot button's select shows. The stored style comes from saved or imported settings,
    so only a known tone reaches the data-tone attribute; anything else ("inherit", "") is "default". */
+/** «+ افزودن» at the end of a list in a form, the same capsule as the templates' «ds-add» (DESIGN_SYSTEM.md §9). */
+function addRowButton(label, attributes) {
+  return '<button type="button" class="ds-add" ' + attributes + '>' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' + label + '</button>';
+}
 const BUTTON_TONES = ['default', 'primary', 'success', 'danger'];
 function buttonTone(value) {
   return BUTTON_TONES.indexOf(value) >= 0 ? value : 'default';
@@ -1918,12 +1923,7 @@ function readCsrfToken() {
         );
       }
       function addTileHtml(){
-        return (
-          '<button type="button" class="force-channel-add" data-force-channels-add aria-label="افزودن کانال">' +
-            '<span class="force-channel-add-plus" aria-hidden="true">+</span>' +
-            '<span>افزودن کانال</span>' +
-          '</button>'
-        );
+        return addRowButton('افزودن کانال', 'data-force-channels-add');
       }
       function sync(root){
         const hidden = root.querySelector('[data-force-channels-json]');
@@ -3076,7 +3076,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-pay-dest-add><span aria-hidden="true">+</span><span>افزودن</span></button>';
+        return addRowButton('افزودن', 'data-pay-dest-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-pay-dest-json]');
@@ -3229,7 +3229,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-supports-add><span aria-hidden="true">+</span><span>افزودن</span></button>';
+        return addRowButton('افزودن', 'data-supports-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-supports-json]');
@@ -3349,9 +3349,7 @@ function readCsrfToken() {
         );
       }
       function linkAddHtml(count) {
-        return '<button type="button" class="pay-dest-add-row guides-link-add" data-guides-link-add' +
-          (count >= GUIDE_LINK_SLOTS ? ' hidden' : '') +
-          '><span aria-hidden="true">+</span><span>افزودن لینک</span></button>';
+        return addRowButton('افزودن لینک', 'data-guides-link-add' + (count >= GUIDE_LINK_SLOTS ? ' hidden' : ''));
       }
       function linksHtml(links) {
         // Saved links, or one empty row; more rows come from «افزودن لینک».
@@ -3405,7 +3403,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-guides-add><span aria-hidden="true">+</span><span>افزودن آموزش</span></button>';
+        return addRowButton('افزودن آموزش', 'data-guides-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-guides-json]');

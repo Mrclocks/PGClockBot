@@ -393,7 +393,7 @@
 {% endif %}
 </div>
 </div>
-{% set perms_reset %}<button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-edit-perms">{{ btn_icon('refresh', 'btn-ico') }}پیشنهادی</button>{% endset %}
+{% set perms_reset %}<button type="button" class="li-tool" data-ds-perms-reset="#reseller-edit-perms">{{ btn_icon('refresh') }}پیشنهادی</button>{% endset %}
 <form method="post" action="/resellers/{{ user.id }}/edit" class="form-stack ds-body">
   {% call ds_sec('حساب') %}
     <div class="ds-rows">
@@ -431,7 +431,7 @@
       {% if profile.web_username and profile.pg_admin_username and profile.web_username == profile.pg_admin_username %}
       وب‌پنل و پاسارگارد: <code dir="ltr">{{ profile.web_username }}</code>
       {% else %}
-      وب‌پنل: <code dir="ltr">{{ profile.web_username or 'هنوز ساخته نشده' }}</code>
+      وب‌پنل: {% if profile.web_username %}<code dir="ltr">{{ profile.web_username }}</code>{% else %}هنوز ساخته نشده{% endif %}
       {% if profile.pg_admin_username %} · پاسارگارد: <code dir="ltr">{{ profile.pg_admin_username }}</code>{% endif %}
       {% endif %}
       {% if profile.bot_username %}· ربات: <code dir="ltr">@{{ profile.bot_username }}</code>{% endif %}

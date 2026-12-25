@@ -157,14 +157,29 @@
 </div>
 {%- endmacro %}
 
+{# A long job that runs now: a ring that fills around its percent, the step in words, and one quiet line under it.
+   ``data-tone`` (ok, warn, err) colours it; at the end the ring holds a tick or «!». ``hook`` names the data
+   attributes the page's script fills: data-<hook>-hero, -fill (its --p), -percent and -label. #}
+{% macro run_card(hook, label, percent=0, tone='', meta='') -%}
+<div class="run-card" data-{{ hook }}-hero data-tone="{{ tone }}">
+  <div class="run-ring" role="progressbar" aria-labelledby="{{ hook }}-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="run-track" cx="50" cy="50" r="45"/><circle class="run-arc" cx="50" cy="50" r="45" pathLength="100" data-{{ hook }}-fill data-percent="{{ percent }}"/></svg>
+    <b data-{{ hook }}-percent>{{ caller() if caller else '۰٪' }}</b>
+    {{ icon_svg('check', 'run-ok') }}<span class="run-bad" aria-hidden="true">!</span>
+  </div>
+  <strong class="run-step" id="{{ hook }}-step" data-{{ hook }}-label aria-live="polite">{{ label }}</strong>
+  {% if meta %}<small class="run-meta">{{ meta }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
 {# Waiting for a panel restart (restart-wait.js): the stage in words and a bar that follows /health/detail.
    ``boot_id`` is the process the restart was asked from; the page reloads when a newer one answers. #}
 {% macro restart_progress(boot_id, text) -%}
 <div class="ds-note restart-wait" role="status" data-restart-wait="{{ boot_id }}">
   <span class="restart-wait-text">{{ text }}</span>
-  <div class="upd-prog" role="progressbar" aria-label="پیشرفت راه‌اندازی مجدد" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5">
-    <div class="upd-bar"><div class="upd-fill" data-restart-fill></div></div>
-    <div class="upd-progline" aria-live="polite"><b data-restart-stage>در حال توقف پنل…</b><span data-restart-percent>۵٪</span></div>
+  <div class="run-prog" role="progressbar" aria-label="پیشرفت راه‌اندازی مجدد" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5">
+    <div class="run-bar"><div class="run-bar-fill" data-restart-fill></div></div>
+    <div class="run-line" aria-live="polite"><b data-restart-stage>در حال توقف پنل…</b><span data-restart-percent>۵٪</span></div>
   </div>
 </div>
 {%- endmacro %}

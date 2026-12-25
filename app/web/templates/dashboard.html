@@ -74,7 +74,7 @@
 <td class="li-title"><span dir="auto">{{ (who.full_name or who.username or who.id) if who else user_id }}</span>{{ person_tag((person_tags or {}).get(user_id)) }}</td>
 {%- endmacro %}
 {%- macro all_link(href, label) -%}
-<a class="btn btn-ghost btn-sm" href="{{ href }}" aria-label="{{ label }}">{{ btn_icon('eye', 'btn-ico') }}همه</a>
+<a class="li-tool" href="{{ href }}" aria-label="{{ label }}">همه</a>
 {%- endmacro %}
 
 {% if viewer.can_payments or viewer.can_orders %}

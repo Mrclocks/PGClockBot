@@ -22,6 +22,7 @@ from app.db.models import BotUser, Role, Ticket, TicketMessage, TicketStatus
 from app.services.formatting import bot_user_panel_label, ticket_status_fa
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.notifications import notify_ticket_message
+from app.services.numbers import to_fa_digits
 from app.services.resellers import get_reseller_profile, has_bot_perm
 from app.services.ticket_answer_message import StaffAnswer
 from app.services.ticket_canned import fill_canned, list_canned
@@ -181,7 +182,7 @@ def clean_reply(value: object) -> str:
     if not text:
         raise DeskError("متن پاسخ خالی است")
     if len(text) > REPLY_MAX:
-        raise DeskError(f"متن پاسخ حداکثر {REPLY_MAX} نویسه است")
+        raise DeskError(f"متن پاسخ حداکثر {to_fa_digits(REPLY_MAX)} نویسه است")
     return text
 
 

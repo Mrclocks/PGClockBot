@@ -24,6 +24,7 @@ from app.services.broadcast_media import CAPTION_TOO_LONG, BroadcastMedia, text_
 from app.services.broadcast_queue import STATUS_QUEUED, media_columns, scheduled_spec
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT, claim_shop_message_slot
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import utf16_len
 
 SHOP_BROAD_LIMIT_MESSAGE = (
@@ -48,7 +49,7 @@ def clean_shop_broadcast_text(raw: object, *, with_media: bool = False) -> str:
     if not text and not with_media:
         raise ValueError("متن پیام خالی است")
     limit = text_limit(with_media=with_media, default=MAX_SHOP_TEXT_UTF16)
-    too_long = CAPTION_TOO_LONG if with_media else f"متن پیام خیلی طولانی است (حداکثر {MAX_SHOP_TEXT_UTF16})"
+    too_long = CAPTION_TOO_LONG if with_media else f"متن پیام خیلی طولانی است (حداکثر {to_fa_digits(MAX_SHOP_TEXT_UTF16)})"
     # Escaped HTML must still fit Telegram's limit when the worker sends with parse_mode=HTML.
     if utf16_len(text) > limit or utf16_len(html.escape(text, quote=False)) > limit:
         raise ValueError(too_long)

@@ -85,10 +85,11 @@
 {% endif %}
 {%- endmacro %}
 
-{# The message as a customer will see it: text bubble, then the buttons two to a row (message-buttons.js). #}
-{% macro message_preview(source, id='', empty='متن پیام اینجا دیده می‌شود.') -%}
+{# The message as a customer will see it: text bubble, then the buttons two to a row (message-buttons.js).
+   ``media`` is the photo or video over the text, inside the bubble. #}
+{% macro message_preview(source, id='', empty='متن پیام اینجا دیده می‌شود.', media='') -%}
 <div class="tg-preview"{% if id %} id="{{ id }}"{% endif %} data-msg-preview data-source="{{ source }}" data-empty="{{ empty }}" role="img" aria-label="پیش‌نمایش پیام در تلگرام">
-  <div class="tg-bubble"><p class="tg-text" dir="auto" data-msg-preview-text>{{ empty }}</p></div>
+  <div class="tg-bubble">{{ media }}<p class="tg-text" dir="auto" data-msg-preview-text>{{ empty }}</p></div>
   <div class="tg-keys" data-msg-preview-keys></div>
 </div>
 {%- endmacro %}

@@ -419,10 +419,20 @@
     root.addEventListener("hashchange", openAddressed);
   }
 
+  /* A link to «/users#modal-user-create» presses the page's own button for that window, so the window is prepared as
+     usual. A window the page has no button for stays closed, and the address is cleaned so a refresh does not open it again. */
+  function openWindow(id) {
+    const opener = document.querySelector('[data-modal-open="' + id + '"]');
+    if (!opener) return;
+    root.history.replaceState(root.history.state, "", root.location.pathname + root.location.search);
+    opener.click();
+  }
+
   /* A link to «…/edit#user-wallet» opens that closed section and brings it into view. */
   function openAddressed() {
     const id = (root.location.hash || "").slice(1);
     const el = id && document.getElementById(id);
+    if (el && el.classList.contains("ui-modal")) { openWindow(id); return; }
     if (!el || !el.closest("details")) return;
     openFolds(el);
     el.scrollIntoView({ block: "start" });

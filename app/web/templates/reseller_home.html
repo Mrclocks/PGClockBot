@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_install_hint.html" import install_window %}
-{% block title %}امروز{% endblock %}
+{% from "_home_widgets.html" import shortcut_window with context %}
+{% block title %}خانه{% endblock %}
 {% block content %}
 {% if widgets_deferred %}
 {% include "_panel_widgets_defer.html" %}
@@ -9,4 +10,5 @@
 {% include "_reseller_home_dash_body.html" %}
 {% endif %}
 {{ install_window(panel_brand.logo_url if panel_brand is defined and panel_brand and panel_brand.has_custom_logo else '/static/logo.png') }}
+{{ shortcut_window(home_shortcuts | default(none)) }}
 {% endblock %}

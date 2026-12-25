@@ -28,6 +28,7 @@ from app.services.message_buttons import (
     stored_inputs,
     stored_keyboard,
 )
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import rich_plain_text, visible_text
 from app.services.telegram_html import normalize_telegram_html
 from app.services.users import current_shop_reseller_id
@@ -46,12 +47,12 @@ _LOCK_NAMESPACE = 7_301_142
 _WHITESPACE = re.compile(r"\s+")
 
 QUESTION_REQUIRED = "متن سوال را بنویسید."
-QUESTION_TOO_LONG = f"سوال حداکثر {QUESTION_MAX} نویسه است."
+QUESTION_TOO_LONG = f"سوال حداکثر {to_fa_digits(QUESTION_MAX)} نویسه است."
 ANSWER_REQUIRED = "جواب سوال را بنویسید."
-ANSWER_TOO_LONG = f"جواب حداکثر {ANSWER_MAX} نویسه است."
+ANSWER_TOO_LONG = f"جواب حداکثر {to_fa_digits(ANSWER_MAX)} نویسه است."
 STYLE_INVALID = "رنگ دکمه معتبر نیست."
 ICON_INVALID = "شناسهٔ اموجی پریمیوم فقط عدد است."
-LIMIT_REACHED = f"حداکثر {MAX_FAQ_ITEMS} سوال می‌توانید داشته باشید."
+LIMIT_REACHED = f"حداکثر {to_fa_digits(MAX_FAQ_ITEMS)} سوال می‌توانید داشته باشید."
 NOT_FOUND = "این سوال پیدا نشد؛ شاید حذف شده باشد."
 NOTHING_TO_IMPORT = "متن قبلی سوالات متداول خالی است."
 ALREADY_HAS_ITEMS = "سوال‌ها قبلاً ساخته شده‌اند؛ متن قبلی فقط وقتی فهرست خالی است وارد می‌شود."

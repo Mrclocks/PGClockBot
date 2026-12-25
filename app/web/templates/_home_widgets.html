@@ -1,5 +1,6 @@
 {% from "_icons.html" import icon, icon_tile %}
-{% from "_ds.html" import ds_modal %}
+{% from "_ds.html" import ds_modal, ico %}
+{% from "macros.html" import group_head %}
 {# Home building blocks shared by the owner and the shops: today's sales, counters, status tiles, account card. #}
 
 {% macro delta(pct, suffix, none_text) -%}
@@ -84,17 +85,45 @@
 </div>
 {%- endmacro %}
 
-{# One-tap tiles for making something new (nav_areas.create_links). #}
-{% macro create_tiles(links) -%}
-{%- if links %}
-<section class="home-create" aria-labelledby="home-create-title">
-  <h2 class="hub-group-title" id="home-create-title">ساختن</h2>
-  <div class="home-create-row">
-    {%- for row in links %}
+{# «میان‌بر»: the one-tap tiles this person chose (home_shortcuts.py), at most four in a row, and the window they choose
+   them in. The window stands outside the part of the page that is swapped after it loads. #}
+{% macro shortcut_tiles(shortcuts) -%}
+{%- if shortcuts and (shortcuts.chosen or shortcuts.others) %}
+<section class="home-create" data-shortcut-tiles>
+  {% call group_head('میان‌بر') %}<button type="button" class="li-tool" data-modal-open="modal-home-shortcuts" aria-label="ویرایش میان‌برها">{{ icon('edit') }}<span>ویرایش</span></button>{% endcall %}
+  {%- if shortcuts.chosen %}
+  <div class="home-create-row" data-cols="{{ shortcuts.columns }}">
+    {%- for row in shortcuts.chosen %}
     <a class="home-create-item" href="{{ row.href }}">{{ icon_tile(row.icon) }}<span>{{ row.label }}</span></a>
     {%- endfor %}
   </div>
+  {%- endif %}
 </section>
+{%- endif %}
+{%- endmacro %}
+
+{% macro shortcut_window(shortcuts) -%}
+{%- if shortcuts and (shortcuts.chosen or shortcuts.others) %}
+{% call ds_modal('modal-home-shortcuts', 'edit', 'میان‌برها') %}
+<form class="ds-body" method="post" action="/home/shortcuts" data-home-shortcuts data-max="{{ shortcuts.limit }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <p class="ds-note" data-tone="warn" role="alert" data-shortcut-problem hidden>{{ ico('info') }}<span></span></p>
+  <p class="muted shortcut-help">تا {{ shortcuts.limit | num }} میان‌بر، فقط برای خودتان. هر تغییر همان لحظه ذخیره می‌شود.</p>
+  <div class="ds-card shortcut-list" data-shortcut-list>
+    {%- for row in shortcuts.chosen + shortcuts.others %}
+    <div class="shortcut-row" data-shortcut-row>
+      <label class="shortcut-name" for="shortcut-{{ row.key }}">{{ icon_tile(row.icon) }}<span>{{ row.label }}</span></label>
+      <span class="shortcut-moves" data-shortcut-moves{% if row not in shortcuts.chosen %} hidden{% endif %}>
+        <button type="button" class="icon-btn" data-step="-1" aria-label="«{{ row.label }}» بالاتر">{{ icon('chev-up', 'ico') }}</button>
+        <button type="button" class="icon-btn" data-step="1" aria-label="«{{ row.label }}» پایین‌تر">{{ icon('chev-down', 'ico') }}</button>
+      </span>
+      <label class="ui-switch"><input type="checkbox" id="shortcut-{{ row.key }}" name="shortcut" value="{{ row.key }}" aria-label="{{ row.label }}"{% if row in shortcuts.chosen %} checked{% endif %} /><span class="ui-switch-track" aria-hidden="true"></span></label>
+    </div>
+    {%- endfor %}
+  </div>
+</form>
+{% endcall %}
+<script src="/static/home-shortcuts.js?v={{ asset_v('home-shortcuts.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {%- endif %}
 {%- endmacro %}
 
@@ -190,7 +219,7 @@
     <input type="hidden" name="alert_key" value="home_setup">
     <input type="hidden" name="mode" value="forever">
     <input type="hidden" name="return_to" value="/home">
-    <button type="submit" class="btn btn-ghost">{{ icon('eye-off', 'btn-ico') }}پنهان کردن از امروز</button>
+    <button type="submit" class="btn btn-ghost">{{ icon('eye-off', 'btn-ico') }}پنهان کردن از خانه</button>
   </form>
 </div>
 {% endcall %}

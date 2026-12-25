@@ -47,9 +47,9 @@ class TicketSubjectTests(unittest.TestCase):
     def test_the_subject_opens_the_body_not_the_header(self) -> None:
         html = self.ticket_page("اتصال قطع است")
         modal = html.split('id="modal-ticket-view"', 1)[1]
-        head, body = modal.split('<p class="ticket-subject">', 1)
+        head, body = modal.split('<div class="ticket-body">', 1)
         self.assertNotIn("اتصال قطع است", head)
-        self.assertTrue(body.startswith("اتصال قطع است</p>"))
+        self.assertIn("اتصال قطع است", body.split("</div>", 1)[0])
 
     def test_the_subject_is_escaped(self) -> None:
         html = self.ticket_page("<script>alert(1)</script>")

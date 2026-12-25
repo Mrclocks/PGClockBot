@@ -362,8 +362,8 @@
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
    ``settings`` is the address of the section's own settings: a gear between «⋯» and the primary action, on every section
    that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
-   ``note`` is one short word group beside the title (the date on «امروز»).
-   ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
+   ``note`` is one short word group beside the title (the date on «خانه»).
+   ``phone=false`` keeps the header off phones, where «خانه» has the brand in its place. #}
 {% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}

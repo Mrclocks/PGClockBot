@@ -85,9 +85,9 @@ class PageHeaderTests(unittest.TestCase):
         self.assertIn('data-page-head="flow"', render("{{ page_header('home', 'داشبورد', capsule=false) }}"))
 
     def test_a_header_kept_off_phones_is_a_capsule_everywhere_else(self) -> None:
-        html = render("{{ page_header('home', 'امروز', phone=false, note='پنج‌شنبه') }}")
+        html = render("{{ page_header('home', 'خانه', phone=false, note='پنج‌شنبه') }}")
         self.assertIn('data-page-head="capsule" data-phone-brand', html)
-        self.assertRegex(html, r'(?s)<div class="page-title">.*<h1>امروز</h1>.*پنج‌شنبه.*</div>')
+        self.assertRegex(html, r'(?s)<div class="page-title">.*<h1>خانه</h1>.*پنج‌شنبه.*</div>')
         self.assertNotIn("data-phone-brand", render("{{ page_header('users', 'کاربران') }}"))
 
     def test_titles_and_back_labels_are_escaped(self) -> None:

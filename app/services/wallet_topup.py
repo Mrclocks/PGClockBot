@@ -37,6 +37,7 @@ from app.services.crypto_rates import (
 )
 from app.services.db_safe import rollback_quiet
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.numbers import to_fa_digits
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
 from app.services.payment_destinations import (
     card_by_id,
@@ -172,7 +173,7 @@ def normalize_topup_presets(raw: str | None) -> str:
         if amount not in amounts:
             amounts.append(amount)
     if len(amounts) > MAX_TOPUP_PRESETS:
-        raise ValueError(f"حداکثر {MAX_TOPUP_PRESETS} مبلغ آماده")
+        raise ValueError(f"حداکثر {to_fa_digits(MAX_TOPUP_PRESETS)} مبلغ آماده")
     return ",".join(str(amount) for amount in amounts)
 
 

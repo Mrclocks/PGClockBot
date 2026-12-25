@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ShopChannel
 from app.services.message_buttons import shop_key
+from app.services.numbers import to_fa_digits
 from app.services.share_links import BUTTON_MODES, MODE_LINK, MODE_TAP
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ NO_POST_RIGHT = "ربات اجازهٔ ارسال پیام در این کانا�
 NO_EDIT_RIGHT = "ربات اجازهٔ ویرایش پیام‌های این کانال را ندارد؛ در تنظیمات ادمین کانال «ویرایش پیام‌ها» را روشن کنید"
 NOT_ADMIN = "ربات ادمین این کانال نیست؛ اول ربات را با دسترسی ارسال و ویرایش پیام ادمین کانال کنید"
 PERSON_NOT_ADMIN = "شما ادمین این کانال نیستید"
-TOO_MANY = f"حداکثر {CHANNELS_PER_TENANT} کانال برای هر ربات"
+TOO_MANY = f"حداکثر {to_fa_digits(CHANNELS_PER_TENANT)} کانال برای هر ربات"
 MODE_LABELS = {MODE_LINK: "قابل فوروارد", MODE_TAP: "آمار دقیق لمس"}
 MODE_HINTS = {
     MODE_LINK: "دکمه‌ها لینک ربات‌اند و با فوروارد پست هم می‌مانند؛ فقط کسانی شمرده می‌شوند که وارد ربات شوند.",
@@ -345,7 +346,7 @@ def clean_buttons_caption(raw: object) -> str:
     if not text:
         raise ValueError("متن پیام دکمه‌ها را بنویسید")
     if len(text) > BUTTONS_CAPTION_MAX:
-        raise ValueError(f"متن پیام دکمه‌ها حداکثر {BUTTONS_CAPTION_MAX} نویسه است")
+        raise ValueError(f"متن پیام دکمه‌ها حداکثر {to_fa_digits(BUTTONS_CAPTION_MAX)} نویسه است")
     return text
 
 

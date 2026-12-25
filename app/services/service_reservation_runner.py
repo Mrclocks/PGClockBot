@@ -47,6 +47,7 @@ from app.services.service_automation import (
 )
 from app.services.service_cancellations import lock_service_mutation
 from app.services.service_freeze_guard import is_frozen
+from app.services.service_reservation_discounts import hand_code_to_order
 from app.services.service_renewals import assert_service_quota_available, terms_carry
 from app.services.service_reservation_settings import (
     CLOSED_OWNER_CHANGED,
@@ -234,10 +235,11 @@ async def _move_to_order(
         user_id=int(row.user_id), plan_id=int(plan.id), amount=int(row.amount), status=OrderStatus.PENDING.value,
         # ``:auto``: this module reports the result to the customer, and it is not a manual renewal.
         note=f"renew:{int(service.id)}:auto", service_id=int(service.id), reseller_id=row.shop_id,
-        renewal_snapshot=row.terms,
+        renewal_snapshot=row.terms, discount_code=row.discount_code, discount_amount=int(row.discount_amount or 0),
     )
     session.add(order)
     await session.flush()
+    await hand_code_to_order(session, row, order)
     await _claim_payable_order(session, order, payment_method=PaymentMethod.WALLET.value)
     session.add(Payment(
         order_id=order.id, user_id=int(row.user_id), amount=int(row.amount), method=PaymentMethod.WALLET.value,
