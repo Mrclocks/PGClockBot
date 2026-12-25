@@ -63,7 +63,8 @@ class FormRowButtonTests(unittest.TestCase):
         self.assertEqual(counts, {"cards": 1, "crypto": 1})
         self.assertEqual(adds[0], adds[1])
         self.assertEqual(removes[0], removes[1])
-        self.assertEqual({adds[0][1], removes[0][1]}, {page_tones}, "neither green nor red")
+        self.assertEqual(adds[0][1], page_tones, "adding is not coloured")
+        self.assertEqual(adds[0][0], removes[0][0], "both stand on the same grey body")
 
 
 if __name__ == "__main__":

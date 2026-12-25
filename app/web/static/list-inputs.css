@@ -138,6 +138,7 @@
   background: none;
 }
 .list-editor-row .list-editor-actions > .icon-btn { color: var(--muted-fg); }
+.list-editor-row .list-editor-actions > .icon-btn.icon-remove { color: var(--destructive-fg); }
 .list-editor .icon-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
