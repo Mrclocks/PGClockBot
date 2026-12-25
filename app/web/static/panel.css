@@ -6900,45 +6900,12 @@ tr.is-unread td { background: var(--warn-wash); }
 html[data-theme="light"] tr.is-unread td {
   background: var(--warn-wash);
 }
-.ticket-msg > .btn { margin-top: var(--space-1); }
-.ticket-attach {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-  padding: var(--space-0) var(--space-1);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--wash-1);
-  color: var(--foreground);
-  font-size: var(--fs-2);
-  text-decoration: none;
-  max-width: 100%;
-}
-@media (hover: hover) and (pointer: fine) {
-  .ticket-attach:hover { background: var(--bg-hover); }
-}
-.ticket-attach .ico {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.ticket-attach span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* The attachment of a message: a button one step over its bubble, with a long file name cut short. */
+.ui-modal.ds .ticket-msg > .btn { max-width: 100%; margin-top: var(--space-1); background: var(--fill-strong); }
+.ticket-msg > .btn > span { overflow: hidden; line-height: 2; text-overflow: ellipsis; }
 html[data-theme="light"] .nav-dot {
   background: var(--caution);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--caution) 20%, transparent);
-}
-html[data-theme="light"] .ticket-attach {
-  background: var(--wash-1);
 }
 .loyalty-stack {
   display: flex;
