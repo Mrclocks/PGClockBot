@@ -30,7 +30,8 @@ from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
 from app.services.shop_scope import ShopScopeError
-from app.services.shop_closing import ShopNotClosed, assert_may_close, handed_over_note
+from app.services.shop_closing import assert_may_close, handed_over_note
+from app.services.shop_closing_errors import ShopNotClosed
 from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)

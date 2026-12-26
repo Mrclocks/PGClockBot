@@ -1023,10 +1023,11 @@ async def _carried_after_renewal(session: AsyncSession, sub: PgAdminSubscription
 
     A package without a period does not empty the admin's counter, so there is nothing new to carry.
     """
+    if not plan_has_time(plan):
+        carried = int(sub.carried_gb or 0)
+        return carried if plan_carries_unused(plan) else min(0, carried)
     if not plan_carries_unused(plan):
         return 0
-    if not plan_has_time(plan):
-        return int(sub.carried_gb or 0)
     from app.services.pasarguard import get_pg
 
     return await read_unused_gb(session, get_pg(), sub)
@@ -1496,7 +1497,8 @@ def _change_volume(sub: PgAdminSubscription, gb: int) -> None:
         sub.extra_gb_purchased = extra + gb
         return
     carried = max(0, int(sub.carried_gb or 0))
-    sub.carried_gb = max(0, carried + gb)
+    if carried:
+        sub.carried_gb = max(0, carried + gb)
     from_sold = max(0, -gb - carried)
     from_extra = min(extra, from_sold)
     sub.extra_gb_purchased = extra - from_extra

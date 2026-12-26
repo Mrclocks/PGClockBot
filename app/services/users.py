@@ -3048,6 +3048,10 @@ async def delete_bot_user(
 
     await session.delete(user)
     await session.commit()
+    if revoked.get("moved_to_parent"):
+        from app.services.shop_closing import put_back_abandoned
+
+        await put_back_abandoned(session, get_pg())
 
     return {
         "user_id": user_id,

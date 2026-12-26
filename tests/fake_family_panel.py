@@ -57,12 +57,15 @@ class FakeFamilyPanel:
         return {"users": [dict(user) for user in self.customers if user["id"] in ids]}
 
     async def set_owner_by_id(self, user_id: int, admin_username: str) -> dict[str, Any]:
-        """Like PasarGuard: the new owner's counter grows by what the user used, unless nobody owned them."""
+        """Like PasarGuard: what the user used moves between the owners' counters, unless nobody owned them."""
         if admin_username in self.refuse:
             raise self.refuse[admin_username]
         await self.get_user_by_id(user_id)
         user = self.customer(user_id)
-        if user["admin"] and admin_username in self.admins:
+        old = user["admin"]
+        if old in self.admins and old != admin_username:
+            self.admins[old]["used_traffic"] -= user["used_traffic"]
+        if old and old != admin_username and admin_username in self.admins:
             self.admins[admin_username]["used_traffic"] += user["used_traffic"]
         user["admin"] = admin_username
         return dict(user)

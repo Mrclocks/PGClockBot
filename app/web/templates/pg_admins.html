@@ -166,7 +166,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
               data-modal-load="/pg/admins/{{ uname | urlencode }}/usage" data-modal-load-target="modal-pg-admin-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
             <form method="post" action="/pg/admins/{{ uname }}/delete"
               {% if src == 'reseller' %}
-              data-confirm="ادمین «{{ uname }}» و نمایندگی و ربات فروشگاهش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند."
+              data-confirm="ادمین «{{ uname }}» و نمایندگی و ربات فروشگاهش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
               data-confirm-title="حذف ادمین + نماینده"
               {% elif src == 'pg_staff' %}
               data-confirm="ادمین پاسارگارد «{{ uname }}» و دسترسی وب ادمین فرعی حذف شوند؟"

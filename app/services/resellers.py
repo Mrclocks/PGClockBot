@@ -56,7 +56,7 @@ from app.services.deposit_ledger import move_deposits_to_platform
 from app.services.representative_group_roles import plan_group_limit, plan_role_id
 from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
-from app.services.shop_closing import ShopNotClosed, handed_over
+from app.services.shop_closing_errors import ShopNotClosed
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import plan_carries_unused
@@ -2683,11 +2683,14 @@ async def revoke_reseller(
     Does not delete the BotUser row. Optional PasarGuard admin cleanup.
 
     With ``delete_pg_admin`` the customers, their services, open work and wallets of the shop and
-    of its sub-shops go to the main shop first (``shop_closing``), and then the PasarGuard admins
-    are removed. ``ShopNotClosed`` means the representative stays: something still waits for staff,
+    of its sub-shops go to the main shop first (``shop_closing``; a sub-shop removed alone gives them to its
+    parent), and then the PasarGuard admins are removed. ``ShopNotClosed`` means the representative stays: something still waits for staff,
     or PasarGuard refused or could not answer. A shop without a PasarGuard admin never touches
     PasarGuard.
     """
+    # Deferred: closing a shop bills and counts, and those modules import this one.
+    from app.services.shop_closing import handed_over, put_back_abandoned
+
     run = _RevokeRun(delete_pg_admin=delete_pg_admin, seen=set(), removed_pg_admins=[])
     profile = await get_reseller_profile(session, user_id) if delete_pg_admin else None
     try:
@@ -2699,6 +2702,8 @@ async def revoke_reseller(
             info = await _revoke_reseller_tree(session, user_id, run=run, commit=commit, reason=reason)
         if commit:
             await session.commit()
+            if moved.receiver is not None:
+                await put_back_abandoned(session, pasarguard.get_pg())
         return {**info, **moved.as_info()}
     except ShopNotClosed:
         await rollback_quiet(session)

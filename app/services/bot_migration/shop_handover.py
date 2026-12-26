@@ -86,7 +86,10 @@ async def _ready_shop(session: AsyncSession) -> tuple[int, str, list[int]] | Non
     return (int(row.user_id), str(row.pg_admin_username), waiting[int(row.user_id)]) if row else None
 
 
-async def _remember_for_billing(factory: async_sessionmaker[AsyncSession], shop_id: int, users: list[PanelUser]) -> None:
+async def remember_for_billing(session: AsyncSession, shop_id: int, users: list[PanelUser]) -> None:
+    """Mark volume that was paid before these users came to a PAYG shop, so it is not charged again; the caller commits."""
+    if not users:
+        return
     now = datetime.now(timezone.utc)
     rows = [
         {
@@ -95,11 +98,9 @@ async def _remember_for_billing(factory: async_sessionmaker[AsyncSession], shop_
         }
         for user in users
     ]
-    async with factory() as session:
-        await session.execute(insert(PaygPanelSnapshot).values(rows).on_conflict_do_nothing(
-            index_elements=["shop_id", "pg_user_id"]
-        ))
-        await session.commit()
+    await session.execute(insert(PaygPanelSnapshot).values(rows).on_conflict_do_nothing(
+        index_elements=["shop_id", "pg_user_id"]
+    ))
 
 
 async def _save_pass(factory: async_sessionmaker[AsyncSession], shop_id: int, result: _Pass) -> None:
@@ -162,7 +163,9 @@ async def run_shop_handover(factory: async_sessionmaker[AsyncSession], pg: Any) 
     result = _Pass()
     users = await _read_users(pg, ids[:USERS_PER_RUN], result)
     if users:
-        await _remember_for_billing(factory, shop_id, users)
+        async with factory() as session:
+            await remember_for_billing(session, shop_id, users)
+            await session.commit()
         await _move(pg, admin, users, result)
     if not result.done:
         _retry_at[shop_id] = time.monotonic() + RETRY_AFTER_FAILURE_SEC

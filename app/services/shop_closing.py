@@ -3,6 +3,8 @@
 PasarGuard keeps the users of a deleted admin without an owner, and the bot would lose the customers' wallets
 of that shop. So every removal first stops the shop from selling, gives its panel users, customers, services,
 open work and wallet balances to the shop that takes over, and only then lets the caller delete the admin.
+The main shop takes a representative's customers, with those of its sub-representatives; a sub-representative
+that is removed alone gives them to the representative above it (``shop_closing_parent``).
 
 Nothing is taken from a customer: volume, time, link and used traffic stay as they are. Every step can be
 repeated. A closing that fails puts the representative's own account back as it was, and so does the job
@@ -25,20 +27,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AccountHold, OrgPrincipal, PgAdminSubscription, ResellerProfile, Setting, UserService
 from app.services.account_hold_guard import OPEN_STATUSES as OPEN_HOLDS
+from app.services.billing import GB
 from app.services.db_safe import rollback_quiet
 from app.services.panel_identity import still_on_panel
+from app.services.hand_added import HandAdded, PgCapacityUnreadable, read_hand_added
 from app.services.panel_ownership import OWNER_BATCH, give_users, users_of_admin, users_on_panel
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_role_ceiling import RoleCeilingError, load_creator_ceiling
+from app.services.representative_limits import push_family_limits
 from app.services.shop_access_cut import bring_users_back, parse_id_list
+from app.services.shop_closing_errors import CLOSING_KEY, ShopNotClosed
+from app.services.shop_closing_parent import (
+    ParentPlan,
+    Receiver,
+    lend_to_parent,
+    receiver_of,
+    settle_closed,
+    settle_kept,
+)
 from app.services.shop_closing_rows import MovedMoney, drop_unpaid, move_rows, move_wallets, open_work
 
 logger = logging.getLogger(__name__)
 
-CLOSING_KEY = "shop_closing:"
 # Users can appear while the list is moved (the representative works on the panel itself); a few looks are enough.
 MAX_LOOKS = 4
-PANEL_ERRORS = (PasarGuardError, httpx.HTTPError, asyncio.TimeoutError)
+PANEL_ERRORS = (PasarGuardError, httpx.HTTPError, asyncio.TimeoutError, PgCapacityUnreadable)
 WALLET_REASON = "انتقال موجودی از فروشگاه بسته‌شده"
 
 BUSY_MSG = "حذف یک نمایندگی دیگر در حال انجام است؛ چند لحظهٔ دیگر دوباره بزنید."
@@ -53,20 +66,19 @@ STILL_SELLING_MSG = "هنگام انتقال، کاربر تازه‌ای در �
 _closing = asyncio.Lock()
 
 
-class ShopNotClosed(ValueError):
-    """The representative was not removed; the message says why and is safe to show."""
-
-
 @dataclass(slots=True)
 class HandedOver:
     """What the shop that took over received, for the owner to settle with the representative."""
 
     services: int = 0
     money: MovedMoney = field(default_factory=MovedMoney)
+    # None is the main shop.
+    receiver: Receiver | None = None
 
-    def as_info(self) -> dict[str, int]:
+    def as_info(self) -> dict[str, Any]:
         return {"moved_services": self.services, "moved_wallets": self.money.customers,
-                "moved_wallet_amount": self.money.amount}
+                "moved_wallet_amount": self.money.amount,
+                "moved_to_parent": self.receiver.admin if self.receiver else None}
 
 
 def handed_over_note(info: dict[str, Any]) -> str:
@@ -80,7 +92,8 @@ def handed_over_note(info: dict[str, Any]) -> str:
     if not parts:
         return ""
     settle = "؛ مبلغ کیف پول‌ها را با نماینده تسویه کنید" if amount else ""
-    return f"{' و '.join(parts)} به فروشگاه اصلی آمد{settle}"
+    where = "به نمایندهٔ بالادستش رسید" if info.get("moved_to_parent") else "به فروشگاه اصلی آمد"
+    return f"{' و '.join(parts)} {where}{settle}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,28 +205,36 @@ async def _cut_with_the_shop(session: AsyncSession, shop: _Shop) -> list[int]:
     return sorted({*parse_id_list(subscription), *parse_id_list(suspended)})
 
 
-async def _give_batch(session: AsyncSession, pg: Any, ids: list[int], shop: _Shop, to_admin: str) -> None:
+@dataclass(frozen=True, slots=True)
+class _Target:
+    """Who takes the customers over: a panel admin and its shop (None is the main shop)."""
+
+    admin: str
+    shop_id: int | None = None
+
+
+async def _give_batch(session: AsyncSession, pg: Any, ids: list[int], shop: _Shop, target: _Target) -> None:
     """The panel first, then the same users here: a stop in between is mended by the next try."""
-    await give_users(pg, ids, to_admin)
+    await give_users(pg, ids, target.admin)
     await session.execute(
         update(UserService)
         .where(UserService.pg_user_id.in_(ids), UserService.shop_id == shop.shop_id, still_on_panel())
-        .values(shop_id=None).execution_options(synchronize_session=False)
+        .values(shop_id=target.shop_id).execution_options(synchronize_session=False)
     )
     await session.commit()
 
 
-async def _give_everyone(session: AsyncSession, pg: Any, shop: _Shop, to_admin: str) -> None:
+async def _give_everyone(session: AsyncSession, pg: Any, shop: _Shop, target: _Target) -> None:
     for _look in range(MAX_LOOKS):
         ids = [int(row["id"]) for row in await users_of_admin(pg, str(shop.admin))]
         if not ids:
             return
         for start in range(0, len(ids), OWNER_BATCH):
-            await _give_batch(session, pg, ids[start:start + OWNER_BATCH], shop, to_admin)
+            await _give_batch(session, pg, ids[start:start + OWNER_BATCH], shop, target)
     raise ShopNotClosed(STILL_SELLING_MSG)
 
 
-async def _give_ownerless(session: AsyncSession, pg: Any, shop: _Shop, to_admin: str) -> None:
+async def _ownerless_users(session: AsyncSession, pg: Any, shop: _Shop) -> list[dict[str, Any]]:
     """The admin is already gone from the panel: its customers are the services this bot sold."""
     rows = (await session.execute(
         select(UserService.pg_user_id, UserService.pg_username)
@@ -221,24 +242,55 @@ async def _give_ownerless(session: AsyncSession, pg: Any, shop: _Shop, to_admin:
     )).all()
     await session.commit()
     wanted = {int(uid): str(name or "").strip().lower() for uid, name in rows}
-    ids = [int(row["id"]) for row in await users_on_panel(pg, wanted) if not row.get("admin")]
-    for start in range(0, len(ids), OWNER_BATCH):
-        await _give_batch(session, pg, ids[start:start + OWNER_BATCH], shop, to_admin)
+    return [row for row in await users_on_panel(pg, wanted) if not row.get("admin")]
 
 
-async def _move_panel_users(session: AsyncSession, pg: Any, shop: _Shop, to_admin: str) -> None:
+async def _save_plan(session: AsyncSession, shop: _Shop, plan: ParentPlan, added: HandAdded) -> None:
+    row = await session.scalar(select(Setting).where(Setting.key == f"{CLOSING_KEY}{shop.shop_id}"))
+    row.value = json.dumps({
+        **json.loads(row.value), "parent": plan.as_saved(), "added": [added.volume_bytes, added.users],
+    })
+
+
+async def _make_room_at_parent(
+    session: AsyncSession, pg: Any, shop: _Shop, receiver: Receiver, child: dict[str, Any] | None,
+    users: list[dict[str, Any]],
+) -> None:
+    """The parent gets the volume the users need before the first of them arrives."""
+    if not await push_family_limits(session, receiver.admin, pg):
+        raise ShopNotClosed(PANEL_MSG)
+    added = await read_hand_added(session, pg, receiver.admin)
+    plan = await lend_to_parent(
+        session, pg, receiver, closed_shop=shop.shop_id, child=child, child_admin=str(shop.admin), users=users,
+    )
+    await _save_plan(session, shop, plan, added)
+    await session.commit()
+    if not await push_family_limits(session, receiver.admin, pg, added={receiver.admin: added}):
+        raise ShopNotClosed(PANEL_MSG)
+
+
+async def _move_panel_users(
+    session: AsyncSession, pg: Any, shop: _Shop, target: _Target, receiver: Receiver | None
+) -> None:
     """Every panel user of the shop's admin gets the new owner; the admin is empty and off afterwards."""
     gate, admin = await pg.get_admin_gate(shop.admin)
     if gate == "unreachable":
         raise ShopNotClosed(PANEL_MSG)
     waiting = await _cut_with_the_shop(session, shop)
     await session.commit()
-    if admin is None:
-        await _give_ownerless(session, pg, shop, to_admin)
-    else:
+    if admin is not None:
         await _remember_account(session, shop, admin)
+    ownerless = await _ownerless_users(session, pg, shop) if admin is None else []
+    if receiver is not None:
+        users = ownerless if admin is None else await users_of_admin(pg, str(shop.admin))
+        await _make_room_at_parent(session, pg, shop, receiver, admin, users)
+    if admin is None:
+        ids = [int(row["id"]) for row in ownerless]
+        for start in range(0, len(ids), OWNER_BATCH):
+            await _give_batch(session, pg, ids[start:start + OWNER_BATCH], shop, target)
+    else:
         await _open_account(pg, str(shop.admin), admin)
-        await _give_everyone(session, pg, shop, to_admin)
+        await _give_everyone(session, pg, shop, target)
         await pg.modify_admin(shop.admin, {"status": "disabled"})
         if await users_of_admin(pg, str(shop.admin)):
             raise ShopNotClosed(STILL_SELLING_MSG)
@@ -249,25 +301,33 @@ async def _move_panel_users(session: AsyncSession, pg: Any, shop: _Shop, to_admi
             raise ShopNotClosed(NOT_BACK_ON_MSG)
 
 
-async def _hand_over(session: AsyncSession, pg: Any, shops: list[_Shop]) -> HandedOver:
-    moved = HandedOver()
-    to_admin = (await load_creator_ceiling(pg)).username if any(shop.admin for shop in shops) else None
+async def _target_of(session: AsyncSession, pg: Any, receiver: Receiver | None) -> _Target:
+    if receiver is not None:
+        return _Target(receiver.admin, receiver.shop_id)
+    name = (await load_creator_ceiling(pg)).username
     await session.commit()
+    if not name:
+        raise ShopNotClosed(PANEL_MSG)
+    return _Target(name)
+
+
+async def _hand_over(session: AsyncSession, pg: Any, shops: list[_Shop], receiver: Receiver | None) -> HandedOver:
+    moved = HandedOver(receiver=receiver)
+    target = await _target_of(session, pg, receiver) if any(shop.admin for shop in shops) else None
+    to_shop = receiver.shop_id if receiver is not None else None
     for shop in shops:
         before = await _count_services(session, shop)
-        if shop.admin:
-            if not to_admin:
-                raise ShopNotClosed(PANEL_MSG)
-            await _move_panel_users(session, pg, shop, to_admin)
+        if shop.admin and target is not None:
+            await _move_panel_users(session, pg, shop, target, receiver)
         await drop_unpaid(session, shop.shop_id)
-        await move_rows(session, shop.shop_id, None)
+        await move_rows(session, shop.shop_id, to_shop)
         await session.commit()
-        money = await move_wallets(session, shop.shop_id, None, reason=f"{WALLET_REASON} #{shop.shop_id}")
+        money = await move_wallets(session, shop.shop_id, to_shop, reason=f"{WALLET_REASON} #{shop.shop_id}")
         moved.services += before
         moved.money.customers += money.customers
         moved.money.amount += money.amount
-        logger.info("shop %s handed over: services=%s wallets=%s amount=%s", shop.shop_id, before, money.customers,
-                    money.amount)
+        logger.info("shop %s handed over to %s: services=%s wallets=%s amount=%s", shop.shop_id, to_shop or "main",
+                    before, money.customers, money.amount)
     return moved
 
 
@@ -280,24 +340,66 @@ def _forget(shop_ids: Iterable[int]) -> Any:
     return delete(Setting).where(Setting.key.in_([f"{CLOSING_KEY}{shop_id}" for shop_id in shop_ids]))
 
 
+async def _give_account_back(session: AsyncSession, pg: Any, shop_id: int, saved: dict[str, Any]) -> None:
+    """The admin's status and limit as they were, less the volume of the users who moved to its parent."""
+    name, plan = saved.get("admin"), ParentPlan.read(saved)
+    limit = int(saved.get("data_limit") or 0)
+    if plan is not None:
+        gate, admin = await pg.get_admin_gate(name) if name else ("missing", None)
+        if gate == "unreachable":
+            raise PasarGuardError("the admin of a closing shop could not be read")
+        rest = await users_of_admin(pg, name) if admin is not None else []
+        moved_gb = await settle_kept(session, plan, shop_id, child=admin, rest=rest)
+        limit = max(int(GB), limit - moved_gb * int(GB)) if limit else 0
+        await _save_push(session, shop_id, {**saved, "data_limit": limit})
+        await session.commit()
+    if not name:
+        return
+    try:
+        # «limited» is the panel's own word for a used-up limit; it says so again by itself.
+        status = "disabled" if saved.get("status") == "disabled" else "active"
+        await pg.modify_admin(name, {"status": status, "data_limit": limit})
+    except PasarGuardError as exc:
+        if exc.status_code != 404:
+            raise
+
+
+async def _save_push(session: AsyncSession, shop_id: int, saved: dict[str, Any]) -> None:
+    """The volumes are settled here; what is left is to tell the panel the parent's limit."""
+    row = await session.scalar(select(Setting).where(Setting.key == f"{CLOSING_KEY}{shop_id}"))
+    if row is not None and saved.get("parent"):
+        kept = {key: value for key, value in saved.items() if key != "parent"}
+        row.value = json.dumps({**kept, "push": saved["parent"]["to_admin"]})
+
+
+async def _push_parent(session: AsyncSession, pg: Any, saved: dict[str, Any]) -> None:
+    name = saved.get("push") or (saved.get("parent") or {}).get("to_admin")
+    if name:
+        added = HandAdded(*saved.get("added") or (0, 0))
+        # A silent panel keeps the row flagged, and the job of the family limits writes it.
+        await push_family_limits(session, name, pg, added={name: added})
+
+
 async def _put_back(session: AsyncSession, pg: Any, shop_id: int) -> None:
-    """Give a representative that was not removed its account back; the memory stays when the panel is silent."""
+    """Give a representative that was not removed its account back; the memory stays when the panel is silent.
+
+    One that was removed only leaves its parent's volume to settle.
+    """
     row = await session.scalar(select(Setting).where(Setting.key == f"{CLOSING_KEY}{shop_id}"))
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop_id))
     if row is None:
         return
     saved = json.loads(row.value)
-    await session.commit()
-    if profile is not None and saved.get("admin"):
-        try:
-            # «limited» is the panel's own word for a used-up limit; it says so again by itself.
-            status = "disabled" if saved.get("status") == "disabled" else "active"
-            await pg.modify_admin(saved["admin"], {"status": status, "data_limit": saved["data_limit"]})
-        except PasarGuardError as exc:
-            if exc.status_code != 404:
-                raise
+    plan = ParentPlan.read(saved)
     if profile is not None:
+        await session.commit()
+        await _give_account_back(session, pg, shop_id, saved)
         profile.is_active = bool(saved["is_active"])
+    elif plan is not None:
+        await settle_closed(session, plan, shop_id)
+        await _save_push(session, shop_id, saved)
+    await session.commit()
+    await _push_parent(session, pg, saved)
     await session.execute(_forget([shop_id]))
     await session.commit()
     if profile is not None:
@@ -313,15 +415,28 @@ async def _put_all_back(session: AsyncSession, pg: Any, shop_ids: Iterable[int])
             await rollback_quiet(session)
 
 
-async def _close(session: AsyncSession, pg: Any, shops: list[_Shop]) -> HandedOver:
+async def _close(session: AsyncSession, pg: Any, shops: list[_Shop], receiver: Receiver | None) -> HandedOver:
     try:
         await _stop_selling(session, shops)
         # Looked at only now: the closed shops can take no new payment.
         await _assert_nothing_waits(session, shops)
-        return await _hand_over(session, pg, shops)
+        return await _hand_over(session, pg, shops, receiver)
     except (RoleCeilingError, *PANEL_ERRORS) as exc:
         logger.warning("closing shop %s stopped at the panel", shops[-1].shop_id, exc_info=True)
         raise ShopNotClosed(PANEL_MSG) from exc
+
+
+async def _settle_removed(session: AsyncSession, shops: list[_Shop]) -> None:
+    """Commits with the removal: a parent gets its share back, and only the panel has to be told afterwards."""
+    for shop in shops:
+        row = await session.scalar(select(Setting).where(Setting.key == f"{CLOSING_KEY}{shop.shop_id}"))
+        saved = json.loads(row.value) if row is not None else {}
+        plan = ParentPlan.read(saved)
+        if plan is None:
+            await session.execute(_forget([shop.shop_id]))
+        else:
+            await settle_closed(session, plan, shop.shop_id)
+            await _save_push(session, shop.shop_id, saved)
 
 
 @asynccontextmanager
@@ -337,20 +452,23 @@ async def handed_over(
     if _closing.locked():
         raise ShopNotClosed(BUSY_MSG)
     async with _closing:
-        shops = await _shops_of(session, profile)
+        shops, receiver = await _shops_of(session, profile), await receiver_of(session, profile)
         if any(shop.admin for shop in shops):
             await may_remove_admins()
         try:
-            yield await _close(session, pg, shops)
+            yield await _close(session, pg, shops, receiver)
         except BaseException:
             await rollback_quiet(session)
             await _put_all_back(session, pg, [shop.shop_id for shop in shops])
             raise
-        await session.execute(_forget(shop.shop_id for shop in shops))
+        await _settle_removed(session, shops)
 
 
 async def put_back_abandoned(session: AsyncSession, pg: Any) -> int:
-    """Closings cut off by a restart: the representatives that still exist get their account back."""
+    """Finish what is left of closings: accounts after a restart in between, and limits the panel must still get.
+
+    The job does it every minute, and whoever committed a removal for a parent does it right away.
+    """
     if _closing.locked():
         return 0
     async with _closing:

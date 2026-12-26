@@ -14,8 +14,9 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting
 from app.services.payg_pricing import PaygPriceError, assert_billable_rates, child_plan_id_of, rates_from_plan
+from app.services.shop_closing_errors import CLOSING_KEY
 from app.services.shop_credit import shop_credit_limit, shop_standing_limit
 from app.services.billing_alerts import (
     PANEL_TICK_ISSUES,
@@ -1125,6 +1126,16 @@ async def shop_bills_usage(session: AsyncSession, profile: ResellerProfile) -> b
     return plan is None or rates_from_plan(plan).bills_usage
 
 
+async def is_receiving_customers(session: AsyncSession, shop_id: int) -> bool:
+    """A closed sub-representative's users are moving here: their old traffic must be told apart before billing."""
+    found = await session.scalar(
+        select(Setting.id).where(
+            Setting.key.startswith(CLOSING_KEY, autoescape=True), Setting.value.contains(f'"to_shop": {int(shop_id)},')
+        ).limit(1)
+    )
+    return found is not None
+
+
 async def tick_reseller_usage(
     session: AsyncSession,
     profile: ResellerProfile,
@@ -1337,6 +1348,9 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
                     panel_unreachable.append(profile)
                 continue
             panel_answered = True
+            if await is_receiving_customers(session, int(profile.user_id)):
+                stats["skipped"] += 1
+                continue
             tx = await tick_reseller_usage(session, profile, admin, commit=True)
             if tx is not None and int(tx.amount or 0) != 0:
                 stats["charged"] += 1
