@@ -131,12 +131,12 @@ class RenewalPeriodTests(RenewalFixture):
         self.assertEqual(card["traffic"], format_bytes_ratio(0, 10 * GB, joiner=" از "))
 
 
-class StaffRenewalClearsPeriodTests(unittest.IsolatedAsyncioTestCase):
+class StaffRenewalPeriodTests(unittest.IsolatedAsyncioTestCase):
     # Reuses the staff-renew fixture without re-running its tests.
     asyncSetUp = AdminRenewFreshStartTests.asyncSetUp
     asyncTearDown = AdminRenewFreshStartTests.asyncTearDown
 
-    async def test_staff_renewal_with_reset_returns_to_raw_numbers(self) -> None:
+    async def test_staff_renewal_starts_a_new_period_at_the_current_usage(self) -> None:
         self.service.period_used_baseline_bytes = 2 * GB
         await self.session.commit()
         with (
@@ -147,9 +147,11 @@ class StaffRenewalClearsPeriodTests(unittest.IsolatedAsyncioTestCase):
             patch("app.services.bot_user_admin._hold_quota_change", AsyncMock(return_value=None)),
             patch("app.services.pg_access.staff_user_actions", return_value={"reset_usage": True, "update": True}),
         ):
-            await admin_renew_service(self.session, self.service, plan=self.carry_plan, reset_traffic=True, staff={"role": "admin"})
+            await admin_renew_service(self.session, self.service, plan=self.carry_plan, staff={"role": "admin"})
         await self.session.refresh(self.service)
-        self.assertIsNone(self.service.period_used_baseline_bytes)
+        self.assertEqual(self.service.period_used_baseline_bytes, 3 * GB)
+        view = period_view(dict(self.pg.info), self.service)
+        self.assertEqual((view["used_traffic"], view["data_limit"]), (0, 10 * GB))
 
 
 class PeriodMigrationTests(unittest.TestCase):

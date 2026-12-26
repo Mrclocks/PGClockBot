@@ -1195,6 +1195,7 @@ async def svc_addon_pay(
     from app.db.models import ServiceAddonPack
     from app.services.service_addons import (
         amount_label,
+        assert_pack_sale_open,
         create_addon_order,
         kind_label,
         pack_matches_shop,
@@ -1213,6 +1214,7 @@ async def svc_addon_pay(
         await callback.answer(feedback.NO_PAYMENT_METHOD, show_alert=True)
         return
     try:
+        await assert_pack_sale_open(session, svc, shop_id=current_shop_reseller_id())
         order = await create_addon_order(
             session, user_id=db_user.id, service=svc, pack=pack
         )

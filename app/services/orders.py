@@ -116,6 +116,7 @@ from app.services.volume_allocation import (
 from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
+from app.services.switched_off import DISABLED, is_switched_off
 from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
 
@@ -3271,8 +3272,12 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
     if payload is None:
         from app.services.service_renewals import calculate_renewal
 
-        result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), snapshot)
+        info = await pg.get_user_by_id(service.pg_user_id)
+        result = calculate_renewal(info, snapshot)
         payload = result["payload"]
+        if is_switched_off(info):
+            # Turned off by staff after the customer paid: the new period waits until staff turn it on.
+            payload["status"] = DISABLED
         # Saved with the target before the panel write, so a retry keeps the same period start.
         snapshot["period_start"] = result["period_start"]
     gate_expire = payload["expire"]

@@ -113,15 +113,19 @@ class AdminExtendNegativesTests(unittest.IsolatedAsyncioTestCase):
         # May be in the past relative to now if we had fewer days — still valid
         self.assertGreaterEqual(expire_ts, 0)
 
-    async def test_negative_gb_floors_at_zero(self):
-        from app.services.bot_user_admin import GB
+    async def test_taking_away_the_whole_volume_is_refused(self):
+        from app.services.bot_user_admin import GB, REMOVES_WHOLE_VOLUME
 
-        _, set_quota = await self._run_extend(
-            info={"expire": None, "data_limit": int(2 * GB)},
-            gb=-5,
-        )
-        kwargs = set_quota.await_args.kwargs
-        self.assertEqual(kwargs["data_limit_bytes"], 0)
+        # Zero is unlimited in the panel: the smallest volume left is above zero.
+        for gb in (-5, -2):
+            with self.subTest(gb=gb), self.assertRaisesRegex(ValueError, REMOVES_WHOLE_VOLUME):
+                await self._run_extend(info={"expire": None, "data_limit": int(2 * GB)}, gb=gb)
+        _, set_quota = await self._run_extend(info={"expire": None, "data_limit": int(2 * GB)}, gb=-1)
+        self.assertEqual(set_quota.await_args.kwargs["data_limit_bytes"], GB)
+
+    async def test_adding_volume_never_limits_an_unlimited_service(self):
+        with self.assertRaisesRegex(ValueError, "نامحدود"):
+            await self._run_extend(info={"expire": None, "data_limit": 0, "used_traffic": 12 * 1024**3}, gb=5)
 
     async def test_reduce_unlimited_gb_errors(self):
         from app.services.bot_user_admin import admin_extend_service

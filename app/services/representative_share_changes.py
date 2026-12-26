@@ -9,14 +9,14 @@ A PAYG parent buys the volume it gives (``prepaid_shares``), so its shares only 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile, UserService
 from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
 from app.services.billing_mode import apply_mode_fields
 from app.services.db_safe import rollback_quiet
@@ -34,12 +34,8 @@ from app.services.representative_shares import (
     shares_passed_on,
     total_of,
 )
-from app.services.volume_allocation import (
-    lock_reseller_profile,
-    sum_active_holds,
-    sum_external_bytes,
-    sum_service_bytes,
-)
+from app.services.volume_allocation import lock_reseller_profile, sum_active_holds
+from app.services.volume_allocation_external import IN_CHUNK, PanelUserLimit, list_panel_users_for_admin
 
 MAX_GB = 1_000_000
 MAX_USERS = 1_000_000
@@ -70,6 +66,8 @@ class AdminUse:
     used_gb: int
     users: int
     limit: Share
+    used_bytes: int = 0
+    customers: tuple[PanelUserLimit, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,9 +108,13 @@ def _count(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
-async def read_admin_use(pg: Any, pg_username: str) -> AdminUse:
-    """Live use of one admin; an unreadable panel refuses the change instead of looking like «nothing used»."""
+async def read_admin_use(pg: Any, pg_username: str, *, with_customers: bool = True) -> AdminUse:
+    """Live use of one admin; an unreadable panel refuses the change instead of looking like «nothing used».
+
+    The customers are read first: traffic between the two reads then counts twice for a moment, never too little.
+    """
     try:
+        customers = await list_panel_users_for_admin(pg, pg_username) if with_customers else []
         admin = await pg.get_admin(pg_username)
     except Exception as exc:
         raise ShareError(PANEL_UNREADABLE) from exc
@@ -120,27 +122,39 @@ async def read_admin_use(pg: Any, pg_username: str) -> AdminUse:
         raise ShareError(PANEL_UNREADABLE)
     role = admin.get("role") if isinstance(admin.get("role"), dict) else None
     data_limit, max_users = extract_admin_capacity(admin, role)
+    used_bytes = _count(admin.get("used_traffic"))
     return AdminUse(
-        used_gb=_ceil_gb(_count(admin.get("used_traffic"))),
+        used_gb=_ceil_gb(used_bytes),
         users=_count(admin.get("total_users")) or _count(admin.get("users_count")),
-        limit=Share(gb=_ceil_gb(data_limit), users=max_users),
+        limit=Share(gb=_ceil_gb(data_limit), users=max_users), used_bytes=used_bytes,
+        customers=tuple(customers),
     )
 
 
+async def _unused_sold_bytes(session: AsyncSession, shop_id: int, customers: Sequence[PanelUserLimit]) -> int:
+    """What the customers may still use; a cancelled service that is off will use nothing more."""
+    off = [user.pg_id for user in customers if user.is_off]
+    cancelled: set[int] = set()
+    for start in range(0, len(off), IN_CHUNK):
+        cancelled.update(await session.scalars(
+            select(UserService.pg_user_id).where(
+                UserService.shop_id == shop_id, UserService.is_cancelled.is_(True),
+                UserService.pg_user_id.in_(off[start:start + IN_CHUNK]),
+            )
+        ))
+    return sum(user.left_bytes for user in customers if user.pg_id not in cancelled)
+
+
 async def needed_by(session: AsyncSession, profile: ResellerProfile, use: AdminUse) -> Share:
-    """The least this shop's own admin must keep: what it sold, and more than it already used.
+    """The least this shop's own admin must keep: what it used and what its customers may still use.
 
     The panel stops an admin whose use reaches its limit, so one gigabyte above the use stays.
     """
     needed_gb = use.used_gb + 1
     if not is_payg(profile) and not profile.allow_volume_oversell:
         shop_id = int(profile.user_id)
-        sold = (
-            await sum_service_bytes(session, shop_id)
-            + await sum_active_holds(session, shop_id)
-            + await sum_external_bytes(session, shop_id)
-        )
-        needed_gb = max(needed_gb, _ceil_gb(sold))
+        unused = await _unused_sold_bytes(session, shop_id, use.customers) + await sum_active_holds(session, shop_id)
+        needed_gb = max(needed_gb, _ceil_gb(use.used_bytes + unused))
     return Share(gb=max(KEPT_BY_PARENT, needed_gb), users=max(KEPT_BY_PARENT, use.users))
 
 

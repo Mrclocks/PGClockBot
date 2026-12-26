@@ -29,6 +29,7 @@ from app.services.renewal_category import (
     offered_plans,
 )
 from app.services.renewal_category_settings import allows_other_category
+from app.services.switched_off import assert_service_switched_on
 from app.services.users import get_all_settings
 from app.services.formatting import (
     format_bytes, format_expire_short, hold_duration_from_info, is_on_hold_status,
@@ -391,7 +392,9 @@ async def preview_renewal(session, *, user_id, service, plan) -> dict:
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_id,
     )
     pg = await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg()
-    result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), terms)
+    info = await pg.get_user_by_id(service.pg_user_id)
+    assert_service_switched_on(info)
+    result = calculate_renewal(info, terms)
     result.pop("payload")
     result.pop("period_start")
     if terms_group_ids(terms):

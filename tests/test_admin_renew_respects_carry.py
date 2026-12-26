@@ -86,7 +86,7 @@ class AdminRenewFreshStartTests(unittest.IsolatedAsyncioTestCase):
         await self.session.close()
         await self.engine.dispose()
 
-    async def test_admin_renew_ignores_customer_carry_and_resets(self):
+    async def test_admin_renew_ignores_customer_carry_and_gives_the_full_volume(self):
         before = int(time.time())
         with (
             patch("app.services.bot_user_admin.assert_staff_pg_user_action"),
@@ -109,11 +109,10 @@ class AdminRenewFreshStartTests(unittest.IsolatedAsyncioTestCase):
                 self.session,
                 self.service,
                 plan=self.carry_plan,
-                reset_traffic=True,
                 staff={"role": "admin"},
             )
-        self.assertEqual(self.pg.resets, 1)
-        self.assertEqual(self.pg.writes[0]["data_limit"], 10 * GB)
+        self.assertEqual(self.pg.resets, 0)
+        self.assertEqual(self.pg.writes[0]["data_limit"], 13 * GB)
         raw_expire = self.pg.writes[0]["expire"]
         if isinstance(raw_expire, str):
             expire = int(
@@ -144,8 +143,7 @@ class AdminRenewFreshStartTests(unittest.IsolatedAsyncioTestCase):
                     self.session,
                     self.service,
                     plan=self.other_plan,
-                    reset_traffic=True,
-                    staff={"role": "admin"},
+                        staff={"role": "admin"},
                 )
         self.assertEqual(self.service.plan_id, 1)
 

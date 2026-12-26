@@ -195,7 +195,7 @@ async def deliver(
             panel_username = created.pg_username
         else:
             service_id, panel_user_id, panel_username = int(service.id), service.pg_user_id, service.pg_username
-            await admin_renew_service(session, service, plan=plan, reset_traffic=True, staff=staff)
+            await admin_renew_service(session, service, plan=plan, staff=staff)
     except Exception as exc:
         logger.warning("deposit delivery failed record=%s", record_id, exc_info=True)
         await rollback_quiet(session)

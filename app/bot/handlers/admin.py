@@ -1415,7 +1415,7 @@ async def adm_users_service_renew(
         if plan is None:
             await callback.answer("پلن این سرویس مشخص نیست؛ از وب‌پنل تمدید کنید", show_alert=True)
             return
-        await admin_renew_service(session, svc, plan=plan, reset_traffic=True)
+        await admin_renew_service(session, svc, plan=plan)
         snap = await service_snapshot(session, svc)
     except ValueError as e:
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
