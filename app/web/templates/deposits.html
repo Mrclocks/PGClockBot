@@ -39,7 +39,7 @@
         <td class="cell-tight li-badge">{{ deposit_badge(r) }}</td>
       </tr>
     {% else %}
-      {{ empty_state('با این جستجو واریزی پیدا نشد' if (q or kind) else 'هنوز واریزی ثبت نشده است', 'receipt', colspan=4) }}
+      {{ empty_state('با این جستجو واریزی پیدا نشد' if (q or kind) else 'هنوز واریزی ثبت نشده است', 'receipt', undo_label=('نمایش همه' if (q or kind) else none), undo_href='/deposits', colspan=4) }}
     {% endfor %}
     </tbody>
   </table></div>

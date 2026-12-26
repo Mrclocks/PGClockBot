@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -63,6 +64,13 @@ async def _stored_time(session: AsyncSession, key: str) -> datetime | None:
     except ValueError:
         return None
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def nightly_backup_slot(values: Mapping[str, str | None], now: datetime) -> datetime | None:
+    """Today's time of the nightly backup (UTC) from loaded settings, or None while it is off."""
+    if not on(values.get(ENABLED_KEY) or "1"):
+        return None
+    return now.replace(hour=_scheduled_hour(values.get(HOUR_KEY) or DEFAULT_HOUR), minute=0, second=0, microsecond=0)
 
 
 async def _is_due(session: AsyncSession, now: datetime) -> _Due | None:

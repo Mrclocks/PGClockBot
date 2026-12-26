@@ -66,7 +66,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز تخفیفی نساخته‌اید.', 'discounts', colspan=8, action_label='تخفیف جدید', action_modal='modal-discount-new') }}
+        {{ empty_state('هنوز تخفیفی نساخته‌اید.', 'discounts', hint='قیمت خط‌خورده و قیمت تازه را مشتری کنار پلن می‌بیند.', colspan=8, action_label='تخفیف جدید', action_modal='modal-discount-new') }}
       {% endfor %}
       </tbody>
     </table>

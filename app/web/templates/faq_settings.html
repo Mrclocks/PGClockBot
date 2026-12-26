@@ -110,7 +110,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز سوالی نساخته‌اید.', 'chat', colspan=4, action_label='سوال جدید', action_modal='modal-faq-new') }}
+      {{ empty_state('هنوز سوالی نساخته‌اید.', 'chat', hint='جواب سوال‌های همیشگی، پیش از آنکه مشتری تیکت بزند.', colspan=4, action_label='سوال جدید', action_modal='modal-faq-new') }}
     {% endfor %}
     </tbody>
   </table></div>

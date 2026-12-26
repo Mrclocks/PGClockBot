@@ -1848,10 +1848,9 @@ def _versions_after_through(
     return found
 
 
-# «topic: text (#123، #124)» — the topic becomes a tag and the PR numbers a quiet trailer on the update page.
+# «topic: text (#123، #124)» — the topic becomes a tag; the PR numbers mean nothing to a reader and are left out.
 _NOTE_TOPIC_RE = re.compile(r"^\s*([^:：()]{1,24}?)\s*[:：]\s*(.+)$", re.S)
-_NOTE_REFS_RE = re.compile(r"\s*\(\s*(#\d+(?:\s*[،,]\s*#\d+)*)\s*\)\s*$")
-_NOTE_REF_RE = re.compile(r"#\d+")
+_NOTE_REFS_RE = re.compile(r"\s*\(\s*#\d+(?:\s*(?:[،,]|تا)\s*#\d+)*\s*\)\s*$")
 NOTE_TONE_FIX = "fix"
 NOTE_TONE_SECURITY = "security"
 NOTE_TONE_DEFAULT = "topic"
@@ -1861,7 +1860,6 @@ _NOTE_TONES = {"رفع اشکال": NOTE_TONE_FIX, "امنیت": NOTE_TONE_SECUR
 class ReleaseNoteItem(TypedDict):
     topic: str
     text: str
-    refs: list[str]
     tone: str
 
 
@@ -1890,19 +1888,17 @@ def note_icon(topic: str) -> str:
 
 
 def split_release_note(note: str) -> ReleaseNoteItem:
-    """Split one note into its topic tag, its text and the PR numbers at its end."""
+    """Split one note into its topic tag and its text, without the PR numbers at its end."""
     text = str(note or "").strip()
-    refs: list[str] = []
     refs_match = _NOTE_REFS_RE.search(text)
     if refs_match:
-        refs = _NOTE_REF_RE.findall(refs_match.group(1))
         text = text[: refs_match.start()].rstrip()
     topic = ""
     topic_match = _NOTE_TOPIC_RE.match(text)
     if topic_match:
         topic, text = topic_match.group(1).strip(), topic_match.group(2).strip()
     tone = _NOTE_TONES.get(topic, NOTE_TONE_DEFAULT)
-    return {"topic": topic, "text": text, "refs": refs, "tone": tone}
+    return {"topic": topic, "text": text, "tone": tone}
 
 
 def _with_items(block: dict[str, Any]) -> dict[str, Any]:

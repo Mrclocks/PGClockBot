@@ -29,6 +29,7 @@ from app.services.connection_monitor_views import monitor_admin_page
 from app.services.connection_status_texts import PLAIN_STATUS_LABELS, REASON_LABELS, connection_check_time
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import PasarGuardError
+from app.services.state_cards import monitor_card
 
 
 logger = logging.getLogger(__name__)
@@ -77,11 +78,13 @@ def register_connection_status_pages(app: FastAPI, *, render: Callable, require_
         if request.query_params.get("hosts") == "1":
             hosts, host_error = await _host_choices(session, access, host_after)
         deployment = get_settings()
+        binary_configured = bool(deployment.connection_monitor_xray_path and deployment.connection_monitor_xray_sha256)
         return render(request, "connection_status.html", {
-            "staff": staff, "page": page, "hosts": hosts, "host_error": host_error,
+            "staff": staff, "page": page,
+            "card": monitor_card(page, binary_configured=binary_configured, now=datetime.now(timezone.utc)), "hosts": hosts, "host_error": host_error,
             "status_labels": PLAIN_STATUS_LABELS, "reason_labels": REASON_LABELS,
             "checked_time": connection_check_time,
-            "binary_configured": bool(deployment.connection_monitor_xray_path and deployment.connection_monitor_xray_sha256),
+            "binary_configured": binary_configured,
             "interval_choices": INTERVAL_CHOICES,
         })
 

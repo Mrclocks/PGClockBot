@@ -8,7 +8,7 @@
   {% if entries %}
   {{ inbox_rows(entries) }}
   {% else %}
-  <div class="hub-list inbox-list">{{ empty_state('کاری منتظر شما نیست.', 'inbox') }}</div>
+  <div class="hub-list inbox-list">{{ empty_state('کاری منتظر شما نیست.', 'inbox', kind='done') }}</div>
   {% endif %}
   {% if hidden_count %}
   <a class="inbox-hidden-link" href="/inbox">

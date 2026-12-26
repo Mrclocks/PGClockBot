@@ -42,7 +42,7 @@
         <td class="li-value" data-sort-value="{{ r.count }}">{{ r.count | num }} دعوت</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز دعوتی نیست.', 'loyalty', colspan=3) }}
+      {{ empty_state('هنوز دعوتی نیست.', 'loyalty', hint='هر مشتری لینک دعوت خودش را در ربات دارد.', colspan=3) }}
     {% endfor %}
     </tbody>
   </table>
@@ -68,7 +68,7 @@
           <td class="li-wide muted mono" data-sort-value="{{ t.created_at }}">{{ t.created_at | datetime }}</td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز امتیازی جابه‌جا نشده است.', 'loyalty', colspan=6) }}
+        {{ empty_state('هنوز امتیازی جابه‌جا نشده است.', 'loyalty', small=true, colspan=6) }}
       {% endfor %}
       </tbody>
     </table>

@@ -13,7 +13,7 @@
   {% endfor %}
 {% endcall %}
   {% else %}
-  <div class="card">{{ empty_state('بدون دسته، مشتری مستقیم موضوع را می‌نویسد.', 'tag') }}</div>
+  <div class="card">{{ empty_state('بدون دسته، مشتری مستقیم موضوع را می‌نویسد.', 'tag', small=true) }}</div>
   {% endif %}
 {% call ds_modal('modal-ticket-category-new', 'tag', 'دستهٔ جدید') %}
 <form method="post" action="/tickets/categories/add" class="form-stack ds-body">

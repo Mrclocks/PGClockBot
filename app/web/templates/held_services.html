@@ -20,7 +20,7 @@
         <td class="col-actions"><a class="btn btn-sm btn-ghost li-open" href="/users/{{ line.customer_id }}/edit#user-services">{{ icon('external', 'btn-ico') }}صفحهٔ مشتری</a></td>
       </tr>
     {% else %}
-      {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', colspan=5) }}
+      {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', kind='done', colspan=5) }}
     {% endfor %}
     </tbody>
   </table>

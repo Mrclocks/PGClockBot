@@ -1,0 +1,50 @@
+/* The state card (DESIGN_SYSTEM.md §6-4): one coloured card whose colour is how things are, on the pages whose first question
+   is «is it well?». The update page uses it in a taller form (panel-update.css). */
+:root {
+  --state-h: 232px; --state-word: clamp(26px, 8.4vw, 34px);
+  --state-ink: #fff; --state-ink-soft: rgb(255 255 255 / 0.3); --state-pane: rgb(255 255 255 / 0.18); --state-wave: rgb(255 255 255 / 0.1); --state-btn-ink: #14141a;
+  /* The lights of each state, top right to the ground colour. */
+  --state-brand-a: #7b3ff2; --state-brand-b: #0a6fe0; --state-brand-c: #b92fc6; --state-brand-d: #2a35c9;
+  --state-ok-a: #0a805f; --state-ok-b: #0f7196; --state-ok-c: #238338; --state-ok-d: #086a56;
+  --state-warn-a: #b83f18; --state-warn-b: #a8225f; --state-warn-c: #b05e00; --state-warn-d: #9c3417;
+  --state-err-a: #c01f3a; --state-err-b: #8f1f6b; --state-err-c: #c2410c; --state-err-d: #9b1430;
+  --state-off-a: #5b6478; --state-off-b: #4a5a78; --state-off-c: #645c78; --state-off-d: #454b5e;
+}
+.state-card {
+  --a: var(--state-brand-a); --b: var(--state-brand-b); --c: var(--state-brand-c); --d: var(--state-brand-d);
+  position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; height: var(--state-h);
+  display: flex; flex-direction: column; align-items: center; padding: var(--space-2) var(--box-pad) var(--box-pad);
+  border-radius: var(--radius); background: var(--d); color: var(--state-ink); text-align: center;
+}
+.state-card[data-tone="ok"] { --a: var(--state-ok-a); --b: var(--state-ok-b); --c: var(--state-ok-c); --d: var(--state-ok-d); }
+.state-card[data-tone="warn"] { --a: var(--state-warn-a); --b: var(--state-warn-b); --c: var(--state-warn-c); --d: var(--state-warn-d); }
+.state-card[data-tone="err"] { --a: var(--state-err-a); --b: var(--state-err-b); --c: var(--state-err-c); --d: var(--state-err-d); }
+.state-card[data-tone="off"] { --a: var(--state-off-a); --b: var(--state-off-b); --c: var(--state-off-c); --d: var(--state-off-d); }
+/* Soft lights of the state's colours, already blurred by the gradient itself. */
+.state-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -2;
+  background: radial-gradient(70% 60% at 12% 10%, var(--a), transparent), radial-gradient(70% 60% at 95% 16%, var(--b), transparent), radial-gradient(75% 55% at 82% 92%, var(--c), transparent);
+}
+.state-waves {
+  --wave-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170' preserveAspectRatio='none'%3E%3Cpath d='M0 70C70 20 120 110 200 70S310 30 360 66V170H0Z'/%3E%3C/svg%3E");
+  --wave-front: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170' preserveAspectRatio='none'%3E%3Cpath d='M0 110C80 70 150 140 230 104S330 80 360 104V170H0Z'/%3E%3C/svg%3E");
+  position: absolute; inset: auto 0 0; z-index: -1; height: 44%;
+}
+.state-waves::before, .state-waves::after { content: ""; position: absolute; inset: 0; background: var(--state-wave); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.state-waves::before { -webkit-mask-image: var(--wave-back); mask-image: var(--wave-back); }
+.state-waves::after { -webkit-mask-image: var(--wave-front); mask-image: var(--wave-front); }
+/* The words stand in the middle of the room above the button. */
+.state-cap { margin-top: auto; font-size: var(--fs-row); font-weight: 600; line-height: 1.5; }
+.state-word { max-width: 100%; font-size: var(--state-word); font-weight: 700; line-height: 1.5; }
+.state-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; margin: 0; font-size: var(--fs-3); line-height: 1.6; overflow-wrap: anywhere; }
+.state-card::after { content: ""; order: 1; margin-bottom: auto; }
+.state-acts { order: 2; display: flex; gap: var(--space-1); width: 100%; margin-top: var(--space-1_5); }
+.state-acts > form { display: flex; flex: 1 1 auto; margin: 0; }
+.state-card .state-acts .btn { flex: 1 1 auto; gap: var(--space-1); width: auto; height: var(--act-h); min-height: var(--act-h); margin: 0; border: 0; box-shadow: none; background: var(--state-ink); color: var(--state-btn-ink); --btn-fg: var(--state-btn-ink); font-size: var(--fs-3); }
+.state-card .state-acts .state-again { background: var(--state-pane); color: var(--state-ink); --btn-fg: var(--state-ink); }
+/* Beside the main button «بررسی دوباره» is only its round icon. */
+.state-acts:has(> :not(.state-again, [hidden])) > .state-again { flex: 0 0 var(--act-h); width: var(--act-h); min-width: 0; padding: 0; }
+.state-acts:has(> :not(.state-again, [hidden])) > .state-again > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* On a wide card the button keeps the size of a button. */
+@media (min-width: 800px) { .state-acts { max-width: 360px; } }
+.state-card .state-acts .btn:focus-visible { outline: 2px solid var(--state-ink); outline-offset: 2px; }

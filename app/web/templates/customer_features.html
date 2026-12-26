@@ -40,7 +40,7 @@
 {% endcall %}
 {% endfor %}
 {% else %}
-<div class="card">{{ empty_state('هنوز کمپینی نساخته‌اید.', 'megaphone', action_label='کمپین جدید', action_modal='modal-campaign-new') }}</div>
+<div class="card">{{ empty_state('هنوز کمپینی نساخته‌اید.', 'megaphone', hint='خودش به مشتری‌هایی که سرویسشان رو به پایان است پیام می‌دهد.', action_label='کمپین جدید', action_modal='modal-campaign-new') }}</div>
 {% endif %}
 
 <form method="post" action="/campaigns/optout-button" class="form-stack ds-page-form" id="optout-button" data-autosave>

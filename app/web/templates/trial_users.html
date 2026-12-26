@@ -134,7 +134,7 @@
         {% endif %}
       </tr>
     {% else %}
-      {{ empty_state('موردی با این فیلتر پیدا نشد.' if (q or active_filter != 'all') else 'هنوز کسی تست رایگان نگرفته است.', 'trial', colspan=12) }}
+      {{ empty_state('موردی با این فیلتر پیدا نشد.' if (q or active_filter != 'all') else 'هنوز کسی تست رایگان نگرفته است.', 'trial', undo_label=('نمایش همه' if (q or active_filter != 'all') else none), undo_href=(request.url.path if request is defined else '/trial-users'), colspan=12) }}
     {% endfor %}
     </tbody>
   </table>

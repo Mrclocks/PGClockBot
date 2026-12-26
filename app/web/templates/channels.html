@@ -54,7 +54,7 @@
         <td class="li-only-cell li-badge">{% if channel.status == 'active' %}<span class="badge ok">فعال</span>{% elif channel.status == 'pending' %}<span class="badge pending">منتظر اتصال</span>{% else %}<span class="badge rejected">بدون دسترسی</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
+      {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', hint='ربات در کانال پست دکمه‌دار می‌گذارد یا عضویت را اجباری می‌کند.', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
     {% endfor %}
     </tbody>
   </table>
@@ -87,7 +87,7 @@
         <td class="li-only-cell li-badge">{% if row.status == 'sent' %}<span class="badge ok">{{ row.status_label }}</span>{% elif row.status in ['sending', 'review', 'scheduled'] %}<span class="badge pending">{{ row.status_label }}</span>{% else %}<span class="badge rejected">{{ row.status_label }}</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', colspan=7) }}
+      {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', small=true, colspan=7) }}
     {% endfor %}
     </tbody>
   </table>

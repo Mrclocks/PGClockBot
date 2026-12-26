@@ -45,9 +45,9 @@
      data-channel="{{ update_channel }}"
      data-migration-blocked="{{ '1' if migration_blocked else '0' }}">
   <div>
-    <section class="upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
-      <span class="upd-waves" aria-hidden="true"></span>
-      <span class="upd-cap upd-busy-hide" id="upd-state-label" role="status">
+    <section class="state-card upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
+      <span class="state-waves" aria-hidden="true"></span>
+      <span class="state-cap upd-busy-hide" id="upd-state-label" role="status">
         {%- if has_error %}نصب نشد
         {%- elif show_ops %}در حال نصب
         {%- elif migration_blocked %}اینجا آپدیت نمی‌شود
@@ -56,7 +56,7 @@
         {%- else %}بررسی نشد{% endif -%}
       </span>
       <strong class="upd-num upd-busy-hide" id="upd-remote-ver" dir="ltr">{{ shown_version }}</strong>
-      <p class="upd-sub upd-busy-hide">
+      <p class="state-note upd-busy-hide">
         <span id="upd-local-box"{% if not (available or show_ops) %} hidden{% endif %}>نسخهٔ شما <bdi id="upd-local-ver" dir="ltr">{{ local_version }}</bdi></span>
         <span id="upd-channel-line"{% if available or show_ops %} hidden{% endif %}>کانال <span id="upd-channel-label">{{ ch_label }}</span></span>
       </p>
@@ -69,17 +69,17 @@
           <span class="upd-hand upd-hand--short"></span><span class="upd-hand upd-hand--long"></span><span class="upd-pin"></span>
         </div>
         <strong class="upd-percent" id="upd-percent">{{ percent | fa }}٪</strong>
-        <p class="upd-sub">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
+        <p class="state-note">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
         <p class="upd-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
         <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
       </div>
 
-      <div class="upd-acts upd-busy-hide">
+      <div class="state-acts upd-busy-hide">
         <button type="button" class="btn" id="upd-start"
           {% if not has_error and not can_start and not (running or awaiting) %}hidden{% endif %}
           {% if (not can_start and not has_error) or running or awaiting or migration_blocked %}disabled{% endif %}>{{ icon('download', 'btn-ico') }}{{ 'تلاش دوباره' if has_error else 'نصب' }}</button>
         <button type="button" class="btn" id="upd-go-dev"{% if not go_dev or has_error %} hidden{% endif %}>رفتن به کانال توسعه</button>
-        <button type="button" class="btn upd-again" id="upd-refresh" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
+        <button type="button" class="btn state-again" id="upd-refresh" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
       </div>
     </section>
 
@@ -125,7 +125,7 @@
       {% set ns.n = ns.n + 1 %}
       <div class="hub-row upd-note-row" data-tone="{{ item.tone }}"{% if ns.n > note_limit %} data-more hidden{% endif %}>
         {{ icon_tile(item.icon or 'spark', class_name='hub-ico') }}
-        <span class="hub-text">{% if item.topic %}<span class="hub-label upd-tag">{{ item.topic }}</span>{% endif %}<p>{{ item.text }}{% if item.refs %} <bdi dir="ltr">{{ item.refs | join(' ') }}</bdi>{% endif %}</p></span>
+        <span class="hub-text">{% if item.topic %}<span class="hub-label upd-tag">{{ item.topic }}</span>{% endif %}<p>{{ item.text }}</p></span>
       </div>
       {% endfor %}
       {% endfor %}

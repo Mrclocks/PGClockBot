@@ -62,7 +62,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('تیکتی نیست.', 'ticket', colspan=8) }}
+        {{ empty_state('تیکتی نیست.', 'ticket', hint='پیام مشتری‌ها از بخش پشتیبانی ربات اینجا می‌آید.', undo_label=('همهٔ تیکت‌ها' if category_filter else none), undo_href='/tickets', colspan=8) }}
       {% endfor %}
       </tbody>
     </table>

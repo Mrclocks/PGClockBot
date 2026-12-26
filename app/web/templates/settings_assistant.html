@@ -35,7 +35,7 @@
     </div>
   </details>
   {%- else %}
-  {{ empty_state('هنوز مدلی وصل نشده.', 'spark') }}
+  {{ empty_state('هنوز مدلی وصل نشده.', 'spark', hint='دستیار با کلید یکی از سرویس‌های هوش مصنوعی کار می‌کند.') }}
   {%- endfor %}
   {% endcall %}
   <p class="ds-desc page-intro">اگر مدل اصلی جواب ندهد، بکاپ جواب می‌دهد.</p>

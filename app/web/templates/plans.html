@@ -3,13 +3,15 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, act_label, modal_title, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find, row_state %}
 {% block title %}پلن‌ها{% endblock %}
+{# The page's own warning says the reason and what it means for plans, so the general one is not repeated above it. #}
+{% block pg_notice %}{% if not pg_error %}{{ super() }}{% endif %}{% endblock %}
 {% block content %}
 {% set plan_tabs = ['users'] + (['resellers'] if is_platform_admin else []) + ['categories', 'packs'] %}
 {#- Each kind has an address and a title of its own; the store list and the header link to them. ?categories=1 is the
     address of the days when the categories were a modal; the help and old messages still use it. #}
 {% set asked_tab = 'categories' if request.query_params.get('categories') else request.query_params.get('tab') %}
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
-{% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'categories': 'دسته‌ها', 'packs': 'حجم و زمان اضافه'} %}
+{% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'categories': 'دسته‌ها', 'packs': 'حجم و زمان'} %}
 {% set in_store = plans_tab != 'categories' %}
 {% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), settings=nav.settings_of('plans') if nav is defined and nav else none, settings_label='تنظیمات تحویل سرویس') %}
   {%- if slot == 'primary' and plans_tab == 'categories' %}
@@ -55,7 +57,7 @@
     <tbody id="plan-category-board">
     {% set board = plan_board %}
     {% if not plans %}
-      {{ empty_state('هنوز پلن ثابتی نساخته‌اید.', 'plans', colspan=8, action_label='افزودن پلن', action_modal='modal-plan-unified') }}
+      {{ empty_state('هنوز پلن ثابتی نساخته‌اید.', 'plans', hint='حجم، مدت و قیمت را بنویسید تا در ربات فروخته شود.', colspan=8, action_label='افزودن پلن', action_modal='modal-plan-unified') }}
     {% elif board and board.has_categories %}
       {% for g in board.groups %}
         {{ category_head(g, loop.first, loop.last) }}
@@ -212,7 +214,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز دسته‌ای نساخته‌اید.', 'plans', colspan=7, action_label='دستهٔ جدید', action_modal='modal-plan-categories') }}
+      {{ empty_state('هنوز دسته‌ای نساخته‌اید.', 'plans', hint='دسته‌ها پلن‌ها را در ربات گروه می‌کنند، مثل یک‌ماهه و سه‌ماهه.', colspan=7, action_label='دستهٔ جدید', action_modal='modal-plan-categories') }}
     {% endfor %}
     </tbody>
   </table>
@@ -277,7 +279,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز بسته‌ای نساخته‌اید.', 'plans', colspan=7, action_label='بستهٔ جدید', action_modal='modal-plan-unified') }}
+      {{ empty_state('هنوز بسته‌ای نساخته‌اید.', 'plans', hint='مشتری با بسته به سرویسش حجم یا زمان اضافه می‌کند.', colspan=7, action_label='بستهٔ جدید', action_modal='modal-plan-unified') }}
     {% endfor %}
     </tbody>
   </table>

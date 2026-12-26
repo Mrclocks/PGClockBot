@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import pg_link_health
 from app.services.pg_read_resilience import circuit_status
+from app.services.state_cards import health_card, health_troubles
 from app.services.stuck_work import RERUN_PATH, request_rerun, stuck_group
 from app.services.system_health import collect_health
 from app.services.tools_nav import HEALTH_HREF, TOOLS_LIST_HREF, tool_sections, tools_hub_sections
@@ -38,7 +39,8 @@ def register_tools_pages(
         )
         groups = (*health, await stuck_group(session))
         return render(request, "system_health.html", {
-            "staff": staff, "groups": groups,
+            "staff": staff, "groups": groups, "card": health_card(groups),
+            "first_trouble": next((item for item in health_troubles(groups) if item.href), None),
             "pg_link_health": await pg_link_health.load_persisted_snapshot(session, circuit_status()),
         })
 

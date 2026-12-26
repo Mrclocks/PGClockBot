@@ -68,7 +68,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز کدی نساخته‌اید.', 'gift', colspan=8, action_label='کد جدید', action_modal='modal-gift-new') }}
+        {{ empty_state('هنوز کدی نساخته‌اید.', 'gift', hint='یک کد برای تخفیف یا شارژ کیف پول بسازید و به هر که خواستید بدهید.', colspan=8, action_label='کد جدید', action_modal='modal-gift-new') }}
       {% endfor %}
       </tbody>
     </table>

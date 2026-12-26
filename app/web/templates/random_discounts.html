@@ -46,7 +46,7 @@
               {% endif %}
             </td>
           </tr>
-        {% else %}{{ empty_state('هنوز تخفیف تصادفی تعریف نشده است.', 'discounts', colspan=8, action_label='تخفیف جدید', action_modal='modal-random-discount') }}{% endfor %}
+        {% else %}{{ empty_state('هنوز تخفیف تصادفی تعریف نشده است.', 'discounts', hint='هر مشتری با شانس خودش یکی از درصدها را می‌گیرد.', colspan=8, action_label='تخفیف جدید', action_modal='modal-random-discount') }}{% endfor %}
         </tbody>
       </table>
     </div>

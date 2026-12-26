@@ -46,7 +46,7 @@
       {% set scheduled_for = (schedule_labels or {}).get(row.id) %}
       <tr{% if is_platform %} data-bulk-ops="delete"{% endif %}>
         {% if is_platform %}{{ table_select_cell(row.id) }}{% endif %}
-        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id }}</bdi></td>
+        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id | fa }}</bdi></td>
         <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi></td>
         <td class="col-hide-sm li-sub">
           {#- On phones line two: audience · time · sender. -#}
@@ -81,7 +81,7 @@
         <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}
+      {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', hint='یک پیام برای همهٔ مشتری‌ها یا گروهی از آن‌ها.', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}
     {% endfor %}
     </tbody>
   </table>

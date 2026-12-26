@@ -225,7 +225,7 @@
         {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
         {% if flash_err and not open_edit and not _principal_modal_open %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
         {# «خانه» puts it beside its own notices, as one box. #}
-        {% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}
+        {% block pg_notice %}{% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}{% endblock %}
         {% block content %}{% endblock %}
       </div>
       {% include "_site_footer.html" %}

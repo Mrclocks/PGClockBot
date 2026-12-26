@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { nounOf, arrange, isEmptyText, split, nextOf } = require("../app/web/static/row-card.js");
+const { nounOf, arrange, isEmptyText, split, nextOf, labelOf } = require("../app/web/static/row-card.js");
 
 assert.equal(nounOf("۱۱۶ سفارش"), "سفارش");
 assert.equal(nounOf(" ۷ از ۵۳ کاربر "), "کاربر", "the filtered count names the same thing");
@@ -25,4 +25,7 @@ assert.deepEqual(split([]), { decide: [], rest: [] });
 assert.equal(nextOf("b", ["a", "b", "c", "d"], ["a", "c", "d"]), "c", "the row that stood after the answered one");
 assert.equal(nextOf("b", ["a", "b", "c"], ["a"]), null, "a row that was passed over is not opened again");
 assert.equal(nextOf("c", ["a", "b", "c"], ["a", "b", "x"]), "x", "the next page's first row slid in");
+assert.equal(labelOf("۲ پیام انتخاب", true), "وضعیت", "the count and the select button are not a fact's name");
+assert.equal(labelOf(" # ", false), "شماره");
+assert.equal(labelOf(" زمان ", false), "زمان");
 console.log("row_card tests passed");

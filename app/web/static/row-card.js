@@ -8,6 +8,7 @@
   var CARD_ID = 'modal-item-card';
   var MAX_BUTTONS = 2;
   var NUMBER_LABEL = 'شماره';
+  var STATE_LABEL = 'وضعیت';
   var EMPTY = ['', '—', '-', '–'];
 
   /** «۱۱۶ سفارش» or «۷ از ۵۳ کاربر» names one thing: «سفارش», «کاربر». */
@@ -42,8 +43,15 @@
     return after || now.find(function (one) { return before.indexOf(one) < 0; }) || null;
   }
 
+  /** What a column is called in the card. The list's own header cell (count, «انتخاب») stands over the state. */
+  function labelOf(text, isListHead) {
+    if (isListHead) return STATE_LABEL;
+    var label = text.trim();
+    return label === '#' ? NUMBER_LABEL : label;
+  }
+
   if (typeof module === 'object' && module.exports) {
-    module.exports = { nounOf: nounOf, arrange: arrange, isEmptyText: isEmptyText, split: split, nextOf: nextOf };
+    module.exports = { nounOf: nounOf, arrange: arrange, isEmptyText: isEmptyText, split: split, nextOf: nextOf, labelOf: labelOf };
     return;
   }
 
@@ -162,8 +170,7 @@
   }
 
   function factOf(cell, head) {
-    var label = head ? head.textContent.trim() : '';
-    if (label === '#') label = NUMBER_LABEL;
+    var label = head ? labelOf(head.textContent, head.matches('.li-head')) : '';
     if (!label || cell.matches('.li-title, .col-select, .col-actions, .li-more, .li-go')) return null;
     var copy = cell.cloneNode(true);
     var hasOwnText = copy.querySelector('.li-hide') || copy.matches('.li-sub');
