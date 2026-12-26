@@ -125,7 +125,7 @@ class PageTests(OutagePageCase):
         self.assertNotIn("<script>x</script>", own.text)
         other = await self.call(OTHER_STAFF, "GET", OUTAGE_PAGE)
         self.assertNotIn("&lt;script&gt;", other.text)
-        self.assertIn("مشتری‌ها قطعی گزارش نکرده‌اند.", other.text)
+        self.assertIn("مشتری‌ها قطعی گزارش نکرده‌اند", other.text)
 
     async def test_settings_are_saved_to_the_staff_shop_only(self) -> None:
         response = await self.call(SHOP_STAFF, "POST", OUTAGE_PAGE + "/settings", data=SETTINGS)

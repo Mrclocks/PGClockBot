@@ -24,6 +24,7 @@ from app.services.service_live_info import (
     fetch_live_service_info,
     validate_service_info,
 )
+from app.services.state_cards import StateCard
 
 GB = 1024**3
 
@@ -512,6 +513,7 @@ def test_panel_settings_template_keeps_password_out_of_html():
             "PUBLIC_BASE_URL": "",
         },
         bot_status={"ok": False, "label": ""},
+        card=StateCard("off", "ربات", "خاموش"),
         bot_token_masked="",
         bot_update_mode="polling",
         webhook_full_url="",

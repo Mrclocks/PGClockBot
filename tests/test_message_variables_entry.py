@@ -42,8 +42,9 @@ def _request(path: str, query: bytes = b"") -> Request:
 
 def _page(name: str, path: str, staff: dict, *, query: bytes = b"", **extra) -> str:
     from app.api.app import render
+    from app.services.state_cards import StateCard
 
-    ctx = {"staff": staff, "values": dict(DEFAULT_SETTINGS), "groups": {}, "tab_groups": [], **extra}
+    ctx = {"card": StateCard("off", "وضعیت", "نامعلوم"), "staff": staff, "values": dict(DEFAULT_SETTINGS), "groups": {}, "tab_groups": [], **extra}
     return render(_request(path, query), name, ctx).body.decode("utf-8")
 
 
