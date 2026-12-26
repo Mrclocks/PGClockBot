@@ -545,7 +545,7 @@ async def grant_volume_hold(session: AsyncSession, hold: HeldVolume | None) -> N
     """The panel has the volume: count it until a later count has seen it. The caller commits."""
     if hold is not None:
         await session.execute(
-            update(VolumeHold).where(VolumeHold.hold_key == hold.key)
+            update(VolumeHold).where(VolumeHold.hold_key == hold.key, VolumeHold.granted_at.is_(None))
             # Expired for the previous version, which counted the service row from here on.
             .values(granted_at=func.clock_timestamp(), expires_at=func.clock_timestamp())
             .execution_options(synchronize_session=False)
@@ -553,9 +553,14 @@ async def grant_volume_hold(session: AsyncSession, hold: HeldVolume | None) -> N
 
 
 async def release_volume_hold(session: AsyncSession, hold: HeldVolume | None) -> None:
-    """Drop a hold whose volume was never given; the caller commits."""
+    """Drop a hold whose volume was never given; the caller commits.
+
+    What an earlier try with the same key did give stays counted.
+    """
     if hold is not None:
-        await session.execute(delete(VolumeHold).where(VolumeHold.hold_key == hold.key))
+        await session.execute(
+            delete(VolumeHold).where(VolumeHold.hold_key == hold.key, VolumeHold.granted_at.is_(None))
+        )
 
 
 async def record_service_limit(session: AsyncSession, *, shop_id: int, pg_user_id: int, data_limit: int) -> bool:
