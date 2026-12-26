@@ -17,6 +17,7 @@
 {%- else -%}مالی
 {%- endif -%}
 {% endblock %}
+{% block head %}{% if open_finance_settings %}{% from "_paint_scripts.html" import settings_tab_scripts %}{{ settings_tab_scripts(open_finance_settings, csp_nonce|default('')) }}{% endif %}{% endblock %}
 {# How an order was paid, by name. #}
 {% macro method_name(method) %}{{ {'card': 'کارت به کارت', 'wallet': 'کیف پول', 'psp': 'درگاه آنلاین', 'bbc': 'بزن به کارت', 'cardpay': 'CardPay', 'gateway': 'درگاه لینک', 'crypto': 'رمزارز', 'stars': 'استارز'}.get(method, method) }}{% endmacro %}
 {# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
