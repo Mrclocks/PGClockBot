@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
+from app.services.hand_added import LiveLimits, PgCapacityUnreadable, included_by_plan, read_live_limits
 from app.services.pg_quota import extract_admin_capacity
 from app.services.representative_shares import in_a_family, own_limits, shares_passed_on, total_of
 from app.services.reseller_plan_extra_packs import (
@@ -184,7 +185,7 @@ async def assert_kind_is_limited(session: AsyncSession, offer: CapacityOffer) ->
 
     kind = KIND_GB if offer.gb else KIND_USERS
     sub = await get_subscription(session, offer.uname)
-    if getattr(total_of(sub), kind) > 0 or (sub is not None and await _plan_limit(session, sub, kind) > 0):
+    if getattr(total_of(sub), kind) > 0 or (sub is not None and getattr(await included_by_plan(session, sub), kind) > 0):
         return
     try:
         admin = await get_pg().get_admin(offer.uname)
@@ -226,49 +227,32 @@ async def raise_admin_limit(purchase: ExtraPurchase, apply: Callable[[Any, dict]
         raise PanelRaiseUnknown from exc
 
 
-async def _plan_limit(session: AsyncSession, sub: PgAdminSubscription, kind: str) -> int:
-    from app.services.pg_admin_subscription import resolve_subscription_plan_id
-
-    plan_id = await resolve_subscription_plan_id(session, sub)
-    plan = await session.get(ResellerPlan, int(plan_id)) if plan_id else None
-    return max(0, int(getattr(plan, f"included_{kind}", 0) or 0)) if plan is not None else 0
+def _missing_base(live: int, extra: int, included: int) -> int:
+    """The base of an old row that never stored one: its package's, else what the panel has without the extras."""
+    return included or max(0, live - extra)
 
 
-async def _heal_recorded_users(session: AsyncSession, sub: PgAdminSubscription, live_users: int) -> None:
-    """Give an old row without a recorded user cap the one in force, or the extra would become the whole cap."""
-    if int(sub.base_users or 0) > 0:
-        return
-    if live_users <= 0:
-        sub.base_users = await _plan_limit(session, sub, KIND_USERS)
-    elif not await in_a_family(session, sub.pg_username):
-        sub.base_users = max(0, live_users - int(sub.extra_users_purchased or 0))
+async def fill_missing_base(session: AsyncSession, purchase: ExtraPurchase) -> None:
+    """Record the base an old row lacks before extras are recorded, or the extra would become the whole limit.
 
-
-async def align_record_before_extra(session: AsyncSession, purchase: ExtraPurchase) -> None:
-    """Align the recorded limits with the live panel (or plan) before extras are recorded.
-
-    Capacity already on the panel but missing from the subscription would otherwise leave the sales
-    gate on the old package size. Live wins when readable; otherwise a still-zero base falls back to
-    the plan. ``purchase.recorded`` becomes the admin's own limit before this purchase.
+    ``purchase.recorded`` becomes the admin's own limit before this purchase.
     """
     from app.services.pasarguard import get_pg
-    from app.services.pg_admin_subscription import get_or_create_subscription, heal_total_from_live
+    from app.services.pg_admin_subscription import get_or_create_subscription
 
     sub = await get_or_create_subscription(session, purchase.uname)
-    try:
-        admin = await get_pg().get_admin(purchase.uname)
-    except Exception:
-        logger.warning(
-            "extra capacity: could not read panel to heal capacity admin=%s", purchase.uname, exc_info=True,
-        )
-        admin = None
-    data_limit, live_users = extract_admin_capacity(admin if isinstance(admin, dict) else None)
-    if data_limit >= GB:
-        await heal_total_from_live(session, sub, data_limit // GB)
-    elif int(sub.base_gb or 0) <= 0:
-        sub.base_gb = await _plan_limit(session, sub, KIND_GB)
-    if purchase.users:
-        await _heal_recorded_users(session, sub, live_users)
+    if int(getattr(sub, f"base_{purchase.kind}") or 0) <= 0:
+        try:
+            live = await read_live_limits(get_pg(), purchase.uname)
+        except PgCapacityUnreadable:
+            live = LiveLimits()
+        if await in_a_family(session, purchase.uname):
+            live = LiveLimits()  # Only a part of the package is on this admin.
+        included = await included_by_plan(session, sub)
+        if purchase.gb:
+            sub.base_gb = _missing_base(live.volume_bytes // GB, int(sub.extra_gb_purchased or 0), included.gb)
+        else:
+            sub.base_users = _missing_base(live.users, int(sub.extra_users_purchased or 0), included.users)
     own = own_limits(total_of(sub), await shares_passed_on(session, purchase.uname))
     purchase.recorded = getattr(own, purchase.kind)
 
@@ -287,31 +271,22 @@ async def apply_paid_extra(
     error keeps the purchase, because the panel may already have applied it, and the
     next capacity sync from the subscription applies it again.
     """
-    from app.services.pg_admin_subscription import (
-        get_subscription,
-        heal_total_from_live,
-        record_unit_extra,
-    )
+    from app.services.pg_admin_subscription import record_unit_extra
     from app.services.wallet import debit_wallet
 
     await _claim_generation(session, purchase)
     await debit_wallet(session, user, purchase.amount, reason=purchase.reason, commit=False)
-    await align_record_before_extra(session, purchase)
+    await fill_missing_base(session, purchase)
     await record_unit_extra(session, pg_username=purchase.uname, gb=purchase.gb, users=purchase.users)
     await session.commit()
 
     try:
-        new_limit = await raise_admin_limit(purchase, apply)
+        return await raise_admin_limit(purchase, apply)
     except PanelRaiseRefused as exc:
         await _refund_extra(session, user, purchase)
         raise ValueError(str(exc)) from exc
     except PanelRaiseUnknown as exc:
         raise ValueError(EXTRA_OUTCOME_UNKNOWN) from exc
-    if purchase.gb and new_limit:
-        sub = await get_subscription(session, purchase.uname)
-        if sub is not None and await heal_total_from_live(session, sub, int(new_limit) // int(GB)):
-            await session.commit()
-    return new_limit
 
 
 def volume_raiser(uname: str, gb: int) -> Callable[[Any, dict], Awaitable[int]]:

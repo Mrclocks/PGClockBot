@@ -37,6 +37,9 @@ class FakePanel:
     async def get_admin(self, username: str) -> dict:
         return self.admins.setdefault(username, {"id": len(self.admins) + 1, "username": username})
 
+    async def get_admins(self) -> list[dict]:
+        return list(self.admins.values())
+
     async def modify_admin(self, username: str, payload: dict) -> dict:
         self.writes.append((username, payload))
         admin = await self.get_admin(username)
@@ -89,7 +92,8 @@ class OwnerBudgetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_raise_within_budget_writes_the_exact_panel_limit(self) -> None:
         await self._adjust(1000)
-        self.assertEqual(await self._shop79_total(), 3000)
+        # A gift: the record of what was sold stays.
+        self.assertEqual(await self._shop79_total(), 2000)
         self.assertEqual(self.panel.writes, [("shop79", {"data_limit": 3000 * GB})])
 
     async def test_plain_panel_admin_subscription_still_counts(self) -> None:
@@ -115,7 +119,15 @@ class OwnerBudgetTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
         # 2000 + 500 (parent, covering the child) + 500 raise = 3000: fits only without the child's 400.
         await self._adjust(500)
-        self.assertEqual(await self._shop79_total(), 2500)
+        self.assertEqual(self.panel.writes, [("shop79", {"data_limit": 2500 * GB})])
+
+    async def test_volume_added_by_hand_to_another_shop_counts(self) -> None:
+        await self._add_shop(80, "shop80", base_gb=500)
+        (await self.panel.get_admin("shop80"))["data_limit"] = 900 * GB
+        with self.assertRaisesRegex(ValueError, "سقف حجم ادمین اصلی"):
+            await self._adjust(200)
+        await self._adjust(100)
+        self.assertEqual(self.panel.writes, [("shop79", {"data_limit": 2100 * GB})])
 
     async def test_live_shop_capacity_still_refuses_an_oversized_raise(self) -> None:
         await self._add_shop(80, "shop80", base_gb=900)

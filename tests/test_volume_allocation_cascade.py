@@ -32,6 +32,7 @@ from app.services.volume_allocation_cascade import (
     assert_child_growth_fits,
     list_uncapped_children,
 )
+from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import scoped_async_engine
 
 
@@ -41,6 +42,8 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.panel = FakeFamilyPanel()
+        self.enterContext(patch("app.services.pasarguard.get_pg", return_value=self.panel))
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -111,6 +114,9 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             child_prof.shares_parent_package = True
             await session.commit()
+            passed_on = child_ceiling_gb or 0
+            self.panel.add("parent-admin", gb=max(1, parent_ceiling_gb - passed_on))
+            self.panel.add("child-admin", gb=passed_on)
             return 10, 20, int(parent.id), int(child.id)
 
 
@@ -118,9 +124,7 @@ class ParentBudgetTests(CascadeHarness):
     async def _adjust_child(self, gb: int) -> None:
         async with self.Session() as session:
             profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 20))
-            with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
-                "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-            ):
+            with patch("app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()):
                 await admin_adjust_reseller_subscription(session, profile, extra_gb=gb)
 
     async def _child_total(self) -> int:
@@ -233,9 +237,8 @@ class ParentBudgetTests(CascadeHarness):
                 return True
 
         # Patched once around both tasks: nested patches in concurrent tasks restore out of order.
-        with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
-            "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-        ), patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", new=AsyncMock(return_value=(10, 0))):
+        self.panel.add("child2", gb=10)
+        with patch("app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()):
             results = await asyncio.gather(raise_child(20), raise_child(30))
         self.assertEqual(sorted(results), [False, True])
 

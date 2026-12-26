@@ -13,7 +13,6 @@ from app.services.pg_admin_subscription import (
     PgCapacityUnreadable,
     admin_adjust_reseller_subscription,
     get_subscription,
-    heal_total_from_live,
     read_whole_capacity,
     renew_subscription,
     sync_pg_capacity_from_sub,
@@ -28,6 +27,7 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, ShareError, limits_are_pending, total_of
+from app.services.volume_allocation import ceiling_bytes_for_profile
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import Member, add_member
@@ -245,8 +245,8 @@ class ParentTotalTests(FamilyCase):
         await self.set_share(50, 20)
         async with self.Session() as session:
             self.assertEqual(await read_whole_capacity(session, "rep"), (200, 100))
-            sub = await get_subscription(session, "rep")
-            self.assertFalse(await heal_total_from_live(session, sub, 5000))
+            profile = await session.get(ResellerProfile, self.parent.profile_id)
+            self.assertEqual(await ceiling_bytes_for_profile(session, profile), 200 * GB)
 
     async def test_capacity_is_not_read_while_the_panel_lags(self) -> None:
         self.panel.refuse["rep"] = TIMEOUT

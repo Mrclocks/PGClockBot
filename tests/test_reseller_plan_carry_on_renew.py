@@ -13,6 +13,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan
+from app.services.hand_added import NONE_ADDED
 from app.services.pg_admin_subscription import (
     compute_renew_invoice,
     plan_carries_remaining_period,
@@ -107,6 +108,9 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.session = self.Session()
+        # The shop's live limits are what it was sold.
+        panel = AsyncMock(get_admin=AsyncMock(return_value={"data_limit": 125 * 1024**3, "max_users": 13}))
+        self.enterContext(patch("app.services.pasarguard.get_pg", return_value=panel))
         self.owner = BotUser(id=3, telegram_id=3003, referral_code="own", wallet_balance=1_000_000)
         self.plan = ResellerPlan(
             id=1,
@@ -294,7 +298,7 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             outcome = await _apply_renewal_on_panel(
-                self.session, self.sub, [], refills_volume=True, lifted=frozenset()
+                self.session, self.sub, [], refills_volume=True, lifted=frozenset(), added=NONE_ADDED
             )
         sync.assert_awaited_once()
         called_sub = sync.await_args.args[1]

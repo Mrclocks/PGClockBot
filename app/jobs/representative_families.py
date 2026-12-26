@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from app.db.session import SessionLocal
 from app.services.pasarguard import get_pg
@@ -13,6 +14,9 @@ from app.services.representative_creation_rights import settle_creation_rights
 from app.services.representative_limits import push_pending_limits
 
 logger = logging.getLogger(__name__)
+
+# A change is pushed by the request that made it; this pass repeats only what that request left behind.
+PUSH_AFTER = timedelta(minutes=2)
 
 
 async def run_representative_families() -> None:
@@ -26,7 +30,7 @@ async def run_representative_families() -> None:
     except Exception:
         logger.exception("representative creation rights pass failed")
     try:
-        await push_pending_limits(SessionLocal, get_pg())
+        await push_pending_limits(SessionLocal, get_pg(), older_than=PUSH_AFTER)
     except Exception:
         logger.exception("representative limits pass failed")
     try:
