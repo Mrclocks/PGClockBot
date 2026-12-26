@@ -93,7 +93,15 @@ class SideCardTests(RoutesHarness):
             got["again"] = page.evaluate(look)
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('.ui-modal.open')")
-            return {**got, "closed": page.evaluate(look)}
+            got["closed"] = page.evaluate(look)
+            # «⋯» closes the card, yet its own window must still have its rows, and a row must still do its work.
+            page.locator("tbody tr").first.click()
+            page.locator(".page-more-btn").click()
+            page.wait_for_selector("#modal-page-more.open")
+            got["used"] = page.evaluate(look)
+            page.locator("[data-page-more-rows] > [data-modal-open]").first.click()
+            page.wait_for_function("() => !document.querySelector('#modal-page-more.open')")
+            return {**got, "after": page.evaluate(look), "next": page.evaluate("() => document.querySelector('.ui-modal.open')?.id")}
 
         async with async_sessionmaker(self.engine)() as session:
             session.add(BroadcastLog(text="سلام", audience="all", total=1, ok_count=1, fail_count=0, status="done"))
@@ -106,6 +114,9 @@ class SideCardTests(RoutesHarness):
             self.assertGreater(got[name]["moved"], 1, name)
             self.assertTrue(got[name]["dots"], name)
             self.assertGreaterEqual(got[name]["title"], got["before"]["title"] - 1, "the title is whole")
+        self.assertEqual(got["used"]["moved"], got["open"]["moved"])
+        self.assertTrue(got["next"])
+        self.assertEqual((got["after"]["moved"], got["after"]["dots"]), (0, False))
 
     async def test_a_narrower_screen_keeps_the_window_over_the_page(self) -> None:
         def steps(page: Page) -> dict:

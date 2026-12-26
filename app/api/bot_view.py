@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.bot.reply_keyboards import customer_menu_buttons
+from app.bot.reply_keyboards import customer_menu_buttons, customer_menu_order
 from app.services.menu_rows import parse_layout, setting_key
 from app.services.message_variables import DOMAIN_USER, vars_for_domain
 from app.services.rich_text import rich_plain_text
@@ -29,8 +29,9 @@ def bot_view(values: Mapping[str, Any], *, for_shop: bool) -> dict[str, Any]:
         "menu": {
             "buttons": [{"key": key, "text": text, "tone": tone} for key, text, tone in customer_menu_buttons(ui, for_shop=for_shop)],
             "rows": [list(row) for row in rows] if rows else None,
-            "order": ui.get("menu_order", ""),
+            "order": ",".join(customer_menu_order(ui)),
             "layout": ui.get("menu_layout") or "compact",
-            "footer": ui.get("btn_restart", "").strip() if on(ui.get("show_restart_button")) else "",
+            "footer": ui.get("btn_restart", "").strip(),
+            "has_footer": on(ui.get("show_restart_button")),
         },
     }

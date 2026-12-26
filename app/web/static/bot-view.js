@@ -55,6 +55,11 @@
     return field ? field.value : saved;
   }
 
+  function isOn(name, saved) {
+    var box = doc.querySelector('input[type="checkbox"][name="' + name + '"]');
+    return box ? box.checked : saved;
+  }
+
   function drawText() {
     var vars = Object.assign({}, view.vars, { shop_title: valueOf("shop_title", view.vars.shop_title) });
     var text = fill(root.MessageButtons.plainText(valueOf("welcome_text", view.welcome)), vars).trim();
@@ -74,7 +79,7 @@
     var order = valueOf("menu_order", view.menu.order).split(",").filter(function (key) { return buttons[key]; });
     var rows = rowsOf(order, valueOf("menu_layout", view.menu.layout) === "classic" ? 1 : 2, view.menu.rows)
       .map(function (row) { return row.map(function (key) { return buttons[key]; }); });
-    if (view.menu.footer) rows.push([{ text: view.menu.footer }]);
+    if (view.menu.footer && isOn("show_restart_button", view.menu.has_footer)) rows.push([{ text: view.menu.footer }]);
     menu.replaceChildren.apply(menu, rows.map(function (row) {
       var line = doc.createElement("div");
       line.className = "tg-key-row";

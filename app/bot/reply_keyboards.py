@@ -825,6 +825,13 @@ def customer_menu_buttons(ui: dict | None, *, for_shop: bool) -> list[tuple[str,
     return [(key, text.strip(), get_button_style(ui, key)) for key, text in entries if (text or "").strip()]
 
 
+
+def customer_menu_order(ui: dict | None) -> list[str]:
+    """The saved order of the main menu the way the bot reads it."""
+    has_apply = on((ui or {}).get("show_reseller_apply"))
+    return [key for key in _menu_order(ui) if key != "reseller_apply" or has_apply]
+
+
 def main_reply_keyboard(
     role: str,
     *,

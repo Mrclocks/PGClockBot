@@ -40,6 +40,15 @@ class BotViewTests(unittest.TestCase):
         self.assertIn("reseller_apply", self.texts())
         self.assertNotIn("reseller_apply", self.texts(for_shop=True))
 
+    def test_the_saved_order_is_read_as_the_bot_reads_it(self) -> None:
+        for saved in ("", "wallet,referral,support", "shop,gone,wallet"):
+            with self.subTest(saved=saved):
+                ui = {**DEFAULT_SETTINGS, "menu_order": saved, "loyalty_enabled": "1", "show_restart_button": "0"}
+                sent = [key.text for row in main_reply_keyboard("user", has_services=True, ui=ui, show_trial=True).keyboard for key in row]
+                view = bot_view(ui, for_shop=False)["menu"]
+                texts = {button["key"]: button["text"] for button in view["buttons"]}
+                self.assertEqual([texts[key] for key in view["order"].split(",") if key in texts], sent)
+
     def test_broken_saved_rows_are_ignored(self) -> None:
         self.assertIsNone(bot_view({**DEFAULT_SETTINGS, "menu_rows_c_main": "{broken"}, for_shop=False)["menu"]["rows"])
 
@@ -63,13 +72,16 @@ class BotViewPageTests(RoutesHarness):
             got["moved"] = page.evaluate(KEYS)
             page.evaluate("""() => { const field = document.querySelector('[name="menu_layout"]');
               field.value = 'classic'; field.dispatchEvent(new Event('change', { bubbles: true })); }""")
-            return {**got, "single": page.evaluate(KEYS)}
+            got["single"] = page.evaluate(KEYS)
+            page.locator('.ui-switch:has([name="show_restart_button"])').click()
+            return {**got, "restart": page.evaluate(KEYS)}
 
-        html = await self.page("menu", menu_order="shop,wallet,support", btn_shop="خرید", btn_wallet="کیف", btn_support="کمک", show_restart_button="0")
+        html = await self.page("menu", menu_order="shop,wallet,support", btn_shop="خرید", btn_wallet="کیف", btn_support="کمک", btn_restart="از نو", show_restart_button="0")
         got = await asyncio.to_thread(_drive, html, steps)
         self.assertEqual(got["first"], [["خرید", "کیف"], ["کمک"]])
         self.assertEqual(got["moved"], [["کیف", "خرید"], ["کمک"]])
         self.assertEqual(got["single"], [["کیف"], ["خرید"], ["کمک"]])
+        self.assertEqual(got["restart"], [["کیف"], ["خرید"], ["کمک"], ["از نو"]])
 
     async def test_the_welcome_message_is_shown_as_it_is_typed_and_stays_text(self) -> None:
         def steps(page: Page) -> list[str]:
