@@ -57,7 +57,7 @@
         </td>
         <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span>
           <template data-card-hero>{{ sent_result(row) }}{{ sent_bubble(row.text[:600] ~ ('…' if row.text | length > 600 else '')) }}</template></td>
-        <td class="mono cell-tight li-value"><bdi dir="ltr" data-in-hero>{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide"><span data-in-hero>{% if row.fail_count or row.review_count %} · {% endif %}</span>{% if row.fail_count %}ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %}{% if row.fail_count %} · {% endif %}نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block" data-in-hero>{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr" data-in-hero>{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide"><span data-in-hero>{% if row.fail_count or row.review_count %} · {% endif %}</span>{% if row.fail_count %}ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %}{% if row.fail_count %} · {% endif %}نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% endif %}</td>
         <td class="li-wide muted col-hide-sm"><bdi dir="auto">{{ row.created_by or '—' }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}
@@ -81,7 +81,7 @@
           {% endif %}
           {% endcall %}
         </td>
-        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
+        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.status in ['cancelled', 'failed'] %}<span class="badge rejected">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
       </tr>
     {% else %}
       {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', hint='یک پیام برای همهٔ مشتری‌ها یا گروهی از آن‌ها.', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}

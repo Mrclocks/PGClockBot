@@ -12,6 +12,7 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 from app.db.models import Role
 from app.services.auto_renew_settings import offered_actions
 from app.services.chat_cleanup_config import is_menu_keyboard_persistent
+from app.services.button_styles import get_button_style
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_LABEL_KEY, TRIAL_MENU_KEY
@@ -809,6 +810,19 @@ def _submenu_footer(ui: dict | None = None) -> list[tuple[str, str]]:
 
 # The main menu's row layout as edited in «✏️ ویرایش منوی اصلی» (screen_registry ids).
 _MAIN_MENU_SCREENS = {Role.USER.value: "c.main", Role.ADMIN.value: "a.main"}
+
+
+def customer_menu_buttons(ui: dict | None, *, for_shop: bool) -> list[tuple[str, str, str]]:
+    """Every main-menu button a customer can get with these settings, as (key, text, colour).
+
+    For the panel's live view of the menu: a button the owner has not put in the menu yet is here too, and a
+    feature that is off is not. ``for_shop`` leaves out what a shop's own bot never offers.
+    """
+    full = {**(ui or {}), "menu_order": ",".join(_k.DEFAULT_MENU_ORDER)}
+    entries = _reply_user_entries(
+        Role.USER.value, has_services=True, ui=full, show_reseller_apply=not for_shop, show_trial=True
+    )
+    return [(key, text.strip(), get_button_style(ui, key)) for key, text in entries if (text or "").strip()]
 
 
 def main_reply_keyboard(

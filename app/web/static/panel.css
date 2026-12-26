@@ -2337,6 +2337,11 @@ a.btn.btn-danger {
   margin: 0;
 }
 .page-more-btn { display: none; }
+/* Beside an open card the header keeps its main button, and the rest are behind «⋯» as on a phone. */
+.page-head .page-head-actions.is-short > .page-more-btn {
+  display: grid; place-items: center; flex: 0 0 auto; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--foreground); cursor: pointer;
+}
+.page-head-actions.is-short > .page-more-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* Desktop shows «⋯» actions as plain buttons beside the primary one; their icons belong to the phone menu. */
 .page-more .more-ico { display: none; }
 .page-back {

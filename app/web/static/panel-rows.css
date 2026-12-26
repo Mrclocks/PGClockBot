@@ -235,6 +235,11 @@
 .table-list-sm.li-tap.is-selecting .table-select-row { position: static; }
 .table-list-sm.li-tap.is-selecting .li-title .cell-name-link { pointer-events: none; }
 .table-list-sm.li-tap.is-selecting .table-select-row::after { content: ""; position: absolute; z-index: 1; inset: 0; cursor: pointer; }
+/* The row under the pointer is tinted as one piece: its cells have gaps between them, which would show. */
+@media (hover: hover) and (pointer: fine) {
+  .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan])):hover > td { background: none; }
+  .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan]), :has(.cell-name-link[aria-current="true"]), .is-bulk-selected):hover { background: color-mix(in srgb, var(--muted-fg) 8%, transparent); }
+}
 .table-list-sm.li-tap.is-selecting > tbody > tr.is-bulk-selected { background: var(--sel-soft); }
 /* A chosen row says so with a check, not with a filled ring. */
 .table-list-sm.li-tap .table-select-input:checked {

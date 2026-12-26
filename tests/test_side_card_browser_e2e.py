@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Order, Plan
+from app.db.models import BotUser, BroadcastLog, Order, Plan
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 from tests.test_users_table_browser_e2e import _drive
 
@@ -78,6 +78,34 @@ class SideCardTests(RoutesHarness):
         self.assertEqual((got["customer"]["open"], got["customer"]["beside"], got["customer"]["locked"]), ("modal-user-card", True, False))
         self.assertEqual((got["back"]["open"], got["back"]["named"], got["back"]["row"]),
                          ("modal-item-card", got["again"]["named"], "رضا"))
+
+    async def test_the_header_gives_its_other_actions_to_the_dots_while_a_card_is_open(self) -> None:
+        look = """() => ({ title: document.querySelector('.page-head h1').getBoundingClientRect().width,
+          moved: document.querySelectorAll('[data-page-more-rows] > .btn').length,
+          dots: document.querySelector('.page-more-btn').checkVisibility() })"""
+
+        def steps(page: Page) -> dict:
+            got = {"before": page.evaluate(look)}
+            page.locator("tbody tr").first.click()
+            got["open"] = page.evaluate(look)
+            page.goto(page.url)
+            page.wait_for_selector(".ui-modal.open")
+            got["again"] = page.evaluate(look)
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('.ui-modal.open')")
+            return {**got, "closed": page.evaluate(look)}
+
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(BroadcastLog(text="سلام", audience="all", total=1, ok_count=1, fail_count=0, status="done"))
+            await session.commit()
+        response = await self.call(OWNER_SESSION, "GET", "/broadcast")
+        got = await asyncio.to_thread(_drive, response.text, steps, 1280)
+        for name in ("before", "closed"):
+            self.assertEqual((got[name]["moved"], got[name]["dots"]), (0, False), name)
+        for name in ("open", "again"):
+            self.assertGreater(got[name]["moved"], 1, name)
+            self.assertTrue(got[name]["dots"], name)
+            self.assertGreaterEqual(got[name]["title"], got["before"]["title"] - 1, "the title is whole")
 
     async def test_a_narrower_screen_keeps_the_window_over_the_page(self) -> None:
         def steps(page: Page) -> dict:

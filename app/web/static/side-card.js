@@ -53,6 +53,7 @@
 
   function fitLists(isBeside) {
     doc.querySelectorAll("table.li-tap").forEach(function (table) { table.classList.toggle("is-narrow", isBeside && !roomy.matches); });
+    if (root.panelPageHead) root.panelPageHead.stepAside(isBeside && !roomy.matches);
   }
 
   function isAnyBeside() { return Boolean(doc.querySelector(".ui-modal[data-beside]:is(.open, .is-waiting)")); }

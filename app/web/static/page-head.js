@@ -1,13 +1,13 @@
-/* «⋯» of the page header (DESIGN_SYSTEM.md §7). On a phone the page's other actions are the rows of one window, opened
+/* «⋯» of the page header (DESIGN_SYSTEM.md §7). On a phone, and beside an open card (side-card.js), the page's other actions are the rows of one window, opened
    like every window of the panel; on a desktop the same elements stand beside the title. They are moved, never
    copied, so ids, forms and listeners stay single. */
 (function (root) {
   "use strict";
 
   /** Where the actions belong after a layout change, or null when they are there already. */
-  function nextHome(isPhone, isInWindow) {
-    if (isPhone === isInWindow) return null;
-    return isPhone ? "window" : "header";
+  function nextHome(isShort, isInWindow) {
+    if (isShort === isInWindow) return null;
+    return isShort ? "window" : "header";
   }
 
   if (typeof module !== "undefined" && module.exports) {
@@ -21,9 +21,10 @@
     if (!header || !rows || !root.matchMedia) return;
     var phone = root.matchMedia("(max-width: 900px) and (min-height: 501px)");
     var isInWindow = false;
+    var isBeside = false;
 
     function place() {
-      var home = nextHome(phone.matches, isInWindow);
+      var home = nextHome(phone.matches || isBeside, isInWindow);
       if (!home) return;
       var from = home === "window" ? header : rows;
       var to = home === "window" ? rows : header;
@@ -31,6 +32,12 @@
       isInWindow = home === "window";
     }
 
+    /** The list gives its width to a card, or takes it back. */
+    root.panelPageHead = { stepAside: function (aside) {
+      isBeside = aside;
+      header.parentNode.classList.toggle("is-short", aside);
+      place();
+    } };
     place();
     if (phone.addEventListener) phone.addEventListener("change", place);
     else if (phone.addListener) phone.addListener(place);

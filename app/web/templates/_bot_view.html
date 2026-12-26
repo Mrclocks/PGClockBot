@@ -1,0 +1,15 @@
+{# The bot as the customer sees it: the first message, and under it the main menu. It follows the fields of the page it stands on
+   while they change (bot-view.js). ``view`` comes from app/api/bot_view.py. #}
+{% macro bot_view_card(view, csp_nonce='') -%}
+{% from "_ds.html" import ds_sec %}
+<div class="ds">
+{% call ds_sec('همان چیزی که مشتری می‌بیند', flush=true) %}
+<div class="tg-preview" data-bot-view="{{ view | tojson | forceescape }}" role="img" aria-label="پیام خوش‌آمد و منوی ربات از دید مشتری">
+  <div class="tg-bubble"><p class="tg-text" dir="auto" data-bot-view-text></p></div>
+  <div class="tg-kb" data-bot-view-menu></div>
+</div>
+{% endcall %}
+</div>
+<script src="/static/message-buttons.js?v={{ asset_v('message-buttons.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+<script src="/static/bot-view.js?v={{ asset_v('bot-view.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{%- endmacro %}
