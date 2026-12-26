@@ -1,7 +1,7 @@
 /* The state card (DESIGN_SYSTEM.md §6-4): one coloured card whose colour is how things are, on the pages whose first question
    is «is it well?». The update page uses it in a taller form (panel-update.css). */
 :root {
-  --state-h: 232px; --state-word: clamp(26px, 8.4vw, 34px);
+  --state-h: 232px; --state-word: var(--fs-hero);
   --state-ink: #fff; --state-ink-soft: rgb(255 255 255 / 0.3); --state-pane: rgb(255 255 255 / 0.18); --state-wave: rgb(255 255 255 / 0.1); --state-btn-ink: #14141a;
   /* The lights of each state, top right to the ground colour. */
   --state-brand-a: #7b3ff2; --state-brand-b: #0a6fe0; --state-brand-c: #b92fc6; --state-brand-d: #2a35c9;
@@ -35,6 +35,7 @@
 .state-waves::after { -webkit-mask-image: var(--wave-front); mask-image: var(--wave-front); }
 /* The words stand in the middle of the room above the button. */
 .state-cap { margin-top: auto; font-size: var(--fs-row); font-weight: 600; line-height: 1.5; }
+@media (max-width: 374px) { :root { --state-word: var(--fs-6); } }
 .state-word { max-width: 100%; font-size: var(--state-word); font-weight: 700; line-height: 1.5; }
 .state-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; margin: 0; font-size: var(--fs-3); line-height: 1.6; overflow-wrap: anywhere; }
 .state-card::after { content: ""; order: 1; margin-bottom: auto; }
