@@ -98,13 +98,15 @@ def certificate_card(status: Mapping[str, Any], now: datetime) -> StateCard:
         return StateCard(WARN, caption, "منتظر فعال‌سازی", domain)
     if left is None:
         return StateCard(WARN, caption, "تاریخ پایان معلوم نیست", domain)
-    if status.get("renew_error"):
+    if status.get("self_signed"):
+        note = "موقت؛ مرورگر به آن هشدار می‌دهد"
+    elif status.get("renew_error"):
         note = "تمدید خودکار انجام نشد"
     elif status.get("auto_renew"):
         note = "خودش تمدید می‌شود"
     else:
         note = "خودکار تمدید نمی‌شود"
-    tone = WARN if left < CERT_WARN or status.get("renew_error") else OK
+    tone = WARN if left < CERT_WARN or status.get("renew_error") or status.get("self_signed") else OK
     days = f"{_fa(left.days)} روز مانده" if left.days else "کمتر از یک روز مانده"
     return StateCard(tone, caption, days, f"{domain} · {note}" if domain else note)
 
