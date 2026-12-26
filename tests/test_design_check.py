@@ -55,6 +55,12 @@ class TemplateRuleTests(unittest.TestCase):
     def test_inline_styles_are_found(self) -> None:
         self.assertEqual(rules(template_findings('<p style="margin-top: 7px">x</p>')), ["inline-style"])
 
+    def test_a_hint_of_two_directions_in_a_left_to_right_field_is_found(self) -> None:
+        self.assertEqual(rules(template_findings('<input dir="ltr" placeholder="کلید API از پنل">')), ["mixed-placeholder"])
+        self.assertEqual(rules(template_findings('<input dir="ltr" placeholder="{% if x %}اختیاری{% else %}@username یا شماره{% endif %}">')), ["mixed-placeholder"])
+        self.assertEqual(template_findings('<input dir="ltr" placeholder="{% if x %}اختیاری{% else %}123456789{% endif %}">'), [])
+        self.assertEqual(template_findings('<input placeholder="مثلاً ۳۰ GB">'), [])
+
     def test_a_left_to_right_table_cell_is_found_and_an_isolated_value_is_not(self) -> None:
         self.assertEqual(rules(template_findings('<td class="mono" dir="ltr">{{ u.username }}</td>')), ["cell-direction"])
         self.assertEqual(rules(template_findings('<th dir="auto">x</th>')), ["cell-direction"])

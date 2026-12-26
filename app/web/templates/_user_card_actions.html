@@ -1,9 +1,9 @@
 {# What can be done to a customer from their card. Each form asks first, and its route checks the right again.
    ``return_to`` (user-card-actions.js) brings the answer back to the list the card was opened over. #}
-{% from "_card_rows.html" import card_action %}
+{% from "_card_rows.html" import card_action, card_row_act %}
 
-{% macro renew_service(user, service, shown_name) -%}
-<form method="post" action="/users/{{ user.id }}/quick-renew"
+{% macro renew_service(user, service, shown_name, due=false) -%}
+<form method="post" action="/users/{{ user.id }}/quick-renew" class="card-row-act"
       data-confirm="سرویس «{{ shown_name }}» با پلن فعلی تمدید شود؟ مصرف ریست می‌شود."
       data-confirm-title="تمدید سریع"
       data-confirm-reason="1"
@@ -12,7 +12,7 @@
       data-confirm-label="تمدید">
   <input type="hidden" name="reason" value="" />
   <input type="hidden" name="service_id" value="{{ service.id }}" />
-  {{ card_action('تمدید', 'refresh', name='تمدید سرویس ' ~ shown_name) }}
+  {{ card_row_act('تمدید', 'refresh', due=due, name='تمدید سرویس ' ~ shown_name) }}
 </form>
 {%- endmacro %}
 

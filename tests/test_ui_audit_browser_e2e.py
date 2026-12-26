@@ -86,6 +86,12 @@ class UiAuditMeasureTests(unittest.TestCase):
         self.assertEqual([found["rule"] for found in pale], ["CONTRAST"])
         self.assertEqual(self._found("note.style.color = '#aeaeb2'; one.style.background = '#1c1c1e'; one.style.color = '#fff'", "measureContrast"), [])
 
+    def test_the_button_at_the_foot_of_a_box_is_measured_as_a_button_not_as_a_row(self) -> None:
+        box = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\"><form class=\"%s\"><button class=\"btn\" style=\"height:%dpx\">تمدید</button></form></div>')"
+        self.assertNotIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 46))})
+        self.assertIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 40))})
+        self.assertIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row", 46))})
+
     def test_an_open_window_is_what_is_measured(self) -> None:
         behind = "note.style.fontSize = '14px'; document.getElementById('window').classList.add('open');"
         self.assertEqual(self._found(behind), [])

@@ -61,7 +61,10 @@ function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => t
     getElementById: (id) => element(id),
     querySelectorAll: () => [],
     querySelector: () => null,
-    createElement: () => ({ setAttribute() {}, remove() {}, className: "", textContent: "" }),
+    createElement: () => ({
+      setAttribute() {}, remove() {}, className: "", textContent: "",
+      appendChild(child) { this.textContent = String(this.textContent) + child.textContent; },
+    }),
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   };
   /** Fire a document-level event (input, change, ...) at a fake target. */
