@@ -12,6 +12,7 @@ from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, sele
 from app.bot.nav_inline import parse_topup_presets
 from app.services import pg_host_form
 from app.services.setup_wizard import parse_admin_ids
+from app.services.state_cards import StateCard
 from app.services.users import SETTING_GROUPS
 
 
@@ -75,6 +76,7 @@ def test_bot_settings_admin_ids_render_an_editable_required_list(template_env: E
     html = template_env.get_template("_settings_bot.html").render(
         request=SimpleNamespace(query_params={}), env_values={"ADMIN_IDS": "123,456"},
         bot_status=None, bot_update_mode="polling",
+        card=StateCard("off", "ربات", "خاموش"),
     )
     control = next(item for item in RenderedControls(html).inputs if item.get("name") == "ADMIN_IDS")
     assert control["data-list-editor"] == "telegram"

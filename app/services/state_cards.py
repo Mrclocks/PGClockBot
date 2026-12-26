@@ -122,7 +122,8 @@ def bot_link_card(bot: Mapping[str, Any], panel: HealthItem, delivery: WebhookHe
         return StateCard(ERR, caption, "پاسارگارد قطع است", panel.summary)
     if delivery and delivery.result in (DELIVERY_ERROR, RESTART_NEEDED):
         tone = ERR if delivery.result == DELIVERY_ERROR else WARN
-        return StateCard(tone, caption, "پیام‌ها نمی‌رسند", delivery.text)
+        waiting = f" {delivery.pending_text} پیام در صف تلگرام است." if delivery.pending_updates else ""
+        return StateCard(tone, caption, "پیام‌ها نمی‌رسند", delivery.text + waiting)
     if panel.tone == OK:
         return StateCard(OK, caption, "هر دو وصل‌اند", name)
     note = f"پاسارگارد: {panel.summary}"
