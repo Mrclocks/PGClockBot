@@ -1,81 +1,72 @@
+{# Owner only: how the link to PasarGuard behaved in the last hour (this process): the usual answer time and its stages as one
+   card, what went wrong under them, then the slowest requests. #}
 {% from "_icons.html" import icon as btn_icon %}
-{# Owner only: how the link to PasarGuard behaved in the last hour (this process).
-   The four figures an owner checks first, then one group for each detail. #}
-{% from "macros.html" import group_head %}
+{% from "_home_widgets.html" import figure_list %}
+{% from "_share_card.html" import share_card %}
+{% from "_pg_link_state.html" import link_tone as tone_of, LINK_LABELS %}
 {% set health = pg_link_health %}
 {% set circuit = health.circuit or {} %}
 {% set timing = health.timing or {} %}
-{% from "_pg_link_state.html" import link_tone as tone_of, LINK_LABELS %}
 {% set link_tone = tone_of(health) %}
-{% set link_label = LINK_LABELS[link_tone] %}
 {% macro ms(value) -%}
-{% if value is not none %}<span dir="ltr">{{ value | num }} ms</span>{% else %}—{% endif %}
+{% if value is none %}—{% else %}{{ value | num }} میلی‌ثانیه{% endif %}
 {%- endmacro %}
-<div class="link-health">
-<section class="settings-group" aria-label="سلامت ارتباط با پاسارگارد">
-  {% call group_head('سلامت ارتباط با پاسارگارد') %}{% if link_tone != 'ok' %}<span class="badge {{ link_tone }}">{{ link_label }}</span>{% endif %}{% endcall %}
-  <div class="card">
-    <dl class="ov-facts">
-      <div><dt>زمان پاسخ معمول</dt><dd>{{ ms(health.latency_p50_ms) }}</dd></div>
-      <div><dt>کندترین پاسخ (۹۵٪)</dt><dd>{{ ms(health.latency_p95_ms) }}</dd></div>
-      <div><dt>آخرین پاسخ موفق (تهران)</dt><dd>{% if health.last_ok_time %}<span dir="ltr">{{ health.last_ok_time | fa }}</span>{% else %}—{% endif %}</dd></div>
-      <div><dt>آخرین خطا (تهران)</dt><dd>{% if health.last_failure_time %}<span dir="ltr">{{ health.last_failure_time | fa }}</span>{% else %}—{% endif %}</dd></div>
-      {% if circuit.paused %}
-      <div><dt>تلاش دوباره</dt><dd><span dir="ltr">{{ circuit.retry_in_sec | num }}</span> ثانیه دیگر</dd></div>
-      {% endif %}
-    </dl>
-    {# Reconnect only when the link is not healthy. #}
-    {% if link_tone != 'ok' %}
-    <form method="post" action="/pg-link/reconnect" class="actions">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
-      <button type="submit" class="btn" aria-label="ارتباط مجدد با پاسارگارد">{{ btn_icon('refresh', 'btn-ico') }}ارتباط مجدد</button>
-    </form>
-    {% endif %}
-    <p class="muted text-flush">{{ health.prior_boot_note if health.from_prior_boot else 'از آخرین راه‌اندازی سرور' }}</p>
-  </div>
-</section>
+{% macro clock_time(value) -%}
+{% if value %}<bdi dir="ltr">{{ value | fa }}</bdi>{% else %}—{% endif %}
+{%- endmacro %}
 
-<div class="link-health-grid">
-    <section class="settings-group">
-      {{ group_head('خطاهای یک ساعت اخیر') }}
-      <div class="card"><dl class="link-health-rows">
-        {% for row in health.recent_failures if row.count %}
-        <div><dt>{{ row.label }}</dt><dd>{{ row.count | num }}</dd></div>
-        {% else %}
-        <div><dt>خطایی ثبت نشده</dt><dd>—</dd></div>
-        {% endfor %}
-        {% if health.budget_exhaustion_count %}
-        <div><dt>{{ health.budget_exhaustion_label }}</dt><dd>{{ health.budget_exhaustion_count | num }}</dd></div>
-        {% endif %}
-      </dl></div>
-    </section>
+{% set rows = [] %}
+{% if timing.requests %}
+{% for key, label, icon_name, tone in [
+  ('pool', 'انتظار در صف', 'time', 'gray'), ('connect', 'اتصال به سرور', 'globe', 'blue'), ('tls', 'امن کردن اتصال', 'lock', 'cyan'),
+  ('first_byte', 'آماده شدن پاسخ', 'pulse', 'violet'),
+] %}
+{% set phase = timing[key] or {} %}
+{% if phase.count %}
+{% set _ = rows.append({'icon': icon_name, 'tone': tone, 'label': label, 'value': ms(phase.p50_ms), 'weight': phase.p50_ms or 0,
+  'note': 'کندترین‌ها ' ~ ms(phase.p95_ms)}) %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if health.latency_p95_ms is not none %}
+{% set _ = rows.append({'icon': 'time', 'tone': 'orange', 'label': 'کندترین پاسخ‌ها', 'value': ms(health.latency_p95_ms)}) %}
+{% endif %}
+{% if circuit.paused %}
+{% set _ = rows.append({'icon': 'refresh', 'tone': 'orange', 'label': 'تلاش دوباره', 'value': (circuit.retry_in_sec | num) ~ ' ثانیه دیگر'}) %}
+{% endif %}
+{% for row in health.recent_failures if row.count %}
+{% set _ = rows.append({'icon': 'alert', 'tone': 'red', 'label': row.label, 'value': (row.count | num) ~ ' بار', 'note': 'در یک ساعت اخیر'}) %}
+{% endfor %}
+{% if health.budget_exhaustion_count %}
+{% set _ = rows.append({'icon': 'alert', 'tone': 'orange', 'label': health.budget_exhaustion_label, 'value': (health.budget_exhaustion_count | num) ~ ' بار', 'note': 'در یک ساعت اخیر'}) %}
+{% endif %}
+{% if not health.recent_failure_count %}
+{% set _ = rows.append({'icon': 'check-circle', 'tone': 'green', 'label': 'خطا در یک ساعت اخیر', 'value': 'نبوده'}) %}
+{% endif %}
+{% set _ = rows.append({'icon': 'check', 'tone': 'green', 'label': 'آخرین پاسخ موفق', 'value': clock_time(health.last_ok_time)}) %}
+{% if health.last_failure_time %}
+{% set _ = rows.append({'icon': 'alert', 'tone': 'gray', 'label': 'آخرین خطا', 'value': clock_time(health.last_failure_time)}) %}
+{% endif %}
 
-    {% if timing.requests %}
-    <section class="settings-group">
-      {{ group_head('مراحل هر درخواست') }}
-      <div class="card"><dl class="link-health-rows link-health-rows-3">
-        <div class="link-health-rows-head"><dt>مرحله</dt><dd>میانه</dd><dd>۹۵٪</dd></div>
-        {% for key, label in [('pool', 'انتظار در صف'), ('connect', 'اتصال TCP و DNS'), ('tls', 'دست‌دادن TLS'), ('first_byte', 'تا اولین پاسخ')] %}
-        {% set phase = timing[key] or {} %}
-        {% if phase.count %}
-        <div><dt>{{ label }}</dt><dd>{{ ms(phase.p50_ms) }}</dd><dd>{{ ms(phase.p95_ms) }}</dd></div>
-        {% endif %}
-        {% endfor %}
-      </dl>
-      <p class="muted link-health-foot">{{ timing.new_connection_pct | num }}٪ از {{ timing.requests | num }} درخواست با اتصال تازه</p></div>
-    </section>
-
-    {% if timing.endpoints %}
-    <section class="settings-group">
-      {{ group_head('کندترین درخواست‌ها') }}
-      <div class="card"><dl class="link-health-rows link-health-rows-3">
-        <div class="link-health-rows-head"><dt>درخواست</dt><dd>میانه</dd><dd>۹۵٪</dd></div>
-        {% for row in timing.endpoints %}
-        <div><dt><span dir="ltr">{{ row.endpoint }}</span></dt><dd>{{ ms(row.p50_ms) }}</dd><dd>{{ ms(row.p95_ms) }}</dd></div>
-        {% endfor %}
-      </dl></div>
-    </section>
-    {% endif %}
-    {% endif %}
-  </div>
+{% call share_card('ارتباط با پاسارگارد', '—' if health.latency_p50_ms is none else health.latency_p50_ms | num, 'میلی‌ثانیه', rows,
+  note=LINK_LABELS[link_tone], note_tone=link_tone) %}
+<div class="share-foot">
+  {# Reconnect only when the link is not healthy. #}
+  {% if link_tone != 'ok' %}
+  <form method="post" action="/pg-link/reconnect" class="actions">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+    <button type="submit" class="btn" aria-label="ارتباط مجدد با پاسارگارد">{{ btn_icon('refresh', 'btn-ico') }}ارتباط مجدد</button>
+  </form>
+  {% endif %}
+  <p class="muted">{{ health.prior_boot_note if health.from_prior_boot else 'از آخرین راه‌اندازی سرور' }}{% if timing.requests %} · {{ timing.new_connection_pct | num }}٪ از {{ timing.requests | num }} درخواست با اتصال تازه{% endif %}</p>
 </div>
+{% endcall %}
+
+{% if timing.requests and timing.endpoints %}
+{% set slow = [] %}
+{% for row in timing.endpoints %}
+{% set name %}<bdi dir="ltr">{{ row.endpoint }}</bdi>{% endset %}
+{% set _ = slow.append({'icon': 'connection', 'label': name, 'value': ms(row.p50_ms), 'note': 'کندترین‌ها ' ~ ms(row.p95_ms)}) %}
+{% endfor %}
+{{ figure_list('کندترین درخواست‌ها', slow) }}
+{% endif %}
