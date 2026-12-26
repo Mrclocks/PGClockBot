@@ -7,6 +7,7 @@ systemctl, the database and the service.
 
 from __future__ import annotations
 
+import configparser
 import os
 import shutil
 import subprocess
@@ -433,6 +434,23 @@ probe_panel_health() { health_ok=1; }
 detect_server_ip() { echo 203.0.113.5; }
 systemctl() { :; }
 """
+
+
+class ServiceUnitTests(_UpdateFixture):
+    def test_the_service_may_open_enough_files_for_many_shop_bots(self) -> None:
+        unit = self.tmp / "unit.service"
+        stubs = (
+            'sudo_wrap() { if [[ "$1" == cp ]]; then cp "$2" "$UNIT"; fi; }\n'
+            "install_restart_helper() { :; }\n"
+            "install_systemd nobody 0"
+        )
+        res = self.run_pgclock(self.install, stubs, UNIT=str(unit))
+        self.assertTrue(unit.is_file(), res.stdout + res.stderr)
+        parsed = configparser.ConfigParser(strict=False, interpolation=None)
+        parsed.optionxform = str
+        parsed.read_string(unit.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(int(parsed["Service"]["LimitNOFILE"]), 65536)
+        self.assertEqual(parsed["Service"]["User"], "nobody")
 
 
 class InstallOnExistingServerTests(_UpdateFixture):
