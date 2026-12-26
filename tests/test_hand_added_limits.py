@@ -16,6 +16,7 @@ from app.services.pg_admin_subscription import (
     renew_subscription,
 )
 from app.services.provision_gate import ProvisionError, hold_create_volume
+from app.services.representative_limits import push_pending_limits
 from app.services.representative_share_changes import load_family, take_back_unsold
 from app.services.representative_shares import Share, ShareError
 from app.services.reseller_capacity import buy_extra_gb
@@ -153,6 +154,34 @@ class RenewalTests(HandAddedCase):
         with self.assertRaises(ValueError):
             await self.renew()
         self.assertEqual((await self.wallet(), self.panel.gb("rep")), (100_000, 150))
+
+    async def test_an_unanswered_write_of_a_smaller_package_is_repeated_and_not_read_as_a_gift(self) -> None:
+        async with self.Session() as session:
+            smaller = ResellerPlan(
+                name="small", price=500, duration_days=30, included_gb=40, included_users=4,
+                plan_kind="subscription", billing_mode="fixed",
+            )
+            session.add(smaller)
+            await session.commit()
+        self.panel.refuse["rep"] = TIMEOUT
+        self.assertTrue((await self.renew(int(smaller.id), moving=True))["warnings"])
+        self.panel.refuse.clear()
+        self.assertEqual(self.limits("rep"), (100, 10))
+        self.assertEqual(await self.ceiling_gb(self.parent), 40)
+        async with self.Session() as session:
+            self.assertEqual(await read_hand_added(session, self.panel, "rep"), HandAdded())
+        self.assertEqual(await push_pending_limits(self.Session, self.panel), ["rep"])
+        self.assertEqual(self.limits("rep"), (40, 4))
+        await self.renew(int(smaller.id))
+        self.assertEqual(self.limits("rep"), (40, 4))
+
+    async def test_an_unanswered_write_leaves_a_gift_alone(self) -> None:
+        self.by_hand("rep", gb=150)
+        self.panel.refuse["rep"] = TIMEOUT
+        await self.renew()
+        self.panel.refuse.clear()
+        await push_pending_limits(self.Session, self.panel)
+        self.assertEqual(self.panel.gb("rep"), 150)
 
     async def test_an_old_row_without_a_base_does_not_count_its_package_as_added(self) -> None:
         async with self.Session() as session:

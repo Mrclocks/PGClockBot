@@ -16,10 +16,10 @@ from app.services.pasarguard import PasarGuardError
 from app.services.payg_gate import reset_with_charge, switch_user_on
 from app.services.pg_bulk_jobs import KIND_VOLUME, LISTING
 from app.services.pg_bulk_volume import room_warning
-from app.services.provision_gate import ProvisionError
+from app.services.provision_gate import ProvisionError, hold_user_change
 from app.services.service_emergency import STATUS_APPLIED, STATUS_PENDING, EmergencyError, approve_emergency
 from app.services.table_bulk_ext import bulk_pg_user_action
-from app.services.volume_allocation import committed_bytes
+from app.services.volume_allocation import committed_bytes, release_volume_hold
 from app.services.volume_count import count_shop
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
@@ -220,6 +220,18 @@ class EmergencyTests(GatePathCase):
         self.assertEqual((await self.approve(emergency_id, self.rep)).status, STATUS_APPLIED)
         await count_shop(self.Session, self.rep.shop_id)
         self.assertEqual(await self.committed(self.rep), 13)
+
+    async def test_a_refused_retry_keeps_what_the_first_try_gave(self) -> None:
+        change = {"shop_id": self.rep.shop_id, "new_limit": 13 * GB, "key": "gift"}
+        await count_shop(self.Session, self.rep.shop_id)
+        async with self.Session() as session:
+            await hold_user_change(session, self.panel, REP_USER, **change)
+            self.panel.customer(REP_USER)["data_limit"] = 13 * GB  # Written, but the answer was lost.
+            retry = await hold_user_change(session, self.panel, REP_USER, **change)
+            await release_volume_hold(session, retry)
+            await session.commit()
+        self.assertEqual(await self.holds(), [(self.rep.shop_id, 3, True)])
+        await self.assert_same_after_a_count(self.rep, 13)
 
     async def test_a_full_day_frees_the_hold_of_the_waiting_request(self) -> None:
         emergency_id = await self.request(self.rep, REP_USER)

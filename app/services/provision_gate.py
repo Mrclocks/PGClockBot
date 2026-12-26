@@ -297,8 +297,10 @@ async def _hold_change(
     if new_limit is not None and new_limit > 0:
         delta = now.gain(new_limit=new_limit, resets_usage=resets_usage)
         if delta <= 0:
-            # Nothing is added, but an earlier try with this key may have been: its hold is settled with this one.
-            return HeldVolume(shop_id=shop_id, key=key[:96])
+            # Nothing is added. If an earlier try with this key is still held, the panel already has its volume.
+            earlier = HeldVolume(shop_id=shop_id, key=key[:96])
+            await grant_volume_hold(session, earlier)
+            return earlier
     try:
         return await hold_volume(session, shop_id=shop_id, delta_bytes=delta, key=key, audience=audience)
     except VolumeAllocationError as e:
