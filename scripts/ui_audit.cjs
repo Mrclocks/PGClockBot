@@ -6,6 +6,7 @@
      SCROLL horizontal scroll · LABEL a button label spilling or on two lines · CENTRE label off the middle
      HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side
      CONTRAST text under 4.5, in light and dark · WINDOW a control that opened nothing
+     JUMP a page that moved while it was loading
    Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...'
             [--widths 320,390,820,1280] [--themes light,dark] [--jobs 4] [--pages /users,/plans] [--motion reduce|no-preference]
             [--json out.json]
@@ -13,7 +14,7 @@
    It only opens things: no form is submitted. Exits 1 on a finding, 2 when it could not look. */
 const fs = require('node:fs');
 const { chromium } = require('playwright');
-const { measureLayout, measureContrast } = require('./ui_audit_page.cjs');
+const { measureLayout, measureContrast, watchJumps, measureJumps } = require('./ui_audit_page.cjs');
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']);
@@ -113,6 +114,7 @@ async function visit(page, url, width, shared, report) {
   // The home page draws its body a second time when its figures arrive (_panel_widgets_defer.html).
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-panel-widgets-pending')
     && !document.querySelector('#main [aria-busy="true"], #main .skeleton'), null, { timeout: 3000 }).catch(() => null);
+  for (const { rule, text } of await page.evaluate(measureJumps)) report.push({ width, theme: '', where: url, rule, text });
   await measure(page, url, width, report);
   await openWindows(page, url, width, shared, report);
 }
@@ -130,6 +132,7 @@ async function main() {
         const phone = job.width < 900;
         const context = await browser.newContext({ storageState: state, viewport: { width: job.width, height: phone ? 844 : 1000 },
           isMobile: phone, hasTouch: phone, reducedMotion: args.motion || 'reduce', colorScheme: 'light', locale: 'fa-IR', timezoneId: 'Asia/Tehran' });
+        await context.addInitScript(watchJumps);
         page = await context.newPage(); at = job.width;
         page.on('dialog', (dialog) => dialog.dismiss());
       }

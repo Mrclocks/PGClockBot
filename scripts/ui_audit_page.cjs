@@ -177,4 +177,22 @@ function measureContrast() {
   return [...found.values()];
 }
 
-module.exports = { measureLayout, measureContrast };
+/* The page is shown once (DESIGN_SYSTEM.md §7-1). The browser itself reports what moved between two frames; a move that
+   follows a tap is the answer to it and does not count. */
+function watchJumps() {
+  window.auditJumps = [];
+  const name = (el) => (el && el.nodeType === 1 ? `<${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} class="${el.className.baseVal ?? el.className}">` : 'a text');
+  new PerformanceObserver((list) => list.getEntries().forEach((entry) => {
+    if (!entry.hadRecentInput) window.auditJumps.push({ value: entry.value, what: name(entry.sources[0] && entry.sources[0].node) });
+  })).observe({ type: 'layout-shift', buffered: true });
+}
+
+function measureJumps() {
+  const ALLOWED = 0.02;
+  const total = window.auditJumps.reduce((sum, jump) => sum + jump.value, 0);
+  if (total <= ALLOWED) return [];
+  const worst = window.auditJumps.reduce((a, b) => (b.value > a.value ? b : a));
+  return [{ rule: 'JUMP', text: `${worst.what} moved after the page was shown` }];
+}
+
+module.exports = { watchJumps, measureJumps, measureLayout, measureContrast };

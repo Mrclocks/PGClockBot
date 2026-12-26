@@ -130,14 +130,6 @@
 </div>
 {%- endmacro %}
 
-{% macro inbox_dismiss_btn(alert_key, entity_id='') -%}
-<button type="button"
-        class="btn btn-sm btn-ghost inbox-dismiss-btn"
-        data-inbox-dismiss="{{ alert_key }}"
-        {% if entity_id %}data-inbox-entity="{{ entity_id }}"{% endif %}
-        >{{ icon('eye-off', 'btn-ico') }}پنهان کن</button>
-{%- endmacro %}
-
 {# The one filter control of a list: a capsule with the filter in effect, opening the panel's popup menu. ``groups`` is a
    list of ``{title, options}``; the first option of a group is its «همه». An option is ``{label, href, active, count}``.
    The page keeps its filters as links, so it also works without a script (DESIGN_SYSTEM.md §۵). #}
