@@ -30,6 +30,7 @@ from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
 from app.services.shop_scope import ShopScopeError
+from app.services.shop_closing import ShopNotClosed, assert_may_close, handed_over_note, with_note
 from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)
@@ -243,11 +244,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         else:
             # Demoting a reseller must tear down profile / PG admin / shop bot
             if user.role == Role.RESELLER.value and role != Role.RESELLER.value:
-                from app.services.resellers import (
-                    PanelAdminNotRemoved,
-                    notify_reseller_revoked,
-                    revoke_reseller,
-                )
+                from app.services.resellers import notify_reseller_revoked, revoke_reseller
 
                 try:
                     info = await revoke_reseller(
@@ -256,8 +253,8 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                         delete_pg_admin=True,
                         reason=reason,
                     )
-                except PanelAdminNotRemoved as e:
-                    # The shop and its role stay as they are while its admin is still in PasarGuard.
+                except ShopNotClosed as e:
+                    # The shop and its role stay as they are.
                     return redirect_msg("/users", err=str(e))
                 except ValueError:
                     user.role = role
@@ -356,14 +353,15 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
             return redirect_to_opener(form, "/users", err=e.message)
-        await notify_account_edit(
-            session,
-            user=user,
-            event="user_delete",
-            reason=reason,
-            actor=actor_label_from_staff(staff),
-        )
         try:
+            await assert_may_close(session, user_id)
+            await notify_account_edit(
+                session,
+                user=user,
+                event="user_delete",
+                reason=reason,
+                actor=actor_label_from_staff(staff),
+            )
             info = await delete_bot_user(
                 session,
                 user_id,
@@ -374,4 +372,4 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         except Exception as e:
             return redirect_to_opener(form, "/users", err=friendly_user_delete_error(e))
         label = info.get("name") or info.get("telegram_id")
-        return redirect_to_opener(form, "/users", ok=f"کاربر {label} حذف شد")
+        return redirect_to_opener(form, "/users", ok=with_note(f"کاربر {label} حذف شد", handed_over_note(info)))

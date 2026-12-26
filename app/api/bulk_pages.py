@@ -392,7 +392,7 @@ def register_bulk_pages(
                 return redirect_bulk(return_to, err="علت حذف الزامی است (حداقل ۳ کاراکتر)")
             ok, fail = await bulk_revoke_resellers(session, staff, ids, reason=reason)
             return _bulk_result(
-                return_to, ok, fail, done="نمایندگی حذف شد", none="هیچ نمایندگی حذف نشد"
+                return_to, ok, fail, done="نمایندگی حذف شد", none="هیچ نمایندگی حذف نشد؛ از کارت خودش حذف کنید تا علت را ببینید"
             )
         if action == "delete_user":
             if delete_reason_too_short(reason):

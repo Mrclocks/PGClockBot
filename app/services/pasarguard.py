@@ -909,6 +909,12 @@ class PasarGuardClient:
             "GET", "/api/users", params={"ids": list(ids), "limit": len(ids), "offset": 0}, use_cache=False,
         )
 
+    async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> Any:
+        """One page of an admin's users, read fresh: who owns whom is about to change."""
+        return await self.request(
+            "GET", "/api/users", params={"admin": username, "limit": limit, "offset": offset}, use_cache=False,
+        )
+
     async def get_user_by_username(self, username: str) -> dict:
         return await self.request("GET", f"/api/user/by-username/{username}")
 

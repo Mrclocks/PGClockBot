@@ -97,6 +97,7 @@ JOB_LABELS: dict[str, str] = {
     "service_link_resets": "پیگیری تغییر لینک مشتری",
     "shop_handover": "انتقال کاربران نمایندهٔ منتقل‌شده",
     "restore_review": "مقایسهٔ ربات و پنل بعد از ریستور",
+    "shop_closing": "ادامهٔ حذف نیمه‌کارهٔ نمایندگی",
     "expiry": "هشدار کمبود حجم و زمان",
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",

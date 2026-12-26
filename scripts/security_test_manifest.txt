@@ -1158,4 +1158,5 @@ tests/test_hand_added_limits.py
 tests/test_carry_unused_volume.py
 tests/test_owner_capacity_budget.py
 tests/test_restore_review.py
+tests/test_shop_closing.py
 tests/test_restore_review_page.py

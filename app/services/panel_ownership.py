@@ -12,6 +12,8 @@ from typing import Any
 from app.services.pasarguard import PasarGuardError, as_list
 
 OWNER_BATCH = 100
+USER_PAGE = 200
+USER_LIST_CAP = 50_000
 NOT_FOUND = 404
 # Older panels have no bulk route and answer with one of these.
 NO_BULK_ROUTE = frozenset({404, 405})
@@ -26,6 +28,21 @@ async def users_on_panel(pg: Any, wanted: dict[int, str]) -> list[dict[str, Any]
             if wanted.get(row.get("id")) == name:
                 found.append(row)
     return found
+
+
+async def users_of_admin(pg: Any, username: str) -> list[dict[str, Any]]:
+    """Every user this admin owns on the panel now; raises when the list may be incomplete."""
+    found: dict[int, dict[str, Any]] = {}
+    for offset in range(0, USER_LIST_CAP, USER_PAGE):
+        answer = await pg.list_users_of_admin(username, limit=USER_PAGE, offset=offset)
+        # An answer of another shape must never read as «this admin has nobody».
+        if not isinstance(answer, dict) or not isinstance(answer.get("users"), list):
+            break
+        page = as_list(answer, "users")
+        found.update({int(row["id"]): row for row in page if row.get("id") is not None})
+        if len(page) < USER_PAGE:
+            return list(found.values())
+    raise PasarGuardError("فهرست کاربران این ادمین در پنل کامل خوانده نشد.")
 
 
 async def _give_one(pg: Any, user_id: int, admin_username: str) -> None:
