@@ -21,7 +21,7 @@
   /** Only the digits of what was typed, Persian and Arabic ones as Latin. */
   function digitsOf(text) {
     return String(text || "").replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
-      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); }).replace(/\D/g, "").slice(0, MAX_DIGITS);
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); }).replace(/\D/g, "");
   }
 
   function bankOf(number) {
@@ -47,7 +47,11 @@
 
   /** What is wrong with the card in the window, or "" when it can be saved. */
   function problemOf(cards, card) {
-    if (card.number.length < MIN_DIGITS) return "شمارهٔ کارت باید ۱۶ رقم باشد.";
+    var before = cards.find(function (other) { return other.id === card.id; });
+    // A number kept from an older release may have another length; its card can still be switched off or renamed.
+    var isKept = before && digitsOf(before.number) === card.number;
+    if (!isKept && card.number.length < MIN_DIGITS) return "شمارهٔ کارت باید ۱۶ رقم باشد.";
+    if (!isKept && card.number.length > MAX_DIGITS) return "این شماره از شمارهٔ کارت بلندتر است.";
     var isTwin = cards.some(function (other) { return other.id !== card.id && digitsOf(other.number) === card.number; });
     return isTwin ? "این کارت قبلاً ثبت شده است." : "";
   }
