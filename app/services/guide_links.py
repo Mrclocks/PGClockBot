@@ -7,6 +7,7 @@ from app.services.guide_catalog import TOPICS
 # The longest matching path prefix wins.
 _PATHS: dict[str, str] = {
     "/home": "home",
+    "/restore-review": "backup",
     "/inbox": "inbox",
     "/dashboard": "bot-dashboard",
     "/users": "users",

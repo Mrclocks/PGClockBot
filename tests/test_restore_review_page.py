@@ -42,6 +42,27 @@ def test_the_owner_sees_what_is_open(client):
     assert "missing:shop" in client.get(REVIEW_PATH).text
 
 
+def test_the_page_draws_every_question_and_offers_its_answers():
+    from app.api.app import render  # the whole panel: only this test needs it
+
+    request = Request({
+        "type": "http", "method": "GET", "path": REVIEW_PATH, "raw_path": REVIEW_PATH.encode(), "query_string": b"",
+        "scheme": "https", "http_version": "1.1", "headers": [(b"host", b"example.test")],
+        "client": ("127.0.0.1", 1), "server": ("example.test", 443), "state": {},
+    })
+    questions = [
+        QUESTION, {**QUESTION, "key": "ended:<b>", "kind": "ended", "name": "<b>"},
+        {**QUESTION, "key": "work:", "kind": "work", "name": "", "rows": [["orders", 1]], "shown": "cust1"},
+    ]
+    html = render(request, "restore_review.html", {
+        "staff": OWNER, "questions": questions, "card": pages.restore_review_card({"questions": questions}),
+        "panel_down": False, "facts": pages._facts({"periods": 2}, has_facts=True),
+    }).body.decode()
+    for choice in ("rebuild", "keep", "grace", "cut", "done", "again"):
+        assert f'name="choice" value="{choice}"' in html
+    assert "<bdi><b></bdi>" not in html
+
+
 def test_without_a_review_the_page_leads_home(client):
     assert client.get(REVIEW_PATH).headers["location"] == "/home"
 
