@@ -302,6 +302,7 @@ tests/test_chat_message_ledger.py
 tests/test_replaceable_notices.py
 tests/test_risk_mark.py
 tests/test_overview_redesign.py
+tests/test_share_card.py
 tests/test_page_shown_once_browser_e2e.py
 tests/test_backup_retention_telegram.py
 tests/test_backup_archive_safety.py

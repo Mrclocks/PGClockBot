@@ -29,8 +29,7 @@ const SKIP = /logout|export|csv|download|delete|remove|purge|reset|restart|updat
 // example service name gets a fixed text (its length moves what sits next to it).
 const MASK = ['[data-server-meters]', '[data-live]',
   // Figures measured by the running process: job run times, panel-link timings, the report's own clock.
-  '.home-link-health .link-health-summary',
-  '.home-link-health .link-health-grid', '.finance-report-stamp'];
+  '#link-health', '.finance-report-stamp'];
 const FIXED_TEXT = { '#naming-sample': 'clk_sample01', '[data-naming-sample]': 'clk_sample01' };
 // Chromium does not paint blurred backdrops and fading scrollbars the same way twice. Both runs
 // screenshot without them. The dashboard's background-job card is left out too: how many jobs it

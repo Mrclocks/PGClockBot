@@ -271,6 +271,8 @@ class CleanupPreview:
     volume_total: int
     volume_due_now: int
     volume_due_soon: int
+    # Services that ended either way; one that ran out of both is counted once.
+    finished_total: int
     rows: list[PreviewRow]
     cache_note: str = "بر اساس آخرین اطلاعات ذخیره‌شدهٔ سرویس‌ها؛ پیش از هر حذف، وضعیت دوباره از پنل خوانده می‌شود."
 
@@ -301,6 +303,10 @@ async def build_preview(
         session, shop_id, UserService.quota_expire_at.is_not(None), UserService.quota_expire_at < now, now=now, hold_until=forever
     )
     volume_total = await _count(session, shop_id, UserService.volume_exhausted_at.is_not(None), now=now, hold_until=forever)
+    finished_total = await _count(
+        session, shop_id,
+        or_(UserService.quota_expire_at < now, UserService.volume_exhausted_at.is_not(None)), now=now, hold_until=forever,
+    )
     counts = {"time_due_now": 0, "time_due_soon": 0, "volume_due_now": 0, "volume_due_soon": 0}
     for prefix, make in (("time", time_due_clause), ("volume", volume_due_clause)):
         due_now = make(policy, now)
@@ -314,7 +320,7 @@ async def build_preview(
             )
     rows = await _preview_rows(session, shop_id, policy, now, soon)
     return CleanupPreview(expired_total, counts["time_due_now"], counts["time_due_soon"], volume_total,
-                          counts["volume_due_now"], counts["volume_due_soon"], rows)
+                          counts["volume_due_now"], counts["volume_due_soon"], finished_total, rows)
 
 
 async def _preview_rows(
