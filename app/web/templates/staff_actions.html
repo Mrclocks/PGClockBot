@@ -35,7 +35,7 @@
         {% if is_older_page %}
         {{ empty_state('کار قدیمی‌تری ثبت نشده است.', 'activity', colspan=6, action_label='تازه‌ترین کارها', action_href='/staff-actions') }}
         {% else %}
-        {{ empty_state('هنوز کاری ثبت نشده است.', 'activity', colspan=6) }}
+        {{ empty_state('هنوز کاری ثبت نشده است.', 'activity', hint='هر کار مهم در پنل با نام انجام‌دهنده‌اش اینجا می‌ماند.', colspan=6) }}
         {% endif %}
       {% endfor %}
       </tbody>

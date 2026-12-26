@@ -31,7 +31,7 @@ data-confirm="{{ text }}" data-confirm-title="{{ title }}" data-confirm-danger="
   </ul>
   {% if listing.count > listing.devices | length %}<small class="muted">فقط {{ listing.devices | length | num }} دستگاه تازه‌تر نشان داده شده است</small>{% endif %}
   {% else %}
-  {{ empty_state('هنوز دستگاهی ثبت نشده است.', 'device') }}
+  {{ empty_state('هنوز دستگاهی ثبت نشده است.', 'device', small=true) }}
   {% endif %}
   {% endcall %}
 </div>

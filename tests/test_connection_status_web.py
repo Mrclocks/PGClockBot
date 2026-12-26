@@ -181,7 +181,8 @@ class MonitorWebTests(MonitorDatabaseCase):
         response = await self.client.get("/connection-status")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("کاربر تست", response.text)
-        self.assertIn("شروع تست‌ها", response.text)
+        self.assertIn("ثبت کاربر تست", response.text, "without a test user the first step is to register one")
+        self.assertNotIn('action="/connection-status/runtime"', response.text)
         self.assertIn("نه از اینترنت مشتری", response.text)
         self.assertIn('href="/connection-status"', response.text)
         self.assertIn('name="csrf_token"', response.text)
@@ -342,7 +343,7 @@ class MonitorWebTests(MonitorDatabaseCase):
     async def test_the_interval_is_one_row_and_the_test_user_has_its_own_page(self) -> None:
         text = (await self.client.get("/connection-status")).text
         test_card = text.split('aria-label="تست خودکار"', 1)[1].split("</section>", 1)[0]
-        self.assertIn('action="/connection-status/runtime"', test_card)
+        self.assertNotIn('action="/connection-status/runtime"', test_card, "starting is on the state card")
         self.assertIn('href="/connection-status/account"', test_card)
         self.assertNotIn("data-modal-open", test_card)
         interval = test_card.split('action="/connection-status/interval"', 1)[1].split("</form>", 1)[0]

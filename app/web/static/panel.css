@@ -8391,16 +8391,14 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) 
 /* «سیستم» tag on alerts about the panel itself. */
 .notify-system-badge { margin-inline-start: var(--space-0); font-size: var(--fs-1); line-height: 1; }
 
-/* Empty list (DESIGN_SYSTEM.md §6-3): icon square, one sentence, the create action if any. A table whose only row
-   is the empty one has nothing to name or select, so its column headers and «انتخاب همه» are not shown. */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1_5);
-  padding: var(--space-2);
-  text-align: center;
-}
+/* Empty list (DESIGN_SYSTEM.md §6-3): the upload box's three cards (upload-box.css), what is missing, one sentence about
+   it and the way on. Inside a longer page only an icon and a sentence. A table whose only row is the empty one has
+   nothing to name or select, so its column headers and «انتخاب همه» are not shown. */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-hair); padding: var(--space-2_5) var(--space-2); text-align: center; }
+.empty-state-art { margin-bottom: var(--space-1_5); }
+.empty-state-text { max-width: 24em; margin: 0; color: var(--foreground); font-size: var(--title-size); font-weight: 600; line-height: 1.6; white-space: normal; text-wrap: balance; }
+.empty-state-hint { max-width: 24em; margin: 0; color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.7; white-space: normal; text-wrap: balance; }
+.empty-state > .btn { margin-top: var(--space-1_5); }
 .empty-state-ico {
   display: grid;
   place-items: center;
@@ -8411,7 +8409,9 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) 
   color: var(--muted-fg);
 }
 .empty-state-ico svg { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.empty-state-text { max-width: 36em; margin: 0; color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.7; white-space: normal; }
+.empty-state[data-kind="small"] { gap: var(--space-1_5); padding: var(--space-2); }
+.empty-state[data-kind="small"] > .empty-state-text { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 400; line-height: 1.7; }
+.empty-state[data-kind="small"] > .btn { margin-top: 0; }
 table:has(> tbody > tr.table-empty:only-child) > thead { display: none; }
 /* Built-in rows beside an empty list (plans) cannot be selected, so there is nothing for «انتخاب همه» to pick. */
 table:has(> tbody > tr.table-empty) .table-select-all { visibility: hidden; }

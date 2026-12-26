@@ -81,7 +81,7 @@
   </tr></thead>
   {% endif %}
   <tbody>
-  {% for row in rows %}{{ incident_row(row, can_resolve) }}{% else %}{{ empty_state(empty_text, 'pulse', colspan=5) }}{% endfor %}
+  {% for row in rows %}{{ incident_row(row, can_resolve) }}{% else %}{{ empty_state(empty_text, 'pulse', colspan=5, kind='done') }}{% endfor %}
   </tbody>
 </table></div>
 {% endmacro %}

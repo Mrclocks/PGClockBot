@@ -103,7 +103,7 @@
     <p class="ds-note">{{ ico('info') }}<span>پاسخ این کاربرها نیامد؛ خودتان ببینید: {% for uid in uncertain_ids %}<a class="ds-link-btn" href="/pg/users?q={{ uid }}"><bdi dir="ltr">#{{ uid | fa }}</bdi></a>{% if not loop.last %} · {% endif %}{% endfor %}</span></p>
     {% endif %}
     {% else %}
-    {{ empty_state('هنوز عملیات گروهی اجرا نشده است.', 'users') }}
+    {{ empty_state('هنوز عملیات گروهی اجرا نشده است.', 'users', small=true) }}
     {% endif %}
   </div></div>
 </section>

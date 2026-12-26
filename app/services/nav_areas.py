@@ -337,7 +337,7 @@ def hidden_areas(areas: tuple[NavArea, ...], bar: PhoneBar) -> tuple[NavArea, ..
 _PLAN_ROWS: tuple[HubRow, ...] = (
     HubRow("پلن‌ها", "/plans", "", "plans"),
     HubRow("پلن نماینده", "/plans?tab=resellers", "", "resellers"),
-    HubRow("حجم و زمان اضافه", "/plans?tab=packs", "", "plus"),
+    HubRow("حجم و زمان", "/plans?tab=packs", "", "plus"),
 )
 _RESELLER_PLANS_HREF = "/plans?tab=resellers"
 

@@ -140,7 +140,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% elif filtered %}
       {{ empty_state('کاربری در این فیلتر نیست', 'filter', colspan=6, undo_label='برداشتن فیلتر', undo_href=filter_href(filter_key='all', color=none)) }}
       {% else %}
-      {{ empty_state('هنوز کاربری نیست', 'users', colspan=6, action_label='کاربر جدید' if provision else none, action_modal='modal-user-create') }}
+      {{ empty_state('هنوز کاربری نیست', 'users', hint='هر کس ربات را باز کند خودش اضافه می‌شود.', colspan=6, action_label='کاربر جدید' if provision else none, action_modal='modal-user-create') }}
       {% endif %}
     {% endfor %}
     </tbody>

@@ -89,7 +89,7 @@
           <td class="li-only-cell li-badge"><span class="badge">{{ row.kind_label }}</span></td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز پستی با دکمه در این کانال نیست', 'send', colspan=5) }}
+        {{ empty_state('هنوز پستی با دکمه در این کانال نیست', 'send', small=true, colspan=5) }}
       {% endfor %}
       </tbody>
     </table>

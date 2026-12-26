@@ -56,7 +56,7 @@
   {% endfor %}
 {% endcall %}
 {% else %}
-<div class="card">{{ empty_state('هنوز بخشی روی چرخ نیست.', 'loyalty', action_label='بخش جدید', action_modal='modal-wheel-new') }}</div>
+<div class="card">{{ empty_state('هنوز بخشی روی چرخ نیست.', 'loyalty', hint='هر بخش یک جایزه است و شانسش را شما تعیین می‌کنید.', action_label='بخش جدید', action_modal='modal-wheel-new') }}</div>
 {% endif %}
 
 <div class="card card-flush">
@@ -83,7 +83,7 @@
             <td class="li-badge"><span class="badge neutral">{{ row.status }}</span></td>
           </tr>
           {% else %}
-          {{ empty_state('هنوز چرخشی ثبت نشده', 'loyalty', colspan=5) }}
+          {{ empty_state('هنوز چرخشی ثبت نشده', 'loyalty', small=true, colspan=5) }}
           {% endfor %}
         </tbody>
       </table>

@@ -283,14 +283,14 @@ class StaffAuditPageTests(AuditDbHarness):
         self.assertNotIn("OTHERSHOP", response.text)
         self.assertIn('class="table-empty"', response.text)
         self.assertIn('colspan="6"', response.text)
-        self.assertIn("هنوز کاری ثبت نشده است.", response.text)
+        self.assertIn("هنوز کاری ثبت نشده است<", response.text)
         self.assertNotIn("تازه‌ترین کارها", response.text)
 
     async def test_an_empty_older_page_links_back_to_the_newest_records(self):
         response = await self.client.get("/staff-actions?before=5")
         self.assertEqual(response.status_code, 200)
         self.assertIn('class="table-empty"', response.text)
-        self.assertIn("کار قدیمی‌تری ثبت نشده است.", response.text)
+        self.assertIn("کار قدیمی‌تری ثبت نشده است<", response.text)
         self.assertIn('href="/staff-actions"', response.text)
 
     async def test_staff_without_a_shop_are_sent_home(self):

@@ -132,8 +132,8 @@ class StylesheetRuleTests(unittest.TestCase):
         allowed = (":root { --glow: radial-gradient(red, blue); }\n.x { -webkit-mask-image: linear-gradient(var(--a), transparent); }\n"
                    ".y { background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent), transparent); }")
         self.assertEqual(rules(css_findings(allowed)), [])
-        card = ".upd-hero { background: linear-gradient(var(--a), var(--b)); }"
-        self.assertEqual(findings_for("app/web/static/panel-update.css", card), [])
+        card = ".state-card { background: linear-gradient(var(--a), var(--b)); }"
+        self.assertEqual(findings_for("app/web/static/state-card.css", card), [])
 
     def test_glass_is_found_outside_the_files_that_float_at_the_edge(self) -> None:
         self.assertEqual(rules(css_findings(".card { backdrop-filter: blur(9px); }")), ["raw-glass"])

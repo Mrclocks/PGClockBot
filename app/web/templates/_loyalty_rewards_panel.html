@@ -21,7 +21,7 @@
   {% endfor %}
 {% endcall %}
 {% else %}
-<div class="card">{{ empty_state('هنوز جایزه‌ای نساخته‌اید.', 'gift', action_label='جایزهٔ جدید', action_modal='modal-reward-new') }}</div>
+<div class="card">{{ empty_state('هنوز جایزه‌ای نساخته‌اید.', 'gift', hint='مشتری با امتیازهایش جایزه می‌گیرد.', action_label='جایزهٔ جدید', action_modal='modal-reward-new') }}</div>
 {% endif %}
 {% call ds_modal('modal-reward-new', 'gift', 'جایزهٔ جدید') %}
     <form method="post" action="/loyalty/rewards/create" class="form-stack ds-body">

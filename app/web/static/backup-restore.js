@@ -129,7 +129,7 @@
   }
 
   function bootBusyForms(page) {
-    ["backup-create-form", "backup-upload-form"].forEach(function (id) {
+    ["backup-now-form", "backup-create-form", "backup-upload-form"].forEach(function (id) {
       const form = document.getElementById(id);
       if (!form) return;
       form.addEventListener("submit", function (event) {

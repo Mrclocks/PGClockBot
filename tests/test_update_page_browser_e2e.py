@@ -24,7 +24,7 @@ DEV_ANSWER = {
     "update_info": {"update_available": False, "remote_version": "0.9.0", "checked": True},
     "migration_preflight": {}, "channel_check_tone": "ok",
     "changelog": {"title": "تغییرات نسخه 0.9.0", "has_notes": True, "blocks": [
-        {"version": "0.9.0", "items": [{"topic": "<b>x</b>", "text": "<img src=x>", "refs": ["#1"], "tone": "fix", "icon": "shield"}]}]},
+        {"version": "0.9.0", "items": [{"topic": "<b>x</b>", "text": "<img src=x>", "tone": "fix", "icon": "shield"}]}]},
 }
 STUB = """(answer) => {
   window.__calls = [];
@@ -136,7 +136,7 @@ class UpdatePageScriptTests(unittest.TestCase):
             "failed": {"available": True, "state": "error", "message": "خطای بلند " * 60},
         }
         measure = """() => { const card = document.getElementById('upd-hero'), box = card.getBoundingClientRect();
-          const inside = [...card.querySelectorAll(':scope > :not(.upd-waves)')].filter((el) => el.offsetHeight);
+          const inside = [...card.querySelectorAll(':scope > :not(.state-waves)')].filter((el) => el.offsetHeight);
           return [box.height, inside.every((el) => el.getBoundingClientRect().bottom <= box.bottom - 8)]; }"""
         with _browser() as (playwright, tmp):
             for width in (320, 1280):

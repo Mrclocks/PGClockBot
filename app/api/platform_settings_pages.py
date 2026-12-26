@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ from app.api.notify_bot_pages import notify_bot_context
 from app.api.safe_next import safe_internal_next
 from app.config import DATA_DIR, get_settings, normalize_pg_base_url, normalize_pg_subscription_path
 from app.services.alert_thresholds import normalize_threshold_form
+from app.services.backup_schedule import nightly_backup_slot
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.bot_link import settings_bot_status
@@ -66,6 +68,8 @@ from app.services.setup_wizard import (
     resolve_bot_update_mode,
     update_env_keys,
 )
+from app.services.state_cards import backup_card, bot_link_card, certificate_card
+from app.services.system_health import check_pasarguard
 from app.services.users import (
     PANEL_SETTINGS_KEYS,
     PANEL_SETTINGS_TABS,
@@ -353,6 +357,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             if request.query_params.get("ok"):
                 clear_idle_restore_status()
             ctx["backups"] = list_backups()
+            now = datetime.now(timezone.utc)
+            ctx["card"] = backup_card(ctx["backups"], nightly=nightly_backup_slot(values, now), now=now)
             ctx["restore_status"] = resolve_stale_restore_status()
             ctx["restore_warnings"] = read_restore_notice()
             ctx["restore_confirm_phrase"] = RESTORE_CONFIRM_PHRASE
@@ -385,6 +391,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
             ctx["webhook_full_url"] = (wh_base + wh_path) if wh_base else ""
             ctx["webhook_health"] = last_webhook_health()
+            ctx["card"] = bot_link_card(ctx["bot_status"], await check_pasarguard(), ctx["webhook_health"])
             ctx["webhook_trouble_text"] = SUGGEST_POLLING
             ctx["webhook_check_minutes"] = to_fa_digits(WEBHOOK_CHECK_MINUTES)
         elif tab == "links":
@@ -404,6 +411,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     host = urlparse(pub if "://" in pub else f"https://{pub}").hostname or ""
                     st["domain"] = normalize_domain(host)
             ctx["ssl"] = st
+            ctx["card"] = certificate_card(st, datetime.now(timezone.utc))
         elif tab == "miniapp":
             ctx["miniapp_url"] = get_settings().miniapp_url
             ctx["main_app"] = await platform_main_app_guide()

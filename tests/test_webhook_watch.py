@@ -16,6 +16,8 @@ from app.services import webhook_watch as watch
 from app.services.secret_box import hash_bot_token
 from app.services.setup_wizard import resolve_bot_update_mode
 from app.services.ssl_certs import _public_address_keys
+from app.services.state_cards import bot_link_card
+from app.services.system_health import HealthItem
 from app.services.webhook_address import PORT_NOT_ALLOWED, telegram_port_error, webhook_after_domain_change
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
@@ -245,6 +247,7 @@ class SettingsCardTests(unittest.TestCase):
             autoescape=select_autoescape(),
         )
         return env.get_template("_settings_bot.html").render(
+            card=bot_link_card({"ok": True}, HealthItem("pasarguard", "پاسارگارد", "server", "ok", "وصل"), ctx.get("webhook_health")),
             request=SimpleNamespace(query_params={}), env_values={}, bot_status=None, bot_update_mode="webhook",
             csrf_token="t", webhook_check_minutes="۵", **ctx,
         )
@@ -255,7 +258,7 @@ class SettingsCardTests(unittest.TestCase):
         self.assertIn(watch.RESULT_TEXT[watch.DELIVERY_ERROR], html)
         self.assertIn("۳ پیام در صف تلگرام", html)
         self.assertIn('action="/settings/bot/webhook-check"', html)
-        self.assertNotIn("رسیدن پیام‌ها", self.render(webhook_health=None))
+        self.assertNotIn("در صف تلگرام", self.render(webhook_health=None))
 
     def test_the_card_shows_telegrams_error_escaped_and_the_way_back_to_polling(self) -> None:
         def page(**health: object) -> str:

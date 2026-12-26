@@ -2,8 +2,7 @@
 
 The card is brand-coloured with the new version while an update waits, a clock that fills while it runs, green with the
 installed version when the panel is up to date, orange when it cannot update here, and red after a failed run whose
-reason stands under the card. The changelog shows each note's topic with an icon and its PR numbers as a quiet
-trailer; past the first five notes the rest wait behind «همهٔ تغییرها».
+reason stands under the card. The changelog shows each note's topic with an icon, without its PR numbers; past the first five notes the rest wait behind «همهٔ تغییرها».
 """
 
 from __future__ import annotations
@@ -174,16 +173,16 @@ class ChangelogCardTests(unittest.TestCase):
 
 class SplitReleaseNoteTests(unittest.TestCase):
     def test_topic_text_and_pr_numbers_are_split(self) -> None:
+        self.assertEqual(split_release_note("پنل: فرم‌ها (#1878 تا #1886، #1889)")["text"], "فرم‌ها")
         item = split_release_note("ربات: ویرایش متن پیام‌ها (#1465، #1471)")
-        self.assertEqual(item, {"topic": "ربات", "text": "ویرایش متن پیام‌ها", "refs": ["#1465", "#1471"], "tone": "topic"})
+        self.assertEqual(item, {"topic": "ربات", "text": "ویرایش متن پیام‌ها", "tone": "topic"})
 
     def test_a_note_without_topic_or_numbers_stays_whole(self) -> None:
         item = split_release_note("ریستور commit 0e76d630")
-        self.assertEqual(item, {"topic": "", "text": "ریستور commit 0e76d630", "refs": [], "tone": "topic"})
+        self.assertEqual(item, {"topic": "", "text": "ریستور commit 0e76d630", "tone": "topic"})
 
     def test_brackets_in_the_middle_are_kept_in_the_text(self) -> None:
         item = split_release_note("ریستور: commit 0659eee (dev پیش از #1492 تا #1503)")
-        self.assertEqual(item["refs"], [])
         self.assertIn("(dev پیش از #1492 تا #1503)", item["text"])
 
     def test_fix_and_security_topics_have_their_own_tone(self) -> None:

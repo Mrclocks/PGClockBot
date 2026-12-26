@@ -29,7 +29,7 @@
       {% endfor %}
     </ul>
     {% elif not report.unrecorded %}
-    {{ empty_state('همهٔ پیام‌ها رسید', 'check-circle') }}
+    {% if not is_sending %}{{ empty_state('همهٔ پیام‌ها رسید' if log.ok_count else 'پیامی فرستاده نشد', small=true) }}{% else %}{{ empty_state('ارسال هنوز تمام نشده', 'time', small=true) }}{% endif %}
     {% endif %}
     {% if report.unrecorded %}
     <div class="ds-note">{{ ico('info') }}<span>برای {{ report.unrecorded | num }} نفر علتی ثبت نشده.</span></div>

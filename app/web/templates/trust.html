@@ -37,7 +37,7 @@
         <td class="cell-tight li-badge">{% if row.trust.is_low %}{{ trust_badge(row.trust) }}{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', colspan=4) }}
+      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', hint=(none if (q or level) else 'امتیاز هر مشتری از رسیدهایش ساخته می‌شود.'), undo_label=('نمایش همه' if (q or level) else none), undo_href='/trust', colspan=4) }}
     {% endfor %}
     </tbody>
   </table></div>

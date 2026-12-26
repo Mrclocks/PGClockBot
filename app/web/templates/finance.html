@@ -186,7 +186,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('سفارشی نیست', 'card', colspan=9) }}
+      {{ empty_state('سفارشی پیدا نشد' if q else 'هنوز سفارشی نیست', 'card', colspan=9, undo_label=('پاک کردن جستجو' if q else none), undo_href='/finance?tab=orders') }}
     {% endfor %}
     </tbody>
   </table>
@@ -323,7 +323,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('پرداختی نیست', 'card', colspan=8) }}
+      {{ empty_state('پرداختی پیدا نشد' if q else 'هنوز پرداختی نیست', 'card', colspan=8, undo_label=('پاک کردن جستجو' if q else none), undo_href='/finance?tab=payments') }}
     {% endfor %}
     </tbody>
   </table>
@@ -467,7 +467,7 @@
       </tr>
     {% else %}
       {% if not (stuck_only_order_ids or []) %}
-      {{ empty_state('صف تحویل ناموفق خالی است.', 'card', colspan=7) }}
+      {{ empty_state('صف تحویل ناموفق خالی است.', 'card', kind='done', colspan=7) }}
       {% endif %}
     {% endfor %}
     </tbody>

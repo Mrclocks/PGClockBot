@@ -20,7 +20,7 @@
 <p class="li-count todo-count">{{ rows | length | fa }} کار</p>
 {{ inbox_rows(rows) }}
 {% else %}
-<div class="card">{{ empty_state('کاری منتظر شما نیست.', 'inbox') }}</div>
+<div class="card">{{ empty_state('کاری منتظر شما نیست.', 'inbox', hint='رسید، درخواست و تیکت تازه همین‌جا می‌آید.', kind='done') }}</div>
 {% endif %}
 {% if inbox_hidden_by_dismiss %}<p class="muted inbox-hidden-note">{{ inbox_hidden_by_dismiss | fa }} هشدار را مخفی کرده‌اید.</p>{% endif %}
 </div>

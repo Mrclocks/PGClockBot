@@ -85,7 +85,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', colspan=6) }}
+      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', undo_label=('نمایش همه' if q else none), undo_href=(request.url.path if request is defined else ''), colspan=6) }}
     {% endfor %}
     </tbody>
   </table>

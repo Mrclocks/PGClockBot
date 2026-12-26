@@ -1,14 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_header, act_label %}
+{% from "macros.html" import page_header %}
 {% from "_settings_hub.html" import status_hub %}
+{% from "_state_card.html" import state_card, state_card_css %}
+{% from "_icons.html" import icon %}
 {% block title %}سلامت سیستم{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}{{ state_card_css() }}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('pulse', 'سلامت سیستم', help='tools', back='/tools', back_label='ابزار و پاکسازی') %}
-  {%- if slot == 'primary' %}
-  <a class="btn btn-ghost page-act-icon" href="/tools/health">{{ act_label('تازه‌سازی', icon_name='refresh') }}</a>
-  {%- endif %}
+{{ page_header('pulse', 'سلامت سیستم', help='tools', back='/tools', back_label='ابزار و پاکسازی') }}
+{% call state_card(card) %}
+{% if first_trouble %}<a class="btn" href="{{ first_trouble.href }}">رسیدگی به {{ first_trouble.label }}</a>{% endif %}
+<a class="btn state-again" href="/tools/health" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></a>
 {% endcall %}
 {{ status_hub(groups) }}
 {% if pg_link_health %}<div id="link-health">{% include "_pg_link_health.html" %}</div>{% endif %}

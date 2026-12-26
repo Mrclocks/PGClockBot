@@ -30,8 +30,8 @@
     </table>
   </div>
   <div id="ea-msg" class="muted" role="status" aria-live="polite"></div>
-  <template id="ea-empty-pending">{{ empty_state('درخواست ورودی در انتظار نیست', 'users', colspan=5) }}</template>
-  <template id="ea-empty-closed">{{ empty_state('درخواست ردشده یا مسدودی نیست', 'users', colspan=5) }}</template>
+  <template id="ea-empty-pending">{{ empty_state('درخواست ورودی در انتظار نیست', 'users', kind='done', colspan=5) }}</template>
+  <template id="ea-empty-closed">{{ empty_state('درخواست ردشده یا مسدودی نیست', 'users', kind='done', colspan=5) }}</template>
   <template id="ea-row">
     <tr>
       <td class="li-title"><span dir="auto" data-ea="name"></span> <span class="li-only li-id" dir="ltr" data-ea="username"></span></td>

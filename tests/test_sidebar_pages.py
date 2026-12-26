@@ -37,7 +37,7 @@ class SidebarPagesTests(unittest.TestCase):
         nav = nav_of(OWNER, "/home")
         self.assertEqual(rows(nav, "customers"), ["کاربران", "نمایندگان", "پشتیبانی"])
         self.assertEqual(rows(nav, "finance"), ["منتظر", "سفارش‌ها", "پرداخت‌ها", "گزارش"])
-        self.assertEqual(rows(nav, "store")[:4], ["پلن‌ها", "پلن نماینده", "حجم و زمان اضافه", "پیام گروهی"])
+        self.assertEqual(rows(nav, "store")[:4], ["پلن‌ها", "پلن نماینده", "حجم و زمان", "پیام گروهی"])
         self.assertIn("پاسارگارد", rows(nav, "settings"))
         self.assertNotIn("home", nav.pages)
         self.assertEqual(lit(nav), [])
@@ -47,7 +47,7 @@ class SidebarPagesTests(unittest.TestCase):
             ("/users", "", "کاربران"), ("/tickets", "", "پشتیبانی"),
             ("/finance", "", "منتظر"), ("/finance", "delivery", "منتظر"), ("/finance", "orders", "سفارش‌ها"),
             ("/finance/payg", "", "گزارش"), ("/emergency", "", "منتظر"),
-            ("/plans", "", "پلن‌ها"), ("/plans", "packs", "حجم و زمان اضافه"), ("/resellers/plans/3", "", "پلن نماینده"),
+            ("/plans", "", "پلن‌ها"), ("/plans", "packs", "حجم و زمان"), ("/resellers/plans/3", "", "پلن نماینده"),
             ("/gift-codes", "", "تخفیف‌ها"), ("/loyalty", "wheel", "باشگاه مشتریان"), ("/campaigns", "", "پیام گروهی"),
             ("/settings", "backup", "تنظیمات سیستم"), ("/settings", "messages", "تنظیمات ربات"),
             ("/security", "", "رمز و امنیت"), ("/pg/hosts", "", "پاسارگارد"), ("/pg/structure", "", "پاسارگارد"),

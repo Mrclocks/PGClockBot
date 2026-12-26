@@ -89,7 +89,7 @@
   <h2>سرویس‌هایی که به‌زودی حذف می‌شوند</h2>
   <p class="muted">{{ (preview.time_due_soon + preview.volume_due_soon) | num }} سرویس تا ۷ روز دیگر حذف می‌شود. «معاف» یعنی هیچ‌وقت؛ «مهلت» یعنی چند روز بیشتر.</p>
   {% if not preview.rows %}
-  {{ empty_state('سرویسی نزدیک به حذف نیست.', 'check') }}
+  {{ empty_state('سرویسی نزدیک به حذف نیست.', 'check', kind='done') }}
   {% else %}
   <div class="table-wrap">
     <table class="table-compact table-list-sm li-tap" data-item-list data-sortable>
@@ -172,7 +172,7 @@
     </table>
   </div>
   {% else %}
-  {{ empty_state('موردی نیست.', 'check') }}
+  {{ empty_state('موردی نیست.', 'check', small=true) }}
   {% endif %}
 </div>
 

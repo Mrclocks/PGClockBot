@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, page_header %}
-{% block title %}سرویس‌های در انتظار تعیین فروشگاه{% endblock %}
+{% from "macros.html" import row_actions, page_header, empty_state %}
+{% block title %}سرویس‌های بی‌فروشگاه{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('users', 'سرویس‌های در انتظار تعیین فروشگاه', help='shop-isolation', back='/home', back_label='خانه') }}
+{{ page_header('users', 'سرویس‌های بی‌فروشگاه', help='shop-isolation', back='/home', back_label='خانه') }}
 
 <div class="card">
   <p class="muted">معلوم نیست کدام فروشگاه این سرویس‌ها را فروخته. تا تعیین نکنید، کسی آن‌ها را نمی‌بیند.</p>
@@ -47,7 +47,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">سرویسی در انتظار تعیین فروشگاه نیست.</p>
+  <div class="card">{{ empty_state('همهٔ سرویس‌ها فروشگاه دارند', kind='done') }}</div>
   {% endif %}
 </div>
 </div>

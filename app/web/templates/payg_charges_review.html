@@ -55,7 +55,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هزینه‌ای در انتظار بازبینی نیست', 'payg', colspan=6) }}
+        {{ empty_state('هزینه‌ای در انتظار بازبینی نیست', 'payg', kind='done', colspan=6) }}
       {% endfor %}
       </tbody>
     </table>

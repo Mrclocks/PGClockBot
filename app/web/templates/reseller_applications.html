@@ -51,7 +51,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('درخواستی نیست', 'applications', colspan=7) }}
+      {{ empty_state('درخواستی نیست', 'applications', kind='done', colspan=7) }}
     {% endfor %}
     </tbody>
   </table>

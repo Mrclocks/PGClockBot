@@ -1,0 +1,17 @@
+{# The coloured card at the top of a page whose first question is «is it well?» (DESIGN_SYSTEM.md §6-4; state-card.css).
+   ``card`` is a StateCard (services/state_cards.py); its tone is the colour. The caller gives at most one ``.btn``, the thing to
+   do now; beside it a round ``.state-again`` may repeat the check. A page has at most one such card. #}
+{% macro state_card(card, id='') -%}
+<section class="state-card" data-tone="{{ card.tone }}"{% if id %} id="{{ id }}"{% endif %} aria-label="{{ card.caption }}">
+  <span class="state-waves" aria-hidden="true"></span>
+  <span class="state-cap">{{ card.caption }}</span>
+  <strong class="state-word">{{ card.value }}</strong>
+  {% if card.note %}<p class="state-note"><bdi>{{ card.note }}</bdi></p>{% endif %}
+  {% set acts = caller() | trim if caller else '' %}
+  {% if acts %}<div class="state-acts">{{ acts }}</div>{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro state_card_css() -%}
+<link rel="stylesheet" href="/static/state-card.css?v={{ asset_v('state-card.css') if asset_v is defined else app_version }}" />
+{%- endmacro %}

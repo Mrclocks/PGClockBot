@@ -2,6 +2,7 @@
 {% from "macros.html" import flash_warn_icon, row_actions %}
 {% from "_ds.html" import ico, ds_modal_head, ds_sec, ds_switch, ds_foot %}
 {% from "_upload_box.html" import upload_face %}
+{% from "_state_card.html" import state_card %}
 {% set st = restore_status or {} %}
 {% set restore_ops = st.state == 'running' or st.awaiting_restart or st.state == 'error' or st.restart_required %}
 {% set section = 'restore' if (restore_ops or request.query_params.get('section') == 'restore') else 'backup' %}
@@ -11,31 +12,56 @@
 </nav>
 
 {% if section == 'backup' %}
-<section class="settings-group">
-<h2 class="hub-group-title">خروجی / ورودی تنظیمات فروشگاه</h2>
-<div class="card settings-card">
-  <p class="muted update-card-caption">جابه‌جایی پلن‌ها و متن‌ها بین دو پنل</p>
-  <div class="actions backup-actions">
-    <a class="btn btn-ghost" href="/settings/shop-export">{{ icon('download', 'btn-ico') }}دانلود خروجی JSON</a>
+{% call state_card(card) %}
+<form method="post" action="/backup/create" id="backup-now-form" data-busy-label="در حال ساخت بکاپ…"><button class="btn" type="submit">{{ icon('download', 'btn-ico') }}گرفتن بکاپ</button></form>
+{% endcall %}
+{% if not values.get('backup_passphrase') %}
+<div class="flash warn">{{ flash_warn_icon() }}برای دانلود یا ارسال به تلگرام، اول «رمز بکاپ» را بگذارید.</div>
+{% endif %}
+{% if backups %}
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="table-compact table-list-sm li-tap" data-item-list>
+      <thead><tr><th>زمان</th><th>حجم</th><th>نسخه</th><th>یادداشت</th><th>.env</th><th>فایل</th><th>sha256</th><th>سلامت</th><th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ backups | length | fa }} بکاپ</span></th></tr></thead>
+      <tbody>
+      {% for b in backups %}
+        <tr>
+          <td class="li-title">{{ b.created_at | datetime }}</td>
+          <td class="li-value"><bdi>{{ b.size_human | fa }}</bdi></td>
+          <td class="li-sub"><span>نسخهٔ <bdi dir="ltr">{{ b.app_version }}</bdi></span>{% if b.note %}<span dir="auto">{{ b.note }}</span>{% endif %}</td>
+          <td class="col-hide-sm">{% if b.note %}<bdi>{{ b.note }}</bdi>{% endif %}</td>
+          <td class="col-hide-sm">{{ 'دارد (توکن‌ها و اسرار)' if b.include_env else 'ندارد' }}</td>
+          <td class="col-hide-sm"><bdi dir="ltr">{{ b.filename }}</bdi></td>
+          <td class="col-hide-sm">{% if b.sha256 %}<bdi dir="ltr">{{ b.sha256[:16] }}…</bdi>{% endif %}</td>
+          <td class="li-badge">{% if loop.first %}{% set verified = values.get('backup_last_verify_ok') %}{% if verified == '1' %}<span class="badge ok">سالم</span>{% elif verified == '0' %}<span class="badge danger">ناسالم</span>{% else %}<span class="badge neutral">بررسی‌نشده</span>{% endif %}{% endif %}</td>
+          <td class="col-actions">
+            {% call row_actions() %}
+            <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}">{{ icon('download', 'btn-ico') }}دانلود</a>
+            <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
+            {% if loop.first %}
+            <form method="post" action="/backup/verify-last" class="form-inline">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('eye', 'btn-ico') }}بررسی سلامت</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/backup/delete/{{ b.id }}"
+                  data-confirm="این بکاپ حذف شود؟" data-confirm-title="تأیید حذف بکاپ" data-confirm-danger="1" data-confirm-label="حذف بکاپ">
+              <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+            </form>
+            {% endcall %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  <form method="post" action="/settings/shop-import" enctype="multipart/form-data" class="form-stack">
-    <label class="upload-box">
-      <input type="file" name="file" accept=".json,application/json" required />
-      {{ upload_face('فایل JSON', 'خروجی قبلی را اینجا رها کنید', 'انتخاب فایل', kind='file') }}
-    </label>
-    <label class="ui-switch-row">
-      <span class="ui-switch-copy"><strong>جایگزینی پلن‌های فعلی</strong><small>اگر خاموش باشد فقط اضافه می‌شود</small></span>
-      <span class="ui-switch">
-        <input type="checkbox" name="replace_plans" value="1" />
-        <span class="ui-switch-track" aria-hidden="true"></span>
-      </span>
-    </label>
-    <div class="actions">
-      <button class="btn" type="submit">{{ icon('upload', 'btn-ico') }}وارد کردن</button>
-    </div>
-  </form>
 </div>
+{% else %}
+<section class="settings-group">
+<h2 class="hub-group-title">بکاپ‌های ذخیره‌شده</h2>
+<div class="card settings-card"><p class="muted">هنوز بکاپی ساخته نشده.</p></div>
 </section>
+{% endif %}
 
 {% if backup_schedule_groups %}
 <form method="post" action="/settings?tab=backup" class="settings-form" id="backup-schedule-form" data-autosave>
@@ -78,7 +104,7 @@
 {% endif %}
 <form method="post" action="/backup/create" class="settings-form" id="backup-create-form" data-busy-label="در حال ساخت بکاپ…">
   <section class="settings-group">
-  <h2 class="hub-group-title">بکاپ کامل اطلاعات</h2>
+  <h2 class="hub-group-title">بکاپ با یادداشت یا کلیدها</h2>
   <div class="card settings-card">
     <p class="muted update-card-caption">همهٔ اطلاعات پنل را دارد. توکن ربات (<code dir="ltr">.env</code>) و گواهی SSL فقط اگر خودتان بخواهید اضافه می‌شوند.</p>
     <div class="update-meta">
@@ -140,53 +166,31 @@
 </form>
 
 
-{% if not values.get('backup_passphrase') %}
-<div class="flash warn">{{ flash_warn_icon() }}برای دانلود یا ارسال به تلگرام، اول «رمز بکاپ» را بگذارید.</div>
-{% endif %}
-{% if backups %}
-<div class="card card-flush">
-  <div class="table-wrap">
-    <table class="table-compact table-list-sm li-tap" data-item-list>
-      <thead><tr><th>زمان</th><th>حجم</th><th>نسخه</th><th>یادداشت</th><th>.env</th><th>فایل</th><th>sha256</th><th>سلامت</th><th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ backups | length | fa }} بکاپ</span></th></tr></thead>
-      <tbody>
-      {% for b in backups %}
-        <tr>
-          <td class="li-title">{{ b.created_at | datetime }}</td>
-          <td class="li-value"><bdi>{{ b.size_human | fa }}</bdi></td>
-          <td class="li-sub"><span>نسخهٔ <bdi dir="ltr">{{ b.app_version }}</bdi></span>{% if b.note %}<span dir="auto">{{ b.note }}</span>{% endif %}</td>
-          <td class="col-hide-sm">{% if b.note %}<bdi>{{ b.note }}</bdi>{% endif %}</td>
-          <td class="col-hide-sm">{{ 'دارد (توکن‌ها و اسرار)' if b.include_env else 'ندارد' }}</td>
-          <td class="col-hide-sm"><bdi dir="ltr">{{ b.filename }}</bdi></td>
-          <td class="col-hide-sm">{% if b.sha256 %}<bdi dir="ltr">{{ b.sha256[:16] }}…</bdi>{% endif %}</td>
-          <td class="li-badge">{% if loop.first %}{% set verified = values.get('backup_last_verify_ok') %}{% if verified == '1' %}<span class="badge ok">سالم</span>{% elif verified == '0' %}<span class="badge danger">ناسالم</span>{% else %}<span class="badge neutral">بررسی‌نشده</span>{% endif %}{% endif %}</td>
-          <td class="col-actions">
-            {% call row_actions() %}
-            <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}">{{ icon('download', 'btn-ico') }}دانلود</a>
-            <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
-            {% if loop.first %}
-            <form method="post" action="/backup/verify-last" class="form-inline">
-              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('eye', 'btn-ico') }}بررسی سلامت</button>
-            </form>
-            {% endif %}
-            <form method="post" action="/backup/delete/{{ b.id }}"
-                  data-confirm="این بکاپ حذف شود؟" data-confirm-title="تأیید حذف بکاپ" data-confirm-danger="1" data-confirm-label="حذف بکاپ">
-              <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
-            </form>
-            {% endcall %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-{% else %}
 <section class="settings-group">
-<h2 class="hub-group-title">بکاپ‌های ذخیره‌شده</h2>
-<div class="card settings-card"><p class="muted">هنوز بکاپی ساخته نشده.</p></div>
+<h2 class="hub-group-title">خروجی / ورودی تنظیمات فروشگاه</h2>
+<div class="card settings-card">
+  <p class="muted update-card-caption">جابه‌جایی پلن‌ها و متن‌ها بین دو پنل</p>
+  <div class="actions backup-actions">
+    <a class="btn btn-ghost" href="/settings/shop-export">{{ icon('download', 'btn-ico') }}دانلود خروجی JSON</a>
+  </div>
+  <form method="post" action="/settings/shop-import" enctype="multipart/form-data" class="form-stack">
+    <label class="upload-box">
+      <input type="file" name="file" accept=".json,application/json" required />
+      {{ upload_face('فایل JSON', 'خروجی قبلی را اینجا رها کنید', 'انتخاب فایل', kind='file') }}
+    </label>
+    <label class="ui-switch-row">
+      <span class="ui-switch-copy"><strong>جایگزینی پلن‌های فعلی</strong><small>اگر خاموش باشد فقط اضافه می‌شود</small></span>
+      <span class="ui-switch">
+        <input type="checkbox" name="replace_plans" value="1" />
+        <span class="ui-switch-track" aria-hidden="true"></span>
+      </span>
+    </label>
+    <div class="actions">
+      <button class="btn" type="submit">{{ icon('upload', 'btn-ico') }}وارد کردن</button>
+    </div>
+  </form>
+</div>
 </section>
-{% endif %}
 
 <section class="settings-group">
 <h2 class="hub-group-title">نکات مهم</h2>

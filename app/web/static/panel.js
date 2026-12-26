@@ -4007,12 +4007,11 @@ const root = document.getElementById('upd-root');
 
   function noteRow(item, index){
     const tag = item.topic ? '<span class="hub-label upd-tag">' + escapeHtml(item.topic) + '</span>' : '';
-    const refs = (item.refs || []).length ? ' <bdi dir="ltr">' + escapeHtml(item.refs.join(' ')) + '</bdi>' : '';
     const known = noteIcons ? [...noteIcons.content.children] : [];
     const tile = known.find(function (el) { return el.dataset.icon === item.icon; }) || known[0];
     return '<div class="hub-row upd-note-row" data-tone="' + escapeHtml(item.tone || 'topic') + '"' +
       (index >= NOTE_LIMIT ? ' data-more hidden' : '') + '>' + (tile ? tile.innerHTML : '') +
-      '<span class="hub-text">' + tag + '<p>' + escapeHtml(item.text) + refs + '</p></span></div>';
+      '<span class="hub-text">' + tag + '<p>' + escapeHtml(item.text) + '</p></span></div>';
   }
 
   function renderChangelog(cl, upgrading){

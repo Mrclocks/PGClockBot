@@ -2,8 +2,9 @@
 {% from "_icons.html" import icon as btn_icon, icon_tile %}
 {% from "macros.html" import page_header, act_label, row_actions, empty_state %}
 {% from "_ds.html" import ds_modal, ds_foot %}
+{% from "_state_card.html" import state_card, state_card_css %}
 {% block title %}تست اتصال سرویس{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/connection-status.css?v={{ asset_v('connection-status.css') if asset_v is defined else app_version }}"><link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}">{% endblock %}
+{% block head %}{{ state_card_css() }}<link rel="stylesheet" href="/static/connection-status.css?v={{ asset_v('connection-status.css') if asset_v is defined else app_version }}"><link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}">{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('activity', 'تست اتصال سرویس', help='connection-status', back='/tools', back_label='ابزار و پاکسازی') %}
@@ -15,10 +16,17 @@
 {% if request.query_params.get('error') %}<div class="flash warn" role="alert"><div class="flash-copy">{{ request.query_params.get('error') }}</div></div>{% endif %}
 {% if request.query_params.get('saved') == '1' %}<div class="flash ok" role="status"><div class="flash-copy">انجام شد. نتیجه‌های جدید بعد از اجرای تست نمایش داده می‌شوند.</div></div>{% endif %}
 
-{% set checked = page.targets | map(attribute='health.checked_at') | select | list %}
+{% call state_card(card) %}
+{% if not page.settings.enabled %}
+{% if page.settings.has_account %}
+<form method="post" action="/connection-status/runtime"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="enabled" value="1"><button class="btn" type="submit"{% if not binary_configured %} disabled{% endif %}>{{ btn_icon('play', 'btn-ico') }}شروع تست‌ها</button></form>
+{% else %}
+<a class="btn" href="/connection-status/account">{{ btn_icon('user', 'btn-ico') }}ثبت کاربر تست</a>
+{% endif %}
+{% endif %}
+{% endcall %}
 <section class="settings-group connection-setup" aria-label="تست خودکار">
   <div class="hub-list">
-    <div class="hub-row">{{ icon_tile('pulse', 'green' if page.settings.enabled else 'gray', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">تست خودکار</span><small class="muted">{% if checked %}آخرین تست: {{ checked_time(checked | max) }}{% else %}هنوز تستی انجام نشده{% endif %}</small></span><span class="hub-value">{{ 'روشن' if page.settings.enabled else 'خاموش' }}</span></div>
     <a class="hub-row" href="/connection-status/account">{{ icon_tile('user', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">کاربر تست</span></span><span class="hub-value">{% if page.settings.has_account and page.settings.username %}<bdi dir="ltr">{{ page.settings.username }}</bdi>{% else %}{{ 'تنظیم شده' if page.settings.has_account else 'تنظیم نشده' }}{% endif %}</span><span class="hub-chev" aria-hidden="true">{{ btn_icon('chev') }}</span></a>
   </div>
   <form method="post" action="/connection-status/interval" class="card settings-card" data-autosave>
@@ -29,9 +37,6 @@
       </select>
     </label></div>
   </form>
-  {% if page.stop_reason %}
-  <div class="flash warn" role="status"><div class="flash-copy">{{ reason_labels.get(page.stop_reason, 'پایش متوقف شد.') }}</div></div>
-  {% endif %}
   {% if not binary_configured %}
   <div class="flash warn" role="status">
     <div class="flash-copy">
@@ -41,11 +46,13 @@
     </div>
   </div>
   {% endif %}
-  <form method="post" action="/connection-status/runtime"{% if page.settings.enabled %} data-confirm="تست‌ها متوقف و همهٔ کانفیگ‌ها از فهرست کاربران مخفی می‌شوند. ادامه می‌دهید؟" data-confirm-title="توقف تست‌ها" data-confirm-danger="1" data-confirm-label="توقف"{% endif %}>
+  {% if page.settings.enabled %}
+  <form method="post" action="/connection-status/runtime" data-confirm="تست‌ها متوقف و همهٔ کانفیگ‌ها از فهرست کاربران مخفی می‌شوند. ادامه می‌دهید؟" data-confirm-title="توقف تست‌ها" data-confirm-danger="1" data-confirm-label="توقف">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="enabled" value="{{ '0' if page.settings.enabled else '1' }}">
-    <button class="btn btn-block {{ 'btn-danger' if page.settings.enabled else '' }}" type="submit"{% if not page.settings.enabled and (not page.settings.has_account or not binary_configured) %} disabled{% endif %}>{{ btn_icon('pause' if page.settings.enabled else 'play', 'btn-ico') }}{{ 'توقف تست‌ها' if page.settings.enabled else 'شروع تست‌ها' }}</button>
+    <input type="hidden" name="enabled" value="0">
+    <button class="btn btn-block btn-danger" type="submit">{{ btn_icon('pause', 'btn-ico') }}توقف تست‌ها</button>
   </form>
+  {% endif %}
   <p class="muted connection-foot">آزمایشی · {{ heavy_label }} · {{ connection_monitor_cost }} نتیجه فقط از سرور ربات است، نه از اینترنت مشتری.</p>
 </section>
 
@@ -85,7 +92,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('کانفیگ دیگری در اشتراک پیدا نشد.', 'pulse', colspan=7) }}
+        {{ empty_state('کانفیگ دیگری در اشتراک پیدا نشد.', 'pulse', small=true, colspan=7) }}
       {% endfor %}
       </tbody>
     </table></div>
@@ -143,7 +150,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز کانفیگی انتخاب نشده.', 'pulse', colspan=8) }}
+      {{ empty_state('هنوز کانفیگی انتخاب نشده.', 'pulse', hint='کانفیگ‌ها را از بخش بالا انتخاب کنید تا خودکار تست شوند.', colspan=8) }}
     {% endfor %}
     </tbody>
   </table></div>
