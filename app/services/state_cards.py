@@ -84,6 +84,17 @@ def backup_card(backups: Sequence[Mapping[str, Any]], *, nightly: datetime | Non
     return StateCard(tone, "آخرین بکاپ", ago(newest, now), f"{_fa(backups[0].get('size_human') or '')} · {plan}")
 
 
+def restore_review_card(review: Mapping[str, Any]) -> StateCard:
+    """After a restore: is the bot comparing, does it wait for the owner, or can it not see the panel?"""
+    caption, held = "بعد از بازیابی", "تا پایان بررسی، فروش و کارهای خودکار متوقف است"
+    questions = review.get("questions") or []
+    if questions:
+        return StateCard(WARN, caption, f"{_fa(len(questions))} مورد منتظر شماست", held)
+    if review.get("panel_down"):
+        return StateCard(ERR, caption, "پاسارگارد جواب نمی‌دهد", "اتصال که درست شود، بررسی خودش ادامه پیدا می‌کند")
+    return StateCard(BUSY, caption, "در حال مقایسه با پنل", held)
+
+
 def certificate_card(status: Mapping[str, Any], now: datetime) -> StateCard:
     caption, domain = "گواهی HTTPS", str(status.get("domain") or "")
     if status.get("running"):
