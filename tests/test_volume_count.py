@@ -7,6 +7,7 @@ import importlib.util
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db import Base
 from app.db.models import BotUser, PgAdminSubscription, ResellerProfile, Role, UserService, VolumeHold
 from app.services.billing import GB
+from app.services.pasarguard import PasarGuardError
 from app.services.volume_allocation import (
     NOT_COUNTED_MSG,
     VolumeAllocationError,
@@ -302,6 +304,120 @@ class CountTests(CountHarness):
             self.assertEqual(await due_shop_ids(session, period_minutes=15), [30, 20, 40])
             self.assertEqual(await due_shop_ids(session, period_minutes=15, limit=1), [30])
 
+    async def _failed(self, shop_id: int) -> tuple[int, datetime | None]:
+        async with self.Session() as session:
+            row = await session.execute(
+                select(ResellerProfile.volume_count_failures, ResellerProfile.volume_count_failed_at)
+                .where(ResellerProfile.user_id == shop_id)
+            )
+            return tuple(row.one())
+
+    async def _due(self, **limits: int) -> list[int]:
+        async with self.Session() as session:
+            return await due_shop_ids(session, period_minutes=15, **limits)
+
+    async def _tried(self, shop_id: int, *, failures: int, minutes_ago: float) -> None:
+        when = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
+        async with self.Session() as session:
+            await session.execute(
+                update(ResellerProfile).where(ResellerProfile.user_id == shop_id)
+                .values(volume_count_failures=failures, volume_count_failed_at=when)
+            )
+            await session.commit()
+
+    async def test_a_shop_that_cannot_be_counted_does_not_take_the_place_of_the_others(self) -> None:
+        for shop_id in (10, 20):
+            await self._shop(shop_id=shop_id)
+        self.panel.unreadable.add("admin10")
+        with patch("app.services.volume_count.DUE_BATCH", 1):
+            self.assertEqual(await self._due(limit=1), [10])
+            await run_volume_count(self.Session)
+        await self._counted_at(20, None)
+        self.assertEqual(await self._due(), [20])
+
+    async def test_each_failure_doubles_the_wait_up_to_the_cap(self) -> None:
+        await self._shop()
+        for failures, waits in ((1, 2), (3, 8), (5, 30), (40, 30)):
+            with self.subTest(failures=failures):
+                await self._tried(10, failures=failures, minutes_ago=waits - 0.5)
+                self.assertEqual(await self._due(), [])
+                await self._tried(10, failures=failures, minutes_ago=waits + 0.5)
+                self.assertEqual(await self._due(), [10])
+
+    async def test_a_waiting_shop_comes_back_among_the_others_and_not_after_all_of_them(self) -> None:
+        now = datetime.now(timezone.utc)
+        for shop_id, minutes in ((10, 300), (20, 60), (30, 20)):
+            await self._shop(shop_id=shop_id)
+            await self._counted_at(shop_id, now - timedelta(minutes=minutes))
+        await self._tried(10, failures=5, minutes_ago=40)
+        self.assertEqual(await self._due(), [20, 10, 30])
+
+    async def test_a_count_that_works_forgets_the_failures(self) -> None:
+        await self._shop()
+        self.panel.unreadable.add("admin10")
+        await run_volume_count(self.Session)
+        failures, failed_at = await self._failed(10)
+        self.assertEqual(failures, 1)
+        self.assertIsNotNone(failed_at)
+        self.panel.unreadable.clear()
+        await self._tried(10, failures=1, minutes_ago=3)
+        await run_volume_count(self.Session)
+        self.assertEqual(tuple(await self._failed(10)), (0, None))
+
+    async def test_many_shops_share_one_read_of_the_admins(self) -> None:
+        for shop_id in (10, 20, 30):
+            await self._shop(shop_id=shop_id)
+            self.panel.add_customer(f"admin{shop_id}", shop_id, gb=2)
+        with (
+            patch.object(self.panel, "get_admin", AsyncMock(side_effect=AssertionError("asked alone"))),
+            patch.object(self.panel, "get_admins", AsyncMock(side_effect=self.panel.get_admins)) as listed,
+        ):
+            results = await run_volume_count(self.Session)
+        self.assertEqual([one.committed_bytes for one in results], [2 * GB] * 3)
+        self.assertEqual(listed.await_count, 1)
+
+    async def test_the_admins_use_is_read_after_every_customer_list(self) -> None:
+        for shop_id in (10, 20):
+            await self._shop(shop_id=shop_id)
+            self.panel.add_customer(f"admin{shop_id}", shop_id, gb=5)
+        listed = self.panel.get_users
+
+        async def list_then_use(**params: Any) -> dict:
+            rows = await listed(**params)
+            self.panel.use(10 if params["admin"] == "admin10" else 20, 3)
+            return rows
+
+        with patch.object(self.panel, "get_users", list_then_use):
+            await run_volume_count(self.Session)
+        # Traffic in between is counted twice, never missed.
+        self.assertEqual([await self._committed(10), await self._committed(20)], [8 * GB, 8 * GB])
+
+    async def test_a_refused_admin_list_falls_back_to_one_read_each(self) -> None:
+        for shop_id in (10, 20):
+            await self._shop(shop_id=shop_id)
+            self.panel.add_customer(f"admin{shop_id}", shop_id, gb=2)
+        with patch.object(self.panel, "get_admins", AsyncMock(side_effect=PasarGuardError("no", status_code=403))):
+            results = await run_volume_count(self.Session)
+        self.assertEqual([one.committed_bytes for one in results], [2 * GB] * 2)
+
+    async def test_an_admin_missing_on_the_panel_keeps_its_count_and_the_others_go_on(self) -> None:
+        for shop_id in (10, 20):
+            await self._shop(shop_id=shop_id)
+        await self._counted_at(10, datetime.now(timezone.utc) - timedelta(hours=1), gb=4)
+        del self.panel.admins["admin10"]
+        by_shop = {result.shop_id: result for result in await run_volume_count(self.Session)}
+        self.assertIsNotNone(by_shop[10].error)
+        self.assertEqual(await self._committed(10), 4 * GB)
+        self.assertIsNone(by_shop[20].error)
+
+    async def test_a_silent_panel_ends_the_run_and_the_next_one_starts_with_the_rest(self) -> None:
+        for shop_id in (10, 20, 30):
+            await self._shop(shop_id=shop_id)
+        self.panel.unreadable.update({"admin10", "admin20", "admin30"})
+        with patch("app.services.volume_count.ADMIN_READ_CHUNK", 2):
+            self.assertEqual(sorted(one.shop_id for one in await run_volume_count(self.Session)), [10, 20])
+        self.assertEqual(await self._due(), [30])
+
     def test_stale_after_two_periods(self) -> None:
         now = datetime.now(timezone.utc)
         self.assertTrue(count_is_stale(now - timedelta(minutes=31), period_minutes=15, now=now))
@@ -366,6 +482,34 @@ class MigrationTests(unittest.TestCase):
                 self.assertIn("external_allocated_bytes", cols)
         engine.dispose()
 
+
+class CountRetriesMigrationTests(unittest.TestCase):
+    def test_a_filled_database_keeps_its_rows_up_twice_and_down(self) -> None:
+        import sqlalchemy as sa
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+
+        spec = importlib.util.spec_from_file_location("retry_mig", ROOT / "alembic/versions/0204_volume_count_retries.py")
+        migration = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(migration)
+        engine = scoped_sync_engine()
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+            migration.downgrade()
+            conn.execute(text("CREATE TABLE reseller_profiles (id INTEGER PRIMARY KEY, user_id INTEGER)"))
+            conn.execute(text("INSERT INTO reseller_profiles VALUES (1, 10)"))
+            migration.upgrade()
+            migration.upgrade()
+            row = conn.execute(text(
+                "SELECT user_id, volume_count_failures, volume_count_failed_at FROM reseller_profiles"
+            )).one()
+            self.assertEqual(tuple(row), (10, 0, None))
+            migration.downgrade()
+            migration.downgrade()
+            self.assertEqual({c["name"] for c in sa.inspect(conn).get_columns("reseller_profiles")}, {"id", "user_id"})
+            self.assertEqual(conn.execute(text("SELECT user_id FROM reseller_profiles")).scalar(), 10)
 
 
 class CommittedVolumeMigrationTests(unittest.TestCase):

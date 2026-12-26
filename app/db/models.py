@@ -1789,6 +1789,9 @@ class ResellerProfile(Base):
     # counted yet (``volume_count``).
     committed_volume_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     committed_counted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Counts that failed in a row and when the last one did; the job tries such a shop less and less often.
+    volume_count_failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    volume_count_failed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Not used any more; kept for one release so the previous version still starts.
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
