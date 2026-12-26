@@ -842,8 +842,9 @@ class PasarGuardClient:
         cache_max_age: float | None = None,
         **kwargs: Any,
     ) -> Any:
-        from app.services.pg_read_cache import cache_get, cache_put, invalidate_ident
+        from app.services.pg_read_cache import cache_get, cache_put, invalidate_ident, reads_are_uncached
 
+        use_cache = use_cache and not reads_are_uncached()
         method_u = (method or "GET").upper()
         await self._ensure_safe_target(protected=method_u == "GET")
         ident = self._read_cache_ident()

@@ -40,6 +40,7 @@ Money, quota and access paths are the most expensive place to be wrong.
 - **Tenancy.** Every query and every write that touches customer data **MUST** be scoped by shop (`reseller_id` / `shop_id`). Resolve the shop from the authenticated principal or the loaded record, never from a request field. Re-check scope at the point of mutation, not only at the point of display. Add a test that a second shop and a second customer cannot read or change the record.
 - **Wallets.** Credit and debit only through `app/services/wallet.py` with the correct `shop_id`. Never write `wallet_balance` or `ShopWallet.balance` directly from a handler. Money is an integer in the configured currency unit; **MUST NOT** use `float` for money.
 - **Idempotency.** Every payment, delivery, renewal, refund and notification path **MUST** be safe to run twice. Use one of: an atomic status claim (`UPDATE ... WHERE status = :expected` and check `rowcount`), a unique key or partial unique index, or a lease token with an expiry. Never read a status, decide in Python, then write.
+- **Volume.** Everything that lets a customer use more volume (sale, renewal, pack, gift, usage reset, bulk change) **MUST** take a hold first with `hold_volume` or one of its wrappers in `provision_gate.py`, and grant it with `grant_volume_hold` once the panel answered. `scripts/volume_gate_check.py` fails CI when a panel write is not listed there.
 - **Unknown outcomes.** If a call to the panel or a payment provider may have succeeded (timeout, transport error, crash after the write), **MUST NOT** refund, release, or repeat blindly. Persist the intended target before the call, move the record to a review state, and make the retry reuse the saved target.
 - **Order of side effects.** Commit the claim before the network call. Never hold a database transaction open across a network call. Never send a Telegram message inside a transaction that can still roll back.
 - **Authorization.** Use the existing `authz` helpers (`can_shop`, `authz_from_staff`, the `require_*` dependencies). A new capability gets its own permission key, added to `FEATURE_PERMS` and documented in the pull request. Deny by default.
@@ -157,6 +158,7 @@ bash scripts/run_node_tests.sh                   # every standalone browser-logi
 bash scripts/run_security_tests.sh               # security subset (CI runs it inside the full suite)
 scripts/lint_changed.sh                          # lint ratchet, see section 11
 python scripts/postgres_only_check.py            # no SQLite anywhere, see section 2
+python scripts/volume_gate_check.py              # every volume write is held against the shop's limit, see section 3
 python scripts/memory_check.py                   # memory the service needs to start stays under its ceiling
 python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
 python scripts/update_rehearsal.py               # in-panel update on throwaway installs, see section 12

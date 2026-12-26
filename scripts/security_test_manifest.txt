@@ -309,7 +309,9 @@ tests/test_reseller_wallet_debit.py
 tests/test_py_compat.py
 tests/test_bbc_https_requirement.py
 tests/test_volume_allocation.py
-tests/test_volume_allocation_external.py
+tests/test_volume_count.py
+tests/test_volume_gate_check.py
+tests/test_volume_gate_paths.py
 tests/test_volume_allocation_cascade.py
 tests/test_paid_order_undelivered.py
 tests/test_manual_approve_undelivered.py
@@ -1148,3 +1150,6 @@ tests/test_staff_renewal_volume.py
 tests/test_switched_off_by_hand.py
 # Customers counted on each club level: a shop's own only.
 tests/test_loyalty_tier_counts.py
+# The panel's live limit decides; hand-added volume is kept, never priced, and a silent panel charges nothing.
+tests/test_hand_added_limits.py
+tests/test_owner_capacity_budget.py

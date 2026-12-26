@@ -35,6 +35,7 @@ from app.services.pasarguard import (
 )
 from app.services.payg_gate import (
     reset_with_charge,
+    switch_user_on,
     shop_rate_summary,
 )
 from app.services.pg_access import (
@@ -352,7 +353,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             if await held_pg_user_ids(session, [user_id]):
                 return RedirectResponse(f"/pg/users?err={_q(STAFF_HELD_REFUSAL)}", status_code=303)
             pg, _ = await _staff_pg(session, staff)
-            await pg.set_disabled_by_id(user_id, False)
+            await switch_user_on(session, staff, pg=pg, pg_user_id=user_id)
         except Exception as e:
             return RedirectResponse(f"/pg/users?err={_pg_err(e)}", status_code=303)
         await log_reasoned_action(

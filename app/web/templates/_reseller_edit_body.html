@@ -98,16 +98,8 @@
       <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_ratio_text | fa }}</span>
     </li>
     <li>
-      <span class="payg-meta-label">ساخته‌شده مستقیم در پاسارگارد</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_external_text | fa }}</span>
-    </li>
-    <li>
       <span class="payg-meta-label">واگذارشده به زیرنماینده‌ها</span>
       <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_children_text | fa }}</span>
-    </li>
-    <li>
-      <span class="payg-meta-label">حجم در اختیار منقضی‌ها</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_expired_held_text | fa }}</span>
     </li>
     {% endif %}
     <li>
@@ -128,8 +120,8 @@
   {% if pg_subscription.alloc_is_oversold %}
   <div class="flash warn">حجم این نماینده از سقف بیشتر شده و دیگر زیاد نمی‌شود.</div>
   {% endif %}
-  {% if pg_subscription.alloc_external_stale %}
-  <div class="flash warn">کاربران ساخته‌شده در پاسارگارد مدتی شمرده نشده‌اند. اتصال را بررسی کنید.</div>
+  {% if pg_subscription.alloc_is_stale %}
+  <div class="flash warn">حجم مصرف‌شدهٔ این نماینده مدتی شمرده نشده است. اتصال پاسارگارد را بررسی کنید.</div>
   {% endif %}
   {% if pg_subscription.alloc_uncapped_children %}
   <div class="flash warn">

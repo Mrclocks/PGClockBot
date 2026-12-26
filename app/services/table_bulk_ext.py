@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,7 @@ from app.db.models import BotUser, ChargeCode, ResellerPlan
 from app.services.account_hold_guard import held_pg_user_ids
 from app.services.db_safe import rollback_quiet
 from app.services.gift_codes import gift_code_scope
+from app.services.payg_gate import reset_with_charge, switch_user_on
 from app.services.reseller_application_notify import tell_applicant_approved, tell_applicant_rejected
 from app.services.reseller_bots import open_platform_notify_bot
 from app.services.staff_audit import actor_from_staff, add_staff_action
@@ -454,9 +456,9 @@ async def bulk_pg_user_action(
             if action == "disable":
                 await pg.set_disabled_by_id(uid, True)
             elif action == "enable":
-                await pg.set_disabled_by_id(uid, False)
+                await switch_user_on(session, staff, pg=pg, pg_user_id=uid)
             elif action == "reset":
-                await pg.reset_user_by_id(uid)
+                await reset_with_charge(session, staff, pg=pg, pg_user_id=uid, now_ts=int(time.time()))
             elif action == "revoke":
                 link = await link_after_revoke(pg, uid, await pg.revoke_sub_by_id(uid))
                 if link is not None:

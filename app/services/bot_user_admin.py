@@ -67,11 +67,11 @@ from app.services.service_scope import assert_service_in_shop, service_shop_id, 
 from app.services.shop_membership import ensure_member
 from app.services.provision_gate import (
     ProvisionError,
-    hold_limit_change,
+    hold_user_change,
     new_hold_key,
     settle_failed_hold,
 )
-from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, is_hard_panel_rejection, release_volume_hold
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     charge_shop_changes,
@@ -615,7 +615,6 @@ async def admin_provision_service(
         )
         session.add(service)
         await ensure_member(session, int(user.id), shop_rid)
-        await release_volume_hold(session, created.hold)
         await finish_charge(session, created.charge, commit=False)
         await session.commit()
         await session.refresh(service)
@@ -1012,15 +1011,15 @@ async def _charge_quota_edit(
 
 
 async def _hold_quota_change(
-    session: AsyncSession, service: UserService, data_limit_bytes: int | None
+    session: AsyncSession, pg: Any, service: UserService, data_limit_bytes: int | None, *, resets_usage: bool
 ) -> HeldVolume | None:
     """Hold a staff quota increase in the shop's volume ceiling before the panel write."""
     if data_limit_bytes is None or service.shop_id is None:
         return None
     try:
-        return await hold_limit_change(
-            session, shop_id=int(service.shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(data_limit_bytes), key=new_hold_key("svc-quota"),
+        return await hold_user_change(
+            session, pg, int(service.pg_user_id), shop_id=int(service.shop_id), new_limit=int(data_limit_bytes),
+            resets_usage=resets_usage, key=new_hold_key("svc-quota"),
         )
     except ProvisionError as e:
         raise ValueError(e.message) from e
@@ -1059,7 +1058,9 @@ async def admin_set_service_quota(
     # The hold saved the time left; a quota written now would be overwritten at release.
     await assert_service_not_admin_held(session, int(service.id))
     pg = await _pg_client_for_bot_service(session, service)
-    hold = await _hold_quota_change(session, service, data_limit_bytes)
+    hold = await _hold_quota_change(
+        session, pg, service, data_limit_bytes, resets_usage=period is not None and period.resets_usage
+    )
     charges = await _charge_quota_edit(
         session, pg, service, hold, period=period, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
     )
@@ -1102,7 +1103,7 @@ async def admin_set_service_quota(
         )
     service.notified_expire = False
     service.notified_traffic = False
-    await release_volume_hold(session, hold)
+    await grant_volume_hold(session, hold)
     await finish_charges(session, charges, commit=False)
     await session.commit()
     snap = await service_snapshot(session, service)

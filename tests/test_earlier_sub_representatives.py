@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select, update
 
-from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile, UserService
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.org_principals import attach_org_principal_fields, get_principal
 from app.services.pg_admin_subscription import get_subscription, sync_pg_capacity_from_sub
@@ -20,7 +20,8 @@ from app.services.representative_limits import push_pending_limits
 from app.services.representative_rights import attach_family_rights
 from app.services.representative_shares import NOTHING, shares_passed_on
 from app.services.reseller_shop_gates import assert_buys_from_the_platform
-from app.services.volume_allocation import sum_allocated_bytes
+from app.services.volume_allocation import committed_bytes
+from app.services.volume_count import recount_now
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import PASSWORD, Member, add_member
@@ -111,27 +112,26 @@ class UntouchedTests(EarlierCase):
 
     async def test_only_active_ones_count_for_the_parent(self) -> None:
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, self.parent.shop_id), 50 * GB)
+            await recount_now(session, self.parent.shop_id)
+            # The parent itself used 120.
+            self.assertEqual(await committed_bytes(session, self.parent.shop_id), (120 + 50) * GB)
         await self.set(OrgPrincipal, OrgPrincipal.id == self.capped.principal_id, status="disabled")
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, self.parent.shop_id), 0)
+            self.assertEqual(await committed_bytes(session, self.parent.shop_id), 120 * GB)
 
     async def test_turning_one_on_again_needs_room_in_the_parent(self) -> None:
         # Its volume was free for the parent meanwhile, so the same volume must not be sold twice.
         staff, pid = await self.staff(), self.capped.principal_id
         await self.set(OrgPrincipal, OrgPrincipal.id == pid, status="disabled")
-        async with self.Session() as session:
-            session.add(UserService(
-                bot_user_id=self.parent.shop_id, pg_username="sold", shop_id=self.parent.shop_id,
-                quota_data_limit_bytes=151 * GB,
-            ))
-            await session.commit()
+        # The parent used 120 of its 200, so 30 more leave exactly the 50 of the sub-representative.
+        self.panel.add_customer("rep", 1, gb=31)
         async with self.Session() as session:
             with self.assertRaises(PrincipalLifecycleError):
                 await desk.switch_child(session, staff, pid, on=True)
-        await self.set(UserService, UserService.pg_username == "sold", quota_data_limit_bytes=150 * GB)
+        self.panel.customer(1)["data_limit"] = 30 * GB
         async with self.Session() as session:
-            await desk.switch_child(session, staff, pid, on=True)
+            with patch("app.services.volume_count.RECOUNT_GAP", timedelta(0)):
+                await desk.switch_child(session, staff, pid, on=True)
             self.assertEqual((await get_principal(session, pid)).status, "active")
 
     async def test_the_list_shows_them_as_working(self) -> None:

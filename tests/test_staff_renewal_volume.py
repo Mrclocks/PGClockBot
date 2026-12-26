@@ -71,7 +71,7 @@ class StaffRenewalCase(PostgresTestCase):
             ])
             await session.commit()
         self.use_panel(FakePanel())
-        self.hold = self.start(ADMIN + "hold_limit_change", AsyncMock(return_value=None))
+        self.hold = self.start(ADMIN + "hold_user_change", AsyncMock(return_value=None))
         self.start(ADMIN + "shop_charges_at_creation", AsyncMock(return_value=True))
         self.charge = self.start(ADMIN + "charge_shop_changes", AsyncMock(return_value=[]))
 
@@ -118,7 +118,7 @@ class RenewalTests(StaffRenewalCase):
                 [change] = self.charge.await_args.kwargs["changes"]
                 self.assertEqual((change.event, change.data_limit_bytes), (ChargeEvent.RENEW, 20 * GB))
                 held = self.hold.await_args.kwargs
-                self.assertEqual((held["current_limit"], held["new_limit"]), (20 * GB, 32 * GB))
+                self.assertEqual((held["new_limit"], held["resets_usage"]), (32 * GB, False))
 
     async def test_a_failed_write_leaves_usage_and_period_as_they_were(self) -> None:
         self.panel.fail = {"modify": TimeoutError()}
@@ -131,6 +131,7 @@ class RenewalTests(StaffRenewalCase):
         self.panel.info["data_limit_reset_strategy"] = "month"
         await self.renew(2)
         self.assertEqual(self.panel.calls, ["reset", "modify"])
+        self.assertTrue(self.hold.await_args.kwargs["resets_usage"])
         self.assertEqual((self.panel.info["used_traffic"], self.panel.info["data_limit"]), (0, 20 * GB))
 
     async def test_a_periodic_account_is_refused_or_stopped_before_anything_is_written(self) -> None:
