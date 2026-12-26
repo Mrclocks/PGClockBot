@@ -1445,7 +1445,7 @@ async def res_renew(
         plan_has_time,
     )
     from app.bot.handlers.reseller_package import order_callback_for
-    from app.services.reseller_package import RENEW_EXPLAIN, WALLET_PAY_HINT
+    from app.services.reseller_package import RENEW_EXPLAIN, WALLET_PAY_HINT, read_admin_usage, renewal_volume_note
 
     owner_id, profile, plan, owner = await _capacity_context(
         session,
@@ -1478,8 +1478,11 @@ async def res_renew(
             exp_line = f"\nانقضای فعلی: <b>{format_date(exp, with_time=True)}</b>"
         except Exception:
             exp_line = ""
-    explain = (RENEW_EXPLAIN + f"\n{WALLET_PAY_HINT}") if timed else NO_TIME_RENEWAL
     await callback.answer()
+    note = await renewal_volume_note(session, sub, plan, await read_admin_usage(uname)) if timed and uname else None
+    explain = (RENEW_EXPLAIN + f"\n{WALLET_PAY_HINT}") if timed else NO_TIME_RENEWAL
+    if note:
+        explain += f"\n⚠️ {note}"
     if callback.message:
         await safe_edit_text(
             callback.message,

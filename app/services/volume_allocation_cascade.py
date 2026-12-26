@@ -1,6 +1,6 @@
 """Level-1 shops pass volume on to their level-2 child shops within their own ceiling.
 
-A child's ceiling is its own subscription total (``base_gb + extra_gb_purchased``), the same
+A child's ceiling is its own subscription total (``base_gb + added_gb``), the same
 number its own panel limit is made from, so there is one source of truth and nothing drifts.
 Every change that raises a child's total is checked here against the parent's remaining volume,
 under the parent profile lock, after the new total is flushed and before the panel is told. The
@@ -96,7 +96,7 @@ async def assert_parent_has_room(session: AsyncSession, *, pg_username: str, pre
     sub = await session.scalar(
         select(PgAdminSubscription).where(PgAdminSubscription.pg_username == (pg_username or "").strip())
     )
-    new_total_gb = int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0) if sub is not None else 0
+    new_total_gb = int(sub.base_gb or 0) + sub.added_gb if sub is not None else 0
     growth_gb = new_total_gb - max(0, int(previous_total_gb or 0))
     parent_shop = await parent_shop_of(session, pg_username)
     if parent_shop is None or growth_gb == 0:

@@ -250,7 +250,7 @@ async def fill_missing_base(session: AsyncSession, purchase: ExtraPurchase) -> N
             live = LiveLimits()  # Only a part of the package is on this admin.
         included = await included_by_plan(session, sub)
         if purchase.gb:
-            sub.base_gb = _missing_base(live.volume_bytes // GB, int(sub.extra_gb_purchased or 0), included.gb)
+            sub.base_gb = _missing_base(live.volume_bytes // GB, sub.added_gb, included.gb)
         else:
             sub.base_users = _missing_base(live.users, int(sub.extra_users_purchased or 0), included.users)
     own = own_limits(total_of(sub), await shares_passed_on(session, purchase.uname))

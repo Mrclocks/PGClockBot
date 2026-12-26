@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.py_compat import TIMEOUT_ERRORS
 from app.services.billing import GB, is_payg
 from app.services.hand_added import shown_total
@@ -40,7 +40,7 @@ from app.services.reseller_plan_extra_packs import (
     KIND_USERS,
     active_amounts_for_plan,
 )
-from app.services.reseller_package import AdminUsage, read_admin_usage
+from app.services.reseller_package import AdminUsage, read_admin_usage, renewal_volume_note
 from app.services.wallet import get_wallet_balance
 
 logger = logging.getLogger(__name__)
@@ -136,6 +136,12 @@ def _unavailable(plan: ResellerPlan | None, profile: ResellerProfile, status: st
     return None
 
 
+async def _renew_note(
+    session: AsyncSession, sub: PgAdminSubscription | None, plan: ResellerPlan, usage: AdminUsage | None
+) -> str | None:
+    return await renewal_volume_note(session, sub, plan, usage) if plan_has_time(plan) else NO_TIME_RENEWAL
+
+
 async def build_overview(session: AsyncSession, *, user: BotUser, profile: ResellerProfile) -> SubscriptionOverview:
     """The owner's subscription screen. ``profile`` must already be checked to belong to ``user``."""
     uname = (profile.pg_admin_username or "").strip()
@@ -165,7 +171,7 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
         usage={"users": usage.users, "used_gb": usage.used_bytes // GB} if usage is not None else None,
         renew_total=int(invoice["total"]) if invoice and plan_has_time(plan) else None,
         renew_days=int(invoice["duration_days"]) if invoice else 0,
-        renew_note=NO_TIME_RENEWAL if invoice and not plan_has_time(plan) else None,
+        renew_note=await _renew_note(session, sub, plan, usage) if invoice else None,
         unavailable=unavailable,
     )
     if unavailable is None and plan is not None:

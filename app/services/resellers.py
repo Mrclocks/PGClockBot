@@ -58,6 +58,7 @@ from app.services.new_shop_children import new_shop_may_create_children, package
 from app.services.representative_role import default_role_id
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.renewal_carry import plan_carries_unused
 from app.services.pg_panel_access import (
     close_access_warning,
     may_share_pg_credentials,
@@ -675,11 +676,14 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
                 f"کاربر {format_toman(eu, currency) if eu else '—'})"
             )
         carry_period = bool(getattr(plan, "carry_remaining_period", True))
+        carry_volume = plan_carries_unused(plan)
         keep_gb = plan_keeps_extra(plan, EXTRA_GB)
         keep_users = plan_keeps_extra(plan, EXTRA_USERS)
         lines.append(
             "زمان مانده در تمدید: <b>"
             + ("منتقل می‌شود" if carry_period else "منتقل نمی‌شود")
+            + "</b> · حجم مانده: <b>"
+            + ("منتقل می‌شود" if carry_volume else "منتقل نمی‌شود")
             + "</b>"
         )
         lines.append(
