@@ -39,6 +39,7 @@ from app.services.formatting import (
 )
 from app.services.form_fields import form_values
 from app.services.numbers import to_fa_digits
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
@@ -1110,7 +1111,7 @@ async def assert_pack_sale_open(session: AsyncSession, service: UserService, *, 
     """
     from app.services.pasarguard import get_pg, get_pg_for_reseller
 
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    pg = for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
     try:
         info = await pg.get_user_by_id(int(service.pg_user_id or 0))
     except (PasarGuardError, httpx.HTTPError, TimeoutError):
@@ -1134,7 +1135,7 @@ async def preview_addon(
     terms = await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_id,
     )
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    pg = for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
     info = await pg.get_user_by_id(service.pg_user_id)
     assert_service_switched_on(info)
     live = validate_service_info(info)
@@ -1585,6 +1586,7 @@ async def _apply_pack_to_service(
         if current_shop_reseller_id():
             raise ValueError("فروشگاه بدون اعتبار پاسارگارد معتبر است")
         pg = get_pg()
+    pg = for_service(pg, service)
 
     info = await pg.get_user_by_id(int(service.pg_user_id))
     if not isinstance(info, dict):

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AccountHold, AccountHoldItem, ServiceHold, UserService
 from app.services.account_hold_guard import OPEN_STATUSES as OPEN_HOLDS
 from app.services.account_hold_guard import defer_reenable_to_holds
+from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError
 from app.services.service_freeze_guard import frozen_pg_user_ids
 
@@ -100,7 +101,7 @@ async def _cancelled_users(session: AsyncSession, ids: set[int]) -> set[int]:
         return set()
     rows = (await session.execute(
         select(UserService.pg_user_id, or_(UserService.is_cancelled, UserService.cancellation_pending))
-        .where(UserService.pg_user_id.in_(ids))
+        .where(UserService.pg_user_id.in_(ids), still_on_panel())
     )).all()
     return {int(uid) for uid, over in rows if over} - {int(uid) for uid, over in rows if not over}
 

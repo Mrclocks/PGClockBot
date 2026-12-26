@@ -140,7 +140,7 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
             svc = UserService(
                 bot_user_id=uid,
                 pg_user_id=uid,
-                pg_username=f"u-{uid}-{bytes_}",
+                pg_username=f"u{uid}",
                 shop_id=shop_id,
                 quota_data_limit_bytes=bytes_,
                 quota_synced_at=now if synced else None,

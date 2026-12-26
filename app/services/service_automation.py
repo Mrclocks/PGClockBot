@@ -15,6 +15,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.panel_identity import for_service
 from app.services.pasarguard import failure_text
 from app.db.models import (
     BotUser,
@@ -649,7 +650,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
         return
     from app.services.pasarguard import get_pg, get_pg_for_reseller
 
-    pg = await get_pg_for_reseller(session, row.shop_id) if row.shop_id else get_pg()
+    pg = for_service(await get_pg_for_reseller(session, row.shop_id) if row.shop_id else get_pg(), service)
     info = await pg.get_user_by_id(service.pg_user_id)
     if not isinstance(info, dict):
         return

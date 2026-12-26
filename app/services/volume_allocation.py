@@ -42,6 +42,7 @@ from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.formatting import format_bytes
 from app.services.hand_added import PgCapacityUnreadable, included_by_plan, live_limits_of, read_live_limits
 from app.services.numbers import to_fa_digits
+from app.services.panel_identity import still_on_panel
 from app.services.representative_parent_state import sale_refusal
 from app.services.representative_shares import (
     NOTHING,
@@ -570,7 +571,7 @@ async def record_service_limit(session: AsyncSession, *, shop_id: int, pg_user_i
         .where(
             UserService.shop_id == int(shop_id),
             UserService.pg_user_id == int(pg_user_id),
-            UserService.is_cancelled.is_(False),
+            UserService.is_cancelled.is_(False), still_on_panel(),
         )
         .values(quota_data_limit_bytes=max(0, int(data_limit)))
         .execution_options(synchronize_session=False)

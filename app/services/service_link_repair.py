@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import UserService
 from app.services.db_safe import rollback_quiet
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg, get_pg_for_reseller
 from app.services.service_scope import service_shop_id
 from app.services.subscription_link_store import PanelLink, panel_link
@@ -40,7 +41,7 @@ def lacks_link(service: UserService) -> bool:
 
 async def _panel_client(session: AsyncSession, service: UserService) -> Any:
     shop_id = await service_shop_id(session, service)
-    return await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    return for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
 
 
 async def _read_link(pg: Any, service: UserService) -> PanelLink | None:
@@ -48,10 +49,6 @@ async def _read_link(pg: Any, service: UserService) -> PanelLink | None:
         pg.get_user_by_id(int(service.pg_user_id), use_cache=False), timeout=READ_TIMEOUT_SECONDS
     )
     if not isinstance(user, dict):
-        return None
-    # After a panel is rebuilt the same id can belong to someone else; never hand out that link.
-    if (user.get("username") or "").casefold() != (service.pg_username or "").casefold():
-        logger.warning("link not repaired: panel user has another name service=%s", service.id)
         return None
     return panel_link(user)
 

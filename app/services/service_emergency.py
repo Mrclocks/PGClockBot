@@ -24,6 +24,7 @@ from app.db.models import BotUser, Order, OrderStatus, ServiceEmergency, UserSer
 from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import format_toman, parse_expire
 from app.services.numbers import to_fa_digits
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.provision_gate import ProvisionError, hold_user_change
 from app.services.service_emergency_settings import SHOPS_KEY, EmergencyPolicy, emergency_policy
@@ -80,8 +81,8 @@ async def desk_policy(session: AsyncSession, ui: Mapping[str, Any], shop_id: int
     return emergency_policy(ui, shops_allowed=allowed)
 
 
-async def _panel(session: AsyncSession, shop_id: int | None):
-    return await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+async def _panel(session: AsyncSession, shop_id: int | None, service: UserService):
+    return for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
 
 
 async def shows_button(session: AsyncSession, service: UserService, policy: EmergencyPolicy) -> bool:
@@ -152,7 +153,7 @@ async def _read_panel(session: AsyncSession, service: UserService, shop_id: int 
     # End the read transaction first: none stays open across the panel call.
     await session.commit()
     try:
-        info = await (await _panel(session, shop_id)).get_user_by_id(int(service.pg_user_id), use_cache=False)
+        info = await (await _panel(session, shop_id, service)).get_user_by_id(int(service.pg_user_id), use_cache=False)
     except (PasarGuardError, httpx.HTTPError, TimeoutError) as exc:
         raise EmergencyError(PANEL_DOWN) from exc
     if not isinstance(info, dict) or int(info.get("id") or 0) != int(service.pg_user_id):
@@ -302,7 +303,7 @@ async def _hold_gift(session: AsyncSession, row: ServiceEmergency, target_limit:
         return None  # ``_apply`` closes such a request.
     try:
         return await hold_user_change(
-            session, await _panel(session, row.shop_id), int(service.pg_user_id), shop_id=int(row.shop_id),
+            session, await _panel(session, row.shop_id, service), int(service.pg_user_id), shop_id=int(row.shop_id),
             new_limit=int(target_limit), key=charge_key(int(row.id)),
         )
     except ProvisionError as exc:
@@ -327,7 +328,7 @@ async def _write_panel(session: AsyncSession, row: ServiceEmergency, service: Us
     if await defer_reenable_to_holds(session, [int(service.pg_user_id)]):
         payload.pop("status")
     await session.commit()
-    await (await _panel(session, row.shop_id)).modify_user_by_id(int(service.pg_user_id), payload)
+    await (await _panel(session, row.shop_id, service)).modify_user_by_id(int(service.pg_user_id), payload)
 
 
 async def _finish(session: AsyncSession, row: ServiceEmergency, token: str, *, status: str, now: datetime,
