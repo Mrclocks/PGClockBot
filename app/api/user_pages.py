@@ -109,6 +109,12 @@ def _list_return_from_form(form) -> tuple[str, str | None]:
     return fk, q
 
 
+def _renewed_text(plan_name: str, username: str | None) -> str:
+    """The plan of the renewed service and, on a line of its own, which account it is: several may have one plan."""
+    done = f"سرویس {plan_name} تمدید شد" if plan_name and plan_name != username else "سرویس تمدید شد"
+    return f"{done}\n{username}" if username else done
+
+
 def _redirect_list_form(
     form,
     *,
@@ -723,9 +729,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             action="service_renew",
             reason=reason,
         )
-        return _redirect_list_form(
-            form, ok=f"سرویس {label} تمدید شد", uid=user_id
-        )
+        return _redirect_list_form(form, ok=_renewed_text(label, svc.pg_username), uid=user_id)
 
     @app.post("/users/bulk-message")
     async def users_bulk_message(
@@ -841,7 +845,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             session, staff, action="service_renew", target_type="service", target_id=service_id, reason=reason
         )
         await notify_customers(session, [target], action="service_renew", reason=reason)
-        return _redirect_user(user_id, ok=f"سرویس #{service_id} تمدید شد")
+        return _redirect_user(user_id, ok=_renewed_text("", svc.pg_username))
 
     @app.post("/users/{user_id}/services/{service_id}/extend")
     async def user_service_extend(

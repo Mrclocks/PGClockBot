@@ -69,6 +69,7 @@
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-rows.css?v={{ asset_v('panel-rows.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/toast.css?v={{ asset_v('toast.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/upload-box.css?v={{ asset_v('upload-box.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
@@ -222,7 +223,7 @@
         {# Page flashes stay above the title. When an edit/domain/catalog modal
            is reopening, the same message is shown inside the modal instead. #}
         {% set _principal_modal_open = open_detail|default(false) %}
-        {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{% set ok_lines = (flash_ok | string).split('\n', 1) %}{% if ok_lines | length > 1 %}<span>{{ ok_lines[0] }}<bdi class="toast-sub">{{ ok_lines[1] }}</bdi></span>{% else %}{{ flash_ok }}{% endif %}</div>{% endif %}
         {% if flash_err and not open_edit and not _principal_modal_open %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
         {# «خانه» puts it beside its own notices, as one box. #}
         {% block pg_notice %}{% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}{% endblock %}

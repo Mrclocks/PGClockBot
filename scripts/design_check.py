@@ -58,8 +58,11 @@ GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css", "app/web/static/s
 BLUR = re.compile(r"(?<![\w-])backdrop-filter\s*:\s*([^;}]*)")
 GLASS_TOKENS = ("var(--dock-glass-blur)", "var(--glass-blur)")
 GLASS_HOMES = frozenset(
-    f"app/web/static/{name}.css" for name in ("assistant-button", "miniapp", "panel-ds", "panel-nav-modes", "panel-rows")
+    f"app/web/static/{name}.css" for name in ("assistant-button", "miniapp", "panel-ds", "panel-nav-modes", "panel-rows", "toast")
 )
+
+# A Persian hint with a Latin word or a number in it, inside a left-to-right field, is drawn in the wrong order.
+MIXED_WORDS = re.compile(r"[\u0600-\u06ff].*[A-Za-z0-9@]|[A-Za-z0-9@].*[\u0600-\u06ff]")
 
 # The window of a setting names itself so: ``id="modal-…-settings"`` or the same id handed to the window macro.
 SETTINGS_WINDOW = re.compile(r"\bds_modal\(\s*'[^']*\bsettings\b[^']*'")
@@ -67,7 +70,7 @@ SETTINGS_WINDOW = re.compile(r"\bds_modal\(\s*'[^']*\bsettings\b[^']*'")
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
 STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour",
                           "raw-font-size", "raw-radius", "raw-gap", "raw-space", "list-row", "plain-upload", "raw-gradient",
-                          "raw-glass", "settings-window", "danger-in-fold", "sticky-hover"})
+                          "raw-glass", "settings-window", "danger-in-fold", "sticky-hover", "mixed-placeholder"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -89,6 +92,7 @@ RULE_HELP = {
     "settings-window": "a setting is a page or a row of a page, never a window; a window creates or edits one thing (§3, §6-2)",
     "danger-in-fold": "stopping, blocking or deleting is a capsule of card_actions() that asks its reason in the confirm dialog, not a form in a fold (§4)",
     "sticky-hover": "a phone keeps :hover on what was tapped last; write it inside @media (hover: hover) and (pointer: fine) (§4)",
+    "mixed-placeholder": "in a left-to-right field the hint is all Persian or all Latin; the rest goes in the label or the line under it (§9)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
@@ -131,6 +135,8 @@ class _TemplateScanner(HTMLParser):
         if tag == "form" and "data-confirm-danger" in values and self._stack and "edit-section-body" in self._stack[-1][1]:
             # Directly in the fold: the action is on the person. One in a row of the fold belongs to that row's thing.
             self.findings.append(Finding("danger-in-fold", line, values.get("action", "")))
+        if values.get("dir") == "ltr" and any(MIXED_WORDS.search(part) for part in JINJA_TAG.split(values.get("placeholder", ""))):
+            self.findings.append(Finding("mixed-placeholder", line, values["placeholder"]))
         if tag in ("td", "th") and "dir" in values:
             # A left-to-right cell aligns to the left and reverses any Persian words in it («۳۹ روز»).
             self.findings.append(Finding("cell-direction", line, values["dir"]))

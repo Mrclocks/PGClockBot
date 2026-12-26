@@ -62,6 +62,7 @@
   /* The glass of the panel's phone header and bottom bar, with the same values (panel.css, --dock-glass-*). */
   --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
   --glass-solid: #222226;
+  --toast-glass: rgb(48 48 54 / 0.8);
   --glass-blur: blur(14px) saturate(1.9) brightness(1.12);
   --scrim-blur: blur(6px);
   --glass-line: rgb(255 255 255 / 0.14);
@@ -105,6 +106,7 @@
   --sheet-head-h: 70px;
   --ring: 128px;
   --dock-h: 54px;
+  --toast-ico: 28px;
   --tile: 30px;
   --space-0: 4px;
   --space-1: 8px;
@@ -172,6 +174,7 @@
   --tile-red: #ff383c; --tile-cyan: #00a5cc; --tile-pink: #cb30e0;
   --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
   --glass-solid: #fdfdfe;
+  --toast-glass: rgb(253 253 254 / 0.8);
   --glass-blur: blur(13px) saturate(1.9) brightness(1.03);
   --glass-line: rgb(255 255 255 / 0.65);
   --glass-shadow: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
@@ -251,10 +254,10 @@ svg { flex-shrink: 0; }
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --glass-blur: none; }
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --glass-blur: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); }
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); }
 }
 /* The page fades into its own colour before it reaches the header and the bar, so words under the glass never mix
    with the words on it. */
@@ -1063,15 +1066,20 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 }
 
 /* ---------- toast ---------- */
+/* The panel's passing message (toast.css): the bar's glass with more body, a green tick, the words and what they are about. A refusal is solid. */
 .toast {
   position: fixed; left: calc(var(--safe-left) + var(--space-2)); right: calc(var(--safe-right) + var(--space-2));
-  bottom: calc(var(--nav-h) + var(--nav-bottom) + var(--space-2));
-  z-index: 60; padding: var(--space-1_5) var(--space-2); border-radius: var(--radius);
-  background: var(--fg); color: var(--bg); font-size: var(--fs-3); text-align: center;
-  box-shadow: var(--toast-shadow);
+  bottom: calc(var(--nav-h) + var(--nav-bottom) + var(--space-1_5)); z-index: 60;
+  display: flex; align-items: center; gap: var(--space-1_5); box-sizing: border-box; width: fit-content; min-height: var(--dock-h); margin-inline: auto;
+  padding-block: var(--space-1); padding-inline: var(--space-1_5) var(--space-2_5); border: 1px solid var(--glass-line); border-radius: calc(var(--dock-h) / 2);
+  background: var(--toast-glass); color: var(--fg); box-shadow: var(--glass-shadow), var(--toast-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  font-size: var(--fs-row); font-weight: 600; line-height: 1.5; pointer-events: none;
   animation: fade-in var(--motion-fast) var(--ease-out);
 }
-.toast.is-error { background: var(--danger); color: var(--on-solid); }
+.toast > .toast-ico { flex: none; display: grid; place-items: center; width: var(--toast-ico); height: var(--toast-ico); border-radius: 50%; background: var(--tile-green); color: var(--on-solid); }
+.toast small { display: block; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
+.toast.is-error { padding-inline: var(--space-2_5); background: var(--danger); color: var(--on-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
