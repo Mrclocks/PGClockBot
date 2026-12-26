@@ -99,7 +99,7 @@ class RecoveryFixture(unittest.IsolatedAsyncioTestCase):
         self.shop_token = set_shop_reseller_id(None)
         self.pg = FakePanel()
         self.stuck_notice = AsyncMock()
-        self.patches = [
+        patches = [
             patch("app.services.orders.get_pg", return_value=self.pg),
             patch("app.services.pasarguard.get_pg", return_value=self.pg),
             patch("app.services.loyalty.consume_loyalty_discount_for_order", AsyncMock()),
@@ -107,12 +107,12 @@ class RecoveryFixture(unittest.IsolatedAsyncioTestCase):
             patch("app.services.notifications.notify_approved_delivery_stuck", self.stuck_notice),
             patch("app.bot.create_bot", return_value=SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))),
         ]
-        for p in self.patches:
+        for p in patches:
             p.start()
+            # A cleanup, not a teardown: a subclass that patches the same name undoes its own patch first.
+            self.addCleanup(p.stop)
 
     async def asyncTearDown(self) -> None:
-        for p in reversed(self.patches):
-            p.stop()
         reset_shop_reseller_id(self.shop_token)
         await self.session.close()
         await self.engine.dispose()

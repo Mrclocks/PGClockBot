@@ -37,6 +37,12 @@ CREATED = {"id": 9, "username": "u9", "subscription_url": "https://x/sub/t"}
 
 
 class StaffApprovalTestCase(UndeliveredPaidOrderTestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        # The panel imports its pages here. Imported under this class's patches, they would keep the mocks.
+        app_module.create_api_app()
+
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.buyer_notice = AsyncMock()
