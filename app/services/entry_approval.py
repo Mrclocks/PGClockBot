@@ -284,6 +284,20 @@ async def resolve_gate(
     return _state_of(row, config)
 
 
+async def is_request_expected(session: AsyncSession, user: BotUser, *, shop_key: int) -> bool:
+    """True while an entry request of ``user`` waits for the admins or will reach them.
+
+    Reads only: the request itself is opened by :func:`resolve_gate`.
+    """
+    config = await gate_config(session, shop_key)
+    if config is None or not config.enabled or (user.role or Role.USER.value) != Role.USER.value:
+        return False
+    row = await _load(session, int(user.id), shop_key)
+    if row is not None:
+        return row.status == STATUS_PENDING
+    return await _exemption(session, user, shop_key, config) is None
+
+
 async def claim_admin_notice(session: AsyncSession, approval_id: int) -> bool:
     """True for exactly one caller per pending request: that caller tells the admins."""
     result = await session.execute(

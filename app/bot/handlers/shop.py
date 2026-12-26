@@ -94,6 +94,7 @@ from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
     application_notice_card,
+    send_review_card,
     send_to_platform_admins,
 )
 
@@ -2139,12 +2140,11 @@ async def pay_wallet_cb(
                 stage, app_id, db_user, order=order,
                 error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
             ))
-            notice_kb = (
-                reseller_card_markup(db_user.id)
-                if approved
-                else notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-            )
-            await send_to_platform_admins(callback.bot, card, markup=notice_kb)
+            if approved:
+                await send_to_platform_admins(callback.bot, card, markup=reseller_card_markup(db_user.id))
+            else:
+                review_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
+                await send_review_card(session, callback.bot, card, app_id=app_id, markup=review_kb)
         return
 
     # Clear pay buttons on the checkout bubble; delivery carries the full success card.

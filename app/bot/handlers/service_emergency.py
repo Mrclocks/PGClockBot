@@ -11,7 +11,7 @@ import logging
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -20,12 +20,13 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ServiceEmergency, UserService
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_toman
-from app.services.emergency_notices import APPLIED_TEXT, tell_customer
+from app.services.emergency_notices import APPLIED_TEXT, remove_staff_cards, staff_outcome_text, tell_customer
 from app.services.notifications import notify_service_emergency
 from app.services.numbers import to_fa_digits
 from app.services.service_emergency import (
     STATUS_APPLIED,
     STATUS_LABELS,
+    STATUS_REJECTED,
     EmergencyError,
     approve_emergency,
     desk_policy,
@@ -112,6 +113,9 @@ async def emergency_request(callback: CallbackQuery, session: AsyncSession, db_u
 async def _alert_staff(bot: Bot, session: AsyncSession, row: ServiceEmergency) -> None:
     try:
         await notify_service_emergency(bot, session, row)
+        # Another admin may have decided while the alert was still going out to the others.
+        await session.refresh(row)
+        await remove_staff_cards(session, row, bot=bot)
     except (TelegramAPIError, OSError):
         # The request is saved and listed on the web page; only the alert is lost.
         logger.warning("emergency staff alert failed request=%s", row.id, exc_info=True)
@@ -139,8 +143,14 @@ async def emergency_decide(
     except EmergencyError as exc:
         await callback.answer(str(exc), show_alert=True)
         return
-    await callback.answer(STATUS_LABELS.get(row.status, row.status))
+    try:
+        await callback.answer(STATUS_LABELS.get(row.status, row.status))
+    except TelegramAPIError:
+        # A slow panel outlives the tap; the decision is saved, so the customer still hears about it.
+        logger.warning("emergency decision toast not shown request=%s", row.id, exc_info=True)
     await tell_customer(session, row)
-    if callback.message:
-        status = html.escape(STATUS_LABELS.get(row.status, row.status))
-        await safe_edit_text(callback.message, f"🆘 سرویس اضطراری #{int(row.id)}: <b>{status}</b>")
+    if row.status in (STATUS_APPLIED, STATUS_REJECTED):
+        tapped = callback.message if isinstance(callback.message, Message) else None
+        await remove_staff_cards(session, row, bot=callback.bot, tapped=tapped)
+    elif callback.message:
+        await safe_edit_text(callback.message, staff_outcome_text(row))
