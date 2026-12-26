@@ -66,6 +66,7 @@ from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.reservation_pages import register_reservation_pages
 from app.api.restore_gate_middleware import register_restore_gate
+from app.api.restore_review_pages import register_restore_review_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.service_hold_pages import register_service_hold_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
@@ -1747,6 +1748,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
     register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_hold_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_restore_review_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_users_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_reset_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)

@@ -10,6 +10,7 @@ from app.cli.output import CliError, err
 
 # Kept in step with ProxyRoute; listed here so building the parser does not import aiogram.
 PROXY_ROUTES = ("telegram", "panel", "payment")
+RESTORE_COMMANDS = frozenset({"restore", "restore-check", "restore-review"})
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     chk = sub.add_parser("restore-check", help="Show what restoring a backup will do here")
     chk.add_argument("backup_id", help="Backup id or file name in data/backups/")
 
+    rev_end = sub.add_parser("restore-review", help="After a restore: show what waits for the owner, or start work")
+    rev_end.add_argument("--finish", action="store_true", help="Start sales and background work now")
+
     off = sub.add_parser("two-factor-off", help="Turn off the second login step (lost phone); default: the owner")
     off.add_argument("username", nargs="?", default="", help="Web username of a shop owner or staff member")
     opn = sub.add_parser("backup-open", help="Open an encrypted backup (.zip.enc) with its passphrase")
@@ -102,6 +106,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Machine-readable JSON report",
     )
     return p
+
+
+def _run_restore(ctx: CliContext, args: argparse.Namespace) -> int:
+    from app.cli import backup_cmds  # deferred like every command: keeps `pgclock status` fast
+
+    if args.command == "restore-check":
+        return backup_cmds.cmd_restore_check(ctx, name=args.backup_id)
+    if args.command == "restore-review":
+        return backup_cmds.cmd_restore_review(ctx, finish=bool(args.finish))
+    return backup_cmds.cmd_restore(
+        ctx, backup_id=args.backup_id, yes=bool(args.yes), restore_env=bool(args.env), restart=not bool(args.no_restart),
+    )
 
 
 def _run_proxy(ctx: CliContext, args: argparse.Namespace) -> int:
@@ -181,20 +197,8 @@ def main(argv: list[str] | None = None) -> int:
                 note=args.note,
                 include_env=bool(args.with_env) and not bool(args.no_env),
             )
-        if cmd == "restore":
-            from app.cli.backup_cmds import cmd_restore
-
-            return cmd_restore(
-                ctx,
-                backup_id=args.backup_id,
-                yes=bool(args.yes),
-                restore_env=bool(args.env),
-                restart=not bool(args.no_restart),
-            )
-        if cmd == "restore-check":
-            from app.cli.backup_cmds import cmd_restore_check
-
-            return cmd_restore_check(ctx, name=args.backup_id)
+        if cmd in RESTORE_COMMANDS:
+            return _run_restore(ctx, args)
         if cmd == "two-factor-off":
             from app.cli.login_cmds import cmd_two_factor_off
 

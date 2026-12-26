@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, empty_state, row_actions, act_label %}
+{% block title %}بررسی بعد از بازیابی{% endblock %}
+
+{# One answer to one question. ``confirm`` says what will happen. #}
+{% macro choice(question, value, label, icon_name, confirm, look='btn-ghost') %}
+<form method="post" action="/restore-review/decide" data-confirm="{{ confirm }}" data-confirm-title="{{ label }}" data-confirm-label="{{ label }}"{% if 'danger' in look %} data-confirm-danger="1"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="key" value="{{ question.key }}">
+  <input type="hidden" name="choice" value="{{ value }}">
+  <button class="btn {{ look }} btn-sm" type="submit">{{ icon(icon_name, 'btn-ico') }}{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% block content %}
+{% call(slot) page_header('refresh', 'بررسی بعد از بازیابی', help='backup') %}
+  {%- if slot == 'primary' %}
+  <form method="post" action="/restore-review/check">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn" type="submit">{{ act_label('بررسی دوباره', icon_name='refresh') }}</button>
+  </form>
+  {%- elif slot == 'more' %}
+  <form method="post" action="/restore-review/finish" data-confirm="فروش و کارهای خودکار همین حالا شروع می‌شود و موردهای باز همان‌طور می‌مانند." data-confirm-title="شروع کار بدون پاسخ" data-confirm-label="شروع کار" data-confirm-danger="1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-ghost" type="submit">{{ icon('play', 'more-ico') }}شروع کار بدون پاسخ</button>
+  </form>
+  {%- endif %}
+{% endcall %}
+{% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+{% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
+{% if panel_down %}<div class="flash warn" role="status">پاسارگارد جواب نمی‌دهد. <a href="/settings?tab=bot">اتصال پنل</a> را درست کنید؛ بررسی خودش ادامه پیدا می‌کند.</div>{% endif %}
+<p class="muted page-intro">تا پایان بررسی، فروش و کارهای خودکار متوقف است. اگر موردی نماند، خودکار شروع می‌شود.</p>
+
+{% if questions %}
+<div class="card card-flush">
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap">
+    <thead><tr><th>مورد</th><th>توضیح</th><th>وضعیت</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ questions | length | num }} مورد</span></th></tr></thead>
+    <tbody>
+    {% for q in questions %}
+      <tr>
+      {% if q.kind == 'missing' %}
+        <td class="li-title"><bdi dir="ltr">{{ q.name }}</bdi></td>
+        <td class="li-sub cell-wrap"><span>{{ 'بعد از بکاپ حذف شده بود' if q.was_deleted else 'حسابش در پنل نیست' }}</span>{% if q.services %}<span>{{ q.services | num }} سرویس</span>{% endif %}</td>
+        <td class="li-badge"><span class="badge err">حذف‌شده از پنل</span></td>
+        <td class="col-actions">{% call row_actions() %}
+          {{ choice(q, 'rebuild', 'بازسازی نماینده', 'refresh', 'حساب «' ~ q.name ~ '» با همان نام و رمز دوباره ساخته می‌شود و مشتری‌هایش به آن برمی‌گردند. حجم و لینک مشتری‌ها تغییر نمی‌کند.', 'btn-primary') }}
+          {{ choice(q, 'keep', 'همین‌طور بماند', 'check', 'این نماینده در ربات می‌ماند ولی تا حسابش ساخته نشود نمی‌تواند بفروشد.') }}
+        {% endcall %}</td>
+      {% elif q.kind == 'ended' %}
+        <td class="li-title"><bdi dir="ltr">{{ q.name }}</bdi></td>
+        <td class="li-sub cell-wrap">در بکاپ دوره‌اش تمام شده ولی در پنل روشن است؛ شاید بعد از بکاپ تمدید کرده</td>
+        <td class="li-badge"><span class="badge warn">پایان دوره</span></td>
+        <td class="col-actions">{% call row_actions() %}
+          {{ choice(q, 'grace', '۳ روز مهلت', 'clock', '«' ~ q.name ~ '» سه روز دیگر باز می‌ماند تا دوره‌اش را درست کنید.', 'btn-primary') }}
+          {{ choice(q, 'cut', 'قطع شود', 'pause', 'نماینده «' ~ q.name ~ '» و مشتری‌هایش تا تمدید قطع می‌شوند.', 'btn-danger') }}
+        {% endcall %}</td>
+      {% else %}
+        <td class="li-title">سفارش‌های باز</td>
+        <td class="li-sub cell-wrap"><span>در بکاپ باز است ولی پنل انجامش داده</span><span dir="ltr">{{ q.shown }}</span></td>
+        <td class="li-badge"><span class="badge warn">{{ q.rows | length | num }} مورد</span></td>
+        <td class="col-actions">{% call row_actions() %}
+          {{ choice(q, 'done', 'انجام‌شده حساب شود', 'check', 'این موردها بسته می‌شوند و دوباره روی سرویس‌ها اعمال نمی‌شوند.', 'btn-primary') }}
+          {{ choice(q, 'again', 'دوباره انجام شود', 'refresh', 'ممکن است بعضی سرویس‌ها دو بار تمدید شوند.') }}
+        {% endcall %}</td>
+      {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% elif not panel_down %}
+<div class="card">{{ empty_state('در حال مقایسه با پنل' if not is_checked else 'موردی نمانده', 'refresh', hint='چند لحظهٔ دیگر «بررسی دوباره» را بزنید.') }}</div>
+{% endif %}
+
+{% if carried or not has_facts %}
+<div class="card">
+  <h2>بعد از بکاپ</h2>
+  <ul class="muted">
+    <li>کیف پول‌ها و سفارش‌ها همان لحظهٔ بکاپ هستند.</li>
+    {% if carried.periods %}<li>دورهٔ تازهٔ {{ carried.periods | num }} نماینده نگه داشته شد.</li>{% endif %}
+    {% if carried.finished %}<li>{{ carried.finished | num }} کار که قبلاً انجام شده بود، دوباره انجام نمی‌شود.</li>{% endif %}
+    {% if carried.newer_representatives %}<li>{{ carried.newer_representatives | num }} نماینده بعد از بکاپ ساخته شده بود و در ربات نیست.</li>{% endif %}
+    {% if carried.has_newer_services %}<li>سرویس‌هایی که بعد از بکاپ فروخته شده در پنل هستند ولی در ربات نیستند؛ از «ورود سرویس‌ها» اضافه‌شان کنید.</li>{% endif %}
+    {% if not has_facts %}<li>اطلاعات قبلی این سرور خوانده نشد؛ فقط بکاپ با پنل مقایسه می‌شود.</li>{% endif %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

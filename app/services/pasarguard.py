@@ -964,6 +964,14 @@ class PasarGuardClient:
             params={"admin_username": admin_username},
         )
 
+    async def set_owner_in_bulk(self, user_ids: list[int], admin_username: str) -> Any:
+        """Move these users to an admin in one panel transaction; one unknown id refuses them all."""
+        if not user_ids:
+            raise ValueError("a bulk change without users would reach every user")
+        return await self.request(
+            "PUT", "/api/users/bulk/set_owner", json={"ids": user_ids, "admin_username": admin_username}
+        )
+
     async def get_node_usage(self, node_id: int, **query: Any) -> Any:
         return await self.request("GET", "/api/node/usage", params={"node_id": node_id, **query})
 

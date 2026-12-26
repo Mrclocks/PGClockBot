@@ -27,6 +27,7 @@ from app.services.restore_journal import (
     roll_back,
     save_journal,
 )
+from app.services.restore_review import undo_review
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ def _roll_back_at_boot(journal: RestoreJournal, message: str) -> bool:
     except Exception:  # noqa: BLE001 - the journal stays; the next start tries again
         logger.exception("rollback of an interrupted restore failed (attempt %s)", journal.rollback_attempts)
         return True
+    undo_review(journal.restore_id, data_dir=backup_mod.DATA_DIR)
     _discard(journal)
     backup_mod._finish_restore_error(message, safety_id=journal.safety_id)
     logger.warning("restore %s rolled back at start", journal.restore_id)
