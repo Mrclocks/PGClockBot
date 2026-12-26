@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 from app import config
 from app.api.restore_gate_middleware import register_restore_gate
 from app.db.models import (
+    AccountHold,
     BotUser,
     Order,
     OrgPrincipal,
@@ -323,7 +324,7 @@ class FinishedWorkTests(ReviewCase):
         assert (await self._states())[0] == "reserved"
 
 
-class RebuildTests(ReviewCase):
+class RebuildCase(ReviewCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         for user_id, used in ((11, 18), (12, 12)):
@@ -334,6 +335,8 @@ class RebuildTests(ReviewCase):
         del self.panel.admins["Shop_One"]
         start_review(None, restore_id="r", data_dir=self.data_dir)
 
+
+class RebuildTests(RebuildCase):
     async def test_the_representative_comes_back_with_its_customers_and_used_volume(self):
         assert await self.review() is False
         assert read_review()["questions"][0]["services"] == 2
@@ -379,6 +382,48 @@ class RebuildTests(ReviewCase):
             profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.pg_admin_username == "Shop_One"))
         assert decrypt_secret(profile.pg_admin_password_enc) == self.panel.admins["Shop_One"]["password"]
         assert profile.pg_api_key_enc is None
+
+
+class RebuildOfStoppedShopTests(RebuildCase):
+    """A shop that was off in the backup must not come back selling."""
+
+    async def _rebuild(self) -> dict:
+        assert await self.review() is False
+        assert await self.decide("missing:Shop_One", "rebuild") is True
+        return self.panel.admins["Shop_One"]
+
+    async def test_an_ended_period_stays_ended(self):
+        await self.set_sub(access_status="expired", expired_at=NOW - timedelta(days=1), expires_at=NOW - timedelta(days=1))
+        assert (await self._rebuild())["status"] == "disabled"
+        assert (await self.sub()).access_pending is True
+
+    async def test_a_shop_without_balance_stays_suspended(self):
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).where(ResellerProfile.pg_admin_username == "Shop_One")
+                                  .values(billing_suspended_at=NOW, billing_access_pending=False))
+            await session.commit()
+        assert (await self._rebuild())["status"] == "disabled"
+        async with self.Session() as session:
+            pending = await session.scalar(select(ResellerProfile.billing_access_pending)
+                                           .where(ResellerProfile.pg_admin_username == "Shop_One"))
+        assert pending is True
+
+    async def test_a_shop_the_owner_closed_stays_closed(self):
+        async with self.Session() as session:
+            session.add(AccountHold(kind="shop", target_user_id=self.shop.shop_id, scope_shop_id=self.shop.shop_id, pg_admin_username="Shop_One",
+                                    status="held", admin_state="skipped"))
+            await session.commit()
+        assert (await self._rebuild())["status"] == "disabled"
+
+    async def test_a_running_shop_comes_back_running(self):
+        assert (await self._rebuild())["status"] == "active"
+
+
+def test_a_second_restore_never_takes_restored_data_for_the_live_one(data_dir):
+    """The live data was unreadable before the first restore; what the second one replaces is only that backup."""
+    start_review(None, restore_id="first", data_dir=data_dir)
+    start_review({"periods": {"a": {}}}, restore_id="second", data_dir=data_dir)
+    assert read_review()["facts"] is None
 
 
 def test_a_rolled_back_restore_brings_the_open_review_before_it_back(data_dir):
