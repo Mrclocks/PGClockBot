@@ -17,6 +17,11 @@ assert.notEqual(problemOf(cards, { id: "c", number: "603799" }), "");
 assert.notEqual(problemOf(cards, { id: "c", number: "6037991234567890" }), "", "one card is not kept twice");
 assert.equal(problemOf(cards, { id: "a", number: "6037991234567890" }), "", "a card is not its own twin");
 
+const old = [{ id: "o", number: "12345678" }];
+assert.equal(problemOf(old, { id: "o", number: "12345678", enabled: false }), "", "a card with an old short number can be switched off");
+assert.notEqual(problemOf(old, { id: "o", number: "123456789" }), "", "but not changed to another wrong number");
+assert.notEqual(problemOf([], { id: "n", number: digitsOf("120570000000000000000001") }), "", "a longer number is refused, not cut");
+
 const changed = withCard(cards, { id: "b", number: "6104331234567891" });
 assert.deepEqual(changed.map((c) => [c.id, c.sort]), [["a", 0], ["b", 1]]);
 assert.equal(changed[0].enabled, false, "another card keeps its switch");
