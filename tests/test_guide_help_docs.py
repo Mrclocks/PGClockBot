@@ -31,6 +31,15 @@ class GuideCatalogTests(unittest.TestCase):
         href = gc.help_href("plans")
         self.assertTrue(href.startswith("/help/plans"))
 
+    def test_every_guide_page_asks_for_its_font_before_its_text(self):
+        """A font that comes after the text breaks the lines anew and moves the page."""
+        guide = ROOT / "app" / "web" / "static" / "guide"
+        for page in guide.rglob("index.html"):
+            with self.subTest(page=page.parent.name):
+                head = page.read_text(encoding="utf-8").split("</head>", 1)[0]
+                fonts = re.findall(r'<link rel="preload" href="([^"]+)" as="font"', head)
+                self.assertEqual([(page.parent / font).resolve().is_file() for font in fonts], [True])
+
     def test_built_guide_present(self):
         guide = ROOT / "app" / "web" / "static" / "guide"
         self.assertTrue((guide / "index.html").is_file())
