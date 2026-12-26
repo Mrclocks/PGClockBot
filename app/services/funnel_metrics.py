@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from itertools import pairwise
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -18,9 +17,6 @@ from app.db.models import (
     OrderStatus,
 )
 from app.services.demo_users import non_demo_customer
-
-logger = logging.getLogger(__name__)
-
 
 FUNNEL_STEPS = (
     "shop_open",
@@ -51,27 +47,17 @@ async def record_funnel_event(
     key = (idempotency_key or "").strip()
     if not key:
         key = f"{step}:{user_id or 0}:{plan_id or 0}:{order_id or 0}:{int(datetime.now(timezone.utc).timestamp())}"
-    existing = (
-        await session.execute(select(FunnelEvent.id).where(FunnelEvent.idempotency_key == key))
-    ).scalar_one_or_none()
-    if existing:
-        return
-    session.add(
-        FunnelEvent(
+    # One statement, so two requests at once record it once and neither breaks the caller's transaction.
+    await session.execute(
+        insert(FunnelEvent).values(
             step=step,
             user_id=int(user_id) if user_id else None,
             reseller_id=int(reseller_id) if reseller_id else None,
             plan_id=int(plan_id) if plan_id else None,
             order_id=int(order_id) if order_id else None,
             idempotency_key=key[:128],
-        )
+        ).on_conflict_do_nothing(constraint="uq_funnel_events_idem")
     )
-    try:
-        # A savepoint, so a lost race on the unique key leaves the caller's transaction alone.
-        async with session.begin_nested():
-            await session.flush()
-    except IntegrityError:
-        logger.debug("funnel event %s already recorded", key, exc_info=True)
 
 
 async def funnel_summary(
