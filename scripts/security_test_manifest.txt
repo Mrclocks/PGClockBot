@@ -4,6 +4,7 @@
 tests/test_connection_monitor_catalog.py
 tests/test_connection_monitor_subscription.py
 tests/test_connection_monitor_subscription_migration.py
+tests/test_panel_identity.py
 tests/test_connection_monitor_config.py
 tests/test_xray_probe.py
 tests/test_connection_probe.py
@@ -1154,4 +1155,3 @@ tests/test_loyalty_tier_counts.py
 tests/test_hand_added_limits.py
 tests/test_carry_unused_volume.py
 tests/test_owner_capacity_budget.py
-tests/test_panel_identity.py
