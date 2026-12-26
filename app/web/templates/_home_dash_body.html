@@ -19,9 +19,7 @@
   </div>
   {% endif %}
 
-  {% call(slot) page_header('home', 'خانه', phone=false, note=today_label|default('')) %}
-  {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
-  {% endcall %}
+  {{ page_header('home', 'خانه', phone=false, note=today_label|default('')) }}
 
   {% from "_home_widgets.html" import glance, status_tiles, update_notice, connection_banner, sales_card, shortcut_tiles, account_card, setup_steps_card %}
   {{ update_notice(update if update is defined else none) }}

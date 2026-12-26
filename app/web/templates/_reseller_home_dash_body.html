@@ -14,9 +14,7 @@
 </div>
 {% endif %}
 
-{% call(slot) page_header('home', 'خانه', phone=false, note=today_label|default('')) %}
-  {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
-  {% endcall %}
+{{ page_header('home', 'خانه', phone=false, note=today_label|default('')) }}
 {{ install_card() }}
 
 {% if bot_setup_needed %}

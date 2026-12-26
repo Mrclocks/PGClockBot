@@ -2294,7 +2294,8 @@ a.btn.btn-danger {
   flex: 0 0 auto;
   margin: 0;
 }
-.page-more-btn { display: none; }
+/* iOS paints a button that states no colour in its own blue. */
+.page-more-btn { display: none; color: var(--foreground); }
 /* Beside an open card the header keeps its main button, and the rest are behind «⋯» as on a phone. */
 .page-head .page-head-actions.is-short > .page-more-btn {
   display: grid; place-items: center; flex: 0 0 auto; width: var(--dock-h); padding: 0; border-radius: 50%; color: var(--foreground);
@@ -8308,6 +8309,7 @@ td.cell-wrap { white-space: normal; }
 #plan-category-board .plan-cat-actions .row-actions-toggle--label { display: none; }
 #plan-category-board .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
 .plan-cat-note { margin: var(--space-0) 0 0; padding-inline: var(--card-pad); font-size: var(--fs-2); color: var(--muted-fg); }
+.plan-cat-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1_5); }
 .plan-cat-add-btn {
   display: flex;
   align-items: center;
@@ -8322,6 +8324,7 @@ td.cell-wrap { white-space: normal; }
   font: inherit;
   font-size: var(--fs-3);
   font-weight: var(--btn-fw);
+  text-decoration: none;
   cursor: pointer;
 }
 .plan-cat-add-btn .ico { width: 16px; height: 16px; }

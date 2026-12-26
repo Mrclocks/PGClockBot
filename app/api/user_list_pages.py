@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.user_pages import redirect_to_opener
 from app.db.models import BotUser, Role
 from app.services.account_block import set_account_block
-from app.services.service_hold_access import may_hold_services
+from app.services.service_holds import count_held_services
 from app.services.account_hold_actions import customer_hold_rows
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
 from app.services.color_tags import color_tag_meta
@@ -148,7 +148,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
                 "can_manage_users": is_explicit_owner_staff(staff),
-                "can_hold_services": may_hold_services(staff),
+                "held_services": await count_held_services(session, staff),
                 # Shop scope ∧ PasarGuard users.* ACL (same axis as /pg/users).
                 "can_pg_create": bool(pg_acts.get("create")),
                 "can_pg_update": bool(pg_acts.get("update")),

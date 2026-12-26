@@ -1,0 +1,61 @@
+/* The two sizes of the phone bar as pictures to choose from (_settings_mobile_bar.html). */
+.bar-sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); max-width: 420px; margin-block-end: var(--space-2); }
+.ds .bar-size {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  background: var(--fill);
+  cursor: pointer;
+}
+.bar-size input { position: absolute; opacity: 0; pointer-events: none; }
+.ds .bar-size:has(input:checked) { background: var(--sel-bg); box-shadow: inset 0 0 0 2px var(--brand); }
+.bar-size:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* A phone's page in small: three rows and the bar under them. */
+.bar-size-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  box-sizing: border-box;
+  height: 104px;
+  padding: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--inner-radius);
+  background: var(--background);
+}
+.bar-size-line { flex: 0 0 16px; border-radius: var(--r-tile); background: var(--bg-card); }
+/* The bar at half its size, with its own measures: what is picked is what comes. */
+.bar-size-bar {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  right: var(--space-1);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  width: calc(2 * (100% - 2 * var(--space-1)));
+  height: var(--dock-h);
+  padding: var(--dock-pad-in);
+  border-radius: var(--control-radius);
+  background: var(--bg-card);
+  box-shadow: var(--dock-shadow);
+  transform: scale(0.5);
+  transform-origin: right bottom;
+}
+.bar-size-bar[data-size="compact"] { width: 240px; }
+.bar-size-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-hair); min-width: 0; border-radius: var(--control-radius); color: var(--foreground); }
+.bar-size-item.is-on { background: var(--sel-soft); color: var(--sel-fg-nav); }
+.bar-size-item .nav-ico { width: var(--dock-ico); height: var(--dock-ico); }
+.bar-size-bar[data-size="compact"] .nav-ico { transform: scale(var(--dock-ico-grow)); }
+.bar-size-name { max-width: 100%; overflow: hidden; font-size: var(--dock-label-fs); line-height: var(--dock-label-lh); text-overflow: ellipsis; white-space: nowrap; }
+.bar-size-foot { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-0) var(--space-1); }
+.bar-size-text { display: flex; flex-direction: column; min-width: 0; }
+.bar-size-text strong { font-size: var(--fs-3); font-weight: 600; line-height: 1.4; }
+.bar-size-text small { font-size: var(--fs-1); line-height: 1.4; }
+.bar-size-mark { display: grid; flex: 0 0 auto; place-items: center; box-sizing: border-box; width: 22px; height: 22px; border: 2px solid var(--muted-fg); border-radius: 50%; color: transparent; }
+.bar-size:has(input:checked) .bar-size-mark { border-color: var(--brand); background: var(--brand); color: var(--btn-main-fg); }
+.bar-size-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

@@ -231,7 +231,7 @@
 
     {# Phone bottom bar: the panel's areas, or the pages the owner chose for it (app/services/mobile_bar.py). #}
     {% if nav_view %}
-    <div class="bottom-dock" data-bottom-dock>
+    <div class="bottom-dock{% if bar_look and bar_look.compact %} is-compact{% endif %}" data-bottom-dock>
       <nav class="bottom-dock-bar" aria-label="بخش‌های پنل">
         {%- for item in nav_view.bar['items'] %}
         <a href="{{ item.href }}" class="bottom-dock-item{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
