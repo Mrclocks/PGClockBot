@@ -444,6 +444,11 @@ class Payment(Base):
             postgresql_where=text("status = 'pending' AND receipt_at IS NOT NULL"),
         ),
         Index("ix_payments_wallet_shop_amount", "wallet_shop_id", "amount", "created_at"),
+        # Receipts of one amount waiting for a decision, newest first: the match suggestions beside a receipt.
+        Index(
+            "ix_payments_pending_amount", "amount", text("created_at DESC"),
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
