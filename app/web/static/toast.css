@@ -1,0 +1,32 @@
+/* «It is done» (DESIGN_SYSTEM.md §6-3): one small glass capsule at the foot of the screen that goes by itself, wherever the answer
+   came from: a form (.flash.ok, panel_ok_flash.js), a file (.upload-toast, panel.js) or a setting that saves itself (.save-toast,
+   settings-autosave.js). The glass is the bottom bar's with more body, so its words never mix with the list behind them. */
+:root { --toast-ico: 28px; }
+.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast {
+  position: fixed; z-index: 5000; inset-inline: var(--space-2); bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
+  display: flex; align-items: center; gap: var(--space-1_5);
+  box-sizing: border-box; width: fit-content; max-width: min(420px, calc(100vw - 2 * var(--space-2))); min-height: var(--dock-h);
+  margin: 0 auto; padding-block: var(--space-1); padding-inline: var(--space-1_5) var(--space-2_5);
+  border: var(--dock-line) solid var(--dock-glass-line); border-radius: calc(var(--dock-h) / 2);
+  background: var(--toast-glass); color: var(--foreground); box-shadow: var(--dock-glass-highlight), var(--menu-shadow);
+  -webkit-backdrop-filter: var(--dock-glass-blur); backdrop-filter: var(--dock-glass-blur);
+  font-size: var(--fs-row); font-weight: 600; line-height: 1.5; text-align: start;
+  pointer-events: none; animation: upload-toast-in var(--motion-fast) ease both;
+}
+:is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast) > .flash-ico { order: -1; flex: none; width: var(--toast-ico); height: var(--toast-ico); margin: 0; }
+:is(.upload-toast, .save-toast) > .flash-ico { background: var(--tile-green); }
+:is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast) > .flash-ico svg { width: 16px; height: 16px; }
+.toast-sub { display: block; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
+
+/* With a way back, or a refusal that stays until it is read: this one is pressed, so it takes the touch. */
+.save-toast { pointer-events: auto; }
+.save-toast > button { flex: none; min-height: 44px; margin-block: calc(-1 * var(--space-1)); margin-inline-start: auto; padding: 0 var(--space-1); border: 0; background: none; color: var(--brand-fg); font: inherit; cursor: pointer; }
+.save-toast > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* A refusal is solid: it is read, not glanced at. */
+.save-toast[data-tone="err"] { background: var(--menu-bg); color: var(--destructive); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Above the bottom bar, not over it. */
+@media (max-width: 900px) {
+  html:has(.bottom-dock) :is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); }
+}
+@media (prefers-reduced-motion: reduce) { .main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast { animation: none; } }

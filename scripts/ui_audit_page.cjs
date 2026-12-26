@@ -8,7 +8,8 @@ function measureLayout() {
   const FONTS = [12, 13, 15, 16, 17, 22, 28, 34, 64], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
   // A button that is a row of a card or of the «⋯» window has at least the height of such a row.
   const CARD_ROW = 48;
-  const isCardRow = (el) => Boolean(el.closest('.card-rows'));
+  // A button at the foot of a card's box (card_row_act) is a button, not a row.
+  const isCardRow = (el) => Boolean(el.closest('.card-rows')) && !el.closest('.card-row-act');
   const CARD_GAP = 20, CARD_PAD = 16;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();

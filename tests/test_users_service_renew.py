@@ -6,6 +6,7 @@ import html
 import re
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -96,3 +97,29 @@ class CardServiceRenewTests(RoutesHarness):
         forms = await self.forms({**SHOP_SESSION, "permissions": ["dashboard"]})
         self.assertIn("svc11", self.page)
         self.assertEqual(forms, [])
+
+    @patch("app.services.user_card.customer_service_actions", return_value={"update": True})
+    async def test_renew_stands_in_the_box_of_its_service_and_is_the_main_button_only_when_it_is_due(self, _actions: object) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            for service_id, left in ((11, timedelta(hours=20)), (12, timedelta(days=60))):
+                service = await session.get(UserService, service_id)
+                service.quota_status, service.quota_synced_at = "active", datetime.now(timezone.utc)
+                service.quota_expire_at = datetime.now(timezone.utc) + left
+            await session.commit()
+        forms = {re.search(r'name="service_id" value="(\d+)"', form)[1]: form for form in await self.forms()}
+        self.assertEqual({service: "btn-pale" in form for service, form in forms.items()}, {"11": False, "12": True})
+        for name in ("svc11", "svc12"):
+            box = next(part for part in self.page.split('class="card-rows"') if name in part)
+            self.assertIn("/quick-renew", box)
+
+    async def test_the_answer_names_the_renewed_account(self) -> None:
+        with (
+            patch("app.api.user_pages.staff_user_actions", return_value={"update": True}),
+            patch("app.services.bot_user_admin.admin_renew_service"),
+            patch("app.api.user_pages.notify_customers"),
+        ):
+            answer = await self.call(OWNER_SESSION, "POST", f"/users/{CUSTOMER}/quick-renew", data={"service_id": "11", "reason": "درخواست مشتری"})
+        said = parse_qs(urlsplit(answer.headers["location"]).query)
+        self.assertEqual(said.get("ok"), ["سرویس ماهانه تمدید شد\nsvc11"], said)
+        page = (await self.call(OWNER_SESSION, "GET", answer.headers["location"])).text
+        self.assertIn('<bdi class="toast-sub">svc11</bdi>', page)
