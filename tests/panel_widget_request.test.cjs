@@ -218,3 +218,16 @@ test('a fragment without its own notice leaves the shell notice in place', () =>
   assert.equal(api.keepFreshConnectionNotice(doc, { querySelector: () => null }), 0);
   assert.deepEqual(notices, [shellNotice]);
 });
+
+test('a part that did not change stays the element it was; a changed part is the fresh one', () => {
+  const part = (name, text) => ({ name, text, isEqualNode(other) { return other.name === name && other.text === text; } });
+  const shell = { children: [part('head', 'خانه'), part('sales', '…')] };
+  const fresh = { children: [part('head', 'خانه'), part('notice', 'قطع'), part('sales', '۲۰')] };
+  fresh.children.forEach((item, at) => { item.replaceWith = (old) => { fresh.children[at] = old; }; });
+  const [head] = shell.children;
+  const [, notice, sales] = fresh.children;
+  harness(async () => ({})).api.keepSameParts(shell, fresh);
+  assert.equal(fresh.children[0], head);
+  assert.equal(fresh.children[1], notice);
+  assert.equal(fresh.children[2], sales);
+});

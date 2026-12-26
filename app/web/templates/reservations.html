@@ -6,7 +6,7 @@
 {% from "_waiting_empty.html" import waiting_empty %}
 {% block title %}رزرو بسته{% endblock %}
 {% block content %}
-{{ page_header('coins', 'مالی', help='customer-services') }}
+{{ page_header('coins', 'مالی') }}
 {{ finance_tabs('reservations', finance_access, counts=work_counts) }}
 {{ waiting_tools('reservations', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}

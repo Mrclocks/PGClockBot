@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db import Base
 from app.db.models import BotUser, Order
 from app.services.dashboard_trend import TEHRAN
-from app.services.finance_charts import finance_charts, method_segments
+from app.services.finance_charts import finance_charts
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 from tests.postgres_support import scoped_async_engine
 
@@ -97,19 +97,6 @@ class DailyChartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(charts["new_users"][30]["days"]), 30)
 
 
-class MethodSegmentTests(unittest.TestCase):
-    def test_small_methods_are_grouped_and_empty_ones_dropped(self) -> None:
-        rows = [{"label": f"m{i}", "amount": 100 - i, "share_pct": 15} for i in range(6)]
-        rows.append({"label": "zero", "amount": 0, "share_pct": 0})
-        segments = method_segments(rows)
-        self.assertEqual([s["label"] for s in segments], ["m0", "m1", "m2", "m3", "سایر"])
-        self.assertEqual((segments[-1]["share_pct"], segments[-1]["tone"]), (30, 5))
-
-    def test_a_single_extra_method_is_not_called_other(self) -> None:
-        rows = [{"label": f"m{i}", "amount": 10, "share_pct": 20} for i in range(5)]
-        self.assertEqual([s["label"] for s in method_segments(rows)], ["m0", "m1", "m2", "m3", "m4"])
-
-
 class ReportsTabChartTests(RoutesHarness):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -138,8 +125,8 @@ class ReportsTabChartTests(RoutesHarness):
         self.assertEqual(orders["total"], 2, "the shop's order is not in the platform chart")
         self.assertIn("data-trend-30=", cards[0])
         self.assertIn('data-extra="extra"', cards[0])
-        self.assertIn('class="fin-share"', page.text)
-        self.assertEqual(page.text.count('class="fin-share-seg"'), 2)
+        methods = page.text.split('aria-label="روش پرداخت"', 1)[1].split("</section>", 1)[0]
+        self.assertEqual(re.findall(r'style="--w: (\d+)"', methods), ["30000", "10000"])
 
 
 if __name__ == "__main__":

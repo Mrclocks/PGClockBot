@@ -6,7 +6,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('trial', 'ریست کاربران تست', help='tools', back='/tools', back_label='ابزار و پاکسازی') }}
+{{ page_header('trial', 'ریست کاربران تست', back='/tools', back_label='ابزار و پاکسازی') }}
 <div class="ds-note">{{ icon('info') }}<span>کاربر می‌تواند دوباره تست بگیرد. سرویس‌های قبلی دست نمی‌خورد.</span></div>
 {{ status_hub(groups) }}
 </div>

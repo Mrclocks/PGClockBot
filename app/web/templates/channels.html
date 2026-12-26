@@ -7,7 +7,7 @@
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('telegram', 'کانال‌ها', help='channels', back='/store', back_label='فروشگاه') %}
+{% call(slot) page_header('telegram', 'کانال‌ها', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید') }}</button>
   {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال') }}</button>{% endif %}

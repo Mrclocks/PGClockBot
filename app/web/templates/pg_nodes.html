@@ -4,7 +4,7 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نودهای پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', help='pg-nodes', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-node-create" data-modal-load="/pg/nodes/new" data-modal-load-target="modal-node-create-body">{{ act_label('ساخت نود') }}</button>
   {%- elif slot == 'more' and can_reconnect %}
@@ -40,6 +40,7 @@
       <th data-sort-type="num">آپلود</th>
       <th data-sort-type="num">دانلود</th>
       <th data-sort-type="num" data-list-sort-label="بیشترین ترافیک" data-list-sort-dir="descending" data-list-sort-order="1">مجموع ترافیک</th>
+      <th data-sort-type="num">سرعت زنده</th>
       <th class="col-actions"></th>
       <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ nodes | length | num }} نود</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
     </tr></thead>
@@ -71,6 +72,7 @@
         <td class="mono reseller-quota-cell li-value" data-sort-value="{{ n.get('_traffic_total') if n.get('_traffic_total') is not none else '' }}">
           <span class="byte-size reseller-quota-line">{{ (n.get('_traffic_total_text'))|string|replace('.', '٫')|fa }}</span>
         </td>
+        <td class="mono" data-sort-value="{{ (n.get('_rate_up') or 0) + (n.get('_rate_down') or 0) }}"><bdi>{{ (n.get('_rate_up_text') or '—')|string|replace('.', '٫')|fa }}</bdi> ↑ · <bdi>{{ (n.get('_rate_down_text') or '—')|string|replace('.', '٫')|fa }}</bdi> ↓</td>
         <td class="col-actions">
           {% if n.get('id') and (can_see_usage or can_reconnect or can_update or can_delete) %}
           {% call row_actions() %}

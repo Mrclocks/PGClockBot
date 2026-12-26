@@ -2,6 +2,7 @@
 {% from "_install_hint.html" import install_window %}
 {% from "_home_widgets.html" import shortcut_window with context %}
 {% block title %}خانه{% endblock %}
+{% block head %}{% from "_paint_scripts.html" import paint_scripts %}{{ paint_scripts(['install-hint.js'], csp_nonce|default('')) }}{% endblock %}
 {% block content %}
 {% if widgets_deferred %}
 {% include "_panel_widgets_defer.html" %}

@@ -5,7 +5,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('loyalty' if list_title is defined else 'megaphone', list_title|default('بازاریابی'), help='loyalty', back='/store', back_label='فروشگاه') }}
+{{ page_header('loyalty' if list_title is defined else 'megaphone', list_title|default('بازاریابی'), back='/store', back_label='فروشگاه') }}
 {{ settings_hub(hub) }}
 </div>
 {% endblock %}

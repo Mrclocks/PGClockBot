@@ -30,6 +30,7 @@ def _render() -> str:
         cache_note="",
         expired_total=0,
         volume_total=0,
+        finished_total=0,
         time_due_now=0,
         volume_due_now=0,
         time_due_soon=0,

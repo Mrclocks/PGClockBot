@@ -7,7 +7,7 @@
 {% block head %}{{ state_card_css() }}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('pulse', 'سلامت سیستم', help='tools', back='/tools', back_label='ابزار و پاکسازی') }}
+{{ page_header('pulse', 'سلامت سیستم', back='/tools', back_label='ابزار و پاکسازی') }}
 {% call state_card(card) %}
 {% if first_trouble %}<a class="btn" href="{{ first_trouble.href }}">رسیدگی به {{ first_trouble.label }}</a>{% endif %}
 <a class="btn state-again" href="/tools/health" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></a>
