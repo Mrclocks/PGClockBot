@@ -14,7 +14,7 @@ from typing import Literal
 
 from app.db.models import BotUser, UserService
 from app.services.bot_admins import role_badge
-from app.services.color_tags import DEFAULT_COLOR_TAG, ColorTag
+from app.services.color_tags import ColorTag
 from app.services.customer_trust import LEVEL_RISKY, LEVEL_SUSPICIOUS, LEVEL_TRUSTED, Trust
 from app.services.date_display import format_date, format_moment
 from app.services.formatting import format_bytes_parts
@@ -38,7 +38,6 @@ NO_END = "بدون پایان"
 UNKNOWN = "نامعلوم"
 _CUSTOMER_ROLE = "کاربر"
 _TRUST_TONES: dict[str, Tone] = {LEVEL_TRUSTED: "ok", LEVEL_SUSPICIOUS: "warn", LEVEL_RISKY: "danger"}
-_TAG_TONES: dict[str, Tone] = {DEFAULT_COLOR_TAG: "ok", "yellow": "warn", "orange": "warn", "red": "danger"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +107,7 @@ def person_marks(
     if user.is_demo:
         marks.append(Mark("دمو"))
     if tag is not None:
-        marks.append(Mark(tag.title_fa, _TAG_TONES.get(tag.key, "warn"), "risk"))
+        marks.append(Mark(tag.title_fa, tag.tone, "risk"))
     if trust is not None:
         score = to_fa_digits(trust.score)
         marks.append(Mark(f"اعتماد {score}", _TRUST_TONES.get(trust.level, ""), "trust", score))

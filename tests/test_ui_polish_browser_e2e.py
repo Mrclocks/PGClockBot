@@ -70,12 +70,12 @@ class _Pages:
 def _picker_page() -> str:
     env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
     picker = env.get_template("_color_tag_picker.html").render(
-        color_tags=[{"key": t.key, "title_fa": t.title_fa, "hex": t.hex} for t in COLOR_TAGS], selected_color="yellow"
+        color_tags=[{"key": t.key, "title_fa": t.title_fa, "hex": t.hex, "tone": t.tone} for t in COLOR_TAGS], selected_color="yellow"
     )
     return (
         '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">'
         '<link rel="stylesheet" href="/static/panel.css"></head>'
-        f'<body><div id="box" style="width:272px">{picker}</div></body></html>'
+        f'<body class="ds"><div id="box" style="width:272px">{picker}</div></body></html>'
     )
 
 
@@ -171,15 +171,20 @@ class BrowserTests(AppPagesCase):
 
         await asyncio.to_thread(self._with_browser, {"/resellers/settings": html}, check)
 
-    def test_the_tag_picker_has_no_circle_colours_each_option_and_fits_one_row(self):
+    def test_the_tag_picker_is_four_equal_capsules_in_the_text_colour_with_one_ticked(self):
         def check(browser, base):
             page = browser.new_page(viewport=MOBILE)
             page.goto(base + "/picker")
-            self.assertEqual(page.locator(".color-tag-swatch").count(), 0)
-            rows = page.evaluate(
-                "() => new Set([...document.querySelectorAll('.color-tag-option')].map(e => Math.round(e.getBoundingClientRect().top))).size"
+            boxes = page.evaluate(
+                "() => [...document.querySelectorAll('.color-tag-option')].map(e => e.getBoundingClientRect()).map(b => [b.top, b.left, b.width, b.height].map(Math.round))"
             )
-            self.assertEqual(rows, 1)
+            self.assertEqual([len({box[0] for box in boxes}), len({box[1] for box in boxes})], [2, 2], boxes)
+            self.assertEqual(len({(width, height) for _top, _left, width, height in boxes}), 1, boxes)
+            self.assertGreaterEqual(boxes[0][3], 44)
+            ticked = "() => [...document.querySelectorAll('.color-tag-option')].filter(e => getComputedStyle(e.querySelector('svg')).visibility === 'visible').map(e => e.textContent.trim())"
+            self.assertEqual(page.evaluate(ticked), ["مشکوک"])
+            page.locator(".color-tag-option").last.click()
+            self.assertEqual(page.evaluate(ticked), ["ریسک بالا"])
             found = page.evaluate(
                 """() => { const px = document.createElement('canvas').getContext('2d');
                   const rgb = (...layers) => { px.clearRect(0, 0, 1, 1); layers.forEach((c) => { px.fillStyle = c; px.fillRect(0, 0, 1, 1); });
@@ -192,7 +197,7 @@ class BrowserTests(AppPagesCase):
                     const [a, b] = [light(back), light(text)].sort((x, y) => y - x);
                     return { text: text.join(), contrast: (a + 0.05) / (b + 0.05) }; }); }"""
             )
-            self.assertEqual(len({one["text"] for one in found}), len(COLOR_TAGS), "each tag has its own colour")
+            self.assertEqual(len({one["text"] for one in found}), 1, "every name is written in the page's text colour")
             self.assertGreaterEqual(min(one["contrast"] for one in found), 4.5, found)
 
         self._with_browser({"/picker": _picker_page()}, check)

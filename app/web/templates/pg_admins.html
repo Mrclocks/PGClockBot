@@ -254,7 +254,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       {% if src == 'pg_staff' or src == 'none' %}
       <label class="form-field">کلید API پاسارگارد
         <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
-          placeholder="{% if st.get('api_key_ready') %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API پاسارگارد{% endif %}" />
+          placeholder="{% if st.get('api_key_ready') %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری{% endif %}" />
         <small class="muted">بهتر از رمز{% if st.get('api_key_ready') %} · <span class="badge approved">ذخیره شده</span>{% endif %}</small>
       </label>
       {% if st.get('api_key_ready') %}
