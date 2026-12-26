@@ -1,7 +1,7 @@
 """Give panel users to another admin in batches; repeating it is harmless.
 
-The caller decides who may own whom. An admin's own usage counter follows the users: the panel adds
-what a user used in this period to the new owner, unless the user had no owner at all.
+The caller decides who may own whom. An admin's own usage counter follows the users: the panel moves
+what a user used from the old owner's to the new one's, unless the user had no owner at all.
 """
 
 from __future__ import annotations

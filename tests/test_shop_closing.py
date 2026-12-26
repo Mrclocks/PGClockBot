@@ -16,22 +16,28 @@ from app.db.models import (
     BotUserShop,
     CashbackGrant,
     Order,
+    PaygPanelSnapshot,
     Payment,
     PgAdminSubscription,
     Plan,
+    ResellerPlan,
     ResellerProfile,
     ServiceAutomation,
     Setting,
     ShopWallet,
     Ticket,
     UserService,
+    VolumeHold,
     WalletTransaction,
 )
 from app.services import shop_closing_rows as rows
-from app.services.billing import GB
+from app.services.billing import GB, is_receiving_customers
 from app.services.pasarguard import PasarGuardError
+from app.services.pg_admin_subscription import _carried_after_renewal, _extend_period
+from app.services.representative_shares import total_of
 from app.services.resellers import revoke_reseller
-from app.services.shop_closing import CLOSING_KEY, ShopNotClosed, assert_may_close, handed_over_note, put_back_abandoned
+from app.services.shop_closing import assert_may_close, handed_over_note, put_back_abandoned
+from app.services.shop_closing_errors import CLOSING_KEY, ShopNotClosed
 from app.services.users import delete_bot_user
 from app.services.wallet import credit_wallet, get_wallet_balance
 from tests.fake_family_panel import FakeFamilyPanel
@@ -332,3 +338,188 @@ class FailureTests(ClosingCase):
         async with self.Session() as session:
             assert await get_wallet_balance(session, await session.get(BotUser, 701), shop_id=other.shop_id) == 11
         await self.assert_shop_is_as_before(other)
+
+
+class SubClosingTests(ClosingCase):
+    """A family of 100 GB: the parent keeps 60, the sub-representative has 40."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.child = await self.representative("child", parent_id=self.rep.principal_id)
+        async with self.Session() as session:
+            await session.execute(
+                update(PgAdminSubscription).where(PgAdminSubscription.pg_username == "child").values(base_gb=40)
+            )
+            await session.commit()
+        self.set_panel("rep", gb=60, used_gb=10)
+        self.set_panel("child", gb=40, used_gb=20)
+
+    def set_panel(self, name: str, *, gb: int, used_gb: int) -> None:
+        self.panel.admins[name].update(data_limit=gb * GB, used_traffic=used_gb * GB)
+
+    async def carried(self, name: str = "rep") -> int:
+        async with self.Session() as session:
+            return int(await session.scalar(
+                select(PgAdminSubscription.carried_gb).where(PgAdminSubscription.pg_username == name)
+            ) or 0)
+
+    async def holds(self) -> int:
+        async with self.Session() as session:
+            return int(await session.scalar(select(func.count()).select_from(VolumeHold)) or 0)
+
+    def panel_numbers(self, name: str) -> tuple[int, int]:
+        return self.panel.gb(name), self.panel.admins[name]["used_traffic"] // GB
+
+    async def test_customers_and_wallets_go_to_the_parent_with_the_volume_they_need(self) -> None:
+        service = await self.customer(self.child, 601, balance=5_000)  # 4 of 10 GB used; 16 used by gone customers
+        info = await self.close(self.child)
+        assert "child" not in self.panel.admins and self.panel.customer(601)["admin"] == "rep"
+        assert (await self.one(UserService, service)).shop_id == self.rep.shop_id
+        user = await self.one(BotUser, 601)
+        assert (user.reseller_id, user.wallet_balance) == (self.rep.shop_id, 0)
+        async with self.Session() as session:
+            assert await get_wallet_balance(session, user, shop_id=self.rep.shop_id) == 5_000
+            assert await session.scalar(select(func.count()).select_from(BotUserShop).where(
+                BotUserShop.bot_user_id == 601, BotUserShop.shop_id == self.rep.shop_id
+            )) == 1
+        # The family bought 100 and used 30: 70 are left, as before.
+        assert self.panel_numbers("rep") == (84, 14)
+        assert await self.carried() == -16
+        assert "بالادست" in handed_over_note(info)
+        await self.assert_shop_is_as_before(self.rep, gb=84)
+        assert await self.holds() == 0
+
+    async def test_making_using_up_and_deleting_a_sub_representative_gives_no_volume(self) -> None:
+        self.set_panel("child", gb=40, used_gb=39)
+        await self.close(self.child)
+        limit, used = self.panel_numbers("rep")
+        assert limit - used == 100 - 10 - 39
+
+    async def test_the_correction_ends_with_the_period(self) -> None:
+        await self.close(self.child)
+        assert await self.carried() == -20
+        async with self.Session() as session:
+            sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "rep"))
+            plan = ResellerPlan(id=1, name="p", included_gb=100, included_users=0, duration_days=30, price=0)
+            carried = await _carried_after_renewal(session, sub, plan)
+            _extend_period(sub, plan, datetime.now(timezone.utc), carried_gb=carried)
+            assert total_of(sub).gb == 100
+
+    async def test_a_full_parent_is_never_cut_by_the_arriving_traffic(self) -> None:
+        self.set_panel("rep", gb=60, used_gb=59)
+        await self.customer(self.child, 601)
+        self.panel.customer(601)["used_traffic"] = 10 * GB
+        lowest = []
+        real = self.panel.set_owner_in_bulk
+
+        async def look(ids: list[int], admin: str) -> None:
+            await real(ids, admin)
+            lowest.append(self.panel.gb("rep") * GB - self.panel.admins["rep"]["used_traffic"])
+
+        with patch.object(self.panel, "set_owner_in_bulk", look):
+            await self.close(self.child)
+        limit, used = self.panel_numbers("rep")
+        assert min(lowest) > 0 and (limit, used) == (90, 69)
+
+    async def test_volume_added_by_hand_to_either_stays(self) -> None:
+        self.set_panel("rep", gb=70, used_gb=10)
+        self.set_panel("child", gb=45, used_gb=0)
+        await self.close(self.child)
+        assert self.panel.gb("rep") == 115
+
+    async def test_a_stopped_parent_is_told_before_anything_changes(self) -> None:
+        await self.customer(self.child, 601)
+        self.panel.admins["rep"]["status"] = "disabled"
+        with pytest.raises(ShopNotClosed, match="بالادست"):
+            await self.close(self.child)
+        assert self.panel.customer(601)["admin"] == "child"
+        assert (self.panel.gb("rep"), self.panel.gb("child"), await self.carried(), await self.holds()) == (60, 40, 0, 0)
+
+    async def test_a_closing_that_stops_half_way_shares_the_volume_out_right_and_can_be_repeated(self) -> None:
+        for user_id in (601, 602):
+            await self.customer(self.child, user_id)
+        real = self.panel.set_owner_in_bulk
+
+        async def only_first(ids: list[int], admin: str) -> None:
+            await real([601], admin)
+            raise PasarGuardError("down", 500)
+
+        with patch.object(self.panel, "set_owner_in_bulk", only_first), pytest.raises(ShopNotClosed):
+            await self.close(self.child)
+        assert [self.panel.customer(user_id)["admin"] for user_id in (601, 602)] == ["rep", "child"]
+        # 601 took 4 used and 6 unused along: its ten are the parent's now.
+        assert self.panel_numbers("rep") == (70, 14) and self.panel_numbers("child") == (30, 16)
+        assert (await self.carried(), await self.carried("child"), await self.holds()) == (0, -10, 0)
+        profile = await self.one(ResellerProfile, self.child.profile_id)
+        assert profile.is_active
+
+        await self.close(self.child)
+        assert self.panel_numbers("rep") == (88, 18)
+        assert await self.carried() == -12
+
+    async def test_a_removal_refused_after_everybody_moved_gives_no_volume(self) -> None:
+        await self.customer(self.child, 601)
+        self.panel.refuse["delete child"] = PasarGuardError("no", 500)
+        for _try in range(2):
+            with pytest.raises(ShopNotClosed):
+                await self.close(self.child)
+        assert self.panel_numbers("rep") == (70, 14) and self.panel_numbers("child") == (30, 16)
+        del self.panel.refuse["delete child"]
+        await self.close(self.child)
+        assert self.panel_numbers("rep") == (84, 14)
+
+    async def test_a_stop_right_after_the_removal_is_settled_by_the_job(self) -> None:
+        await self.customer(self.child, 601)
+        with patch("app.services.shop_closing._settle_removed", AsyncMock(side_effect=RuntimeError("killed"))), \
+                patch("app.services.shop_closing._put_all_back", AsyncMock()), pytest.raises(RuntimeError):
+            await self.close(self.child)
+        async with self.Session() as session:
+            assert await put_back_abandoned(session, self.panel) == 1
+        assert self.panel_numbers("rep") == (84, 14)
+        assert (await self.carried(), await self.holds()) == (-16, 0)
+        await self.assert_shop_is_as_before(self.rep, gb=84)
+
+    async def test_a_child_admin_already_deleted_on_the_panel(self) -> None:
+        await self.customer(self.child, 601)
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).where(ResellerProfile.id == self.child.profile_id).values(
+                committed_volume_bytes=26 * GB
+            ))
+            await session.commit()
+        await self.panel.delete_admin("child")
+        await self.close(self.child)
+        # The panel adds nothing for a user without an owner, so all 20 used gigabytes are taken off the limit.
+        assert self.panel_numbers("rep") == (80, 10)
+
+    async def test_a_payg_parent_never_pays_again_for_traffic_that_arrives(self) -> None:
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).where(ResellerProfile.id == self.rep.profile_id).values(
+                billing_mode="payg", billing_watermark_bytes=10 * GB
+            ))
+            await session.execute(update(PgAdminSubscription).where(PgAdminSubscription.pg_username == "rep").values(base_gb=0))
+            await session.commit()
+        self.set_panel("rep", gb=0, used_gb=10)
+        await self.customer(self.child, 601)
+        await self.close(self.child)
+        profile = await self.one(ResellerProfile, self.rep.profile_id)
+        assert profile.billing_watermark_bytes == self.panel.admins["rep"]["used_traffic"] == 14 * GB
+        assert self.panel.gb("rep") == 0
+        async with self.Session() as session:
+            assert await session.scalar(select(PaygPanelSnapshot.pg_user_id)) == 601
+
+    async def test_billing_waits_while_users_arrive(self) -> None:
+        await self.customer(self.child, 601)
+        seen = []
+        real = self.panel.set_owner_in_bulk
+
+        async def look(ids: list[int], admin: str) -> None:
+            await real(ids, admin)
+            async with self.Session() as session:
+                seen.append((await is_receiving_customers(session, self.rep.shop_id),
+                             await is_receiving_customers(session, self.child.shop_id)))
+
+        with patch.object(self.panel, "set_owner_in_bulk", look):
+            await self.close(self.child)
+        async with self.Session() as session:
+            seen.append(await is_receiving_customers(session, self.rep.shop_id))
+        assert seen == [(True, False), False]

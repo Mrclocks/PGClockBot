@@ -95,8 +95,8 @@
 
 {% macro delete_representative(user) -%}
 <form method="post" action="/resellers/{{ user.id }}/delete" data-window-gone
-      data-confirm="نمایندگی و ادمین پاسارگاردش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند."
-      data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
+      data-confirm="نمایندگی و ادمین پاسارگاردش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
+      data-confirm-title="حذف نمایندگی"
       data-confirm-danger="1"
       data-confirm-reason="1"
       data-confirm-reason-label="علت حذف نمایندگی"
@@ -109,8 +109,8 @@
 
 {% macro delete_representative_account(user, wallet_balance) -%}
 <form method="post" action="/resellers/{{ user.id }}/delete-user" data-window-gone
-      data-confirm="{% if wallet_balance > 0 %}هشدار: موجودی کیف پول {{ wallet_balance | money }} تومان از بین می‌رود. {% endif %}خود این شخص، نمایندگی و ادمین پاسارگاردش، و خریدهای شخصی‌اش کامل حذف شوند؟ برگشت‌ناپذیر است. مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند."
-      data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
+      data-confirm="{% if wallet_balance > 0 %}هشدار: موجودی کیف پول {{ wallet_balance | money }} تومان از بین می‌رود. {% endif %}خود این شخص، نمایندگی و ادمین پاسارگاردش، و خریدهای شخصی‌اش کامل حذف شوند؟ برگشت‌ناپذیر است. مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
+      data-confirm-title="حذف کامل"
       data-confirm-danger="1"
       {% if wallet_balance > 0 %}data-confirm-warn="1"{% endif %}
       data-confirm-reason="1"
