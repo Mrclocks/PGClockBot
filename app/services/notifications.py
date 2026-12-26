@@ -34,7 +34,7 @@ from app.services.formatting import (
     kv_line,
 )
 from app.services.receipt_texts import is_text_receipt
-from app.services.replaceable_notices import replace_notices
+from app.services.replaceable_notices import emergency_replace_key, replace_notices
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import (
     NoticeCard,
@@ -2189,4 +2189,5 @@ async def notify_service_emergency(bot: Bot, session: AsyncSession, request: Ser
     return await _dispatch_dual_notify(
         bot, session, "notify_service_emergency", card.text(), markup=markup,
         ticket_user_id=int(request.user_id), ticket_reseller_id=request.shop_id, rich=card.rich(),
+        replace_key=emergency_replace_key(request.id),
     )

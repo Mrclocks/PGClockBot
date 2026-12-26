@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
-from app.services.emergency_notices import tell_customer
+from app.services.emergency_notices import remove_staff_cards, tell_customer
 from app.services.finance_desks import EMERGENCY, visible_finance_tabs
 from app.services.finance_tabs import emergency_scope
 from app.services.service_emergency import (
@@ -80,4 +80,5 @@ def register_emergency_pages(app: FastAPI, *, render: Callable, require_staff: C
         except EmergencyError as exc:
             return RedirectResponse(f"{PAGE}?err={quote(str(exc))}", status_code=303)
         await tell_customer(session, row)
+        await remove_staff_cards(session, row)
         return RedirectResponse(f"{PAGE}?ok={quote(STATUS_LABELS.get(row.status, row.status))}", status_code=303)

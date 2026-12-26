@@ -52,6 +52,9 @@ from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
     application_notice_card,
+    decided_outcome,
+    remove_review_cards,
+    send_review_card,
     send_to_platform_admins,
 )
 
@@ -668,6 +671,10 @@ async def _deliver_reseller_app_order(
                 order=order, creds=creds,
             ))
             await send_to_platform_admins(bot, card, markup=reseller_card_markup(order.user_id))
+            # Resuming the payment approved it: a review card sent earlier has nothing left to decide.
+            await remove_review_cards(
+                session, app_id, decided_outcome(ResellerApplicationStatus.APPROVED.value, app_id), bot=bot
+            )
         return text
 
     text = (
@@ -682,7 +689,7 @@ async def _deliver_reseller_app_order(
             order=order, error=order.__dict__.get("_reseller_app_error"),
         ))
         markup = notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id))
-        await send_to_platform_admins(bot, card, markup=markup)
+        await send_review_card(session, bot, card, app_id=app_id, markup=markup)
     return text
 
 

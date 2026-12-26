@@ -310,6 +310,7 @@ class DecisionNotificationReliabilityTests(unittest.IsolatedAsyncioTestCase):
             patch.object(table_bulk_ext, "open_platform_notify_bot", MagicMock(return_value=bot)) as opener,
             patch.object(table_bulk_ext, "tell_applicant_approved", AsyncMock(return_value=True)) as approved,
             patch.object(table_bulk_ext, "tell_applicant_rejected", AsyncMock(return_value=True)) as rejected,
+            patch.object(table_bulk_ext, "remove_review_cards", AsyncMock(return_value=set())) as removed,
         ):
             ok1, fail1 = await table_bulk_ext.bulk_reseller_app_action(session, {}, [1, 3], "approve")
             ok2, fail2 = await table_bulk_ext.bulk_reseller_app_action(session, {}, [2], "reject")
@@ -319,6 +320,7 @@ class DecisionNotificationReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(approved.await_args.args[1], 11)
         self.assertIs(approved.await_args.kwargs["bot"], bot)
         self.assertEqual(rejected.await_args.args[1], 12)
+        self.assertEqual([call.args[1] for call in removed.await_args_list], [1, 2])
         self.assertEqual(opener.call_count, 2)
         self.assertEqual(bot.session.close.await_count, 2)
 

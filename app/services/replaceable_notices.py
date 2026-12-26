@@ -52,6 +52,14 @@ def alert_replace_key(alert: str) -> str:
     return f"alert:{alert}"[:64]
 
 
+def emergency_replace_key(emergency_id: int) -> str:
+    return f"emergency:{int(emergency_id)}"
+
+
+def application_replace_key(app_id: int) -> str:
+    return f"resapp:{int(app_id)}"
+
+
 async def _stored(session: AsyncSession, bot_id: int, replace_key: str, chat_ids: list[int] | None) -> list[_Stored]:
     query = select(BotChatMessage.id, BotChatMessage.chat_id, BotChatMessage.message_id, BotChatMessage.sent_at).where(
         BotChatMessage.bot_id == int(bot_id), BotChatMessage.replace_key == replace_key
@@ -139,44 +147,55 @@ async def clear_notices(
     return len(stored)
 
 
-async def settle_notices(
-    session: AsyncSession, bot: Bot, replace_key: str, text: str, *, rich: InputRichMessage | None = None
-) -> int:
-    """A request was decided: turn its message in every staff chat of this bot into ``text``.
+async def remove_decided_notices(
+    session: AsyncSession, bot: Bot, replace_key: str, text: str, *,
+    rich: InputRichMessage | None = None, tapped: Message | None = None,
+) -> set[tuple[int, int]]:
+    """A request was decided: delete its card from every staff chat of this bot.
 
-    Unlike :func:`clear_notices` the message stays, without buttons, so each admin sees what
-    was decided. With ``rich`` each message becomes that rich card, and ``text`` where Telegram
-    refuses the rich edit. Returns how many messages were found.
+    A copy Telegram no longer deletes (older than 48 hours) becomes the outcome without buttons:
+    ``rich``, or ``text`` where the rich edit is refused. ``tapped`` is the card the decision was
+    made on; it is removed even when it was never recorded. Returns the (chat id, message id)
+    pairs of the cards found.
     """
     try:
         stored = await _stored(session, int(bot.id), replace_key, None)
     except SQLAlchemyError:
-        logger.warning("notice settle: read failed key=%s", replace_key, exc_info=True)
+        logger.warning("decided notice: read failed key=%s", replace_key, exc_info=True)
         await rollback_quiet(session)
-        return 0
-    for item in stored:
-        await _settle_one(bot, item, text, rich)
+        stored = []
+    cards = {(item.chat_id, item.message_id) for item in stored}
+    if tapped is not None:
+        cards.add((int(tapped.chat.id), int(tapped.message_id)))
+    for chat_id, message_id in cards:
+        await _remove_decided(bot, chat_id, message_id, text, rich)
     try:
         await _forget(session, [s.row_id for s in stored])
         await session.commit()
     except SQLAlchemyError:
-        logger.warning("notice settle: write failed key=%s", replace_key, exc_info=True)
+        logger.warning("decided notice: write failed key=%s", replace_key, exc_info=True)
         await rollback_quiet(session)
-    return len(stored)
+    return cards
 
 
-async def _settle_one(bot: Bot, item: _Stored, text: str, rich: InputRichMessage | None) -> None:
-    target = dict(chat_id=item.chat_id, message_id=item.message_id, reply_markup=None)
+async def _remove_decided(bot: Bot, chat_id: int, message_id: int, text: str, rich: InputRichMessage | None) -> None:
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        return
+    except TelegramAPIError:
+        logger.debug("decided notice not deleted chat=%s message=%s", chat_id, message_id, exc_info=True)
+    target = dict(chat_id=chat_id, message_id=message_id, reply_markup=None)
     try:
         if rich is not None:
             try:
                 await bot.edit_message_text(rich_message=rich, **target)
                 return
             except TelegramBadRequest:
-                logger.debug("rich settle refused chat=%s; editing as text", item.chat_id, exc_info=True)
+                logger.debug("rich outcome refused chat=%s; editing as text", chat_id, exc_info=True)
         await bot.edit_message_text(text=text, **target)
     except TelegramAPIError:
-        logger.debug("notice settle failed chat=%s message=%s", item.chat_id, item.message_id, exc_info=True)
+        # Already deleted by the person: nothing left to tidy.
+        logger.debug("decided notice edit failed chat=%s message=%s", chat_id, message_id, exc_info=True)
 
 
 async def send_replacing_report(

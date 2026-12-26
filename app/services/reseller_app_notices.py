@@ -14,13 +14,17 @@ from enum import Enum
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, Message
+from aiogram.utils.token import TokenValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Order, ResellerApplication, ResellerApplicationStatus
 from app.services.chat_records import keep_sent
 from app.services.notifications import _amount_row, _buyer_rows, _reseller_app_detail_rows
+from app.services.replaceable_notices import application_replace_key, remove_decided_notices, replace_notices
+from app.services.reseller_bots import open_platform_notify_bot
 from app.services.staff_notice_card import NoticeCard, NoticeRow, send_notice_card
 
 logger = logging.getLogger(__name__)
@@ -31,6 +35,18 @@ OUTCOME_UNKNOWN_NOTE = (
     "⏳ نتیجهٔ ساخت ادمین در پاسارگارد نامشخص است؛ پیش از تأیید دوباره، "
     "ادمین‌های پاسارگارد را بررسی کنید. تأیید دوباره پس از ۵ دقیقه ممکن است."
 )
+
+
+# What a decided request's card says where Telegram no longer deletes it.
+_DECIDED_OUTCOMES: dict[str, str] = {
+    ResellerApplicationStatus.APPROVED.value: "✅ درخواست #{app_id} تأیید شد",
+    ResellerApplicationStatus.REJECTED.value: "❌ درخواست #{app_id} رد شد",
+    ResellerApplicationStatus.CANCELLED.value: "❌ درخواست #{app_id} لغو شد",
+}
+
+
+def decided_outcome(status: str, app_id: int) -> str:
+    return _DECIDED_OUTCOMES[status].format(app_id=int(app_id))
 
 
 class ApplicationStage(Enum):
@@ -91,18 +107,51 @@ async def application_notice_card(session: AsyncSession, notice: ApplicationNoti
     return NoticeCard(notice.stage.value, rows, notes=_notes(notice, app))
 
 
-async def send_to_platform_admins(bot: Bot, card: NoticeCard, *, markup: InlineKeyboardMarkup | None) -> int:
-    """Send ``card`` to every platform admin; returns how many got it.
+async def send_to_platform_admins(
+    bot: Bot, card: NoticeCard, *, markup: InlineKeyboardMarkup | None
+) -> list[Message]:
+    """Send ``card`` to every platform admin; returns the messages sent.
 
     Best effort: the application is already stored and listed in the panel, so a chat that
     blocked the bot or a Telegram error never fails the applicant's flow.
     """
-    sent = 0
+    sent: list[Message] = []
     for admin_id in get_settings().admin_ids:
         try:
             with keep_sent():  # a notice or review item, never a temporary panel
-                await send_notice_card(bot, int(admin_id), card, markup=markup)
-            sent += 1
+                sent.append(await send_notice_card(bot, int(admin_id), card, markup=markup))
         except (TelegramAPIError, OSError, TimeoutError):
             logger.warning("reseller application notice failed chat_id=%s", admin_id, exc_info=True)
     return sent
+
+
+async def send_review_card(
+    session: AsyncSession, bot: Bot, card: NoticeCard, *, app_id: int, markup: InlineKeyboardMarkup | None
+) -> None:
+    """Send a request that waits for a decision; its copies are recorded so the decision removes them."""
+    sent = await send_to_platform_admins(bot, card, markup=markup)
+    await replace_notices(session, bot, application_replace_key(app_id), sent)
+    # An admin may have decided while the card was still going out to the others.
+    status = await session.scalar(select(ResellerApplication.status).where(ResellerApplication.id == int(app_id)))
+    if status in _DECIDED_OUTCOMES:
+        await remove_review_cards(session, app_id, decided_outcome(status, app_id), bot=bot)
+
+
+async def remove_review_cards(
+    session: AsyncSession, app_id: int, outcome: str, *, bot: Bot | None = None
+) -> set[tuple[int, int]]:
+    """Remove a decided request's cards from the admin chats; returns their (chat id, message id) pairs.
+
+    Without ``bot`` (a decision in the web panel) the main bot is opened for it.
+    """
+    try:
+        live_bot = bot or open_platform_notify_bot()
+    except TokenValidationError:
+        # The decision is saved; only the cards stay in the admin chats.
+        logger.warning("application cards kept: no usable bot app_id=%s", app_id, exc_info=True)
+        return set()
+    try:
+        return await remove_decided_notices(session, live_bot, application_replace_key(app_id), outcome)
+    finally:
+        if bot is None:
+            await live_bot.session.close()

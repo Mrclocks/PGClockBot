@@ -80,6 +80,7 @@ from app.services.bot_user_admin import (
     service_snapshot,
     snapshot_telegram_lines,
 )
+from app.services.reseller_app_notices import remove_review_cards
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
@@ -3013,6 +3014,18 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
             ),
         )
 
+async def _finish_resapp(callback: CallbackQuery, session: AsyncSession, app_id: int, outcome: str) -> None:
+    """Say the outcome, remove the request's notices, and show it on the review screen when tapped there."""
+    try:
+        await callback.answer(outcome, show_alert=True)
+    except TelegramAPIError:
+        # Provisioning can outlive the tap; the decision is saved, so its cards still go.
+        logger.warning("application outcome alert not shown app_id=%s", app_id, exc_info=True)
+    removed = await remove_review_cards(session, app_id, outcome, bot=callback.bot)
+    message = callback.message
+    if message is not None and (message.chat.id, message.message_id) not in removed:
+        await safe_edit_text(message, outcome, reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST))
+
 @router.callback_query(F.data.startswith("adm:resapp:ok:"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
@@ -3041,12 +3054,8 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     delivered = await tell_applicant_approved(session, app.user_id, creds, bot=callback.bot)
-    await callback.answer("تأیید شد ✅", show_alert=True)
-    if callback.message:
-        await callback.message.edit_text(
-            f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}",
-            reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
-        )
+    outcome = f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}"
+    await _finish_resapp(callback, session, int(app.id), outcome)
 
 @router.callback_query(F.data.startswith("adm:resapp:no:"))
 @require_bot_owner_handler
@@ -3067,12 +3076,8 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=callback.bot)
-    await callback.answer(feedback.REJECTED, show_alert=True)
-    if callback.message:
-        await callback.message.edit_text(
-            f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip(),
-            reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
-        )
+    outcome = f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip()
+    await _finish_resapp(callback, session, int(app.id), outcome)
 
 @router.message(AdminStates.make_reseller)
 @require_bot_owner_handler
