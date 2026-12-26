@@ -107,8 +107,10 @@ def _add_subscription(card: ResellerServiceCard, sub, plan) -> None:
                 card.add(SUBSCRIPTION, "📌", "سقف پایه", f"{shown_base} گیگ")
         if extra:
             card.add(SUBSCRIPTION, "➕", "حجم اضافه خریداری‌شده", f"{extra} گیگ")
-        if carried:
+        if carried > 0:
             card.add(SUBSCRIPTION, "↪️", "حجم منتقل‌شده از دورهٔ قبل", f"{carried} گیگ")
+        elif carried:
+            card.add(SUBSCRIPTION, "↪️", "مصرف زیرمجموعهٔ حذف‌شده در این دوره", f"{-carried} گیگ")
     expires_at = getattr(sub, "expires_at", None)
     if expires_at is not None:
         card.add(SUBSCRIPTION, "🗓", "انقضای اشتراک", format_expire_short(expires_at))

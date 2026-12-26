@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ServiceLinkReset, UserService
+from app.services.panel_identity import for_panel_user
 from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg, get_pg_for_reseller
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_link_reset_settings import (
@@ -91,14 +92,15 @@ class OpenReset:
     service_id: int
     shop_id: int | None
     pg_user_id: int
+    pg_username: str
     old_token_hash: str = field(repr=False)
     status: str
     created_at: datetime
 
     @classmethod
-    def of(cls, row: ServiceLinkReset) -> OpenReset:
-        return cls(int(row.id), row.service_id, row.shop_id, row.pg_user_id, row.old_token_hash,
-                   row.status, _as_utc(row.created_at))
+    def of(cls, row: ServiceLinkReset, pg_username: str | None) -> OpenReset:
+        return cls(int(row.id), row.service_id, row.shop_id, row.pg_user_id, pg_username or "",
+                   row.old_token_hash, row.status, _as_utc(row.created_at))
 
 
 def token_hash(token: str) -> str:
@@ -206,7 +208,7 @@ async def _claim(
         )
         session.add(row)
         await session.flush()
-        claimed = OpenReset.of(row)
+        claimed = OpenReset.of(row, service.pg_username)
         await session.commit()
     except IntegrityError:
         await session.rollback()
@@ -277,7 +279,7 @@ async def start_link_reset(
     now = _now()
     row = await _claim(session, user, service_id, shop_id=shop_id, policy=link_reset_policy(ui), now=now)
     try:
-        pg = await _panel(session, row.shop_id)
+        pg = for_panel_user(await _panel(session, row.shop_id), row.pg_user_id, row.pg_username)
         # Ends the read of the shop's panel account so no transaction stays open across the panel call.
         await session.commit()
     except (PasarGuardError, httpx.HTTPError, ValueError):
@@ -308,13 +310,15 @@ async def resolve_open_reset(session: AsyncSession, row: OpenReset, pg: Any, *, 
 
 async def _due_resets(session: AsyncSession, now: datetime) -> list[OpenReset]:
     """Unknown changes, and pending ones whose request ended long ago (a crash after the claim)."""
-    rows = await session.scalars(
-        select(ServiceLinkReset).where(
+    rows = await session.execute(
+        select(ServiceLinkReset, UserService.pg_username)
+        .join(UserService, UserService.id == ServiceLinkReset.service_id)
+        .where(
             ServiceLinkReset.status.in_(OPEN_STATUSES),
             or_(ServiceLinkReset.status == STATUS_UNKNOWN, ServiceLinkReset.created_at < now - SETTLE_AFTER),
         ).order_by(ServiceLinkReset.id).limit(JOB_BATCH)
     )
-    return [OpenReset.of(row) for row in rows]
+    return [OpenReset.of(row, pg_username) for row, pg_username in rows]
 
 
 async def process_open_link_resets(session: AsyncSession, *, now: datetime | None = None) -> int:
@@ -328,7 +332,8 @@ async def process_open_link_resets(session: AsyncSession, *, now: datetime | Non
             if row.shop_id not in clients:
                 clients[row.shop_id] = await _panel(session, row.shop_id)
             await session.commit()
-            done += int(await resolve_open_reset(session, row, clients[row.shop_id], now=now) == STATUS_DONE)
+            pg = for_panel_user(clients[row.shop_id], row.pg_user_id, row.pg_username)
+            done += int(await resolve_open_reset(session, row, pg, now=now) == STATUS_DONE)
         except Exception:  # noqa: BLE001 - one bad row must not stop the batch; the change stays open
             logger.exception("link reset check crashed reset=%s", row.id)
             await session.rollback()

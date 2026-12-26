@@ -23,6 +23,7 @@ from app.services.account_hold_guard import defer_reenable_to_account_holds
 from app.services.customer_action_notices import NoticeTarget, notify_customers
 from app.services.formatting import is_on_hold_status, parse_expire
 from app.services.held_time import resume_expire_target
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_hold_guard import (
     RESTORE_ACTIVE,
@@ -48,8 +49,8 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-async def _panel(session: AsyncSession, shop_id: int | None) -> Any:
-    return await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+async def _panel(session: AsyncSession, shop_id: int | None, service: UserService) -> Any:
+    return for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
 
 
 def _is_gone(exc: BaseException) -> bool:
@@ -111,7 +112,7 @@ async def _capture(session: AsyncSession, row: ServiceHold) -> None:
         await _close(session, row, expected=STATUS_APPLYING)
         return
     try:
-        info = await (await _panel(session, row.shop_id)).get_user_by_id(int(row.pg_user_id))
+        info = await (await _panel(session, row.shop_id, service)).get_user_by_id(int(row.pg_user_id))
     except PasarGuardError as exc:
         if _is_gone(exc):
             await _close(session, row, expected=STATUS_APPLYING)
@@ -138,7 +139,11 @@ def _left_after_delay(row: ServiceHold, now: datetime) -> int | None:
 
 
 async def _disable(session: AsyncSession, row: ServiceHold) -> None:
-    pg = await _panel(session, row.shop_id)
+    service = await session.get(UserService, int(row.service_id))
+    if _service_is_gone(service):
+        await _close(session, row, expected=STATUS_DISABLING)
+        return
+    pg = await _panel(session, row.shop_id, service)
     try:
         await pg.set_disabled_by_id(int(row.pg_user_id), True)
     except PasarGuardError as exc:
@@ -149,10 +154,8 @@ async def _disable(session: AsyncSession, row: ServiceHold) -> None:
     left = _left_after_delay(row, _now())
     # Once off, the saved seconds no longer run: drop the capture time so a later read keeps them.
     await _move(session, row, expected=STATUS_DISABLING, to=STATUS_HELD, remaining_seconds=left, captured_at=None)
-    service = await session.get(UserService, int(row.service_id))
-    if service is not None:
-        service.quota_status = "disabled"
-        await session.commit()
+    service.quota_status = "disabled"
+    await session.commit()
 
 
 async def shop_keeps_users_off(session: AsyncSession, shop_id: int | None) -> bool:
@@ -184,7 +187,7 @@ async def _claim_release(session: AsyncSession, row: ServiceHold) -> None:
     target = None
     if row.remaining_seconds is not None:
         try:
-            info = await (await _panel(session, row.shop_id)).get_user_by_id(int(row.pg_user_id))
+            info = await (await _panel(session, row.shop_id, service)).get_user_by_id(int(row.pg_user_id))
         except PasarGuardError as exc:
             if _is_gone(exc):
                 await _close(session, row, expected=STATUS_RELEASING)
@@ -219,7 +222,7 @@ async def _apply_release(session: AsyncSession, row: ServiceHold) -> bool:
     payload = await _release_payload(session, row)
     if payload:
         try:
-            await (await _panel(session, row.shop_id)).modify_user_by_id(int(row.pg_user_id), payload)
+            await (await _panel(session, row.shop_id, service)).modify_user_by_id(int(row.pg_user_id), payload)
         except PasarGuardError as exc:
             if _is_gone(exc):
                 await _close(session, row, expected=STATUS_ENABLING)

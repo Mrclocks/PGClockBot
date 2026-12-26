@@ -144,7 +144,7 @@ class DeleteBotUserBehaviorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("await delete_bot_user(", block)
         self.assertLess(
             block.find("await delete_bot_user("),
-            block.find('ok=f"کاربر'),
+            block.find('f"کاربر {label} حذف شد"'),
         )
         self.assertIn("friendly_user_delete_error", block)
         # Notify runs before delete — outbound only; does not recreate via middleware

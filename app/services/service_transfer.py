@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ServiceAutomation, ServiceTransfer, UserService
 from app.services.customer_notice_queue import add_notice
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_freeze import (
     can_be_frozen as is_self_service,
@@ -273,7 +274,7 @@ async def rotate_subscription_link(session: AsyncSession, service: UserService, 
     """
     try:
         shop_id = await service_shop_id(session, service)
-        pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+        pg = for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
         user = await pg.revoke_sub_by_id(int(service.pg_user_id))
     except (PasarGuardError, httpx.HTTPError, TimeoutError, ValueError):
         logger.warning("subscription link not rotated after transfer service=%s; the job retries", service.id, exc_info=True)

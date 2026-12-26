@@ -26,8 +26,6 @@ logger = logging.getLogger(__name__)
 
 CHART_RANGES = (7, 30)
 LONGEST = max(CHART_RANGES)
-# Method shares beyond this many are grouped, so the share bar stays readable.
-MAX_METHOD_SEGMENTS = 5
 
 
 class SeriesDay(TypedDict):
@@ -50,13 +48,6 @@ class Series(TypedDict):
 class FinanceCharts(TypedDict):
     orders: dict[int, Series]
     new_users: dict[int, Series]
-
-
-class MethodSegment(TypedDict):
-    label: str
-    amount: int
-    share_pct: int
-    tone: int
 
 
 def _per_day(column, starts: list[datetime], expr) -> list:
@@ -132,21 +123,3 @@ async def finance_charts(session: AsyncSession, *, reseller_id: int | None, now:
         zeros = [0] * (LONGEST * 2)
         return _build(zeros, zeros, zeros, labels)
     return _build(orders, delivered, users, labels)
-
-
-def method_segments(methods: list[dict]) -> list[MethodSegment]:
-    """The payment-method rows as share-bar segments; the smallest are grouped as «سایر»."""
-    rows = [m for m in methods if int(m.get("amount") or 0) > 0]
-    head, rest = rows[: MAX_METHOD_SEGMENTS - 1], rows[MAX_METHOD_SEGMENTS - 1:]
-    if len(rest) == 1:
-        head, rest = rows, []
-    segments: list[MethodSegment] = [
-        {"label": str(m["label"]), "amount": int(m["amount"]), "share_pct": int(m.get("share_pct") or 0), "tone": i + 1}
-        for i, m in enumerate(head)
-    ]
-    if rest:
-        segments.append({
-            "label": "سایر", "amount": sum(int(m["amount"]) for m in rest),
-            "share_pct": sum(int(m.get("share_pct") or 0) for m in rest), "tone": len(segments) + 1,
-        })
-    return segments

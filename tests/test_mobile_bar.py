@@ -19,16 +19,18 @@ from app.services.finance_tabs import finance_tab_access
 from app.services.mobile_bar import (
     DUPLICATE_PAGE,
     SETTING_KEY,
+    SIZE_KEY,
     UNKNOWN_PAGE,
+    UNKNOWN_SIZE,
     clean_bar_slots,
     load_bar_form,
-    load_bar_order,
+    load_bar_look,
     parse_bar_order,
-    save_bar_order,
+    save_bar,
 )
 from app.services.panel_nav import DOCK_SLOTS, NavViewer, build_dock, build_sidebar, dock_choices
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.users import get_setting
+from app.services.users import get_setting, set_setting
 from tests.postgres_support import scoped_async_engine
 
 ALL_PG = frozenset({"pg_overview", "pg_users", "pg_admins", "pg_nodes", "pg_groups", "pg_hosts", "pg_templates", "pg_inbounds"})
@@ -117,31 +119,47 @@ class StoreTestCase(unittest.IsolatedAsyncioTestCase):
         mobile_bar.invalidate_bar_cache()
         await self.engine.dispose()
 
-    async def stored(self) -> str:
+    async def stored(self, key: str = SETTING_KEY) -> str:
         async with self.Session() as session:
-            return await get_setting(session, SETTING_KEY, "")
+            return await get_setting(session, key, "")
 
 
 class StoreTests(StoreTestCase):
     async def test_a_saved_order_is_used_at_once_despite_the_cache(self) -> None:
         async with self.Session() as session:
-            self.assertEqual(await load_bar_order(session), ())
-            await save_bar_order(session, ["plans", "", "tickets", ""])
-            self.assertEqual(await load_bar_order(session), ("plans", "tickets"))
+            self.assertEqual((await load_bar_look(session)).order, ())
+            await save_bar(session, ["plans", "", "tickets", ""])
+            self.assertEqual((await load_bar_look(session)).order, ("plans", "tickets"))
         self.assertEqual(await self.stored(), "plans,tickets")
 
     async def test_the_form_shows_saved_slots_then_automatic_ones(self) -> None:
         async with self.Session() as session:
-            await save_bar_order(session, ["pg_users"])
+            await save_bar(session, ["pg_users"])
             form = await load_bar_form(session)
         self.assertEqual(form.slots, ("pg_users", "", "", ""))
         self.assertEqual([section for section, _ in form.groups], ["سیستم", "فروشگاه", "پاسارگارد"])
 
     async def test_a_read_failure_shows_the_default_order_instead_of_breaking_the_page(self) -> None:
         async with self.Session() as session:
-            with patch.object(mobile_bar, "get_setting", AsyncMock(side_effect=RuntimeError("db down"))), \
+            with patch.object(mobile_bar, "get_setting_values", AsyncMock(side_effect=RuntimeError("db down"))), \
                     self.assertLogs("app.services.mobile_bar", level="WARNING"):
-                self.assertEqual(await load_bar_order(session), ())
+                self.assertEqual((await load_bar_look(session)).order, ())
+
+
+    async def test_the_size_is_full_until_chosen_and_an_order_saved_without_it_keeps_it(self) -> None:
+        async with self.Session() as session:
+            self.assertFalse((await load_bar_look(session)).compact)
+            await save_bar(session, ["plans"], size="compact")
+            await save_bar(session, ["users"])
+            look, form = await load_bar_look(session), await load_bar_form(session)
+        self.assertEqual((look.order, look.compact, form.compact), (("users",), True, True))
+
+    async def test_an_unknown_size_is_refused_and_a_stored_one_reads_as_full(self) -> None:
+        async with self.Session() as session:
+            with self.assertRaisesRegex(ValueError, UNKNOWN_SIZE):
+                await save_bar(session, ["plans"], size="huge")
+            await set_setting(session, SIZE_KEY, "huge")
+            self.assertEqual(await load_bar_look(session), mobile_bar.DEFAULT_LOOK)
 
 
 class RouteTests(StoreTestCase):
@@ -166,7 +184,7 @@ class RouteTests(StoreTestCase):
 
         @app.get("/probe")
         async def probe(request: Request, session=Depends(get_db)):
-            request.state.mobile_bar_order = await load_bar_order(session)
+            request.state.bar_look = await load_bar_look(session)
             summary = SimpleNamespace(trials=0, buyers=0, conversion_percent=0)
             return render(
                 request, "trial_users.html",
@@ -208,14 +226,23 @@ class RouteTests(StoreTestCase):
         self.assertEqual(response.status_code, 303)
         self.assertEqual(await self.stored(), "")
 
+    async def test_the_owner_picks_the_compact_bar_for_every_page_and_reset_keeps_it(self) -> None:
+        for form, compact in (({"bar_size": "compact"}, True), ({"bar_reset": "1", "bar_size": "full"}, True), ({"bar_size": "full"}, False)):
+            with self.subTest(form=form):
+                await self.post(OWNER, **form)
+                page = (await self.client.get("/probe")).text
+                self.assertEqual("is-compact" in re.search(r'<div class="bottom-dock[^>]*data-bottom-dock', page)[0], compact)
+                self.assertIn('class="bottom-dock-label"', page)
+
     async def test_shop_staff_and_a_bare_admin_are_refused_and_nothing_is_stored(self) -> None:
         for staff in (SHOP_STAFF, {"role": "admin", "permissions": []}, {"role": "pg_staff", "permissions": []}):
-            response = await self.post(staff, bar_slot_1="plans")
+            response = await self.post(staff, bar_slot_1="plans", bar_size="compact")
             self.assertEqual(response.status_code, 403, staff)
-        self.assertEqual(await self.stored(), "")
+        self.assertEqual((await self.stored(), await self.stored(SIZE_KEY)), ("", ""))
 
     async def test_bad_input_is_reported_back_and_stores_nothing(self) -> None:
-        for form in ({"bar_slot_1": "plans", "bar_slot_2": "plans"}, {"bar_slot_1": "<b>x</b>"}):
+        for form in ({"bar_slot_1": "plans", "bar_slot_2": "plans"}, {"bar_slot_1": "<b>x</b>"},
+                     {"bar_slot_1": "plans", "bar_size": "<b>x</b>"}):
             response = await self.post(OWNER, **form)
             self.assertEqual(response.status_code, 303)
             self.assertIn("err=", response.headers["location"])
@@ -228,7 +255,7 @@ class SettingsTabTests(unittest.TestCase):
         from app.services.mobile_bar import MobileBarForm, _grouped
         from app.services.panel_brand import DEFAULT_BRAND
 
-        form = MobileBarForm(slots=("plans", "pg_users", "", ""), groups=_grouped(dock_choices()))
+        form = MobileBarForm(slots=("plans", "pg_users", "", ""), groups=_grouped(dock_choices()), compact=True)
         html = templates.get_template("_settings_pwa.html").render(
             pwa={"name_raw": "", "short_name_raw": "", "description_raw": "", "icon_preview": "/pwa/icon/192",
                  "has_custom_icon": False},
@@ -240,6 +267,8 @@ class SettingsTabTests(unittest.TestCase):
         self.assertIn('action="/settings/mobile-bar"', html)
         self.assertIn('name="csrf_token" value="tok"', box)
         self.assertEqual(len(re.findall(r'<select name="bar_slot_\d"', box)), DOCK_SLOTS)
+        sizes = {re.search(r'value="(\w+)"', tag)[1]: " checked" in tag for tag in re.findall(r'<input type="radio" name="bar_size"[^>]*>', box)}
+        self.assertEqual(sizes, {"full": False, "compact": True})
         first_slot = box[box.index('name="bar_slot_1"'):box.index('name="bar_slot_2"')]
         self.assertIn('<option value="plans" selected>', first_slot)
         self.assertEqual(len(re.findall(r'<option value="" selected>خودکار</option>', box)), 2)

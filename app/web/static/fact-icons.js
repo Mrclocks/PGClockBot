@@ -82,8 +82,7 @@
   if (!root.document || !root.document.documentElement.hasAttribute('data-calendar')) return;
 
   // A row whose name is the thing itself (a service, a person) and a row that acts have no label to mark.
-  var LABELS = '.card-row:not(.card-row--act) > .card-row-name:not(.is-subject), .deposit-lines .bc-line-copy, '
-    + '.link-health-rows:not(.link-health-rows-3) dt';
+  var LABELS = '.card-row:not(.card-row--act) > .card-row-name:not(.is-subject), .deposit-lines .bc-line-copy';
 
   function mark(label) {
     if (label.querySelector('.fact-ico')) return;

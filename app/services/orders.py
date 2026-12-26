@@ -31,6 +31,7 @@ from app.services.category_sales import (
     custom_terms,
 )
 from app.services.db_safe import rollback_and_reload, rollback_quiet
+from app.services.panel_identity import for_service, mark_replaced_services
 from app.services.panel_user_note import build_panel_user_note
 from app.services.stale_receipts import ORDER_CLOSED_TEXT, STALE_RECEIPT_NOTE
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
@@ -2987,6 +2988,7 @@ async def deliver_order(
                     fallback_duration_days=plan_days,
                 )
             session.add(service)
+            await mark_replaced_services(session, service.pg_user_id, service.pg_username)
             await session.flush()
             await ensure_member(session, order.user_id, order.reseller_id)
             return service
@@ -3252,7 +3254,7 @@ async def _renewal_panel_client(session: AsyncSession, order: Order, service: Us
         pg = get_pg()
     if not service.pg_user_id:
         raise ValueError("service has no panel user")
-    return pg
+    return for_service(pg, service)
 
 
 async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict | None):

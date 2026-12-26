@@ -7,7 +7,7 @@ import unittest
 from app.api.app import templates
 
 IMPORTS = (
-    '{% from "macros.html" import filter_menu, page_links, row_state, list_find %}'
+    '{% from "macros.html" import filter_menu, page_act, page_links, row_state, list_find %}'
     '{% from "_ds.html" import item_row %}'
 )
 
@@ -48,6 +48,8 @@ class RowTests(unittest.TestCase):
             "{{ row_state([('warn', name), ('active', name)]) }}",
             "{{ item_row('m', name, name) }}",
             "{{ page_links([{'label': name, 'href': '/x', 'icon': 'inbox', 'value': name}]) }}",
+            "{{ page_links([{'label': name, 'modal': name, 'icon': 'inbox'}]) }}",
+            "{{ page_act('inbox', name, name) }}",
         ):
             with self.subTest(source=source):
                 html = draw(source, name=name)
@@ -76,6 +78,12 @@ class RowTests(unittest.TestCase):
 
     def test_no_neighbour_pages_draw_nothing(self) -> None:
         self.assertEqual(draw("{{ page_links([]) }}").strip(), "")
+
+    def test_a_row_above_a_list_leads_to_a_page_or_opens_a_window(self) -> None:
+        page = draw("{{ page_links([{'label': 'الف', 'href': '/x', 'icon': 'inbox'}]) }}")
+        window = draw("{{ page_links([{'label': 'الف', 'modal': 'm', 'icon': 'inbox'}]) }}")
+        self.assertRegex(page, r'<a class="hub-row" href="/x">.*</a>')
+        self.assertRegex(window, r'<button class="hub-row" type="button" data-modal-open="m">.*</button>')
 
     def test_the_find_box_stays_hidden_until_its_script_runs(self) -> None:
         self.assertRegex(draw("{{ list_find('rows', 'نام') }}"), r'<div class="search-bar" data-list-find="rows"[^>]* hidden>')

@@ -32,6 +32,7 @@ from app.services.pg_admin_visibility import (
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.shop_closing import handed_over_note
 from app.services.redact import user_safe_error
 from app.services.volume_allocation import apply_create_form_oversell
 
@@ -717,6 +718,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                     reason=reason,
                 )
                 notes.append("نمایندگی/ربات فروشگاه هم حذف شد")
+                notes.extend(filter(None, [handed_over_note(info)]))
                 panel_deleted = await _delete_revoked_shop_admin(pg_u, info, notes)
                 tg = info.get("telegram_id")
                 if tg:

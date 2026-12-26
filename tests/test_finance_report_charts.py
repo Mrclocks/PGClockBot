@@ -74,5 +74,5 @@ class ReportsTabTests(FinanceChartCase):
         trend = json.loads(unescape(re.search(r"data-trend='([^']*)'", page.text).group(1)))
         # Platform view: only platform orders, never the shop's 50,000.
         self.assertEqual(trend["total"], 40000)
-        self.assertIn("سهم از فروش", page.text)
-        self.assertIn("--p: 75", page.text)
+        self.assertIn("۱ پرداخت · ۷۵٪", page.text)
+        self.assertIn("--w: 30000", page.text)

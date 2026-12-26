@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from app.services.backup_schedule import nightly_backup_slot
 from app.services.connection_status_types import ConnectionStatus as S
 from app.services.connection_status_types import HostHealth
-from app.services.state_cards import StateCard, backup_card, bot_link_card, certificate_card, health_card, health_troubles, monitor_card
+from app.services.state_cards import StateCard, backup_card, bot_link_card, certificate_card, health_card, health_troubles, monitor_card, restore_review_card
 from app.services.system_health import HealthGroup, HealthItem
 from app.services.webhook_watch import DELIVERY_ERROR, OK, UNREACHABLE, WebhookHealth
 from tests.test_page_header import ENV
@@ -146,6 +146,15 @@ class StateCardMacroTests(unittest.TestCase):
         card = StateCard("ok", "وضعیت", "سالم")
         self.assertNotIn("state-acts", page.render(card=card))
         self.assertIn('<div class="state-acts"><a class="btn">', page.render(card=card, act=True))
+
+
+def test_restore_review_says_what_it_waits_for() -> None:
+    comparing = restore_review_card({"facts": None})
+    assert comparing.tone == "brand"
+    silent = restore_review_card({"questions": [], "panel_down": True})
+    assert silent.tone == "err"
+    waiting = restore_review_card({"questions": [{}, {}], "panel_down": True})
+    assert (waiting.tone, waiting.value) == ("warn", "۲ مورد منتظر شماست")
 
 
 if __name__ == "__main__":

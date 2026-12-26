@@ -25,7 +25,6 @@ from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
 from app.services.pg_read_resilience import circuit_status
-from app.services.quick_links import quick_links_page
 from app.services.shop_scope import empty_shop_stats, is_platform_admin, shop_owner_id
 from app.services.home_shortcuts import (
     DEFAULT_KEYS,
@@ -137,9 +136,8 @@ async def _safe_shortcuts(session: AsyncSession, staff: dict) -> HomeShortcuts:
 
 
 async def _header_links(session: AsyncSession, ctx: dict, staff: dict | None) -> dict:
-    """Links the dashboard offers this staff member: KPI cards, the quick links page and their own shortcuts."""
+    """Links the dashboard offers this staff member: KPI cards and their own shortcuts."""
     ctx["kpi_links"] = kpi_links(staff)
-    ctx["quick_links_page"] = quick_links_page(staff)
     ctx["home_shortcuts"] = await _safe_shortcuts(session, staff) if staff else None
     ctx["today_label"] = today_label()
     return ctx

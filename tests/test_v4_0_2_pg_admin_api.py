@@ -76,7 +76,7 @@ class NodeParityContract(unittest.TestCase):
         self.assertIn("pg_nodes_create", src)
         self.assertIn("create_node", (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8"))
         tpl = (ROOT / "app/web/templates/pg_nodes.html").read_text(encoding="utf-8")
-        self.assertIn("اتصال مجدد همه", tpl)
+        self.assertIn("/pg/nodes/reconnect-all", tpl)
         self.assertIn("همگام‌سازی", tpl)
         self.assertIn("ساخت نود", tpl)
 

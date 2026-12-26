@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import BotUser, BotUserShop, Plan, ResellerCharge, Role, UserService, WalletTransaction
 from app.services.account_hold_guard import defer_reenable_to_holds
+from app.services.panel_identity import for_service, mark_replaced_services
 from app.services.service_hold_guard import assert_service_not_admin_held
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
@@ -235,8 +236,8 @@ async def _pg_client_for_bot_service(
     if rid:
         from app.services.pasarguard import get_pg_for_reseller
 
-        return await get_pg_for_reseller(session, rid)
-    return get_pg()
+        return for_service(await get_pg_for_reseller(session, rid), service)
+    return for_service(get_pg(), service)
 
 
 def _user_services_filter(bot_user_id: int, shop_id: int | None) -> tuple[Any, ...]:
@@ -614,6 +615,7 @@ async def admin_provision_service(
             user, plan, created, username=username, remark=f"manual:{actor_label}", shop_id=shop_rid
         )
         session.add(service)
+        await mark_replaced_services(session, service.pg_user_id, service.pg_username)
         await ensure_member(session, int(user.id), shop_rid)
         await finish_charge(session, created.charge, commit=False)
         await session.commit()

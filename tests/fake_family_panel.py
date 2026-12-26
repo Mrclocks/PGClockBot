@@ -50,6 +50,41 @@ class FakeFamilyPanel:
         rows = [dict(user) for user in self.customers if user["admin"] == admin]
         return {"users": rows[offset:offset + limit], "total": len(rows)}
 
+    async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> dict[str, Any]:
+        return await self.get_users(admin=username, limit=limit, offset=offset)
+
+    async def list_users_by_ids(self, ids: list[int]) -> dict[str, Any]:
+        return {"users": [dict(user) for user in self.customers if user["id"] in ids]}
+
+    async def set_owner_by_id(self, user_id: int, admin_username: str) -> dict[str, Any]:
+        """Like PasarGuard: what the user used moves between the owners' counters, unless nobody owned them."""
+        if admin_username in self.refuse:
+            raise self.refuse[admin_username]
+        await self.get_user_by_id(user_id)
+        user = self.customer(user_id)
+        old = user["admin"]
+        if old in self.admins and old != admin_username:
+            self.admins[old]["used_traffic"] -= user["used_traffic"]
+        if old and old != admin_username and admin_username in self.admins:
+            self.admins[admin_username]["used_traffic"] += user["used_traffic"]
+        user["admin"] = admin_username
+        return dict(user)
+
+    async def set_owner_in_bulk(self, user_ids: list[int], admin_username: str) -> None:
+        if any(user_id not in {user["id"] for user in self.customers} for user_id in user_ids):
+            raise PasarGuardError("User not found", 404)
+        for user_id in user_ids:
+            await self.set_owner_by_id(user_id, admin_username)
+
+    async def delete_admin(self, username: str) -> None:
+        if f"delete {username}" in self.refuse:
+            raise self.refuse[f"delete {username}"]
+        if self.admins.pop(username, None) is None:
+            raise PasarGuardError("Admin not found", 404)
+        for user in self.customers:
+            if user["admin"] == username:
+                user["admin"] = None
+
     def customer(self, user_id: int) -> dict[str, Any]:
         return next(user for user in self.customers if user["id"] == int(user_id))
 

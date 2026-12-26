@@ -909,6 +909,12 @@ class PasarGuardClient:
             "GET", "/api/users", params={"ids": list(ids), "limit": len(ids), "offset": 0}, use_cache=False,
         )
 
+    async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> Any:
+        """One page of an admin's users, read fresh: who owns whom is about to change."""
+        return await self.request(
+            "GET", "/api/users", params={"admin": username, "limit": limit, "offset": offset}, use_cache=False,
+        )
+
     async def get_user_by_username(self, username: str) -> dict:
         return await self.request("GET", f"/api/user/by-username/{username}")
 
@@ -962,6 +968,14 @@ class PasarGuardClient:
             "PUT",
             f"/api/user/by-id/{user_id}/set_owner",
             params={"admin_username": admin_username},
+        )
+
+    async def set_owner_in_bulk(self, user_ids: list[int], admin_username: str) -> Any:
+        """Move these users to an admin in one panel transaction; one unknown id refuses them all."""
+        if not user_ids:
+            raise ValueError("a bulk change without users would reach every user")
+        return await self.request(
+            "PUT", "/api/users/bulk/set_owner", json={"ids": user_ids, "admin_username": admin_username}
         )
 
     async def get_node_usage(self, node_id: int, **query: Any) -> Any:

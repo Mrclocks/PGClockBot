@@ -29,6 +29,7 @@ from app.services.customer_notice_queue import (
     NoticeOutcome,
     add_notice,
 )
+from app.services.panel_identity import still_on_panel
 from app.services.reminder_messages import replace_key, track_reminder
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
@@ -217,7 +218,7 @@ async def pg_user_targets_for_shop(session: AsyncSession, shop_id: int | None, *
     query = (
         select(BotUser.id, BotUser.telegram_id, UserService.shop_id, UserService.pg_username)
         .join(UserService, UserService.bot_user_id == BotUser.id)
-        .where(UserService.pg_user_id == int(pg_user_id))
+        .where(UserService.pg_user_id == int(pg_user_id), still_on_panel())
         .limit(NOTICE_RECIPIENT_LIMIT)
     )
     if shop_id is not None:
@@ -235,7 +236,7 @@ async def pg_users_targets_for_shop(
     query = (
         select(UserService.pg_user_id, BotUser.id, BotUser.telegram_id, UserService.shop_id, UserService.pg_username)
         .join(UserService, UserService.bot_user_id == BotUser.id)
-        .where(UserService.pg_user_id.in_([int(i) for i in pg_user_ids]))
+        .where(UserService.pg_user_id.in_([int(i) for i in pg_user_ids]), still_on_panel())
         .limit(BULK_NOTICE_LIMIT)
     )
     if shop_id is not None:

@@ -2739,8 +2739,9 @@ async def delete_bot_user(
     # Revoke reseller first (profile + PG admin + unlink customers)
     from app.services.resellers import get_reseller_profile, revoke_reseller
 
+    revoked: dict = {}
     if await get_reseller_profile(session, user_id):
-        await revoke_reseller(
+        revoked = await revoke_reseller(
             session,
             user_id,
             delete_pg_admin=delete_pg_admin,
@@ -3047,6 +3048,10 @@ async def delete_bot_user(
 
     await session.delete(user)
     await session.commit()
+    if revoked.get("moved_to_parent"):
+        from app.services.shop_closing import put_back_abandoned
+
+        await put_back_abandoned(session, get_pg())
 
     return {
         "user_id": user_id,
@@ -3054,6 +3059,7 @@ async def delete_bot_user(
         "name": name,
         "services_removed": len(svc_ids),
         "pg_services_deleted": pg_services_deleted,
+        **{key: value for key, value in revoked.items() if key.startswith("moved_")},
     }
 
 

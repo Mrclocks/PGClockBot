@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from tests.closing_panel import empty_panel
 from tests.postgres_support import scoped_async_engine
 
 
@@ -143,8 +144,7 @@ class PaygResellerFullDeleteFkTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             uid = int(user.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
+            mock_pg = empty_panel()
             with patch("app.services.users.get_settings") as gs:
                 gs.return_value.admin_ids = []
                 with patch("app.services.pasarguard.get_pg", return_value=mock_pg):

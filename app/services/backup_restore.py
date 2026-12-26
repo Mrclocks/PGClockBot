@@ -64,6 +64,7 @@ from app.services.restore_files import (
     stage_empty_dir,
     undo_swap,
 )
+from app.services.restore_facts import capture_facts
 from app.services.restore_gate import close_gate, open_gate
 from app.services.restore_journal import (
     PHASE_APPLYING,
@@ -77,6 +78,7 @@ from app.services.restore_journal import (
     roll_back,
     save_journal,
 )
+from app.services.restore_review import start_review
 
 logger = logging.getLogger(__name__)
 
@@ -535,8 +537,11 @@ def _failure_reason(exc: Exception, step: str) -> str:
 def _replace_database(
     journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths, dump: Path, *,
     report: Report, safety_backup: SafetyBackup | None,
-) -> None:
-    """Safety backup (with the gate closed) and the all-or-nothing database replacement."""
+) -> dict[str, Any] | None:
+    """Safety backup (with the gate closed) and the all-or-nothing database replacement.
+
+    Returns what only the replaced database knew, for the review after the restart.
+    """
     close_gate()
     if safety_backup is not None:
         report("safety")
@@ -544,10 +549,12 @@ def _replace_database(
         journal.safety_id = safety.get("id")
         journal.safety_path = str(safety.get("path") or "") or None
         save_journal(paths.data_dir, journal)
+    facts = capture_facts(get_settings().database_url)
     report("db", safety_id=journal.safety_id)
     journal.phase = PHASE_APPLYING
     save_journal(paths.data_dir, journal)
     restore_database(dump, table_rows=valid_row_counts(req.manifest.get("table_rows")) or None)
+    return facts
 
 
 def run_restore(
@@ -564,7 +571,7 @@ def run_restore(
 
     try:
         extract_root, dump = _prepare(journal, req, paths, mark)
-        _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
+        facts = _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
     except RestoreOutcomeUnknown as exc:
         _resolve_unknown_outcome(journal, paths, exc, report)
         raise  # unreachable: the helper above always raises
@@ -574,6 +581,8 @@ def run_restore(
         raise
     try:
         outcome = _apply(journal, req, paths, extract_root=extract_root, report=mark)
+        # Before the restore counts as finished: the restarted service must never sell on data nobody compared.
+        start_review(facts, restore_id=journal.restore_id, data_dir=paths.data_dir)
     except Exception as exc:  # noqa: BLE001 - every failure after the database changed is undone
         step = progress["step"]
         logger.warning("restore failed at %s after the database was replaced", step, exc_info=True)

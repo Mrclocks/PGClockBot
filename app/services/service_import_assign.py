@@ -271,7 +271,7 @@ async def preview_existing_service(
     """What the lookup would attach to ``user``, without attaching anything."""
     user_id = int(user.id)
     _shop_id, _config, verified = await _checked_lookup(session, staff, user, lookup)
-    rows = await existing_rows(session, verified.panel_id, verified.token)
+    rows = await existing_rows(session, verified)
     if any(int(row.bot_user_id) != user_id for row in rows):
         raise _refused(Reason.ALREADY_TAKEN)
     already_yours = any((row.remark or "").strip() == REMARK_IMPORTED for row in rows)
@@ -342,7 +342,7 @@ def _result(result: ImportResult, verified: VerifiedService, shop_id: int | None
 
 async def _own_service_id(session: AsyncSession, user_id: int, verified: VerifiedService) -> int | None:
     """The customer's own row when the unique index refused a simultaneous duplicate of it."""
-    rows = await existing_rows(session, verified.panel_id, verified.token)
+    rows = await existing_rows(session, verified)
     if rows and all(int(row.bot_user_id) == user_id for row in rows):
         return int(rows[0].id)
     return None

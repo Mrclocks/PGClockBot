@@ -267,8 +267,12 @@
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.4);
   --sheet-dim: rgb(0 0 0 / 0.5);
+  /* The bare page under that dim, as one solid colour (the page behind a window while the keyboard is up). */
+  --sheet-ground: color-mix(in srgb, var(--background), black 50%);
   --menu-bg: #2c2c30;
   --sheet-radius: 36px;
+  /* Under a phone sheet: 8 like its sides, or 24 where the home indicator needs the room, its line in the middle. */
+  --sheet-end-gap: clamp(var(--space-1), var(--safe-bottom), var(--space-3));
   /* Section colours of the icon tiles. */
   --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0; --tile-gray: #8e8e93;
   --tile-red: #ff4245; --tile-pink: #db34f2; --tile-cyan: #00b5dc; --tile-fg: #ffffff;
@@ -349,8 +353,6 @@ a { color: var(--foreground); text-decoration: none; }
 .svc-item-title strong,
 .ui-switch-copy strong,
 .notify-meta strong,
-.progress-meta > span,
-.progress-meta > strong,
 th, td:not(.col-actions) {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -363,9 +365,7 @@ th, td:not(.col-actions),
 .brand strong,
 .topbar-brand strong,
 .nav a,
-.dnd-item > span:not(.dnd-actions),
-.progress-meta > span,
-.progress-meta > strong {
+.dnd-item > span:not(.dnd-actions) {
   white-space: nowrap;
 }
 td.col-actions {
@@ -2298,7 +2298,8 @@ a.btn.btn-danger {
   flex: 0 0 auto;
   margin: 0;
 }
-.page-more-btn { display: none; }
+/* iOS paints a button that states no colour in its own blue. */
+.page-more-btn { display: none; color: var(--foreground); }
 /* Beside an open card the header keeps its main button, and the rest are behind «⋯» as on a phone. */
 .page-head .page-head-actions.is-short > .page-more-btn {
   display: grid; place-items: center; flex: 0 0 auto; width: var(--dock-h); padding: 0; border-radius: 50%; color: var(--foreground);
@@ -3901,19 +3902,6 @@ form.settings-form > .actions.sticky-actions,
 #identity-help .identity-help-lines { padding: 0; font-size: var(--fs-2); line-height: 1.7; }
 #identity-help .identity-help-lines li + li { margin-top: var(--space-1); }
 
-.progress-wrap { margin: var(--space-1) 0 var(--space-2); }
-.progress-bar {
-  height: 8px;
-  border-radius: var(--control-radius);
-  background: var(--muted);
-  border: 1px solid var(--edge);
-  overflow: hidden;
-}
-.progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -3947,23 +3935,6 @@ form.settings-form > .actions.sticky-actions,
   min-width: 0;
 }
 .bot-conn + .bot-conn { border-top: 1px solid var(--border); }
-.bot-conn-ico {
-  box-sizing: border-box;
-  width: var(--tile-h);
-  height: var(--tile-h);
-  padding: calc((var(--tile-h) - var(--tile-ico-h)) / 2);
-  flex: 0 0 auto;
-  border-radius: var(--r-tile);
-  background: var(--tile-gray);
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: var(--tile-fg);
-}
-.bot-conn.is-ok .bot-conn-ico { background: var(--tile-green); }
-.bot-conn.is-err .bot-conn-ico { background: var(--tile-red); }
 .bot-conn-text {
   display: flex;
   flex-direction: column;
@@ -3987,10 +3958,6 @@ form.settings-form > .actions.sticky-actions,
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-}
-.bot-conn-badge {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
 }
 .bot-mode-switch-list {
   margin: 0;
@@ -4030,15 +3997,6 @@ form.settings-form > .actions.sticky-actions,
   flex-direction: column;
   gap: var(--space-1);
   width: 100%;
-}
-.progress-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-  color: var(--muted-fg);
-  font-size: var(--fs-2);
-  line-height: 1.5;
 }
 
 /* SSL progress */
@@ -4160,14 +4118,6 @@ form.settings-form > .actions.sticky-actions,
   white-space: pre-wrap;
   direction: ltr;
   text-align: left;
-}
-.update-ops[hidden] { display: none !important; }
-.update-ops .progress-wrap { margin-top: var(--space-1); margin-bottom: var(--space-2); }
-.update-stay-warn {
-  margin: 0 0 var(--space-2);
-  text-align: center;
-  font-size: var(--fs-3);
-  line-height: 1.5;
 }
 
 /* Topbar + hamburger (mobile) — fixed so it always stays on screen while scrolling */
@@ -6040,6 +5990,7 @@ html[data-theme="light"] {
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.6);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.12);
   --sheet-dim: rgb(0 0 0 / 0.28);
+  --sheet-ground: color-mix(in srgb, var(--background), black 28%);
   --menu-bg: #ffffff;
   --tile-orange: #f08300; --tile-blue: #0071e3; --tile-green: #2fb350; --tile-violet: #6155f5; --tile-red: #ff383c;
   --tile-pink: #cb30e0; --tile-cyan: #00a5cc;
@@ -6561,10 +6512,6 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
   color: var(--ok-fg);
   border-color: var(--edge);
   background: color-mix(in srgb, var(--ok) 16%, transparent);
-}
-.inbox-dismiss-btn {
-  flex: 0 0 auto;
-  white-space: nowrap;
 }
 .inbox-dismiss-options {
   display: flex;
@@ -7944,15 +7891,6 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 /* Finance reports: two daily charts side by side, and the payment-method share bar. */
 .fin-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--section-gap); }
 .fin-charts > .card { margin-bottom: 0; }
-.fin-dot { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 35%, transparent); }
-.fin-dot.is-ok { background: var(--ok); }
-.fin-share { display: flex; height: 14px; margin-bottom: var(--space-1); border-radius: var(--control-radius); overflow: hidden; background: var(--muted); }
-.fin-share-seg { flex: 0 0 calc(var(--p, 0) * 1%); }
-:is(.fin-share-seg, .fin-dot)[data-tone="1"] { background: var(--brand); }
-:is(.fin-share-seg, .fin-dot)[data-tone="2"] { background: var(--info); }
-:is(.fin-share-seg, .fin-dot)[data-tone="3"] { background: var(--ok); }
-:is(.fin-share-seg, .fin-dot)[data-tone="4"] { background: var(--warn); }
-:is(.fin-share-seg, .fin-dot)[data-tone="5"] { background: var(--muted-fg); }
 .sc-svg { position: absolute; inset: 0; overflow: visible; }
 /* One day is brand: today, or the day under the pointer. */
 .sc-bar { fill: color-mix(in srgb, var(--tile-blue) 42%, var(--bg-card)); transition: fill var(--motion-fast) var(--ease-standard); }
@@ -8024,7 +7962,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   .settings-reset-btn { width: 100%; justify-content: center; min-height: var(--btn-h); }
 }
 
-/* ---- Bot and PasarGuard overviews: server meters, live traffic, users share, nodes ---- */
+/* ---- Bot and PasarGuard overviews: server meters, live traffic ---- */
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }
 .ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-fg) 22%, transparent); }
 .ov-live.is-stale i { background: var(--muted-fg); box-shadow: none; }
@@ -8051,17 +7989,13 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .sales-seg a.on { background: var(--muted); color: var(--foreground); }
 .sales-seg a:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
-.ov-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
-.ov-facts dt { color: var(--muted-fg); font-size: var(--fs-1); }
-.ov-facts dd { margin: var(--space-hair) 0 0; font-size: var(--fs-4); font-weight: 600; }
-.ov-share + .ov-legend + .ov-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ov-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--section-gap); margin-bottom: var(--section-gap); }
 .ov-tables > .card { margin-bottom: 0; }
 
 .ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); }
 .ov-rate { --line: var(--brand); display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--row-air-top) var(--card-pad); border-radius: var(--inner-radius); background: var(--bg-card); }
 .ov-rate[data-dir="up"] { --line: var(--ok-fg); }
-.ov-rate strong { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; text-align: end; }
+.ov-rate strong { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; }
 .ov-rate strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
 .ov-rates-foot { margin: var(--space-1) 0 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); }
 .ov-rates-foot b { color: var(--foreground); font-weight: 600; }
@@ -8069,40 +8003,10 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .ov-spark polyline { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ov-spark .ov-spark-fill { fill: color-mix(in srgb, var(--line) 12%, transparent); stroke: none; }
 
-.ov-share { display: flex; height: 10px; gap: var(--space-hair); border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
-.ov-share i { flex: 0 0 calc(var(--w) * 1%); min-width: 3px; background: var(--seg); }
-[data-seg] { --seg: var(--muted-fg); }
-[data-seg="active"] { --seg: var(--ok-fg); }
-[data-seg="expired"] { --seg: var(--destructive-fg); }
-[data-seg="limited"] { --seg: var(--warn-fg); }
-[data-seg="on_hold"] { --seg: var(--chart-up); }
-.ov-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-1_5) 0 0; padding: 0; list-style: none; font-size: var(--fs-2); }
-.ov-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
-.ov-legend li > i { width: 8px; height: 8px; border-radius: 50%; background: var(--seg); }
-
-.ov-node-list { display: grid; gap: var(--space-2); }
-.ov-node + .ov-node { padding-top: var(--space-2); border-top: 1px solid var(--border); }
-.ov-node {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
-  align-items: center;
-  gap: var(--space-2);
-}
-.ov-node-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
-.ov-node-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-node .ov-meter-top strong { font-size: var(--fs-3); }
-.ov-node-traffic { display: grid; gap: var(--space-0); margin: 0; font-size: var(--fs-2); }
-.ov-node-traffic > div { display: flex; justify-content: space-between; gap: var(--space-1); }
-.ov-node-traffic dt { color: var(--muted-fg); white-space: nowrap; }
-.ov-node-traffic dd { margin: 0; white-space: nowrap; }
-.ov-node-traffic bdi { font-weight: 600; }
 
 @media (max-width: 820px) {
   .ov-tables { grid-template-columns: 1fr; gap: var(--section-gap); }
   .ov-server-grid, .ov-rates { gap: var(--space-1_5); }
-  .ov-share + .ov-legend + .ov-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-node { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-node-name, .ov-node-traffic { grid-column: 1 / -1; }
   .ov-rate strong { font-size: var(--fs-4); }
 }
 
@@ -8179,65 +8083,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
     flex: 1 1 100%;
     width: 100%;
   }
-}
-
-/* The link to PasarGuard: what matters first, then one group for each detail. */
-.link-health { container: link-health / inline-size; display: flex; flex-direction: column; gap: var(--section-gap); }
-.link-health > .settings-group > .card, .link-health-grid > .settings-group > .card { margin: 0; }
-.link-health .ov-facts dd { font-size: var(--fs-3); }
-@container link-health (min-width: 640px) {
-  .link-health .ov-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-}
-/* Detail boxes share one row on wide cards and stretch to the same height. */
-.link-health-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--section-gap);
-  align-items: stretch;
-}
-@container link-health (min-width: 640px) {
-  .link-health-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-}
-/* Label-and-value rows; the three-column form is a small table (label, median, p95). */
-.link-health-rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-.link-health-rows > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding-block: var(--space-0);
-  border-bottom: 1px solid var(--border);
-}
-.link-health-rows > div:last-child { border-bottom: 0; padding-bottom: 0; }
-.link-health-rows > div:first-child { padding-top: 0; }
-.link-health-rows-3 > div { grid-template-columns: minmax(0, 1fr) 4.75rem 4.75rem; }
-.link-health-rows dt {
-  margin: 0;
-  font-size: var(--fs-2);
-  color: var(--muted-fg);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.link-health-rows dd {
-  margin: 0;
-  font-size: var(--fs-3);
-  font-weight: 650;
-  text-align: end;
-  white-space: nowrap;
-}
-.link-health-rows > .link-health-rows-head dt,
-.link-health-rows > .link-health-rows-head dd {
-  font-size: var(--fs-1);
-  font-weight: 500;
-  color: var(--muted-fg);
-}
-.link-health-foot {
-  margin: 0;
-  font-size: var(--fs-2);
 }
 
 /* Nested reseller subscription extras — same vertical rhythm as .form-stack
@@ -8372,7 +8217,6 @@ td.cell-wrap { white-space: normal; }
 .btn.btn-block { width: 100%; }
 .receipt-matches { margin-top: var(--space-0); }
 .card-flush-note { margin: 0; padding: var(--space-2) var(--space-3) 0; }
-.progress-note { margin: var(--space-2) 0 0; }
 .update-log.is-shown { display: block; }
 .renew-form { margin-top: var(--space-2); }
 .backup-actions { flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -8403,7 +8247,6 @@ td.cell-wrap { white-space: normal; }
 /* Progress fills (DESIGN_SYSTEM.md §7-1: only transform, opacity and clip-path animate). A fill spans its track and
    shows its share --p (0–100) by clipping, so a change runs on the compositor instead of laying out every frame. In
    RTL the share grows from the right edge; both ends stay round. Scripts set --p, never width. */
-.progress-fill,
 .ssl-progress-track i,
 .upload-box-progress-bar,
 .setup-probe-bar i,
@@ -8413,7 +8256,6 @@ td.cell-wrap { white-space: normal; }
   transition: clip-path var(--motion-med) var(--ease-standard);
 }
 @media (prefers-reduced-motion: reduce) {
-  .progress-fill,
   .ssl-progress-track i,
   .upload-box-progress-bar,
   .setup-probe-bar i,
@@ -8472,6 +8314,7 @@ td.cell-wrap { white-space: normal; }
 #plan-category-board .plan-cat-actions .row-actions-toggle--label { display: none; }
 #plan-category-board .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
 .plan-cat-note { margin: var(--space-0) 0 0; padding-inline: var(--card-pad); font-size: var(--fs-2); color: var(--muted-fg); }
+.plan-cat-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1_5); }
 .plan-cat-add-btn {
   display: flex;
   align-items: center;
@@ -8486,6 +8329,7 @@ td.cell-wrap { white-space: normal; }
   font: inherit;
   font-size: var(--fs-3);
   font-weight: var(--btn-fw);
+  text-decoration: none;
   cursor: pointer;
 }
 .plan-cat-add-btn .ico { width: 16px; height: 16px; }

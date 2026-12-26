@@ -25,6 +25,7 @@ from app.db.models import PgBulkJob, PgBulkStep, ServiceHold, UserService
 from app.services.bot_user_admin import sync_service_quota_cache
 from app.services.formatting import parse_expire
 from app.services.list_query import extract_list_total
+from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError, as_list, user_group_ids
 from app.services.pg_bulk_jobs import (
     FINISHED,
@@ -172,7 +173,7 @@ async def _untouchable(session: AsyncSession, ids: list[int]) -> set[int]:
     """Users whose service is frozen or held: their time and volume wait for the resume."""
     held = await session.scalars(
         select(UserService.pg_user_id).join(ServiceHold, ServiceHold.service_id == UserService.id)
-        .where(UserService.pg_user_id.in_(ids), ServiceHold.status.in_(OPEN_HOLD_STATUSES))
+        .where(UserService.pg_user_id.in_(ids), still_on_panel(), ServiceHold.status.in_(OPEN_HOLD_STATUSES))
     )
     return await frozen_pg_user_ids(session, ids) | {int(uid) for uid in held}
 
@@ -241,7 +242,7 @@ async def _show_new_values(
     async with factory() as session:
         if gives_volume(job):
             await grant_step(session, step)
-        services = await session.scalars(select(UserService).where(UserService.pg_user_id.in_(before)))
+        services = await session.scalars(select(UserService).where(UserService.pg_user_id.in_(before), still_on_panel()))
         for service in services:
             value = before[int(service.pg_user_id)] + job.amount
             if job.kind == KIND_TIME:

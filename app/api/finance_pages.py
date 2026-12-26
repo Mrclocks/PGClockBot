@@ -26,7 +26,7 @@ from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
-from app.services.finance_charts import finance_charts, method_segments
+from app.services.finance_charts import finance_charts
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
 from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
@@ -333,7 +333,6 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, reseller_id=rid, days=30 if ctx["report"]["period"] == "month" else 7
             )
             ctx["charts"] = await finance_charts(session, reseller_id=rid)
-            ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 
         elif tab == "orders" and can_orders:
             rid = None if is_platform_admin(staff) else shop_owner_id(staff)

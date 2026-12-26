@@ -2421,7 +2421,8 @@ class PgAdminSubscription(Base):
     base_users: Mapped[int] = mapped_column(Integer, default=0)
     extra_gb_purchased: Mapped[int] = mapped_column(Integer, default=0)
     extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
-    # Unused volume of the last period, carried by the package; never priced and replaced at each renewal.
+    # What this period has besides the package and never pays for: unused volume of the last one, less what
+    # customers of a deleted sub-representative had used of its share. Replaced at each renewal.
     carried_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -2444,8 +2445,8 @@ class PgAdminSubscription(Base):
 
     @hybrid_property
     def added_gb(self) -> int:
-        """Volume on top of the package: bought extras and what the last period carried over."""
-        return max(0, int(self.extra_gb_purchased or 0)) + max(0, int(self.carried_gb or 0))
+        """Volume on top of the package in this period; negative when a deleted sub-representative used some of it."""
+        return max(0, int(self.extra_gb_purchased or 0)) + int(self.carried_gb or 0)
 
     @added_gb.inplace.expression
     @classmethod

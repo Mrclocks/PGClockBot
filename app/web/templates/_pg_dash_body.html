@@ -2,6 +2,8 @@
    The owner sees the panel's server, live traffic, users and nodes; a reseller or panel staff
    sees only their quota and the users they own (view.counts), never panel-wide figures. #}
 {% from "macros.html" import group_head, wait_bar, wait_rows %}
+{% from "_icons.html" import icon, icon_tile %}
+{% from "_share_card.html" import share_card %}
 {% from "_home_widgets.html" import status_tiles %}
 {% set pending = widgets_deferred is defined and widgets_deferred %}
 <div id="pg-dash" class="pg-dash home-dash">
@@ -9,53 +11,30 @@
 {% set uc = view.counts if view else none %}
 {% set can_users = 'pg_users' in (pg_perms or []) %}
 
-{% macro user_kpis(uc, mine, can_users, known=true) -%}
-<div class="kpi-strip">
-  {% set tag = 'a' if can_users else 'div' %}
-  <{{ tag }} class="kpi{% if can_users %} kpi-link{% endif %}"{% if can_users %} href="/pg/users"{% endif %}>
-    <small>{{ 'کاربران من' if mine else 'کل کاربران' }}</small>
-    <strong>{{ (uc.total | num) if known else '—' }}</strong>
-    <span class="kpi-d flat">{{ 'پاسارگارد پاسخ نداد' if not known else (uc.on_hold | num) ~ ' در انتظار شروع' if uc.on_hold else 'همهٔ وضعیت‌ها' }}</span>
-  </{{ tag }}>
-  <div class="kpi">
-    <small>آنلاین</small>
-    <strong>{{ (uc.online | num) if known else '—' }}</strong>
-    <span class="kpi-d flat">همین حالا متصل</span>
-  </div>
-  <div class="kpi">
-    <small>فعال</small>
-    <strong>{{ (uc.active | num) if known else '—' }}</strong>
-    <span class="kpi-d flat">{{ '' if not known else (uc.disabled | num) ~ ' غیرفعال' if uc.disabled else 'بدون غیرفعال' }}</span>
-  </div>
-  <div class="kpi{% if uc.expired or uc.limited %} is-warn{% endif %}">
-    <small>منقضی یا اتمام حجم</small>
-    <strong>{{ ((uc.expired + uc.limited) | num) if known else '—' }}</strong>
-    <span class="kpi-d flat">{% if known %}{{ uc.expired | num }} منقضی · {{ uc.limited | num }} حجم{% endif %}</span>
-  </div>
-</div>
+{# Every state is a row, also the empty ones, so the card has one height; each row opens the users it counts. #}
+{% macro users_card(uc, title, can_users, known=true, pending=false) -%}
+{% set rows = [] %}
+{% for key, label, icon_name, tone in [
+  ('active', 'فعال', 'check-circle', 'green'), ('expired', 'منقضی', 'time', 'red'), ('limited', 'اتمام حجم', 'volume-low', 'orange'),
+  ('on_hold', 'در انتظار شروع', 'user', 'blue'), ('disabled', 'غیرفعال', 'power', 'gray'),
+] %}
+{% set count = uc[key] if uc and known else 0 %}
+{% set _ = rows.append({'icon': icon_name, 'tone': tone, 'label': label, 'value': (count | num) if known else '—', 'weight': count,
+  'href': '/pg/users?status=' ~ key if can_users else none}) %}
+{% endfor %}
+{{ share_card(title, (uc.total | num) if uc and known else '—', 'کاربر', rows, pending=pending,
+  note=((uc.online | num) ~ ' نفر آنلاین') if uc and known else 'پاسارگارد پاسخ نداد', note_tone='ok' if uc and known and uc.online else '') }}
 {%- endmacro %}
 
-{% macro kpis_on_their_way() -%}
-<div class="kpi-strip" aria-hidden="true">
-  {% for label in ['کل کاربران', 'آنلاین', 'فعال', 'منقضی یا اتمام حجم'] %}
-  <div class="kpi"><small>{{ label }}</small><strong>{{ wait_bar('short') }}</strong><span class="kpi-d flat">{{ wait_bar() }}</span></div>
-  {% endfor %}
-</div>
+{# One part of the panel as a tile like «میان‌بر» on the first page; a link for staff who may open it. #}
+{% macro part_tile(icon_name, tone, count, name, href, allowed) -%}
+{% set tag = 'a' if allowed else 'div' %}
+<{{ tag }} class="home-create-item"{% if allowed %} href="{{ href }}"{% endif %}>{{ icon_tile(icon_name, tone) }}<span>{{ wait_bar('short') if pending else '—' if count is none else count | num }} {{ name }}</span></{{ tag }}>
 {%- endmacro %}
 
-{% macro share_bar(view) -%}
-{% if view.segments %}
-<div class="ov-share" role="img" aria-label="سهم وضعیت کاربران">
-  {% for s in view.segments %}<i data-seg="{{ s.key }}" style="--w: {{ s.pct }}"></i>{% endfor %}
-</div>
-<ul class="ov-legend">
-  {% for s in view.segments %}
-  <li data-seg="{{ s.key }}"><i aria-hidden="true"></i>{{ s.label }} <b>{{ s.count | num }}</b> <span class="muted" >{{ s.pct|string|replace('.', '٫')|fa }}٪</span></li>
-  {% endfor %}
-</ul>
-{% else %}
-<p class="muted ov-empty">{{ 'کاربری ثبت نشده.' if view.counts_known else 'پاسارگارد پاسخ نداد.' }}</p>
-{% endif %}
+{# One node: its load under the name only while it is connected, its state at the end. overview-live.js keeps both fresh. #}
+{% macro node_load(kind, label, text, tone) -%}
+<span data-meter="{{ kind }}" data-tone="{{ tone or 'neutral' }}">{{ label }} <bdi data-meter-val>{{ (text or '—') | string | replace('.', '٫') | fa }}</bdi></span>
 {%- endmacro %}
 
 {% if not staff.pg_is_owner and pending %}
@@ -67,11 +46,7 @@
   {% from "_pg_limit_cards.html" import pg_overview_limit_board %}
   {{ pg_overview_limit_board(ov) }}
   {% if uc %}
-  {{ user_kpis(uc, true, can_users, view.counts_known) }}
-  <section class="settings-group" aria-label="وضعیت کاربران من">
-    {{ group_head('وضعیت کاربران من') }}
-    <div class="card">{{ share_bar(view) }}</div>
-  </section>
+  {{ users_card(uc, 'کاربران من', can_users, view.counts_known) }}
   {% endif %}
   {% elif ov.error %}
   {% from "macros.html" import error_flash %}{{ error_flash(ov.error) }}
@@ -93,7 +68,7 @@
     {%- for dir, label, num, unit in [('down', 'دانلود', live.rate_down_num, live.rate_down_unit), ('up', 'آپلود', live.rate_up_num, live.rate_up_unit)] %}
     <div class="ov-rate" data-dir="{{ dir }}">
       <span class="stat-card-label">{{ label }}</span>
-      <strong dir="ltr"{% if pending %} class="wait-line"{% endif %}><span data-live-{{ dir }}-num>{{ (num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-{{ dir }}-unit>{{ unit or '' }}</i></strong>
+      <strong{% if pending %} class="wait-line"{% endif %}><span data-live-{{ dir }}-num>{{ (num or '—')|string|replace('.', '٫')|fa }}</span> <i data-live-{{ dir }}-unit>{{ unit or '' }}</i></strong>
       <svg class="ov-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="نمودار {{ label }} ۵ دقیقهٔ اخیر">
         <polygon class="ov-spark-fill" points="0,60 0,59 300,59 300,60" data-spark-fill="{{ dir }}"/>
         <polyline points="0,59 300,59" data-spark="{{ dir }}"/>
@@ -105,69 +80,42 @@
 </section>
 
 {% if pending %}
-{{ status_tiles([{'name': 'پاسارگارد', 'icon': 'pg'}, {'name': 'نودها', 'icon': 'nodes'}, {'name': 'کاربران آنلاین', 'icon': 'users'}], label='وضعیت پاسارگارد', pending=true) }}
-{{ kpis_on_their_way() }}
+{{ status_tiles([{'name': 'پاسارگارد', 'icon': 'pg'}, {'name': 'نودها', 'icon': 'nodes'}], label='وضعیت پاسارگارد', pending=true) }}
+{{ users_card(none, 'کاربران پاسارگارد', can_users, pending=true) }}
 {% elif view %}
 {{ status_tiles([
   {'name': 'پاسارگارد', 'detail': ('نسخهٔ ' ~ view.version) if view.version else ('متصل' if not flash_err else 'قطع'), 'state': 'err' if flash_err else 'ok', 'icon': 'pg'},
   {'name': 'نودها', 'detail': '—' if counts.nodes is none else ((view.nodes_connected | num) ~ ' از ' ~ (view.nodes_total | num) ~ ' متصل' if (view.nodes_total or not view.nodes_disabled) else 'همهٔ نودها غیرفعال') ~ ((' — ' ~ (view.nodes_disabled | num) ~ ' غیرفعال') if view.nodes_disabled else ''), 'state': view.nodes_state, 'icon': 'nodes', 'href': '/pg/nodes' if 'pg_nodes' in (pg_perms or []) else none},
-  {'name': 'کاربران آنلاین', 'detail': ((uc.online | num) ~ ' نفر') if view.counts_known else '—', 'state': 'ok' if uc.online else 'neutral', 'icon': 'users'},
 ], label='وضعیت پاسارگارد') }}
-{{ user_kpis(uc, false, can_users, view.counts_known) }}
+{{ users_card(uc, 'کاربران پاسارگارد', can_users, view.counts_known) }}
 {% endif %}
 
-<section class="settings-group" aria-label="کاربران و اجزای پنل">
-  {{ group_head('کاربران و اجزای پنل') }}
-  <div class="card">
-  {% if pending %}<div class="ov-share" aria-hidden="true"></div><ul class="ov-legend" aria-hidden="true"><li>{{ wait_bar('long') }}</li></ul>{% elif view %}{{ share_bar(view) }}{% endif %}
-  <dl class="ov-facts">
-    <div><dt>ادمین‌ها</dt><dd>{{ wait_bar('short') if pending else '—' if counts.admins is none else counts.admins | num }}</dd></div>
-    <div><dt>گروه‌ها</dt><dd>{{ wait_bar('short') if pending else '—' if counts.groups is none else counts.groups | num }}</dd></div>
-    <div><dt>هاست‌ها</dt><dd>{{ wait_bar('short') if pending else '—' if counts.hosts is none else counts.hosts | num }}</dd></div>
-    <div><dt>نودها</dt><dd>{{ wait_bar('short') if pending else '—' if counts.nodes is none else counts.nodes | num }}</dd></div>
-  </dl>
+<section class="home-create" aria-label="اجزای پنل">
+  {{ group_head('اجزای پنل') }}
+  {% set allowed = pg_perms or [] %}
+  <div class="home-create-row">
+    {{ part_tile('nodes', 'cyan', counts.nodes, 'نود', '/pg/nodes', 'pg_nodes' in allowed) }}
+    {{ part_tile('hosts', 'violet', counts.hosts, 'هاست', '/pg/hosts', 'pg_hosts' in allowed) }}
+    {{ part_tile('group', 'green', counts.groups, 'گروه', '/pg/groups', 'pg_groups' in allowed) }}
+    {{ part_tile('admins', 'orange', counts.admins, 'ادمین', '/pg/admins', 'pg_admins' in allowed) }}
   </div>
 </section>
 
-<section class="settings-group ov-nodes" aria-label="نودها">
-  {% call group_head('نودها') %}{% if 'pg_nodes' in (pg_perms or []) %}<a class="li-tool" href="/pg/nodes" aria-label="همهٔ نودها">همه</a>{% endif %}{% endcall %}
-  <div class="card">
-  {% if pending %}
-  <p class="ov-empty" aria-hidden="true">{{ wait_bar('long') }}</p>
-  {% elif not ov_nodes %}
-  <p class="muted ov-empty">نودی نیست.</p>
-  {% else %}
-  <div class="ov-node-list" data-node-list>
+<section class="settings-group" aria-label="نودها">
+  {% call group_head('نودها') %}{% if 'pg_nodes' in allowed %}<a class="li-tool" href="/pg/nodes" aria-label="همهٔ نودها">همه</a>{% endif %}{% endcall %}
+  <div class="ds status-box"><div class="hub-list" data-node-list>
+    {% if pending %}
+    {{ wait_rows(1) }}
+    {% else %}
+    {% set tag = 'a' if 'pg_nodes' in allowed else 'div' %}
     {% for n in ov_nodes %}
-    {% set cpu_p = n.get('cpu_percent') if n.get('cpu_percent') is number else 0 %}
-    {% set mem_p = n.get('mem_percent') if n.get('mem_percent') is number else 0 %}
-    {% set tup = n.get('traffic_up') or {} %}
-    {% set tdn = n.get('traffic_down') or {} %}
-    {% set rup = n.get('rate_up_parts') or {} %}
-    {% set rdn = n.get('rate_down_parts') or {} %}
-    {% set sk = n.get('status_kind') or 'neutral' %}
-    <article class="ov-node" data-node-id="{{ n.get('id') if n.get('id') is not none else 'i' ~ loop.index0 }}">
-      <div class="ov-node-name">
-        <strong>{{ n.get('name') or '—' }}</strong>
-        <span class="badge {% if sk == 'ok' %}connected{% elif sk == 'warn' %}connecting{% elif sk == 'err' %}danger{% else %}neutral{% endif %}" data-node-status>{{ n.get('status') or '—' }}</span>
-      </div>
-      <div class="ov-meter" data-meter="cpu" data-tone="{{ n.get('cpu_tone') or 'neutral' }}">
-        <div class="ov-meter-top"><small>پردازنده</small><strong dir="ltr" data-meter-val>{{ (n.get('cpu_text') or '—')|string|replace('.', '٫')|fa }}</strong></div>
-        <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ cpu_p }}"></i></div>
-      </div>
-      <div class="ov-meter" data-meter="mem" data-tone="{{ n.get('mem_tone') or 'neutral' }}">
-        <div class="ov-meter-top"><small>حافظه</small><strong dir="ltr" data-meter-val>{{ (n.get('mem_text') or '—')|string|replace('.', '٫')|fa }}</strong></div>
-        <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ mem_p }}"></i></div>
-      </div>
-      <dl class="ov-node-traffic">
-        <div><dt>ترافیک امروز</dt><dd><bdi data-node-f="traffic_up">{{ (tup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tup.get('unit') or '' }}</bdi> ↑ · <bdi data-node-f="traffic_down">{{ (tdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ tdn.get('unit') or '' }}</bdi> ↓</dd></div>
-        <div><dt>نرخ زنده</dt><dd><bdi data-node-f="rate_up_parts">{{ (rup.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rup.get('unit') or '' }}</bdi> ↑ · <bdi data-node-f="rate_down_parts">{{ (rdn.get('num') or '—')|string|replace('.', '٫')|fa }} {{ rdn.get('unit') or '' }}</bdi> ↓</dd></div>
-      </dl>
-    </article>
+    {% set kind = n.get('status_kind') or 'neutral' %}
+    <{{ tag }} class="hub-row"{% if tag == 'a' %} href="/pg/nodes"{% endif %} data-state="{{ kind }}" data-node-id="{{ n.get('id') if n.get('id') is not none else 'i' ~ loop.index0 }}">{{ icon_tile('nodes', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label"><bdi>{{ n.get('name') or '—' }}</bdi></span><small class="muted node-load" data-node-load{% if kind != 'ok' or n.get('cpu_percent') is none and n.get('mem_percent') is none %} hidden{% endif %}>{{ node_load('cpu', 'پردازنده', n.get('cpu_text'), n.get('cpu_tone')) }} · {{ node_load('mem', 'حافظه', n.get('mem_text'), n.get('mem_tone')) }}</small></span><span class="hub-value" data-node-status>{{ n.get('status') or '—' }}</span>{% if tag == 'a' %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
+    {% else %}
+    <p class="muted ov-empty">نودی نیست.</p>
     {% endfor %}
-  </div>
-  {% endif %}
-  </div>
+    {% endif %}
+  </div></div>
 </section>
 {% endif %}
 </div>

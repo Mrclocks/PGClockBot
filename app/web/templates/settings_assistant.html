@@ -4,6 +4,7 @@
 {% from "_ds.html" import ds_sec, ds_toggle_sec %}
 {% from "_settings_hub.html" import settings_area_header %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% from "_share_card.html" import share_card %}
 {% block title %}دستیار هوشمند{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -41,22 +42,18 @@
   <p class="ds-desc page-intro">اگر مدل اصلی جواب ندهد، بکاپ جواب می‌دهد.</p>
   <div class="actions"><a class="btn" href="/settings/assistant/models/new">{{ btn_icon('plus', 'btn-ico') }}افزودن مدل</a></div>
 
-  {% set share %}{% if limit_label %}<span class="badge{% if usage.is_full %} danger{% elif usage.is_near_full %} warn{% endif %}">{{ usage.percent | fa }}٪</span>{% endif %}{% endset %}
-  {% call ds_sec('مصرف این ماه', side=share) %}
-    <p>{{ used_label }}{% if limit_label %} از {{ limit_label }}{% endif %} توکن در {{ usage.requests | num }} درخواست</p>
-    {%- if limit_label %}
-    <div class="ov-track" role="meter" aria-label="مصرف این ماه" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ usage.percent }}"><i class="ov-fill" style="--p: {{ usage.percent }}"></i></div>
-    {%- endif %}
-    <form method="post" action="/settings/assistant/limit">
+  {% set share = {'pct': usage.percent, 'tone': 'red' if usage.is_full else 'orange' if usage.is_near_full else 'blue', 'label': 'مصرف این ماه'} if limit_label else none %}
+  {% call share_card('مصرف این ماه', used_label, ('از ' ~ limit_label ~ ' ' if limit_label else '') ~ 'توکن',
+    note=(usage.requests | num) ~ ' درخواست', side=(usage.percent | fa) ~ '٪' if limit_label else '', meter=share) %}
+    <form method="post" action="/settings/assistant/limit" class="share-foot">
       {{ csrf() }}
-      <label class="form-field">سقف ماهانه
+      <div class="setting-item"><label class="setting-line"><span class="setting-copy">سقف ماهانه<small class="muted">در ۸۰٪ هشدار می‌دهد و در ۱۰۰٪ می‌ایستد.</small></span>
         <select name="monthly_tokens" data-ds-submit-on-change>
           {%- for value, label in limit_choices %}
           <option value="{{ value }}"{% if value == limit %} selected{% endif %}>{{ label }}</option>
           {%- endfor %}
         </select>
-        <small class="muted">در ۸۰٪ هشدار می‌دهد و در ۱۰۰٪ می‌ایستد.</small>
-      </label>
+      </label></div>
     </form>
   {% endcall %}
 

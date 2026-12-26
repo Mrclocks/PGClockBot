@@ -21,6 +21,7 @@ from app.db.models import Plan, ResellerCharge, UserService
 from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import format_bytes, format_date, format_expire_short, parse_expire, status_label_plain
 from app.services.fresh_period import RESET_DENIED, FreshPeriod, fresh_period
+from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError, build_user_modify_payload, user_subscription_url
 from app.services.payg_gate import (
     charge_shop_changes,
@@ -116,7 +117,7 @@ def read_lookup(raw: object) -> ServiceLookup:
 
 
 async def _own_service(session: AsyncSession, shop_id: int | None, found: VerifiedService) -> UserService | None:
-    rows = await existing_rows(session, found.panel_id, found.token)
+    rows = await existing_rows(session, found)
     if any(row.shop_id != shop_id or row.shop_needs_review for row in rows):
         raise PlanUserRefused(OTHER_SHOP)
     return next((row for row in rows if row.pg_user_id == found.panel_id), None)
@@ -276,5 +277,5 @@ async def service_on_account(session: AsyncSession, shop_id: int | None, user_id
     """The bot customer's service on this account in this shop, if any."""
     in_shop = UserService.shop_id.is_(None) if shop_id is None else UserService.shop_id == int(shop_id)
     return await session.scalar(
-        select(UserService.id).where(UserService.pg_user_id == int(user_id), in_shop).order_by(UserService.id).limit(1)
+        select(UserService.id).where(UserService.pg_user_id == int(user_id), in_shop, still_on_panel()).order_by(UserService.id).limit(1)
     )

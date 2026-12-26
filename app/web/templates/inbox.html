@@ -1,19 +1,11 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, empty_state %}
+{% from "macros.html" import page_header, empty_state, page_act %}
 {% from "_inbox_rows.html" import inbox_rows %}
 {% block title %}مرکز اقدام{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('inbox', 'مرکز اقدام', 'neutral', back='/home', back_label='خانه', settings=nav.settings_of('inbox') if nav is defined and nav else none, settings_label='تنظیمات هشدارها') %}
-  {%- if slot == 'more' %}
-  <form method="post" action="/inbox/dismiss/reset" id="form-inbox-dismiss-reset">
-    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
-    <input type="hidden" name="return_to" value="{{ request.url.path }}" />
-    <button type="submit" class="btn btn-ghost">{{ icon('refresh', 'more-ico') }}برگرداندن مخفی‌شده‌ها</button>
-  </form>
-  {%- endif %}
-{% endcall %}
+{{ page_header('inbox', 'مرکز اقدام', 'neutral', back='/home', back_label='خانه', settings=nav.settings_of('inbox') if nav is defined and nav else none, settings_label='تنظیمات هشدارها') }}
 
 {% set rows = entries | default([]) %}
 {% if rows %}
@@ -22,6 +14,12 @@
 {% else %}
 <div class="card">{{ empty_state('کاری منتظر شما نیست.', 'inbox', hint='رسید، درخواست و تیکت تازه همین‌جا می‌آید.', kind='done') }}</div>
 {% endif %}
-{% if inbox_hidden_by_dismiss %}<p class="muted inbox-hidden-note">{{ inbox_hidden_by_dismiss | fa }} هشدار را مخفی کرده‌اید.</p>{% endif %}
+{% if inbox_hidden_by_dismiss %}
+<form method="post" action="/inbox/dismiss/reset" id="form-inbox-dismiss-reset" class="ds page-act">
+  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+  <input type="hidden" name="return_to" value="{{ request.url.path }}" />
+  {{ page_act('eye-off', (inbox_hidden_by_dismiss | num) ~ ' هشدار مخفی', 'برگرداندن') }}
+</form>
+{% endif %}
 </div>
 {% endblock %}

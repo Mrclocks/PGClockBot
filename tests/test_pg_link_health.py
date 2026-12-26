@@ -12,6 +12,7 @@ import httpx
 from jinja2 import Environment, FileSystemLoader
 
 from app.services import pg_link_health as health
+from app.services import pg_link_timing
 from app.services import pg_read_resilience as resilience
 
 BASE = "https://panel.example"
@@ -115,6 +116,10 @@ class SnapshotTests(unittest.TestCase):
 
 
 class CardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # The card also shows the timing samples, which other tests of the same process leave behind.
+        pg_link_timing.reset()
+
     def _render(self, snap: dict) -> str:
         from app.services.formatting import format_number
         from app.services.numbers import to_fa_digits
@@ -129,10 +134,10 @@ class CardTests(unittest.TestCase):
         health.record_success(0.12)
         health.record_failure("timeout")
         html = self._render(health.snapshot({"paused": True, "retry_in_sec": 20, "pause_count": 2}))
-        self.assertIn("سلامت ارتباط با پاسارگارد", html)
+        self.assertIn('aria-label="ارتباط با پاسارگارد"', html)
         self.assertIn(health.KIND_LABELS["timeout"], html)
         self.assertIn("ثانیه دیگر", html)
-        self.assertIn("120 ms", html)
+        self.assertIn('<bdi>120</bdi> <i>میلی‌ثانیه</i>', html)
 
     def test_times_are_shown_in_tehran_time(self) -> None:
         health.reset()
@@ -143,21 +148,25 @@ class CardTests(unittest.TestCase):
             snap = health.snapshot()
         self.assertEqual(snap["last_ok_time"], "11:30:00")
         html = self._render(snap)
-        self.assertIn('<dt>آخرین پاسخ موفق (تهران)</dt><dd><span dir="ltr">۱۱:۳۰:۰۰</span></dd>', html)
+        self.assertRegex(html, r'(?s)آخرین پاسخ موفق</span>.{0,80}<bdi dir="ltr">۱۱:۳۰:۰۰</bdi>')
         self.assertNotIn("UTC", html)
 
-    def test_the_usual_state_is_not_written(self) -> None:
+    def test_the_state_has_its_colour_and_only_a_bad_link_offers_to_reconnect(self) -> None:
         health.reset()
         health.record_success(0.05)
-        self.assertNotIn('class="badge', self._render(health.snapshot()))
+        healthy = self._render(health.snapshot())
+        self.assertIn('data-tone="ok">عادی<', healthy)
+        self.assertNotIn('action="/pg-link/reconnect"', healthy)
         health.record_failure("timeout")
         html = self._render(health.snapshot())
-        self.assertIn('<span class="badge warn">ناپایدار</span>', html)
+        self.assertIn('data-tone="warn">ناپایدار<', html)
         self.assertIn('action="/pg-link/reconnect"', html)
 
     def test_empty_card_says_there_is_no_data_yet(self) -> None:
         health.reset()
-        self.assertIn("بدون داده", self._render(health.snapshot()))
+        html = self._render(health.snapshot())
+        self.assertIn("بدون داده", html)
+        self.assertNotIn("میلی‌ثانیه", html, "a dash has no unit")
 
 
 if __name__ == "__main__":

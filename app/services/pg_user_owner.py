@@ -11,10 +11,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, or_, select, union
+from sqlalchemy import and_, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile, UserService
+from app.services.panel_identity import still_on_panel
 from app.services.pg_access import staff_pg_action
 from app.services.pg_admin_visibility import AdminScope, visible_admins
 from app.services.pg_role_ceiling import load_creator_ceiling, permission_level
@@ -63,7 +64,7 @@ async def _shop_admin_names(session: AsyncSession, names: set[str]) -> set[str]:
 
 async def _is_customer_service(session: AsyncSession, user_id: int, username: str) -> bool:
     linked = select(UserService.id).where(
-        or_(UserService.pg_user_id == user_id, func.lower(UserService.pg_username) == _norm(username))
+        or_(and_(UserService.pg_user_id == user_id, still_on_panel()), func.lower(UserService.pg_username) == _norm(username))
     )
     return await session.scalar(linked.limit(1)) is not None
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, page_header, empty_state, act_label %}
+{% from "macros.html" import row_actions, page_header, empty_state, act_label, page_links %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ds_modal_head, ds_foot, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
@@ -7,16 +7,18 @@
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
+{% set broadcast_page = '/broadcast' if is_platform else '/shop-broadcast' %}
 {% call(slot) page_header('telegram', 'کانال‌ها', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید') }}</button>
   {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال') }}</button>{% endif %}
-  {%- elif slot == 'more' %}
-  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>{% endif %}
-  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>{% endif %}
-  <a class="btn btn-ghost" href="{{ '/broadcast' if is_platform else '/shop-broadcast' }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
+  {%- elif slot == 'more' and active_channels %}
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>
+  <a class="btn btn-ghost" href="{{ broadcast_page }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
   {%- endif %}
 {% endcall %}
+{% if not active_channels %}{{ page_links([{'label': 'پیام گروهی', 'icon': 'broadcast', 'href': broadcast_page}]) }}{% endif %}
 
 <div class="card card-flush" id="chn-list">
   <div class="card-flush-head"><h2>کانال‌های متصل</h2></div>

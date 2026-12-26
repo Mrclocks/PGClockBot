@@ -162,6 +162,7 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
                 MagicMock(rowcount=1),  # atomic DELIVERING claim
                 MagicMock(scalar_one=MagicMock(return_value=order)),
                 MagicMock(scalar_one_or_none=MagicMock(return_value=profile)),
+                MagicMock(rowcount=0),  # nobody else still holds the new user's id
             ]
         )
 

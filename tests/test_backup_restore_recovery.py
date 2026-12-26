@@ -6,6 +6,7 @@ isolated data, backup and .env paths from the shared ``pg_install`` fixture.
 
 from __future__ import annotations
 
+import json
 import os
 import zipfile
 from pathlib import Path
@@ -21,6 +22,7 @@ from app.services import backup_postgres as pg_backup
 from app.services import backup_restore
 from app.services import restore_files, restore_journal, restore_recovery
 from app.services.restore_gate import gate_closed
+from app.services.restore_review import REVIEW_FILE_NAME
 from tests.test_backup_postgres_restore import (  # noqa: F401 - pytest fixture, used by name
     _execute,
     _probe,
@@ -523,3 +525,48 @@ def test_folders_of_killed_builds_are_cleared_but_a_running_one_is_kept():
     backup_mod.create_backup(note="t", created_by="test")
     assert not old.exists()
     assert running.exists()
+
+
+def _review() -> dict | None:
+    path = backup_mod.DATA_DIR / REVIEW_FILE_NAME
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _add_period(ends: str) -> None:
+    _execute(
+        "INSERT INTO pg_admin_subscriptions (pg_username, access_status, expires_at, base_gb, base_users, extra_gb_purchased, extra_users_purchased, renew_generation) "
+        f"VALUES ('shop', 'active', '{ends}', 100, 0, 0, 0, 0)"
+    )
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_restore_leaves_a_review_with_what_only_the_replaced_database_knew():
+    _add_period("2026-01-01")
+    created = backup_mod.create_backup(note="t", created_by="test")
+    _execute("UPDATE pg_admin_subscriptions SET expires_at = '2026-02-01', renew_generation = 1")
+
+    assert _restore(Path(created["path"]))["ok"] is True
+
+    period = _review()["facts"]["periods"]["shop"]
+    assert (period["renew_generation"], period["expires_at"][:10]) == (1, "2026-02-01")
+    assert _scalar("SELECT renew_generation FROM pg_admin_subscriptions") == 0
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_failed_restore_leaves_no_review():
+    created = backup_mod.create_backup(note="t", created_by="test")
+    with patch.object(backup_restore, "upgrade_head", side_effect=RuntimeError("migration broke")):
+        assert _restore(Path(created["path"]))["ok"] is False
+    assert _review() is None
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_restored_data_that_cannot_start_takes_its_review_with_it():
+    created = backup_mod.create_backup(note="t", created_by="test")
+    assert _restore(Path(created["path"]), restart=True)["ok"] is True
+    assert _review() is not None
+    for _start in range(restore_journal.MAX_BOOT_ATTEMPTS):
+        assert restore_recovery.recover_interrupted_restore() is False
+    restore_recovery.recover_interrupted_restore()
+    assert _probe() == "snapshot"
+    assert _review() is None

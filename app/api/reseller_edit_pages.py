@@ -26,6 +26,7 @@ from app.services.redact import operator_error
 from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
+from app.services.shop_closing import assert_may_close, handed_over_note, with_note
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.resellers import (
     FEATURE_PERMS,
@@ -589,6 +590,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
         user = await session.get(BotUser, user_id)
         notified = False
+        moved = with_note("", handed_over_note(info))
         if user:
             notified = await notify_reseller_revoked(
                 int(info["telegram_id"]),
@@ -611,7 +613,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                     "(ممکن است از قبل نبوده باشد)"
                 )
         return RedirectResponse(
-            f"/resellers?ok={_q(f'نمایندگی {label} حذف شد{note}{pg_note}')}",
+            f"/resellers?ok={_q(f'نمایندگی {label} حذف شد{moved}{note}{pg_note}')}",
             status_code=303,
         )
 
@@ -666,8 +668,9 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 )
             else:
                 await notify_reseller_revoked(int(info["telegram_id"]), reason)
+            done = with_note("نقش به کاربر عادی تغییر کرد و اطلاع داده شد", handed_over_note(info))
             return RedirectResponse(
-                f"/resellers?ok={_q('نقش به کاربر عادی تغییر کرد و اطلاع داده شد')}",
+                f"/resellers?ok={_q(done)}",
                 status_code=303,
             )
 
@@ -724,6 +727,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         except ShopScopeError as e:
             return RedirectResponse(f"/resellers?err={_q(e.message)}", status_code=303)
         try:
+            await assert_may_close(session, user_id)
             await notify_account_edit(
                 session,
                 user=user,
@@ -743,7 +747,8 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 f"/resellers?err={_q(friendly_user_delete_error(e))}", status_code=303
             )
         label = info.get("name") or info.get("telegram_id")
+        done = with_note(f"کاربر {label} کامل حذف شد", handed_over_note(info))
         return RedirectResponse(
-            f"/resellers?ok={_q(f'کاربر {label} کامل حذف شد')}",
+            f"/resellers?ok={_q(done)}",
             status_code=303,
         )

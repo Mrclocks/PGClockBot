@@ -37,6 +37,7 @@ from app.services.bot_user_admin import sync_service_quota_cache
 from app.services.customer_notice_queue import add_notice
 from app.services.formatting import parse_expire
 from app.services.orders import _claim_payable_order, apply_renewal
+from app.services.panel_identity import for_service
 from app.services.pasarguard import failure_text
 from app.services.service_automation import (
     _queue_failed_order,
@@ -163,7 +164,7 @@ async def _activate_if_due(
     policy = reservation_policy(ui)
     terms = json.loads(row.terms)
     await session.commit()
-    pg = await _panel_for_shop(session, row.shop_id)
+    pg = for_service(await _panel_for_shop(session, row.shop_id), service)
     try:
         info = await pg.get_user_by_id(int(service.pg_user_id))
     except PANEL_ERRORS:

@@ -30,6 +30,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.cashback import reverse_after_refund
+from app.services.panel_identity import for_service
 from app.services.referral_rewards import reverse_after_cancellation
 from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.reward_grants import cancel_after_cancellation as cancel_gifts_after_cancellation
@@ -150,7 +151,7 @@ def shows_cancel_button(service: UserService, ui: Mapping[str, Any]) -> bool:
 async def _panel_info(session: AsyncSession, service: UserService, shop_id: int | None) -> dict[str, Any] | None:
     """The panel user of ``service``, or None when the panel did not answer for that exact user."""
     try:
-        pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+        pg = for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
         info = await pg.get_user_by_id(int(service.pg_user_id))
     except (PasarGuardError, httpx.HTTPError, TimeoutError, ValueError):
         logger.warning("cancellation quote panel read failed service=%s", service.id, exc_info=True)
@@ -385,7 +386,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         raise ValueError("سفارش باز سرویس باید پیش از لغو تعیین تکلیف شود")
     await session.commit()
     try:
-        pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+        pg = for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
         info = await pg.get_user_by_id(row.pg_user_id)
         if int(info.get("id") or 0) != row.pg_user_id:
             raise ValueError("پاسخ پنل با سرویس همخوان نیست")

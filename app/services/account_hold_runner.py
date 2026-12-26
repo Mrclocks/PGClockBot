@@ -34,6 +34,7 @@ from app.services.account_holds import (
     finish_shop_release,
     sync_shop_bots,
 )
+from app.services.panel_identity import for_panel_user, still_on_panel
 from app.services.pasarguard import PasarGuardError
 from app.services.service_freeze_guard import frozen_pg_user_ids
 from app.services.shop_access_cut import parse_id_list
@@ -141,7 +142,7 @@ async def _record_shop_users(factory: SessionFactory, pg: Any, hold: AccountHold
     async with factory() as session:
         services = dict(
             (await session.execute(
-                select(UserService.pg_user_id, UserService.id).where(UserService.pg_user_id.in_(uids))
+                select(UserService.pg_user_id, UserService.id).where(UserService.pg_user_id.in_(uids), still_on_panel())
             )).all()
         ) if uids else {}
         await add_items(session, int(hold.id), [(uid, services.get(uid)) for uid in uids])
@@ -152,8 +153,18 @@ async def _record_shop_users(factory: SessionFactory, pg: Any, hold: AccountHold
         await session.commit()
 
 
+async def _item_panel(factory: SessionFactory, pg: Any, item: AccountHoldItem) -> Any:
+    """The client for one item, tied to the name saved with its service when it has one."""
+    if not item.service_id:
+        return pg
+    async with factory() as session:
+        name = await session.scalar(select(UserService.pg_username).where(UserService.id == int(item.service_id)))
+    return for_panel_user(pg, item.pg_user_id, name)
+
+
 async def _disable_user(factory: SessionFactory, pg: Any, item: AccountHoldItem) -> None:
     uid = int(item.pg_user_id)
+    pg = await _item_panel(factory, pg, item)
     try:
         if item.state == "pending":
             info = await _call(pg.get_user_by_id(uid))
@@ -176,6 +187,7 @@ async def _enable_user(factory: SessionFactory, pg: Any, item: AccountHoldItem) 
     uid = int(item.pg_user_id)
     if not await _move(factory, AccountHoldItem, item.id, from_states=RELEASE_PENDING, to="enabling"):
         return
+    pg = await _item_panel(factory, pg, item)
     try:
         await _call(pg.set_disabled_by_id(uid, False))
     except PANEL_ERRORS as exc:

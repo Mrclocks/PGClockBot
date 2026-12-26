@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLIENT = "app/services/pasarguard.py"
 VOLUME_METHODS = frozenset({
     "create_user", "create_user_from_template", "modify_user_by_id", "modify_user_with_template",
-    "reset_user_by_id", "set_owner_by_id", "bulk_change_users",
+    "reset_user_by_id", "set_owner_by_id", "set_owner_in_bulk", "bulk_change_users",
 })
 HOLD_FUNCTIONS = frozenset({
     "hold_plan_create", "hold_user_change", "hold_usage_reset", "hold_staff_create", "hold_staff_edit", "hold_step",
@@ -52,6 +52,8 @@ GATED = frozenset({
     "app/services/service_emergency.py::_write_panel",
 })
 GIVES_NOTHING = {
+    "app/services/panel_ownership.py::_give_one": "moves volume that was sold before; the count sees it",
+    "app/services/panel_ownership.py::give_users": "moves volume that was sold before; the count sees it",
     "app/services/bot_migration/shop_handover.py::_move": "moves volume that was sold before; the count sees it",
     "app/services/pg_user_owner.py::change_owner": "refuses the admins of shops as the new owner",
     "app/services/service_freeze.py::_apply_resume": "gives back the time and volume the freeze saved",

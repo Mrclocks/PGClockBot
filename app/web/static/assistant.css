@@ -180,6 +180,10 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
   html .asst-win .asst-ask input[type="text"] { font-size: var(--control-fs); }
   /* The bar and the button have stepped aside: the window fills what is seen above the keyboard, its head
      included (--asst-top and --asst-kb, assistant.js). */
+  /* The page behind it is one solid colour, as behind every window (panel-look.css §7). */
+  .asst-open body.kbd-up .shell { visibility: hidden; transition: visibility 0s linear var(--motion-fast); }
+  .asst-open body.kbd-up .asst-dim::before { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
+  .asst-open:has(> body.kbd-up), .asst-open body.kbd-up { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
   body.kbd-up .asst-win { top: calc(var(--asst-top, 0px) + var(--hdr-top)); bottom: calc(var(--asst-kb, 0px) + var(--space-1)); }
 }
 @media (prefers-reduced-motion: reduce) {

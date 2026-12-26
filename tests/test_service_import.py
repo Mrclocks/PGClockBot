@@ -248,7 +248,7 @@ class OwnershipTests(ImportCase):
     async def test_a_stale_check_cannot_let_two_customers_win(self):
         await self.run_import(1, "tok-plat-0000001")
 
-        async def stale(_session, _pg_user_id, _token):
+        async def stale(_session, _verified):
             return []
 
         with patch.object(si, "existing_rows", stale):
