@@ -30,7 +30,7 @@ from app.services.new_shop_children import choice_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
 from app.services.shop_scope import ShopScopeError
-from app.services.shop_closing import ShopNotClosed, assert_may_close, handed_over_note
+from app.services.shop_closing import ShopNotClosed, assert_may_close, handed_over_note, with_note
 from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)
@@ -372,4 +372,4 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         except Exception as e:
             return redirect_to_opener(form, "/users", err=friendly_user_delete_error(e))
         label = info.get("name") or info.get("telegram_id")
-        return redirect_to_opener(form, "/users", ok=" — ".join(filter(None, (f"کاربر {label} حذف شد", handed_over_note(info)))))
+        return redirect_to_opener(form, "/users", ok=with_note(f"کاربر {label} حذف شد", handed_over_note(info)))
