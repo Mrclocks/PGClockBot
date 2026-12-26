@@ -9,7 +9,7 @@
 {% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), help='broadcast', back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
+{{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
 <div class="ds-page-stack">
 
   {% call ds_sec('نتیجه') %}

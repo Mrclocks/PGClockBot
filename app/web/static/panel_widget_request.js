@@ -62,7 +62,18 @@
     return removed;
   }
 
+  /* What the fresh copy says word for word like the shell (the title, the shortcuts) stays the element it was, so the
+     swap changes only what was still on its way. */
+  function keepSameParts(shell, fresh) {
+    var parts = Array.prototype.slice.call(shell.children);
+    Array.prototype.slice.call(fresh.children).forEach(function (part) {
+      var same = parts.findIndex(function (old) { return old.isEqualNode(part); });
+      if (same !== -1) part.replaceWith(parts.splice(same, 1)[0]);
+    });
+  }
+
   var api = {
+    keepSameParts: keepSameParts,
     READ_TIMEOUT_MS: READ_TIMEOUT_MS,
     failureKind: failureKind,
     failureMessage: failureMessage,

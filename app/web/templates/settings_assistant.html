@@ -7,7 +7,7 @@
 {% block title %}دستیار هوشمند{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='assistant') }}
+{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral') }}
 <div class="form-stack ds-page-form">
   <form method="post" action="/settings/assistant/switch">
     {{ csrf() }}

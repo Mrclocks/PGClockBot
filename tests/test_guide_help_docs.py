@@ -96,29 +96,6 @@ class GuideCatalogTests(unittest.TestCase):
         self.assertIn("resolveGuideHref(h.href)", js)
         self.assertIn("guideRoot +", js)
 
-    def test_page_title_macro_renders_help_from_globals(self):
-        """Macros imported without ``with context`` must see guide_topics globals."""
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
-
-        from app.services.guide_catalog import panel_help_payload
-
-        env = Environment(
-            loader=FileSystemLoader(str(ROOT / "app" / "web" / "templates")),
-            autoescape=select_autoescape(["html"]),
-        )
-        panel_help_payload.cache_clear()
-        env.globals["guide_topics"] = panel_help_payload()
-        tpl = env.from_string(
-            '{% from "macros.html" import page_title %}'
-            "{{ page_title('plans', 'پلن‌ها', help='plans') }}"
-        )
-        html = tpl.render()
-        self.assertIn("page-help-btn", html)
-        self.assertIn('href="/help/plans/', html)
-        self.assertNotIn("مطالعه کامل", html)
-        self.assertNotIn("page-help-pop", html)
-        self.assertNotIn("<details", html)
-
     def test_help_mounted_in_app_factory(self):
         src = family_source("app")
         self.assertIn('"/help"', src)
@@ -163,14 +140,25 @@ class GuideCoverageTests(unittest.TestCase):
                 self.assertTrue((self.ROOT / "app/web/static/guide" / meta["slug"] / "index.html").is_file())
                 self.assertIn(topic_id, NAV_ORDER)
 
-    def test_every_page_header_has_a_help_button(self):
-        for path in (self.ROOT / "app/web/templates").rglob("*.html"):
-            if path.name in ("macros.html", "_ds.html"):
-                continue
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if "{# " not in line and re.search(r"[({ ]page_header\(", line) and "import" not in line:
-                    with self.subTest(path=path.name):
-                        self.assertIn("help=", line)
+    # Not panel pages of their own: what has no footer (sign-in, setup, Mini App, a window) and old addresses that redirect.
+    WITHOUT_GUIDE = ("/login", "/logout", "/setup", "/miniapp", "/assistant/window", "/payments", "/orders", "/principals",
+                     "/update", "/notifications", "/menu-layout")
+
+    def test_every_panel_page_ends_with_the_link_to_its_guide(self):
+        """The link at the end is the only way from a page to its guide, so a new page must be in guide_links."""
+        from fastapi.responses import HTMLResponse
+        from fastapi.routing import APIRoute
+
+        from app.api.app import create_api_app
+        from app.services.guide_links import guide_topic_id
+
+        pages = {
+            route.path for route in create_api_app().routes
+            if isinstance(route, APIRoute) and "GET" in route.methods and route.response_class is HTMLResponse
+        } - {"/"}
+        self.assertGreater(len(pages), 50)
+        missing = {path for path in pages if guide_topic_id(path) is None}
+        self.assertEqual({path for path in missing if not path.startswith(self.WITHOUT_GUIDE)}, set())
 
     def test_every_menu_page_and_settings_tab_has_its_own_guide(self):
         from app.services.guide_catalog import TOPICS

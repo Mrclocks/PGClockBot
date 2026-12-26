@@ -5,7 +5,7 @@
 {% block title %}کاربر تست{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('user', 'کاربر تست', help='connection-status', back='/connection-status', back_label='تست اتصال سرویس') }}
+{{ page_header('user', 'کاربر تست', back='/connection-status', back_label='تست اتصال سرویس') }}
 <form method="post" action="/connection-status/account" class="settings-form"
       data-confirm="ثبت کاربر تست، تست‌های فعلی را متوقف و کانفیگ‌ها را از فهرست کاربران مخفی می‌کند. ادامه می‌دهید؟" data-confirm-title="ثبت کاربر تست" data-confirm-label="ثبت">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

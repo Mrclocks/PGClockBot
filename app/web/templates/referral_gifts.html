@@ -44,7 +44,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('gift', 'هدیهٔ دعوت', help='referral', back='/store', back_label='فروشگاه') }}
+{{ page_header('gift', 'هدیهٔ دعوت', back='/store', back_label='فروشگاه') }}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/referral-gifts'), 'دعوت دوستان') }}{% endif %}
 
 <form method="post" action="/referral-gifts/settings" class="form-stack ds-page-form" data-autosave>
