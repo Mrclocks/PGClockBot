@@ -768,3 +768,18 @@ form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bot
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main :is(.main-body, .site-footer) { max-width: none; }
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main { padding-left: calc(var(--beside-w) + var(--space-2)); }
 .table-list-sm.li-tap > tbody > tr:has(.cell-name-link[aria-current="true"]) { background: var(--sel-soft); }
+
+/* —— What is still on its way (DESIGN_SYSTEM.md §6-3): a grey bar that takes the line of the words it stands for —— */
+.wait { display: inline-block; width: 6em; max-width: 100%; height: .7em; border-radius: var(--control-radius); background: var(--fill); animation: wait-pulse var(--wait-beat) var(--ease-standard) infinite alternate; }
+.wait--short { width: 3em; }
+.wait--long { width: 12em; }
+.wait-tile { background: var(--fill); }
+.wait-line { color: var(--muted-fg); }
+.home-bars.wait-bars .home-bar svg { color: var(--fill); }
+/* A window whose card is still on its way: a sheet on a phone starts about as tall as it will be. */
+.wait-lines { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; }
+@media (max-width: 900px) { [data-load-fragment][data-loading] { min-height: 60dvh; } }
+/* The figures did not come: the bars stay, quiet. */
+.wait.is-still { animation: none; }
+@keyframes wait-pulse { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .wait { animation: none; } }

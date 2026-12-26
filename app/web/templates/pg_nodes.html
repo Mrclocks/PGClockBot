@@ -4,7 +4,7 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نودهای پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', help='pg-nodes', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-node-create" data-modal-load="/pg/nodes/new" data-modal-load-target="modal-node-create-body">{{ act_label('ساخت نود') }}</button>
   {%- elif slot == 'more' and can_reconnect %}

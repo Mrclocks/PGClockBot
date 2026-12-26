@@ -3,7 +3,7 @@
 {% from "_subscription_card.html" import subscription_status %}
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
-{{ page_header('payments', 'اشتراک من', help='for-resellers', back='/panel-settings', back_label='تنظیمات') }}
+{{ page_header('payments', 'اشتراک من', back='/panel-settings', back_label='تنظیمات') }}
 {% set own = share.card %}
 {% if own.refusal %}<div class="flash warn">{{ own.refusal }}</div>{% endif %}
 <div class="sub-top">

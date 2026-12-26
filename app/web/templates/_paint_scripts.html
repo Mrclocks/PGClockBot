@@ -1,0 +1,20 @@
+{# Scripts that draw a part of the page. The first paint waits for them while the previous page stays on the screen, so
+   the page is shown once, in its final shape (DESIGN_SYSTEM.md §7-1). They belong to <head>: a browser waits for no
+   script of the body. The first script of base.html lets go of a wait that takes too long. #}
+{% macro paint_scripts(names, csp_nonce='') -%}
+{%- for name in names %}
+<script src="/static/{{ name }}?v={{ asset_v(name) if asset_v is defined else app_version }}" defer blocking="render"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{%- endfor %}
+{%- endmacro %}
+
+{# The scripts of the settings tabs that draw a card of their own. #}
+{% set TAB_SCRIPTS = {
+  'limits': ['entry-approval-admin.js'],
+  'service_import': ['service-import-admin.js'],
+  'payment': ['bank-cards.js'],
+  'menu': ['message-buttons.js', 'bot-view.js'],
+  'welcome': ['message-buttons.js', 'bot-view.js'],
+} %}
+{% macro settings_tab_scripts(tab, csp_nonce='') -%}
+{{ paint_scripts(TAB_SCRIPTS.get(tab, []), csp_nonce) }}
+{%- endmacro %}

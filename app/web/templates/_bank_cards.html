@@ -31,5 +31,4 @@
 </form>
 {% endcall %}
 </template>
-<script src="/static/bank-cards.js?v={{ asset_v('bank-cards.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {%- endmacro %}

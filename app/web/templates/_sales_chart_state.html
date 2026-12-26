@@ -1,0 +1,10 @@
+{# What sales-chart.js writes around its bars, sent with the page so the card has its final height from the start
+   (DESIGN_SYSTEM.md §7-1). The words are the ones of Chart.render in that script. #}
+{% macro chart_change(series, days, none_text='دورهٔ قبل فروشی نداشت') -%}
+{%- set pct = series.change_pct if series else 0 -%}
+{%- set label = 'نسبت به هفتهٔ قبل' if days == 7 else 'نسبت به ماه قبل' -%}
+<span class="sales-delta {{ 'flat' if not pct else 'up' if pct > 0 else 'down' }}" data-delta>
+{%- if not series %}{% elif pct is none %}{{ none_text }}{% elif pct == 0 %}بدون تغییر {{ label }}{% else %}{{ '▲' if pct > 0 else '▼' }} {{ pct | abs | num }}٪ {{ label }}{% endif -%}
+</span>
+{%- endmacro %}
+{% macro chart_empty_class(series) -%}{% if series and not series.has_data %} is-empty{% endif %}{%- endmacro %}

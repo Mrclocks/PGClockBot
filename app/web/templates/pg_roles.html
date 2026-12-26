@@ -4,7 +4,7 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نقش ادمین‌ها{% endblock %}
 {% block content %}
-{% call(slot) page_header('key', 'نقش ادمین‌ها', 'pg', help='pg-roles', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% call(slot) page_header('key', 'نقش ادمین‌ها', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-role-create"
     data-modal-load="/pg/roles/new" data-modal-load-target="modal-pg-role-create-body">{{ act_label('ساخت نقش') }}</button>
