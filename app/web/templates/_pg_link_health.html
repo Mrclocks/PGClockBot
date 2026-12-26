@@ -48,7 +48,7 @@
 {% set _ = rows.append({'icon': 'alert', 'tone': 'gray', 'label': 'آخرین خطا', 'value': clock_time(health.last_failure_time)}) %}
 {% endif %}
 
-{% call share_card('ارتباط با پاسارگارد', '—' if health.latency_p50_ms is none else health.latency_p50_ms | num, 'میلی‌ثانیه', rows,
+{% call share_card('ارتباط با پاسارگارد', '—' if health.latency_p50_ms is none else health.latency_p50_ms | num, '' if health.latency_p50_ms is none else 'میلی‌ثانیه', rows,
   note=LINK_LABELS[link_tone], note_tone=link_tone) %}
 <div class="share-foot">
   {# Reconnect only when the link is not healthy. #}
