@@ -151,7 +151,7 @@
                     data-modal-load-target="reseller-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/resellers/{{ u.id }}/delete"
                   data-confirm="نمایندگی و ادمین پاسارگاردش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
-                  data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
+                  data-confirm-title="حذف نمایندگی"
                   data-confirm-danger="1"
                   data-confirm-reason="1"
                   data-confirm-reason-label="علت حذف نمایندگی"
@@ -162,7 +162,7 @@
             </form>
             <form method="post" action="/resellers/{{ u.id }}/delete-user"
                   data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}خود این شخص، نمایندگی و ادمین پاسارگاردش، و خریدهای شخصی‌اش کامل حذف شوند؟ برگشت‌ناپذیر است. مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
-                  data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
+                  data-confirm-title="حذف کامل"
                   data-confirm-danger="1"
                   {% if (u.wallet_balance or 0) > 0 %}data-confirm-warn="1"{% endif %}
                   data-confirm-reason="1"
