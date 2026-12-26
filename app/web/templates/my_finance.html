@@ -12,7 +12,7 @@
 {% set topup_tones = {'pending': 'info', 'approved': 'ok', 'rejected': 'danger'} %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('payments', 'اشتراک من', help='for-resellers', back='/panel-settings', back_label='تنظیمات') }}
+{{ page_header('payments', 'اشتراک من', back='/panel-settings', back_label='تنظیمات') }}
 {{ my_account_tabs(tab) }}
 
 {% set balance = owner.wallet_balance or 0 %}

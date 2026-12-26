@@ -5,15 +5,15 @@
 {% from "_state_card.html" import state_card_css %}
 {% from "_dial.html" import dial_css %}
 {% block title %}{% if is_panel_settings %}تنظیمات سیستم{% else %}{{ settings_area.title if settings_area is defined else 'تنظیمات ربات' }}{% endif %}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% if tab in ('update', 'backup', 'ssl', 'bot') %}{{ state_card_css() }}{% endif %}{% if tab in ('update', 'backup', 'bot') %}{{ dial_css() }}{% endif %}{% if tab == 'update' %}<link rel="stylesheet" href="/static/panel-update.css?v={{ asset_v('panel-update.css') if asset_v is defined else app_version }}" />{% endif %}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% if tab in ('update', 'backup', 'ssl', 'bot') %}{{ state_card_css() }}{% endif %}{% if tab in ('update', 'backup', 'bot') %}{{ dial_css() }}{% endif %}{% if tab == 'update' %}<link rel="stylesheet" href="/static/panel-update.css?v={{ asset_v('panel-update.css') if asset_v is defined else app_version }}" />{% endif %}{% from "_paint_scripts.html" import settings_tab_scripts %}{{ settings_tab_scripts(tab|default(''), csp_nonce|default('')) }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set is_hub = (is_panel_settings and request.query_params.get('tab') == 'system') or (not is_panel_settings and tabs and (is_area_list|default(false) or not request.query_params.get('tab'))) %}
 {% set area = settings_area if settings_area is defined else settings_area_for(tab|default(''), '/settings', 'تنظیمات ربات') %}
 {% if is_panel_settings %}
-{{ settings_area_header(system_settings_groups(tab), tab, '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help=(page_guide|default({})).id or 'settings-panel', is_hub=is_hub) }}
+{{ settings_area_header(system_settings_groups(tab), tab, '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', is_hub=is_hub) }}
 {% else %}
-{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, help=(page_guide|default({})).id or area.help, is_hub=is_hub) }}
+{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, is_hub=is_hub) }}
 {% if not is_hub and tabs %}{{ settings_tabs(tab, tabs, tab_nav|default(none)) }}{% endif %}
 {% endif %}
 

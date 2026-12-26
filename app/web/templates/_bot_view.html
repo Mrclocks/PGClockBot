@@ -10,6 +10,4 @@
 </div>
 {% endcall %}
 </div>
-<script src="/static/message-buttons.js?v={{ asset_v('message-buttons.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-<script src="/static/bot-view.js?v={{ asset_v('bot-view.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {%- endmacro %}

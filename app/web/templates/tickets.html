@@ -10,7 +10,7 @@
 {% if open_supports_modal %}
 {% include "_support_settings.html" %}
 {% else %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', help='tickets', settings='/tickets?supports=1' if can_manage_supports else none, settings_label='تنظیمات پشتیبانی') %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', settings='/tickets?supports=1' if can_manage_supports else none, settings_label='تنظیمات پشتیبانی') %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
   {%- endif %}

@@ -6,7 +6,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('users', 'کاربران تست', help='trial-users', back='/store', back_label='فروشگاه', settings=settings_href, settings_label='تنظیمات و محدودیت اکانت تست') }}
+{{ page_header('users', 'کاربران تست', back='/store', back_label='فروشگاه', settings=settings_href, settings_label='تنظیمات و محدودیت اکانت تست') }}
 
 
 {% set q_suffix = ('q=' ~ (q | urlencode)) if q else '' %}

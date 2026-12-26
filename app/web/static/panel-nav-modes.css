@@ -276,8 +276,10 @@
     }
     .page-head[data-page-head="capsule"] > * { pointer-events: auto; }
 
-    /* The same glass as the dashboard's shapes and the bottom bar. */
-    .page-head[data-page-head="capsule"] .page-head-main {
+    /* The same glass as the dashboard's shapes and the bottom bar: the title and every button after it. */
+    .page-head[data-page-head="capsule"] > .page-head-main,
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more, .page-more > form) > .btn {
       box-sizing: border-box;
       border: var(--dock-line) solid var(--dock-glass-line);
       background: var(--dock-glass-bg);
@@ -311,7 +313,6 @@
     .page-head[data-page-head="capsule"] .page-back:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 2px; }
     .page-head--detail[data-page-head="capsule"] .page-head-main { position: relative; transition: transform var(--motion-fast) var(--ease-standard); }
     .page-head--detail[data-page-head="capsule"] .page-head-main:has(.page-back:active) { transform: scale(0.96); }
-    .page-head--detail[data-page-head="capsule"] .page-help-btn { z-index: 1; }
     /* The title capsule: as wide as the title, cut with «…» only when the actions need the room. */
     .page-head[data-page-head="capsule"] .page-title {
       flex: 0 1 auto;
@@ -341,20 +342,9 @@
       white-space: nowrap;
       animation: none;
     }
-    /* The guide of a page is the link at its end; «؟» beside the title stays only on a page without that link. */
-    .shell:has(.footer-guide) .page-help-btn { display: none; }
-    .page-head[data-page-head="capsule"] .page-help-btn {
-      position: relative;
-      width: 24px;
-      height: 24px;
-      margin-inline-start: var(--space-0);
-      border: 0;
-      background: none;
-    }
-    .page-head[data-page-head="capsule"] .page-help-btn::before { content: ""; position: absolute; inset: -10px; }
 
-    /* The actions stand side by side at the left edge; each is a shape of its own. On a phone they are circles
-       (below), on a desktop the primary action keeps its words. */
+    /* The actions stand side by side at the left edge; each is a shape of its own, as high as the title. On a phone
+       they are circles (below), on a desktop they keep their words. */
     .page-head[data-page-head="capsule"] > .page-head-actions {
       flex: 0 0 auto;
       height: var(--dock-h);
@@ -364,8 +354,19 @@
       overflow: visible;
     }
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .page-head[data-page-head="capsule"] > .page-head-actions > .btn,
-    .page-head[data-page-head="capsule"] > .page-head-actions > .row-actions > .btn { height: var(--btn-h); min-height: var(--btn-h); }
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more, .page-more > form) > .btn {
+      box-sizing: border-box;
+      height: var(--dock-h);
+      min-height: 0;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform var(--motion-fast) var(--ease-standard);
+    }
+    .page-head[data-page-head="capsule"] > .page-head-actions .btn:not(.btn-danger) { --btn-fg: var(--foreground); color: var(--foreground); }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):active { transform: scale(0.96); }
+    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     /* A menu button of the title row carries its words, so it is as wide as they are. */
     .page-head[data-page-head="capsule"] > .page-head-actions > .theme-pick { height: auto; }
     @media (min-width: 901px), (max-height: 500px) {
@@ -381,29 +382,13 @@
   @media (max-width: 900px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn {
-      box-sizing: border-box;
       display: grid;
       place-items: center;
       width: var(--dock-h);
       min-width: 0;
-      height: var(--dock-h);
-      min-height: 0;
       padding: 0;
-      border: var(--dock-line) solid var(--dock-glass-line);
       border-radius: 50%;
-      background: var(--dock-glass-bg);
-      box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
-      backdrop-filter: var(--dock-glass-blur);
-      -webkit-backdrop-filter: var(--dock-glass-blur);
-      --btn-fg: var(--foreground);
-      color: var(--foreground);
-      cursor: pointer;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform var(--motion-fast) var(--ease-standard);
     }
-    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):active { transform: scale(0.96); }
-    .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     .page-head[data-page-head="capsule"] > .page-head-actions :is(.btn, .page-more-btn) > svg { width: var(--ico-md); height: var(--ico-md); }
     .page-more-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     /* The words of a circle are for a screen reader. */

@@ -9,7 +9,7 @@
 {% set kind = plan.plan_kind or 'subscription' %}
 {% set is_addon = kind in ['addon_volume', 'addon_users'] %}
 {% set is_system_plan = plan.is_system or kind == 'current_capacity' %}
-{{ page_header('plan-edit', plan.name, help='plans', back='/plans?tab=resellers', back_label='پلن نماینده') }}
+{{ page_header('plan-edit', plan.name, back='/plans?tab=resellers', back_label='پلن نماینده') }}
 
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف ادمین اصلی', caption='') }}

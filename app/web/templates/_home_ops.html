@@ -4,20 +4,27 @@
 {% from "_icons.html" import icon, icon_tile %}
 {% from "_inbox_rows.html" import work_tile %}
 {% set jobs = waiting | default([]) %}
+{#- Until the list is here the page knows only how much waits (inbox_badge_count): that many empty rows. -#}
+{% set pending = widgets_deferred is defined and widgets_deferred and not dashboard_degraded %}
+{% from "macros.html" import wait_rows %}
 
 <section class="hub-group home-work" aria-labelledby="home-work-title"{% if not widgets_deferred %} data-inbox-count="{{ inbox_badge_count | default(0) | int }}"{% endif %}>
   {#- The button leads to the list the header bell opens, so it shows the bell's own count (inbox_badge_count). -#}
   <div class="home-head">
     <h2 class="hub-group-title" id="home-work-title">منتظر شما</h2>
-    {%- if jobs %}
+    {%- if jobs or (pending and inbox_badge_count | default(0)) %}
     <a class="li-tool" href="/inbox">{% if inbox_badge_count | default(0) > 1 %}همهٔ {{ inbox_badge_count | num }} مورد{% else %}همه{% endif %}</a>
     {%- endif %}
   </div>
   <div class="ds"><div class="hub-list">
+  {%- if pending %}
+  {{ wait_rows([1, [inbox_badge_count | default(0), 8] | min] | max) }}
+  {%- else %}
   {%- for item in jobs %}
     <a class="hub-row" href="{{ item.href }}" data-work-row>{{ work_tile(item) }}<span class="hub-text"><span class="hub-label">{{ item.title | fa }}</span>{% if item.detail %}<small class="muted">{{ item.detail | fa }}</small>{% endif %}</span><span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
   {%- else %}
     <div class="hub-row" role="status">{{ icon_tile('check-circle', 'green', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{% if inbox_badge_count | default(0) %}جز نسخهٔ تازه کاری منتظر شما نیست{% else %}کاری منتظر شما نیست{% endif %}</span></span></div>
   {%- endfor %}
+  {%- endif %}
   </div></div>
 </section>

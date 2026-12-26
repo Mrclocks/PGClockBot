@@ -25,7 +25,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 {%- endmacro %}
 {% block title %}کاربران ربات{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'کاربران ربات', help='users', settings=nav.settings_of('users') if nav is defined and nav else none, settings_label='تنظیمات مشتری و سرویس') %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'کاربران ربات', settings=nav.settings_of('users') if nav is defined and nav else none, settings_label='تنظیمات مشتری و سرویس') %}
   {%- if slot == 'primary' and provision %}
   <button type="button" class="btn" data-modal-open="modal-user-create">{{ act_label('کاربر جدید') }}</button>
   {%- elif slot == 'more' %}

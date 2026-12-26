@@ -5,7 +5,7 @@
 {% block title %}درخواست‌های نمایندگی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('applications', 'درخواست‌های نمایندگی', help='reseller-applications', back='/resellers', back_label='نمایندگان') }}
+{{ page_header('applications', 'درخواست‌های نمایندگی', back='/resellers', back_label='نمایندگان') }}
 <div class="card card-flush">
   {{ table_bulk_bar('/resellers/applications/bulk-action', [
     {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} درخواست تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},

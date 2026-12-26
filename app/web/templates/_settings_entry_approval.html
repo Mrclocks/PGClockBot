@@ -1,8 +1,8 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# «تأیید ورود کاربران جدید»: requests waiting for a decision, and the rejected or blocked ones.
-   The card stays hidden until the list loads, so staff without the permission never see it. #}
+   ``first_entry_requests`` is the first list (app/api/first_lists.py); without it the card stays hidden. #}
 {% from "macros.html" import empty_state, row_actions %}
-<div class="card settings-card card-flush" id="ea-requests" data-url="/entry-approvals" hidden>
+<div class="card settings-card card-flush" id="ea-requests" data-url="/entry-approvals"{% if first_entry_requests is defined %} data-first="{{ first_entry_requests | tojson | forceescape }}"{% endif %} hidden>
   <div class="card-flush-head">
     <h2>درخواست‌های ورود</h2>
     <div class="actions">
@@ -48,4 +48,3 @@
     </tr>
   </template>
 </div>
-<script src="/static/entry-approval-admin.js?v={{ asset_v('entry-approval-admin.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
