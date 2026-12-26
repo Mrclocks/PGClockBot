@@ -1102,7 +1102,12 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   font: inherit; font-size: var(--fs-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
+/* The main menu under the message: as wide as the bubble, its keys as high as a button. It is looked at, not pressed. */
+.ds .tg-kb { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0); margin-top: var(--space-1); }
+.ds .tg-kb .tg-key { height: var(--btn-h); line-height: var(--btn-h); font-size: var(--fs-3); text-align: center; cursor: default; }
+@media (max-width: 374px) { .ds .tg-kb .tg-key { font-size: var(--fs-2); } }
 .ds .tg-key:active { transform: scale(0.96); }
+.ds .tg-kb .tg-key:active { transform: none; }
 /* Telegram paints a coloured button solid, with white words. */
 .ds .tg-key[data-tone="primary"] { background: var(--chat-key-primary); color: var(--btn-main-fg); }
 .ds .tg-key[data-tone="success"] { background: var(--chat-key-success); color: var(--btn-main-fg); }

@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
+from app.api.bot_view import bot_view
 from app.config import DATA_DIR
 from app.db.models import ResellerProfile
 from app.api.safe_next import safe_internal_next
@@ -290,6 +291,8 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         if request.query_params.get("err"):
             ctx["flash_err"] = request.query_params.get("err")
 
+        if tab in {"menu", "welcome"}:
+            ctx["bot_view"] = bot_view(values, for_shop=True)
         if tab == "menu":
             ctx.update(_menu_tab_context(values))
         elif tab in {"terms", "limits", "guides"}:

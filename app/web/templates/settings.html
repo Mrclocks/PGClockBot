@@ -179,6 +179,7 @@
     {% if tab == 'service_import' %}
       {% include "_settings_service_import.html" %}
     {% endif %}
+    {% if tab == 'welcome' and bot_view is defined %}{% from "_bot_view.html" import bot_view_card %}{{ bot_view_card(bot_view, csp_nonce|default('')) }}{% endif %}
     <form method="post" action="/settings?tab={{ tab }}" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
       {% for group_name in tab_groups %}
       {% set fields = groups[group_name] %}

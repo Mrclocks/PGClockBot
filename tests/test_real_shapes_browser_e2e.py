@@ -67,13 +67,13 @@ class RealShapeTests(RoutesHarness):
             page.locator(".li-tap tbody tr").first.click()
             card = page.locator("#item-card-body")
             return {"dial": card.locator(".dial").evaluate("el => [el.style.getPropertyValue('--p'), el.dataset.tone, el.innerText.replace(/\\s+/g, ' ')]"),
-                    "bubble": card.locator(".tg-text").inner_text(), "facts": page.evaluate(FACTS)}
+                    "bubble": card.locator(".tg-text").inner_text(), "rows": page.locator("#item-card-body .card-rows").inner_text()}
 
         await self.seed(BroadcastLog(text="<i>سلام</i>", audience="all", total=40, ok_count=38, fail_count=2, status="done"))
         got = await asyncio.to_thread(_drive, await self.page("/broadcast"), steps)
         self.assertEqual(got["dial"], ["95", "warn", "۳۸ از ۴۰ نفر"])
         self.assertEqual(got["bubble"], "<i>سلام</i>")
-        self.assertIn("نتیجه", got["facts"], "how many failed is still told")
+        self.assertEqual(got["rows"].count("ناموفق"), 1, "how many failed is told once")
 
     async def test_a_message_that_reached_everybody_does_not_repeat_its_result(self) -> None:
         def steps(page: Page) -> list[str]:
