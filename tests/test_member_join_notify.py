@@ -17,9 +17,12 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select, text
 
-from app.db.models import BotUser
+from app.bot import entry_gate
+from app.db.models import BotUser, EntryApproval, Setting
+from app.services import entry_approval
 from app.services import member_join_notify as join
 from app.services import reminder_messages
+from app.services.entry_approval_notify import REQUEST_TITLE
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 from app.services.users import clear_settings_cache, set_settings_bulk
 from tests.postgres_support import PostgresTestCase, add_shop_users, scoped_sync_engine
@@ -150,6 +153,72 @@ class JoinNoticeTests(JoinCase):
             await session.commit()
         self.assertEqual(await self.announce(1), 0)
         self.send.assert_not_awaited()
+
+
+class EntryApprovalJoinTests(JoinCase):
+    """With admin approval on, the entry request card is the only message about a new person."""
+
+    async def gate_on(self, *, shop: bool = False, **extra: str) -> None:
+        await self.turn_on(shop=shop)
+        async with self.Session() as session:
+            await set_settings_bulk(
+                session,
+                {"entry_approval_enabled": "1", **extra},
+                reseller_id=SHOP_ID if shop else 0,
+            )
+            # Everyone in this case joined after the switch.
+            since = datetime(2026, 11, 1, tzinfo=timezone.utc).isoformat()
+            await session.execute(
+                Setting.__table__.update().where(Setting.key.like("%entry_approval_since")).values(value=since)
+            )
+            await session.commit()
+        clear_settings_cache()
+
+    async def request(self, user_id: int) -> None:
+        async with self.Session() as session:
+            user = await session.get(BotUser, user_id)
+            config = await entry_approval.gate_config(session, 0)
+            state = await entry_approval.resolve_gate(session, user, shop_key=0, config=config)
+            await entry_gate.notify_if_due(MagicMock(token="main:t", id=1), session, user, state, shop_key=0)
+
+    def titles(self) -> list[str]:
+        return [
+            title for call in self.send.await_args_list for title in (join.TITLE, REQUEST_TITLE)
+            if title in call.args[2]
+        ]
+
+    async def test_only_the_request_is_sent_before_and_after_the_approval(self) -> None:
+        await self.gate_on()
+        self.assertEqual(await self.announce(1), 0)
+        await self.request(1)
+        self.assertEqual(await self.announce(1), 0)
+        async with self.Session() as session:
+            row = await session.scalar(select(EntryApproval).where(EntryApproval.bot_user_id == 1))
+            await entry_approval.decide(
+                session, row.id, shop_key=0, action=entry_approval.Action.APPROVE, decided_by="t"
+            )
+        self.assertEqual(await self.announce(1), 0)
+        self.assertEqual(self.titles(), [REQUEST_TITLE])
+
+    async def test_an_invited_person_who_needs_no_approval_is_still_announced(self) -> None:
+        await self.gate_on(entry_approval_skip_referred="1")
+        async with self.Session() as session:
+            await session.execute(BotUser.__table__.update().where(BotUser.id == 1).values(referred_by_id=3))
+            await session.commit()
+        self.assertEqual(await self.announce(1), 1)
+        self.assertEqual(self.titles(), [join.TITLE])
+
+    async def test_the_join_notice_stays_when_the_request_notice_is_off(self) -> None:
+        await self.gate_on(notify_entry_approval="0")
+        self.assertEqual(await self.announce(1), 1)
+        self.assertEqual(self.titles(), [join.TITLE])
+
+    async def test_the_platforms_gate_does_not_silence_a_shops_join_notice(self) -> None:
+        await self.gate_on()
+        await self.turn_on(shop=True)
+        await self.announce(2)
+        self.assertEqual(self.send.await_args.args[1], SHOP_STAFF)
+        self.assertEqual(self.titles(), [join.TITLE])
 
 
 class JoinCardTests(JoinCase):

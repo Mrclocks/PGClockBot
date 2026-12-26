@@ -68,7 +68,7 @@ from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
     application_notice_card,
-    send_to_platform_admins,
+    send_review_card,
 )
 import logging
 from app.services.date_display import format_date
@@ -1367,8 +1367,9 @@ async def submit_reseller_application(
         card = await application_notice_card(
             session, ApplicationNotice(ApplicationStage.NEW, int(app.id), db_user)
         )
-        await send_to_platform_admins(
-            callback.bot, card, markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id))
+        await send_review_card(
+            session, callback.bot, card, app_id=int(app.id),
+            markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id)),
         )
         return True
 

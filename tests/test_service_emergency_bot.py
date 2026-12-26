@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.types import CallbackQuery
 from sqlalchemy import select
 
 from app.bot.handlers import service_emergency as handler
-from app.db.models import BotUser, Order, Plan, ServiceEmergency, Setting, UserService
+from app.db.models import BotChatMessage, BotUser, Order, Plan, ServiceEmergency, Setting, UserService
+from app.services.emergency_notices import remove_staff_cards
+from app.services.replaceable_notices import KIND_NOTICE, emergency_replace_key
 from app.services.users import clear_settings_cache
 from tests.postgres_support import PostgresTestCase
 from tests.test_service_emergency import FakePanel
@@ -95,3 +98,28 @@ class EmergencyBotTests(PostgresTestCase):
         self.assertEqual((await self.rows())[0].status, "applied")
         self.tell_customer.assert_awaited_once()
         self.assertEqual(len(self.panel.writes), 1)
+
+    async def test_a_decision_deletes_the_alert_from_every_staff_chat(self) -> None:
+        await self.tap(handler.emergency_request, "svc:emgok:10")
+        [row] = await self.rows()
+        async with self.Session() as session:
+            session.add_all(
+                BotChatMessage(bot_id=1, chat_id=chat, message_id=7, kind=KIND_NOTICE,
+                               sent_at=datetime.now(timezone.utc), replace_key=emergency_replace_key(row.id))
+                for chat in (10, 20)
+            )
+            await session.commit()
+        callback = _callback(f"emg:no:{row.id}")
+        callback.bot.id = 1
+        with patch("app.bot.handlers.cancellation_review.require_bot_owner", AsyncMock(return_value=True)):
+            async with self.Session() as session:
+                await handler.emergency_decide(callback, session, await session.get(BotUser, 1))
+        self.assertEqual((await self.rows())[0].status, "rejected")
+        deleted = {c.kwargs["chat_id"] for c in callback.bot.delete_message.await_args_list}
+        self.assertEqual(deleted, {10, 20})
+
+    async def test_a_request_in_review_keeps_its_alerts(self) -> None:
+        bot = AsyncMock(id=1)
+        async with self.Session() as session:
+            await remove_staff_cards(session, ServiceEmergency(id=5, user_id=1, status="review"), bot=bot)
+        bot.delete_message.assert_not_awaited()

@@ -1,4 +1,4 @@
-"""The new-user entry request reaches admins as a rich card, and every copy shows the decision as one."""
+"""The new-user entry request reaches admins as a rich card, and a decision removes every copy of it."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.services import entry_approval_notify
 from app.services.entry_approval import Decision
 from app.services.entry_approval_notify import decided_card, notify_admins, replace_key, request_card, settle_admin_cards
 from app.services.replaceable_notices import KIND_NOTICE
-from tests.test_replaceable_notices import NOW, NoticeCase, fake_bot
+from tests.test_replaceable_notices import NOW, NoticeCase, fake_bot, sent
 
 
 def _rows(rich) -> dict[str, str]:
@@ -55,8 +55,12 @@ class EntryRequestDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Ali", _rows(kwargs["rich"])["👤 کاربر"])
 
 
-class SettleRichTests(NoticeCase):
-    async def _settle(self, bot) -> None:
+def _refusal(text: str) -> TelegramBadRequest:
+    return TelegramBadRequest(method=MagicMock(), message=text)
+
+
+class SettleTests(NoticeCase):
+    async def _settle(self, bot, tapped=None) -> None:
         async with self.Session() as session:
             session.add(BotUser(id=2, telegram_id=102, referral_code="c2", full_name="Ali"))
             session.add_all(
@@ -66,24 +70,45 @@ class SettleRichTests(NoticeCase):
             )
             await session.commit()
             decision = Decision(approval_id=9, user_id=2, shop_key=0, status="approved")
-            await settle_admin_cards(session, bot, decision, actor="owner")
+            await settle_admin_cards(session, bot, decision, actor="owner", tapped=tapped)
 
-    async def test_every_copy_becomes_the_rich_decision_without_buttons(self) -> None:
+    def _deleted(self, bot) -> list[tuple[int, int]]:
+        return sorted((c.kwargs["chat_id"], c.kwargs["message_id"]) for c in bot.delete_message.await_args_list)
+
+    async def test_a_decision_deletes_every_copy(self) -> None:
         bot = fake_bot()
+        await self._settle(bot)
+        self.assertEqual(self._deleted(bot), [(10, 11), (20, 21)])
+        bot.edit_message_text.assert_not_awaited()
+        self.assertEqual(await self.stored(), [])
+
+    async def test_the_tapped_card_is_deleted_once_even_when_it_was_not_recorded(self) -> None:
+        bot = fake_bot()
+        await self._settle(bot, tapped=sent(30, 5))
+        self.assertEqual(self._deleted(bot), [(10, 11), (20, 21), (30, 5)])
+        bot = fake_bot()
+        async with self.Session() as session:
+            decision = Decision(approval_id=9, user_id=2, shop_key=0, status="approved")
+            await settle_admin_cards(session, bot, decision, actor="owner", tapped=sent(10, 11))
+        self.assertEqual(self._deleted(bot), [(10, 11)])
+
+    async def test_a_copy_too_old_to_delete_shows_the_decision_without_buttons(self) -> None:
+        bot = fake_bot()
+        bot.delete_message.side_effect = _refusal("message can't be deleted")
         await self._settle(bot)
         calls = bot.edit_message_text.await_args_list
         self.assertEqual({c.kwargs["chat_id"] for c in calls}, {10, 20})
         for call in calls:
             self.assertIsNone(call.kwargs["reply_markup"])
             self.assertIn("✅ تأیید شد", _rows(call.kwargs["rich_message"])["📌 نتیجه"])
-        self.assertEqual(await self.stored(), [])
 
-    async def test_a_copy_that_refuses_the_rich_edit_gets_the_text(self) -> None:
+    async def test_an_old_copy_that_refuses_the_rich_edit_gets_the_text(self) -> None:
         bot = fake_bot()
+        bot.delete_message.side_effect = _refusal("message can't be deleted")
 
         async def edit(**kwargs):
             if "rich_message" in kwargs:
-                raise TelegramBadRequest(method=MagicMock(), message="rich messages are not supported")
+                raise _refusal("rich messages are not supported")
 
         bot.edit_message_text.side_effect = edit
         await self._settle(bot)

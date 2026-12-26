@@ -2,8 +2,8 @@
 
 The request card goes to the shop the customer is entering (its owner and bot admins, through
 its own bot) or to the platform admins, with approve, reject and block buttons. Its copies are
-remembered under one replace key, so once any admin decides, every copy is edited to show the
-decision. Sending is best effort: the request is stored and listed in the web panel anyway.
+remembered under one replace key, so once any admin decides, every copy is deleted (one too old to
+delete shows the decision instead). Sending is best effort: the request is stored and listed in the web panel anyway.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import logging
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -32,7 +32,7 @@ from app.services.entry_approval_config import (
 from app.services.notifications import _buyer_rows, _dispatch_dual_notify
 from app.services.payer_notify import notify_payer
 from app.services.referral_scope import is_referral_of_shop
-from app.services.replaceable_notices import settle_notices
+from app.services.replaceable_notices import remove_decided_notices
 from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.support_button import support_markup
 from app.services.users import get_all_settings
@@ -127,11 +127,15 @@ async def notify_admins(
         return 0
 
 
-async def settle_admin_cards(session: AsyncSession, bot: Bot, decision: Decision, *, actor: str) -> None:
-    """Show the decision on every admin's copy of the request card."""
+async def settle_admin_cards(
+    session: AsyncSession, bot: Bot, decision: Decision, *, actor: str, tapped: Message | None = None
+) -> None:
+    """Remove every admin's copy of the decided request card, ``tapped`` included."""
     user = await session.get(BotUser, decision.user_id)
     card = decided_card(user, decision.status, actor=actor)
-    await settle_notices(session, bot, replace_key(decision.approval_id), card.text(), rich=card.rich())
+    await remove_decided_notices(
+        session, bot, replace_key(decision.approval_id), card.text(), rich=card.rich(), tapped=tapped
+    )
 
 
 def _customer_markup(status: str, *, show_support: bool) -> InlineKeyboardMarkup | None:

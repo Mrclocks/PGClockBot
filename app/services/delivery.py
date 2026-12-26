@@ -52,6 +52,7 @@ from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
     application_notice_card,
+    send_review_card,
     send_to_platform_admins,
 )
 
@@ -682,7 +683,7 @@ async def _deliver_reseller_app_order(
             order=order, error=order.__dict__.get("_reseller_app_error"),
         ))
         markup = notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id))
-        await send_to_platform_admins(bot, card, markup=markup)
+        await send_review_card(session, bot, card, app_id=app_id, markup=markup)
     return text
 
 

@@ -23,6 +23,7 @@ from app.services.pasarguard import get_pg
 from app.services.new_shop_children import choice_from_form
 from app.services.person_tags import representative_tags, tags_of
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.reseller_app_notices import remove_review_cards
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
@@ -400,6 +401,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 f"/resellers/applications?err={_q(panel_error_text(e))}", status_code=303
             )
         delivered = await tell_applicant_approved(session, app.user_id, creds)
+        await remove_review_cards(session, app_id, f"✅ درخواست #{app_id} تأیید شد")
         return RedirectResponse(
             f"/resellers/applications?ok={_q('تأیید شد — ' + credentials_delivery_note(delivered))}",
             status_code=303,
@@ -423,5 +425,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 f"/resellers/applications?err={_q(user_safe_error(e))}", status_code=303
             )
         await tell_applicant_rejected(session, app.user_id, refunded=refunded)
+        await remove_review_cards(session, app_id, f"❌ درخواست #{app_id} رد شد")
         done = f"رد شد — {rejection_note(refunded)}" if refunded else "رد شد"
         return RedirectResponse(f"/resellers/applications?ok={_q(done)}", status_code=303)
