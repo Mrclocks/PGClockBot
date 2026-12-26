@@ -7,7 +7,8 @@
   <span class="state-cap">{{ card.caption }}</span>
   <strong class="state-word">{{ card.value }}</strong>
   {% if card.note %}<p class="state-note"><bdi>{{ card.note }}</bdi></p>{% endif %}
-  {% if caller %}<div class="state-acts">{{ caller() }}</div>{% endif %}
+  {% set acts = caller() | trim if caller else '' %}
+  {% if acts %}<div class="state-acts">{{ acts }}</div>{% endif %}
 </section>
 {%- endmacro %}
 

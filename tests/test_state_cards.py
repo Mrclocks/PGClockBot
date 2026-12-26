@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from app.services.backup_schedule import nightly_backup_slot
 from app.services.connection_status_types import ConnectionStatus as S
 from app.services.connection_status_types import HostHealth
-from app.services.state_cards import backup_card, bot_link_card, certificate_card, health_card, health_troubles, monitor_card
+from app.services.state_cards import StateCard, backup_card, bot_link_card, certificate_card, health_card, health_troubles, monitor_card
 from app.services.system_health import HealthGroup, HealthItem
 from app.services.webhook_watch import DELIVERY_ERROR, OK, UNREACHABLE, WebhookHealth
 from tests.test_page_header import ENV
@@ -80,6 +80,11 @@ class CertificateCardTests(unittest.TestCase):
         self.assertNotIn("timeout", failed.note)
         self.assertIn("خودکار تمدید نمی‌شود", self.card(auto_renew=False).note)
 
+    def test_a_self_signed_certificate_is_not_green(self) -> None:
+        card = self.card(self_signed=True, auto_renew=False)
+        self.assertEqual(card.tone, "warn")
+        self.assertIn("موقت", card.note)
+
 
 class BotLinkCardTests(unittest.TestCase):
     BOT = {"ok": True, "username": "shopbot"}
@@ -135,6 +140,12 @@ class StateCardMacroTests(unittest.TestCase):
         self.assertIn('data-tone="err"', html)
         self.assertNotIn("<b>x</b>", html)
         self.assertNotIn("state-acts", html)
+
+    def test_a_card_whose_caller_has_nothing_to_do_has_no_empty_row(self) -> None:
+        page = ENV.from_string('{% from "_state_card.html" import state_card %}{% call state_card(card) %}{% if act %}<a class="btn">ب</a>{% endif %}{% endcall %}')
+        card = StateCard("ok", "وضعیت", "سالم")
+        self.assertNotIn("state-acts", page.render(card=card))
+        self.assertIn('<div class="state-acts"><a class="btn">', page.render(card=card, act=True))
 
 
 if __name__ == "__main__":
