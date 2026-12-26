@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.catalog_pricing import quote_product
 from app.db.models import Plan
 from app.services.orders import list_active_plans
+from app.services.panel_identity import for_service
 from app.services.plan_categories import shop_categories_for_menu
 from app.services.plan_hwid import renewal_device_payload, renewal_device_summary, renewal_device_terms
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
@@ -391,7 +392,9 @@ async def preview_renewal(session, *, user_id, service, plan) -> dict:
     terms = await validate_renewal_selection(
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_id,
     )
-    pg = await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg()
+    pg = for_service(
+        await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg(), service
+    )
     info = await pg.get_user_by_id(service.pg_user_id)
     assert_service_switched_on(info)
     result = calculate_renewal(info, terms)

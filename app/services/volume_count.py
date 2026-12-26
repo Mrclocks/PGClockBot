@@ -30,6 +30,7 @@ from app.services import pasarguard
 from app.services.billing import BILLING_MODE_PAYG
 from app.services.db_safe import rollback_quiet
 from app.services.list_query import extract_list_total
+from app.services.panel_identity import still_on_panel
 from app.services.pg_read_cache import uncached_reads
 from app.services.switched_off import is_switched_off
 
@@ -175,7 +176,7 @@ async def customers_left_bytes(session: AsyncSession, shop_id: int, customers: S
     for start in range(0, len(off), IN_CHUNK):
         cancelled.update(await session.scalars(
             select(UserService.pg_user_id).where(
-                UserService.shop_id == int(shop_id), UserService.is_cancelled.is_(True),
+                UserService.shop_id == int(shop_id), UserService.is_cancelled.is_(True), still_on_panel(),
                 UserService.pg_user_id.in_(off[start:start + IN_CHUNK]),
             )
         ))

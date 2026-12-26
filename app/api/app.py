@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NoReturn, Optional
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -56,6 +56,7 @@ from app.api.panel_connection import PanelConnectionMiddleware, finish_panel_aut
 from app.api.panel_search_pages import register_panel_search_pages
 from app.api.payg_charge_pages import register_payg_charge_pages
 from app.api.pg_extra_pages import register_pg_extra_pages
+from app.api.pg_no_access import PgPagesUnavailable, live_pg_home, register_pg_no_access
 from app.api.pg_pages import register_pg_pages
 from app.api.pg_panel_access_pages import register_pg_panel_access_pages
 from app.api.plan_pages import register_plan_pages
@@ -891,23 +892,12 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         return _dep
 
-    def _live_pg_home(features: list[str] | tuple[str, ...] | set[str]) -> str:
-        feats = set(features or [])
-        if "pg_overview" in feats:
-            return "/pg"
-        if "pg_users" in feats:
-            return "/pg/users"
-        if "pg_templates" in feats:
-            return "/pg/templates"
-        if "pg_groups" in feats:
-            return "/pg/groups"
-        if "pg_hosts" in feats:
-            return "/pg/hosts"
-        if "pg_nodes" in feats:
-            return "/pg/nodes"
-        if "pg_inbounds" in feats:
-            return "/pg/inbounds"
-        return "/logout"
+    def _refuse_pg_page(request: Request, user: dict, features: list[str]) -> NoReturn:
+        """Send the person to a PasarGuard page they may open, or say why there is none."""
+        home = live_pg_home(features)
+        if home is None or home == request.url.path:
+            raise PgPagesUnavailable(user)
+        raise NotAdmin(redirect=home)
 
     def require_pg_perm(perm: str):
         """Require mapped PG feature (Hybrid: Owner also clamped to env PG role).
@@ -933,14 +923,14 @@ def create_api_app(lifespan=None) -> FastAPI:
             if is_level1_principal_staff(user):
                 if not staff_may_pg_page(user, perm):
                     features = list(ctx.pg_permissions)
-                    raise NotAdmin(redirect=_live_pg_home(features))
+                    _refuse_pg_page(request, user, features)
                 return user
             if not can_pg_page(ctx, perm):
                 features = list(ctx.pg_permissions)
                 # Platform admin without PG features → shop home, not logout
                 if is_platform_admin(ctx) and not features:
                     raise NotAdmin(redirect="/home")
-                raise NotAdmin(redirect=_live_pg_home(features))
+                _refuse_pg_page(request, user, features)
             # C1: uncredentialed pg_staff may only open overview (menu clamp alone is insufficient)
             if not is_platform_admin(ctx):
                 allowed = set(effective_pg_menu_keys(user))
@@ -1280,6 +1270,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         resp = RedirectResponse(target, status_code=303)
         resp.delete_cookie("session", path="/")
         return resp
+
+    register_pg_no_access(app)
 
     @app.exception_handler(NotAdmin)
     async def _not_admin(request: Request, exc: NotAdmin):

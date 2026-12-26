@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import Base, BotUser, Order, Plan, ServiceFreeze, ServiceLinkReset, ServiceTransfer, UserService
 from app.services import service_link_reset as reset
+from app.services.pg_read_cache import reads_are_uncached
 from app.services.pasarguard import PasarGuardError
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
@@ -26,6 +27,8 @@ UI = {"service_link_reset_enabled": "1", "service_link_reset_plans": "all", "ser
 OWNER, OTHER, SHOP = 1, 2, 7
 OLD_URL = "https://sub.example/sub/OLDTOKEN000"
 NEW_URL = "https://sub.example/sub/NEWTOKEN123"
+
+PANEL_NAMES = {500: "svc<b>", 501: "shop"}
 
 
 class FakePanel:
@@ -50,10 +53,10 @@ class FakePanel:
         return {"id": user_id, "subscription_url": self.current}
 
     async def get_user_by_id(self, user_id: int, *, use_cache: bool = True) -> dict:
-        assert use_cache is False
-        if self.read_fails:
+        assert use_cache is False or reads_are_uncached()
+        if self.read_fails and self.revoked:
             raise TimeoutError("panel down")
-        return {"id": user_id, "username": "svc", "subscription_url": self.current}
+        return {"id": user_id, "username": PANEL_NAMES[user_id], "subscription_url": self.current}
 
 
 class LinkResetHarness(unittest.IsolatedAsyncioTestCase):

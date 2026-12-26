@@ -30,6 +30,7 @@ from app.services.catalog_pricing import PriceQuote, assert_expected_price, quot
 from app.services.customer_notice_queue import add_notice
 from app.services.discount_checkout import CodeError, assert_code_attempts_left, clean_code, record_code_failure
 from app.services.orders import list_active_plans
+from app.services.panel_identity import for_service
 from app.services.pasarguard import get_pg, get_pg_for_reseller
 from app.services.plan_panel_groups import plan_has_pg_link, plan_target_group_ids, plan_uses_panel_groups
 from app.services.renewal_category import OWN_CATEGORY_ONLY, may_renew_onto
@@ -319,7 +320,7 @@ async def _prepare(
         raise ValueError(refusal)
     await _assert_service_free(session, service)
     await session.commit()
-    pg = await _panel_for_shop(session, shop_id)
+    pg = for_service(await _panel_for_shop(session, shop_id), service)
     try:
         info = await pg.get_user_by_id(int(service.pg_user_id))
     except PANEL_ERRORS as exc:
