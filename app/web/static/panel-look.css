@@ -311,6 +311,12 @@
   background: var(--sheet-bg);
   box-shadow: var(--sheet-lift);
 }
+/* While the on-screen keyboard is up under a window, the page behind it is one solid colour. iOS 26 shows the page
+   through its keyboard and moves fixed boxes with it, so no dim laid over the page covers that strip for sure; with
+   nothing on the page there is nothing to show through. The page keeps its place, height and scroll. */
+body.kbd-up.modal-open .shell { visibility: hidden; transition: visibility 0s linear var(--motion-fast); }
+body.kbd-up.modal-open .ui-modal-backdrop { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
+html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
 /* The fine line around a window lies over its title and its buttons, whose own ground would cover it. */
 .ui-modal.ds .ui-modal-panel::after {
   content: "";

@@ -267,8 +267,12 @@
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.4);
   --sheet-dim: rgb(0 0 0 / 0.5);
+  /* The bare page under that dim, as one solid colour (the page behind a window while the keyboard is up). */
+  --sheet-ground: color-mix(in srgb, var(--background), black 50%);
   --menu-bg: #2c2c30;
   --sheet-radius: 36px;
+  /* Under a phone sheet: 8 like its sides, or 24 where the home indicator needs the room, its line in the middle. */
+  --sheet-end-gap: clamp(var(--space-1), var(--safe-bottom), var(--space-3));
   /* Section colours of the icon tiles. */
   --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0; --tile-gray: #8e8e93;
   --tile-red: #ff4245; --tile-pink: #db34f2; --tile-cyan: #00b5dc; --tile-fg: #ffffff;
@@ -5985,6 +5989,7 @@ html[data-theme="light"] {
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.6);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.12);
   --sheet-dim: rgb(0 0 0 / 0.28);
+  --sheet-ground: color-mix(in srgb, var(--background), black 28%);
   --menu-bg: #ffffff;
   --tile-orange: #f08300; --tile-blue: #0071e3; --tile-green: #2fb350; --tile-violet: #6155f5; --tile-red: #ff383c;
   --tile-pink: #cb30e0; --tile-cyan: #00a5cc;
