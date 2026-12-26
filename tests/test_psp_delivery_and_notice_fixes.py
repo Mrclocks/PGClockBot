@@ -729,7 +729,7 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
 
         fake_payment = Payment(id=999, user_id=int(user.id), order_id=oid, amount=25_000)
 
-        async def _fake_manual_fulfill(_session, ord_row, note=""):
+        async def _fake_manual_fulfill(_session, ord_row, note="", attempt=None):
             ord_row.status = OrderStatus.DELIVERED.value
             return ord_row, fake_payment
 

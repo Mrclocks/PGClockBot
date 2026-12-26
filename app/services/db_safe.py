@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,13 @@ async def rollback_and_reload(session: AsyncSession, *instances: object) -> None
     await rollback_quiet(session)
     for instance in instances:
         await session.refresh(instance)
+
+
+async def reload_expired(session: AsyncSession, *instances: object | None) -> None:
+    """Refresh the objects an earlier rollback expired, so they can be read again; None is skipped."""
+    for instance in instances:
+        if instance is not None and inspect(instance).expired:
+            await session.refresh(instance)
 
 
 async def recover_session(session: AsyncSession | None) -> None:

@@ -1367,6 +1367,7 @@ async def manual_fulfill_unpaid_order(
     order: Order,
     *,
     note: str = "web manual approve",
+    attempt: DeliveryAttempt | None = None,
 ) -> tuple[Order, Payment]:
     """Staff override: mark an unpaid order paid and deliver without a receipt.
 
@@ -1414,34 +1415,7 @@ async def manual_fulfill_unpaid_order(
     await session.refresh(order)
     await session.refresh(payment)
 
-    if note_txt.startswith("reseller_app:"):
-        from app.services.resellers import settle_application_order
-
-        return await settle_application_order(session, order), payment
-    if note_txt.startswith("renew:"):
-        if not (order.service_id and order.plan_id):
-            raise ValueError("سفارش تمدید ناقص است")
-        service = await session.get(UserService, order.service_id)
-        plan = await session.get(Plan, order.plan_id)
-        if not service or not plan:
-            raise ValueError("سرویس یا پلن تمدید یافت نشد")
-        delivered = await apply_renewal(session, order, service, plan)
-        return delivered, payment
-    if is_addon_order_note(note_txt):
-        from app.services.service_addons import apply_service_addon
-
-        delivered = await apply_service_addon(session, order)
-        return delivered, payment
-    if note_txt.startswith("res_cap:"):
-        from app.services.reseller_capacity_orders import apply_capacity_order
-
-        return await apply_capacity_order(session, order), payment
-    if note_txt.startswith("res_pkg:"):
-        from app.services.reseller_package_orders import apply_package_order
-
-        return await apply_package_order(session, order), payment
-    delivered = await deliver_order(session, order)
-    return delivered, payment
+    return await fulfill_paid_order(session, order, attempt=attempt), payment
 
 
 def wallet_purchase_reason(order: Order) -> str:
