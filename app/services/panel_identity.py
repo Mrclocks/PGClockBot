@@ -1,6 +1,6 @@
 """Make sure a panel user id still belongs to the service that saved it.
 
-PasarGuard may give the id of a deleted user to the next user it creates (SQLite does, and so does
+PasarGuard may give the id of a deleted user to the next user it creates (some databases do, and so does
 a panel put back from an older backup). A username never changes, so the name saved with the service
 tells whose id it is. ``for_service`` wraps a panel client: a user with another name answers like a
 deleted one (404), so a leftover service can never show, change or delete someone else's account.
