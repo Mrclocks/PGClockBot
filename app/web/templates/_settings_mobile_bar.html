@@ -1,6 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
-{# Phone bottom bar settings (System settings → «ظاهر و برند»). Expects: mobile_bar (slots, groups).
-   Each slot is a page from the sidebar or «خودکار»; «تنظیمات» always closes the bar. #}
+{% from "_nav_icons.html" import nav_icon %}
+{# Phone bottom bar settings (System settings → «ظاهر و برند»). Expects: mobile_bar (slots, groups,
+   compact) and nav, whose bar the two sizes are drawn from. Each slot is a page from the sidebar or «خودکار»; «تنظیمات» always closes the bar. #}
 {% set bar = mobile_bar %}
 {% set slot_names = ['جایگاه اول (راست)', 'جایگاه دوم', 'جایگاه سوم', 'جایگاه چهارم'] %}
 <form method="post" action="/settings/mobile-bar" class="settings-form" id="mobile-bar" data-autosave>
@@ -8,6 +9,20 @@
   <section class="settings-group">
   <h2 class="hub-group-title">نوار موبایل</h2>
   <div class="card settings-card">
+    <div class="bar-sizes" role="radiogroup" aria-label="مدل نوار پایین">
+      {%- for size, name, about in [('full', 'کامل', 'آیکون و نام'), ('compact', 'فشرده', 'فقط آیکون')] %}
+      <label class="bar-size">
+        <input type="radio" name="bar_size" value="{{ size }}" data-bar-size{% if (size == 'compact') == bar.compact %} checked{% endif %} />
+        <span class="bar-size-screen" aria-hidden="true">
+          <span class="bar-size-line"></span><span class="bar-size-line"></span><span class="bar-size-line"></span>
+          <span class="bar-size-bar" data-size="{{ size }}">
+            {%- for item in (nav.bar['items'] if nav is defined and nav else []) %}<span class="bar-size-item{% if loop.first %} is-on{% endif %}">{{ nav_icon(item.icon) }}{% if size == 'full' %}<span class="bar-size-name">{{ item.label }}</span>{% endif %}</span>{% endfor -%}
+          </span>
+        </span>
+        <span class="bar-size-foot"><span class="bar-size-mark" aria-hidden="true">{{ btn_icon('check') }}</span><span class="bar-size-text"><strong>{{ name }}</strong><small class="muted">{{ about }}</small></span></span>
+      </label>
+      {%- endfor %}
+    </div>
     <p class="muted update-card-caption">از راست به چپ؛ «تنظیمات» همیشه آخر است.</p>
     <div class="settings-grid">
       {% for current in bar.slots %}
@@ -37,3 +52,4 @@
     </button>
   </div>
 </form>
+<script src="/static/mobile-bar.js?v={{ asset_v('mobile-bar.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>

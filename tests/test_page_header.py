@@ -118,17 +118,46 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SingleOptionTests(unittest.TestCase):
+    """A lone option stands on the page itself, and only when there is something to do (DESIGN_SYSTEM.md §7)."""
+
+    def test_the_job_of_a_whole_list_is_a_row_under_it(self) -> None:
+        from tests.test_marketing_nav import OWNER, _page
+
+        nodes = [{"id": 1, "name": "de1", "status": "connected"}]
+        for page, path, action, some, none in (
+            ("pg_nodes.html", "/pg/nodes", "/pg/nodes/reconnect-all", {"nodes": nodes, "can_reconnect": True}, {"nodes": [], "can_reconnect": True}),
+            ("pg_nodes.html", "/pg/nodes", "/pg/nodes/reconnect-all", {"nodes": nodes, "can_reconnect": True}, {"nodes": nodes, "can_reconnect": False}),
+            ("inbox.html", "/inbox", "/inbox/dismiss/reset", {"entries": [], "inbox_hidden_by_dismiss": 2}, {"entries": [], "inbox_hidden_by_dismiss": 0}),
+        ):
+            with self.subTest(page=page, none=none):
+                shown, hidden = _page(page, path, OWNER, **some), _page(page, path, OWNER, **none)
+                self.assertRegex(shown, rf'<form method="post" action="{action}"[^>]*class="ds page-act')
+                self.assertNotIn(f'action="{action}"', hidden)
+                self.assertNotIn('id="page-more"', shown)
+
+    def test_a_single_way_on_from_a_list_is_a_row_above_it(self) -> None:
+        from tests.test_marketing_nav import OWNER, _page
+
+        ctx = {"rows": [], "counts": {"blocked": 12}, "filter": "blocked",
+               "filter_href": lambda filter_key="all", q="", color=None: "/users"}
+        shown = _page("users.html", "/users", OWNER, **ctx, held_services=3)
+        self.assertRegex(shown, r'<a class="hub-row" href="/services/held">.*<span class="hub-value">۳</span>')
+        self.assertRegex(shown, r'<button class="hub-row" type="button" data-modal-open="modal-users-bulk">.*۱۲ کاربر')
+        self.assertNotIn('id="page-more"', shown)
+        self.assertNotIn('class="ds page-links"', _page("users.html", "/users", OWNER, **{**ctx, "filter": "all"}, held_services=0))
+
+
 class PageMoreMenuIconTests(unittest.TestCase):
     """Every «⋯» row on a phone starts with its own icon (DESIGN_SYSTEM.md §7, «منوی ⋯»)."""
 
-    def test_the_nodes_menu_row_carries_its_icon(self) -> None:
-        # The plans page has no «⋯» any more: its categories are a tab.
+    def test_every_menu_row_carries_its_icon(self) -> None:
         from tests.test_marketing_nav import OWNER, _page
 
-        html = _page("pg_nodes.html", "/pg/nodes", OWNER, nodes=[], can_reconnect=True)
-        menu = html.split('id="page-more"', 1)[1].split("</div>", 1)[0]
-        self.assertIn('class="more-ico"', menu)
-        self.assertIn("اتصال مجدد همه", menu)
+        menu = _page("broadcast.html", "/broadcast", OWNER, campaigns_page="/campaigns", channels_page="/channels").split('id="page-more"', 1)[1].split('class="page-more-btn"', 1)[0]
+        rows = len(re.findall(r'class="btn\b', menu))
+        self.assertGreaterEqual(rows, 2)
+        self.assertEqual(menu.count("more-ico"), rows)
 
     def test_the_tag_icon_is_drawn(self) -> None:
         tag = ENV.from_string('{% from "_icons.html" import icon %}{{ icon("tag") }}').render()

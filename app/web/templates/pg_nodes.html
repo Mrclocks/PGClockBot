@@ -1,16 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, act_label, load_failed, nav_tabs %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, act_label, load_failed, nav_tabs, page_act %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نودهای پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('nodes', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-node-create" data-modal-load="/pg/nodes/new" data-modal-load-target="modal-node-create-body">{{ act_label('ساخت نود') }}</button>
-  {%- elif slot == 'more' and can_reconnect %}
-  <form method="post" action="/pg/nodes/reconnect-all" class="js-busy-form" data-busy-label="در حال اتصال…">
-    <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'more-ico') }}اتصال مجدد همه</button>
-  </form>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
@@ -114,6 +110,11 @@
   </div>
   {% endif %}
 </div>
+{% if can_reconnect and nodes %}
+<form method="post" action="/pg/nodes/reconnect-all" class="ds page-act js-busy-form" data-busy-label="در حال اتصال…">
+  {{ page_act('nodes', 'همهٔ نودها', 'اتصال مجدد') }}
+</form>
+{% endif %}
 
 {% if can_create %}{{ ds_fragment_modal('modal-node-create', 'nodes', 'ساخت نود') }}{% endif %}
 {{ ds_fragment_modal('modal-pg-node-usage', 'sales', 'مصرف نود') }}

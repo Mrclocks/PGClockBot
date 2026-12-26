@@ -140,6 +140,19 @@ function measureLayout() {
     const off = rect(boxOf(field)).top - rect(boxOf(next)).top;
     if (Math.abs(off) > 1) add('PAIR', `${off.toFixed(0)}px between ${label(field)} and`, next);
   }
+
+  // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.
+  const menu = [...document.querySelectorAll('[data-page-more-rows] .btn:not(.page-settings-row)')].filter(shown);
+  if (menu.length === 1 && !menu[0].matches('.btn-danger')) add('MENU', 'the only action behind «⋯»:', menu[0]);
+
+  // A button that states no colour is black here and Safari's own blue on an iPhone. A rule in a layer loses to every
+  // rule of the page and wins only over the browser's own colour, so what wears it has no colour of its own.
+  const UNSTATED = 'rgb(1, 2, 3)', probe = new CSSStyleSheet();
+  probe.replaceSync(`@layer { button { color: ${UNSTATED}; transition: none } }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, probe];
+  const inks = [...document.querySelectorAll('button')].filter((el) => shown(el) && css(el).color === UNSTATED);
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== probe);
+  for (const el of inks) add('INK', 'no colour of its own', el);
   return [...found.values()];
 }
 

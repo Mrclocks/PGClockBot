@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import BotUser, Order, OrderStatus, OrgPrincipal, ResellerProfile, ServiceFreeze, ServiceHold, UserService
 from app.services.account_holds import clean_reason
@@ -30,6 +31,7 @@ from app.services.service_hold_access import (
     ServiceTarget,
     assert_holdable,
     assert_may_release,
+    may_hold_services,
     may_release,
     service_target,
 )
@@ -249,18 +251,29 @@ class HeldServiceLine:
     hold: StaffHoldRow
 
 
+async def _visible_holds(session: AsyncSession, staff: dict[str, Any]) -> ColumnElement[bool]:
+    """The open holds this staff may see: all of them for the owner, otherwise those of the shops they reach."""
+    is_open = ServiceHold.status.in_(OPEN_STATUSES)
+    if is_explicit_owner_staff(staff):
+        return is_open
+    return and_(is_open, ServiceHold.shop_id.in_(await _reachable_shop_ids(session, staff)))
+
+
+async def count_held_services(session: AsyncSession, staff: dict[str, Any]) -> int:
+    """How many services ``list_held_services`` holds for this staff; 0 for one who may not see the list."""
+    if not may_hold_services(staff):
+        return 0
+    counted = select(func.count(ServiceHold.id)).join(UserService, UserService.id == ServiceHold.service_id)
+    return int(await session.scalar(counted.where(await _visible_holds(session, staff))) or 0)
+
+
 async def list_held_services(
     session: AsyncSession, staff: dict[str, Any], *, before_id: int | None = None, limit: int = LIST_LIMIT
 ) -> tuple[list[HeldServiceLine], bool]:
     """Held services this staff may see, newest hold first, one keyset page; and whether more remain."""
-    query = select(ServiceHold, UserService.pg_username).join(UserService, UserService.id == ServiceHold.service_id).where(
-        ServiceHold.status.in_(OPEN_STATUSES)
-    )
-    if not is_explicit_owner_staff(staff):
-        shops = await _reachable_shop_ids(session, staff)
-        if not shops:
-            return [], False
-        query = query.where(ServiceHold.shop_id.in_(shops))
+    query = select(ServiceHold, UserService.pg_username).join(
+        UserService, UserService.id == ServiceHold.service_id
+    ).where(await _visible_holds(session, staff))
     if before_id is not None:
         query = query.where(ServiceHold.id < int(before_id))
     found = (await session.execute(query.order_by(ServiceHold.id.desc()).limit(limit + 1))).all()
