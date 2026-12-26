@@ -23,24 +23,25 @@ LIST_URL = "/resellers"
 SETTINGS_URL = "/resellers/settings"
 ID_MAX = 2**31 - 1
 FAILED = "پاسارگارد این تغییر را تأیید نکرد؛ فهرست را دوباره باز کنید و اگر هشدار ماند تکرار کنید"
+ADD_FAILED = "ساخت نقش در پاسارگارد تأیید نشد؛ اتصال پاسارگارد را بررسی کنید و دوباره بزنید"
 ADDED = "نقش امن «نماینده» در پاسارگارد آماده است؛ آن را در پلن نمایندگی یا هنگام ساخت نماینده انتخاب کنید"
 
 
-async def _answer(work: Awaitable[str | None], *, back: str = LIST_URL) -> RedirectResponse:
+async def _answer(work: Awaitable[str | None], *, back: str = LIST_URL, failed: str = FAILED) -> RedirectResponse:
     try:
         query = f"ok={quote(await work or ADDED, safe='')}"
     except (RoleRefused, RoleCeilingError) as exc:
         query = f"err={quote(str(exc), safe='')}"
     except Exception:
         logger.exception("representative role change failed")
-        query = f"err={quote(FAILED, safe='')}"
+        query = f"err={quote(failed, safe='')}"
     return RedirectResponse(f"{back}?{query}", status_code=303)
 
 
 def register_representative_role_pages(app: FastAPI, *, require_admin: Callable, get_db: Callable) -> None:
     @app.post("/resellers/roles/safe")
     async def add_representative_role(_staff: dict = Depends(require_admin)) -> RedirectResponse:
-        return await _answer(add_safe_role(get_pg()), back=SETTINGS_URL)
+        return await _answer(add_safe_role(get_pg()), back=SETTINGS_URL, failed=ADD_FAILED)
 
     @app.post("/resellers/roles/{role_id}/make-safe")
     async def make_representative_role_safe(
