@@ -45,7 +45,7 @@ def total_of(sub: PgAdminSubscription | None) -> Share:
     if sub is None:
         return NOTHING
     return Share(
-        gb=max(0, int(sub.base_gb or 0)) + max(0, int(sub.extra_gb_purchased or 0)),
+        gb=max(0, int(sub.base_gb or 0)) + sub.added_gb,
         users=max(0, int(sub.base_users or 0)) + max(0, int(sub.extra_users_purchased or 0)),
     )
 
@@ -104,7 +104,7 @@ async def shares_passed_on(session: AsyncSession, pg_username: str | None, *, ex
     A disabled sub-representative still holds its share: its customers stay connected.
     """
     sub = aliased(PgAdminSubscription)
-    gb = func.coalesce(sub.base_gb, 0) + func.coalesce(sub.extra_gb_purchased, 0)
+    gb = func.coalesce(sub.base_gb, 0) + sub.added_gb
     users = func.coalesce(sub.base_users, 0) + func.coalesce(sub.extra_users_purchased, 0)
     query, child_name, parent_name = _family_rows(func.coalesce(func.sum(gb), 0), func.coalesce(func.sum(users), 0))
     query = query.join(sub, sub.pg_username == child_name).where(parent_name == _name(pg_username))
@@ -117,7 +117,7 @@ async def shares_passed_on(session: AsyncSession, pg_username: str | None, *, ex
 async def shares_by_parent(session: AsyncSession, pg_usernames: list[str]) -> dict[str, Share]:
     """What each of these admins passed on to its sub-representatives (one query)."""
     sub = aliased(PgAdminSubscription)
-    gb = func.coalesce(sub.base_gb, 0) + func.coalesce(sub.extra_gb_purchased, 0)
+    gb = func.coalesce(sub.base_gb, 0) + sub.added_gb
     users = func.coalesce(sub.base_users, 0) + func.coalesce(sub.extra_users_purchased, 0)
     query, child_name, parent_name = _family_rows("parent", func.sum(gb), func.sum(users))
     query = query.join(sub, sub.pg_username == child_name).where(parent_name.in_(pg_usernames)).group_by(parent_name)

@@ -1,7 +1,7 @@
 """Volume and users somebody added to a representative's admin directly on the panel.
 
 The panel's live limit is what a representative really has. The database records only what was sold
-(the package and the bought extras), because only that is priced. The difference was added by hand:
+(the package, the bought extras and volume a package carried over). The difference was added by hand:
 it is worked out from the two and carried over by everything that writes a limit, so a renewal, a
 bought extra or a new split of a family never takes it away and never charges for it.
 
@@ -115,7 +115,7 @@ async def _recorded(session: AsyncSession, pg_username: str) -> _Recorded | None
     sub = PgAdminSubscription
     row = (await session.execute(
         select(
-            sub.base_gb, sub.extra_gb_purchased, sub.base_users, sub.extra_users_purchased, sub.limits_version,
+            sub.base_gb, sub.added_gb, sub.base_users, sub.extra_users_purchased, sub.limits_version,
             ResellerPlan.included_gb, ResellerPlan.included_users,
         )
         .outerjoin(ResellerPlan, ResellerPlan.id == func.coalesce(sub.plan_id, _shop_plan(pg_username)))

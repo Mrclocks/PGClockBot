@@ -64,7 +64,7 @@ def build_capacity_view(
     """The capacity as text («نامحدود» for zero): live totals, sold extras, and how the record differs."""
     base_gb, base_users = int(sub.base_gb or 0), int(sub.base_users or 0)
     extra_gb, extra_users = int(sub.extra_gb_purchased or 0), int(sub.extra_users_purchased or 0)
-    total_gb, total_users = base_gb + extra_gb, base_users + extra_users
+    total_gb, total_users = base_gb + sub.added_gb, base_users + extra_users
     if live is not None:
         # Zero is "no limit read there": the recorded one is what the shop is held to.
         shown_gb, shown_users = live.gb or total_gb, live.users or total_users
@@ -134,7 +134,7 @@ async def sync_reseller_capacity(session: AsyncSession, profile: ResellerProfile
         await session.rollback()
         raise
     # Live already includes purchased extras; keep extras and store only the residual as base.
-    extra_gb = max(0, int(sub.extra_gb_purchased or 0))
+    extra_gb = sub.added_gb
     extra_users = max(0, int(sub.extra_users_purchased or 0))
     sub.base_gb = max(0, int(gb) - extra_gb)
     sub.base_users = max(0, int(users) - extra_users)

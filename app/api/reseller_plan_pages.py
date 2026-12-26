@@ -273,6 +273,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             ),
             renew_price=_parse_nonneg_int(form, "renew_price"),
             carry_remaining_period=bool(form.get("carry_remaining_period")),
+            carry_unused_volume=bool(form.get("carry_unused_volume")),
             can_approve_receipts="payments" in parse_perms(perms),
             web_permissions=perms,
             bot_permissions=perms,
@@ -433,6 +434,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
                 form, allow_buy_extra=bool(plan.allow_buy_extra)
             )
             plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
+            plan.carry_unused_volume = bool(form.get("carry_unused_volume"))
             set_plan_keeps_extras_from_form(plan, form)
             plan.share_pg_panel_url = bool(form.get("share_pg_panel_url"))
             plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
@@ -606,6 +608,7 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
         _set_children_right_from_form(plan, form, staff)
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
         plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
+        plan.carry_unused_volume = bool(form.get("carry_unused_volume"))
         set_plan_keeps_extras_from_form(plan, form)
         plan.plan_kind = "subscription"
         plan.duration_days = _parse_nonneg_int(form, "duration_days")
