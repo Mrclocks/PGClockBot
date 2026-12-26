@@ -45,8 +45,8 @@
   {% set sub %}{% if line.detail.text and line.detail.text != service.plan_name %}<span class="li-tone-{{ line.detail.tone or 'none' }}">{{ line.detail.text }}</span>{% endif %}{% if service.pg_username %}<bdi dir="ltr">{{ service.pg_username }}</bdi>{% endif %}{% if service.customer_name %}<span>نام انتخابی مشتری: <bdi>{{ service.customer_name }}</bdi></span>{% endif %}{% endset %}
   {% call card_group('سرویس‌ها' if loop.first and card.services | length > 1 else '') %}
     {{ card_fact(shown_name, line.amount or line.unit, unit=line.unit if line.amount else '', sub=sub, tone=line.tone, is_subject=true) }}
+    {% if rights.can_renew and service.id in card.renewable_ids %}{{ renew_service(u, service, shown_name, due=service.quota_status != 'disabled' and (line.tone in ('warn', 'danger') or line.detail.tone in ('warn', 'danger'))) }}{% endif %}
   {% endcall %}
-  {% if rights.can_renew and service.id in card.renewable_ids %}{% call card_actions() %}{{ renew_service(u, service, shown_name) }}{% endcall %}{% endif %}
   {% else %}
   {% call card_group() %}{{ card_fact('سرویس', 'بدون سرویس', tone='muted') }}{% endcall %}
   {% endfor %}

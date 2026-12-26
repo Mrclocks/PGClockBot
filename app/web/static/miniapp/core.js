@@ -224,13 +224,30 @@
     } catch (_) {}
   }
 
-  function toast(message, kind) {
+  const TICK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5L18.5 8"/></svg>';
+
+  /** ``about`` is a second, quieter line: which thing it was done to. */
+  function toast(message, kind, about) {
     const doc = root.document;
     if (!doc || !doc.body) return;
     const el = doc.createElement("div");
     el.className = "toast" + (kind === "err" ? " is-error" : "");
     el.setAttribute("role", kind === "err" ? "alert" : "status");
-    el.textContent = String(message || "");
+    const words = doc.createElement("span");
+    words.textContent = String(message || "");
+    if (kind !== "err") {
+      const mark = doc.createElement("span");
+      mark.className = "toast-ico";
+      mark.innerHTML = TICK;
+      el.appendChild(mark);
+    }
+    if (about) {
+      const small = doc.createElement("small");
+      small.dir = "auto";
+      small.textContent = String(about);
+      words.appendChild(small);
+    }
+    el.appendChild(words);
     doc.body.appendChild(el);
     root.setTimeout(() => el.remove(), 3200);
     haptic(kind === "err" ? "err" : "ok");

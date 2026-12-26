@@ -62,6 +62,7 @@
     var text = doc.createElement("span");
     text.textContent = message;
     box.appendChild(text);
+    if (tone !== "err" && root.panelFlashIcon) box.appendChild(root.panelFlashIcon("ok"));
     var button = doc.createElement("button");
     button.type = "button";
     button.textContent = undo ? "برگردان" : "باشه";
@@ -161,7 +162,8 @@
   function attach(form) {
     var bars = Array.from(form.querySelectorAll(form.querySelector(".sticky-actions") ? ".sticky-actions" : ".actions"));
     var fields = Array.prototype.filter.call(form.elements, isInstant);
-    if (!bars.length) return;
+    // Without a button only a form whose every field is saved by its tap is taken; elsewhere it means «may not save».
+    if (!bars.length && form.dataset.autosave !== "tap") return;
     var names = fields.map(nameOf);
     var saved = null;
     var queue = Promise.resolve();
@@ -235,5 +237,10 @@
     save: function (form, name, values) { return savers.get(form)(name, values); },
   };
 
-  doc.querySelectorAll("form[data-autosave]").forEach(attach);
+  function attachWithin(scope) {
+    scope.querySelectorAll("form[data-autosave]").forEach(function (form) { if (!savers.has(form)) attach(form); });
+  }
+  attachWithin(doc);
+  // A window whose body came later (edit-window.js).
+  doc.addEventListener("panel:dom-ready", function (event) { attachWithin((event.detail && event.detail.root) || doc); });
 })(typeof window !== "undefined" ? window : globalThis);

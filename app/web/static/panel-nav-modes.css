@@ -580,9 +580,6 @@
       visibility 0s linear var(--dock-hide);
   }
 
-  /* Fixed notices at the bottom (upload progress) sit above the bar instead of covering it. */
-  html:has(.bottom-dock) :is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); }
-
   /* The footer keeps the same 20 above the bar as below the page's last box. */
   html:has(.bottom-dock) .site-footer { --foot-room: calc(var(--dock-bottom) + var(--dock-h) + var(--space-2_5)); }
 }

@@ -207,11 +207,11 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% call ds_sec('حساب تلگرام', extra_class='ds-sec-first') %}
         <label class="form-field"><span>آیدی عددی یا یوزرنیم تلگرام <span class="ds-req" aria-hidden="true">*</span></span>
           <input name="telegram_id" required maxlength="64"
-                 placeholder="مثلاً 123456789 یا @username" dir="ltr" autocomplete="off" />
+                 placeholder="123456789" dir="ltr" autocomplete="off" />
           <small class="muted">برای کاربر تازه آیدی عددی لازم است. یوزرنیم فقط کاربر قبلی را پیدا می‌کند.</small>
         </label>
         <label class="form-field">نام کاربری تلگرام
-          <input name="username" type="text" maxlength="64" placeholder="@username (اختیاری)" dir="ltr" autocomplete="off" />
+          <input name="username" type="text" maxlength="64" placeholder="اختیاری" dir="ltr" autocomplete="off" />
         </label>
         <label class="form-field">نام نمایشی
           <input name="full_name" type="text" maxlength="255" placeholder="نام کامل (اختیاری)" autocomplete="off" />
