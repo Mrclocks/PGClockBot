@@ -88,7 +88,7 @@
 /* The title sits in the middle; the room of the close button is kept free at the other end too. */
 .ui-modal.ds .modal-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; }
 .ui-modal.ds .modal-title .page-title-ico { display: none; }
-.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
+.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
 .ui-modal.ds .ds-head-row:not(:has(> .icon-btn)) > .modal-title { padding-inline-start: 0; }
 .ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: var(--space-hair); min-width: 0; }
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -98,7 +98,7 @@
 .ui-modal.ds .window-back { display: none; }
 .ui-modal.ds.is-step .window-back { display: inline-flex; }
 .ui-modal.ds.is-step .ui-modal-head .icon-btn:not(.window-back):is([data-modal-close], [data-modal-close-strip], [data-modal-close-nav]) { display: none; }
-.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
+.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
 
 /* Body: sections 24 apart, the first 16 below the header. */
 .ui-modal.ds .ds-body, .ui-modal.ds .ui-modal-scroll > form, .ui-modal.ds .ds-stack {
@@ -916,10 +916,10 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Flush cards (a title over an edge-to-edge table): every title has 16 above and 16 below; a description
    sits 8 under its title and 16 above the table; a second title has 8 of top padding: with the last row's
    16 of padding that makes 24 between sections. */
-.ds .card-flush > :is(h2, h3, .card-subhead):not(.sr-only) { margin: 0 !important; padding: var(--space-2) var(--space-2) var(--space-2) !important; line-height: 1.25; }
-.ds .card-flush > :is(h2, h3, .card-subhead) + p.muted { margin: 0 !important; padding: 0 var(--space-2) var(--space-2) !important; }
-.ds .card-flush > :is(h2, h3, .card-subhead):has(+ p.muted) { padding-bottom: var(--space-1) !important; }
-.ds .card-flush > .table-wrap + :is(h2, h3, .card-subhead) { padding-top: var(--space-3) !important; }
+.ds .card-flush > :is(h2, h3):not(.sr-only) { margin: 0 !important; padding: var(--space-2) var(--space-2) var(--space-2) !important; line-height: 1.25; }
+.ds .card-flush > :is(h2, h3) + p.muted { margin: 0 !important; padding: 0 var(--space-2) var(--space-2) !important; }
+.ds .card-flush > :is(h2, h3):has(+ p.muted) { padding-bottom: var(--space-1) !important; }
+.ds .card-flush > .table-wrap + :is(h2, h3) { padding-top: var(--space-3) !important; }
 /* Plan naming is part of its card: separated by space like every other group in a card, not by a line. */
 .ds .plan-naming-block { margin-top: var(--space-1); padding-top: 0; border-top: 0; }
 /* The small select is the compact tier (36), like every other compact control. */

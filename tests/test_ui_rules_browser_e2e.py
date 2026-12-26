@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import unittest
 
-from jinja2 import Environment, FileSystemLoader
-
-from tests.test_ui_polish_browser_e2e import WEB, _launch, _Pages
+from tests.test_ui_polish_browser_e2e import _launch, _Pages
 
 LONG = "پلن ویژهٔ سه‌ماههٔ خانوادگی با حجم دویست گیگابایت و اتصال هم‌زمان ده دستگاه برای همهٔ اعضا"
 ROOTS = "".join(f'<link rel="stylesheet" href="/static/{name}">' for name in
@@ -15,19 +13,12 @@ ROOTS = "".join(f'<link rel="stylesheet" href="/static/{name}">' for name in
                  "panel-rows.css"))
 
 
-def _dismiss_button() -> str:
-    env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
-    return env.from_string(
-        '{% from "macros.html" import inbox_dismiss_btn %}{{ inbox_dismiss_btn("ticket_waiting", "4") }}'
-    ).render()
-
-
 def _page(theme: str) -> str:
     return f"""<!doctype html><html lang="fa" dir="rtl" data-theme="{theme}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width">{ROOTS}</head><body><main class="main ds" id="main">
 <div class="page-head"><p id="lead">توضیح</p></div>
 <div class="card"><p class="muted" id="hint">توضیح</p><h2 id="title">عنوان</h2>
-<button class="btn" id="primary">ذخیره</button><button class="btn btn-danger" id="danger">رد</button>{_dismiss_button()}
+<button class="btn" id="primary">ذخیره</button><button class="btn btn-danger" id="danger">رد</button>
 <label class="form-field">متن<textarea id="area"></textarea></label>
 <label class="form-field">پلن<select id="plan"><option value="">انتخاب</option><option value="1">{LONG}</option></select></label>
 </div>
@@ -74,7 +65,6 @@ MEASURE = """() => {
     cancelSpread: spread('cancel'), dangerSpread: spread('danger'),
     area: getComputedStyle(document.getElementById('area')).borderTopLeftRadius,
     title: getComputedStyle(document.getElementById('title')).fontWeight,
-    dismiss: document.querySelector('.inbox-dismiss-btn').textContent.trim(),
     option: { cut: option.scrollWidth > option.clientWidth, dots: getComputedStyle(option).textOverflow },
     name: { cut: name.scrollWidth > name.clientWidth, dots: getComputedStyle(name).textOverflow,
             lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)) },
@@ -125,7 +115,6 @@ class UiRulesTests(unittest.IsolatedAsyncioTestCase):
                 self.assertLessEqual(got["cancelSpread"], 12, "«انصراف» is neutral grey")
                 self.assertGreater(got["dangerSpread"], 12, "a dangerous button stays red")
                 self.assertEqual((got["area"], got["title"]), ("22px", "700"))
-                self.assertEqual(got["dismiss"], "پنهان کن")
                 self.assertEqual((got["outside"], got["gridGap"]), (0, 0), "actions in a card are whole rows of one box")
                 self.assertEqual(got["bell"], "۵", "the bell follows the home page's «همهٔ … مورد»")
                 self.assertEqual(got["option"], {"cut": True, "dots": "ellipsis"})

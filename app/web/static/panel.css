@@ -349,8 +349,6 @@ a { color: var(--foreground); text-decoration: none; }
 .svc-item-title strong,
 .ui-switch-copy strong,
 .notify-meta strong,
-.progress-meta > span,
-.progress-meta > strong,
 th, td:not(.col-actions) {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -363,9 +361,7 @@ th, td:not(.col-actions),
 .brand strong,
 .topbar-brand strong,
 .nav a,
-.dnd-item > span:not(.dnd-actions),
-.progress-meta > span,
-.progress-meta > strong {
+.dnd-item > span:not(.dnd-actions) {
   white-space: nowrap;
 }
 td.col-actions {
@@ -3901,19 +3897,6 @@ form.settings-form > .actions.sticky-actions,
 #identity-help .identity-help-lines { padding: 0; font-size: var(--fs-2); line-height: 1.7; }
 #identity-help .identity-help-lines li + li { margin-top: var(--space-1); }
 
-.progress-wrap { margin: var(--space-1) 0 var(--space-2); }
-.progress-bar {
-  height: 8px;
-  border-radius: var(--control-radius);
-  background: var(--muted);
-  border: 1px solid var(--edge);
-  overflow: hidden;
-}
-.progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -3947,23 +3930,6 @@ form.settings-form > .actions.sticky-actions,
   min-width: 0;
 }
 .bot-conn + .bot-conn { border-top: 1px solid var(--border); }
-.bot-conn-ico {
-  box-sizing: border-box;
-  width: var(--tile-h);
-  height: var(--tile-h);
-  padding: calc((var(--tile-h) - var(--tile-ico-h)) / 2);
-  flex: 0 0 auto;
-  border-radius: var(--r-tile);
-  background: var(--tile-gray);
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: var(--tile-fg);
-}
-.bot-conn.is-ok .bot-conn-ico { background: var(--tile-green); }
-.bot-conn.is-err .bot-conn-ico { background: var(--tile-red); }
 .bot-conn-text {
   display: flex;
   flex-direction: column;
@@ -3987,10 +3953,6 @@ form.settings-form > .actions.sticky-actions,
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-}
-.bot-conn-badge {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
 }
 .bot-mode-switch-list {
   margin: 0;
@@ -4030,15 +3992,6 @@ form.settings-form > .actions.sticky-actions,
   flex-direction: column;
   gap: var(--space-1);
   width: 100%;
-}
-.progress-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-  color: var(--muted-fg);
-  font-size: var(--fs-2);
-  line-height: 1.5;
 }
 
 /* SSL progress */
@@ -4160,14 +4113,6 @@ form.settings-form > .actions.sticky-actions,
   white-space: pre-wrap;
   direction: ltr;
   text-align: left;
-}
-.update-ops[hidden] { display: none !important; }
-.update-ops .progress-wrap { margin-top: var(--space-1); margin-bottom: var(--space-2); }
-.update-stay-warn {
-  margin: 0 0 var(--space-2);
-  text-align: center;
-  font-size: var(--fs-3);
-  line-height: 1.5;
 }
 
 /* Topbar + hamburger (mobile) — fixed so it always stays on screen while scrolling */
@@ -6562,10 +6507,6 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
   border-color: var(--edge);
   background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
-.inbox-dismiss-btn {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
 .inbox-dismiss-options {
   display: flex;
   flex-direction: column;
@@ -8372,7 +8313,6 @@ td.cell-wrap { white-space: normal; }
 .btn.btn-block { width: 100%; }
 .receipt-matches { margin-top: var(--space-0); }
 .card-flush-note { margin: 0; padding: var(--space-2) var(--space-3) 0; }
-.progress-note { margin: var(--space-2) 0 0; }
 .update-log.is-shown { display: block; }
 .renew-form { margin-top: var(--space-2); }
 .backup-actions { flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -8403,7 +8343,6 @@ td.cell-wrap { white-space: normal; }
 /* Progress fills (DESIGN_SYSTEM.md §7-1: only transform, opacity and clip-path animate). A fill spans its track and
    shows its share --p (0–100) by clipping, so a change runs on the compositor instead of laying out every frame. In
    RTL the share grows from the right edge; both ends stay round. Scripts set --p, never width. */
-.progress-fill,
 .ssl-progress-track i,
 .upload-box-progress-bar,
 .setup-probe-bar i,
@@ -8413,7 +8352,6 @@ td.cell-wrap { white-space: normal; }
   transition: clip-path var(--motion-med) var(--ease-standard);
 }
 @media (prefers-reduced-motion: reduce) {
-  .progress-fill,
   .ssl-progress-track i,
   .upload-box-progress-bar,
   .setup-probe-bar i,
