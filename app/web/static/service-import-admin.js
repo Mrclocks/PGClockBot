@@ -240,21 +240,29 @@
   async function loadRequests(card) {
     try {
       const res = await fetch(card.dataset.url, {credentials: "same-origin", headers: {Accept: "application/json"}});
-      if (!res.ok) return; // no approval permission: the card stays hidden
+      if (!res.ok) throw new Error("load");
       const data = await res.json();
-      card.hidden = false;
       renderRequests(card, data.requests || []);
     } catch (err) {
-      card.hidden = true;
+      showProblem("بارگذاری درخواست‌ها ناموفق بود؛ صفحه را دوباره باز کنید");
     }
+  }
+
+  /** Both lists came with the page; the requests' card stays hidden without the permission to decide. */
+  function showFirst() {
+    const attempts = document.getElementById("si-attempts");
+    const requests = document.getElementById("si-requests");
+    renderAttempts(attempts, JSON.parse(attempts.dataset.first));
+    if (!requests.dataset.first) return;
+    requests.hidden = false;
+    renderRequests(requests, JSON.parse(requests.dataset.first));
   }
 
   function boot() {
     const root = document.getElementById("si-panel");
     if (!root) return;
+    showFirst();
     loadStatus(root, false);
-    const requests = document.getElementById("si-requests");
-    if (requests) loadRequests(requests);
     document.getElementById("si-refresh").addEventListener("click", function () { loadStatus(root, true); });
     document.getElementById("si-test").addEventListener("click", function () { runTest(root); });
     document.getElementById("si-link").addEventListener("keydown", function (e) {

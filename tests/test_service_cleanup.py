@@ -143,7 +143,7 @@ class PreviewTests(CleanupCase):
         await self.add_service(1, 21, OTHER_SHOP, quota_expire_at=NOW - timedelta(days=20))
         await self.add_service(2, 22, None, quota_expire_at=NOW - timedelta(days=20))
         mine = await self.preview(SHOP, self.policy())
-        self.assertEqual((mine.expired_total, mine.time_due_now, mine.rows), (0, 0, []))
+        self.assertEqual((mine.expired_total, mine.finished_total, mine.time_due_now, mine.rows), (0, 0, 0, []))
         self.assertEqual((await self.preview(None, self.policy())).time_due_now, 1)
 
     async def test_exempt_held_cancelled_pending_and_unreviewed_services_are_skipped(self) -> None:
@@ -179,7 +179,8 @@ class PreviewTests(CleanupCase):
         await self.add_service(1, 20, SHOP, quota_expire_at=NOW - timedelta(days=100), volume_exhausted_at=NOW - timedelta(days=100))
         result = await self.preview(SHOP, CleanupPolicy())
         self.assertEqual((result.time_due_now, result.time_due_soon, result.volume_due_now, result.rows), (0, 0, 0, []))
-        self.assertEqual((result.expired_total, result.volume_total), (1, 1))
+        # One service that ran out of both is one finished service.
+        self.assertEqual((result.expired_total, result.volume_total, result.finished_total), (1, 1, 1))
 
     async def test_volume_finished_services_have_their_own_days(self) -> None:
         await self.add_service(1, 20, SHOP, volume_exhausted_at=NOW - timedelta(days=31))

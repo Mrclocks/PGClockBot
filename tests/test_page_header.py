@@ -12,7 +12,6 @@ from app.services.numbers import to_fa_digits
 
 ENV = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
 ENV.filters["fa"] = to_fa_digits
-ENV.globals["guide_topics"] = {"plans": {"href": "/help/plans/"}}
 IMPORT = '{% from "macros.html" import page_header, act_label %}'
 SPAN = re.compile(r'<span class="(?P<cls>act-long)"(?P<attrs>[^>]*)>(?P<text>[^<]*)</span>')
 
@@ -22,9 +21,9 @@ def render(body: str) -> str:
 
 
 class PageHeaderTests(unittest.TestCase):
-    def test_primary_more_and_help_render_once_with_the_menu_toggle(self) -> None:
+    def test_primary_and_more_render_once_with_the_menu_toggle(self) -> None:
         html = render(
-            "{% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}"
+            "{% call(slot) page_header('plans', 'پلن‌ها') %}"
             "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">{{ act_label('افزودن پلن') }}</button>"
             "{% elif slot == 'more' %}<button class=\"btn btn-ghost\" id=\"cat\">برچسب دسته</button>{% endif %}"
             "{% endcall %}"
@@ -34,12 +33,10 @@ class PageHeaderTests(unittest.TestCase):
         self.assertIn('data-page-head="capsule"', html)
         self.assertIn('data-modal-open="modal-page-more"', html)
         self.assertEqual(html.count('id="modal-page-more"'), 1)
-        # The secondary action sits inside the «⋯» container, the primary one outside it; help sits by the title.
+        # The secondary action sits inside the «⋯» container, the primary one outside it.
         more = html.split('class="page-more"', 1)[1].split("</div>", 1)[0]
         self.assertIn('id="cat"', more)
         self.assertNotIn('id="add"', more)
-        self.assertNotIn("/help/plans/", more)
-        self.assertIn('class="page-help-btn" href="/help/plans/"', html.split("</h1>", 1)[1])
 
     def test_a_page_without_actions_has_no_actions_box(self) -> None:
         html = render("{{ page_header('users', 'گزارش کارکنان') }}")
@@ -52,14 +49,9 @@ class PageHeaderTests(unittest.TestCase):
                 html = render("{% call(slot) page_header('trust', 'اعتماد مشتریان') %}" + slots + "{% endcall %}")
                 self.assertNotIn("data-panel-search-open", html)
 
-    def test_help_alone_is_a_small_question_mark_and_no_menu(self) -> None:
-        html = render("{{ page_header('plans', 'پلن‌ها', help='plans') }}")
-        self.assertNotIn("modal-page-more", html)
-        self.assertIn('class="page-help-btn" href="/help/plans/" aria-label="راهنمای پلن‌ها"', html)
-
     def test_a_primary_action_alone_has_no_menu(self) -> None:
         html = render(
-            "{% call(slot) page_header('finance', 'مالی', help='plans') %}"
+            "{% call(slot) page_header('finance', 'مالی') %}"
             "{% if slot == 'primary' %}<button class=\"btn\" id=\"set\">تنظیمات</button>{% endif %}"
             "{% endcall %}"
         )

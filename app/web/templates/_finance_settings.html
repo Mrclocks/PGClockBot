@@ -17,9 +17,9 @@
 {% set shown = area_section(rows, open_settings) %}
 <div class="ds ds-settings">
 {% if shown and rows|length > 1 %}
-{{ page_header('coins', area_section_title(rows, shown, 'تنظیمات مالی'), help='finance', back=here ~ 'settings=list', back_label='تنظیمات مالی') }}
+{{ page_header('coins', area_section_title(rows, shown, 'تنظیمات مالی'), back=here ~ 'settings=list', back_label='تنظیمات مالی') }}
 {% else %}
-{{ page_header('coins', 'تنظیمات مالی', help='finance', back=area, back_label='مالی') }}
+{{ page_header('coins', 'تنظیمات مالی', back=area, back_label='مالی') }}
 {% endif %}
 {% if soft_cancel_retired_notice %}
 <div class="flash warn">لغو خودکار خاموش است. مهلت را از «پاکسازی» بگذارید.</div>

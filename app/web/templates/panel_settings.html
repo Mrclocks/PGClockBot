@@ -5,7 +5,7 @@
 {% block title %}تنظیمات{% endblock %}
 {% block content %}
 <div class="ds ds-list-page">
-{% call(slot) page_header('gear', 'تنظیمات', help='settings-panel') %}
+{% call(slot) page_header('gear', 'تنظیمات') %}
 {% if slot == 'primary' %}
   {# The brightness of the panel on this device; panel.js applies it and shows the icon of the choice in effect. #}
   <div class="row-actions theme-pick">

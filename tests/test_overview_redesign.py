@@ -21,7 +21,7 @@ from app.services.bot_overview import (
 )
 from app.services.job_metrics import JobMetrics
 from app.services.resource_cost import JobUsageRow, job_usage_rows
-from app.services.pg_overview_view import overview_view, owned_user_counts, owner_user_counts, segments
+from app.services.pg_overview_view import overview_view, owned_user_counts, owner_user_counts
 from tests.postgres_support import scoped_async_engine
 
 NOW = datetime(2026, 10, 17, 9, 0, tzinfo=timezone.utc)
@@ -176,11 +176,6 @@ class PgOverviewViewTests(unittest.TestCase):
         self.assertEqual((counts.total, counts.online), (7, 0))
         self.assertEqual(owned_user_counts(None).total, 0)
 
-    def test_segments_split_users_by_status(self):
-        parts = segments(owned_user_counts({"active": 3, "expired": 1}))
-        self.assertEqual([(s.key, s.pct) for s in parts], [("active", 75.0), ("expired", 25.0)])
-        self.assertEqual(segments(owned_user_counts({})), [])
-
 
 def _render(template: str, **context) -> str:
     from app.api.app import templates
@@ -206,7 +201,7 @@ class PgBodyRenderTests(unittest.TestCase):
             nodes_overview={"nodes": [NODE], "live": {"rate_up_num": "1.2", "rate_up_unit": "MB/s"}},
             reseller_overview=None,
         )
-        order_of = [html.index(mark) for mark in ("سرور پاسارگارد", "ترافیک زنده", "کل کاربران", "کاربران و اجزای پنل", 'data-node-id="7"')]
+        order_of = [html.index(mark) for mark in ("سرور پاسارگارد", "ترافیک زنده", "کاربران پاسارگارد", "اجزای پنل", 'data-node-id="7"')]
         self.assertEqual(order_of, sorted(order_of))
         self.assertNotIn("<img src=x", html)
         self.assertIn("&lt;img src=x", html)

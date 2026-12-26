@@ -4,16 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import unittest
-from pathlib import Path
 
 import httpx
-from jinja2 import Environment, FileSystemLoader
 
 from app.services import pg_link_health, pg_link_timing
-from app.services.formatting import format_number
 from app.services.pasarguard import new_panel_http_client
 
-TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
 _RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}"
 
 
@@ -110,9 +106,9 @@ class TraceRecordingTests(unittest.IsolatedAsyncioTestCase):
 
 class TimingCardTests(unittest.IsolatedAsyncioTestCase):
     def _render(self) -> str:
-        env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
-        env.filters["num"] = format_number
-        return env.get_template("_pg_link_health.html").render(pg_link_health=pg_link_health.snapshot())
+        from app.api.app import templates
+
+        return templates.env.get_template("_pg_link_health.html").render(pg_link_health=pg_link_health.snapshot())
 
     async def test_the_card_shows_phases_and_the_slowest_endpoint(self) -> None:
         pg_link_health.reset()
@@ -124,17 +120,19 @@ class TimingCardTests(unittest.IsolatedAsyncioTestCase):
                          "http11.send_request_headers.started", "http11.receive_response_headers.complete"):
                 await request.extensions["trace"](name, {})
         html = self._render()
-        self.assertIn("مراحل هر درخواست", html)
-        self.assertIn("اتصال TCP و DNS", html)
+        self.assertIn("آماده شدن پاسخ", html)
+        self.assertIn("اتصال به سرور", html)
         self.assertIn("GET /api/user/…", html)
-        self.assertIn('<div class="link-health-rows-head"><dt>مرحله</dt><dd>میانه</dd><dd>۹۵٪</dd></div>', html)
-        self.assertIn("از 3 درخواست با اتصال تازه", html)
+        self.assertIn("کندترین‌ها", html)
+        self.assertIn("از ۳ درخواست با اتصال تازه", html)
         self.assertNotIn("alice", html)
 
     def test_the_timing_section_is_hidden_without_samples(self) -> None:
         pg_link_health.reset()
         pg_link_timing.reset()
-        self.assertNotIn("مراحل هر درخواست", self._render())
+        html = self._render()
+        self.assertNotIn("آماده شدن پاسخ", html)
+        self.assertNotIn("کندترین درخواست‌ها", html)
 
 
 class PanelClientTimingTests(unittest.IsolatedAsyncioTestCase):

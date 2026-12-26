@@ -40,4 +40,4 @@ class LinkFiguresPageTests(RoutesHarness):
     async def test_the_figures_are_on_system_health(self) -> None:
         page = await self.call(OWNER_SESSION, "GET", "/tools/health")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("خطاهای یک ساعت اخیر", page.text)
+        self.assertIn("خطا در یک ساعت اخیر", page.text)

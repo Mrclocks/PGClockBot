@@ -321,7 +321,6 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .group > :is(.btn, .btn-row):not(:first-child) { margin-top: var(--space-1_5); }
 .group > :is(.btn, .btn-row) + .card { margin-top: var(--space-1_5); }
 .group-title { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; line-height: 18px; }
-.group-body { display: flex; flex-direction: column; gap: var(--space-2_5); }
 .group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--cmp-h); }
 /* Words on the page itself: before a list, or as a footnote under a card. */
 .lead, .foot { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); }

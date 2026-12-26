@@ -13,8 +13,9 @@
     <a class="btn btn-sm btn-ghost" href="?full=1">{{ btn_icon('eye', 'btn-ico') }}نمایش کامل</a>
   </div>
 </noscript>
-<div class="flash home-update-banner" id="panel-widget-status" role="status" aria-live="polite">
-  <span>در حال دریافت آمار؛ می‌توانید از سایر بخش‌های وب‌پنل استفاده کنید.</span>
+{#- Heard, not seen: the grey bars already show what is on its way. It is a notice only when the figures do not come. -#}
+<div class="sr-only" id="panel-widget-status" role="status" aria-live="polite">
+  <span>در حال دریافت آمار</span>
 </div>
 <script{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>
 (function () {
@@ -50,6 +51,7 @@
     tmp.innerHTML = String(htmlText).trim();
     var next = tmp.firstElementChild;
     if (next && next.id === root.id && !next.nextElementSibling && root.parentNode) {
+      PGClockPanelWidgetRequest.keepSameParts(root, next);
       root.parentNode.replaceChild(next, root);
       if (PGClockPanelWidgetRequest.keepFreshConnectionNotice) PGClockPanelWidgetRequest.keepFreshConnectionNotice(document, next);
       var status = document.getElementById('panel-widget-status');
@@ -67,7 +69,8 @@
     finishLoading();
     var status = document.getElementById('panel-widget-status');
     if (!status) return;
-    status.classList.add('warn');
+    status.className = 'flash warn home-update-banner';
+    document.querySelectorAll('.wait').forEach(function (bar) { bar.classList.add('is-still'); });
     status.replaceChildren();
     var message = document.createElement('span');
     var online = typeof navigator === 'undefined' ? true : navigator.onLine;

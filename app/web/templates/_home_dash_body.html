@@ -7,6 +7,7 @@
 {% set nodes = ov.nodes %}
 {% set show_pg_nodes = show_pg_nodes if show_pg_nodes is defined else ('pg_nodes' in (staff.get('pg_permissions') or [])) %}
 
+{% set pending = widgets_deferred is defined and widgets_deferred %}
 <div class="home-dash" id="home-dash">
   {% if dashboard_degraded %}
   <div class="flash warn home-update-banner">
@@ -18,7 +19,7 @@
   </div>
   {% endif %}
 
-  {% call(slot) page_header('home', 'خانه', help='home', phone=false, note=today_label|default('')) %}
+  {% call(slot) page_header('home', 'خانه', phone=false, note=today_label|default('')) %}
   {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
   {% endcall %}
 
@@ -51,14 +52,14 @@
   {{ connection_banner(tiles | rejectattr('icon', 'in', asked) | list) }}
   {% if setup %}{{ setup_steps_card(setup, csrf_token | default('')) }}{% endif %}
   {% include "_home_ops.html" %}
-  {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
+  {{ sales_card(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none, pending=pending) }}
   {{ shortcut_tiles(home_shortcuts | default(none)) }}
   <section class="settings-group">
     <h2 class="hub-group-title">یک نگاه</h2>
-    {{ glance(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none) }}
+    {{ glance(periods, trend if trend is defined else none, '/finance?tab=reports' if kpi_links is defined and kpi_links.payments else none, pending=pending) }}
   </section>
 
-  {{ status_tiles(tiles) }}
+  {{ status_tiles(tiles, pending=pending) }}
   {% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}
   {% if pg_link_health %}
   {% from "_pg_link_state.html" import link_health_line %}
