@@ -34,7 +34,7 @@
 {% else %}
 {% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت بستهٔ جدید همین حالا اعمال می‌شود.') %}
 <form method="post" action="/my-subscription/renew" class="sub-go"
-      data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}"
+      data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}{% if choice.invoice.volume_note %} {{ choice.invoice.volume_note }}{% endif %}"
       data-confirm-title="{{ 'تمدید بسته' if current else choice.label ~ ' بسته' }}" data-confirm-label="پرداخت و تمدید">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">

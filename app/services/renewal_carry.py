@@ -68,3 +68,8 @@ def carry_status_text(plan: Any) -> str:
 
 def carry_button_text(plan: Any, kind: str) -> str:
     return ("✅ " if plan_carries(plan, kind) else "⬜️ ") + f"انتقال {CARRY_LABELS[kind]} مانده در تمدید"
+
+
+def plan_carries_unused(plan: object) -> bool:
+    """Whether a representative's package carries its unused volume into the next period (default no)."""
+    return getattr(plan, "carry_unused_volume", False) is True

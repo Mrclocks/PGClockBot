@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from tests.api_sources import family_source
+from app.db.models import PgAdminSubscription
 from app.services.billing import GB
 from app.services.hand_added import NONE_ADDED, LiveLimits
 from tests.representative_family import outside_any_family
@@ -166,7 +167,7 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
         from app.services.pg_admin_subscription import admin_adjust_reseller_subscription
 
         now = datetime.now(timezone.utc)
-        sub = MagicMock(
+        sub = PgAdminSubscription(
             pg_username="r1",
             expires_at=now + timedelta(days=20),
             base_gb=100,

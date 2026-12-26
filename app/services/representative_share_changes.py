@@ -244,7 +244,7 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
         sub = PgAdminSubscription(pg_username=uname)
         session.add(sub)
     sub.base_gb, sub.base_users = share.gb, share.users
-    sub.extra_gb_purchased = sub.extra_users_purchased = 0
+    sub.extra_gb_purchased = sub.extra_users_purchased = sub.carried_gb = 0
     child.shares_parent_package = True
     if is_payg(child):
         # A sub-representative with a share is not billed per use any more.
