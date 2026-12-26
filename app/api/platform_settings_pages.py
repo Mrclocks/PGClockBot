@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.bot_view import bot_view
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view
 from app.api.notify_bot_pages import notify_bot_context
@@ -271,6 +272,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         if request.query_params.get("err"):
             ctx["flash_err"] = request.query_params.get("err")
 
+        if tab in {"menu", "welcome"}:
+            ctx["bot_view"] = bot_view(values, for_shop=False)
         if tab == "menu":
             ctx.update(_menu_tab_context(values))
         elif tab in {"terms", "limits", "guides"}:
