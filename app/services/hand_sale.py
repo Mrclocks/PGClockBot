@@ -27,7 +27,6 @@ from app.services.orders import generate_pg_username
 from app.services.pasarguard import PasarGuardError
 from app.services.plan_user_create import PlanUserOrder, PlanUserRefused
 from app.services.plans_catalog import list_catalog_plans
-from app.services.provision_gate import PANEL_ONLY_HOLD_TTL
 from app.services.redact import user_safe_error
 from app.services.staff_audit import StaffActor, add_staff_action
 from app.services.volume_allocation import is_hard_panel_rejection
@@ -217,7 +216,7 @@ async def _write_to_panel(
         return sale.account.user_id
     return await accounts.create_account(session, PlanUserOrder(
         plan=sale.plan, shop_id=sale.shop_id, staff=sale.staff, username=str(target.panel_username),
-        note=f"{sale_note(record_id)} by {actor.label[:64]}", charge_key=charge_key, hold_ttl=PANEL_ONLY_HOLD_TTL,
+        note=f"{sale_note(record_id)} by {actor.label[:64]}", charge_key=charge_key,
     ))
 
 

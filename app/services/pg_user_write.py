@@ -51,6 +51,7 @@ from app.services.plans_catalog import (
     resolve_user_write_group_ids,
     template_allowed_for_staff,
 )
+from app.services.volume_allocation import grant_volume_hold
 from app.services.provision_gate import (
     assert_provision_create,
     assert_provision_modify,
@@ -204,6 +205,8 @@ async def create_pg_user(
             expire_ts=new.expire_ts, username=new.username, now_ts=now_ts,
         )
         answer = await _send_new_user(client, new, groups)
+        await grant_volume_hold(session, hold)
+        await session.commit()
         await finish_charge(session, charge)
     except Exception as exc:
         await settle_failed_hold(session, hold, exc, panel_touched=True)
@@ -251,7 +254,7 @@ async def edit_pg_user(
     try:
         if quota.data_limit is not None:
             hold = await hold_staff_edit(
-                session, staff, current_limit=current.get("data_limit"), new_limit=quota.data_limit
+                session, staff, current, pg=client, new_limit=quota.data_limit
             )
         charges = await charge_staff_edit(
             session, staff, hold=hold, current=billed_user(current, now_ts=now_ts), data_limit=quota.data_limit,

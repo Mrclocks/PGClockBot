@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db import Base
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan
 from app.services.billing_suspend import _set_admin_enabled
+from app.services.hand_added import LiveLimits
 from app.services.pg_admin_subscription import _apply_pg_capacity
 from app.services.resellers import provision_reseller
 from tests.postgres_support import scoped_async_engine
@@ -186,7 +187,7 @@ class PanelWriteTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_capacity_sync_keeps_the_admins_other_overrides(self) -> None:
         pg = FakePasarGuard()
         await pg._create({"username": "shop", "permission_overrides": {"max_hwid_per_user": 3, "max_users": 5}})
-        await _apply_pg_capacity(pg, "shop", total_gb=30, total_users=12)
+        await _apply_pg_capacity(pg, "shop", LiveLimits(30 * GB, 12), lifted=frozenset())
         admin = pg.admins["shop"]
         self.assertEqual(admin["data_limit"], 30 * GB)
         self.assertEqual(admin["permission_overrides"]["max_users"], 12)
@@ -195,7 +196,7 @@ class PanelWriteTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_zero_total_never_writes_unlimited(self) -> None:
         pg = FakePasarGuard()
         await pg._create({"username": "shop", "data_limit": 7 * GB})
-        await _apply_pg_capacity(pg, "shop", total_gb=0, total_users=0)
+        await _apply_pg_capacity(pg, "shop", LiveLimits(), lifted=frozenset())
         self.assertEqual(pg.admins["shop"]["data_limit"], 7 * GB)
 
 

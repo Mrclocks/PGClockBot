@@ -50,6 +50,7 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, shares_passed_on, total_of
+from app.services.volume_allocation import committed_by_shop
 
 LIST_LIMIT = 200
 
@@ -132,6 +133,7 @@ class OwnPackage:
 
 
 async def _sold_bytes(session: AsyncSession, shop_ids: list[int]) -> dict[int, int]:
+    """What these shops have given their customers; only shops held to a limit are counted on the panel."""
     rows = await session.execute(
         select(UserService.shop_id, func.coalesce(func.sum(UserService.quota_data_limit_bytes), 0))
         .where(
@@ -139,12 +141,11 @@ async def _sold_bytes(session: AsyncSession, shop_ids: list[int]) -> dict[int, i
         )
         .group_by(UserService.shop_id)
     )
-    return {int(shop_id): int(total) for shop_id, total in rows}
+    return {int(shop_id): int(total) for shop_id, total in rows} | await committed_by_shop(session, shop_ids)
 
 
 def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: bool, now: datetime) -> ChildCard:
     child, principal, sub, parent = row[0], row[1], row[2], row[4]
-    sold += max(0, int(child.external_allocated_bytes or 0))
     return ChildCard(
         principal_id=int(principal.id), shop_id=int(child.user_id), username=str(child.pg_admin_username or ""),
         name=str(user.full_name or user.username or child.pg_admin_username or ""), share=total_of(sub),
@@ -286,7 +287,7 @@ async def room_for(
     if parent is None or not parent.pg_admin_username:
         raise PrincipalLifecycleError("نماینده یافت نشد", code="not_found")
     await session.commit()  # Nothing stays open while the panel answers.
-    use = await read_admin_use(get_pg(), str(parent.pg_admin_username))
+    use = await read_admin_use(session, get_pg(), str(parent.pg_admin_username))
     return await parent_room(session, parent, use, except_child=except_child)
 
 
@@ -328,11 +329,13 @@ async def offer_for(session: AsyncSession, staff: Mapping[str, Any] | None, fami
     current = total_of(await session.scalar(
         select(PgAdminSubscription).where(PgAdminSubscription.pg_username == family.child_admin)
     ))
-    used_gb = 0
+    used_gb = sold_bytes = 0
     if is_payg(child) or not current.gb:
         await session.commit()  # Nothing stays open while the panel answers.
-        used_gb = (await read_admin_use(get_pg(), family.child_admin, with_customers=False)).used_gb
-    return await _offer(session, parent, paid_gb=await paid_gb_of(session, child, current, used_gb=used_gb))
+        use = await read_admin_use(session, get_pg(), family.child_admin, with_customers=is_payg(child))
+        used_gb, sold_bytes = use.used_gb, use.sold_bytes
+    paid_gb = await paid_gb_of(session, child, current, used_gb=used_gb, sold_bytes=sold_bytes)
+    return await _offer(session, parent, paid_gb=paid_gb)
 
 
 async def _shop(session: AsyncSession, shop_id: int) -> ResellerProfile | None:

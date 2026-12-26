@@ -5,26 +5,31 @@ Every change of a share commits the new split first and flags the admins it touc
 lowered before any is raised, so the family never holds more than the parent bought, even when the
 panel stops answering half-way. A row changed again meanwhile keeps its flag and is written again;
 writing the same limit twice changes nothing.
+
+What somebody added to a limit by hand stays (``hand_added``). It is read before the split changes and
+passed in, because afterwards the panel's number no longer tells it apart from an old limit. A push
+that has to be repeated later writes the split alone.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PgAdminSubscription
-from app.services.billing import GB
-from app.services.pg_quota import extract_admin_capacity
+from app.services.hand_added import NONE_ADDED, HandAdded, limits_with, live_limits_of
 from app.services.representative_shares import (
     child_admins_of,
     limits_pending,
-    panel_limits_of,
     parent_admin_of,
+    shares_passed_on,
+    total_of,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,8 +52,8 @@ class _Target:
     overrides: dict[str, Any] = field(default_factory=dict)
 
     def read(self, admin: dict[str, Any]) -> None:
-        role = admin.get("role") if isinstance(admin.get("role"), dict) else None
-        self.live_data_limit, self.live_max_users = extract_admin_capacity(admin, role)
+        live = live_limits_of(admin)
+        self.live_data_limit, self.live_max_users = live.volume_bytes, live.users
         raw = admin.get("permission_overrides")
         self.overrides = {k: v for k, v in raw.items() if v is not None} if isinstance(raw, dict) else {}
 
@@ -74,7 +79,7 @@ def limits_payload(data_limit: int, max_users: int, overrides: dict[str, Any], *
     return payload
 
 
-async def _pending_targets(session: AsyncSession, parent: str) -> list[_Target]:
+async def _pending_targets(session: AsyncSession, parent: str, added: Mapping[str, HandAdded]) -> list[_Target]:
     names = [parent, *await child_admins_of(session, parent)]
     subs = (await session.scalars(
         select(PgAdminSubscription).where(PgAdminSubscription.pg_username.in_(names), limits_pending())
@@ -82,10 +87,11 @@ async def _pending_targets(session: AsyncSession, parent: str) -> list[_Target]:
     )).all()
     targets = []
     for sub in subs:
-        limits = await panel_limits_of(session, sub)
+        name = str(sub.pg_username)
+        limits = limits_with(total_of(sub), await shares_passed_on(session, name), added.get(name, NONE_ADDED))
         targets.append(_Target(
-            str(sub.pg_username), int(sub.limits_version), is_child=sub.pg_username != parent,
-            data_limit=limits.gb * int(GB), max_users=limits.users,
+            name, int(sub.limits_version), is_child=name != parent, data_limit=limits.volume_bytes,
+            max_users=limits.users,
         ))
     # Ends the read transaction: nothing stays open while the panel is called.
     await session.commit()
@@ -136,9 +142,12 @@ async def _push_once(session: AsyncSession, pg: Any, targets: list[_Target]) -> 
         await confirm_limits(session, target.pg_username, target.version)
 
 
-async def push_family_limits(session: AsyncSession, parent: str, pg: Any | None = None) -> bool:
+async def push_family_limits(
+    session: AsyncSession, parent: str, pg: Any | None = None, *, added: Mapping[str, HandAdded] | None = None
+) -> bool:
     """Write the flagged limits of one parent and its sub-representatives; False when some are left.
 
+    ``added`` is what each admin had been given by hand, read before the change that is pushed.
     Failures are logged, never raised: the flags stay and ``push_pending_limits`` retries them.
     """
     if pg is None:
@@ -146,7 +155,7 @@ async def push_family_limits(session: AsyncSession, parent: str, pg: Any | None 
 
         pg = get_pg()
     for _round in range(PUSH_ROUNDS):
-        targets = await _pending_targets(session, parent)
+        targets = await _pending_targets(session, parent, added or {})
         if not targets:
             return True
         try:
@@ -154,14 +163,21 @@ async def push_family_limits(session: AsyncSession, parent: str, pg: Any | None 
         except Exception:
             logger.warning("limits of the family of %s were not confirmed; will retry", parent, exc_info=True)
             return False
-    return not await _pending_targets(session, parent)
+    return not await _pending_targets(session, parent, {})
 
 
-async def push_pending_limits(session_factory: Callable[[], Any], pg: Any) -> list[str]:
-    """Scheduler pass: write every flagged limit; returns the parents that are done."""
+async def push_pending_limits(
+    session_factory: Callable[[], Any], pg: Any, *, older_than: timedelta = timedelta(0)
+) -> list[str]:
+    """Scheduler pass: write every flagged limit; returns the parents that are done.
+
+    ``older_than`` leaves a change alone that is being pushed right now: only that push knows what was
+    added by hand.
+    """
+    settled = PgAdminSubscription.updated_at <= datetime.now(timezone.utc) - older_than
     async with session_factory() as session:
         names = (await session.scalars(
-            select(PgAdminSubscription.pg_username).where(limits_pending())
+            select(PgAdminSubscription.pg_username).where(limits_pending(), settled)
             .order_by(PgAdminSubscription.updated_at, PgAdminSubscription.id).limit(PENDING_BATCH)
         )).all()
         parents = dict.fromkeys([await parent_admin_of(session, name) or str(name) for name in names])

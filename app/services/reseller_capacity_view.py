@@ -13,7 +13,7 @@ from app.services.formatting import format_bytes
 from app.services.representative_shares import NOTHING, Share, family_total
 from app.services.volume_allocation import build_allocation_snapshot, sum_child_ceiling_bytes
 from app.services.volume_allocation_cascade import list_uncapped_children
-from app.services.volume_allocation_external import external_sync_is_stale, get_external_sync_minutes
+from app.services.volume_count import count_is_stale, get_count_minutes
 from app.services.pg_admin_subscription import (
     PgCapacityUnreadable,
     get_subscription,
@@ -61,15 +61,20 @@ def build_capacity_view(
     live: LiveCapacity | None,
     allocation: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Stored capacity as text («نامحدود» for zero), and how it differs from the live panel limits."""
+    """The capacity as text («نامحدود» for zero): live totals, sold extras, and how the record differs."""
     base_gb, base_users = int(sub.base_gb or 0), int(sub.base_users or 0)
     extra_gb, extra_users = int(sub.extra_gb_purchased or 0), int(sub.extra_users_purchased or 0)
     total_gb, total_users = base_gb + extra_gb, base_users + extra_users
+    if live is not None:
+        # Zero is "no limit read there": the recorded one is what the shop is held to.
+        shown_gb, shown_users = live.gb or total_gb, live.users or total_users
+    else:
+        shown_gb, shown_users = total_gb, total_users
     differs = bool(current_capacity and live is not None and (live.gb != total_gb or live.users != total_users))
     view: dict[str, Any] = {
-        "total_gb_text": _amount(total_gb, "گیگ"),
+        "total_gb_text": _amount(shown_gb, "گیگ"),
         "extra_gb_text": f"{extra_gb} گیگ",
-        "total_users_text": _amount(total_users, "کاربر"),
+        "total_users_text": _amount(shown_users, "کاربر"),
         "extra_users_text": f"{extra_users} کاربر",
         "live_gb_text": _amount(live.gb, "گیگ") if live is not None else "خوانده نشد",
         "live_users_text": _amount(live.users, "کاربر") if live is not None else "خوانده نشد",
@@ -90,21 +95,18 @@ async def allocation_view_for_shop(
     if snap is None:
         return {}
     gated = not snap.is_payg and not snap.allow_oversell and snap.ceiling_bytes is not None
-    period = await get_external_sync_minutes(session)
+    period = await get_count_minutes(session)
+    committed_text = format_bytes(snap.allocated_bytes) if snap.allocated_bytes is not None else "خوانده نشد"
     ceiling_text = (
         format_bytes(snap.ceiling_bytes) if snap.ceiling_bytes is not None else "نامشخص"
     )
     return {
-        "alloc_bytes_text": format_bytes(snap.allocated_bytes),
-        "alloc_ceiling_text": ceiling_text,
-        "alloc_ratio_text": f"{format_bytes(snap.allocated_bytes)} / {ceiling_text}",
-        "alloc_expired_held_text": format_bytes(snap.expired_held_bytes),
+        "alloc_ratio_text": f"{committed_text} / {ceiling_text}",
         "alloc_unlimited": snap.unlimited_services,
         "alloc_is_oversold": snap.is_oversold,
         "alloc_allow_oversell": snap.allow_oversell,
         "alloc_is_payg": snap.is_payg,
-        "alloc_external_text": format_bytes(snap.external_allocated_bytes),
-        "alloc_external_stale": gated and external_sync_is_stale(snap.external_synced_at, period_minutes=period),
+        "alloc_is_stale": gated and count_is_stale(snap.counted_at, period_minutes=period),
         "alloc_children_text": format_bytes(await sum_child_ceiling_bytes(session, int(shop_id))),
         "alloc_uncapped_children": await list_uncapped_children(session, int(shop_id)),
     }

@@ -71,7 +71,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
             # Shop quota and volume holds are not under test here.
             patch("app.services.orders.assert_provision_create", AsyncMock()),
             patch("app.services.orders._hold_delivery_volume", AsyncMock(return_value=None)),
-            patch("app.services.orders.release_volume_hold", AsyncMock()),
+            patch("app.services.orders.grant_volume_hold", AsyncMock()),
             patch("app.services.loyalty.on_order_delivered", AsyncMock()),
             patch("app.services.notifications.notify_approved_delivery_stuck", self.stuck_notice),
             patch("app.bot.create_bot", return_value=SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))),
