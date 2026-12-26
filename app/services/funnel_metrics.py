@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from itertools import pairwise
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -26,6 +29,10 @@ FUNNEL_STEPS = (
     "receipt",
     "delivered",
 )
+FUNNEL_LABELS = {
+    "shop_open": "فروشگاه را باز کرد", "plan_view": "پلن دید", "pay_start": "رفت برای پرداخت",
+    "receipt": "رسید فرستاد", "delivered": "سرویس گرفت",
+}
 
 
 async def record_funnel_event(
@@ -124,3 +131,38 @@ async def funnel_summary(
             if st == OrderStatus.DELIVERED.value:
                 out["delivered"] += n
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class FunnelStep:
+    """One bar of the drawn funnel; ``share`` is its part of the widest step in percent."""
+
+    label: str
+    count: int
+    share: int
+
+
+@dataclass(frozen=True, slots=True)
+class FunnelDrop:
+    """Where most people were lost between two steps that follow each other."""
+
+    before: str
+    after: str
+    lost: int
+
+
+def funnel_steps(counts: Mapping[str, int]) -> list[FunnelStep]:
+    """The steps of ``funnel_summary`` as bars. A step can outnumber the first one, since a purchase may start in the bot."""
+    widest = max((int(counts.get(key) or 0) for key in FUNNEL_STEPS), default=0)
+    return [
+        FunnelStep(label=FUNNEL_LABELS[key], count=count, share=round(count * 100 / widest) if widest else 0)
+        for key in FUNNEL_STEPS
+        for count in (int(counts.get(key) or 0),)
+    ]
+
+
+def biggest_drop(steps: Sequence[FunnelStep]) -> FunnelDrop | None:
+    """The pair of neighbouring steps that loses the most people, if any does."""
+    drops = [FunnelDrop(a.label, b.label, a.count - b.count) for a, b in pairwise(steps)]
+    worst = max(drops, key=lambda drop: drop.lost, default=None)
+    return worst if worst and worst.lost > 0 else None

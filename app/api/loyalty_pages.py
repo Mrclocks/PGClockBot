@@ -54,6 +54,7 @@ from app.services.lucky_wheel import (
     prize_in_scope,
     upsert_prize,
 )
+from app.services.loyalty_tier_counts import tier_counts, tier_medals
 from app.services.lucky_wheel_config import (
     DEFAULT_GAP_UNIT,
     GAP_UNIT_LABELS,
@@ -61,6 +62,7 @@ from app.services.lucky_wheel_config import (
     optional_cap,
     prize_chance_labels,
     spin_gap,
+    wheel_segments,
     wheel_settings_values,
 )
 from app.services.lucky_wheel_positions import (
@@ -145,6 +147,7 @@ def _empty_wheel_context() -> dict:
         "wheel_position_options": [],
         "wheel_new_position_options": [],
         "wheel_chances": {},
+        "wheel_segments": [],
         "wheel_spins": [],
         "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
     }
@@ -187,6 +190,7 @@ async def _wheel_panel_context(
             }
             for s in spin_rows
         ]
+        pool = await list_active_pool(session, reseller_id=reseller_id)
         ctx = {
             "wheel_metrics": metrics,
             "lucky_wheel_enabled": "1" if cfg["enabled"] else "0",
@@ -202,7 +206,8 @@ async def _wheel_panel_context(
             "wheel_position_options": position_options(prizes, for_new=False),
             "wheel_new_position_options": position_options(prizes, for_new=True),
             # What each weight means: the prize's share of the pool the wheel draws from now.
-            "wheel_chances": prize_chance_labels(await list_active_pool(session, reseller_id=reseller_id)),
+            "wheel_chances": prize_chance_labels(pool),
+            "wheel_segments": wheel_segments(pool),
             "wheel_spins": spins,
             "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
         }
@@ -345,6 +350,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 "rules": rules,
                 "rewards": rewards,
                 "tiers": tiers,
+                "tier_medals": tier_medals(tiers, await tier_counts(session, tiers, shop_id=scope)) if page.tab == "tiers" else [],
                 "txs": txs,
                 "event_labels": EVENT_LABELS,
                 "reward_type_labels": REWARD_TYPE_LABELS,

@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const { webcrypto } = require("node:crypto");
 
 const STATIC = path.join(__dirname, "../app/web/static");
-const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
+const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "wheel-face.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
   "miniapp/staff-people.js", "miniapp/staff-money.js", "miniapp/staff-office.js", "miniapp/staff-store.js",
   "miniapp/staff-store-desk.js", "miniapp/staff-desk.js",
   "miniapp/onboarding.js", "miniapp/pull.js", "miniapp/app.js"];

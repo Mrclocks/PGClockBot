@@ -8012,7 +8012,7 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 :is(.fin-share-seg, .fin-dot)[data-tone="5"] { background: var(--muted-fg); }
 .sc-svg { position: absolute; inset: 0; overflow: visible; }
 /* One day is brand: today, or the day under the pointer. */
-.sc-bar { fill: color-mix(in srgb, var(--muted-fg) 28%, var(--bg-card)); transition: fill var(--motion-fast) var(--ease-standard); }
+.sc-bar { fill: color-mix(in srgb, var(--tile-blue) 42%, var(--bg-card)); transition: fill var(--motion-fast) var(--ease-standard); }
 .sc-bar.is-shown { fill: var(--brand); }
 .sc-grid {
   position: absolute;

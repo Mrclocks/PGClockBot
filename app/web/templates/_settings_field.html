@@ -123,14 +123,8 @@
   </div>
   {% if guides_media_base %}<script src="/static/guide-media.js?v={{ asset_v('guide-media.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endif %}
   {% elif kind == 'payment_cards' %}
-  <div class="pay-dest-list" data-pay-dest="cards" data-style-inherit-label="ارث از کارت به کارت">
-    <div class="pay-dest-head">
-      <strong class="pay-dest-title">{{ label }}</strong>
-      {{ setting_help(help, class_name='pay-dest-help') }}
-    </div>
-    <input type="hidden" name="s_payment_cards" value="{{ values.get('payment_cards', '[]') }}" data-pay-dest-json />
-    <div class="pay-dest-rows" data-pay-dest-list></div>
-  </div>
+  {% from "_bank_cards.html" import bank_cards %}
+  {{ bank_cards(values.get('payment_cards', '[]'), label, setting_help(help, class_name='pay-dest-help'), csp_nonce|default('')) }}
   {% elif kind == 'payment_gateways' %}
   <div class="pay-dest-list" data-pay-dest="gateways" data-style-inherit-label="ارث از لینک پرداخت با رسید">
     <div class="pay-dest-head">

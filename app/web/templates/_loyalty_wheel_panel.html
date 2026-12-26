@@ -44,6 +44,13 @@
 {% if not wheel_on %}<div class="flash info"><p class="flash-copy">چرخ شانس خاموش است و مشتری آن را نمی‌بیند.</p><a class="btn btn-ghost btn-sm" href="/loyalty?tab=wheel-settings">تنظیمات چرخ</a></div>
 {% elif pool_size == 0 %}<div class="flash err"><p class="flash-copy">هیچ بخش روشنی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</p></div>{% endif %}
 {% if pool_size > 16 %}<div class="flash warn"><p class="flash-copy">با بیشتر از ۱۶ بخش، مینی‌اپ جایزه‌ها را فهرستی نشان می‌دهد.</p></div>{% endif %}
+{% if wheel_segments %}
+<section class="card wheel-view" aria-label="چرخ از دید مشتری">
+  <div class="wheel-stage" data-wheel-face="{{ wheel_segments | tojson | forceescape }}"><span class="wheel-hub" aria-hidden="true">{{ icon('gift') }}<span>بچرخان</span></span></div>
+  <p class="muted">همان چیزی که مشتری می‌بیند</p>
+</section>
+<script src="/static/wheel-face.js?v={{ asset_v('wheel-face.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% endif %}
 {% if live_prizes %}
 {% call item_table(['بخش', 'جزئیات', 'شانس', 'وضعیت'], (live_prizes | length | fa) ~ ' بخش') %}
   {% for prize in live_prizes %}

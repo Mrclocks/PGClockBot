@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 OPEN = "() => [...document.querySelectorAll('.ui-modal.open:not(.is-closing)')].map((el) => el.id)"
 CARD = """() => { const card = document.getElementById('item-card-body');
   const text = (el) => el.textContent.replace(/\\s+/g, ' ').trim();
-  return { title: text(document.getElementById('item-card-title')), name: text(card.querySelector('.person-name')),
+  return { title: text(document.getElementById('item-card-title')), name: text(card.querySelector('.person-name, .ticket-main b')),
            buttons: [...card.querySelectorAll('.card-buttons .btn')].map(text),
            last: [...card.querySelectorAll('.card-actions .btn')].map(text).pop(),
            facts: Object.fromEntries([...card.querySelectorAll('.card-rows .card-row')]
@@ -66,6 +66,7 @@ class RowCardTests(RoutesHarness):
         self.assertEqual(got["first"]["buttons"][0], "ویرایش")
         self.assertEqual(got["first"]["last"], "حذف", "what cannot be undone is last")
         self.assertEqual(got["first"]["facts"]["وضعیت"], "خاموش")
+        self.assertFalse({"مبلغ", "شرایط", "انقضا"} & set(got["first"]["facts"]), "what the ticket says is not said again")
         self.assertEqual((got["copies"], got["closed"]), (0, []))
         self.assertEqual(got["second"]["name"], "WELCOME")
         self.assertEqual(got["second"]["facts"]["وضعیت"], "روشن", "the card says the usual state that the row leaves out")

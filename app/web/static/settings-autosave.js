@@ -231,6 +231,7 @@
   // A long text is edited in a window of its own and saved by the same way (settings-text-rows.js).
   root.panelAutosave = {
     unknownText: TEXT.unknown,
+    canSave: function (form) { return savers.has(form); },
     save: function (form, name, values) { return savers.get(form)(name, values); },
   };
 

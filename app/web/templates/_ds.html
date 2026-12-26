@@ -162,8 +162,7 @@
    attributes the page's script fills: data-<hook>-hero, -fill (its --p), -percent and -label. #}
 {% macro run_card(hook, label, percent=0, tone='', meta='') -%}
 <div class="run-card" data-{{ hook }}-hero data-tone="{{ tone }}">
-  <div class="run-ring" role="progressbar" aria-labelledby="{{ hook }}-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}">
-    <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="run-track" cx="50" cy="50" r="45"/><circle class="run-arc" cx="50" cy="50" r="45" pathLength="100" data-{{ hook }}-fill data-percent="{{ percent }}"/></svg>
+  <div class="run-ring dial dial--read" role="progressbar" aria-labelledby="{{ hook }}-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" data-{{ hook }}-fill data-percent="{{ percent }}" style="--p: {{ percent }}">
     <b data-{{ hook }}-percent>{{ caller() if caller else '۰٪' }}</b>
     {{ icon_svg('check', 'run-ok') }}<span class="run-bad" aria-hidden="true">!</span>
   </div>

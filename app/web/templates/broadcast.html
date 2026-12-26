@@ -4,8 +4,10 @@
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
 {% from "_upload_box.html" import upload_face %}
+{% from "_dial.html" import dial_css %}
+{% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% block title %}پیام گروهی{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast', back='/store', back_label='فروشگاه') %}
@@ -53,8 +55,9 @@
           {% if row.retry_of_id %}<span>ارسال دوباره به ناموفق‌های {{ row.retry_of_id | fa }} ·</span> {% endif %}<span dir="auto">{{ (history_labels or {}).get(row.id, row.audience) }}</span>
           <span class="li-only"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
         </td>
-        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span></td>
-        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide">{% if row.fail_count %} · ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %} · نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block">{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
+        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span>
+          <template data-card-hero>{{ sent_result(row) }}{{ sent_bubble(row.text[:600] ~ ('…' if row.text | length > 600 else '')) }}</template></td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr" data-in-hero>{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide"><span data-in-hero>{% if row.fail_count or row.review_count %} · {% endif %}</span>{% if row.fail_count %}ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %}{% if row.fail_count %} · {% endif %}نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block" data-in-hero>{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
         <td class="li-wide muted col-hide-sm"><bdi dir="auto">{{ row.created_by or '—' }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}

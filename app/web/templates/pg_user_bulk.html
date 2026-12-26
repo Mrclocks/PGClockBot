@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, switch_chip, empty_state %}
 {% from "_ds.html" import ds_sec, ico, run_card %}
+{% from "_dial.html" import dial_css %}
 {% block title %}عملیات گروهی کاربران{% endblock %}
+{% block head %}{{ super() }}{% if job %}{{ dial_css() }}{% endif %}{% endblock %}
 {% macro seg(name, id, label, options) -%}
 <div class="form-field">
   <span id="{{ id }}-label">{{ label }}</span>

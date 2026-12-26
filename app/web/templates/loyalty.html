@@ -5,7 +5,7 @@
 {% from "_settings_hub.html" import area_tabs %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}باشگاه مشتریان{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% if tab in ('wheel', 'tiers') %}<link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />{% endif %}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set tab = tab or 'overview' %}

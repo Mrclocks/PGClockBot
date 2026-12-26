@@ -14,7 +14,6 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store, _require_commerce, _require_commerce_ready
-from app.db.models import LuckyWheelPrize
 from app.services.cashback_customer import CashbackOffer, customer_cashback
 from app.services.connection_status import PublicConnectionStatus, public_connection_page
 from app.services.connection_status_texts import PLAIN_STATUS_LABELS
@@ -29,6 +28,7 @@ from app.services.lucky_wheel import (
     shop_prize_scope,
     spin,
 )
+from app.services.lucky_wheel_config import wheel_segments
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.redact import user_safe_error
@@ -37,8 +37,6 @@ logger = logging.getLogger(__name__)
 
 _ID_MAX = 2**31 - 1
 PRIZE_LIST_LIMIT = 12
-# Segments a drawn wheel can show legibly on a phone; a larger pool falls back to the prize list.
-WHEEL_SEGMENT_LIMIT = 16
 SPIN_FAILED = "چرخش انجام نشد؛ دوباره تلاش کنید"
 STATUS_UNAVAILABLE = "وضعیت سرورها الان در دسترس نیست؛ کمی بعد دوباره امتحان کنید"
 
@@ -56,13 +54,6 @@ def _wheel_row(status: WheelStatus) -> dict:
         "min_wallet": status.min_wallet,
         "wallet": status.wallet_balance,
     }
-
-
-def _segments(pool: list[LuckyWheelPrize]) -> list[dict]:
-    """The wheel's segments in prize order; empty when the pool is too large to draw."""
-    if len(pool) > WHEEL_SEGMENT_LIMIT:
-        return []
-    return [{"id": int(p.id), "label": p.label, "empty": p.prize_type == "none"} for p in pool]
 
 
 def _spin_row(result: SpinResult) -> dict:
@@ -117,7 +108,7 @@ def register_miniapp_club_extras(app: FastAPI, *, get_db) -> None:
         body = {
             "wheel": _wheel_row(status),
             "prizes": [p.label for p in pool[:PRIZE_LIST_LIMIT]],
-            "segments": _segments(pool),
+            "segments": wheel_segments(pool),
         }
         # Reading the status may create the customer's counters; a spin creates them for real.
         await session.rollback()

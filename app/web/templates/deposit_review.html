@@ -4,21 +4,26 @@
 {% from "_ds.html" import ds_sec, ico %}
 {% from "_deposit.html" import match_list, reuse_field, verdict_note %}
 {% block title %}بررسی واریز{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds">
 {{ page_header('receipt', 'بررسی واریز', help='deposits', back='/finance?tab=payments', back_label='پرداخت‌ها') }}
 {% if not flash_err and request.query_params.get('refused') and review.is_waiting %}<div class="flash err" role="alert">پرداخت تأیید نشد: {% if is_used %}این واریز قبلاً مصرف شده است.{% elif review.needs_tracking %}اول شمارهٔ پیگیری رسید را وارد کنید.{% else %}واریز را دوباره ببینید و از همین‌جا تأیید کنید.{% endif %}</div>{% endif %}
 
-<div class="card">
-  <div class="card-flush-head"><h2>{{ payment.amount | money }} تومان</h2><span class="muted">پرداخت {{ payment.id | fa }}</span></div>
-  <p class="muted">{% if customer %}<bdi>{{ customer.full_name or customer.username or customer.telegram_id }}</bdi>، {% endif %}<bdi dir="ltr">{{ payment.created_at | date }}</bdi></p>
+<section class="paper" aria-label="رسید">
+  <h2 class="paper-sum">{{ payment.amount | money }} <small>تومان</small></h2>
+  <dl>
+    {% if customer %}<div><dt>مشتری</dt><dd><bdi>{{ customer.full_name or customer.username or customer.telegram_id }}</bdi></dd></div>{% endif %}
+    <div><dt>پرداخت</dt><dd>{{ payment.id | fa }}</dd></div>
+    <div><dt>تاریخ</dt><dd><bdi dir="ltr">{{ payment.created_at | date }}</bdi></dd></div>
+  </dl>
   {% for text in texts %}<p class="receipt-text" dir="auto">{{ text }}</p>{% endfor %}
   {% for line in review.text_warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('info') }}<span>{{ line }}</span></div>{% endfor %}
   {% if not photos %}<p class="muted">این رسید عکس ندارد؛ واریز را در بانک ببینید.</p>{% endif %}
   <div class="deposit-photos">
     {% for n in range(photos) %}<a href="/payments/{{ payment.id }}/receipt?n={{ n }}" target="_blank" rel="noopener"><img src="/payments/{{ payment.id }}/receipt?n={{ n }}" alt="تصویر رسید {{ (n + 1) | fa }}" loading="lazy" /></a>{% endfor %}
   </div>
-</div>
+</section>
 
 <section class="settings-group">
 <h2 class="hub-group-title">نتیجهٔ بررسی</h2>

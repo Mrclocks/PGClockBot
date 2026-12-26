@@ -3045,18 +3045,6 @@ function readCsrfToken() {
         }
         const id = (item && item.id) || uid();
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
-        if (kind === 'cards') {
-          return (
-            '<div class="pay-dest-row" data-box="کارت" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
-              '<div class="pay-dest-fields">' +
-                '<label>شماره کارت<input type="text" class="pay-dest-card-number" dir="ltr" value="' + escapeHtml(item.number) + '" autocomplete="off" /></label>' +
-                '<label>صاحب کارت<input type="text" class="pay-dest-card-holder" value="' + escapeHtml(item.holder) + '" autocomplete="off" /></label>' +
-                styleHtml +
-              '</div>' +
-              '<button type="button" class="ds-del pay-dest-remove pay-dest-remove-btn" aria-label="حذف"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>' +
-            '</div>'
-          );
-        }
         if (kind === 'gateways') {
           return (
             '<div class="pay-dest-row" data-box="درگاه" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
@@ -3094,12 +3082,7 @@ function readCsrfToken() {
           const rowId = row.getAttribute('data-pay-dest-id') || uid();
           row.setAttribute('data-pay-dest-id', rowId);
           const stylePatch = rowStylePatch(row);
-          if (kind === 'cards') {
-            const number = String((row.querySelector('.pay-dest-card-number') || {}).value || '').replace(/\D/g, '');
-            const holder = String((row.querySelector('.pay-dest-card-holder') || {}).value || '').trim();
-            if (!number) return;
-            entries.push(Object.assign({ id: rowId, number: number, holder: holder, enabled: true, sort: idx }, stylePatch));
-          } else if (kind === 'psp') {
+          if (kind === 'psp') {
             const entry = pspEntry(row, rowId, idx);
             if (entry) entries.push(entry);
           } else if (kind === 'gateways') {

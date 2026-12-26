@@ -171,11 +171,11 @@
 
   function factOf(cell, head) {
     var label = head ? labelOf(head.textContent, head.matches('.li-head')) : '';
-    if (!label || cell.matches('.li-title, .col-select, .col-actions, .li-more, .li-go')) return null;
+    if (!label || cell.matches('.li-title, .col-select, .col-actions, .li-more, .li-go, [data-in-hero]')) return null;
     var copy = cell.cloneNode(true);
     var hasOwnText = copy.querySelector('.li-hide') || copy.matches('.li-sub');
     if (hasOwnText) copy.querySelectorAll('.li-only').forEach(function (el) { el.remove(); });
-    copy.querySelectorAll('.person-tag').forEach(function (el) { el.remove(); });
+    copy.querySelectorAll('.person-tag, [data-in-hero]').forEach(function (el) { el.remove(); });
     if (isEmptyText(copy.textContent)) return null;
     if (copy.matches('.li-sub')) separate(copy);
     return lineOf(label, copy);
@@ -290,7 +290,10 @@
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
 
+  /** The name of the row, or what the row keeps for its card instead of it: a ticket, a dial. */
   function headOf(row, control) {
+    var hero = row.querySelector('template[data-card-hero]');
+    if (hero) return hero.content.cloneNode(true);
     var head = make('header', 'person-head');
     head.appendChild(make('h3', 'person-name', titleOf(control)));
     head.lastChild.setAttribute('dir', 'auto');

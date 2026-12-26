@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.funnel_access import funnel_shop_scope
+from app.services.funnel_metrics import biggest_drop, funnel_steps
 
 FUNNEL_PATH = "/funnel"
 
@@ -32,4 +33,5 @@ def register_funnel_pages(
             return RedirectResponse("/home", status_code=303)
         await recover_session(session)
         funnel = await _safe_funnel(session, reseller_id=shop_id) or dict(_EMPTY_FUNNEL)
-        return render(request, "funnel.html", {"staff": staff, "funnel": funnel})
+        steps = funnel_steps(funnel)
+        return render(request, "funnel.html", {"staff": staff, "funnel": funnel, "steps": steps, "drop": biggest_drop(steps)})

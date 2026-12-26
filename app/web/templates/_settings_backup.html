@@ -3,6 +3,7 @@
 {% from "_ds.html" import ico, ds_modal_head, ds_sec, ds_switch, ds_foot %}
 {% from "_upload_box.html" import upload_face %}
 {% from "_state_card.html" import state_card %}
+{% from "_dial.html" import clock, job_stages %}
 {% set st = restore_status or {} %}
 {% set restore_ops = st.state == 'running' or st.awaiting_restart or st.state == 'error' or st.restart_required %}
 {% set section = 'restore' if (restore_ops or request.query_params.get('section') == 'restore') else 'backup' %}
@@ -116,11 +117,6 @@
       {% endif %}
     </div>
 
-    <div id="backup-op-status" class="flash warn" role="status" hidden>
-      <strong id="backup-op-title">وضعیت</strong>
-      <span class="muted text-block" id="backup-op-msg"></span>
-    </div>
-
     <div class="settings-grid">
       <div class="setting-item full">
         <label>یادداشت (اختیاری)
@@ -210,59 +206,42 @@
 </div>
 {% endif %}
 
-<section class="settings-group">
-<h2 class="hub-group-title">پیشرفت ریستور</h2>
-<div class="card settings-card" id="backup-restore-root"
+{% for warning in restore_warnings or [] %}
+<div class="flash warn flash-has-ico" role="status">
+  {{ flash_warn_icon() }}
+  <span class="flash-copy">{{ warning }}</span>
+</div>
+{% endfor %}
+{% set failed = st.state == 'error' or st.restart_required %}
+{% set percent = ((st.percent or 0) | int) if restore_ops else 0 %}
+<div class="job-box" id="backup-restore-root"
      data-running="{{ '1' if st.state == 'running' else '0' }}"
      data-awaiting-restart="{{ '1' if st.awaiting_restart else '0' }}"
-     data-restart-required="{{ '1' if st.restart_required else '0' }}"
      data-pre-boot="{{ st.pre_boot_id or '' }}"
-     data-show-ops="{{ '1' if restore_ops else '0' }}"
      data-step-key="{{ st.step_key or 'validate' }}"
-     {% if not restore_ops and not restore_warnings %}hidden{% endif %}>
-  <div id="backup-op-status" class="flash warn" {% if not st.state or st.state == 'idle' or st.state == 'done' %}hidden{% endif %}>
-    <strong id="backup-op-title">{% if st.state == 'running' %}عملیات در حال اجرا{% elif st.state == 'error' %}خطا{% else %}وضعیت{% endif %}</strong>
-    <span class="muted text-block" id="backup-op-msg">{{ st.message or st.state or '' }}</span>
-  </div>
-  {% for warning in restore_warnings or [] %}
-  <div class="flash warn flash-has-ico" role="status">
-    {{ flash_warn_icon() }}
-    <span class="flash-copy">{{ warning }}</span>
-  </div>
-  {% endfor %}
-  <div id="backup-restore-ops" class="update-ops" {% if not restore_ops %}hidden{% endif %}>
-    <div class="flash warn update-stay-warn flash-has-ico" id="backup-restore-stay-warn" role="status">
-      {{ flash_warn_icon() }}
-      <span class="flash-copy">تا پایان کار صفحه را نبندید.</span>
+     {% if not restore_ops %}hidden{% endif %}>
+  <section class="state-card job-card" id="backup-restore-card" data-tone="{{ 'err' if failed else 'brand' }}" data-running="{{ '0' if failed else '1' }}" aria-label="پیشرفت ریستور">
+    <span class="state-waves" aria-hidden="true"></span>
+    <span class="state-cap">ریستور</span>
+    <strong class="state-word">کامل نشد</strong>
+    <p class="state-note">علت پایین همین کارت نوشته شده است.</p>
+    <div class="job-ops">
+      {{ clock('backup-restore-fill', percent, 'پیشرفت ریستور') }}
+      <strong class="job-percent" id="backup-restore-percent">{{ percent | fa }}٪</strong>
+      <p class="state-note" id="backup-restore-step-label" role="status">{% if restore_ops %}{{ st.step or 'در حال ریستور…' }}{% endif %}</p>
+      <p class="job-foot">تا پایان کار، صفحه را نبندید.</p>
     </div>
-    <div class="progress-wrap" aria-label="نوار پیشرفت ریستور">
-      <div class="progress-bar">
-        <div class="progress-fill" id="backup-restore-fill" data-percent="{{ (st.percent or 0) if restore_ops else 0 }}"></div>
-      </div>
-      <div class="progress-meta">
-        <span id="backup-restore-step-label">{% if restore_ops %}{{ st.step or st.message or 'در حال ریستور…' }}{% else %}آماده{% endif %}</span>
-        <strong id="backup-restore-percent">{{ ((st.percent or 0) if restore_ops else 0) | fa }}٪</strong>
-      </div>
-    </div>
-    <p class="muted progress-note" id="backup-restore-state">
-      {% if restore_ops %}{{ st.message or '' }}{% endif %}
-    </p>
-    {% if st.safety_id %}<small class="muted" id="backup-restore-safety">بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% else %}
-    <small class="muted" id="backup-restore-safety" hidden></small>{% endif %}
-    <ol class="update-steps" id="backup-restore-steps">
-      <li data-step="validate"><span class="step-dot" aria-hidden="true"></span>بررسی بکاپ</li>
-      <li data-step="tools"><span class="step-dot" aria-hidden="true"></span>نصب ابزار PostgreSQL</li>
-      <li data-step="safety"><span class="step-dot" aria-hidden="true"></span>پشتیبان ایمنی</li>
-      <li data-step="db"><span class="step-dot" aria-hidden="true"></span>بازیابی دیتابیس</li>
-      <li data-step="migrate"><span class="step-dot" aria-hidden="true"></span>به‌روزرسانی ساختار دیتابیس</li>
-      <li data-step="env"><span class="step-dot" aria-hidden="true"></span>بازیابی .env</li>
-      <li data-step="uploads"><span class="step-dot" aria-hidden="true"></span>بازیابی فایل‌ها</li>
-      <li data-step="restart"><span class="step-dot" aria-hidden="true"></span>راه‌اندازی مجدد سرویس</li>
-      <li data-step="done"><span class="step-dot" aria-hidden="true"></span>تمام شد</li>
-    </ol>
+  </section>
+  <div id="backup-op-status" class="flash err" role="alert"{% if not failed %} hidden{% endif %}>
+    <span class="flash-copy"><strong id="backup-op-title">{{ 'راه‌اندازی دستی لازم است' if st.restart_required else 'ریستور ناموفق' }}</strong>
+      <span id="backup-op-msg">{{ st.message or '' }}</span></span>
   </div>
+  {% set stage = {'validate': 0, 'tools': 0, 'safety': 1, 'db': 2, 'migrate': 2, 'env': 3, 'uploads': 3, 'restart': 4, 'done': 5}.get(st.step_key or 'validate', 0) if not st.awaiting_restart else 4 %}
+  {% call job_stages('backup-restore-steps', [('check', 'بررسی بکاپ'), ('safety', 'بکاپ ایمنی از وضع فعلی'), ('data', 'برگرداندن اطلاعات'), ('files', 'برگرداندن فایل‌ها'), ('restart', 'راه‌اندازی دوباره')], stage) %}
+  <p id="backup-restore-state">{% if restore_ops and not failed %}{{ st.message or '' }}{% endif %}</p>
+  <p id="backup-restore-safety"{% if not st.safety_id %} hidden{% endif %}>بکاپ ایمنی: <code dir="ltr">{{ st.safety_id or '' }}</code></p>
+  {% endcall %}
 </div>
-</section>
 
 <section class="settings-group">
 <h2 class="hub-group-title">پیش از ریستور بدانید</h2>

@@ -1,0 +1,13 @@
+{# What became of a group message: the dial of the people it reached, and the message as they see it in Telegram. #}
+{% from "_dial.html" import dial_read %}
+{% macro sent_result(log) -%}
+{% set is_open = log.status in ['queued', 'running'] %}
+<div class="dial-box">
+  {{ dial_read(((log.ok_count or 0) * 100 / log.total) | round | int if log.total else 0, (log.ok_count or 0) | num, 'از ' ~ ((log.total or 0) | num) ~ ' نفر',
+    'رسید به ' ~ ((log.ok_count or 0) | num) ~ ' از ' ~ ((log.total or 0) | num) ~ ' نفر', '' if is_open else ('ok' if not log.fail_count and not log.review_count else 'warn')) }}
+</div>
+{%- endmacro %}
+
+{% macro sent_bubble(text) -%}
+<div class="tg-preview"><div class="tg-bubble"><p class="tg-text" dir="auto">{{ text }}</p></div></div>
+{%- endmacro %}
