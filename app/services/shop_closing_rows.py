@@ -19,7 +19,8 @@ from app.services.wallet import credit_wallet, debit_wallet
 
 WALLET_BATCH = 200
 # Nobody paid these yet; a receipt or a gateway payment on its way stops the closing before they are dropped.
-UNPAID_ORDERS = ("pending", "awaiting_receipt", "awaiting_approval")
+# A refused order may be paid again and keeps its chosen service name reserved, so it ends too.
+UNPAID_ORDERS = ("pending", "awaiting_receipt", "awaiting_approval", "rejected")
 
 # The customer's own things: the shop that takes the customer over goes on with them.
 FOLLOWS_CUSTOMER: dict[str, tuple[type[Any], str]] = {

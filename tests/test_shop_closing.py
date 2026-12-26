@@ -254,6 +254,13 @@ class RefusalTests(ClosingCase):
         async with self.Session() as session:
             assert await session.scalar(select(Payment.status)) == "rejected"
 
+    async def test_a_refused_order_cannot_be_paid_later_and_frees_its_chosen_name(self) -> None:
+        await self.customer(self.rep, 501)
+        refused = Order(user_id=501, amount=10, status="rejected", reseller_id=self.rep.shop_id, requested_username="ali")
+        await self.add(refused, Order(user_id=501, amount=10, status="pending", requested_username="ali"))
+        await self.close(self.rep)
+        assert (await self.one(Order, refused.id)).status == "cancelled"
+
 
 class FailureTests(ClosingCase):
     async def test_a_panel_that_refuses_the_move_leaves_the_representative_working(self) -> None:
