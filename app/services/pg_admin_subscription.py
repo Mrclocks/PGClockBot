@@ -59,6 +59,7 @@ from app.services.representative_shares import (
     child_admins_of,
     family_total,
     limits_are_pending,
+    mark_limits_changed,
     parent_admin_of,
     shares_passed_on,
     total_of,
@@ -1095,9 +1096,13 @@ async def _apply_renewal_on_panel(
     if refills_volume:
         await _refill_children(session, uname, warnings)
     if lifted or _has_capacity_totals(sub):
-        await _panel_step(
+        is_written = await _panel_step(
             "capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted, added=added), warnings,
         )
+        if not is_written and not lifted and added == NONE_ADDED:
+            # The old limit may still be there and would be read as added by hand: the scheduler writes the new one.
+            # It knows neither gifts nor a lifted limit, so those are left to the warning.
+            await mark_limits_changed(session, uname)
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
         warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ خودکار دوباره انجام می‌شود.")
