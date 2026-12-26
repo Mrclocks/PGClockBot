@@ -56,6 +56,7 @@
   --motion-fast: 180ms;
   --motion-med: 280ms;
   --motion-slow: 380ms;
+  --wait-beat: 1.2s;         /* one breath of a grey bar that stands for what is on its way */
   --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -451,10 +452,8 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   width: 100%;
   display: flex;
   flex-direction: column;
-  /* Equal to .main padding-top — space before footer border matches top air */
-  padding-bottom: var(--page-title-gap);
 }
-/* Content→footer air = only .main-body padding-bottom (--page-title-gap).
+/* Content→footer air = only the footer's own padding-top (20, on every width).
    Zero trailing margin on the last *content* node (skip script/style/template
    so pages with inline scripts match dashboard spacing). */
 .main-body > :last-child {
@@ -468,7 +467,7 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   margin-bottom: 0;
 }
 /* Dashboard wraps panels in .home-dash — zero the inner last block so
-   content→footer equals one --page-title-gap, not 2× */
+   content→footer is the same here */
 .home-dash > :last-child {
   margin-bottom: 0;
 }
@@ -887,38 +886,6 @@ button.cell-user-link { padding: 0; border: 0; border-radius: 0; background: non
   letter-spacing: -0.02em;
   line-height: 1.25;
   animation: page-title-text-in var(--motion-slow) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.page-help-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  margin-inline-start: var(--space-1);
-  align-self: center;
-  border-radius: var(--control-radius);
-  border: 1px solid var(--edge);
-  background: var(--bg-card);
-  color: var(--muted-fg);
-  font-size: var(--fs-3);
-  font-weight: 700;
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    background var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .page-help-btn:hover {
-    color: var(--brand-fg);
-    border-color: var(--edge);
-    background: color-mix(in srgb, var(--brand) 12%, var(--bg-card));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
-  }
 }
 @keyframes page-title-ico-in {
   from { opacity: 0; transform: scale(0.78) translateY(6px); }
@@ -2334,7 +2301,7 @@ a.btn.btn-danger {
 .page-more-btn { display: none; }
 /* Beside an open card the header keeps its main button, and the rest are behind «⋯» as on a phone. */
 .page-head .page-head-actions.is-short > .page-more-btn {
-  display: grid; place-items: center; flex: 0 0 auto; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--foreground); cursor: pointer;
+  display: grid; place-items: center; flex: 0 0 auto; width: var(--dock-h); padding: 0; border-radius: 50%; color: var(--foreground);
 }
 .page-head-actions.is-short > .page-more-btn svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* Desktop shows «⋯» actions as plain buttons beside the primary one; their icons belong to the phone menu. */
@@ -4366,7 +4333,7 @@ form.settings-form > .actions.sticky-actions,
     background-color: var(--background);
     background: var(--background);
   }
-  .main-body { flex: 0 0 auto; padding-bottom: var(--page-title-gap); }
+  .main-body { flex: 0 0 auto; }
   .page-head { margin-bottom: var(--page-title-gap); gap: var(--space-2); align-items: center; }
   /* Title actions stay on the same row, opposite the title (inline-start / left in RTL) */
   .page-head:has(> .actions),

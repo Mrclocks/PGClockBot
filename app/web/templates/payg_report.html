@@ -8,7 +8,7 @@
 <div class="kpi"><small>{{ label }}</small><strong><span dir="ltr">{{ value | money }}</span> <i>تومان</i></strong></div>
 {% endmacro %}
 {% block content %}
-{% call(slot) page_header('payg', 'نمایندگان مصرفی (PAYG)', help='payg', back='/finance?tab=reports', back_label='گزارش مالی') %}
+{% call(slot) page_header('payg', 'نمایندگان مصرفی (PAYG)', back='/finance?tab=reports', back_label='گزارش مالی') %}
   {%- if slot == 'more' %}
   <a class="btn btn-ghost" href="/finance/payg.csv">{{ icon('download', 'more-ico') }}خروجی CSV</a>
   <a class="btn btn-ghost" href="/payg/charges/review">{{ icon('receipt', 'more-ico') }}بازبینی هزینه‌ها</a>

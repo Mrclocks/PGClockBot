@@ -340,24 +340,28 @@
 </h2>
 {%- endmacro %}
 
+{# What is still on its way (DESIGN_SYSTEM.md §6-3): a grey bar in the place and size of the words, and whole rows of a
+   list. Never a zero or a sentence that is not known yet. #}
+{% macro wait_bar(size='') -%}
+<span class="wait{% if size %} wait--{{ size }}{% endif %}" aria-hidden="true"></span>
+{%- endmacro %}
+
+{% macro wait_rows(count) -%}
+{% for _ in range(count) %}
+<div class="hub-row" aria-hidden="true"><span class="tile hub-ico wait-tile"></span><span class="hub-text"><span class="hub-label">{{ wait_bar() }}</span><small class="muted">{{ wait_bar('long') }}</small></span></div>
+{% endfor %}
+{%- endmacro %}
+
 {# The title of a group of the page: small and grey above its card; what stands at the other end comes from the caller. #}
 {% macro group_head(text) -%}
 <header class="group-head"><h2 class="hub-group-title">{{ text }}</h2>{% if caller is defined %}{{ caller() }}{% endif %}</header>
 {%- endmacro %}
 
-{% macro page_title(name, text, tone='brand', help=None, note='') -%}
+{% macro page_title(name, text, tone='brand', note='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
   <h1>{{ text }}</h1>
   {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
-  {% if help %}
-  {% set topic = (guide_topics or {}).get(help) %}
-  {% if topic %}
-  <a class="page-help-btn" href="{{ topic.href }}" aria-label="راهنمای {{ text }}" title="راهنما">
-    {{ icon('help') }}
-  </a>
-  {% endif %}
-  {% endif %}
 </div>
 {%- endmacro %}
 
@@ -365,7 +369,7 @@
    content of the capsule header: beside the search circle, which stands at the same place on every page (base.html),
    the title with its back arrow, and at most two circles at the far end («⋯», then the primary).
    Actions come from a call block so permission checks, forms and CSRF stay in the page:
-     {% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}
+     {% call(slot) page_header('plans', 'پلن‌ها') %}
        {% if slot == 'primary' %}<button type="button" class="btn" data-modal-open="m">{{ icon('plus', 'btn-ico') }}افزودن پلن</button>{% endif %}
        {% if slot == 'more' %}<button type="button" class="btn btn-ghost" data-modal-open="c">{{ icon('tag', 'more-ico') }}برچسب دسته</button>{% endif %}
      {% endcall %}
@@ -377,7 +381,7 @@
    that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
    ``note`` is one short word group beside the title (the date on «خانه»).
    ``phone=false`` keeps the header off phones, where «خانه» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
+{% macro page_header(icon_name, title, tone='brand', back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
@@ -387,7 +391,7 @@
     {%- if back %}
     <a class="page-back" href="{{ back }}" aria-label="بازگشت به {{ back_label or 'صفحهٔ قبل' }}">{{ icon('back') }}</a>
     {%- endif %}
-    {{ page_title(icon_name, title, tone, help, note) }}
+    {{ page_title(icon_name, title, tone, note) }}
   </div>
   {%- if has_primary or has_more or settings %}
   <div class="page-head-actions">

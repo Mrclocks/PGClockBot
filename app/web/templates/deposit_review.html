@@ -7,7 +7,7 @@
 {% block head %}<link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds">
-{{ page_header('receipt', 'بررسی واریز', help='deposits', back='/finance?tab=payments', back_label='پرداخت‌ها') }}
+{{ page_header('receipt', 'بررسی واریز', back='/finance?tab=payments', back_label='پرداخت‌ها') }}
 {% if not flash_err and request.query_params.get('refused') and review.is_waiting %}<div class="flash err" role="alert">پرداخت تأیید نشد: {% if is_used %}این واریز قبلاً مصرف شده است.{% elif review.needs_tracking %}اول شمارهٔ پیگیری رسید را وارد کنید.{% else %}واریز را دوباره ببینید و از همین‌جا تأیید کنید.{% endif %}</div>{% endif %}
 
 <section class="paper" aria-label="رسید">

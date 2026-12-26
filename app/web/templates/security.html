@@ -7,9 +7,9 @@
 {% block content %}
 <div class="ds ds-settings">
 {% if staff.role == 'admin' %}
-{{ settings_area_header(system_settings_groups('security'), 'security', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='security') }}
+{{ settings_area_header(system_settings_groups('security'), 'security', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral') }}
 {% else %}
-{{ page_header('panel-settings', 'حساب و امنیت', 'neutral', help='security', back='/panel-settings', back_label='تنظیمات') }}
+{{ page_header('panel-settings', 'حساب و امنیت', 'neutral', back='/panel-settings', back_label='تنظیمات') }}
 {% endif %}
 
 

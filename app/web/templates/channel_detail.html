@@ -6,7 +6,7 @@
 {% block title %}{{ channel.title or 'کانال' }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('telegram', channel.title or 'کانال بی‌نام', help='channels', back=page_path, back_label='کانال‌ها') %}
+{% call(slot) page_header('telegram', channel.title or 'کانال بی‌نام', back=page_path, back_label='کانال‌ها') %}
   {%- if slot == 'more' %}
   {% if channel_url %}<a class="btn btn-ghost" href="{{ channel_url }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'more-ico') }}باز کردن کانال</a>{% endif %}
   <form method="post" action="{{ page_path }}/{{ channel.id }}/remove"

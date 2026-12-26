@@ -7,7 +7,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-  {% call(slot) page_header('discounts', 'تخفیف تصادفی', help='random-discounts', back='/store', back_label='فروشگاه') %}
+  {% call(slot) page_header('discounts', 'تخفیف تصادفی', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-random-discount">{{ act_label('تخفیف جدید') }}</button>
   {%- endif %}

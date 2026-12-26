@@ -5,7 +5,7 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نمایندگان من{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من', help='resellers') %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من') %}
   {%- if slot == 'primary' and may_create %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده') }}</button>

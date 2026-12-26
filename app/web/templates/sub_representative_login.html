@@ -14,7 +14,7 @@
 {%- endmacro %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('key', 'اطلاعات ورود نماینده', help='resellers', back='/resellers', back_label='نمایندگان من') }}
+{{ page_header('key', 'اطلاعات ورود نماینده', back='/resellers', back_label='نمایندگان من') }}
 <div class="ds-page-stack">
   {% if note %}<div class="flash warn">{{ note }}</div>{% endif %}
   {% call ds_sec('ورود') %}
