@@ -153,5 +153,5 @@ class ServiceShopGuardTests(RoutesHarness):
             async with AsyncSession(bind=self.engine) as session:
                 platform_client = await _pg_client_for_bot_service(session, await session.get(UserService, PLATFORM_SVC))
                 await _pg_client_for_bot_service(session, await session.get(UserService, SHOP_SVC))
-        self.assertIs(platform_client, sentinel)
+        self.assertIs(platform_client._client, sentinel)
         self.assertEqual(picked, [SHOP_ID])

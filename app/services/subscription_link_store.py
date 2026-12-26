@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import UserService
 from app.services.db_safe import rollback_quiet
+from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError, extract_sub_token, user_subscription_url
 from app.services.shop_scope import resolve_shop_scope_id
 
@@ -85,7 +86,7 @@ async def save_links(session: AsyncSession, links: Mapping[int, PanelLink], *, s
     ).data([(int(pg_id), link.url, link.token) for pg_id, link in links.items()])
     statement = (
         update(UserService)
-        .where(UserService.pg_user_id == rows.c.pg_user_id)
+        .where(UserService.pg_user_id == rows.c.pg_user_id, still_on_panel())
         .values(subscription_url=rows.c.url, subscription_token=rows.c.token)
         .execution_options(synchronize_session=False)
     )

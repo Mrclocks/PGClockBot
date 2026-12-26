@@ -38,6 +38,7 @@ from app.config import get_settings
 from app.db.models import BotUser, ResellerProfile, ServiceImportAttempt, UserService
 from app.py_compat import StrEnum
 from app.services.bot_user_admin import sync_service_quota_cache
+from app.services.panel_identity import is_other_user
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -391,13 +392,17 @@ async def verify_panel_username(
     return VerifiedService(record=record, token=link.token, prefix=prefix, panel_id=panel_id)
 
 
-async def existing_rows(session: AsyncSession, pg_user_id: int, token: str) -> list[UserService]:
+async def existing_rows(session: AsyncSession, verified: VerifiedService) -> list[UserService]:
+    """Services already on this panel user, by its id or link; a leftover whose id was given away is not one."""
     rows = await session.scalars(
         select(UserService).where(
-            (UserService.pg_user_id == pg_user_id) | (UserService.subscription_token == token)
+            (UserService.pg_user_id == verified.panel_id) | (UserService.subscription_token == verified.token)
         ).limit(20)
     )
-    return list(rows.all())
+    return [
+        row for row in rows
+        if row.subscription_token == verified.token or not is_other_user(row.pg_username, verified.record)
+    ]
 
 
 async def import_existing_service(
@@ -474,7 +479,7 @@ async def attach_verified(
     # Serialise this customer's imports so the per-user cap below holds.
     await session.scalar(select(BotUser.id).where(BotUser.id == user.id).with_for_update())
     mine: UserService | None = None
-    for row in await existing_rows(session, verified.panel_id, verified.token):
+    for row in await existing_rows(session, verified):
         if row.bot_user_id != user.id:
             raise ServiceImportError(GENERIC_REFUSAL, Reason.ALREADY_TAKEN)
         mine = mine or row

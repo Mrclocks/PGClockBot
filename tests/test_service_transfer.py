@@ -39,6 +39,9 @@ class FakePG:
         self.revoked.append(user_id)
         return {"id": user_id, "subscription_url": "https://sub.example/sub/NEWTOKEN123"}
 
+    async def get_user_by_id(self, user_id: int) -> dict:
+        return {"id": user_id}
+
 
 class TransferTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:

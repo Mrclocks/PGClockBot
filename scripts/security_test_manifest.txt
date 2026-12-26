@@ -1154,3 +1154,4 @@ tests/test_loyalty_tier_counts.py
 tests/test_hand_added_limits.py
 tests/test_carry_unused_volume.py
 tests/test_owner_capacity_budget.py
+tests/test_panel_identity.py
