@@ -1,6 +1,6 @@
 /* Asks before a modal with unsaved edits closes. The state of the modal's POST forms is taken when the person first
    touches them (not when the modal opens: its fields may be filled by a script after that) and compared when the
-   modal is asked to close. */
+   modal is asked to close. A form that stores every change at once (data-saves-itself) has nothing to lose. */
 (function (root) {
   "use strict";
 
@@ -29,7 +29,7 @@
 
   function readState(modal) {
     var forms = Array.prototype.filter.call(modal.querySelectorAll("form"), function (form) {
-      return form.method === "post";
+      return form.method === "post" && !form.hasAttribute("data-saves-itself");
     });
     return stateOf(forms.map(function (form) { return Array.from(new FormData(form).entries()); }));
   }
