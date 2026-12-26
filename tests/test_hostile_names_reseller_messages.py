@@ -73,12 +73,13 @@ class ResellerApplyMessageTests(unittest.IsolatedAsyncioTestCase):
         card = NoticeCard("t", [])
         build = AsyncMock(return_value=card)
         send_admins = AsyncMock()
-        with patch.multiple(reseller, application_notice_card=build, send_to_platform_admins=send_admins):
+        with patch.multiple(reseller, application_notice_card=build, send_review_card=send_admins):
             edit, _send = await self._buy(order=None)
         _assert_escaped(self, edit.await_args.args[1], ESCAPED_PLAN)
         notice = build.await_args.args[1]
         self.assertEqual((notice.app_id, notice.user.full_name), (9, HOSTILE_APPLICANT))
-        self.assertIs(send_admins.await_args.args[1], card)
+        self.assertIs(send_admins.await_args.args[2], card)
+        self.assertEqual(send_admins.await_args.kwargs["app_id"], 9)
 
     async def test_paid_application_summary_escapes_the_plan_name(self) -> None:
         await self._buy(order=SimpleNamespace(id=4, amount=50_000))
