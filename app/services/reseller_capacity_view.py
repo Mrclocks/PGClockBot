@@ -13,7 +13,7 @@ from app.services.formatting import format_bytes
 from app.services.representative_shares import NOTHING, Share, family_total
 from app.services.volume_allocation import build_allocation_snapshot, sum_child_ceiling_bytes
 from app.services.volume_allocation_cascade import list_uncapped_children
-from app.services.volume_allocation_external import external_sync_is_stale, get_external_sync_minutes
+from app.services.volume_count import count_is_stale, get_count_minutes
 from app.services.pg_admin_subscription import (
     PgCapacityUnreadable,
     get_subscription,
@@ -95,21 +95,18 @@ async def allocation_view_for_shop(
     if snap is None:
         return {}
     gated = not snap.is_payg and not snap.allow_oversell and snap.ceiling_bytes is not None
-    period = await get_external_sync_minutes(session)
+    period = await get_count_minutes(session)
+    committed_text = format_bytes(snap.allocated_bytes) if snap.allocated_bytes is not None else "خوانده نشد"
     ceiling_text = (
         format_bytes(snap.ceiling_bytes) if snap.ceiling_bytes is not None else "نامشخص"
     )
     return {
-        "alloc_bytes_text": format_bytes(snap.allocated_bytes),
-        "alloc_ceiling_text": ceiling_text,
-        "alloc_ratio_text": f"{format_bytes(snap.allocated_bytes)} / {ceiling_text}",
-        "alloc_expired_held_text": format_bytes(snap.expired_held_bytes),
+        "alloc_ratio_text": f"{committed_text} / {ceiling_text}",
         "alloc_unlimited": snap.unlimited_services,
         "alloc_is_oversold": snap.is_oversold,
         "alloc_allow_oversell": snap.allow_oversell,
         "alloc_is_payg": snap.is_payg,
-        "alloc_external_text": format_bytes(snap.external_allocated_bytes),
-        "alloc_external_stale": gated and external_sync_is_stale(snap.external_synced_at, period_minutes=period),
+        "alloc_is_stale": gated and count_is_stale(snap.counted_at, period_minutes=period),
         "alloc_children_text": format_bytes(await sum_child_ceiling_bytes(session, int(shop_id))),
         "alloc_uncapped_children": await list_uncapped_children(session, int(shop_id)),
     }

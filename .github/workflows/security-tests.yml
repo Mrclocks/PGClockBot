@@ -27,6 +27,10 @@ jobs:
       - name: Block references to other database engines
         run: python scripts/postgres_only_check.py
 
+      # Every panel write that gives volume is held against the shop's limit first.
+      - name: Block volume writes that skip the shop's limit
+        run: python scripts/volume_gate_check.py
+
   # The installer runs the panel on Python 3.10–3.12: newer-only code must not ship.
   oldest-python:
     runs-on: ubuntu-latest

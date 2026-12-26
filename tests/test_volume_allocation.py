@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.schema import CreateTable
@@ -31,7 +31,7 @@ from app.db.models import (
 )
 from app.services.billing import GB
 from app.services.pasarguard import PasarGuardError
-from app.services.provision_gate import ProvisionError, hold_create_volume, hold_limit_change
+from app.services.provision_gate import ProvisionError, hold_create_volume, hold_user_change
 from app.services.volume_allocation import (
     CUSTOMER_UNAVAILABLE_MSG,
     VolumeAllocationError,
@@ -40,15 +40,17 @@ from app.services.volume_allocation import (
     assert_volume_delta_allowed,
     build_allocation_snapshot,
     ceiling_bytes_for_profile,
+    committed_bytes,
     hold_volume,
     list_oversold_shop_ids,
     release_volume_hold,
     set_shop_oversell,
     subscription_ceiling_gb,
-    sum_allocated_bytes,
     threshold_level,
     volume_threshold_signals,
 )
+from app.services.volume_count import recount_now
+from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +62,8 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.panel = FakeFamilyPanel()
+        self.enterContext(patch("app.services.pasarguard.get_pg", return_value=self.panel))
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -100,7 +104,16 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
                     )
                 )
             await session.commit()
+        self.panel.add(f"admin{shop_id}", gb=ceiling_gb + extra_gb)
         return shop_id
+
+    async def _committed(self, shop_id: int) -> int | None:
+        """What a count of the panel finds, plus what is on its way."""
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).values(committed_counted_at=None))
+            await session.commit()
+            await recount_now(session, shop_id)
+            return await committed_bytes(session, shop_id)
 
     async def _service(
         self,
@@ -137,6 +150,9 @@ class VolumeHarness(unittest.IsolatedAsyncioTestCase):
             )
             session.add(svc)
             await session.commit()
+            self.panel.add_customer(
+                f"admin{shop_id}", uid, gb=(bytes_ or 0) // GB, status="disabled" if cancelled else "active"
+            )
             return int(svc.id)
 
 
@@ -199,7 +215,7 @@ class GateBehaviourTests(VolumeHarness):
         shop = await self._shop(ceiling_gb=5, allow_oversell=False)
         await self._service(shop, bytes_=3 * GB, expired=True)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+            self.assertEqual(await self._committed(shop), 3 * GB)
             with self.assertRaises(VolumeAllocationError):
                 await assert_volume_delta_allowed(
                     session, shop_id=shop, delta_bytes=3 * GB, audience="admin"
@@ -209,7 +225,7 @@ class GateBehaviourTests(VolumeHarness):
         shop = await self._shop(ceiling_gb=5, allow_oversell=False)
         await self._service(shop, bytes_=5 * GB, cancelled=True)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 0)
+            self.assertEqual(await self._committed(shop), 0)
             await assert_volume_delta_allowed(
                 session, shop_id=shop, delta_bytes=5 * GB, audience="admin"
             )
@@ -219,7 +235,7 @@ class GateBehaviourTests(VolumeHarness):
         await self._service(shop, bytes_=0, synced=True)
         await self._service(shop, bytes_=None, synced=False, bot_user_id=9001)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 0)
+            self.assertEqual(await self._committed(shop), 0)
             snap = await build_allocation_snapshot(session, shop)
             self.assertIsNotNone(snap)
             kinds = {row["kind"] for row in snap.unlimited_services}
@@ -258,8 +274,8 @@ class GateBehaviourTests(VolumeHarness):
         await self._service(a, bytes_=5 * GB)
         await self._service(b, bytes_=1 * GB, bot_user_id=9200)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, a), 5 * GB)
-            self.assertEqual(await sum_allocated_bytes(session, b), 1 * GB)
+            self.assertEqual(await self._committed(a), 5 * GB)
+            self.assertEqual(await self._committed(b), 1 * GB)
             await assert_volume_delta_allowed(
                 session, shop_id=b, delta_bytes=3 * GB, audience="admin"
             )
@@ -308,6 +324,7 @@ class GateBehaviourTests(VolumeHarness):
                 select(ResellerProfile).where(ResellerProfile.user_id == shop)
             )
             sub.base_gb = 0
+            self.panel.admins[f"admin{shop}"]["data_limit"] = None
             if on_subscription:
                 sub.plan_id = int(plan.id)
             else:
@@ -325,6 +342,7 @@ class GateBehaviourTests(VolumeHarness):
             )
             ceiling = await ceiling_bytes_for_profile(session, profile)
             self.assertEqual(ceiling, 400 * GB)
+            self.panel.admins[f"admin{shop}"]["data_limit"] = 400 * GB
             await self._service(shop, bytes_=255 * GB)
             # 255 of 400 fits; without the plan fallback this was blocked at 200.
             await assert_volume_delta_allowed(
@@ -344,6 +362,7 @@ class GateBehaviourTests(VolumeHarness):
                 select(ResellerProfile).where(ResellerProfile.user_id == shop)
             )
             self.assertEqual(await ceiling_bytes_for_profile(session, profile), 400 * GB)
+            self.panel.admins[f"admin{shop}"]["data_limit"] = 400 * GB
             await self._service(shop, bytes_=255 * GB)
             await assert_volume_delta_allowed(
                 session, shop_id=shop, delta_bytes=GB, audience="admin"
@@ -353,14 +372,13 @@ class GateBehaviourTests(VolumeHarness):
         """Volume added on the panel lifts the gate; it is not written down as bought."""
         shop = await self._shop(ceiling_gb=200, allow_oversell=False, extra_gb=0)
         await self._service(shop, bytes_=255 * GB)
-        pg = AsyncMock(get_admin=AsyncMock(return_value={"data_limit": 400 * GB}))
         async with self.Session() as session:
             with self.assertRaises(VolumeAllocationError):
                 await assert_volume_delta_allowed(session, shop_id=shop, delta_bytes=GB, audience="admin")
             profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop))
-            with patch("app.services.pasarguard.get_pg", return_value=pg):
-                self.assertEqual(await ceiling_bytes_for_profile(session, profile), 400 * GB)
-                await assert_volume_delta_allowed(session, shop_id=shop, delta_bytes=GB, audience="admin")
+            self.panel.admins["admin10"]["data_limit"] = 400 * GB
+            self.assertEqual(await ceiling_bytes_for_profile(session, profile), 400 * GB)
+            await assert_volume_delta_allowed(session, shop_id=shop, delta_bytes=GB, audience="admin")
             sub = await session.scalar(
                 select(PgAdminSubscription).where(PgAdminSubscription.pg_username == f"admin{shop}")
             )
@@ -547,7 +565,7 @@ class HoldTests(VolumeHarness):
             async with self.Session() as session:
                 await hold_volume(session, shop_id=shop, delta_bytes=3 * GB, key="order:1")
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+            self.assertEqual(await self._committed(shop), 3 * GB)
 
     async def test_expired_hold_stops_counting(self) -> None:
         shop = await self._shop(ceiling_gb=5)
@@ -559,7 +577,7 @@ class HoldTests(VolumeHarness):
                 )
             )
             await session.commit()
-            self.assertEqual(await sum_allocated_bytes(session, shop), 0)
+            self.assertEqual(await self._committed(shop), 0)
             await hold_volume(session, shop_id=shop, delta_bytes=5 * GB, key="new")
         self.assertEqual(await self._hold_rows(), [("new", 5 * GB)])
 
@@ -569,7 +587,7 @@ class HoldTests(VolumeHarness):
             hold = await hold_volume(session, shop_id=shop, delta_bytes=5 * GB, key="a")
             await release_volume_hold(session, hold)
             await session.commit()
-            self.assertEqual(await sum_allocated_bytes(session, shop), 0)
+            self.assertEqual(await self._committed(shop), 0)
 
     async def test_other_shops_holds_are_not_counted(self) -> None:
         a = await self._shop(shop_id=10, ceiling_gb=5)
@@ -577,20 +595,23 @@ class HoldTests(VolumeHarness):
         async with self.Session() as session:
             await hold_volume(session, shop_id=a, delta_bytes=5 * GB, key="a")
             await hold_volume(session, shop_id=b, delta_bytes=5 * GB, key="b")
-            self.assertEqual(await sum_allocated_bytes(session, b), 5 * GB)
+            self.assertEqual(await self._committed(b), 5 * GB)
 
     async def test_limit_change_holds_only_the_increase(self) -> None:
         shop = await self._shop(ceiling_gb=5)
-        async with self.Session() as session:
-            self.assertIsNone(
-                await hold_limit_change(session, shop_id=shop, current_limit=3 * GB, new_limit=2 * GB, key="down")
-            )
-            await hold_limit_change(session, shop_id=shop, current_limit=2 * GB, new_limit=5 * GB, key="up")
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+        await self._service(shop, bytes_=2 * GB, bot_user_id=700)
+
+        async def change(new_limit: int | None, key: str) -> None:
+            async with self.Session() as session:
+                await hold_user_change(session, self.panel, 700, shop_id=shop, new_limit=new_limit, key=key)
+
+        await change(GB, "down")
+        self.assertEqual(await self._hold_rows(), [])
+        await change(5 * GB, "up")
+        self.assertEqual(await self._hold_rows(), [("up", 3 * GB)])
+        for refused in (0, None):
             with self.assertRaises(ProvisionError):
-                await hold_limit_change(session, shop_id=shop, current_limit=2 * GB, new_limit=0, key="unlimited")
-            with self.assertRaises(ProvisionError):
-                await hold_limit_change(session, shop_id=shop, current_limit=2 * GB, new_limit=None, key="unknown")
+                await change(refused, "unlimited-or-unknown")
 
     async def test_quantity_is_held_in_full(self) -> None:
         shop = await self._shop(ceiling_gb=5)
@@ -645,9 +666,13 @@ class DeliveryHoldTests(VolumeHarness):
         shop = await self._shop(ceiling_gb=5)
         order_id = await self._order(shop)
         await self._deliver(order_id, AsyncMock(return_value={"id": 77, "username": "u77", "data_limit": 3 * GB}))
-        self.assertEqual(await self._state(order_id), (OrderStatus.DELIVERED.value, 0, 0))
+        # Counted by its hold until a count of the panel has seen the new customer, and then once.
+        self.assertEqual(await self._state(order_id), (OrderStatus.DELIVERED.value, 3 * GB, 0))
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+            self.assertEqual(await committed_bytes(session, shop), 3 * GB)
+        self.panel.add_customer("admin10", 77, gb=3)
+        self.assertEqual(await self._committed(shop), 3 * GB)
+        self.assertEqual(await self._state(order_id), (OrderStatus.DELIVERED.value, 0, 0))
 
     async def test_unknown_panel_outcome_keeps_the_hold_and_refunds_nothing(self) -> None:
         shop = await self._shop(ceiling_gb=5)
@@ -683,24 +708,20 @@ class RenewalHoldTests(VolumeHarness):
         run = _RenewalRun(snapshot=None, had_saved_target=False, write_attempted=False)
         async with self.Session() as session:
             service = await session.get(UserService, svc_id)
-            await _hold_renewal_volume(session, order, service, plan, None, run, data_limit=4 * GB)
-            self.assertEqual(await sum_allocated_bytes(session, shop), 4 * GB)
+            await _hold_renewal_volume(session, order, service, plan, self.panel, run, data_limit=4 * GB)
+            self.assertEqual(await self._committed(shop), 4 * GB)
             with self.assertRaises(ValueError) as ctx:
-                await _hold_renewal_volume(session, order, service, plan, None, run, data_limit=8 * GB)
+                await _hold_renewal_volume(session, order, service, plan, self.panel, run, data_limit=8 * GB)
             self.assertEqual(str(ctx.exception), CUSTOMER_UNAVAILABLE_MSG)
 
 
 class AddonHoldTests(VolumeHarness):
-    async def _apply(self, shop: int, svc_id: int, modify: AsyncMock) -> None:
+    async def _apply(self, shop: int, svc_id: int) -> None:
         from app.services.service_addons import KIND_VOLUME, _apply_pack_to_service
 
-        pg = SimpleNamespace(
-            get_user_by_id=AsyncMock(return_value={"data_limit": 2 * GB, "status": "active"}),
-            modify_user_by_id=modify,
-        )
         async with self.Session() as session:
             service = await session.get(UserService, svc_id)
-            with patch("app.services.pasarguard.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
+            with patch("app.services.pasarguard.get_pg_for_reseller", new=AsyncMock(return_value=self.panel)):
                 try:
                     await _apply_pack_to_service(
                         session, service, kind=KIND_VOLUME, amount=1.0, order_reseller_id=shop, order_id=5,
@@ -712,16 +733,17 @@ class AddonHoldTests(VolumeHarness):
     async def test_success_counts_once(self) -> None:
         shop = await self._shop(ceiling_gb=5)
         svc_id = await self._service(shop, bytes_=2 * GB)
-        await self._apply(shop, svc_id, AsyncMock(return_value={}))
-        async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+        await self._apply(shop, svc_id)
+        async with self.Session():
+            self.assertEqual(await self._committed(shop), 3 * GB)
 
     async def test_unknown_outcome_keeps_the_hold(self) -> None:
         shop = await self._shop(ceiling_gb=5)
         svc_id = await self._service(shop, bytes_=2 * GB)
-        await self._apply(shop, svc_id, AsyncMock(side_effect=PasarGuardError("timeout", status_code=None)))
+        self.panel.refuse["u9010"] = PasarGuardError("timeout", status_code=None)
+        await self._apply(shop, svc_id)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, shop), 3 * GB)
+            self.assertEqual(await self._committed(shop), 3 * GB)
             self.assertEqual(await session.scalar(select(VolumeHold.hold_key)), "addon:5")
 
 
@@ -737,6 +759,8 @@ class OversoldListAndMigrationTests(VolumeHarness):
         await self._service(a, bytes_=8 * GB)
         await self._service(b, bytes_=1 * GB, bot_user_id=9200)
         async with self.Session() as session:
+            for shop in (a, b):
+                await recount_now(session, shop)
             oversold = await list_oversold_shop_ids(session)
             self.assertEqual(oversold, [a])
 

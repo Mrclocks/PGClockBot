@@ -298,14 +298,12 @@ class EarlierChildTests(PrepaidCase):
     async def test_volume_paid_at_sale_is_not_paid_twice(self) -> None:
         child = await self.earlier_child(billing_mode="payg", gb=None, used_gb=5)
         async with self.Session() as session:
-            session.add(UserService(
-                bot_user_id=child.shop_id, shop_id=child.shop_id, pg_username="big", quota_data_limit_bytes=20 * GB,
-            ))
             session.add(ResellerCharge(
                 shop_id=child.shop_id, event="create", status="settled", request_key="order:1", amount=20_000,
                 bytes_charged=20 * GB, idempotency_key="payg:old:1", quantity=1,
             ))
             await session.commit()
+        self.panel.add_customer(child.pg_username, 1, gb=20, used_gb=5)
         self.assertEqual(await self.offer(child), 20)
 
 

@@ -241,12 +241,12 @@ class ParentTotalTests(FamilyCase):
         await session.flush()
         return plan
 
-    async def test_the_parents_own_limit_is_never_read_as_its_total(self) -> None:
+    async def test_the_parent_sells_from_its_own_limit_and_keeps_its_total(self) -> None:
         await self.set_share(50, 20)
         async with self.Session() as session:
             self.assertEqual(await read_whole_capacity(session, "rep"), (200, 100))
             profile = await session.get(ResellerProfile, self.parent.profile_id)
-            self.assertEqual(await ceiling_bytes_for_profile(session, profile), 200 * GB)
+            self.assertEqual(await ceiling_bytes_for_profile(session, profile), 150 * GB)
 
     async def test_capacity_is_not_read_while_the_panel_lags(self) -> None:
         self.panel.refuse["rep"] = TIMEOUT

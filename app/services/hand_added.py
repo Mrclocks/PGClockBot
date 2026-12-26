@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB
 from app.services.pg_quota import extract_admin_capacity
+from app.services.pg_read_cache import uncached_reads
 from app.services.representative_shares import (
     KEPT_BY_PARENT,
     NOTHING,
@@ -77,7 +78,8 @@ class _Recorded:
 async def read_live_limits(pg: Any, pg_username: str) -> LiveLimits:
     """The admin's live limits; a failed read raises instead of looking like «unlimited»."""
     try:
-        admin = await pg.get_admin(pg_username) if pg_username else None
+        with uncached_reads():
+            admin = await pg.get_admin(pg_username) if pg_username else None
     except Exception:
         logger.warning("reading the limits of admin %s failed", pg_username, exc_info=True)
         raise PgCapacityUnreadable(UNREADABLE_CAPACITY) from None

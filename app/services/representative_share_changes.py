@@ -9,14 +9,15 @@ A PAYG parent buys the volume it gives (``prepaid_shares``), so its shares only 
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile, UserService
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
 from app.services.billing_mode import apply_mode_fields
 from app.services.db_safe import rollback_quiet
@@ -24,6 +25,7 @@ from app.services.hand_added import NONE_ADDED, HandAdded, read_hand_added, with
 from app.services.numbers import to_fa_digits
 from app.services.org_principals import DEPTH_TWO
 from app.services.pg_quota import extract_admin_capacity
+from app.services.pg_read_cache import uncached_reads
 from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, paid_gb_of
 from app.services.representative_limits import push_family_limits
 from app.services.representative_shares import (
@@ -35,8 +37,8 @@ from app.services.representative_shares import (
     shares_passed_on,
     total_of,
 )
-from app.services.volume_allocation import lock_reseller_profile, sum_active_holds
-from app.services.volume_allocation_external import IN_CHUNK, PanelUserLimit, list_panel_users_for_admin
+from app.services.volume_allocation import lock_reseller_profile, sum_open_holds
+from app.services.volume_count import PanelUserLimit, customers_left_bytes, list_panel_users_for_admin
 
 MAX_GB = 1_000_000
 MAX_USERS = 1_000_000
@@ -71,6 +73,14 @@ class AdminUse:
     # Volume and users added on the panel by hand, on top of what is recorded.
     added: HandAdded = NONE_ADDED
     customers: tuple[PanelUserLimit, ...] = ()
+    # The database's clock before the first of these reads.
+    read_at: datetime | None = None
+
+
+    @property
+    def sold_bytes(self) -> int:
+        """What was used and what the customers may still use."""
+        return self.used_bytes + sum(user.left_bytes for user in self.customers)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,9 +129,11 @@ async def read_admin_use(
     The customers are read first: traffic between the two reads then counts twice for a moment, never too little.
     """
     try:
+        read_at = await session.scalar(select(func.clock_timestamp()))
         added = await read_hand_added(session, pg, pg_username)
-        customers = await list_panel_users_for_admin(pg, pg_username) if with_customers else []
-        admin = await pg.get_admin(pg_username)
+        with uncached_reads():
+            customers = await list_panel_users_for_admin(pg, pg_username) if with_customers else []
+            admin = await pg.get_admin(pg_username)
     except Exception as exc:
         raise ShareError(PANEL_UNREADABLE) from exc
     if not isinstance(admin, dict) or not admin:
@@ -133,22 +145,8 @@ async def read_admin_use(
         used_gb=_ceil_gb(used_bytes),
         users=_count(admin.get("total_users")) or _count(admin.get("users_count")),
         limit=Share(gb=_ceil_gb(data_limit), users=max_users), used_bytes=used_bytes,
-        added=added, customers=tuple(customers),
+        added=added, customers=tuple(customers), read_at=read_at,
     )
-
-
-async def _unused_sold_bytes(session: AsyncSession, shop_id: int, customers: Sequence[PanelUserLimit]) -> int:
-    """What the customers may still use; a cancelled service that is off will use nothing more."""
-    off = [user.pg_id for user in customers if user.is_off]
-    cancelled: set[int] = set()
-    for start in range(0, len(off), IN_CHUNK):
-        cancelled.update(await session.scalars(
-            select(UserService.pg_user_id).where(
-                UserService.shop_id == shop_id, UserService.is_cancelled.is_(True),
-                UserService.pg_user_id.in_(off[start:start + IN_CHUNK]),
-            )
-        ))
-    return sum(user.left_bytes for user in customers if user.pg_id not in cancelled)
 
 
 async def needed_by(session: AsyncSession, profile: ResellerProfile, use: AdminUse) -> Share:
@@ -159,7 +157,9 @@ async def needed_by(session: AsyncSession, profile: ResellerProfile, use: AdminU
     needed_gb = use.used_gb + 1
     if not is_payg(profile) and not profile.allow_volume_oversell:
         shop_id = int(profile.user_id)
-        unused = await _unused_sold_bytes(session, shop_id, use.customers) + await sum_active_holds(session, shop_id)
+        unused = await customers_left_bytes(session, shop_id, use.customers) + await sum_open_holds(
+            session, shop_id, since=use.read_at
+        )
         needed_gb = max(needed_gb, _ceil_gb(use.used_bytes + unused))
     return Share(gb=max(KEPT_BY_PARENT, needed_gb), users=max(KEPT_BY_PARENT, use.users))
 
@@ -276,7 +276,7 @@ async def _change(
         carved = current if child.shares_parent_package else NOTHING
         if share.gb > carved.gb or share.users > carved.users or not carved.users:
             assert_fits_room(share, await parent_room(session, parent, parent_use, except_child=family.child_admin))
-        paid_gb = await paid_gb_of(session, child, current, used_gb=child_use.used_gb)
+        paid_gb = await paid_gb_of(session, child, current, used_gb=child_use.used_gb, sold_bytes=child_use.sold_bytes)
         charge = await buy_share(
             session, parent, family.child_admin, gb=share.gb, paid_gb=paid_gb, purchase=purchase
         )

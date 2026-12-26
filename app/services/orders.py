@@ -99,8 +99,8 @@ from app.services.provision_gate import (
     ProvisionError,
     assert_provision_create,
     assert_provision_renew,
-    hold_limit_change,
     hold_plan_create,
+    hold_user_change,
     settle_failed_hold,
     template_limit_if_gated,
 )
@@ -110,8 +110,8 @@ from app.services.volume_allocation import (
     VolumeAllocationError,
     assert_shop_may_sell,
     assert_volume_delta_allowed,
+    grant_volume_hold,
     is_hard_panel_rejection,
-    release_volume_hold,
 )
 from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
 from app.services.shop_scope import payment_shop_id
@@ -3018,8 +3018,8 @@ async def deliver_order(
 
         order.service_id = services[0].id if services else None
         order.status = OrderStatus.DELIVERED.value
-        # The services now carry the volume; drop the hold and settle the charge in the same commit.
-        await release_volume_hold(session, volume_hold)
+        # The panel has the volume: its hold and the charge settle in the same commit.
+        await grant_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
         # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
         is_sale = not is_gift_order(order)
@@ -3429,7 +3429,7 @@ async def _hold_renewal_volume(
     session: AsyncSession, order: Order, service: UserService, plan: Plan, pg, run: _RenewalRun,
     *, data_limit: int | None,
 ) -> HeldVolume | None:
-    """Hold the volume a renewal adds on top of the service's current limit."""
+    """Hold the volume a renewal adds to what the customer has left."""
     if not order.reseller_id:
         return None
     new_limit = data_limit
@@ -3438,9 +3438,10 @@ async def _hold_renewal_volume(
     elif new_limit is None:
         new_limit = 0
     try:
-        return await hold_limit_change(
-            session, shop_id=int(order.reseller_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=new_limit, key=f"renew:{int(order.id)}", audience="customer",
+        return await hold_user_change(
+            session, pg, int(service.pg_user_id), shop_id=int(order.reseller_id), new_limit=new_limit,
+            # A template, and an old order that asks for it, may set the usage back to zero.
+            resets_usage=run.snapshot is None, key=f"renew:{int(order.id)}", audience="customer",
         )
     except ProvisionError as e:
         raise ValueError(e.message) from e
@@ -3513,7 +3514,7 @@ async def apply_renewal(
         _record_renewed_service(service, plan, pg_user, run, data_limit=data_limit, expire=expire)
         order.status = OrderStatus.DELIVERED.value
         order.service_mutation_pending = False
-        await release_volume_hold(session, volume_hold)
+        await grant_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
         await open_followup(session, FollowupKind.DELIVERY, int(order.id))
         await session.commit()

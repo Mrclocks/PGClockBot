@@ -4,7 +4,7 @@ One worker holds the job's lease. Before each call the step and every user's val
 When the answer is lost the step is not repeated blindly: after ``VERIFY_AFTER`` its users are read again and their
 values tell whether the change arrived. The panel changes a step in one transaction, so one user speaks for all.
 Users whose service is frozen or held are left out of a time or volume change, because the resume writes back the
-values it saved.
+values it saved. So are the users of a shop that has no room for more volume (``pg_bulk_volume``).
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from app.services.pg_bulk_jobs import (
     panel_params,
     saved_ids,
 )
+from app.services.pg_bulk_volume import gives_volume, grant_step, hold_step, release_step
 from app.services.service_freeze_guard import frozen_pg_user_ids
 from app.services.service_hold_guard import OPEN_STATUSES as OPEN_HOLD_STATUSES
 
@@ -201,10 +202,14 @@ def _arrived(job: PgBulkJob, before: Mapping[int, int], now: Mapping[int, int]) 
     return None if same == moved else moved
 
 
-async def _live_values(pg: Any, job: PgBulkJob, ids: list[int]) -> dict[int, int]:
+async def _live_users(pg: Any, ids: list[int]) -> dict[int, dict[str, Any]]:
     users = as_list(await _ask(pg.list_users_by_ids(ids)), "users")
     wanted = set(ids)
-    return {int(user["id"]): _present(job, user) for user in users if int(user.get("id") or 0) in wanted}
+    return {int(user["id"]): user for user in users if int(user.get("id") or 0) in wanted}
+
+
+async def _live_values(pg: Any, job: PgBulkJob, ids: list[int]) -> dict[int, int]:
+    return {uid: _present(job, user) for uid, user in (await _live_users(pg, ids)).items()}
 
 
 async def _close_step(
@@ -227,11 +232,15 @@ async def _close_step(
         await session.commit()
 
 
-async def _show_new_values(factory: SessionFactory, job: PgBulkJob, before: Mapping[int, int]) -> None:
+async def _show_new_values(
+    factory: SessionFactory, job: PgBulkJob, step: PgBulkStep, before: Mapping[int, int]
+) -> None:
     """Keep the bot's own copy of time and volume in step with the panel."""
     if job.kind in GROUP_KINDS:
         return
     async with factory() as session:
+        if gives_volume(job):
+            await grant_step(session, step)
         services = await session.scalars(select(UserService).where(UserService.pg_user_id.in_(before)))
         for service in services:
             value = before[int(service.pg_user_id)] + job.amount
@@ -247,7 +256,7 @@ async def _show_new_values(factory: SessionFactory, job: PgBulkJob, before: Mapp
 
 
 async def _step_applied(factory: SessionFactory, job: PgBulkJob, step: PgBulkStep, before: dict[int, int]) -> None:
-    await _show_new_values(factory, job, before)
+    await _show_new_values(factory, job, step, before)
     await _close_step(factory, job, step, state="done", changed=len(before))
 
 
@@ -261,6 +270,14 @@ async def _move_step(factory: SessionFactory, step: PgBulkStep, *, source: str, 
         return result.rowcount == 1
 
 
+async def _take_back(factory: SessionFactory, step: PgBulkStep) -> None:
+    """The panel changed nothing: the step waits to be sent again, and its volume is free."""
+    async with factory() as session:
+        await release_step(session, step)
+        await session.commit()
+    await _move_step(factory, step, source="sending", state="pending", before=None, sent_at=None)
+
+
 def _panel_call(pg: Any, job: PgBulkJob, ids: list[int]) -> Any:
     if job.kind in GROUP_KINDS:
         return pg.bulk_change_groups(ids, saved_ids(job.group_ids), add=job.kind == KIND_GROUPS_ADD)
@@ -269,12 +286,19 @@ def _panel_call(pg: Any, job: PgBulkJob, ids: list[int]) -> Any:
 
 async def _send(factory: SessionFactory, pg: Any, job: PgBulkJob, step: PgBulkStep) -> None:
     ids = saved_ids(step.user_ids)
-    values = await _live_values(pg, job, ids)
+    users = await _live_users(pg, ids)
     left_out: set[int] = set()
     if job.kind not in GROUP_KINDS:
         async with factory() as session:
             left_out = await _untouchable(session, ids)
-    before = {uid: value for uid, value in values.items() if _would_change(job, value) and uid not in left_out}
+    before = {
+        uid: value for uid, user in users.items()
+        if uid not in left_out and _would_change(job, value := _present(job, user))
+    }
+    if before and gives_volume(job):
+        async with factory() as session:
+            no_room = await hold_step(session, job, step, [users[uid] for uid in before])
+        before = {uid: value for uid, value in before.items() if uid not in no_room}
     if not before:
         await _close_step(factory, job, step, state="done")
         return
@@ -283,7 +307,7 @@ async def _send(factory: SessionFactory, pg: Any, job: PgBulkJob, step: PgBulkSt
     try:
         await _ask(_panel_call(pg, job, list(before)))
     except _Refused:
-        await _move_step(factory, step, source="sending", state="pending", before=None, sent_at=None)
+        await _take_back(factory, step)
         raise
     await _step_applied(factory, job, step, before)
 
@@ -299,7 +323,7 @@ async def _settle(factory: SessionFactory, pg: Any, job: PgBulkJob, step: PgBulk
     elif arrived is None:
         await _close_step(factory, job, step, state="uncertain", uncertain=len(before))
     else:
-        await _move_step(factory, step, source="sending", state="pending", before=None, sent_at=None)
+        await _take_back(factory, step)
     return True
 
 

@@ -52,6 +52,7 @@ from app.services.pasarguard import (
 )
 from app.services.payg_gate import (
     reset_with_charge,
+    switch_user_on,
 )
 from app.services.redact import user_safe_error
 from app.services.subscription_link_store import LinkScope, store_revoked_link
@@ -733,7 +734,7 @@ async def pg_en(
         return
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
-        user = await gate.pg_client.set_disabled_by_id(uid, False)
+        user = await switch_user_on(session, gate.staff, pg=gate.pg_client, pg_user_id=uid)
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_enable", reason=reason, targets=targets
         )

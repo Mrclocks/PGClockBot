@@ -25,12 +25,14 @@ from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import format_toman, parse_expire
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
+from app.services.provision_gate import ProvisionError, hold_user_change
 from app.services.service_emergency_settings import SHOPS_KEY, EmergencyPolicy, emergency_policy
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_scope import service_shop_id
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
 from app.services.switched_off import SERVICE_OFF, is_switched_off
 from app.services.users import get_setting
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, release_volume_hold
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 
 logger = logging.getLogger(__name__)
@@ -288,6 +290,33 @@ async def _reclaim(session: AsyncSession, row: ServiceEmergency, *, actor: str, 
     return token
 
 
+async def _hold_gift(session: AsyncSession, row: ServiceEmergency, target_limit: int | None) -> HeldVolume | None:
+    """Hold the gift's volume in the shop's limit; without room the request keeps its state.
+
+    One key per request: a retry of a lost answer replaces the hold of the first try.
+    """
+    if target_limit is None or row.shop_id is None:
+        return None
+    service = await session.get(UserService, int(row.service_id))
+    if service is None or service.is_cancelled or not service.pg_user_id:
+        return None  # ``_apply`` closes such a request.
+    try:
+        return await hold_user_change(
+            session, await _panel(session, row.shop_id), int(service.pg_user_id), shop_id=int(row.shop_id),
+            new_limit=int(target_limit), key=charge_key(int(row.id)),
+        )
+    except ProvisionError as exc:
+        raise EmergencyError(exc.message) from exc
+
+
+async def _drop_unclaimed_hold(session: AsyncSession, row: ServiceEmergency, hold: HeldVolume | None) -> None:
+    """Free the hold of a request that is still waiting; one that another staff member took keeps it."""
+    await session.refresh(row)
+    if row.status == STATUS_PENDING:
+        await release_volume_hold(session, hold)
+        await session.commit()
+
+
 async def _write_panel(session: AsyncSession, row: ServiceEmergency, service: UserService) -> None:
     payload: dict[str, object] = {"status": "active"}
     if row.target_expire is not None:
@@ -316,7 +345,8 @@ async def _finish(session: AsyncSession, row: ServiceEmergency, token: str, *, s
     await session.refresh(row)
 
 
-async def _apply(session: AsyncSession, row: ServiceEmergency, token: str, now: datetime) -> ServiceEmergency:
+async def _apply(session: AsyncSession, row: ServiceEmergency, token: str, now: datetime,
+                 hold: HeldVolume | None) -> ServiceEmergency:
     service = await session.get(UserService, int(row.service_id))
     if service is None or service.is_cancelled or not service.pg_user_id:
         await _finish(session, row, token, status=STATUS_REJECTED, now=now, note="سرویس دیگر وجود ندارد")
@@ -326,6 +356,7 @@ async def _apply(session: AsyncSession, row: ServiceEmergency, token: str, now: 
         await _write_panel(session, row, service)
     except PasarGuardError as exc:
         if exc.status_code == 404:
+            await release_volume_hold(session, hold)
             await _finish(session, row, token, status=STATUS_REJECTED, now=now, note="کاربر در پنل پیدا نشد")
             await _refund_charge(session, row)
             return row
@@ -336,6 +367,7 @@ async def _apply(session: AsyncSession, row: ServiceEmergency, token: str, now: 
         raise EmergencyError("نتیجهٔ پنل نامشخص است؛ درخواست برای تلاش دوباره نگه داشته شد") from exc
     if row.target_expire:
         service.quota_expire_at = datetime.fromtimestamp(int(row.target_expire), tz=timezone.utc)
+    await grant_volume_hold(session, hold)
     await _finish(session, row, token, status=STATUS_APPLIED, now=now)
     return row
 
@@ -352,17 +384,23 @@ async def approve_emergency(
     if row.status == STATUS_REJECTED:
         raise EmergencyError("این درخواست رد شده است")
     if row.status in (STATUS_REVIEW, STATUS_APPLYING):
+        hold = await _hold_gift(session, row, row.target_data_limit)
         token = await _reclaim(session, row, actor=actor, now=now)
         await session.refresh(row)
-        return await _apply(session, row, token, now)
+        return await _apply(session, row, token, now, hold)
     service = await session.get(UserService, int(row.service_id))
     if service is None or not service.pg_user_id:
         raise EmergencyError("سرویس یافت نشد")
     targets = compute_targets(await _read_panel(session, service, shop_id), gb=row.gb, hours=row.hours, now=now)
-    token = await _claim(session, row, targets=targets, actor=actor,
-                         policy=await desk_policy(session, ui, shop_id), now=now)
+    hold = await _hold_gift(session, row, targets[1])
+    try:
+        token = await _claim(session, row, targets=targets, actor=actor,
+                             policy=await desk_policy(session, ui, shop_id), now=now)
+    except EmergencyError:
+        await _drop_unclaimed_hold(session, row, hold)
+        raise
     await session.refresh(row)
-    return await _apply(session, row, token, now)
+    return await _apply(session, row, token, now, hold)
 
 
 async def reject_emergency(

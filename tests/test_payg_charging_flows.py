@@ -200,10 +200,11 @@ class ResetTests(DeliveryCase):
         self.assertEqual([c.status for c in await self.charges()], ["settled", "refunded"])
 
     async def test_platform_staff_reset_is_never_charged(self) -> None:
-        panel = SimpleNamespace(get_user_by_id=AsyncMock(), reset_user_by_id=AsyncMock(return_value={}))
+        user = {"id": 901, "username": "c1", "data_limit": 20 * GB, "admin": {"username": "root"}}
+        panel = SimpleNamespace(get_user_by_id=AsyncMock(return_value=user), reset_user_by_id=AsyncMock(return_value={}))
         async with self.Session() as session:
             await reset_with_charge(session, {"role": "admin"}, pg=panel, pg_user_id=901, now_ts=1)
-        panel.get_user_by_id.assert_not_awaited()
+        panel.reset_user_by_id.assert_awaited_once_with(901)
         self.assertEqual(await self.wallet_now(), 50_000)
 
 

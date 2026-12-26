@@ -66,6 +66,7 @@ from app.services.representative_shares import (
 )
 from app.services.volume_allocation import is_hard_panel_rejection
 from app.services.volume_allocation_cascade import assert_child_growth_fits, assert_parent_has_room, parent_shop_of
+from app.services.volume_count import forget_recent_count
 
 logger = logging.getLogger(__name__)
 
@@ -1223,6 +1224,8 @@ async def renew_subscription(
             await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
+    if timed:
+        await forget_recent_count(session, [sub.pg_username, *await child_admins_of(session, sub.pg_username)])
     await session.commit()
     if snapshot.access_status == STATUS_EXPIRED:
         await _sync_shop_bot(session, sub.pg_username)

@@ -15,12 +15,14 @@ from app.services.pg_admin_subscription import (
     get_subscription,
     renew_subscription,
 )
+from app.services.provision_gate import ProvisionError, hold_create_volume
 from app.services.representative_limits import push_pending_limits
 from app.services.representative_share_changes import load_family, take_back_unsold
 from app.services.representative_shares import Share, ShareError
 from app.services.reseller_capacity import buy_extra_gb
 from app.services.reseller_package import package_overview, renew_package
 from app.services.volume_allocation import ceiling_bytes_for_profile, gated_allocations
+from app.services.volume_count import recount_now
 from tests.test_representative_shares import FamilyCase as _FamilyCase
 
 TIMEOUT = PasarGuardError("timeout")
@@ -96,6 +98,18 @@ class RenewalTests(HandAddedCase):
         self.assertEqual(self.limits("rep"), (150, 25))
         self.assertEqual(await self.wallet(), 100_000 - 3 * 1000)
         self.assertEqual(await self.total("rep"), Share(100, 10))
+
+    async def test_the_new_period_can_be_sold_at_once_though_a_count_was_just_made(self) -> None:
+        self.panel.admins["rep"]["used_traffic"] = 90 * GB
+        async with self.Session() as session:
+            await recount_now(session, self.parent.shop_id)
+            with self.assertRaises(ProvisionError):
+                await hold_create_volume(session, shop_id=self.parent.shop_id, data_limit=50 * GB, key="before")
+        await self.renew()
+        async with self.Session() as session:
+            self.assertIsNotNone(
+                await hold_create_volume(session, shop_id=self.parent.shop_id, data_limit=50 * GB, key="after")
+            )
 
     async def test_a_part_of_a_gigabyte_is_kept_to_the_byte(self) -> None:
         self.panel.admins["rep"]["data_limit"] = 150 * GB + 7
@@ -216,6 +230,7 @@ class SaleTests(HandAddedCase):
         async with self.Session() as session:
             (await session.get(ResellerProfile, self.parent.profile_id)).allow_volume_oversell = False
             await session.commit()
+            await recount_now(session, self.parent.shop_id)
             rows = {sid: ceiling // GB for sid, _sold, ceiling in await gated_allocations(session)}
             live = await gated_allocations(session, admins=await self.panel.get_admins())
         self.assertEqual(rows[self.parent.shop_id], 100)
@@ -299,7 +314,7 @@ class FamilyTests(HandAddedCase):
         await self.set_share(50, 5)
         async with self.Session() as session:
             self.assertEqual(await read_hand_added(session, self.panel, "rep"), HandAdded())
-        self.assertEqual(await self.ceiling_gb(self.parent), 100)
+        self.assertEqual(await self.ceiling_gb(self.parent), 50)
         self.panel.refuse.clear()
         await self.set_share(45, 5)
         self.assertEqual((self.panel.gb("rep"), self.panel.gb("sub")), (55, 45))

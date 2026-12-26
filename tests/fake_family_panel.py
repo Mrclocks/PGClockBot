@@ -50,6 +50,43 @@ class FakeFamilyPanel:
         rows = [dict(user) for user in self.customers if user["admin"] == admin]
         return {"users": rows[offset:offset + limit], "total": len(rows)}
 
+    def customer(self, user_id: int) -> dict[str, Any]:
+        return next(user for user in self.customers if user["id"] == int(user_id))
+
+    def use(self, user_id: int, gb: int) -> None:
+        """The customer uses traffic; the admin's own counter grows with it and never shrinks."""
+        user = self.customer(user_id)
+        user["used_traffic"] += gb * GB
+        self.admins[user["admin"]]["used_traffic"] += gb * GB
+
+    async def get_user_by_id(self, user_id: int, **_kwargs: Any) -> dict[str, Any]:
+        found = [dict(user) for user in self.customers if user["id"] == int(user_id)]
+        if not found:
+            raise PasarGuardError("User not found", 404)
+        if found[0]["admin"] in self.unreadable:
+            raise PasarGuardError("timeout")
+        return found[0]
+
+    async def _write_customer(self, user_id: int, values: dict[str, Any]) -> dict[str, Any]:
+        """``refuse`` and ``lose_answer`` hold the errors of a customer's writes under ``u<id>``."""
+        name = f"u{user_id}"
+        if name in self.refuse:
+            raise self.refuse[name]
+        self.customer(user_id).update(values)
+        self.writes.append((name, dict(values)))
+        if name in self.lose_answer:
+            raise self.lose_answer.pop(name)
+        return dict(self.customer(user_id))
+
+    async def modify_user_by_id(self, user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._write_customer(user_id, payload)
+
+    async def reset_user_by_id(self, user_id: int) -> dict[str, Any]:
+        return await self._write_customer(user_id, {"used_traffic": 0, "status": "active"})
+
+    async def set_disabled_by_id(self, user_id: int, disabled: bool) -> dict[str, Any]:
+        return await self._write_customer(user_id, {"status": "disabled" if disabled else "active"})
+
     def gb(self, username: str) -> int:
         return int(self.admins[username]["data_limit"] or 0) // GB
 
