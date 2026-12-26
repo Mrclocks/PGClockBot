@@ -40,6 +40,7 @@ LAYOUT_DEFECTS = {
     "PAD": "one.style.paddingInline = '12px'",
     "OUTSIDE": "row.style.marginInline = '-24px'; row.style.width = '420px'",
     "PAIR": "second.firstElementChild.style.cssText = 'display:block;height:40px'",
+    "INK": "save.insertAdjacentHTML('afterend', '<button style=\"height:46px\">بیشتر</button>')",
     "INSET": "second.lastElementChild.style.paddingInline = '4px'",
 }
 LABEL_DEFECTS = {
@@ -97,6 +98,15 @@ class UiAuditMeasureTests(unittest.TestCase):
         behind = "note.style.fontSize = '14px'; document.getElementById('window').classList.add('open');"
         self.assertEqual(self._found(behind), [])
         self.assertEqual({found["rule"] for found in self._found(behind + "inside.style.height = '40px'")}, {"HEIGHT"})
+
+    def test_a_menu_with_one_action_is_reported_unless_the_action_is_dangerous(self) -> None:
+        menu = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\" data-page-more-rows>%s</div>')"
+        rows = {name: f'<button class=\\"btn{cls}\\" style=\\"height:48px\\">گزینه</button>'.replace('\\\\"', '"')
+                for name, cls in (("plain", ""), ("danger", " btn-danger"), ("settings", " page-settings-row"))}
+        rules = {name: "MENU" in {found["rule"] for found in self._found(menu % body)} for name, body in (
+            ("one", rows["plain"]), ("two", rows["plain"] * 2), ("danger", rows["danger"]),
+            ("one and the settings", rows["plain"] + rows["settings"]))}
+        self.assertEqual(rules, {"one": True, "two": False, "danger": False, "one and the settings": True})
 
     def _moved(self, late: str) -> list[dict[str, str]]:
         page = self.browser.new_page(viewport={"width": 390, "height": 844})

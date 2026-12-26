@@ -151,17 +151,25 @@
 </div>
 {%- endmacro %}
 
-{# Rows that lead to a neighbour page, above a list («گزارش قطعی» on the tickets page): never a second tab strip.
-   ``rows`` are dicts with label, href, icon and an optional value shown at the end of the row. #}
+{# Rows above a list that lead somewhere: to a neighbour page («گزارش قطعی» on the tickets page) or to a window about
+   the same list. Never a second tab strip, never a «⋯» with one option. ``rows`` are dicts with label, icon, an
+   optional value shown at the end of the row, and href or modal (the id of the window). #}
 {% macro page_links(rows) -%}
 {%- if rows %}
 <div class="ds page-links"><div class="hub-list">
   {%- for row in rows %}
-  <a class="hub-row" href="{{ row.href }}">{{ icon_tile(row.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
-    {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+  {%- set tag = 'button' if row.modal else 'a' %}
+  <{{ tag }} class="hub-row"{% if row.modal %} type="button" data-modal-open="{{ row.modal }}"{% else %} href="{{ row.href }}"{% endif %}>{{ icon_tile(row.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></{{ tag }}>
   {%- endfor %}
 </div></div>
 {%- endif %}
+{%- endmacro %}
+
+{# The row under a list for the one job done to all of it («اتصال مجدد» of every node): what it is about, and its
+   button. Used inside the form it sends: ``<form class="ds page-act">``. #}
+{% macro page_act(icon_name, label, button) -%}
+<div class="hub-list"><div class="hub-row">{{ icon_tile(icon_name, 'gray', 'hub-ico') }}<span class="hub-text"><span class="hub-label">{{ label }}</span></span><button type="submit" class="btn btn-sm btn-ghost">{{ button }}</button></div></div>
 {%- endmacro %}
 
 {# Search and «روشن / خاموش» for a list that is already whole on the page (list-find.js). ``target`` is the id of the

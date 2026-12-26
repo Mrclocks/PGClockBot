@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.finance_tabs import SETTINGS_VIEW
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_store_sections, marketing_sections
+from app.services.mobile_bar import DEFAULT_LOOK
 from app.services.nav_areas import (
     PG_STRUCTURE_HREF,
     SETTINGS_LIST_HREF,
@@ -45,7 +46,7 @@ def nav_for_request(request: Request, staff: dict[str, Any]) -> PanelNav:
         is_owner=bool(is_explicit_owner_staff(staff)),
         marketing_sections=marketing_sections(staff),
         tool_sections=tool_sections(staff),
-        bar_order=getattr(request.state, "mobile_bar_order", ()),
+        bar_order=getattr(request.state, "bar_look", DEFAULT_LOOK).order,
         path=request.url.path,
         tab=_open_tab(request),
     )

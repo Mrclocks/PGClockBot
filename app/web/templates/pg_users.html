@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu %}
+{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_fragment_modal %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
@@ -27,11 +27,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 {% call(slot) page_header('user', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('ساخت کاربر') }}</button>
-  {%- elif slot == 'more' and can_run_bulk %}
-  <a class="btn btn-ghost" href="/pg/users/bulk">{{ icon('sliders', 'more-ico') }}عملیات گروهی</a>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{% if can_run_bulk %}{{ page_links([{'label': 'عملیات گروهی', 'icon': 'sliders', 'href': '/pg/users/bulk'}]) }}{% endif %}
 <div class="card card-flush">
   <form method="get" action="/pg/users" class="search-bar">
     {% for name, value in [('status', query.status), ('group', query.group), ('admin', query.admin), ('sort', query.sort if query.sort != 'n' else '')] if value %}

@@ -49,5 +49,15 @@
     <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
   </div>
 </form>
+<form method="post" action="/resellers/roles/safe" class="settings-group"
+      data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
+      data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <h2 class="hub-group-title">نقش نماینده در پاسارگارد</h2>
+  <div class="card form-stack">
+    <p class="muted">نقش آمادهٔ «نماینده» فقط به کاربران خود نماینده دسترسی دارد. آن را در پلن نمایندگی یا هنگام ساخت نماینده انتخاب کنید.</p>
+    <button class="btn btn-ghost btn-block" type="submit">{{ icon('shield-check', 'btn-ico') }}ساخت نقش امن نماینده</button>
+  </div>
+</form>
 </div>
 {% endblock %}

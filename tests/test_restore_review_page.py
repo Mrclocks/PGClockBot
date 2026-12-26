@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -61,6 +62,8 @@ def test_the_page_draws_every_question_and_offers_its_answers():
     for choice in ("rebuild", "keep", "grace", "cut", "done", "again"):
         assert f'name="choice" value="{choice}"' in html
     assert "<bdi><b></bdi>" not in html
+    assert 'id="page-more"' not in html
+    assert re.search(r'<form method="post" action="/restore-review/finish" data-confirm="[^"]+"[^>]*class="ds page-act">', html)
 
 
 def test_without_a_review_the_page_leads_home(client):

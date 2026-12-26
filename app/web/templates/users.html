@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, page_header, act_label, table_select_head, table_select_cell, list_select_button, table_bulk_bar, empty_state, search_submit, nav_tabs, filter_menu %}
+{% from "macros.html" import person_tag, page_header, act_label, table_select_head, table_select_cell, list_select_button, table_bulk_bar, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
 {% from "_edit_window.html" import edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
@@ -28,18 +28,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'کاربران ربات', settings=nav.settings_of('users') if nav is defined and nav else none, settings_label='تنظیمات مشتری و سرویس') %}
   {%- if slot == 'primary' and provision %}
   <button type="button" class="btn" data-modal-open="modal-user-create">{{ act_label('کاربر جدید') }}</button>
-  {%- elif slot == 'more' %}
-  {%- if ops and flt != 'all' and bulk_count > 0 %}
-  <button type="button" class="btn btn-ghost"
-          data-modal-open="modal-users-bulk"
-          data-bulk-count="{{ bulk_count }}">{{ icon('megaphone', 'more-ico') }}پیام به {{ bulk_count | num }} کاربر این فیلتر</button>
-  {%- endif %}
-  {%- if can_hold_services|default(false) %}
-  <a class="btn btn-ghost" href="/services/held">{{ icon('power', 'more-ico') }}سرویس‌های غیرفعال‌شده</a>
-  {%- endif %}
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
+{%- set list_links = [] %}
+{%- if ops and flt != 'all' and bulk_count > 0 %}{% set _ = list_links.append({'label': 'پیام به ' ~ (bulk_count | num) ~ ' کاربر این فیلتر', 'icon': 'megaphone', 'modal': 'modal-users-bulk'}) %}{% endif %}
+{%- if held_services|default(0) %}{% set _ = list_links.append({'label': 'سرویس‌های غیرفعال‌شده', 'icon': 'power', 'href': '/services/held', 'value': held_services | num}) %}{% endif %}
+{{ page_links(list_links) }}
 {# flash_ok / flash_err rendered once in base.html (above title) #}
 
 

@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import ResellerProfile
 from app.services import home_overview
-from app.services.authz import authz_from_staff, can_shop
 from app.services.secret_box import reveal_bot_token
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.bot_links import bot_deep_link, normalize_bot_username
@@ -32,8 +31,6 @@ QUICK_LINKS: tuple[tuple[str, str], ...] = (
     ("gift", "کد هدیه"),
 )
 START_PAYLOAD_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
-PLATFORM_LINKS_PAGE = "/settings?tab=links"
-SHOP_LINKS_PAGE = "/shop-settings?tab=links"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,15 +98,6 @@ def gift_code_link(bot_username: str | None, code: str) -> str | None:
 def staff_links_shop(staff: dict) -> int | None:
     """The shop whose bot a staff member's links point at (None = platform)."""
     return None if is_platform_admin(staff) else shop_owner_id(staff)
-
-
-def quick_links_page(staff: dict | None) -> str | None:
-    """The settings page with the quick links, when this staff member may open it."""
-    if not staff:
-        return None
-    if is_platform_admin(staff):
-        return PLATFORM_LINKS_PAGE
-    return SHOP_LINKS_PAGE if can_shop(authz_from_staff(staff), "shop_settings") else None
 
 
 async def build_magic_links_context(session: AsyncSession, staff: dict) -> dict[str, Any]:
