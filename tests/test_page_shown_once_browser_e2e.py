@@ -53,6 +53,15 @@ def _reload_with_late(script: str, delay_ms: int) -> Callable[[Page], dict]:
     return steps
 
 
+def _chart_heights(page: Page) -> tuple[list[float], list[float]]:
+    """Heights of the chart cards as the server sent them, and once the script has drawn them."""
+    read = "() => [...document.querySelectorAll('[data-sales-chart]')].map((el) => Math.round(el.getBoundingClientRect().height))"
+    after = page.evaluate(read)
+    page.route("**/sales-chart.js*", lambda route: route.abort())
+    page.reload()
+    return page.evaluate(read), after
+
+
 class PageShownOnceTests(RoutesHarness):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -124,3 +133,11 @@ class PageShownOnceTests(RoutesHarness):
                 self.assertNotIn("<strong>۰</strong>", page)
                 self.assertIn('class="wait', page)
                 self.assertRegex(page, r'<div class="sr-only" id="panel-widget-status"')
+
+    async def test_a_chart_has_its_final_height_before_it_is_drawn(self) -> None:
+        response = await self.call(OWNER_SESSION, "GET", "/finance?tab=reports")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("data-sales-chart", response.text)
+        before, after = await asyncio.to_thread(_drive, response.text, _chart_heights, 1280)
+        self.assertGreater(len(before), 1)
+        self.assertEqual(before, after)
