@@ -45,7 +45,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.service_cleanup import eligible_clauses
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, HoldMark, assert_service_not_admin_held
 from app.services.service_hold_runner import process_unfinished_holds
-from app.services.service_holds import list_held_services, release_service, staff_hold_rows, hold_service
+from app.services.service_holds import count_held_services, list_held_services, release_service, staff_hold_rows, hold_service
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -345,7 +345,10 @@ class ScopeTests(ServiceHoldHarness):
         async with self.Session() as session:
             lines, _ = await list_held_services(session, shop_staff(SHOP_B))
             mine, _ = await list_held_services(session, shop_staff(SHOP_A))
+            counts = [await count_held_services(session, staff) for staff in
+                      (OWNER, shop_staff(SHOP_A), shop_staff(SHOP_B), shop_staff(SHOP_A, perms=["customer_services"]))]
         self.assertEqual((lines, [line.service_id for line in mine]), ([], [1]))
+        self.assertEqual(counts, [1, 1, 0, 0], "the row of the users page counts exactly the list it opens")
         self.assertEqual(self.panel.users[501]["status"], "disabled")
 
     async def test_a_shop_cannot_lift_the_owners_hold(self) -> None:

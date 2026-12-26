@@ -18,7 +18,6 @@ from app.services.quick_links import (
     QuickLink,
     gift_code_link,
     quick_links,
-    quick_links_page,
     service_renew_link,
     service_renew_links,
     start_link,
@@ -54,18 +53,7 @@ class LinkTests(unittest.TestCase):
         self.assertIsNone(start_link("shop_bot", "renew\n1"))
 
 
-class PageAccessTests(unittest.TestCase):
-    def test_owner_and_shop_settings_staff_get_their_page(self) -> None:
-        self.assertEqual(quick_links_page(OWNER), "/settings?tab=links")
-        self.assertEqual(
-            quick_links_page({"role": "reseller", "bot_user_id": 5, "permissions": ["shop_settings"]}),
-            "/shop-settings?tab=links",
-        )
-
-    def test_staff_without_settings_permission_get_no_link(self) -> None:
-        self.assertIsNone(quick_links_page({"role": "reseller", "bot_user_id": 5, "permissions": ["orders"]}))
-        self.assertIsNone(quick_links_page(None))
-
+class SettingsRowTests(unittest.TestCase):
     def test_settings_list_describes_the_links_and_shows_them_first(self) -> None:
         self.assertIn("لینک", TAB_DESCRIPTIONS["links"])
         self.assertNotIn("کانال", TAB_DESCRIPTIONS["links"])

@@ -5,6 +5,7 @@
    reports what the design rules forbid. scripts/ui_audit_page.cjs holds the measurements:
      SCROLL horizontal scroll · LABEL a button label spilling or on two lines · CENTRE label off the middle
      HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side
+     MENU a single action behind «⋯» · INK a button without a colour of its own
      CONTRAST text under 4.5, in light and dark · WINDOW a control that opened nothing
      JUMP a page that moved while it was loading
    Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...'

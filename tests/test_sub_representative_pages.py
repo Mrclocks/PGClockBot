@@ -284,7 +284,9 @@ class OwnerTests(PagesCase):
         self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
         self.assertIn("ok=", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))
         self.assertEqual(self.panel.roles[5]["permissions"], {})
-        self.assertIn("ok=", self.said(await self.call(None, "POST", "/resellers/roles/safe")))
+        added = await self.call(None, "POST", "/resellers/roles/safe")
+        self.assertIn("ok=", self.said(added))
+        self.assertTrue(added.headers["location"].startswith("/resellers/settings?"), "back to the page of the button")
         self.panel.modify_admin_role = AsyncMock(side_effect=RuntimeError("secret detail"))
         self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
         self.assertNotIn("secret", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))

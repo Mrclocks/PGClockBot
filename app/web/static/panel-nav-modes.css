@@ -74,12 +74,7 @@
     padding: var(--dock-pad-in) var(--space-2_5) var(--dock-pad-in) var(--dock-pad-in);
     gap: var(--space-1);
     border-radius: var(--control-radius);
-    /* Open, the clip reaches past the capsule so its shadow is not cut; folded, it is the logo circle. */
-    clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4)));
-    transition:
-      clip-path var(--motion-med) var(--ease-standard),
-      opacity var(--motion-fast) var(--ease-out),
-      visibility 0s linear 0s;
+    transition: opacity var(--motion-fast) var(--ease-out), visibility 0s linear 0s;
   }
   a.topbar-brand:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--control-radius); }
   .topbar-brand .brand-logo { flex: 0 0 auto; width: var(--dock-inner); height: var(--dock-inner); border-radius: 50%; }
@@ -90,7 +85,6 @@
     gap: var(--space-hair);
     height: var(--dock-inner);
     min-width: 0;
-    transition: opacity var(--motion-fast) var(--ease-out);
   }
   .topbar-brand-text strong {
     overflow: hidden;
@@ -102,60 +96,6 @@
   }
   /* The release channel stays in the desktop sidebar; the header keeps the dot and the version. */
   .topbar .channel-badge { display: none; }
-  /* Folded while the page scrolls down (header-motion.js): the capsule closes to its logo circle from the right,
-     the name fades first, and the circle's own shadow (the clip cuts the capsule's) fades in under it. The header
-     keeps its height and the logo stays where it was, so nothing below moves. */
-  html.hdr-folded .topbar-brand { clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2)); }
-  html.hdr-folded .topbar-brand-text { opacity: 0; }
-  /* Keyboard focus opens it again: the clip would hide the focus ring with the name. */
-  html.hdr-folded .topbar-brand:focus-visible { clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4))); }
-  html.hdr-folded .topbar-brand:focus-visible .topbar-brand-text { opacity: 1; }
-  /* The folded circle is the capsule's left end: the capsule's own edge and top highlight run straight on into it
-     and leave its right half bare. Once the fold has closed they step aside and this ring draws the whole circle
-     edge and highlight from one source, so both halves match. Opening, the capsule's edge comes back at once. */
-  .topbar-brand::after {
-    content: "";
-    position: absolute;
-    top: calc(-1 * var(--dock-line));
-    left: calc(-1 * var(--dock-line));
-    box-sizing: border-box;
-    width: var(--dock-h);
-    height: var(--dock-h);
-    border: var(--dock-line) solid var(--dock-glass-line);
-    border-radius: 50%;
-    box-shadow: var(--dock-glass-highlight);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-out);
-  }
-  html.hdr-folded .topbar-brand:not(:focus-visible) {
-    border-color: transparent;
-    /* Only the inner highlight is dropped: the outer shadow is the folded circle's own layer (.topbar::before). */
-    box-shadow: none;
-    transition:
-      clip-path var(--motion-med) var(--ease-standard),
-      opacity var(--motion-fast) var(--ease-out),
-      visibility 0s linear 0s,
-      border-color 0s linear var(--motion-med),
-      box-shadow 0s linear var(--motion-med);
-  }
-  html.hdr-folded .topbar-brand:not(:focus-visible)::after { opacity: 1; transition: opacity 0s linear var(--motion-med); }
-  .topbar::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: var(--dock-h);
-    height: var(--dock-h);
-    border-radius: 50%;
-    box-shadow: var(--dock-shadow);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-out);
-  }
-  html.hdr-folded .topbar:has(.topbar-brand)::before { opacity: 1; transition-delay: var(--motion-fast); }
-  .topbar:has(.topbar-search:focus-within)::before,
-  .topbar:has(.topbar-search input:not(:placeholder-shown))::before { opacity: 0; transition-delay: 0s; }
   /* The search circle's glass and shadow: the field itself is clipped to the circle, which would cut both. */
   .topbar-search-glass {
     position: absolute;
@@ -228,12 +168,6 @@
 }
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
   .topbar-brand,
-  html.hdr-folded .topbar-brand:not(:focus-visible),
-  .topbar-brand-text,
-  .topbar-brand::after,
-  html.hdr-folded .topbar-brand:not(:focus-visible)::after,
-  .topbar::before,
-  html.hdr-folded .topbar:has(.topbar-brand)::before,
   .topbar-search-glass,
   .topbar .topbar-inbox { transition: none; }
 }
@@ -431,7 +365,7 @@
 }
 
 /* —— Phone bottom bar: a glass capsule with the panel's areas, shown exactly where the sidebar is not.
-   The same glass as the header shapes. While the page scrolls down it narrows to its icons (below). —— */
+   The same glass as the header shapes. It stays the size the owner chose: with names, or its icons alone. —— */
 /* .shell is laid out LTR and sets RTL back on .side and .main; the bar is its child too. */
 .bottom-dock { display: none; direction: rtl; }
 @media (max-width: 900px) {
@@ -467,7 +401,6 @@
     inset-inline: var(--dock-tuck-start, 0px) var(--dock-tuck-end, 0px);
     height: var(--dock-h);
     border-radius: var(--control-radius);
-    transition: inset-inline var(--motion-med) var(--ease-out);
   }
   .bottom-dock-bar {
     box-sizing: border-box;
@@ -506,7 +439,6 @@
       transform var(--motion-fast) var(--ease-standard);
   }
   .bottom-dock-item .nav-ico { width: var(--dock-ico); height: var(--dock-ico); }
-  .bottom-dock-item :is(.nav-ico, .nav-dot, .nav-count) { transition: transform var(--motion-med) var(--ease-out); }
   .bottom-dock-label {
     max-width: 100%;
     overflow: hidden;
@@ -514,7 +446,6 @@
     white-space: nowrap;
     font-size: var(--dock-label-fs);
     line-height: var(--dock-label-lh);
-    transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-med) var(--ease-out);
   }
   .bottom-dock-item.is-active {
     color: var(--sel-fg-nav);
@@ -534,21 +465,20 @@
   .bottom-dock-item:active { transform: scale(0.96); }
   .bottom-dock-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-  /* Folded while the page scrolls down (header-motion.js): the names fade, the icons grow into their place, and the
-     bar draws in to one square per icon. It keeps its height, so it still stands level with the assistant's circle
-     and the header; scrolling up opens it again. */
+  /* The compact bar (System settings → «ظاهر و برند»): larger icons without their names, one square each. It keeps
+     its height, so it stands level with the assistant's circle and the header. The names stay for screen readers. */
   .bottom-dock { --dock-count: 5; }
   .bottom-dock:not(:has(.bottom-dock-item:nth-child(5))) { --dock-count: 4; }
   .bottom-dock:not(:has(.bottom-dock-item:nth-child(4))) { --dock-count: 3; }
   .bottom-dock:not(:has(.bottom-dock-item:nth-child(3))) { --dock-count: 2; }
-  html.hdr-folded .bottom-dock {
+  .bottom-dock.is-compact {
     --dock-spare: max(0px, 100% - var(--dock-count) * var(--dock-slot) - 2 * var(--dock-pad));
     --dock-tuck-start: calc(var(--dock-spare) / 2);
     --dock-tuck-end: calc(var(--dock-spare) / 2);
   }
-  html.hdr-folded .bottom-dock-label { opacity: 0; transform: translateY(var(--space-0)); }
-  html.hdr-folded .bottom-dock-item .nav-ico { transform: translateY(var(--dock-drop)) scale(var(--dock-ico-grow)); }
-  html.hdr-folded .bottom-dock-item :is(.nav-dot, .nav-count) { transform: translate(calc(-1 * var(--space-0)), var(--space-hair)); }
+  .bottom-dock.is-compact .bottom-dock-label { opacity: 0; }
+  .bottom-dock.is-compact .nav-ico { transform: translateY(var(--dock-drop)) scale(var(--dock-ico-grow)); }
+  .bottom-dock.is-compact :is(.nav-dot, .nav-count) { transform: translate(calc(-1 * var(--space-0)), var(--space-hair)); }
 
   /* Out of the way while a modal is open or the on-screen keyboard is up; it slides fully below the
      screen edge, and only turns invisible once the slide has finished.
@@ -570,11 +500,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bottom-dock,
-  .bottom-dock::before,
-  .bottom-dock-bar,
-  .bottom-dock-item,
-  .bottom-dock-label,
-  .bottom-dock-item :is(.nav-ico, .nav-dot, .nav-count) { transition: none; }
+  .bottom-dock-item { transition: none; }
   .bottom-dock-item:active { transform: none; }
 }
 

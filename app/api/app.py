@@ -108,7 +108,7 @@ from app.services.message_buttons import target_groups as message_button_target_
 from app.services.message_variables import template_variable_specs
 from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.assistant_settings import button_visible as assistant_button_visible
-from app.services.mobile_bar import load_bar_order
+from app.services.mobile_bar import DEFAULT_LOOK, load_bar_look
 from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.panel_assets import asset_version, get_panel_asset_cache_key
 from app.services.panel_brand import (
@@ -373,7 +373,7 @@ def render(request: Request, name: str, context: dict | None = None, status_code
     ctx.setdefault("csp_nonce", nonce)
     ctx.setdefault("panel_brand", getattr(request.state, "panel_brand", None) or DEFAULT_BRAND)
     ctx.setdefault("panel_brand_css", BRAND_PRESET_CSS)
-    ctx.setdefault("mobile_bar_order", getattr(request.state, "mobile_bar_order", ()))
+    ctx.setdefault("bar_look", getattr(request.state, "bar_look", DEFAULT_LOOK))
     ctx.setdefault("assistant_button", getattr(request.state, "assistant_button", False))
     if "pwa_name" not in ctx:
         try:
@@ -859,8 +859,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         await recover_session(session)
         # Header brand of the shop this person works for (default on any failure).
         request.state.panel_brand = await brand_for_staff(session, user)
-        # The owner's page order for the phone bar (cached; the default order on any failure).
-        request.state.mobile_bar_order = await load_bar_order(session)
+        # The owner's page order and size of the phone bar (cached; the defaults on any failure).
+        request.state.bar_look = await load_bar_look(session)
         # The assistant's button is drawn for the owner, and only while the assistant is on.
         request.state.assistant_button = is_explicit_owner_staff(user) and await assistant_button_visible(session)
         finish_panel_authentication(request)

@@ -103,8 +103,8 @@
   :root { --asst-inline: var(--dock-side); --asst-bottom: var(--dock-bottom); }
   /* At the left end, with the bar giving up its width: one row of two shapes, 8 apart. */
   html:has(.asst-btn) .bottom-dock { inset-inline-end: calc(var(--dock-side) + var(--dock-h) + var(--space-1)); }
-  /* Folded, the bar draws in from the assistant's side and stays at its own end. */
-  html.hdr-folded:has(.asst-btn) .bottom-dock { --dock-tuck-start: 0px; --dock-tuck-end: var(--dock-spare); }
+  /* The compact bar gives up its spare width on the assistant's side and stays at its own end. */
+  html:has(.asst-btn) .bottom-dock.is-compact { --dock-tuck-start: 0px; --dock-tuck-end: var(--dock-spare); }
   /* Steps aside together with the bar. */
   body.modal-open .asst-btn,
   body:has(.ui-modal.open) .asst-btn,
