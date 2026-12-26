@@ -412,6 +412,11 @@
   text-decoration: none;
 }
 .card-rows > * + .card-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
+/* The one thing to do to the row above it, at the foot of the same box. */
+.card-row-act { display: flex; margin: 0; padding: 0 var(--card-pad) var(--card-pad); }
+.card-row-act > .btn { flex: 1; margin: 0; }
+.ds .btn.btn-pale { background: color-mix(in srgb, var(--brand) 13%, transparent); color: var(--brand-fg); --btn-fg: var(--brand-fg); box-shadow: none; }
+@media (hover: hover) { .ds .btn.btn-pale:hover { background: color-mix(in srgb, var(--brand) 20%, transparent); } }
 /* The line starts where the words do, past the icon. */
 .card-rows > * + .card-row:has(> .has-fact-ico)::before { inset-inline-start: calc(var(--card-pad) + var(--ico-md) + var(--space-1_5)); }
 :is(a, button).card-row { cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard); }

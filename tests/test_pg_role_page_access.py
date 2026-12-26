@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import update
 
+from app.api.pg_no_access import PgPagesUnavailable
 from app.db.models import ResellerProfile
+from app.services.pasarguard import PasarGuardError
 from app.services.pg_quota import PgQuotaError
 from app.services.provision_gate import ProvisionError
 from tests.test_pg_write_routes_authz import FORM, RecordingPanel, pg_write_paths
@@ -93,11 +95,44 @@ class PageAccessTests(PgRoleCase):
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["location"], "/pg")
 
-    async def test_a_role_with_no_panel_page_is_signed_out(self) -> None:
+    async def assert_told_and_still_signed_in(self, path: str, status: int, title: str) -> str:
+        response = await self.get(path)
+        self.assertEqual(response.status_code, status)
+        self.assertIn(title, response.text)
+        self.assertNotIn("session=", response.headers.get("set-cookie", ""))
+        self.assertIn('href="/home"', response.text)
+        self.assertNotIn('href="/logout"', response.text)
+        self.assertEqual((await self.get("/home")).status_code, 200)
+        return response.text
+
+    async def test_a_role_with_no_panel_page_is_told_so_and_stays_signed_in(self) -> None:
         self.use_role({})
-        response = await self.get("/pg/users")
-        self.assertEqual(response.status_code, 303)
-        self.assertEqual(response.headers["location"], "/logout")
+        for path in ("/pg", "/pg/users"):
+            with self.subTest(path=path):
+                await self.assert_told_and_still_signed_in(path, 403, "به این بخش دسترسی ندارید")
+
+    async def test_an_unreachable_panel_offers_a_retry_and_keeps_the_session(self) -> None:
+        self.use_role({"users": {"read": True}})
+        with patch("app.services.pasarguard.get_pg_for_reseller", AsyncMock(side_effect=PasarGuardError("10.0.0.7 down"))):
+            page = await self.assert_told_and_still_signed_in("/pg", 503, "اتصال به پاسارگارد برقرار نشد")
+        self.assertIn("تلاش دوباره", page)
+        self.assertNotIn("10.0.0.7", page)
+        self.assertEqual((await self.get("/pg")).status_code, 200)
+
+    async def test_a_role_that_cannot_be_read_counts_as_an_outage(self) -> None:
+        panel = self.use_role({"users": {"read": True}})
+        with patch.object(panel, "get_current_admin", AsyncMock(side_effect=PasarGuardError("timeout"))), \
+             patch("app.services.pg_staff_access.resolve_pg_role_id_for_admin", AsyncMock(return_value=None)):
+            await self.assert_told_and_still_signed_in("/pg", 503, "اتصال به پاسارگارد برقرار نشد")
+
+    async def test_a_shop_without_a_panel_account_is_told_it_is_not_linked(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(pg_admin_username=None))
+        await self.assert_told_and_still_signed_in("/pg", 403, "پاسارگارد وصل نیست")
+
+    def test_only_a_person_with_their_own_home_is_sent_there(self) -> None:
+        self.assertTrue(PgPagesUnavailable({"role": "reseller", "bot_user_id": 5}).has_home)
+        self.assertFalse(PgPagesUnavailable({"role": "principal", "org_depth": 1}).has_home)
 
 
 class UserActionTests(PgRoleCase):

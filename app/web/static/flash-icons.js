@@ -64,6 +64,8 @@
     module.exports = { drawIcon, drawWithin, onMutations };
     return;
   }
+  // For a message that is not a notice box: the same mark (settings-autosave.js, the upload answer of panel.js).
+  window.panelFlashIcon = (tone) => buildIcon(document, tone);
   drawWithin(document.documentElement);
   new MutationObserver(onMutations).observe(document.documentElement, {
     childList: true, subtree: true, attributes: true, attributeFilter: ["class"],

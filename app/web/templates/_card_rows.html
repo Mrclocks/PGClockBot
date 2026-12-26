@@ -31,6 +31,12 @@
 </div>
 {%- endmacro %}
 
+{# The one thing to do to the thing of this row, at the foot of its own box, so it cannot be read as the next one's. Pale while there is
+   no hurry, the main button when it is due. The caller puts the button in its form. #}
+{% macro card_row_act(label, icon_name, due=false, name='') -%}
+<button type="submit" class="btn{% if not due %} btn-pale{% endif %}"{% if name %} aria-label="{{ name }}"{% endif %}>{{ icon(icon_name, 'btn-ico') }}{{ label }}</button>
+{%- endmacro %}
+
 {# What can be done to the thing of a card, last in it: capsules side by side, two in a row at most. #}
 {% macro card_actions() -%}
 {%- set buttons = caller() -%}
