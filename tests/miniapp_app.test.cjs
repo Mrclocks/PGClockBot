@@ -240,7 +240,9 @@ test("buy opens a renew-style confirm sheet without a native dialog", async () =
   await settle();
   const posts = env.calls.filter((c) => c.method === "POST" && c.url === "/api/mini/buy");
   assert.equal(posts.length, 1);
-  assert.deepEqual(posts[0].body, { plan_id: 2, price: 1250000 });
+  const { request_key: requestKey, ...purchase } = posts[0].body;
+  assert.deepEqual(purchase, { plan_id: 2, price: 1250000 });
+  assert.match(requestKey, /^[0-9a-f]{32}$/);
   assert.deepEqual(nativeConfirms, [], "buy never uses a native confirm dialog");
 });
 
@@ -383,7 +385,9 @@ test("purchase with a lost response is never retried automatically", async () =>
   await settle();
   assert.equal(buys, 1);
   const posts = env.calls.filter((c) => c.method === "POST");
-  assert.deepEqual(posts[0].body, { plan_id: 2, price: 1250000 });
+  const { request_key: requestKey, ...purchase } = posts[0].body;
+  assert.deepEqual(purchase, { plan_id: 2, price: 1250000 });
+  assert.match(requestKey, /^[0-9a-f]{32}$/);
   assert.ok(env.calls.filter((c) => c.url === "/api/mini/me").length >= 2, "wallet is re-read after an unknown outcome");
   assert.equal(env.mini.app.state.view, "services");
 });

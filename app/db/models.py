@@ -349,6 +349,11 @@ class Order(Base):
     __table_args__ = (
         Index("uq_orders_renewal_request_key", "renewal_request_key", unique=True),
         Index("uq_orders_addon_request_key", "addon_request_key", unique=True),
+        # A buyer's repeated tap or retry finds the order it already made, never another buyer's.
+        Index(
+            "uq_orders_purchase_request_key", "user_id", "purchase_request_key", unique=True,
+            postgresql_where=text("purchase_request_key IS NOT NULL"),
+        ),
         Index("ix_orders_created_at", "created_at"),
         Index(
             "uq_orders_service_quota_mutation", "service_id", unique=True,
@@ -395,6 +400,8 @@ class Order(Base):
     renewal_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Mini App addon preview idempotency — same role as renewal_request_key for packs.
     addon_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Mini App purchase idempotency: one new-service order per buyer and key.
+    purchase_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Serialize quota changes and retain exclusion while a renewal needs review.
     service_mutation_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # When staff were told about a sale made outside the bot; claimed once, so a retry or

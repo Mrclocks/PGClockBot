@@ -1,4 +1,4 @@
-"""Mini App purchase extras: the required service name, staff free checkout and the code field.
+"""Mini App wallet purchase: one order per request, the required service name, staff free checkout and the code field.
 
 The same rules as the bot's payment screen, through the same services: a shop with
 ``custom_service_name`` (or the platform with its switch on) requires a name before
@@ -9,17 +9,28 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order
+from app.db.models import BotUser, Order, OrderStatus
 from app.services.custom_service_name import (
     NAME_REQUIRED,
+    name_order_at_checkout,
     name_step_enabled,
     normalize_service_name,
 )
+from app.services import orders
+from app.services.db_safe import rollback_quiet
+from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.miniapp_shop import MiniScope
+from app.services.purchase_requests import (
+    PurchaseInProgress,
+    create_purchase,
+    find_purchase,
+    parse_purchase_key,
+)
 from app.services.redact import user_safe_error
 from app.services.staff_free_checkout import deliver_staff_free_order, may_use_staff_free
 from app.services.users import on
@@ -83,6 +94,80 @@ async def check_buy_extras(
         normalize_service_name(service_name)
     except ValueError as exc:
         raise HTTPException(400, user_safe_error(exc)) from None
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseRequest:
+    """What the buyer confirmed; ``key`` is the same for every repeat of one purchase."""
+
+    plan_id: int
+    price: int | None
+    key: str | None
+    staff_free: bool
+    service_name: str | None
+
+
+def purchase_request(body: object) -> PurchaseRequest:
+    if not isinstance(body, dict):
+        raise HTTPException(400, "bad json")
+    try:
+        plan_id = int(body.get("plan_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "plan_id required") from None
+    try:
+        key = parse_purchase_key(body.get("request_key"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return PurchaseRequest(
+        plan_id=plan_id, price=body.get("price"), key=key, staff_free=is_staff_free_request(body),
+        service_name=service_name_field(body),
+    )
+
+
+async def purchase_already_made(
+    session: AsyncSession, ask: PurchaseRequest, *, user_id: int, shop_id: int | None
+) -> Order | None:
+    """The order a repeat of this request made; 409 while that one is still being delivered."""
+    try:
+        return await find_purchase(session, key=ask.key, user_id=user_id, shop_id=shop_id, plan_id=ask.plan_id)
+    except PurchaseInProgress as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+async def purchase(
+    session: AsyncSession, user: BotUser, ask: PurchaseRequest, *, shop_id: int | None, made: Order | None
+) -> Order:
+    """Pay and deliver one purchase, or answer with the order a repeat of it already delivered."""
+    if made is not None and made.status == OrderStatus.DELIVERED.value:
+        return made
+    user_id = int(user.id)
+    try:
+        order = made or await create_purchase(
+            session, key=ask.key, user_id=user_id, shop_id=shop_id, plan_id=ask.plan_id, expected_price=ask.price
+        )
+        await record_order_funnel(session, order, STEP_PAY_START, key=f"pay_start:order:{order.id}")
+        await name_order_at_checkout(session, order, buyer_id=user_id, raw=ask.service_name)
+        await session.refresh(user)
+        if ask.staff_free:
+            return await deliver_free(session, order, user)
+        return await orders.pay_with_wallet(session, order, user)
+    except ValueError as exc:
+        # A repeat that ran beside this one may have taken the order; then this is not a failed purchase.
+        await rollback_quiet(session)
+        try:
+            twin = await find_purchase(
+                session, key=ask.key, user_id=user_id, shop_id=shop_id, plan_id=ask.plan_id
+            )
+        except PurchaseInProgress as busy:
+            shown = busy if isinstance(exc, orders.OrderAlreadyClaimed) else exc
+            raise HTTPException(409, user_safe_error(shown)) from exc
+        except ValueError:
+            raise exc from None
+        if twin is not None and twin.status == OrderStatus.DELIVERED.value:
+            return twin
+        raise
 
 
 async def deliver_free(session: AsyncSession, order: Order, user: BotUser) -> Order:

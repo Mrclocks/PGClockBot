@@ -812,7 +812,9 @@ async def create_order(
     trial_telegram_id: int | None = None,
     expected_price: int | None = None,
     apply_automatic_discount: bool = True,
+    request_key: str | None = None,
 ) -> Order:
+    """``request_key`` belongs to one purchase; ``purchase_requests`` answers its repeats."""
     plan = await get_catalog_plan(session, plan_id)
     if not plan or not plan.is_active:
         raise ValueError("پلن یافت نشد")
@@ -858,6 +860,7 @@ async def create_order(
         amount=sale_price(plan),
         discount_amount=0,
         status=OrderStatus.PENDING.value,
+        purchase_request_key=request_key,
     )
     session.add(order)
     await session.flush()
@@ -1403,6 +1406,10 @@ _PAYABLE_ORDER_STATUSES = frozenset(
 )
 
 
+class OrderAlreadyClaimed(ValueError):
+    """Another request took the order between reading and claiming it."""
+
+
 async def _claim_payable_order(
     session: AsyncSession,
     order: Order,
@@ -1428,7 +1435,7 @@ async def _claim_payable_order(
         fresh = await session.get(Order, order_id)
         if fresh and fresh.status == OrderStatus.DELIVERED.value:
             return fresh
-        raise ValueError("این سفارش قابل پرداخت نیست")
+        raise OrderAlreadyClaimed("این سفارش قابل پرداخت نیست")
     await session.refresh(order)
     return order
 

@@ -16,7 +16,7 @@ from tests.test_miniapp_shop_scope import MAIN_TOKEN, SHOP_TOKEN, signed
 SHOP_PLAN, PLATFORM_PLAN, OTHER_SHOP_PLAN, SHOP_TRIAL = 51, 52, 53, 54
 
 
-class ShopPurchaseTests(ShopFixture):
+class ShopPurchaseFixture(ShopFixture):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         async with self.Session() as session:
@@ -54,6 +54,8 @@ class ShopPurchaseTests(ShopFixture):
             shop = await session.scalar(select(ShopWallet.balance).where(ShopWallet.user_id == 10, ShopWallet.reseller_id == SHOP))
             return platform, int(shop or 0)
 
+
+class ShopPurchaseTests(ShopPurchaseFixture):
     async def test_the_catalog_is_the_shops_own(self) -> None:
         plans = (await self.shop_get("/api/mini/plans")).json()["plans"]
         self.assertEqual([p["id"] for p in plans], [SHOP_TRIAL, SHOP_PLAN])

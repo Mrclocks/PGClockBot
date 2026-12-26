@@ -589,9 +589,16 @@
     watchHomeScreen(tg);
   }
 
+  /** A random key of one action, so the server does it once however often it arrives. */
+  function newRequestKey() {
+    const bytes = new Uint8Array(16);
+    root.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   const core = Object.freeze({
     webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatMoment, formatRelative, faDigits,
-    haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
+    newRequestKey, haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
     applyTheme, applyBrand, initTelegram, requestWriteAccessOnce,
     onHomeScreenChange, canAddToHomeScreen, addToHomeScreen,
   });
