@@ -4,6 +4,7 @@
 tests/test_connection_monitor_catalog.py
 tests/test_connection_monitor_subscription.py
 tests/test_connection_monitor_subscription_migration.py
+tests/test_panel_identity.py
 tests/test_connection_monitor_config.py
 tests/test_xray_probe.py
 tests/test_connection_probe.py

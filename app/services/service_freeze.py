@@ -24,6 +24,7 @@ from app.db.models import BotUser, Order, OrderStatus, Plan, ServiceFreeze, User
 from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import parse_expire
 from app.services.held_time import resume_expire_target
+from app.services.panel_identity import for_service
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_import import is_external_service
 from app.services.service_freeze_settings import (
@@ -51,8 +52,8 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-async def _panel(session: AsyncSession, shop_id: int | None):
-    return await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+async def _panel(session: AsyncSession, shop_id: int | None, service: UserService):
+    return for_service(await get_pg_for_reseller(session, shop_id) if shop_id else get_pg(), service)
 
 
 async def open_freeze(session: AsyncSession, service_id: int) -> ServiceFreeze | None:
@@ -202,7 +203,7 @@ def _left_after_delay(row: ServiceFreeze, now: datetime) -> int:
 
 async def _disable(session: AsyncSession, row: ServiceFreeze, service: UserService) -> None:
     """Disable on the panel; on success the freeze is ``frozen``, else the job retries."""
-    pg = await _panel(session, row.shop_id)
+    pg = await _panel(session, row.shop_id, service)
     await pg.set_disabled_by_id(int(service.pg_user_id), True)
     left = _left_after_delay(row, _now())
     result = await session.execute(
@@ -230,7 +231,7 @@ async def _automation_lease(session: AsyncSession, service: UserService) -> str:
 async def _read_time_left(session: AsyncSession, service: UserService, shop_id: int | None, now: datetime,
                           policy: FreezePolicy) -> PanelTime:
     try:
-        info = await (await _panel(session, shop_id)).get_user_by_id(int(service.pg_user_id))
+        info = await (await _panel(session, shop_id, service)).get_user_by_id(int(service.pg_user_id))
     except (PasarGuardError, httpx.HTTPError, TimeoutError) as exc:
         raise ValueError(PANEL_DOWN) from exc
     return _seconds_left(info if isinstance(info, dict) else {}, now, policy)
@@ -314,7 +315,7 @@ async def _claim_resume(session: AsyncSession, row: ServiceFreeze, *, by: str, n
         await _close(session, row, expected=STATUS_FROZEN)
         return False
     try:
-        info = await (await _panel(session, row.shop_id)).get_user_by_id(int(service.pg_user_id))
+        info = await (await _panel(session, row.shop_id, service)).get_user_by_id(int(service.pg_user_id))
     except PasarGuardError as exc:
         if exc.status_code == 404:
             await _close(session, row, expected=STATUS_FROZEN)
@@ -341,7 +342,7 @@ async def _apply_resume(session: AsyncSession, row: ServiceFreeze) -> bool:
     if await _stays_off(session, service):
         await _close(session, row, expected=STATUS_RESUMING)
         return False
-    pg = await _panel(session, row.shop_id)
+    pg = await _panel(session, row.shop_id, service)
     payload: dict[str, object] = {"expire": int(row.target_expire), "status": "active"}
     # A held account keeps the user off: write the saved days; the hold's release turns it on.
     if await defer_reenable_to_holds(session, [int(service.pg_user_id)]):

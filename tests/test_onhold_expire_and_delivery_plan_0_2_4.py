@@ -51,6 +51,7 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         svc = SimpleNamespace(
             id=1,
             pg_user_id=9,
+            pg_username="u9",
             plan=SimpleNamespace(duration_days=30),
             quota_expire_at=None,
             quota_data_limit_bytes=None,

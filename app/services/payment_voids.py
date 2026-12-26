@@ -31,6 +31,7 @@ from app.db.models import (
 from app.services.formatting import format_toman
 from app.services.customer_trust import record_void
 from app.services.cashback import reverse_after_refund
+from app.services.panel_identity import for_service
 from app.services.referral_rewards import reverse_after_void
 from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.reward_grants import cancel_after_void as cancel_gifts_after_void
@@ -233,11 +234,12 @@ async def _disable_panel_services(session: AsyncSession, void: PaymentVoid, orde
     service_ids = json.loads(void.service_ids)
     if not service_ids:
         return
-    pg = await get_pg_for_reseller(session, void.shop_id) if void.shop_id else get_pg()
+    client = await get_pg_for_reseller(session, void.shop_id) if void.shop_id else get_pg()
     services = list(await session.scalars(select(UserService).where(UserService.id.in_(service_ids))))
     for service in services:
         if service.bot_user_id != order.user_id or not service.pg_user_id:
             raise ValueError("مالکیت یا شناسهٔ پنل سرویس تغییر کرده است")
+        pg = for_service(client, service)
         try:
             info = await pg.get_user_by_id(service.pg_user_id)
             if int(info.get("id") or 0) != service.pg_user_id:

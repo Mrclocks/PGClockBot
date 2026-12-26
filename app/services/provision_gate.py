@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ResellerProfile, UserService
 from app.services.billing import BillingError, assert_billing_allows_provision
 from app.services.db_safe import rollback_quiet
+from app.services.panel_identity import still_on_panel
 from app.services.pg_quota import (
     PgQuotaError,
     assert_can_create_user,
@@ -353,7 +354,7 @@ async def hold_reenable(session: AsyncSession, info: Mapping[str, Any], *, shop_
     is_cancelled = await session.scalar(
         select(UserService.id).where(
             UserService.shop_id == int(shop_id), UserService.pg_user_id == int(info.get("id") or 0),
-            UserService.is_cancelled.is_(True),
+            UserService.is_cancelled.is_(True), still_on_panel(),
         ).limit(1)
     )
     if is_cancelled is None:
