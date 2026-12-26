@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import JobLastRun
-from app.services.restore_gate import gate_closed
+from app.services.restore_review import job_held
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +48,8 @@ def recorded(job_id: str, func: Callable[..., Awaitable[Any]], sessions: Session
     @functools.wraps(func)
     async def run(*args: Any, **kwargs: Any) -> Any:
         result = await func(*args, **kwargs)
-        if gate_closed():
-            return result  # skipped: a backup restore is replacing the database
+        if job_held(job_id):
+            return result  # skipped: a backup restore is running or its result waits for a review
         try:
             async with sessions() as session:
                 await record_run(session, job_id)

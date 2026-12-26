@@ -80,6 +80,8 @@ OPERATIONS = {
     "service_link_resets",
     # Gives moved representatives their panel users; needs no running bot.
     "shop_handover",
+    # Compares the bot with the panel after a restore; the bots only answer with a notice until then.
+    "restore_review",
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
     # Forgets conversation steps nobody continued; needs no running bot.

@@ -32,6 +32,7 @@ from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_holds import run_service_holds
 from app.jobs.representative_families import run_representative_families
+from app.jobs.restore_review_job import run_restore_review
 from app.jobs.reward_followups import run_reward_followups
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.shop_handover import run_shop_handover_job
@@ -72,6 +73,7 @@ from app.services.job_trigger import register_job_interval_setter, register_job_
 from app.services.formatting import parse_expire
 from app.services.first_connect import CHECK_INTERVAL_MINUTES as FIRST_CONNECT_CHECK_MINUTES, run_first_connect_watch
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
+from app.services.restore_review import REVIEW_JOB
 from app.services.job_schedule import SLOW_INTERVAL, catch_up_times, load_last_runs, recorded
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
@@ -891,6 +893,12 @@ def start_background_scheduler() -> None:
                 misfire_grace_time=grace,
                 **interval,
             )
+    if scheduler.get_job(REVIEW_JOB) is None:
+        # Runs at once: after a restore nothing else works until it has compared both sides.
+        _add_job(
+            run_restore_review, "interval", minutes=1, id=REVIEW_JOB,
+            next_run_time=datetime.now(timezone.utc), max_instances=1, coalesce=True, misfire_grace_time=120,
+        )
     if scheduler.get_job("bot_profile_photo") is None:
         # Every 6 hours, but the first copy soon after start so a new logo shows the same day.
         _add_job(
