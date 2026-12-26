@@ -3,7 +3,7 @@
 Same name, same stored password, the recorded package and role; the shop's customers go back to it.
 Their volume, usage and links do not change. The panel adds a customer's usage to a new owner only when
 someone owned them before, so whatever it did not count is taken off the new admin's limit: what was
-used stays used until the next renewal.
+used stays used until the next renewal. A shop that was off comes back off.
 
 A stopped run is repeated from the start: every step writes the same values again.
 """
@@ -11,19 +11,21 @@ A stopped run is repeated from the start: every step writes the same values agai
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerPlan, ResellerProfile, UserService
+from app.services.account_hold_guard import open_shop_hold_id
 from app.services.billing import GB
 from app.services.credential_policy import generate_compliant_password
 from app.services.hand_added import NONE_ADDED, LiveLimits, limits_with
 from app.services.panel_ownership import give_users, users_on_panel
 from app.services.pasarguard import invalidate_pg_principal_cache, invalidate_pg_reseller_cache
 from app.services.pg_admin_roles import AdminRoleError, apply_admin_role, resolve_new_admin_role_id
-from app.services.pg_admin_subscription import get_subscription
+from app.services.pg_admin_subscription import STATUS_EXPIRED, get_subscription
 from app.services.pg_read_cache import uncached_reads
 from app.services.representative_group_roles import plan_role_id
 from app.services.representative_limits import confirm_limits, limits_payload
@@ -84,6 +86,17 @@ async def _limits(session: AsyncSession, pg_username: str) -> tuple[LiveLimits, 
     return limits, int(sub.limits_version or 0) if sub is not None else 0
 
 
+async def _is_off(session: AsyncSession, profile: ResellerProfile, pg_username: str) -> bool:
+    """Whether its period, its balance or the owner had stopped this shop; the jobs cut its customers again."""
+    is_off = await open_shop_hold_id(session, pg_username) is not None
+    sub = await get_subscription(session, pg_username)
+    if sub is not None and sub.access_status == STATUS_EXPIRED:
+        sub.expired_at, sub.access_pending, is_off = sub.expired_at or datetime.now(timezone.utc), True, True
+    if profile.billing_suspended_at is not None:
+        profile.billing_access_pending = is_off = True
+    return is_off
+
+
 async def _customers(session: AsyncSession, shop_id: int) -> dict[int, str]:
     rows = await session.execute(
         select(UserService.pg_user_id, UserService.pg_username).where(
@@ -123,6 +136,8 @@ async def rebuild_representative(session: AsyncSession, pg: Any, pg_username: st
     with uncached_reads():
         users = await users_on_panel(pg, await _customers(session, shop_id))
     await give_users(pg, [int(user["id"]) for user in users], pg_username)
+    if await _is_off(session, profile, pg_username):
+        await pg.modify_admin(pg_username, {"status": "disabled"})
     if limits.volume_bytes:
         used = sum(int(user.get("used_traffic") or 0) for user in users)
         uncounted = max(0, used - int((await _admin(pg, pg_username)).get("used_traffic") or 0))

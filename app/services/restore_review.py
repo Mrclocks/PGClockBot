@@ -60,10 +60,14 @@ def path_open_during_review(path: str) -> bool:
 
 
 def start_review(facts: dict[str, Any] | None, *, restore_id: str, data_dir: Path) -> None:
-    """Leave the review for the next start. A review still open keeps its facts: nothing was sold since them."""
+    """Leave the review for the next start.
+
+    A review still open keeps its facts, even when it has none: nothing was sold since, and what this
+    restore replaced is only the backup before it, not live data.
+    """
     previous = _read(data_dir)
     if previous is not None:
-        facts = previous.get("facts") or facts
+        facts = previous.get("facts")
     save_review({
         "started_at": datetime.now(timezone.utc).isoformat(), "restore_id": restore_id, "facts": facts,
         "previous": previous,
