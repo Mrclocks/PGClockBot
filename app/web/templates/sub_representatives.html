@@ -1,8 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit, nav_tabs %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit, nav_tabs, list_pager, server_sort %}
 {% from "_ds.html" import ds_fragment_modal %}
+{#- The address of this list with its search and order, and what ``changes`` replaces. -#}
+{% macro list_href(changes) -%}
+{%- set address = dict({'q': q or '', 'sort': '' if sort == 'n' else sort | default('')}, **changes) -%}
+{%- set kept = {} -%}
+{%- for key, value in address.items() if value %}{% set _ = kept.update({key: value}) %}{% endfor -%}
+/resellers{{ '?' if kept }}{{ kept | urlencode }}
+{%- endmacro %}
+{% macro col_sort(code, label, direction, order) -%}
+{{ server_sort(list_href({'sort': '' if sort == code else code}), sort == code, label, direction, order) }}
+{%- endmacro %}
 {% block title %}نمایندگان من{% endblock %}
 {% block content %}
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من') %}
@@ -36,6 +46,7 @@
 <div class="card card-flush">
   <h2>لیست نمایندگان</h2>
   <form method="get" action="/resellers" class="search-bar">
+    {% if sort and sort != 'n' %}<input type="hidden" name="sort" value="{{ sort }}" />{% endif %}
     <label class="search-bar-field">
       <input name="q" value="{{ q }}" placeholder="نام یا نام کاربری…" autocomplete="off" />
     </label>
@@ -45,16 +56,18 @@
   <table class="table-compact table-list-sm li-tap" data-sortable>
     <thead>
       <tr>
-        <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="2">نماینده</th>
-        <th data-sort-type="num" data-list-sort-label="بیشترین حجم" data-list-sort-dir="descending" data-list-sort-order="1">حجم</th>
-        <th data-sort-type="num">فروخته‌شده</th>
-        <th data-sort-type="num">کاربر</th>
-        <th data-sort-type="text">وضعیت</th>
+        <th {{ col_sort('a', 'نام', 'ascending', 2) }}>نماینده</th>
+        <th {{ col_sort('g', 'بیشترین حجم', 'descending', 1) }}>حجم</th>
+        <th>فروخته‌شده</th>
+        <th>کاربر</th>
+        <th>وضعیت</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ children | length | num }} نماینده</span>
+          <span class="li-count">{{ (pager.total if pager else children | length) | num }} نماینده</span>
           <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
         </th>
+        {#- The default order has no column of its own. #}
+        <th hidden {{ server_sort(list_href({'sort': ''}), sort | default('n') == 'n', 'جدیدترین', 'descending', 0) }}>جدیدترین</th>
       </tr>
     </thead>
     <tbody>
@@ -66,14 +79,14 @@
               data-modal-load-target="modal-sub-rep-card-body">{{ text }}</button>
       {%- endmacro %}
       <tr>
-        <td class="li-title" data-sort-value="{{ c.username }}">
+        <td class="li-title">
           <div class="cell-name"><span class="cell-name-primary"><bdi dir="ltr">{{ opener('cell-name-text cell-name-link', c.username) }}</bdi></span></div>
         </td>
-        <td class="li-value" data-sort-value="{{ c.share.gb }}">{% if c.share.gb %}{{ c.share.gb | num }} گیگ{% elif c.is_payg %}<span class="badge info">PAYG</span>{% endif %}</td>
-        <td class="li-sub" data-sort-value="{{ c.sold_gb }}"><span class="li-only">فروخته‌شده</span> {{ c.sold_gb | num }} گیگ
+        <td class="li-value">{% if c.share.gb %}{{ c.share.gb | num }} گیگ{% elif c.is_payg %}<span class="badge info">PAYG</span>{% endif %}</td>
+        <td class="li-sub"><span class="li-only">فروخته‌شده</span> {{ c.sold_gb | num }} گیگ
           <span class="li-only">{% if c.share.users %}{{ c.share.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></td>
-        <td class="li-hide" data-sort-value="{{ c.share.users }}">{% if c.share.users %}{{ c.share.users | num }}{% else %}نامحدود{% endif %}</td>
-        <td class="li-badge" data-sort-value="{{ word }}"><span class="badge {{ badge }}"{% if c.refusal %} title="{{ c.refusal }}"{% endif %}>{{ word }}</span></td>
+        <td class="li-hide">{% if c.share.users %}{{ c.share.users | num }}{% else %}نامحدود{% endif %}</td>
+        <td class="li-badge"><span class="badge {{ badge }}"{% if c.refusal %} title="{{ c.refusal }}"{% endif %}>{{ word }}</span></td>
         <td class="col-actions">
           {% call row_actions() %}
             {{ opener('btn btn-ghost btn-sm', 'حجم، گروه و ورود') }}
@@ -85,11 +98,12 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', undo_label=('نمایش همه' if q else none), undo_href=(request.url.path if request is defined else ''), colspan=6) }}
+      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', undo_label=('پاک کردن جستجو' if q else none), undo_href=list_href({'q': ''}), colspan=6) }}
     {% endfor %}
     </tbody>
   </table>
   </div>
+  {% if pager %}{{ list_pager(pager, 'نماینده', 'صفحه‌بندی نمایندگان', list_href({'page': pager.page - 1}), list_href({'page': pager.page + 1})) }}{% endif %}
 </div>
 
 {% if may_create %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن نماینده', tone='brand') }}{% endif %}

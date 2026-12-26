@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -23,6 +23,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.billing import GB, is_payg, payg_spendable_for_charges
+from app.services.list_query import build_list_pager, fold_search_text, ilike_pattern, list_offset
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.owner_telegram_link import IssuedLink, issue_owner_link, needs_owner_link
 from app.services.pasarguard import get_pg
@@ -50,6 +51,7 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, shares_passed_on, total_of
+from app.services.user_search import bot_user_search_clause, clean_handle, folded_column
 from app.services.volume_allocation import committed_by_shop
 
 LIST_LIMIT = 200
@@ -200,6 +202,56 @@ async def list_children(session: AsyncSession, staff: Mapping[str, Any] | None) 
         query.where(child.id.in_(_profiles_below(parents))).order_by(child.id.desc()).limit(LIST_LIMIT)
     )
     return await _cards(session, list(rows.all()))
+
+
+CHILDREN_PAGE_SIZE = 50
+CHILD_SORT_NEWEST = "n"
+CHILD_SORT_NAME = "a"
+CHILD_SORT_VOLUME = "g"
+
+
+@dataclass(frozen=True, slots=True)
+class ChildrenPage:
+    cards: list[ChildCard]
+    pager: dict[str, Any]
+    sort: str
+
+
+def _child_order(child: Any, sort: str) -> list[Any]:
+    if sort == CHILD_SORT_NAME:
+        return [func.lower(child.pg_admin_username).asc()]
+    if sort == CHILD_SORT_VOLUME:
+        volume = (
+            select(func.coalesce(PgAdminSubscription.base_gb, 0) + PgAdminSubscription.added_gb)
+            .where(PgAdminSubscription.pg_username == child.pg_admin_username).correlate(child).scalar_subquery()
+        )
+        return [func.coalesce(volume, 0).desc()]
+    return []
+
+
+async def children_page(
+    session: AsyncSession, staff: Mapping[str, Any] | None, *, search: str = "", sort: str = "", page: int = 1,
+    size: int = CHILDREN_PAGE_SIZE,
+) -> ChildrenPage:
+    """One page of the signed-in representative's own sub-representatives, searched and ordered over all of them."""
+    actor = await load_management_actor(session, staff)
+    query, child = children_query()
+    parents = select(OrgPrincipal.id).where(OrgPrincipal.id == int(actor.id), OrgPrincipal.depth == DEPTH_ONE)
+    query = query.where(child.id.in_(_profiles_below(parents)))
+    person = bot_user_search_clause(search)
+    if person is not None:
+        pattern = ilike_pattern(fold_search_text(clean_handle(search)))
+        query = query.join(BotUser, BotUser.id == child.user_id).where(
+            or_(person, folded_column(child.pg_admin_username).like(pattern, escape="\\"))
+        )
+    ids = query.with_only_columns(child.id).distinct().order_by(None).subquery()
+    total = int(await session.scalar(select(func.count()).select_from(ids)) or 0)
+    pager = build_list_pager(page=page, page_size=size, fetched=size, total=total)
+    sort = sort if sort in (CHILD_SORT_NAME, CHILD_SORT_VOLUME) else CHILD_SORT_NEWEST
+    rows = await session.execute(
+        query.order_by(*_child_order(child, sort), child.id.desc()).offset(list_offset(pager["page"], size)).limit(size)
+    )
+    return ChildrenPage(cards=await _cards(session, list(rows.all())), pager=pager, sort=sort)
 
 
 def _profiles_below(parents: Any) -> Any:

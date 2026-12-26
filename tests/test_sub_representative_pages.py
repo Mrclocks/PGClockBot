@@ -243,7 +243,7 @@ class OwnerTests(PagesCase):
             sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "foreign"))
             sub.base_gb = 0
             await session.commit()
-        with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
+        with patch("app.api.representative_list_page.get_pg", return_value=self.panel):
             page = await self.call(None, "GET", "/resellers")
         self.assertEqual(page.status_code, 200)
         self.assertIn("/resellers/roles/5/make-safe", page.text)
@@ -255,7 +255,7 @@ class OwnerTests(PagesCase):
             (await session.get(OrgPrincipal, self.foreign.principal_id)).status = "disabled"
             await session.commit()
             telegram_id = (await session.get(BotUser, self.foreign.shop_id)).telegram_id
-        with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
+        with patch("app.api.representative_list_page.get_pg", return_value=self.panel):
             page = await self.call(None, "GET", "/resellers")
         self.assertEqual(page.text.count('<span class="badge neutral">غیرفعال</span>'), 1)
         self.assertNotIn(f">{telegram_id}<", page.text)
@@ -269,9 +269,9 @@ class OwnerTests(PagesCase):
         silent = AsyncMock(side_effect=PasarGuardError("timeout"))
         for name, broken in (
             ("panel", patch.object(self.panel, "get_admins", silent)),
-            ("warning", patch("app.api.reseller_pages.risky_roles", database_error)),
+            ("warning", patch("app.api.representative_list_page.risky_roles", database_error)),
         ):
-            with self.subTest(name), broken, patch("app.api.reseller_pages.get_pg", return_value=self.panel):
+            with self.subTest(name), broken, patch("app.api.representative_list_page.get_pg", return_value=self.panel):
                 page = await self.call(None, "GET", "/resellers")
                 self.assertEqual(page.status_code, 200)
                 self.assertIn("stranger", page.text)

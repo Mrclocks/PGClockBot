@@ -1162,3 +1162,4 @@ tests/test_shop_closing.py
 tests/test_restore_review_page.py
 tests/test_staff_approval_undelivered.py
 tests/test_sale_readiness.py
+tests/test_representative_list.py

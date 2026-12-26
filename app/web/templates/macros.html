@@ -424,6 +424,31 @@
 {%- endmacro %}
 
 {# The submit button of a list search: the same round magnifier as the search in the header. #}
+{# The pager under a list that shows one page of its rows. ``pager`` has page, pages, total, has_prev and has_next;
+   ``prev`` and ``next`` are the addresses of the neighbours, with the search, filters and order of this page. #}
+{% macro list_pager(pager, noun, label, prev='', next='') -%}
+{%- if pager and (pager.has_prev or pager.has_next) %}
+<nav class="list-pager" aria-label="{{ label }}">
+  <p class="list-pager-meta">صفحه {{ pager.page | fa }} از {{ pager.pages | fa }} <span aria-hidden="true">·</span> {{ pager.total | num }} {{ noun }}</p>
+  <div class="list-pager-actions">
+    {%- for has, href, mark, text in [(pager.has_prev, prev, 'back', 'قبلی'), (pager.has_next, next, 'chev', 'بعدی')] %}
+    {%- if has %}
+    <a class="btn btn-ghost btn-sm" href="{{ href }}">{{ icon(mark, 'btn-ico') }}{{ text }}</a>
+    {%- else %}
+    <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon(mark, 'btn-ico') }}{{ text }}</span>
+    {%- endif %}
+    {%- endfor %}
+  </div>
+</nav>
+{%- endif %}
+{%- endmacro %}
+
+{# A column the server sorts by, over every row and not only this page. #}
+{% macro server_sort(href, is_active, label, direction, order) -%}
+data-sort-type="server" data-sort-href="{{ href }}" {% if is_active %}aria-sort="{{ direction }}" {% endif -%}
+data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
+{%- endmacro %}
+
 {% macro search_submit(label='جستجو') -%}
 <button class="search-submit" type="submit" aria-label="{{ label }}" title="{{ label }}">{{ icon('search') }}</button>
 {%- endmacro %}
