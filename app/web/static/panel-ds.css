@@ -390,6 +390,12 @@
   /* A neutral pill with the text colour: the open choice is a place, not an action. */
   background: var(--seg-on); color: var(--foreground); box-shadow: none; font-weight: 600;
 }
+/* A sideways drag of the page (tab-swipe.js). The browser keeps the scrolling up and down and the zoom; the page under the
+   strip follows the finger, and the tab that a release would open wears the pill. */
+@media (max-width: 900px) and (pointer: coarse) { .main-body.has-tab-swipe { touch-action: pan-y pinch-zoom; } }
+.main-body.is-tab-slide .is-tab-part { transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.ds .section-tabs:not(.settings-subtabs):has(> .is-next) a.active { background: transparent; }
+.ds .section-tabs:not(.settings-subtabs) a.is-next { background: var(--seg-on); }
 .ds .ds-seg { width: 100%; }
 .ds .ds-seg button { flex: 1 1 0; }
 .ds .ds-seg button:disabled { opacity: .45; cursor: not-allowed; }
