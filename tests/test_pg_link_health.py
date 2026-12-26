@@ -12,6 +12,7 @@ import httpx
 from jinja2 import Environment, FileSystemLoader
 
 from app.services import pg_link_health as health
+from app.services import pg_link_timing
 from app.services import pg_read_resilience as resilience
 
 BASE = "https://panel.example"
@@ -115,6 +116,10 @@ class SnapshotTests(unittest.TestCase):
 
 
 class CardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # The card also shows the timing samples, which other tests of the same process leave behind.
+        pg_link_timing.reset()
+
     def _render(self, snap: dict) -> str:
         from app.services.formatting import format_number
         from app.services.numbers import to_fa_digits
