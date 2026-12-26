@@ -646,7 +646,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* As wide as its share of the people, but never narrower than its own words. */
 .funnel-steps li {
   box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); width: calc(var(--share) * 1%); min-width: min(100%, 220px); height: var(--act-h);
-  padding: 0 var(--space-2); border-radius: var(--control-radius); background: color-mix(in srgb, var(--tile-violet) calc(var(--at) * 25%), var(--tile-blue)); color: var(--tile-fg); font-size: var(--fs-3); font-weight: 600; white-space: nowrap;
+  padding: 0 var(--space-2); border-radius: var(--control-radius); background: color-mix(in srgb, var(--tile-violet) calc(var(--at) * 12%), var(--tile-blue)); color: var(--tile-fg); font-size: var(--fs-3); font-weight: 600; white-space: nowrap;
 }
 .funnel-drop { margin: var(--space-1_5) 0 0; color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.7; }
 
