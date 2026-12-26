@@ -87,6 +87,7 @@ from app.services.reseller_application_notify import (
     tell_applicant_rejected,
 )
 from app.services.service_hold_guard import held_service_ids
+from app.services.shop_closing import assert_may_close, handed_over_note
 from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.deposit_review_bot import send_order_review
 from app.bot.handlers.receipt_reject import offer_reasons
@@ -2083,14 +2084,15 @@ async def adm_users_delete_reason(
         await _outcome_on_card(message, state, session, user, "⚠️ حذف ادمین مجاز نیست.")
         return
 
-    await notify_account_edit(
-        session,
-        user=user,
-        event="user_delete",
-        reason=reason,
-        actor=db_user.username or db_user.full_name or "ادمین ربات",
-    )
     try:
+        await assert_may_close(session, user_id)
+        await notify_account_edit(
+            session,
+            user=user,
+            event="user_delete",
+            reason=reason,
+            actor=db_user.username or db_user.full_name or "ادمین ربات",
+        )
         info = await delete_bot_user(
             session,
             user_id,
@@ -2107,7 +2109,7 @@ async def adm_users_delete_reason(
     await _outcome_back_to_users(
         message, state, session,
         f"🗑 کاربر <code>{info.get('telegram_id')}</code> ({html.escape(str(info.get('name') or '—'))}) "
-        f"حذف شد.\nعلت: {html.escape(reason)}",
+        "\n".join(filter(None, (f"حذف شد.\nعلت: {html.escape(reason)}", handed_over_note(info)))),
     )
 
 @router.callback_query(F.data.startswith("adm:users:unres:"))
@@ -2138,7 +2140,8 @@ async def adm_users_unreseller_ask(
             state,
             prompt=(
                 f"علت حذف نمایندگی کاربر <code>{user.telegram_id}</code> را بنویسید "
-                "(برای خود کاربر ارسال می‌شود):\n\nبرای لغو: انصراف"
+                "(برای خود کاربر ارسال می‌شود).\n\n"
+                "مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند.\n\nبرای لغو: انصراف"
             ),
             cancel_code="adm_usr",
             return_to=f"adm:users:view:{user_id}",
@@ -2211,7 +2214,7 @@ async def adm_users_unreseller_reason(
     else:
         notified = await notify_reseller_revoked(int(info["telegram_id"]), reason)
     note = "پیام علت ارسال شد ✅" if notified else "پیام تلگرام ارسال نشد ⚠️"
-    status = f"🤝 نمایندگی حذف شد.\nعلت: {html.escape(reason)}\n{note}"
+    status = "\n".join(filter(None, (f"🤝 نمایندگی حذف شد.\nعلت: {html.escape(reason)}", handed_over_note(info), note)))
     if user:
         await _outcome_on_card(message, state, session, user, status)
     else:

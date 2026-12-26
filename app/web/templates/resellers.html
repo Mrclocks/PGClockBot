@@ -76,7 +76,7 @@
   </form>
   {{ table_bulk_bar('/resellers/bulk-action', [
     {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی مینی‌اپ داده شود؟', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
-    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
+    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی و ادمین پاسارگاردشان حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
   <div class="table-wrap">
@@ -150,7 +150,7 @@
                     data-modal-load="/resellers/{{ u.id }}/edit?fragment=1"
                     data-modal-load-target="reseller-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/resellers/{{ u.id }}/delete"
-                  data-confirm="نمایندگی حذف شود؟ ادمین پاسارگارد متصل هم حذف می‌شود و علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید."
+                  data-confirm="نمایندگی و ادمین پاسارگاردش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند."
                   data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
                   data-confirm-danger="1"
                   data-confirm-reason="1"
@@ -161,7 +161,7 @@
               <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف نمایندگی</button>
             </form>
             <form method="post" action="/resellers/{{ u.id }}/delete-user"
-                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر، نمایندگی، ادمین پاسارگارد، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
+                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}خود این شخص، نمایندگی و ادمین پاسارگاردش، و خریدهای شخصی‌اش کامل حذف شوند؟ برگشت‌ناپذیر است. مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند."
                   data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
                   data-confirm-danger="1"
                   {% if (u.wallet_balance or 0) > 0 %}data-confirm-warn="1"{% endif %}

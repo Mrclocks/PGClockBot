@@ -16,6 +16,7 @@ from app.services.payg_gate import reset_with_charge, switch_user_on
 from app.services.reseller_application_notify import tell_applicant_approved, tell_applicant_rejected
 from app.services.reseller_bots import open_platform_notify_bot
 from app.services.staff_audit import actor_from_staff, add_staff_action
+from app.services.shop_closing import assert_may_close
 from app.services.subscription_link_store import PanelLink, commit_links, link_after_revoke, staff_link_scope
 from app.services.table_bulk import parse_bulk_ids
 
@@ -154,7 +155,7 @@ async def bulk_revoke_resellers(
                 logger.debug("bulk revoke notify failed uid=%s", uid, exc_info=True)
             ok += 1
         except Exception:
-            logger.debug("bulk revoke reseller failed uid=%s", uid, exc_info=True)
+            logger.warning("bulk revoke reseller failed uid=%s", uid, exc_info=True)
             fail += 1
     return ok, fail
 
@@ -189,6 +190,7 @@ async def bulk_delete_reseller_users(
             fail += 1
             continue
         try:
+            await assert_may_close(session, uid)
             await notify_account_edit(
                 session,
                 user=user,

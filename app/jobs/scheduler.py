@@ -35,6 +35,7 @@ from app.jobs.representative_families import run_representative_families
 from app.jobs.restore_review_job import run_restore_review
 from app.jobs.reward_followups import run_reward_followups
 from app.jobs.service_transfers import run_service_transfers
+from app.jobs.shop_closing import run_shop_closing_job
 from app.jobs.shop_handover import run_shop_handover_job
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
@@ -860,6 +861,8 @@ def start_background_scheduler() -> None:
         ("account_holds", run_account_holds, {"minutes": 1}, 120),
         # Panel users of representatives moved from another bot; one small query when none waits.
         ("shop_handover", run_shop_handover_job, {"minutes": 1}, 120),
+        # A representative's removal cut off by a restart; one small query when there is none.
+        ("shop_closing", run_shop_closing_job, {"minutes": 1}, 120),
         # Unconfirmed limits of representative families, and sub-representatives of stopped representatives.
         ("representative_families", run_representative_families, {"minutes": 2}, 240),
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),

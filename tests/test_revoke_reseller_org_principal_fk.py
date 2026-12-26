@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from tests.closing_panel import empty_panel
 from tests.postgres_support import scoped_async_engine
 
 
@@ -75,8 +76,7 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             pid = int(principal.id)
             profile_id = int(profile.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
+            mock_pg = empty_panel()
             with (
                 patch("app.services.pasarguard.get_pg", return_value=mock_pg),
                 patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),
@@ -158,8 +158,7 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             l1_id = int(l1.id)
             l2_id = int(l2.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
+            mock_pg = empty_panel()
             with (
                 patch("app.services.pasarguard.get_pg", return_value=mock_pg),
                 patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),
@@ -242,8 +241,7 @@ class RevokeResellerOrgPrincipalFkTests(unittest.IsolatedAsyncioTestCase):
             cust_id = int(customer.id)
             principal_id = int(principal.id)
 
-            mock_pg = AsyncMock()
-            mock_pg.delete_admin = AsyncMock(return_value=None)
+            mock_pg = empty_panel()
             with patch("app.services.pasarguard.get_pg", return_value=mock_pg):
                 await revoke_reseller(session, uid, delete_pg_admin=False)
 

@@ -56,6 +56,7 @@ from app.services.deposit_ledger import move_deposits_to_platform
 from app.services.representative_group_roles import plan_group_limit, plan_role_id
 from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
+from app.services.shop_closing import ShopNotClosed, handed_over
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import plan_carries_unused
@@ -2615,7 +2616,7 @@ PANEL_ADMIN_DELETE_PARTIAL_MSG = (
 )
 
 
-class PanelAdminNotRemoved(ValueError):
+class PanelAdminNotRemoved(ShopNotClosed):
     """PasarGuard did not remove a shop's panel admin, so the shop was left as it was."""
 
 
@@ -2681,15 +2682,25 @@ async def revoke_reseller(
 
     Does not delete the BotUser row. Optional PasarGuard admin cleanup.
 
-    With ``delete_pg_admin`` the shop's PasarGuard admin (and those of its sub-shops) is
-    removed first. When PasarGuard refuses or cannot answer, ``PanelAdminNotRemoved`` is
-    raised and the session is rolled back, so no shop is removed here while its admin
-    stays in PasarGuard. A shop without a PasarGuard admin never touches PasarGuard.
+    With ``delete_pg_admin`` the customers, their services, open work and wallets of the shop and
+    of its sub-shops go to the main shop first (``shop_closing``), and then the PasarGuard admins
+    are removed. ``ShopNotClosed`` means the representative stays: something still waits for staff,
+    or PasarGuard refused or could not answer. A shop without a PasarGuard admin never touches
+    PasarGuard.
     """
     run = _RevokeRun(delete_pg_admin=delete_pg_admin, seen=set(), removed_pg_admins=[])
+    profile = await get_reseller_profile(session, user_id) if delete_pg_admin else None
     try:
-        return await _revoke_reseller_tree(session, user_id, run=run, commit=commit, reason=reason)
-    except PanelAdminNotRemoved:
+        if profile is None:
+            return await _revoke_reseller_tree(session, user_id, run=run, commit=commit, reason=reason)
+        async with handed_over(
+            session, profile, pasarguard.get_pg(), may_remove_admins=assert_platform_may_delete_pg_admins
+        ) as moved:
+            info = await _revoke_reseller_tree(session, user_id, run=run, commit=commit, reason=reason)
+        if commit:
+            await session.commit()
+        return {**info, **moved.as_info()}
+    except ShopNotClosed:
         await rollback_quiet(session)
         raise
 

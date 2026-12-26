@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Ticket
 from app.services.account_hold_guard import customer_hold_open
 from app.services.shop_scope import platform_may_review_payment
+from app.services.shop_closing import assert_may_close
 from app.services.staff_audit import actor_from_staff
 from app.services.ticket_scope import staff_ticket_in_scope
 
@@ -208,6 +209,7 @@ async def bulk_delete_users(
             fail += 1
             continue
         try:
+            await assert_may_close(session, uid)
             await notify_account_edit(
                 session,
                 user=user,
