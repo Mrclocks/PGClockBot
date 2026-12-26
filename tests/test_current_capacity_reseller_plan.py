@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from app.services.hand_added import NONE_ADDED
 from tests.representative_family import outside_any_family
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,6 +157,8 @@ class StartOrRefreshCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
             base_gb=0,
             base_users=0,
             extra_gb_purchased=0,
+            added_gb=0,
+            carried_gb=0,
             extra_users_purchased=0,
             expired_at=None,
             expiry_disabled_user_ids=None,
@@ -236,6 +239,8 @@ class RenewCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
             base_gb=120,
             base_users=40,
             extra_gb_purchased=0,
+            added_gb=0,
+            carried_gb=0,
             extra_users_purchased=0,
             last_renewed_at=None,
             warn_sent_at=None,
@@ -260,6 +265,7 @@ class RenewCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(),
             ) as sync,
             patch("app.services.pasarguard.get_pg", return_value=SimpleNamespace(reset_admin_usage=AsyncMock())),
+            patch("app.services.pg_admin_subscription.read_hand_added", AsyncMock(return_value=NONE_ADDED)),
         ):
             result = await renew_subscription(
                 session,

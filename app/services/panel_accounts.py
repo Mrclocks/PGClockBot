@@ -40,10 +40,9 @@ from app.services.plan_user_create import (
     shop_panel_client,
 )
 from app.services.provision_gate import (
-    PANEL_ONLY_HOLD_TTL,
     ProvisionError,
     assert_provision_modify,
-    hold_limit_change,
+    hold_user_change,
     new_hold_key,
     settle_failed_hold,
 )
@@ -58,7 +57,7 @@ from app.services.service_import_assign import (
 )
 from app.services.service_import_config import read_settings
 from app.services.users import get_all_settings
-from app.services.volume_allocation import HeldVolume, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, release_volume_hold
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +176,7 @@ def expires_at(record: dict[str, Any]) -> datetime | None:
 
 
 async def create_account(session: AsyncSession, order: PlanUserOrder) -> int | None:
-    """Create the account; returns its panel id. The hold stays until the panel sync counts the account."""
+    """Create the account; returns its panel id."""
     created = await create_plan_user(session, order)
     await finish_charge(session, created.charge)
     return created.user_id
@@ -203,7 +202,7 @@ async def _renewal_volume(client: Any, plan: Plan) -> int:
 
 
 async def _hold_and_charge(
-    session: AsyncSession, renewal: Renewal, period: FreshPeriod, expire_ts: int
+    session: AsyncSession, client: Any, renewal: Renewal, period: FreshPeriod, expire_ts: int
 ) -> tuple[HeldVolume | None, list[ResellerCharge]]:
     """The gate, the volume hold and the charge of a new period; nothing is written to the panel yet."""
     account, shop_id = renewal.account, renewal.shop_id
@@ -211,10 +210,10 @@ async def _hold_and_charge(
         session, renewal.staff, data_limit=period.data_limit, expire_ts=expire_ts, data_limit_changed=True,
         expire_changed=True,
     )
-    hold = await hold_limit_change(
-        session, shop_id=shop_id, current_limit=account.limit_bytes, new_limit=period.data_limit,
-        key=new_hold_key("hand-renew"), ttl=PANEL_ONLY_HOLD_TTL,
-    ) if shop_id else None
+    hold = await hold_user_change(
+        session, client, account.user_id, shop_id=shop_id, new_limit=period.data_limit,
+        resets_usage=period.resets_usage, key=new_hold_key("hand-renew"),
+    )
     if not await shop_charges_at_creation(session, shop_id):
         return hold, []
     changes = service_edit_changes(
@@ -252,7 +251,7 @@ async def renew_account(session: AsyncSession, renewal: Renewal) -> None:
     if period.resets_usage and not staff_user_actions(renewal.staff).get("reset_usage"):
         raise PlanUserRefused(RESET_DENIED)
     try:
-        hold, charges = await _hold_and_charge(session, renewal, period, expire_ts)
+        hold, charges = await _hold_and_charge(session, client, renewal, period, expire_ts)
     except ProvisionError as exc:
         raise PlanUserRefused(exc.message) from exc
     # A held account stays off; releasing the hold turns it on with the new period.
@@ -268,6 +267,8 @@ async def renew_account(session: AsyncSession, renewal: Renewal) -> None:
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charges(session, charges, exc, panel_touched=True)
         raise
+    await grant_volume_hold(session, hold)
+    await session.commit()
     await finish_charges(session, charges)
 
 

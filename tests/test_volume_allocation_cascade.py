@@ -25,13 +25,15 @@ from app.services.pg_admin_subscription import admin_adjust_reseller_subscriptio
 from app.services.volume_allocation import (
     VolumeAllocationError,
     assert_volume_delta_allowed,
-    sum_allocated_bytes,
+    committed_bytes,
 )
 from app.services.volume_allocation_cascade import (
     ParentVolumeError,
     assert_child_growth_fits,
     list_uncapped_children,
 )
+from app.services.volume_count import recount_now
+from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import scoped_async_engine
 
 
@@ -41,6 +43,8 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.panel = FakeFamilyPanel()
+        self.enterContext(patch("app.services.pasarguard.get_pg", return_value=self.panel))
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -111,6 +115,9 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             child_prof.shares_parent_package = True
             await session.commit()
+            passed_on = child_ceiling_gb or 0
+            self.panel.add("parent-admin", gb=max(1, parent_ceiling_gb - passed_on))
+            self.panel.add("child-admin", gb=passed_on)
             return 10, 20, int(parent.id), int(child.id)
 
 
@@ -118,9 +125,7 @@ class ParentBudgetTests(CascadeHarness):
     async def _adjust_child(self, gb: int) -> None:
         async with self.Session() as session:
             profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 20))
-            with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
-                "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-            ):
+            with patch("app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()):
                 await admin_adjust_reseller_subscription(session, profile, extra_gb=gb)
 
     async def _child_total(self) -> int:
@@ -128,10 +133,9 @@ class ParentBudgetTests(CascadeHarness):
             sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "child-admin"))
             return int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0)
 
-    async def test_child_ceiling_counts_against_the_parent(self) -> None:
+    async def test_a_share_is_missing_from_the_parents_room_once(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, 10), 40 * GB)
             await assert_volume_delta_allowed(session, shop_id=10, delta_bytes=60 * GB)
             with self.assertRaises(VolumeAllocationError):
                 await assert_volume_delta_allowed(session, shop_id=10, delta_bytes=61 * GB)
@@ -154,12 +158,14 @@ class ParentBudgetTests(CascadeHarness):
 
     async def test_parent_sales_count_too(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
-        async with self.Session() as session:
-            session.add(BotUser(id=500, telegram_id=500, role=Role.USER.value, referral_code="c500"))
-            session.add(UserService(bot_user_id=500, pg_username="u", shop_id=10, quota_data_limit_bytes=55 * GB))
-            await session.commit()
+        # 45 used and 10 left are 55 of the parent's own 60.
+        self.panel.add_customer("parent-admin", 1, gb=55)
+        self.panel.use(1, 45)
         with self.assertRaises(ParentVolumeError):
-            await self._adjust_child(10)
+            await self._adjust_child(6)
+        await self._adjust_child(5)
+        with self.assertRaises(ParentVolumeError):
+            await self._adjust_child(1)
 
     async def test_extra_purchase_checks_before_the_charge(self) -> None:
         await self._tree(parent_ceiling_gb=50, child_ceiling_gb=40)
@@ -181,12 +187,15 @@ class ParentBudgetTests(CascadeHarness):
         async with self.Session() as session:
             (await session.get(OrgPrincipal, child_pid)).status = "disabled"
             await session.commit()
-            self.assertEqual(await sum_allocated_bytes(session, 10), 40 * GB)
+            await assert_volume_delta_allowed(session, shop_id=10, delta_bytes=60 * GB)
+            with self.assertRaises(VolumeAllocationError):
+                await assert_volume_delta_allowed(session, shop_id=10, delta_bytes=61 * GB)
 
     async def test_uncapped_child_counts_zero_and_is_listed(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=None)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, 10), 0)
+            await recount_now(session, 10)
+            self.assertEqual(await committed_bytes(session, 10), 0)
             uncapped = await list_uncapped_children(session, 10)
             self.assertEqual([(c.shop_id, c.pg_username) for c in uncapped], [(20, "child-admin")])
 
@@ -199,6 +208,7 @@ class ParentBudgetTests(CascadeHarness):
             session.add(BotUser(id=500, telegram_id=500, role=Role.USER.value, referral_code="c500"))
             session.add(UserService(bot_user_id=500, pg_username="u", shop_id=10, quota_data_limit_bytes=45 * GB))
             await session.commit()
+        self.panel.add_customer("parent-admin", 1, gb=45)
         await self._adjust_child(9)
         self.assertEqual(await self._child_total(), 49)
         with self.assertRaises(ParentVolumeError):
@@ -207,7 +217,8 @@ class ParentBudgetTests(CascadeHarness):
     async def test_other_parents_children_are_not_counted(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
         async with self.Session() as session:
-            self.assertEqual(await sum_allocated_bytes(session, 20), 0)
+            await recount_now(session, 20)
+            self.assertEqual(await committed_bytes(session, 20), 0)
 
     async def test_two_children_raising_at_once_cannot_both_fit(self) -> None:
         await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
@@ -233,9 +244,8 @@ class ParentBudgetTests(CascadeHarness):
                 return True
 
         # Patched once around both tasks: nested patches in concurrent tasks restore out of order.
-        with patch("app.services.pg_admin_subscription.sync_pg_capacity_from_sub", new=AsyncMock()), patch(
-            "app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()
-        ), patch("app.services.pg_admin_subscription.read_live_pg_admin_capacity", new=AsyncMock(return_value=(10, 0))):
+        self.panel.add("child2", gb=10)
+        with patch("app.services.pg_admin_subscription._assert_owner_capacity_budget", new=AsyncMock()):
             results = await asyncio.gather(raise_child(20), raise_child(30))
         self.assertEqual(sorted(results), [False, True])
 

@@ -8,6 +8,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from tests.api_sources import family_source
+from app.db.models import PgAdminSubscription
+from app.services.billing import GB
+from app.services.hand_added import NONE_ADDED, LiveLimits
 from tests.representative_family import outside_any_family
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,7 +167,7 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
         from app.services.pg_admin_subscription import admin_adjust_reseller_subscription
 
         now = datetime.now(timezone.utc)
-        sub = MagicMock(
+        sub = PgAdminSubscription(
             pg_username="r1",
             expires_at=now + timedelta(days=20),
             base_gb=100,
@@ -173,20 +176,21 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
             extra_users_purchased=0,
         )
         profile = MagicMock(pg_admin_username="r1")
-        session = AsyncMock()
+        session, panel = AsyncMock(), AsyncMock()
         with (
             outside_any_family(),
-            patch("app.services.pg_admin_subscription.read_whole_capacity", AsyncMock(return_value=(130, 10))),
+            patch("app.services.pasarguard.get_pg", return_value=panel),
+            patch("app.services.pg_admin_subscription.read_live_limits", AsyncMock(return_value=LiveLimits(130 * GB, 10))),
+            patch("app.services.pg_admin_subscription.hand_added_in", AsyncMock(return_value=NONE_ADDED)),
+            patch("app.services.pg_admin_subscription.read_hand_added", AsyncMock(return_value=NONE_ADDED)),
+            patch("app.services.pg_admin_subscription.parent_shop_of", AsyncMock(return_value=None)),
+            patch("app.services.pg_admin_subscription.assert_parent_has_room", AsyncMock()),
             patch(
                 "app.services.pg_admin_subscription.get_subscription",
                 AsyncMock(return_value=sub),
             ),
             patch(
                 "app.services.pg_admin_subscription._assert_owner_capacity_budget",
-                AsyncMock(),
-            ),
-            patch(
-                "app.services.pg_admin_subscription.sync_pg_capacity_from_sub",
                 AsyncMock(),
             ),
         ):
@@ -196,6 +200,7 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sub.extra_gb_purchased, 0)
         self.assertEqual(sub.base_gb, 90)  # 100+30-40 → eat 30 extra then 10 base
         self.assertEqual(result["total_gb"], 90)
+        panel.modify_admin.assert_awaited_once_with("r1", {"data_limit": 90 * GB})
         delta = sub.expires_at - (now + timedelta(days=20))
         self.assertAlmostEqual(delta.total_seconds(), -5 * 86400, delta=2)
 

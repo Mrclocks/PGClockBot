@@ -8,6 +8,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    ColumnElement,
     Date,
     DateTime,
     Float,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy import event
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -989,11 +991,10 @@ class PgLinkHealthState(Base):
 
 
 class VolumeHold(Base):
-    """Volume a shop has promised but not yet recorded on a service, while a panel call runs.
+    """Volume a shop gives a customer, from just before the panel call until a count has seen it.
 
-    Counted in the shop's allocation until released or expired, so two concurrent sales cannot
-    both fit into the same free volume. A hold whose panel outcome is unknown simply expires;
-    the service row or the panel sync counts the volume from then on.
+    Two concurrent sales cannot both fit into the same free volume. A hold whose panel outcome is
+    unknown simply expires; the next counts of the panel have the volume if it was given.
     """
 
     __tablename__ = "volume_holds"
@@ -1004,6 +1005,8 @@ class VolumeHold(Base):
     hold_key: Mapped[str] = mapped_column(String(96), unique=True)
     bytes: Mapped[int] = mapped_column(BigInteger)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The panel has the volume: it stays counted here until a count that began later has seen it there.
+    granted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -1782,7 +1785,11 @@ class ResellerProfile(Base):
     shares_parent_package: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # The panel login was closed together with the shop or its parent, not by the owner's own switch.
     panel_login_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # Volume of PasarGuard users not present in UserService (refreshed by sync job).
+    # What the admin used plus what its customers may still use, at ``committed_counted_at``; NULL: not
+    # counted yet (``volume_count``).
+    committed_volume_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    committed_counted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Not used any more; kept for one release so the previous version still starts.
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
     )
@@ -2332,6 +2339,8 @@ class ResellerPlan(Base):
     keep_extra_users_on_renew: Mapped[bool] = mapped_column(
         Boolean, default=_legacy_keep_extras_default, server_default=text("true")
     )
+    # When true, the volume a period did not use is added to the next one.
+    carry_unused_volume: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # NULL = inherit plan-kind btn_style_*; "" = explicit Telegram default (white)
     button_style: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     # Optional category label (audience=resellers); NULL = uncategorized
@@ -2412,6 +2421,8 @@ class PgAdminSubscription(Base):
     base_users: Mapped[int] = mapped_column(Integer, default=0)
     extra_gb_purchased: Mapped[int] = mapped_column(Integer, default=0)
     extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
+    # Unused volume of the last period, carried by the package; never priced and replaced at each renewal.
+    carried_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # The panel has not confirmed every step of the last expiry or of the return after it.
@@ -2430,6 +2441,16 @@ class PgAdminSubscription(Base):
     )
 
     plan: Mapped[Optional["ResellerPlan"]] = relationship()
+
+    @hybrid_property
+    def added_gb(self) -> int:
+        """Volume on top of the package: bought extras and what the last period carried over."""
+        return max(0, int(self.extra_gb_purchased or 0)) + max(0, int(self.carried_gb or 0))
+
+    @added_gb.inplace.expression
+    @classmethod
+    def _added_gb_sql(cls) -> ColumnElement[int]:
+        return func.coalesce(cls.extra_gb_purchased, 0) + func.coalesce(cls.carried_gb, 0)
 
 
 class ResellerApplicationStatus(str, Enum):

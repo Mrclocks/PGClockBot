@@ -26,6 +26,7 @@ from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.billing import GB
 from app.services.credential_policy import generate_compliant_password
 from app.services.db_safe import rollback_quiet
+from app.services.hand_added import NONE_ADDED, HandAdded, PgCapacityUnreadable, read_hand_added
 from app.services.org_principals import DEPTH_TWO, create_principal
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_role_admin import RoleRefused
@@ -136,9 +137,9 @@ async def _safe_role_id(pg: Any, parent_admin: str, group_ids: tuple[int, ...]) 
     return role_id
 
 
-async def look_at_panel(pg: Any, new: NewChild) -> PanelView:
+async def look_at_panel(session: AsyncSession, pg: Any, new: NewChild) -> PanelView:
     try:
-        use = await read_admin_use(pg, new.parent_admin)
+        use = await read_admin_use(session, pg, new.parent_admin)
     except ShareError as exc:
         raise ChildProvisionError(PANEL_DOWN, code="panel_unavailable") from exc
     role_id = await _safe_role_id(pg, new.parent_admin, new.group_ids)
@@ -220,13 +221,28 @@ async def reserve_child(session: AsyncSession, new: NewChild, view: PanelView) -
     return ids
 
 
-async def _undo(session: AsyncSession, provision_id: int, parent_admin: str, pg: Any) -> None:
-    """Remove a creation the panel has no admin for, and give the share back to the parent."""
+async def _added_now(session: AsyncSession, pg: Any, parent_admin: str) -> HandAdded:
+    try:
+        return await read_hand_added(session, pg, parent_admin)
+    except PgCapacityUnreadable:
+        logger.warning("what was added by hand to %s is unknown: the panel did not answer", parent_admin)
+        return NONE_ADDED
+
+
+async def _undo(
+    session: AsyncSession, provision_id: int, parent_admin: str, pg: Any, *, added: HandAdded | None = None
+) -> None:
+    """Remove a creation the panel has no admin for, and give the share back to the parent.
+
+    ``added`` is what the parent had by hand before the creation; read here when the caller cannot know.
+    """
     from app.services.resellers import revoke_reseller  # deferred: resellers imports the provisioning layer
 
     row = await session.get(OrgPrincipalProvision, provision_id, populate_existing=True)
     if row is None or row.status != STATUS_PENDING:
         return
+    if added is None:
+        added = await _added_now(session, pg, parent_admin)
     username, charge_key = str(row.pg_username), admin_mark(str(row.idempotency_key))
     shop_id = await session.scalar(select(ResellerProfile.user_id).where(ResellerProfile.pg_admin_username == username))
     if shop_id is not None:
@@ -236,7 +252,7 @@ async def _undo(session: AsyncSession, provision_id: int, parent_admin: str, pg:
     await mark_limits_changed(session, parent_admin)
     await settle_creation(session, parent_admin, charge_key, created=False)
     await session.commit()
-    await push_family_limits(session, parent_admin, pg)
+    await push_family_limits(session, parent_admin, pg, added={parent_admin: added})
 
 
 async def _complete(session: AsyncSession, provision_id: int, parent_admin: str) -> None:
@@ -318,7 +334,9 @@ async def send_child(
     return outcome
 
 
-async def _parent_is_lowered(session: AsyncSession, parent_admin: str, child_admin: str, pg: Any) -> bool:
+async def _parent_is_lowered(
+    session: AsyncSession, parent_admin: str, child_admin: str, pg: Any, added: HandAdded = NONE_ADDED
+) -> bool:
     """Lower the parent's panel limits before the child's admin exists, so the family never holds more."""
     # The child's own limits are sent with its admin; its flag would make the push look for that admin now.
     await session.execute(
@@ -326,16 +344,17 @@ async def _parent_is_lowered(session: AsyncSession, parent_admin: str, child_adm
         .values(limits_applied_version=PgAdminSubscription.limits_version)
     )
     await session.commit()
-    return await push_family_limits(session, parent_admin, pg)
+    return await push_family_limits(session, parent_admin, pg, added={parent_admin: added})
 
 
 async def create_child(session: AsyncSession, new: NewChild, pg: Any) -> tuple[int, bool]:
     """Create the sub-representative; returns its principal id and whether the panel confirmed it."""
     await session.commit()  # The caller's reads are done; no transaction stays open while the panel answers.
-    view = await look_at_panel(pg, new)
+    view = await look_at_panel(session, pg, new)
     principal_id, provision_id = await reserve_child(session, new, view)
-    if not await _parent_is_lowered(session, new.parent_admin, new.username, pg):
-        await _undo(session, provision_id, new.parent_admin, pg)
+    added = view.parent_use.added
+    if not await _parent_is_lowered(session, new.parent_admin, new.username, pg, added):
+        await _undo(session, provision_id, new.parent_admin, pg, added=added)
         raise ChildProvisionError(PANEL_DOWN, code="panel_unavailable")
     outcome = await send_child(session, provision_id, new.parent_admin, pg, note=new.note)
     if outcome is False:

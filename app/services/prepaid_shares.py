@@ -42,7 +42,6 @@ from app.services.payg_pricing import (
     rates_from_plan,
 )
 from app.services.representative_shares import Share, ShareError
-from app.services.volume_allocation import sum_external_bytes, sum_service_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +96,14 @@ async def price_for_children(session: AsyncSession, profile: ResellerProfile) ->
     return await resolve_price_per_gb(session, rate_context_for_profile(profile))
 
 
-async def paid_gb_of(session: AsyncSession, child: ResellerProfile, current: Share, *, used_gb: int) -> int:
+async def paid_gb_of(
+    session: AsyncSession, child: ResellerProfile, current: Share, *, used_gb: int, sold_bytes: int
+) -> int:
     """Volume a sub-representative already has, so buying more never charges it again.
 
     One from before shares existed keeps what it had. While it was billed per use, only what it used
     or what a charge at sale really paid for counts: sold but unpaid volume would otherwise be free.
+    ``sold_bytes`` is what it used and what its customers may still use.
     """
     if not is_payg(child):
         return current.gb or used_gb
@@ -111,9 +113,7 @@ async def paid_gb_of(session: AsyncSession, child: ResellerProfile, current: Sha
     if child_plan_id_of(child) is not None:
         # Its own charge went to its parent; the parent's half is what paid for the volume.
         paid = paid.where(ResellerCharge.linked_charge_id.is_not(None))
-    shop_id = int(child.user_id)
-    sold = await sum_service_bytes(session, shop_id) + await sum_external_bytes(session, shop_id)
-    return max(used_gb, min(sold, int(await session.scalar(paid) or 0)) // int(GB))
+    return max(used_gb, min(sold_bytes, int(await session.scalar(paid) or 0)) // int(GB))
 
 
 def _quote(price_per_gb: int, gb: int) -> ChargeQuote:

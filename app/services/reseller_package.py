@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
+from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
@@ -42,9 +43,11 @@ from app.services.pg_admin_subscription import (
 )
 from app.services.pg_quota import _as_int
 from app.services.representative_rights import grant_with_package
+from app.services.representative_shares import Share
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 from app.services.switched_off import ADMIN_OFF, is_switched_off
+from app.services.unused_volume import renewal_note, unused_gb
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +67,7 @@ USAGE_UNREADABLE = "مصرف فعلی از پنل خوانده نشد؛ کمی �
 PACKAGE_LIST_LIMIT = 30
 RENEW_EXPLAIN = (
     "با تمدید، دسترسی باز می‌شود و مصرف خود ادمین (حجم بسته) صفر می‌شود. "
-    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حفظ ظرفیت اضافه را تنظیمات بسته مشخص می‌کند."
+    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حجم مانده و حفظ ظرفیت اضافه را تنظیمات بسته مشخص می‌کند."
 )
 MOVE_UNTIMED_EXPLAIN = (
     "ظرفیت بستهٔ جدید همین حالا اعمال می‌شود. این بسته زمان ندارد، پس زمان و مصرف تغییری نمی‌کند."
@@ -95,6 +98,8 @@ class AdminUsage:
     users: int
     used_bytes: int
     is_off: bool = False
+    # The admin's own limits; None when the caller did not read them.
+    limits: LiveLimits | None = None
 
 
 @dataclass(slots=True)
@@ -130,10 +135,10 @@ class PackageOverview:
         return (expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def _limits(plan: ResellerPlan, sub: PgAdminSubscription | None) -> tuple[int, int]:
+def _limits(plan: ResellerPlan, sub: PgAdminSubscription | None, added: HandAdded) -> tuple[int, int]:
     """(users, gb) after renewing onto ``plan``; 0 = unlimited.
 
-    Bought extras count only when the target plan keeps that kind on renew.
+    Bought extras count only when the target plan keeps that kind on renew. What was added by hand stays.
     """
     users = max(0, int(plan.included_users or 0))
     gb = max(0, int(plan.included_gb or 0))
@@ -141,7 +146,11 @@ def _limits(plan: ResellerPlan, sub: PgAdminSubscription | None) -> tuple[int, i
         users += int(sub.extra_users_purchased or 0)
     if sub is not None and gb and plan_keeps_extra(plan, EXTRA_GB):
         gb += int(sub.extra_gb_purchased or 0)
-    return users, gb
+    if sub is not None and gb:
+        # Used on top of the package in this period; the renewal empties the counter it is compared with.
+        gb += int(sub.carried_gb or 0)
+    whole = with_added(Share(gb=gb, users=users), added)
+    return whole.users, whole.gb
 
 
 def renew_confirm_warnings_from_invoice(plan: ResellerPlan, invoice: dict) -> list[str]:
@@ -152,6 +161,8 @@ def renew_confirm_warnings_from_invoice(plan: ResellerPlan, invoice: dict) -> li
         warnings.append(cleared)
     if plan_has_time(plan) and not bool(invoice.get("carry_remaining_period", True)):
         warnings.append("زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.")
+    if invoice.get("volume_note"):
+        warnings.append(str(invoice["volume_note"]))
     return warnings
 
 
@@ -209,8 +220,10 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
     return None if same_rules else NEEDS_SUPPORT
 
 
-def usage_blocker(target: ResellerPlan, sub: PgAdminSubscription | None, usage: AdminUsage) -> str | None:
-    users, gb = _limits(target, sub)
+def usage_blocker(
+    target: ResellerPlan, sub: PgAdminSubscription | None, usage: AdminUsage, added: HandAdded = NONE_ADDED
+) -> str | None:
+    users, gb = _limits(target, sub, added)
     if users and usage.users > users:
         return f"الان {usage.users} کاربر دارید و این بسته {users} کاربر ظرفیت دارد"
     if gb and usage.used_bytes > gb * GB:
@@ -233,7 +246,22 @@ async def read_admin_usage(pg_username: str) -> AdminUsage | None:
         return None
     users = _as_int(admin.get("total_users")) or _as_int(admin.get("users_count")) or 0
     used = _as_int(admin.get("used_traffic")) or _as_int(admin.get("traffic_used")) or 0
-    return AdminUsage(users=max(0, users), used_bytes=max(0, used), is_off=is_switched_off(admin))
+    return AdminUsage(users=max(0, users), used_bytes=max(0, used), is_off=is_switched_off(admin),
+                      limits=live_limits_of(admin))
+
+
+async def renewal_volume_note(
+    session: AsyncSession, sub: PgAdminSubscription | None, plan: ResellerPlan, usage: AdminUsage | None
+) -> str | None:
+    """What renewing onto ``plan`` does with the volume this period did not use, shown before the payment."""
+    left = await _left_gb(session, sub, usage)
+    return renewal_note(plan, timed=plan_has_time(plan), left_gb=left)
+
+
+async def _left_gb(session: AsyncSession, sub: PgAdminSubscription | None, usage: AdminUsage | None) -> int | None:
+    if usage is None or usage.limits is None:
+        return None
+    return await unused_gb(session, sub, usage.limits, usage.used_bytes)
 
 
 def _is_off_by_hand(sub: PgAdminSubscription | None, usage: AdminUsage | None) -> bool:
@@ -271,6 +299,8 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
     sub = await get_subscription(session, uname)
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
     usage = await read_admin_usage(uname)
+    added = await hand_added_in(session, uname, usage.limits) if usage is not None else NONE_ADDED
+    left_gb = await _left_gb(session, sub, usage)
     choices: list[PackageChoice] = []
     plans = await _subscription_plans(session)
     if current is not None and is_subscription_plan(current) and all(int(p.id) != int(current.id) for p in plans):
@@ -282,8 +312,9 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         )
         # Post-renew capacity (extras dropped when the target plan does not keep them).
         if blocked is None and usage is not None:
-            blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage)
+            blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage, added)
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
+        invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
         choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
@@ -293,7 +324,7 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
 
 
 async def _assert_target_allowed(
-    *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription, uname: str,
+    session: AsyncSession, *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription, uname: str,
 ) -> None:
     relation = package_relation(current, target)
     if relation == RELATION_CURRENT:
@@ -315,7 +346,7 @@ async def _assert_target_allowed(
         if may_shrink:
             raise ValueError(USAGE_UNREADABLE)
         return
-    blocked = usage_blocker(target, sub, usage)
+    blocked = usage_blocker(target, sub, usage, await hand_added_in(session, uname, usage.limits))
     if blocked:
         raise ValueError(blocked)
 
@@ -360,7 +391,7 @@ async def renew_package(
         raise ValueError(STALE_PAGE)
     if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
         raise ValueError(ADMIN_OFF)
-    await _assert_target_allowed(current=current, target=target, sub=sub, uname=uname)
+    await _assert_target_allowed(session, current=current, target=target, sub=sub, uname=uname)
     changed = _is_other_package(current, target)
     result = await renew_subscription(
         session,

@@ -101,6 +101,7 @@
       </div>
       <div class="ds-rows" id="edit-renew-carry-block">
         {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده در تمدید', 'خاموش: دوره از همین الان شروع می‌شود', plan.carry_remaining_period) }}
+        {{ ds_switch('carry_unused_volume', 'انتقال حجم مانده در تمدید', 'خاموش: فقط حجم همین پلن', plan.carry_unused_volume) }}
         {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_gb_on_renew) }}
         {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_users_on_renew) }}
       </div>

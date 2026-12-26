@@ -83,7 +83,7 @@ def sample_rows() -> list[object]:
         for n in range(1, 9)
     ]
     rows.append(ResellerProfile(id=1, user_id=2, is_active=True, allow_pg_panel_access=False,
-                                allow_volume_oversell=False, external_allocated_bytes=0))
+                                allow_volume_oversell=False))
     plan_flags = dict(carry_remaining_quota=False, carry_remaining_volume=False, carry_remaining_time=False,
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows += [

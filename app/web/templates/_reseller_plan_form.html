@@ -68,6 +68,7 @@
       </label>
       <div class="ds-rows" id="reseller-renew-carry-block">
         {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
+        {{ ds_switch('carry_unused_volume', 'انتقال حجم مانده', 'خاموش: فقط حجم همین پلن') }}
         {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
         {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
       </div>
