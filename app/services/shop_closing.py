@@ -96,6 +96,11 @@ def handed_over_note(info: dict[str, Any]) -> str:
     return f"{' و '.join(parts)} {where}{settle}"
 
 
+def with_note(message: str, note: str) -> str:
+    """The message with the note behind it, when there is one."""
+    return f"{message} — {note}" if note else message
+
+
 @dataclass(frozen=True, slots=True)
 class _Shop:
     """A shop being closed and how its account was before."""
