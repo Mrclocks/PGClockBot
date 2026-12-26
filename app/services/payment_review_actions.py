@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
 from app.db.models import BotUser, Order, Payment
+from app.services.db_safe import rollback_quiet
 from app.services.delivery import send_delivery_to_user
 from app.services.deposit_ledger import DepositError, DepositReuse
 from app.services.delivery_recovery_policy import payment_outcome_unknown
@@ -113,11 +114,14 @@ async def execute_payment_approve(
             alert_fa=diag.wrong_tool_alert("approve"),
             error="wrong_tool",
         )
+    payment_id = int(payment.id)
     attempt = DeliveryAttempt()
     try:
         order = await approve_payment(session, payment, reviewer_tg, bot=bot, reuse=reuse, attempt=attempt)
     except Exception as exc:
-        fresh = await session.get(Payment, int(payment.id))
+        # What was not committed did not happen; the state is read again without it.
+        await rollback_quiet(session)
+        fresh = await session.get(Payment, payment_id)
         post, post_order = await _load_diag(session, fresh) if fresh else (diag, None)
         log_payment_review_diagnosis(
             post, actor_tg=reviewer_tg, source=f"{source}:error"
@@ -180,11 +184,14 @@ async def execute_payment_resume(
             alert_fa=diag.wrong_tool_alert("resume"),
             error="wrong_tool",
         )
+    payment_id = int(payment.id)
     attempt = DeliveryAttempt()
     try:
         order = await approve_payment(session, payment, reviewer_tg, bot=bot, attempt=attempt)
     except Exception as exc:
-        fresh = await session.get(Payment, int(payment.id))
+        # What was not committed did not happen; the state is read again without it.
+        await rollback_quiet(session)
+        fresh = await session.get(Payment, payment_id)
         post, post_order = await _load_diag(session, fresh) if fresh else (diag, None)
         if fresh is not None and post_order is not None and post.kind == "approved_fulfill":
             # Staff already have the notice of the first failure; only the outcome is kept.

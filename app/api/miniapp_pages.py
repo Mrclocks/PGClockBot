@@ -31,7 +31,7 @@ from app.services.service_period import period_view
 from app.config import get_settings
 from app.db.models import BotUser, Order, Plan, ResellerProfile, UserService
 from app.api.miniapp_buy_extras import (
-    check_buy_extras,
+    check_purchase_open,
     checkout_options,
     purchase,
     purchase_already_made,
@@ -967,11 +967,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             raise HTTPException(400, "bad json") from None
         ask = purchase_request(body)
         scope = mini_scope(request)
-        await check_buy_extras(session, user, scope, staff_free=ask.staff_free, service_name=ask.service_name)
-        ui = await _scope_ui(session, request)
-        if not ask.staff_free and not on(ui.get("pay_wallet_enabled")):
-            raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
         made = await purchase_already_made(session, ask, user_id=user_id, shop_id=scope.shop_id)
+        await check_purchase_open(session, user, scope, ask, made=made, ui=await _scope_ui(session, request))
         if made is None:
             # This Mini App's catalog only: load_mini_user set the shop context, and
             # get_catalog_plan refuses every plan another shop (or the platform) sells.

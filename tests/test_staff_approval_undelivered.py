@@ -18,6 +18,7 @@ from app.bot.handlers.admin import _approve_order_bot
 from app.db.models import DeliveryFailure, Order, Payment, UserService
 from app.services.orders import UNKNOWN_DELIVERY_NOTE, create_custom_order
 from app.services.paid_order_recovery import due_failure_ids
+from app.services.payment_review_actions import execute_payment_approve, execute_payment_legacy_ok
 from app.services.setup_wizard import ensure_web_secret
 from app.services.stranded_orders import STRANDED_AFTER, list_stranded_orders
 from app.services.table_bulk import bulk_order_action, bulk_payment_action, bulk_retry_delivery
@@ -180,6 +181,20 @@ class RefusedApprovalTests(StaffApprovalTestCase):
         self.assertEqual(await self.failures(receipt.order_id), [])
         self.stuck_notice.assert_not_awaited()
         self.buyer_notice.assert_not_awaited()
+
+
+    async def test_an_approval_that_broke_before_it_was_saved_stays_waiting(self) -> None:
+        receipt = await self.receipt()
+        payment = await self.session.get(Payment, receipt.payment_id)
+        for action in (execute_payment_approve, execute_payment_legacy_ok):
+            with self.subTest(action=action.__name__), \
+                    patch("app.services.orders.record_approval", AsyncMock(side_effect=RuntimeError("broken"))):
+                result = await action(self.session, payment, reviewer_tg=5, bot=SimpleNamespace())
+            self.assertFalse(result.ok)
+            self.assertEqual((await self.fresh(Payment, receipt.payment_id)).status, "pending")
+            self.assertEqual(await self.failures(receipt.order_id), [])
+            payment = await self.session.get(Payment, receipt.payment_id, populate_existing=True)
+        self.stuck_notice.assert_not_awaited()
 
 
 class StrandedOrderTests(StaffApprovalTestCase):

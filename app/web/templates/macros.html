@@ -423,7 +423,6 @@
 </div>
 {%- endmacro %}
 
-{# The submit button of a list search: the same round magnifier as the search in the header. #}
 {# The pager under a list that shows one page of its rows. ``pager`` has page, pages, total, has_prev and has_next;
    ``prev`` and ``next`` are the addresses of the neighbours, with the search, filters and order of this page. #}
 {% macro list_pager(pager, noun, label, prev='', next='') -%}
@@ -449,6 +448,7 @@ data-sort-type="server" data-sort-href="{{ href }}" {% if is_active %}aria-sort=
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 
+{# The submit button of a list search: the same round magnifier as the search in the header. #}
 {% macro search_submit(label='جستجو') -%}
 <button class="search-submit" type="submit" aria-label="{{ label }}" title="{{ label }}">{{ icon('search') }}</button>
 {%- endmacro %}

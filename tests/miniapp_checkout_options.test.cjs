@@ -170,6 +170,15 @@ test("a lost purchase keeps its key when only the typed name changes", async () 
   assert.equal(keys(env)[1], keys(env)[0]);
 });
 
+test("a refusal that says nothing about the lost purchase keeps its key", async () => {
+  const env = await shop({ service_name_required: false }, answers(lost, refused(429), refused(403), bought, bought));
+  await buy(env, 1);
+  for (let i = 0; i < 4; i += 1) await buyAgain(env);
+  const [first, second, third, fourth, next] = keys(env);
+  assert.deepEqual([second, third, fourth], [first, first, first]);
+  assert.notEqual(next, first);
+});
+
 test("a refused purchase ends its key", async () => {
   const env = await shop({ service_name_required: false }, answers(refused(400), bought));
   await buy(env, 1);

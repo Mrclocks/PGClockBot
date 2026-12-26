@@ -97,6 +97,16 @@ class PurchaseKeyTests(ShopPurchaseFixture):
         again = await self.buy()
         self.assertEqual((again.status_code, again.json()["order_id"]), (200, first.json()["order_id"]))
 
+    async def test_a_repeat_is_answered_after_the_rules_of_a_new_purchase_changed(self) -> None:
+        first = await self.buy()
+        async with self.Session() as session:
+            await set_setting(session, "pay_wallet_enabled", "0", reseller_id=SHOP)
+        clear_settings_cache()
+        again = await self.buy()
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertEqual(again.json()["order_id"], first.json()["order_id"])
+        self.assertEqual((await self.buy(NEXT_PURCHASE)).status_code, 403)
+
     async def test_another_key_is_another_purchase(self) -> None:
         await self.buy()
         await self.buy(NEXT_PURCHASE)

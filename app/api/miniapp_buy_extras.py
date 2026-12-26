@@ -136,6 +136,18 @@ async def purchase_already_made(
         raise HTTPException(400, str(exc)) from None
 
 
+async def check_purchase_open(
+    session: AsyncSession, user: BotUser, scope: MiniScope, ask: PurchaseRequest, *, made: Order | None,
+    ui: Mapping[str, object],
+) -> None:
+    """Refuse what may not be bought this way now; a delivered purchase is past these rules."""
+    if made is not None and made.status == OrderStatus.DELIVERED.value:
+        return
+    await check_buy_extras(session, user, scope, staff_free=ask.staff_free, service_name=ask.service_name)
+    if not ask.staff_free and not on(ui.get("pay_wallet_enabled")):
+        raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
+
+
 async def purchase(
     session: AsyncSession, user: BotUser, ask: PurchaseRequest, *, shop_id: int | None, made: Order | None
 ) -> tuple[Order, bool]:

@@ -2076,6 +2076,9 @@
     openSheet("buy-confirm", title, R.buyConfirmHtml(plan), { planId });
   }
 
+  // Refusals that say nothing about an earlier try: signed out, no access now, too many requests.
+  const PURCHASE_STILL_OPEN = new Set([401, 403, 409, 429]);
+
   /**
    * Send one purchase. Until its result is known its plan keeps the key, so buying that plan again asks for
    * the same purchase and the server does it once. A clear answer ends it: the next one is a new purchase.
@@ -2092,7 +2095,7 @@
     } catch (err) {
       const isLost = err.status === 0;
       const isRunning = err.status === 409;
-      if (!isLost && !isRunning && err.status < 500) state.openPurchases.delete(slot);
+      if (!isLost && !PURCHASE_STILL_OPEN.has(err.status) && err.status < 500) state.openPurchases.delete(slot);
       core.toast(isLost ? BUY_UNKNOWN_OUTCOME : err.message, "err");
       if (isLost || isRunning) await showFreshState({ view: "services" });
     }

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.py_compat import timeout as asyncio_timeout
 from app.services import pg_link_health
 from app.services.pasarguard import PasarGuardError, get_pg, is_panel_outage
 from app.services.pg_http_rebuild import HttpRebuildState, rebuild_holder_http_client
@@ -124,7 +125,7 @@ async def panel_is_silent(*, within: float) -> bool:
     too, means the panel is there; so does a client that cannot even be built, which the step reports itself.
     """
     try:
-        async with asyncio.timeout(within):
+        async with asyncio_timeout(within):
             await get_pg().request("GET", "/api/system", use_cache=False, timeout=httpx.Timeout(within))
     except (httpx.ConnectError, httpx.TimeoutException, TimeoutError):
         return True
