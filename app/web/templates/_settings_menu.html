@@ -1,6 +1,7 @@
 {# «منوی ربات»: how the keyboard of the bot is laid out and which buttons it has. ``menu_action`` is where it is saved. #}
 {% from "_icons.html" import icon %}
 {% from "_order_board.html" import order_board %}
+{% if bot_view is defined %}{% from "_bot_view.html" import bot_view_card %}{{ bot_view_card(bot_view, csp_nonce|default('')) }}{% endif %}
 {% set layout = values.get('menu_layout', 'compact') %}
 <form method="post" action="{{ menu_action }}" id="menu-form" class="menu-layout-form" data-autosave>
   <input type="hidden" name="menu_layout_save" value="1" />
