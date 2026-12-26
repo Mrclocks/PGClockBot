@@ -3016,7 +3016,11 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
 
 async def _finish_resapp(callback: CallbackQuery, session: AsyncSession, app_id: int, outcome: str) -> None:
     """Say the outcome, remove the request's notices, and show it on the review screen when tapped there."""
-    await callback.answer(outcome, show_alert=True)
+    try:
+        await callback.answer(outcome, show_alert=True)
+    except TelegramAPIError:
+        # Provisioning can outlive the tap; the decision is saved, so its cards still go.
+        logger.warning("application outcome alert not shown app_id=%s", app_id, exc_info=True)
     removed = await remove_review_cards(session, app_id, outcome, bot=callback.bot)
     message = callback.message
     if message is not None and (message.chat.id, message.message_id) not in removed:

@@ -16,6 +16,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardMarkup, Message
 from aiogram.utils.token import TokenValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -34,6 +35,18 @@ OUTCOME_UNKNOWN_NOTE = (
     "⏳ نتیجهٔ ساخت ادمین در پاسارگارد نامشخص است؛ پیش از تأیید دوباره، "
     "ادمین‌های پاسارگارد را بررسی کنید. تأیید دوباره پس از ۵ دقیقه ممکن است."
 )
+
+
+# What a decided request's card says where Telegram no longer deletes it.
+_DECIDED_OUTCOMES: dict[str, str] = {
+    ResellerApplicationStatus.APPROVED.value: "✅ درخواست #{app_id} تأیید شد",
+    ResellerApplicationStatus.REJECTED.value: "❌ درخواست #{app_id} رد شد",
+    ResellerApplicationStatus.CANCELLED.value: "❌ درخواست #{app_id} لغو شد",
+}
+
+
+def decided_outcome(status: str, app_id: int) -> str:
+    return _DECIDED_OUTCOMES[status].format(app_id=int(app_id))
 
 
 class ApplicationStage(Enum):
@@ -118,6 +131,10 @@ async def send_review_card(
     """Send a request that waits for a decision; its copies are recorded so the decision removes them."""
     sent = await send_to_platform_admins(bot, card, markup=markup)
     await replace_notices(session, bot, application_replace_key(app_id), sent)
+    # An admin may have decided while the card was still going out to the others.
+    status = await session.scalar(select(ResellerApplication.status).where(ResellerApplication.id == int(app_id)))
+    if status in _DECIDED_OUTCOMES:
+        await remove_review_cards(session, app_id, decided_outcome(status, app_id), bot=bot)
 
 
 async def remove_review_cards(

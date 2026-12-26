@@ -13,13 +13,15 @@ import logging
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser
+from app.db.models import BotUser, EntryApproval
 from app.services.entry_approval import (
     STATUS_APPROVED,
     STATUS_BLOCKED,
+    STATUS_PENDING,
     Action,
     Decision,
 )
@@ -136,6 +138,18 @@ async def settle_admin_cards(
     await remove_decided_notices(
         session, bot, replace_key(decision.approval_id), card.text(), rich=card.rich(), tapped=tapped
     )
+
+
+async def settle_if_decided(session: AsyncSession, bot: Bot, approval_id: int) -> None:
+    """Remove the cards just sent when an admin decided while they were still going out to the others."""
+    row = (await session.execute(
+        select(EntryApproval.bot_user_id, EntryApproval.shop_key, EntryApproval.status)
+        .where(EntryApproval.id == int(approval_id))
+    )).one_or_none()
+    if row is None or row.status == STATUS_PENDING:
+        return
+    decision = Decision(int(approval_id), int(row.bot_user_id), int(row.shop_key), row.status)
+    await settle_admin_cards(session, bot, decision, actor="")
 
 
 def _customer_markup(status: str, *, show_support: bool) -> InlineKeyboardMarkup | None:

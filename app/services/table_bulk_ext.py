@@ -8,12 +8,12 @@ import time
 from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ChargeCode, ResellerPlan
+from app.db.models import BotUser, ChargeCode, ResellerApplicationStatus, ResellerPlan
 from app.services.account_hold_guard import held_pg_user_ids
 from app.services.db_safe import rollback_quiet
 from app.services.gift_codes import gift_code_scope
 from app.services.payg_gate import reset_with_charge, switch_user_on
-from app.services.reseller_app_notices import remove_review_cards
+from app.services.reseller_app_notices import decided_outcome, remove_review_cards
 from app.services.reseller_application_notify import tell_applicant_approved, tell_applicant_rejected
 from app.services.reseller_bots import open_platform_notify_bot
 from app.services.staff_audit import actor_from_staff, add_staff_action
@@ -86,8 +86,8 @@ async def _decide_reseller_app(session: AsyncSession, app_id: int, action: str, 
         await tell_applicant_approved(session, app.user_id, creds, bot=bot_box[0])
     else:
         await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=bot_box[0])
-    outcome = f"✅ درخواست #{app_id} تأیید شد" if action == "approve" else f"❌ درخواست #{app_id} رد شد"
-    await remove_review_cards(session, app_id, outcome, bot=bot_box[0])
+    decided = ResellerApplicationStatus.APPROVED if action == "approve" else ResellerApplicationStatus.REJECTED
+    await remove_review_cards(session, app_id, decided_outcome(decided.value, app_id), bot=bot_box[0])
     return True
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery
 from sqlalchemy import select
 
@@ -12,6 +13,7 @@ from app.bot.handlers import service_emergency as handler
 from app.db.models import BotChatMessage, BotUser, Order, Plan, ServiceEmergency, Setting, UserService
 from app.services.emergency_notices import remove_staff_cards
 from app.services.replaceable_notices import KIND_NOTICE, emergency_replace_key
+from app.services.service_emergency import reject_emergency
 from app.services.users import clear_settings_cache
 from tests.postgres_support import PostgresTestCase
 from tests.test_service_emergency import FakePanel
@@ -117,6 +119,28 @@ class EmergencyBotTests(PostgresTestCase):
         self.assertEqual((await self.rows())[0].status, "rejected")
         deleted = {c.kwargs["chat_id"] for c in callback.bot.delete_message.await_args_list}
         self.assertEqual(deleted, {10, 20})
+
+    async def test_an_expired_tap_still_tells_the_customer(self) -> None:
+        await self.tap(handler.emergency_request, "svc:emgok:10")
+        [row] = await self.rows()
+        callback = _callback(f"emg:no:{row.id}")
+        callback.bot.id = 1
+        callback.answer.side_effect = TelegramBadRequest(method=MagicMock(), message="query is too old")
+        with patch("app.bot.handlers.cancellation_review.require_bot_owner", AsyncMock(return_value=True)):
+            async with self.Session() as session:
+                await handler.emergency_decide(callback, session, await session.get(BotUser, 1))
+        self.tell_customer.assert_awaited_once()
+
+    async def test_a_request_decided_while_the_alert_goes_out_leaves_no_card(self) -> None:
+        async def decided_meanwhile(_bot, _session, row) -> int:
+            async with self.Session() as session:
+                await reject_emergency(session, row.id, shop_id=None, actor="other")
+            return 1
+
+        self.notify_service_emergency.side_effect = decided_meanwhile
+        with patch.object(handler, "remove_staff_cards", AsyncMock()) as removed:
+            await self.tap(handler.emergency_request, "svc:emgok:10")
+        self.assertEqual(removed.await_args.args[1].status, "rejected")
 
     async def test_a_request_in_review_keeps_its_alerts(self) -> None:
         bot = AsyncMock(id=1)

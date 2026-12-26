@@ -48,6 +48,7 @@ from app.services.entry_approval_notify import (
     CUSTOMER_RETRY_CALLBACK,
     RETRY_BUTTON,
     notify_admins,
+    settle_if_decided,
 )
 from app.services.member_join_notify import claim_join_notice
 from app.services.reseller_access import effective_menu_role
@@ -159,6 +160,7 @@ async def notify_if_due(
     if reached and shop_key == shop_key_of(db_user.reseller_id):
         # The request card introduced this person; «عضو جدید» must not follow it after the approval.
         await claim_join_notice(session, int(db_user.id))
+    await settle_if_decided(session, bot, state.approval_id)
 
 
 def _event_parts(event: TelegramObject) -> tuple[Message | None, CallbackQuery | None]:

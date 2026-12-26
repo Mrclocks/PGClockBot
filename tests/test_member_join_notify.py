@@ -174,12 +174,14 @@ class EntryApprovalJoinTests(JoinCase):
             await session.commit()
         clear_settings_cache()
 
-    async def request(self, user_id: int) -> None:
+    async def request(self, user_id: int) -> MagicMock:
+        bot = MagicMock(token="main:t", id=1, delete_message=AsyncMock())
         async with self.Session() as session:
             user = await session.get(BotUser, user_id)
             config = await entry_approval.gate_config(session, 0)
             state = await entry_approval.resolve_gate(session, user, shop_key=0, config=config)
-            await entry_gate.notify_if_due(MagicMock(token="main:t", id=1), session, user, state, shop_key=0)
+            await entry_gate.notify_if_due(bot, session, user, state, shop_key=0)
+        return bot
 
     def titles(self) -> list[str]:
         return [
@@ -199,6 +201,24 @@ class EntryApprovalJoinTests(JoinCase):
             )
         self.assertEqual(await self.announce(1), 0)
         self.assertEqual(self.titles(), [REQUEST_TITLE])
+
+    async def test_a_decision_made_while_the_request_is_going_out_removes_the_late_cards(self) -> None:
+        await self.gate_on()
+
+        async def deliver(bot, chat_ids, text, **kwargs):
+            kwargs["sent_messages"].append(Message.model_validate(
+                {"message_id": 77, "date": 0, "chat": {"id": chat_ids[0], "type": "private"}}
+            ))
+            async with self.Session() as session:
+                row = await session.scalar(select(EntryApproval).where(EntryApproval.bot_user_id == 1))
+                await entry_approval.decide(
+                    session, row.id, shop_key=0, action=entry_approval.Action.REJECT, decided_by="t"
+                )
+            return 1
+
+        self.send.side_effect = deliver
+        bot = await self.request(1)
+        bot.delete_message.assert_awaited_once_with(chat_id=PLATFORM_ADMINS[0], message_id=77)
 
     async def test_an_invited_person_who_needs_no_approval_is_still_announced(self) -> None:
         await self.gate_on(entry_approval_skip_referred="1")

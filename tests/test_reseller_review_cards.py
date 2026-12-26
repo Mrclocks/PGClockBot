@@ -5,7 +5,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiogram.exceptions import TelegramBadRequest
+
 from app.bot.handlers import admin
+from app.db.models import BotUser, ResellerApplication, ResellerPlan
 from app.services import reseller_app_notices as notices
 from app.services.replaceable_notices import application_replace_key
 from app.services.staff_notice_card import NoticeCard
@@ -53,3 +56,25 @@ class ReviewCardTests(NoticeCase):
         async with self.Session() as session:
             await notices.remove_review_cards(session, APP_ID + 1, "outcome", bot=bot)
         bot.delete_message.assert_not_awaited()
+
+    async def test_a_card_that_arrives_after_the_decision_is_removed(self) -> None:
+        async with self.Session() as session:
+            session.add_all([
+                BotUser(id=1, telegram_id=101, referral_code="a"), ResellerPlan(id=1, name="p", price=0),
+            ])
+            await session.flush()
+            session.add(ResellerApplication(id=APP_ID, user_id=1, plan_id=1, status="rejected"))
+            await session.commit()
+        bot = fake_bot()
+        await self.send(bot)
+        self.assertEqual({c.kwargs["chat_id"] for c in bot.delete_message.await_args_list}, {10, 20})
+        self.assertEqual(await self.stored(), [])
+
+    async def test_an_expired_tap_still_removes_the_cards(self) -> None:
+        bot = fake_bot()
+        await self.send(bot)
+        callback = MagicMock(bot=bot, message=sent(10, 5))
+        callback.answer = AsyncMock(side_effect=TelegramBadRequest(method=MagicMock(), message="query is too old"))
+        async with self.Session() as session:
+            await admin._finish_resapp(callback, session, APP_ID, "outcome")
+        self.assertEqual({c.kwargs["chat_id"] for c in bot.delete_message.await_args_list}, {10, 20})

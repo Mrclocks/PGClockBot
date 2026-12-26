@@ -113,6 +113,9 @@ async def emergency_request(callback: CallbackQuery, session: AsyncSession, db_u
 async def _alert_staff(bot: Bot, session: AsyncSession, row: ServiceEmergency) -> None:
     try:
         await notify_service_emergency(bot, session, row)
+        # Another admin may have decided while the alert was still going out to the others.
+        await session.refresh(row)
+        await remove_staff_cards(session, row, bot=bot)
     except (TelegramAPIError, OSError):
         # The request is saved and listed on the web page; only the alert is lost.
         logger.warning("emergency staff alert failed request=%s", row.id, exc_info=True)
@@ -140,7 +143,11 @@ async def emergency_decide(
     except EmergencyError as exc:
         await callback.answer(str(exc), show_alert=True)
         return
-    await callback.answer(STATUS_LABELS.get(row.status, row.status))
+    try:
+        await callback.answer(STATUS_LABELS.get(row.status, row.status))
+    except TelegramAPIError:
+        # A slow panel outlives the tap; the decision is saved, so the customer still hears about it.
+        logger.warning("emergency decision toast not shown request=%s", row.id, exc_info=True)
     await tell_customer(session, row)
     if row.status in (STATUS_APPLIED, STATUS_REJECTED):
         tapped = callback.message if isinstance(callback.message, Message) else None
