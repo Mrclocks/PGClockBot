@@ -1,7 +1,15 @@
 {# Tiers — the club's «سطوح» page: one row per tier; only the platform's owner may edit them. #}
 {% from "_ds.html" import ds_modal, ds_foot, ds_switch, item_row, item_table %}
+{% from "_icons.html" import icon %}
 {% from "macros.html" import empty_state %}
 {% if tiers %}
+<section class="card" aria-label="مشتری‌های هر سطح">
+  <div class="medals">
+    {% for medal in tier_medals %}
+    <div{% if not medal.enabled %} data-off{% endif %}><span class="medal" data-medal="{{ medal.rank }}" aria-hidden="true">{{ icon('loyalty') }}</span><b>{{ medal.name }}</b><small>{% if medal.enabled %}{{ medal.customers | num }} مشتری{% else %}خاموش{% endif %}</small></div>
+    {% endfor %}
+  </div>
+</section>
 {% call item_table(['سطح', 'امتیاز لازم', 'ضریب', 'وضعیت'], (tiers | length | fa) ~ ' سطح' ~ ('' if is_platform_admin else ' · فقط مالک می‌تواند تغییر دهد')) %}
   {% for tier in tiers %}
   {% set span %}{% if tier.max_points is not none %}{{ tier.min_points | num }} تا {{ tier.max_points | num }} امتیاز{% else %}از {{ tier.min_points | num }} امتیاز{% endif %}{% endset %}

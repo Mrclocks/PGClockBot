@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 require("../app/web/static/miniapp/core.js");
 require("../app/web/static/miniapp/rows.js");
+require("../app/web/static/wheel-face.js");
 require("../app/web/static/miniapp/render.js");
 
 const topup = {

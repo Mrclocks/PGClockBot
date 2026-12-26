@@ -5,7 +5,9 @@
 {% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
 {% from "_trust.html" import trust_delta %}
 {% set name = customer.full_name or customer.username or customer.telegram_id %}
+{% from "_dial.html" import dial_read, dial_css %}
 {% block title %}اعتماد مشتری{% endblock %}
+{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds">
 {% call(slot) page_header('payments', 'اعتماد مشتری', help='trust', back='/trust', back_label='اعتماد مشتریان') %}
@@ -16,8 +18,11 @@
 {% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err, 'alert') }}{% endif %}
 
+<section class="card dial-box" aria-label="امتیاز اعتماد">
+  {{ dial_read(trust.score, trust.score | num, 'از ' ~ (100 | num), 'امتیاز ' ~ (trust.score | num) ~ ' از ' ~ (100 | num), 'warn' if trust.is_low else 'ok') }}
+  <strong>{{ trust.label }}</strong>
+</section>
 {% call card_group(name) %}
-  {{ card_fact('امتیاز', trust.score | num, unit='از ' ~ (100 | num), sub=trust.label, tone='warn' if trust.is_low else '') }}
   {{ card_fact('رسید ردشده', trust.rejections | num) }}
   {{ card_fact('رسید جعلی', trust.fakes | num) }}
   {% if customer.telegram_id %}{{ card_copy('آیدی', customer.telegram_id) }}{% endif %}

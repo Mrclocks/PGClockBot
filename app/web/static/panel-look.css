@@ -642,13 +642,13 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* «رفتار کاربر»: each step's count beside a bar as long as its share of the first step. */
 .funnel { display: flex; flex-direction: column; gap: var(--space-1); }
-.funnel-steps { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.funnel-steps li { display: flex; flex-direction: column; gap: var(--space-1); }
-.funnel-line { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3); }
-.funnel-line b { font-weight: 600; }
-.funnel-bar { display: block; width: 100%; height: 8px; border-radius: var(--control-radius); overflow: hidden; }
-.funnel-track { fill: var(--fill); }
-.funnel-fill { fill: var(--brand); }
+.funnel-steps { display: grid; justify-items: center; gap: var(--space-0); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+/* As wide as its share of the people, but never narrower than its own words. */
+.funnel-steps li {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); width: calc(var(--share) * 1%); min-width: min(100%, 220px); height: var(--act-h);
+  padding: 0 var(--space-2); border-radius: var(--control-radius); background: color-mix(in srgb, var(--tile-violet) calc(var(--at) * 25%), var(--tile-blue)); color: var(--tile-fg); font-size: var(--fs-3); font-weight: 600; white-space: nowrap;
+}
+.funnel-drop { margin: var(--space-1_5) 0 0; color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.7; }
 
 /* A form's optional part, closed until it is wanted: title, one line that names what is inside, a round chevron. */
 .ds .ds-fold { overflow: hidden; border-radius: var(--box-radius, var(--radius)); background: var(--ds-card-bg, var(--bg-card)); }

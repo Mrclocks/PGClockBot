@@ -1,6 +1,7 @@
 {# The update page (DESIGN_SYSTEM.md §6-4). panel.js drives the same elements while an update runs and after a channel
    change; panel-update.css shows one part or the other by data-show-ops and the card's data-tone. #}
 {% from "_icons.html" import icon, icon_tile %}
+{% from "_dial.html" import clock, job_stages %}
 {% set available = update_info.update_available %}
 {% set running = status.state == 'running' %}
 {% set has_error = status.state == 'error' or status.restart_required %}
@@ -45,7 +46,7 @@
      data-channel="{{ update_channel }}"
      data-migration-blocked="{{ '1' if migration_blocked else '0' }}">
   <div>
-    <section class="state-card upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
+    <section class="state-card job-card upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
       <span class="state-waves" aria-hidden="true"></span>
       <span class="state-cap upd-busy-hide" id="upd-state-label" role="status">
         {%- if has_error %}نصب نشد
@@ -61,16 +62,13 @@
         <span id="upd-channel-line"{% if available or show_ops %} hidden{% endif %}>کانال <span id="upd-channel-label">{{ ch_label }}</span></span>
       </p>
 
-      <p class="upd-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
+      <p class="job-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
 
-      <div id="upd-ops" class="upd-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
-        <div class="upd-dial" id="upd-fill" role="progressbar" aria-label="پیشرفت نصب" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" style="--p: {{ percent }}">
-          <span class="upd-face" aria-hidden="true"><b>۱۲</b><b>۳</b><b>۶</b><b>۹</b></span>
-          <span class="upd-hand upd-hand--short"></span><span class="upd-hand upd-hand--long"></span><span class="upd-pin"></span>
-        </div>
-        <strong class="upd-percent" id="upd-percent">{{ percent | fa }}٪</strong>
+      <div id="upd-ops" class="job-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
+        {{ clock('upd-fill', percent, 'پیشرفت نصب') }}
+        <strong class="job-percent" id="upd-percent">{{ percent | fa }}٪</strong>
         <p class="state-note">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
-        <p class="upd-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
+        <p class="job-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
         <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
       </div>
 
@@ -90,13 +88,8 @@
     {% set unchecked = not show_ops and not migration_blocked and not available and not update_info.checked %}
     {{ upd_flash('upd-version-flash', 'warn' if unchecked else 'err', update_info.label if unchecked else parts[0], parts[2]) }}
 
-    <section class="card upd-stages upd-busy-only" id="upd-stages" aria-label="مرحله‌ها">
-      {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
-      {% for label in ['گرفتن نسخهٔ تازه', 'بکاپ', 'نصب نسخهٔ تازه', 'راه‌اندازی دوباره'] %}
-      <div data-state="{{ 'done' if loop.index0 < stage else ('now' if loop.index0 == stage else 'next') }}"><i aria-hidden="true">{{ icon('check') }}</i>{{ label }}</div>
-      {% endfor %}
-      <p id="upd-wait" hidden></p>
-    </section>
+    {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
+    {% call job_stages('upd-stages', [('fetch', 'گرفتن نسخهٔ تازه'), ('backup', 'بکاپ'), ('install', 'نصب نسخهٔ تازه'), ('restart', 'راه‌اندازی دوباره')], stage, extra_class='upd-busy-only') %}<p id="upd-wait" hidden></p>{% endcall %}
 
     <div class="hub-list upd-channel-box upd-busy-hide"><div class="hub-row upd-channel" id="upd-channel-row">
       <span class="hub-text"><span class="hub-label" id="upd-channel-title">کانال آپدیت</span><span class="hub-desc" id="upd-channel-hint">توسعه: زودتر، ولی ناپایدارتر</span></span>

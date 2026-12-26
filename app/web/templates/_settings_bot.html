@@ -2,7 +2,8 @@
 {% from "macros.html" import flash_warn_icon, modal_title %}
 {% from "_list_input.html" import list_input %}
 {% from "_state_card.html" import state_card %}
-{% from "_ds.html" import ds_modal_head, ds_switch, ico %}
+{% from "_ds.html" import ds_modal_head, ds_switch, ico, run_card %}
+{% from "_dial.html" import job_stages %}
 {% set update_mode = bot_update_mode or env_values.get('BOT_UPDATE_MODE') or 'polling' %}
 {% set wh_url = env_values.get('WEBHOOK_URL','') %}
 {% set wh_path = env_values.get('WEBHOOK_PATH','/telegram/webhook') %}
@@ -246,34 +247,15 @@
         {{ modal_title('bot-settings', 'در حال اعمال تغییرات', tone='neutral', heading_id='bot-restart-progress-title') }}
       </div>
     </div>
-    <div class="flash warn update-stay-warn flash-has-ico" role="status">
-      {{ flash_warn_icon() }}
-      <div class="flash-copy">
-        <strong>منتظر بمانید</strong>
-        <span class="muted">تا پایان عملیات از این صفحه خارج نشوید.</span>
-      </div>
-    </div>
-    <div class="progress-wrap" aria-label="نوار پیشرفت">
-      <div class="progress-bar">
-        <div class="progress-fill" id="bot-restart-fill"></div>
-      </div>
-      <div class="progress-meta">
-        <span id="bot-restart-step-label">آماده</span>
-        <strong id="bot-restart-percent">۰٪</strong>
-      </div>
-    </div>
-    <ol class="update-steps" id="bot-restart-steps">
-      <li data-step="save"><span class="step-dot" aria-hidden="true"></span>ذخیره تنظیمات</li>
-      <li data-step="stop"><span class="step-dot" aria-hidden="true"></span>توقف سرویس</li>
-      <li data-step="start"><span class="step-dot" aria-hidden="true"></span>راه‌اندازی مجدد</li>
-      <li data-step="health"><span class="step-dot" aria-hidden="true"></span>بررسی سلامت پنل</li>
-      <li data-step="bot"><span class="step-dot" aria-hidden="true"></span>بررسی اتصال ربات</li>
-    </ol>
+    <div class="ds-body">
+    {{ run_card('bot-restart', 'ذخیرهٔ تنظیمات', meta='تا پایان کار، صفحه را نبندید.') }}
+    {{ job_stages('bot-restart-steps', [('save', 'ذخیرهٔ تنظیمات'), ('stop', 'توقف سرویس'), ('start', 'راه‌اندازی دوباره'), ('health', 'بررسی سلامت پنل'), ('bot', 'بررسی اتصال ربات')]) }}
     <div class="flash err" id="bot-restart-progress-err" hidden>
       <div class="flash-copy">
         <strong>ری‌استارت کامل نشد</strong>
         <span class="muted" id="bot-restart-progress-err-text"></span>
       </div>
+    </div>
     </div>
   </div>
 </div>
@@ -297,9 +279,10 @@
   const confirmModal = document.getElementById('modal-bot-restart-confirm');
   const progressModal = document.getElementById('modal-bot-restart-progress');
   const confirmBtn = document.getElementById('bot-restart-confirm-btn');
-  const fillEl = document.getElementById('bot-restart-fill');
-  const pctEl = document.getElementById('bot-restart-percent');
-  const stepLabel = document.getElementById('bot-restart-step-label');
+  const fillEl = progressModal && progressModal.querySelector('[data-bot-restart-fill]');
+  const pctEl = progressModal && progressModal.querySelector('[data-bot-restart-percent]');
+  const stepLabel = progressModal && progressModal.querySelector('[data-bot-restart-label]');
+  const restartHero = progressModal && progressModal.querySelector('[data-bot-restart-hero]');
   const stepsRoot = document.getElementById('bot-restart-steps');
   const progressErr = document.getElementById('bot-restart-progress-err');
   const progressErrText = document.getElementById('bot-restart-progress-err-text');
@@ -398,6 +381,11 @@
     }
   }
 
+  function showPercent(pct){
+    if (fillEl) { fillEl.style.setProperty('--p', String(pct)); fillEl.setAttribute('aria-valuenow', String(pct)); }
+    if (pctEl) pctEl.textContent = window.PanelNumbers.faDigits(pct) + '٪';
+  }
+
   function setStep(activeKey, doneThrough){
     const idx = STEP_ORDER.indexOf(activeKey);
     const doneIdx = doneThrough != null ? STEP_ORDER.indexOf(doneThrough) : idx - 1;
@@ -405,19 +393,19 @@
       stepsRoot.querySelectorAll('[data-step]').forEach((li) => {
         const key = li.getAttribute('data-step');
         const i = STEP_ORDER.indexOf(key);
-        li.classList.toggle('current', key === activeKey);
-        li.classList.toggle('done', i <= doneIdx && key !== activeKey);
+        li.dataset.state = key === activeKey ? 'now' : (i <= doneIdx ? 'done' : 'next');
       });
     }
     const pct = STEP_PCT[activeKey] || 0;
-    if (fillEl) fillEl.style.setProperty('--p', String(pct));
-    if (pctEl) pctEl.textContent = pct + '٪';
+    showPercent(pct);
+    if (restartHero) restartHero.dataset.tone = '';
     if (stepLabel) stepLabel.textContent = STEP_LABEL[activeKey] || '…';
   }
 
   function showProgressErr(msg){
     if (!progressErr) return;
     progressErr.hidden = false;
+    if (restartHero) restartHero.dataset.tone = 'err';
     if (progressErrText) progressErrText.textContent = msg || 'خطا';
   }
 
@@ -504,8 +492,8 @@
       return;
     }
     setStep('bot', 'bot');
-    if (fillEl) fillEl.style.setProperty('--p', '100');
-    if (pctEl) pctEl.textContent = '۱۰۰٪';
+    showPercent(100);
+    if (restartHero) restartHero.dataset.tone = 'ok';
     await new Promise((r) => setTimeout(r, 500));
     const url = new URL(location.href);
     url.searchParams.delete('restarting');

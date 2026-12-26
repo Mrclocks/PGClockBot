@@ -11,7 +11,7 @@ from tests.test_message_variables_entry import OWNER, _page
 from tests.test_psp_gateway_fields_browser_e2e import _serve
 
 CARDS = [{"id": "c1", "card": "6037991234567890", "holder": "A"}, {"id": "c2", "card": "6037997234567890", "holder": "B"}]
-LISTS = ("cards", "crypto")
+LISTS = ("gateways", "crypto")
 LOOK = """el => { const s = getComputedStyle(el);
   return [s.backgroundColor, s.color, Math.round(el.getBoundingClientRect().height)]; }"""
 
@@ -60,7 +60,7 @@ class FormRowButtonTests(unittest.TestCase):
                     browser.close()
         finally:
             server.should_exit = True
-        self.assertEqual(counts, {"cards": 1, "crypto": 1})
+        self.assertEqual(counts, {"gateways": 1, "crypto": 1})
         self.assertEqual(adds[0], adds[1])
         self.assertEqual(removes[0], removes[1])
         self.assertEqual(adds[0][1], page_tones, "adding is not coloured")

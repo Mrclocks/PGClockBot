@@ -1,0 +1,64 @@
+/* The dial (DESIGN_SYSTEM.md §6-4): sixty lines that light up with a share of a hundred. As a clock with hands it follows a long job
+   inside a coloured card; with a number in its middle it is a result or a quiet job (run_card). Loaded only by the pages that draw one. */
+:root { --job-h: 324px; --dial: 164px; --dial-read: 148px; --job-stage: 22px; --dial-face: rgb(255 255 255 / 0.12); --dial-cut: #000; }
+.job-ops { display: flex; flex-direction: column; align-items: center; margin-block: calc(-1 * var(--space-1)) auto; }
+.job-ops[hidden] { display: none; }
+.dial { --dial-ink: var(--state-ink); --dial-ink-soft: var(--state-ink-soft); position: relative; width: var(--dial); height: var(--dial); border-radius: 50%; direction: ltr; }
+.dial::before, .dial::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--dial-ink) calc(var(--p, 0) * 1% + min(var(--p, 0), .3) * 1%), var(--dial-ink-soft) 0);
+  -webkit-mask-image: repeating-conic-gradient(from calc(var(--tick) / -2), var(--dial-cut) 0 var(--tick), transparent 0 var(--every)), radial-gradient(closest-side, transparent calc(100% - var(--long)), var(--dial-cut) calc(100% - var(--long) + .5px));
+  mask-image: repeating-conic-gradient(from calc(var(--tick) / -2), var(--dial-cut) 0 var(--tick), transparent 0 var(--every)), radial-gradient(closest-side, transparent calc(100% - var(--long)), var(--dial-cut) calc(100% - var(--long) + .5px));
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.dial::before { --tick: 1.5deg; --every: 6deg; --long: 7px; }
+.dial::after { --tick: 2.6deg; --every: 30deg; --long: 12px; }
+.dial-face { position: absolute; inset: 18px; border-radius: 50%; background: var(--dial-face); font-size: var(--fs-2); font-weight: 600; line-height: 1; }
+.dial-face > b { position: absolute; font-weight: 600; }
+.dial-face > b:nth-of-type(1) { top: 7px; left: 50%; transform: translateX(-50%); }
+.dial-face > b:nth-of-type(2) { right: 9px; top: 50%; transform: translateY(-50%); }
+.dial-face > b:nth-of-type(3) { bottom: 5px; left: 50%; transform: translateX(-50%); }
+.dial-face > b:nth-of-type(4) { left: 9px; top: 50%; transform: translateY(-50%); }
+.dial-hand { position: absolute; bottom: 50%; left: calc(50% - var(--w) / 2); width: var(--w); height: var(--l); border-radius: var(--w); background: var(--dial-ink); transform-origin: 50% 100%; transition: transform var(--motion-med) var(--ease-standard); }
+.dial-hand--long { --w: 3px; --l: 44px; transform: rotate(calc(var(--p, 0) * 3.6deg)); }
+.dial-hand--short { --w: 5px; --l: 27px; transform: rotate(calc(300deg + var(--p, 0) * .3deg)); }
+.dial-pin { position: absolute; inset: calc(50% - 5px); border-radius: 50%; background: var(--dial-ink); }
+.job-foot { margin: 0; font-size: var(--fs-2); line-height: 1.5; }
+.job-percent { margin-top: var(--space-0); font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
+
+/* With a number in its middle instead of the hands. The colour is the state. */
+.dial--read { --dial: var(--dial-read); --dial-ink: var(--tile-blue); --dial-ink-soft: var(--fill-strong); display: grid; place-content: center; justify-items: center; direction: rtl; }
+.dial--read[data-tone="ok"] { --dial-ink: var(--tile-green); }
+.dial--read[data-tone="warn"] { --dial-ink: var(--tile-orange); }
+.dial--read[data-tone="err"] { --dial-ink: var(--tile-red); }
+.dial--read > b { font-size: var(--fs-6); font-weight: 700; line-height: 1.25; }
+.dial--read > small { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; }
+.dial-box, .ds .card.dial-box { display: flex; flex-direction: column; align-items: center; padding: var(--space-0) 0 var(--space-1); text-align: center; }
+.ds .card.dial-box { padding: var(--box-pad); }
+.dial-box > strong { margin-top: var(--space-1_5); font-size: var(--fs-row); line-height: 1.6; }
+.dial-box > p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
+
+/* The coloured card of a long job: one height in every state. */
+.job-card { height: var(--job-h); }
+.job-card[data-running="0"] > .job-ops, .job-card[data-running="1"] > :is(.state-cap, .state-word, .state-note) { display: none; }
+
+/* The card, a notice and the stages of one job, one under another. Once it failed no stage is running any more. */
+.job-box { display: grid; gap: var(--section-gap); margin-bottom: var(--section-gap); }
+.job-box[hidden] { display: none; }
+.ds .job-box > .flash { margin: 0; }
+.job-card[data-running="0"] ~ .job-stages > div, .job-card[data-running="0"] ~ .job-stages:not(:has(> p:not([hidden], :empty))) { display: none; }
+
+/* The stages. */
+.job-stages[hidden] { display: none; }
+.ds .card.job-stages { display: grid; gap: var(--space-1_5); margin: 0; }
+.job-stages > div { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--fs-3); line-height: 1.5; color: var(--muted-fg); }
+.job-stages i { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--job-stage); height: var(--job-stage); border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 26%, transparent); color: var(--tile-fg); }
+.job-stages svg { display: none; width: 13px; height: 13px; stroke-width: 3; }
+.job-stages [data-state="done"], .job-stages [data-state="now"] { color: var(--foreground); }
+.job-stages [data-state="done"] i { background: var(--tile-green); }
+.job-stages [data-state="done"] svg { display: block; }
+.job-stages [data-state="now"] { font-weight: 600; }
+.job-stages [data-state="now"] i { border: 3px solid color-mix(in srgb, var(--tile-blue) 26%, transparent); border-top-color: var(--tile-blue); background: none; animation: job-turn 1s linear infinite; }
+.job-stages > p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
+@keyframes job-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .dial-hand { transition: none; } .job-stages [data-state="now"] i { animation: none; } }

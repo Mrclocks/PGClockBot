@@ -1,0 +1,35 @@
+{# The shop's bank cards on the payment settings: drawn cards (shapes.css) and the window one is edited in (bank-cards.js). #}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_modal, ds_switch %}
+{% macro bank_cards(value, label, help='', csp_nonce='') -%}
+<link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />
+<div class="pay-dest-list" data-bank-cards>
+  <div class="pay-dest-head"><strong class="pay-dest-title">{{ label }}</strong>{{ help }}</div>
+  <input type="hidden" name="s_payment_cards" value="{{ value }}" data-pay-dest-json />
+  <div class="bank-cards" data-bank-card-list>
+    <button type="button" class="ds-add" data-bank-card-add>{{ icon('plus') }}کارت جدید</button>
+  </div>
+</div>
+{# Kept in a template, since a form cannot stand inside another; the script puts it at the end of the page. #}
+<template data-bank-card-window>
+{% call ds_modal('modal-bank-card', 'payments', 'کارت بانکی') %}
+<form method="post" class="form-stack ds-body" novalidate data-panel-validate="0">
+  <div class="flash err" role="alert" hidden></div>
+  <div class="ds-card">
+    <label class="form-field">شمارهٔ کارت<input name="number" data-latin inputmode="numeric" dir="ltr" maxlength="23" autocomplete="off" placeholder="6037 9912 3456 7890" /></label>
+    <label class="form-field">صاحب کارت<input name="holder" maxlength="128" autocomplete="off" /></label>
+    <div class="plan-color-field item-color-field"><div class="btn-color-card plan-color-card">
+      <span class="btn-color-label">رنگ دکمه در ربات</span>
+      <select name="style" class="btn-color-select" data-tone="default" aria-label="رنگ دکمه در ربات">
+        {% for style, text, tone in [('inherit', 'مثل دکمهٔ کارت به کارت', 'default'), ('', 'سفید', 'default'), ('primary', 'آبی', 'primary'), ('success', 'سبز', 'success'), ('danger', 'قرمز', 'danger')] %}<option value="{{ style }}" data-tone="{{ tone }}">{{ text }}</option>{% endfor %}
+      </select>
+    </div></div>
+    <div class="ds-rows">{{ ds_switch('enabled', 'روشن', 'خاموش که باشد مشتری آن را نمی‌بیند.', checked=true) }}</div>
+  </div>
+  <button type="button" class="btn btn-danger btn-block" data-bank-card-remove>{{ icon('trash', 'btn-ico') }}حذف کارت</button>
+  <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns"><button type="submit" class="btn">{{ icon('save', 'btn-ico') }}ذخیره</button></div></div>
+</form>
+{% endcall %}
+</template>
+<script src="/static/bank-cards.js?v={{ asset_v('bank-cards.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{%- endmacro %}

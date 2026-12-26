@@ -1,0 +1,99 @@
+/* Things drawn as what they are (DESIGN_SYSTEM.md §6-7): the bank card money is sent to, the ticket of a gift code, the paper of a
+   receipt and the medal of a club level. Loaded only by the pages that show one. */
+:root {
+  --shape-ink: #fff; --shape-pane: rgb(255 255 255 / 0.2); --shape-line: rgb(255 255 255 / 0.45); --shape-cut: #000;
+  --bank-h: 188px; --ticket-h: 164px; --ticket-side: 116px; --ticket-notch: 11px; --shape-max: 420px;
+  --bank-a: #7b3ff2; --bank-b: #0a6fe0; --bank-c: #b92fc6; --bank-d: #2a35c9;
+  --ticket-a: #c42bdc; --ticket-b: #4a3be0; --ticket-d: #7a2ad0;
+  --shape-off-a: #5b6478; --shape-off-b: #4a5a78; --shape-off-d: #454b5e;
+  --paper-tooth: 18px; --medal: 64px; --medal-bronze: #a8612c; --medal-silver: #6b7688; --medal-gold: #a87800;
+}
+
+/* ---- A bank card: bank, number in fours, holder ---- */
+.bank-cards { display: grid; gap: var(--space-1_5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.bank-cards > .ds-add { grid-column: 1 / -1; }
+.bank-card {
+  position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; width: 100%; max-width: var(--shape-max); height: var(--bank-h);
+  display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2); border: 0; border-radius: var(--inner-radius);
+  background: var(--bank-d); color: var(--shape-ink); font: inherit; text-align: start; cursor: pointer;
+}
+.bank-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(70% 70% at 10% 5%, var(--bank-a), transparent), radial-gradient(80% 70% at 95% 10%, var(--bank-b), transparent), radial-gradient(75% 60% at 85% 100%, var(--bank-c), transparent);
+}
+.bank-card.is-off { background: var(--shape-off-d); }
+.bank-card.is-off::before { background: radial-gradient(70% 70% at 10% 5%, var(--shape-off-a), transparent), radial-gradient(80% 70% at 95% 10%, var(--shape-off-b), transparent); }
+.bank-card > span { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3); font-weight: 600; line-height: 1.5; }
+.bank-card > span > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-card > .bank-card-number { justify-content: center; direction: ltr; font-size: var(--fs-5); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+@media (max-width: 374px) { .bank-card > .bank-card-number { font-size: var(--fs-4); } }
+.bank-card-pill { flex: none; padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--shape-pane); font-size: var(--fs-2); }
+.bank-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* ---- A ticket: what it is and its code, the notch line, what it gives ---- */
+.ticket {
+  position: relative; isolation: isolate; display: flex; box-sizing: border-box; width: 100%; max-width: var(--shape-max); height: var(--ticket-h); margin: 0 auto;
+  border-radius: var(--inner-radius); overflow: hidden; background: var(--ticket-d); color: var(--shape-ink);
+  -webkit-mask: radial-gradient(circle var(--ticket-notch) at var(--ticket-side) 0, transparent 98%, var(--shape-cut)) top / 100% 51% no-repeat, radial-gradient(circle var(--ticket-notch) at var(--ticket-side) 100%, transparent 98%, var(--shape-cut)) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle var(--ticket-notch) at var(--ticket-side) 0, transparent 98%, var(--shape-cut)) top / 100% 51% no-repeat, radial-gradient(circle var(--ticket-notch) at var(--ticket-side) 100%, transparent 98%, var(--shape-cut)) bottom / 100% 51% no-repeat;
+}
+.ticket::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(70% 80% at 90% 0, var(--ticket-a), transparent), radial-gradient(80% 80% at 10% 100%, var(--ticket-b), transparent); }
+.ticket.is-off { background: var(--shape-off-d); }
+.ticket.is-off::before { background: radial-gradient(70% 80% at 90% 0, var(--shape-off-a), transparent), radial-gradient(80% 80% at 10% 100%, var(--shape-off-b), transparent); }
+.ticket small { font-size: var(--fs-2); font-weight: 600; line-height: 1.5; }
+.ticket-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2); }
+.ticket-main > b { direction: ltr; text-align: right; font-size: var(--fs-6); line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere; }
+.ticket-main > b.is-long { font-size: var(--fs-4); }
+.ticket-side { flex: none; box-sizing: border-box; width: var(--ticket-side); margin: var(--space-2) 0; padding: 0 var(--space-1); display: grid; place-content: center; border-inline-start: 2px dashed var(--shape-line); text-align: center; }
+.ticket-side > b { font-size: var(--fs-6); line-height: 1.3; }
+.ticket-side > b.is-long { font-size: var(--fs-4); }
+
+/* ---- A receipt: paper torn along its foot ---- */
+.paper {
+  padding: var(--box-pad) var(--box-pad) calc(var(--box-pad) + var(--paper-tooth) / 2); border-radius: var(--radius) var(--radius) 0 0; background: var(--bg-card); text-align: center;
+  -webkit-mask: linear-gradient(var(--shape-cut) 0 0) top / 100% calc(100% - var(--paper-tooth) / 2) no-repeat, conic-gradient(from -45deg at 50% 100%, var(--shape-cut) 90deg, transparent 0) bottom / var(--paper-tooth) calc(var(--paper-tooth) / 2) repeat-x;
+  mask: linear-gradient(var(--shape-cut) 0 0) top / 100% calc(100% - var(--paper-tooth) / 2) no-repeat, conic-gradient(from -45deg at 50% 100%, var(--shape-cut) 90deg, transparent 0) bottom / var(--paper-tooth) calc(var(--paper-tooth) / 2) repeat-x;
+}
+.paper-sum { display: block; margin: 0; font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
+.paper-sum small { font-size: var(--fs-3); font-weight: 400; color: var(--muted-fg); }
+.paper dl { margin: var(--space-1_5) 0 0; border-top: 2px dashed var(--line); }
+.paper dl > div { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1_5) 0; font-size: var(--fs-3); line-height: 1.5; }
+.paper dl > div + div { border-top: 1px solid var(--line); }
+.paper dt { flex: none; color: var(--muted-fg); }
+.paper dd { min-width: 0; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.paper > :is(.receipt-text, .ds-note, .deposit-photos) { margin-top: var(--space-1_5); text-align: start; }
+
+/* ---- Medals: the levels of the club ---- */
+.medals { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-2) var(--space-1); text-align: center; }
+.medals > div { min-width: 0; }
+.medal { display: grid; place-items: center; width: var(--medal); height: var(--medal); margin: 0 auto var(--space-1); border-radius: 50%; background: var(--medal-tone, var(--tile-blue)); box-shadow: inset 0 0 0 4px var(--shape-pane); color: var(--shape-ink); }
+.medal[data-medal="1"] { --medal-tone: var(--medal-bronze); }
+.medal[data-medal="2"] { --medal-tone: var(--medal-silver); }
+.medal[data-medal="3"] { --medal-tone: var(--medal-gold); }
+.medal svg { width: 28px; height: 28px; }
+.medals b { display: block; font-size: var(--fs-row); line-height: 1.5; overflow-wrap: anywhere; }
+.medals small { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; }
+.medals [data-off] { opacity: .5; }
+
+/* ---- The lucky wheel as the customer sees it (wheel-face.js); the Mini App's own colours are in miniapp.css ---- */
+.ds .wheel-view { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.wheel-view > p { margin: 0; font-size: var(--fs-2); }
+.wheel-stage { position: relative; width: min(100%, 260px); aspect-ratio: 1; }
+.wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wheel-shadow { fill: var(--foreground); opacity: .1; }
+.wheel-bezel { stroke: var(--line); stroke-width: 1; }
+.wheel-bezel-top { stop-color: var(--bg-card); }
+.wheel-bezel-bottom { stop-color: var(--fill-strong); }
+.wheel-groove, .wheel-face { fill: var(--bg-card); }
+.wheel-seg { stroke: var(--line); stroke-width: .6; }
+.wheel-seg.tone-a { fill: var(--bg-card); }
+.wheel-seg.tone-b { fill: color-mix(in srgb, var(--tile-blue) 24%, var(--bg-card)); }
+.wheel-seg.tone-c { fill: var(--fill); }
+.wheel-label { fill: var(--foreground); font-weight: 700; }
+.wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
+.wheel-dome-in, .wheel-dome-mid, .wheel-dome-out { stop-opacity: 0; }
+.wheel-rim-light { fill: none; }
+.wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
+.wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
+.wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
+.wheel-hub svg { width: 20px; height: 20px; }

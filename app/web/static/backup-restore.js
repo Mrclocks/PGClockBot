@@ -11,7 +11,8 @@
     block: { tone: "danger", label: "مانع" },
   };
   const CHANNEL_LABELS = { main: "پایدار", dev: "توسعه" };
-  const STEP_ORDER = ["validate", "tools", "safety", "db", "migrate", "env", "uploads", "rollback", "restart", "done"];
+  /* The five stages under the clock, by the step the server reports. Going back to how things were has none. */
+  const STAGE_OF_STEP = { validate: 0, tools: 0, safety: 1, db: 2, migrate: 2, env: 3, uploads: 3, restart: 4, done: 5 };
   const RESTART_MSG = "سرویس در حال راه‌اندازی مجدد است — ممکن است چند دقیقه طول بکشد. از صفحه خارج نشوید و رفرش نکنید.";
   const STAY_WARN = "لطفاً تا پایان عملیات از این صفحه خارج نشوید و صفحه را رفرش نکنید.";
   const POLL_MS = 1500;
@@ -56,12 +57,12 @@
     return CHANNEL_LABELS[channel] || CHANNEL_LABELS.main;
   }
 
-  function stepState(stepKey, key) {
-    const current = STEP_ORDER.indexOf(stepKey);
-    const index = STEP_ORDER.indexOf(key);
-    if (current < 0 || index < 0) return "";
-    if (index < current) return "done";
-    return index === current ? "current" : "";
+  /* "done", "now" or "next" for the stage at ``index``; "" when the step is on no stage. */
+  function stageState(stepKey, index) {
+    const at = STAGE_OF_STEP[stepKey];
+    if (at === undefined) return "";
+    if (index < at) return "done";
+    return index === at ? "now" : "next";
   }
 
   function setText(button, text) {
@@ -136,7 +137,6 @@
         if (event.defaultPrevented) return;
         const label = form.getAttribute("data-busy-label") || "در حال انجام…";
         page.setBusy(form, true, label);
-        page.showOp("عملیات در حال اجرا", label, "warn");
       });
     });
   }
@@ -170,50 +170,50 @@
           setText(button, button.dataset.idleLabel);
         }
       },
-      showOp: function (title, message, kind) {
+      /* The card says that it failed; the reason stands under it. */
+      showFailure: function (title, message) {
+        const hero = el("backup-restore-card");
         const box = el("backup-op-status");
+        if (hero) { hero.dataset.tone = "err"; hero.dataset.running = "0"; }
         if (!box) return;
         box.hidden = false;
-        box.className = "flash " + (kind || "warn");
-        const titleEl = el("backup-op-title");
-        const msgEl = el("backup-op-msg");
-        if (titleEl) titleEl.textContent = title || "وضعیت";
-        if (msgEl) msgEl.textContent = message || "";
+        el("backup-op-title").textContent = title;
+        el("backup-op-msg").textContent = message || "";
+        if (el("backup-restore-state")) el("backup-restore-state").textContent = "";
       },
-      showOps: function (on) {
-        const ops = el("backup-restore-ops");
-        if (card && on) card.hidden = false;
-        if (ops) ops.hidden = !on;
-        if (!on) state.blockLeave = false;
+      showRunning: function () {
+        const hero = el("backup-restore-card");
+        if (!hero) return;
+        card.hidden = false;
+        hero.dataset.tone = "brand";
+        hero.dataset.running = "1";
+        el("backup-op-status").hidden = true;
       },
       setPercent: function (pct) {
-        const fill = el("backup-restore-fill");
+        const dial = el("backup-restore-fill");
         const label = el("backup-restore-percent");
-        if (fill) fill.style.setProperty("--p", String(pct));
+        if (dial) { dial.style.setProperty("--p", String(pct)); dial.setAttribute("aria-valuenow", String(pct)); }
         if (label) label.textContent = faDigits(pct) + "٪";
       },
       markSteps: function (stepKey) {
         const steps = el("backup-restore-steps");
         if (!steps) return;
-        steps.querySelectorAll("li[data-step]").forEach(function (li) {
-          li.classList.remove("done", "current");
-          const mark = stepState(stepKey, li.getAttribute("data-step"));
-          if (mark) li.classList.add(mark);
-        });
+        const known = stageState(stepKey, 0) !== "";
+        steps.hidden = !known;
+        if (!known) return;
+        steps.querySelectorAll("[data-step]").forEach(function (row, index) { row.dataset.state = stageState(stepKey, index); });
       },
       setStep: function (label, message) {
         const stepLabel = el("backup-restore-step-label");
         const stateEl = el("backup-restore-state");
         if (stepLabel && label !== null) stepLabel.textContent = label;
-        if (stateEl) stateEl.textContent = message || "";
+        if (stateEl) stateEl.textContent = message && message !== label ? message : "";
       },
       setSafety: function (safetyId) {
         const safety = el("backup-restore-safety");
         if (!safety || !safetyId) return;
-        const code = document.createElement("code");
-        code.textContent = String(safetyId);
         safety.hidden = false;
-        safety.replaceChildren("بکاپ ایمنی: ", code);
+        safety.querySelector("code").textContent = String(safetyId);
       },
     };
     return page;
@@ -229,7 +229,7 @@
   }
 
   function markRestart(page, message) {
-    page.showOps(true);
+    page.showRunning();
     page.state.blockLeave = true;
     lockForms(page, true, "در حال راه‌اندازی مجدد…");
     page.setStep("راه‌اندازی مجدد سرویس", message || RESTART_MSG);
@@ -295,8 +295,9 @@
   function applyFailure(page, status) {
     lockForms(page, false);
     page.state.blockLeave = false;
-    page.showOp(status.restart_required ? "ری‌استارت دستی لازم است" : "ریستور ناموفق",
-      status.message || status.error || "خطای ناشناخته", "err");
+    page.card.hidden = false;
+    page.showFailure(status.restart_required ? "راه‌اندازی دستی لازم است" : "ریستور ناموفق",
+      status.message || status.error || "خطای ناشناخته");
     stopPoll(page);
   }
 
@@ -307,7 +308,6 @@
     }
     if (status.state === "error" || status.restart_required) {
       page.state.waitingRestart = false;
-      page.setStep(null, status.message || status.error || "خطا");
       applyFailure(page, status);
       return;
     }
@@ -326,20 +326,18 @@
       beginWaitingRestart(page, status);
       return;
     }
-    if (status.state === "running" || status.state === "error" || status.restart_required) page.showOps(true);
     page.setPercent(Number(status.percent || 0));
     page.setStep(status.step || status.message || (status.state === "running" ? "در حال ریستور…" : "آماده"), status.message);
     if (status.step_key) page.markSteps(status.step_key);
     if (status.state === "running") {
+      page.showRunning();
       page.state.blockLeave = true;
       lockForms(page, true, "در حال ریستور…");
-      page.showOp("ریستور در حال اجرا", status.message || "لطفاً صبر کنید…", "warn");
     } else if (status.state === "error" || status.restart_required) {
       applyFailure(page, status);
     } else if (status.state === "done") {
       lockForms(page, false);
-      page.showOp("ریستور انجام شد", status.message || "موفق", "ok");
-      stopPoll(page);
+      finishReload(page);
     }
   }
 
@@ -479,10 +477,9 @@
   }
 
   function startError(page, form, message) {
-    page.setStep(null, message);
     lockForms(page, false);
     page.state.blockLeave = false;
-    page.showOp("ریستور ناموفق", message, "err");
+    page.showFailure("ریستور ناموفق", message);
   }
 
   async function startRestore(page, form) {
@@ -491,7 +488,7 @@
       const close = modal.querySelector("[data-modal-close]");
       if (close) close.click(); else modal.hidden = true;
     }
-    page.showOps(true);
+    page.showRunning();
     lockForms(page, true, "شروع ریستور…");
     page.state.blockLeave = true;
     page.state.waitingRestart = false;
@@ -547,7 +544,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { parseJson: parseJson, levelInfo: levelInfo, factRows: factRows, canStart: canStart, channelLabel: channelLabel, stepState: stepState, faDigits: faDigits };
+    module.exports = { parseJson: parseJson, levelInfo: levelInfo, factRows: factRows, canStart: canStart, channelLabel: channelLabel, stageState: stageState, faDigits: faDigits };
     return;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

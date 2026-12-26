@@ -53,7 +53,7 @@ SVG_TAG = re.compile(r'<svg\b(?=[^>]*viewBox="0 0 (?:24 24|16 16)")')
 ICON_SET = "app/web/templates/_icons.html"
 # Surfaces are flat: a gradient lives in a token, a mask or the fade at the screen's edge, and on the state card.
 GRADIENT = re.compile(r"(?<![\w-])(-?[a-z][a-z-]*)\s*:([^;}]*gradient\([^;}]*)")
-GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css", "app/web/static/state-card.css"})
+GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css", "app/web/static/state-card.css", "app/web/static/dial.css", "app/web/static/shapes.css"})
 # Glass is only what floats at the edge of the screen; these files draw it.
 BLUR = re.compile(r"(?<![\w-])backdrop-filter\s*:\s*([^;}]*)")
 GLASS_TOKENS = ("var(--dock-glass-blur)", "var(--glass-blur)")

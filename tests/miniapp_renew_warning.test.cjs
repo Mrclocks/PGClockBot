@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const context = vm.createContext({ URL, Intl });
-for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "miniapp/render.js"]) {
+for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "wheel-face.js", "miniapp/render.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../app/web/static", file), "utf8"), context);
 }
 const { render } = context.PGMini;

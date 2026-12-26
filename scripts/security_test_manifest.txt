@@ -1146,3 +1146,5 @@ tests/test_home_shortcuts.py
 # Staff renewals sell the full volume, switched-off accounts are not sold to, and nothing is charged twice.
 tests/test_staff_renewal_volume.py
 tests/test_switched_off_by_hand.py
+# Customers counted on each club level: a shop's own only.
+tests/test_loyalty_tier_counts.py

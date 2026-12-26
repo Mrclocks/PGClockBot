@@ -66,7 +66,7 @@ class UpdatePageScriptTests(unittest.TestCase):
         browser = _launch(playwright)
         page = browser.new_page()
         page.goto(page_file.as_uri())
-        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "panel-update.css"):
+        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "state-card.css", "dial.css", "panel-update.css"):
             # The sheet begins with a byte order mark, which would void its first rule when it is put inline.
             page.add_style_tag(content=(STATIC / sheet).read_text(encoding="utf-8-sig"))
         page.evaluate(STUB, DEV_ANSWER)
@@ -154,7 +154,7 @@ class UpdatePageScriptTests(unittest.TestCase):
         clock = """() => ({ now: document.getElementById('upd-fill').getAttribute('aria-valuenow'),
           stages: [...document.querySelectorAll('#upd-stages [data-state]')].map((row) => row.dataset.state).join(),
           tone: document.getElementById('upd-hero').dataset.tone, start: document.getElementById('upd-start').textContent.trim(),
-          reason: document.querySelector('#upd-version-flash [data-text]').textContent, clock: document.querySelector('.upd-dial').checkVisibility() })"""
+          reason: document.querySelector('#upd-version-flash [data-text]').textContent, clock: document.querySelector('.dial').checkVisibility() })"""
         with _browser() as (playwright, tmp):
             browser, page = self._open(playwright, tmp, available=True)
             def report(**status: object) -> None:

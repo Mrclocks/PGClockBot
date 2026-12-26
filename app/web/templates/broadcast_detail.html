@@ -2,17 +2,20 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_ds.html" import ds_sec, ds_switch, ico %}
+{% from "_dial.html" import dial_css %}
+{% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% set log = report.log %}
 {% block title %}پیام گروهی {{ log.id }}{% endblock %}
+{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), help='broadcast', back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
 <div class="ds-page-stack">
 
   {% call ds_sec('نتیجه') %}
+    {{ sent_result(log) }}
     <ul class="bc-lines">
-      <li><span class="bc-line-copy"><strong>مخاطبان</strong><small>{% if log.retry_of_id %}ارسال دوباره به ناموفق‌های {{ log.retry_of_id | fa }} · {% endif %}<span dir="auto">{{ audience_label }}</span></small></span><span class="bc-line-value">{{ log.total | num }}</span></li>
-      <li><span class="bc-line-copy"><strong>رسید</strong></span><span class="bc-line-value">{{ log.ok_count | num }}</span></li>
+      <li><span class="bc-line-copy"><strong>مخاطبان</strong><small>{% if log.retry_of_id %}ارسال دوباره به ناموفق‌های {{ log.retry_of_id | fa }} · {% endif %}<span dir="auto">{{ audience_label }}</span></small></span></li>
       <li><span class="bc-line-copy"><strong>ناموفق</strong></span><span class="bc-line-value">{{ log.fail_count | num }}</span></li>
       {% if log.review_count %}
       <li><span class="bc-line-copy"><strong>{{ unknown_kind.label }}</strong><small>{{ unknown_kind.hint }}</small></span><span class="bc-line-value">{{ log.review_count | num }}</span></li>
@@ -56,8 +59,8 @@
   {% endcall %}
   {% endif %}
 
-  {% call ds_sec('متن پیام') %}
-    <p class="bc-detail-text" dir="auto">{{ log.text }}</p>
+  {% call ds_sec('متن پیام', flush=true) %}
+    {{ sent_bubble(log.text) }}
   {% endcall %}
 
 </div>
