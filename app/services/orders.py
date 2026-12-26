@@ -60,7 +60,8 @@ from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, r
 from app.services.customer_trust import record_approval, record_rejection
 from app.services.trust_limits import assert_method_open, block_after_fakes
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
-from app.services.pg_read_resilience import outside_web_read_budget
+from app.services.pg_link_watchdog import panel_is_silent
+from app.services.pg_read_resilience import outside_web_read_budget, web_read_budget
 from app.services.pasarguard import (
     PasarGuardError,
     explain_missing_group,
@@ -97,22 +98,28 @@ from app.services.payg_gate import (
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.provision_gate import (
+    ProvisionBoundError,
     ProvisionError,
+    ProvisionUnreadable,
+    ShopCannotDeliver,
     assert_provision_create,
     assert_provision_renew,
     hold_plan_create,
     hold_user_change,
     settle_failed_hold,
     template_limit_if_gated,
+    volume_now,
 )
 from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
+    CUSTOMER_UNAVAILABLE_MSG,
     HeldVolume,
     VolumeAllocationError,
     assert_shop_may_sell,
     assert_volume_delta_allowed,
     grant_volume_hold,
     is_hard_panel_rejection,
+    shop_is_gated,
 )
 from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
 from app.services.shop_scope import payment_shop_id
@@ -122,6 +129,12 @@ from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
+
+# How long a checkout waits for the panel's answer about the shop before it goes on without it.
+SALE_CHECK_SECONDS = 6.0
+# A wallet purchase delivers at once, so a panel silent for this long is refused before any debit.
+WALLET_PANEL_CHECK_SECONDS = 5.0
+PANEL_SILENT_FOR_CUSTOMER = "ارتباط با سرور برقرار نشد؛ مبلغی از کیف پول کم نشد. چند دقیقهٔ دیگر دوباره تلاش کنید"
 
 
 def _order_note(order: Order | None) -> str:
@@ -142,6 +155,11 @@ def is_mutation_order_note(note: str | None) -> bool:
 
 def is_addon_order_note(note: str | None) -> bool:
     return (note or "").strip().startswith("svc_addon:")
+
+
+def _delivers_to_panel_user(order: Order) -> bool:
+    """True when delivery creates or changes a customer's panel user, unlike a representative's own orders."""
+    return not _order_note(order).startswith(("reseller_app:", "res_cap:", "res_pkg:"))
 
 
 @outside_web_read_budget
@@ -832,8 +850,7 @@ async def create_order(
                 await session.flush()
         except IntegrityError as exc:
             raise ValueError("پلن تست رایگان را قبلاً دریافت کرده‌اید") from exc
-    await _assert_plan_volume_available(session, shop_rid, plan)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan)
+    await assert_plan_deliverable(session, shop_rid, plan)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -877,34 +894,6 @@ def calc_custom_plan_price(
 
 CUSTOM_ORDER_NOTE = "custom"
 CUSTOM_PLAN_UNPRICED = "قیمت پلن دلخواه هنوز تنظیم نشده است"
-
-
-async def _assert_shop_can_deliver_custom(
-    session: AsyncSession,
-    *,
-    shop_rid: int,
-    data_limit_gb: float,
-    duration_days: int,
-    from_template: bool,
-) -> None:
-    """Refuse a custom size the shop's panel admin role cannot deliver, before payment.
-
-    The buyer picks volume and days freely; delivery runs the same quota gate, so
-    checking here avoids an approved payment that can never be fulfilled.
-    """
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
-    try:
-        await assert_provision_create(
-            session,
-            reseller_user_id=shop_rid,
-            pg_admin_username=pg_owner,
-            pg_role_id=pg_role_id,
-            data_limit=int(data_limit_gb * (1024**3)),
-            expire_ts=int(time.time()) + int(duration_days) * 86400,
-            from_template=from_template,
-        )
-    except ProvisionError as exc:
-        raise ValueError(exc.message) from exc
 
 
 def _assert_shop_custom_plan_open(ui: dict) -> None:
@@ -984,15 +973,6 @@ async def create_custom_order(
     link = await custom_link(session, scope, shop_id=shop_rid)
     _assert_custom_link(link, shop_rid)
     name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)
-    if shop_rid:
-        await _assert_shop_can_deliver_custom(
-            session,
-            shop_rid=int(shop_rid),
-            data_limit_gb=gb,
-            duration_days=days,
-            from_template=bool(link.template_id),
-        )
-
     plan = Plan(
         name="پلن دلخواه",
         description=f"سفارشی {gb:g} گیگابایت / {days} روز",
@@ -1010,6 +990,8 @@ async def create_custom_order(
         is_trial=False,
         sort_order=9999,
     )
+    # The buyer picks the size, so a size the role refuses is explained instead of «not available».
+    await assert_plan_deliverable(session, shop_rid, plan, explain_bounds=True)
     session.add(plan)
     await session.flush()
 
@@ -1161,10 +1143,119 @@ async def _assert_shop_can_afford_plan(
     await _assert_affordable(session, shop_rid, change, quantity=quantity)
 
 
-async def assert_plan_deliverable(session: AsyncSession, shop_rid: int | None, plan: Plan) -> None:
-    """Refuse a new service of ``plan`` the shop cannot deliver now (volume ceiling, PAYG balance)."""
-    await _assert_plan_volume_available(session, shop_rid, plan)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan)
+async def _assert_plan_provision(session: AsyncSession, shop_id: int, plan: Plan, *, quantity: int = 1) -> None:
+    """The panel-role gate of a delivery: the shop's admin may create these users now."""
+    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_id)
+    await assert_provision_create(
+        session,
+        reseller_user_id=shop_id,
+        pg_admin_username=pg_owner,
+        pg_role_id=pg_role_id,
+        data_limit=int(plan.data_limit_gb * 1024**3) if plan.data_limit_gb is not None else None,
+        expire_ts=int(time.time()) + plan.duration_days * 86400 if plan.duration_days else None,
+        hwid_limit=plan_hwid_value(plan),
+        from_template=bool(plan.pg_template_id),
+        template_id=plan.pg_template_id or None,
+        on_hold_timeout=delivery_wait_seconds(plan),
+        quantity=quantity,
+    )
+
+
+async def _assert_shop_writable(session: AsyncSession, shop_id: int) -> None:
+    """The panel gate every change of an existing user passes: the shop's admin is neither limited nor disabled."""
+    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_id)
+    await assert_provision_renew(
+        session, reseller_user_id=shop_id, pg_admin_username=pg_owner, pg_role_id=pg_role_id, from_template=True,
+    )
+
+
+async def _assert_sale_open(shop_id: int, gate: Awaitable[None], *, explain_bounds: bool = False) -> None:
+    """Refuse a sale whose delivery the panel would refuse now, in words meant for the buyer.
+
+    A silent panel says nothing about the shop, so it stops no sale: the delivery checks again and is
+    retried once the panel answers.
+    """
+    try:
+        with web_read_budget(seconds=SALE_CHECK_SECONDS):
+            await gate
+    except ProvisionUnreadable:
+        logger.warning("sale check skipped shop=%s: the panel did not answer", shop_id, exc_info=True)
+    except ProvisionError as exc:
+        logger.warning("sale refused shop=%s: %s", shop_id, exc.message)
+        if explain_bounds and isinstance(exc, ProvisionBoundError):
+            raise ValueError(exc.message) from exc
+        raise ValueError(CUSTOMER_UNAVAILABLE_MSG) from exc
+
+
+async def assert_plan_deliverable(
+    session: AsyncSession, shop_rid: int | None, plan: Plan, *, quantity: int = 1, explain_bounds: bool = False
+) -> None:
+    """Refuse a new service of ``plan`` the shop cannot deliver now.
+
+    Checks its volume ceiling, its PAYG balance and its panel admin (limited, disabled, user cap, role bounds).
+    """
+    if shop_rid is None:
+        return
+    await _assert_plan_volume_available(session, shop_rid, plan, quantity=quantity)
+    await _assert_shop_can_afford_plan(session, shop_rid, plan, quantity=quantity)
+    await _assert_sale_open(int(shop_rid), _assert_plan_provision(session, int(shop_rid), plan, quantity=quantity),
+                            explain_bounds=explain_bounds)
+
+
+async def assert_service_change_open(session: AsyncSession, shop_rid: int | None) -> None:
+    """Refuse a renewal or a pack while the shop's panel admin may not change its users."""
+    if shop_rid is not None:
+        await _assert_sale_open(int(shop_rid), _assert_shop_writable(session, int(shop_rid)))
+
+
+async def _assert_renewal_volume_available(
+    session: AsyncSession, shop_id: int, service: UserService, terms: dict
+) -> None:
+    """Refuse a renewal that would give more volume than the shop has left; the write holds it again."""
+    from app.services.pasarguard import get_pg_for_reseller
+    from app.services.service_renewals import calculate_renewal  # imports this module
+
+    if not service.pg_user_id or not await shop_is_gated(session, shop_id):
+        return
+    try:
+        with web_read_budget(seconds=SALE_CHECK_SECONDS):
+            pg = for_service(await get_pg_for_reseller(session, shop_id), service)
+            info = await pg.get_user_by_id(int(service.pg_user_id))
+    except (PasarGuardError, httpx.HTTPError, TimeoutError):
+        logger.warning("renewal volume check skipped service=%s", service.id, exc_info=True)
+        return
+    limit = int(calculate_renewal(info, terms)["payload"]["data_limit"])
+    gain = volume_now(info).gain(new_limit=limit) if limit else 0
+    if limit and gain <= 0:
+        return
+    try:
+        await assert_volume_delta_allowed(session, shop_id=shop_id, delta_bytes=gain, audience="customer")
+    except VolumeAllocationError as exc:
+        raise ValueError(exc.user_message()) from exc
+
+
+async def assert_order_deliverable(session: AsyncSession, order: Order) -> None:
+    """Checked again right before money is taken: the shop may have filled up since the order was made."""
+    if not order.reseller_id:
+        return
+    shop_id = int(order.reseller_id)
+    note = _order_note(order)
+    if is_addon_order_note(note):
+        from app.services.service_addons import assert_pack_order_available  # imports this module
+
+        await assert_service_change_open(session, shop_id)
+        await assert_pack_order_available(session, order)
+        return
+    if note.startswith("renew:"):
+        await assert_service_change_open(session, shop_id)
+        service = await session.get(UserService, order.service_id) if order.service_id else None
+        terms = json.loads(order.renewal_snapshot) if order.renewal_snapshot else None
+        if service is not None and terms and not terms.get("target"):
+            await _assert_renewal_volume_available(session, shop_id, service, terms)
+        return
+    plan = await session.get(Plan, order.plan_id) if order.plan_id else None
+    if plan is not None and not is_mutation_order_note(note):
+        await assert_plan_deliverable(session, shop_id, plan, quantity=order_quantity(order))
 
 
 async def _assert_affordable(
@@ -1281,8 +1372,7 @@ async def create_wholesale_order(
     )
     shop_rid = _shop_reseller_id()
     _ = reseller_id
-    await _assert_plan_volume_available(session, shop_rid, plan, quantity=qty)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan, quantity=qty)
+    await assert_plan_deliverable(session, shop_rid, plan, quantity=qty)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -1542,6 +1632,9 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
     if order.status not in _PAYABLE_ORDER_STATUSES:
         raise ValueError("این سفارش قابل پرداخت با کیف پول نیست")
     await _require_checkout_contact(session, order)
+    if _delivers_to_panel_user(order) and await panel_is_silent(within=WALLET_PANEL_CHECK_SECONDS):
+        raise ValueError(PANEL_SILENT_FOR_CUSTOMER)
+    await assert_order_deliverable(session, order)
 
     payment: Payment | None = None
     debited = False
@@ -1606,6 +1699,9 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if not refunded:
             await _list_paid_undelivered_order(session, order, payment, exc)
             raise ValueError(WALLET_CHECKOUT_BUSY) from exc
+        if isinstance(exc, ShopCannotDeliver):
+            logger.warning("wallet purchase refused by the shop's panel account order=%s: %s", order.id, exc)
+            raise ValueError(CUSTOMER_UNAVAILABLE_MSG) from exc
         raise
 
 
@@ -1915,6 +2011,7 @@ async def start_method_payment(
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
     await assert_method_open(session, int(order.reseller_id) if order.reseller_id else None, int(user_id), method)
+    await assert_order_deliverable(session, order)
     order_id = int(order.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2817,21 +2914,9 @@ async def deliver_order(
         # Creating as owner without set_owner would bypass PasarGuard max_users.
         if order.reseller_id:
             try:
-                await assert_provision_create(
-                    session,
-                    reseller_user_id=int(order.reseller_id),
-                    pg_admin_username=pg_owner,
-                    pg_role_id=pg_role_id,
-                    data_limit=data_limit,
-                    expire_ts=expire,
-                    hwid_limit=hwid_value,
-                    from_template=bool(plan.pg_template_id),
-                    template_id=plan.pg_template_id or None,
-                    on_hold_timeout=delivery_wait_seconds(plan),
-                    quantity=qty,
-                )
+                await _assert_plan_provision(session, int(order.reseller_id), plan, quantity=qty)
             except ProvisionError as e:
-                raise ValueError(e.message) from e
+                raise ShopCannotDeliver(e.message) from e
 
         from app.services.pasarguard import build_user_create_payload, parse_group_ids
 
@@ -3116,6 +3201,8 @@ async def renew_service_with_plan(
     if expected_terms is not None and terms != expected_terms:
         raise ValueError(PREVIEW_STALE)
     if shop_rid is not None:
+        await assert_service_change_open(session, int(shop_rid))
+        await _assert_renewal_volume_available(session, int(shop_rid), service, terms)
         await _assert_affordable(session, int(shop_rid), ServiceChange(
             ChargeEvent.RENEW,
             data_limit_bytes=int(terms.get("volume_bytes") or 0),
@@ -3282,7 +3369,7 @@ async def _assert_renewal_provision_gate(
             to_on_hold=to_on_hold,
         )
     except ProvisionError as e:
-        raise ValueError(e.message) from e
+        raise ShopCannotDeliver(e.message) from e
 
 
 async def _started_on_hold_renewal(pg, service: UserService, snapshot: dict, payload: dict) -> dict | None:

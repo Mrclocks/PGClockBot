@@ -119,6 +119,10 @@ class DiscountRuleOrderTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
         self.contact = patch("app.services.orders.require_purchase_contact", AsyncMock())
         self.contact.start()
+        # The shops here have no panel admin; whether a shop can deliver is tested elsewhere.
+        gate = patch("app.services.orders.assert_provision_create", AsyncMock())
+        gate.start()
+        self.addCleanup(gate.stop)
 
     async def asyncTearDown(self) -> None:
         self.contact.stop()

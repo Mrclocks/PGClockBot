@@ -17,10 +17,11 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import pg_link_health
-from app.services.pasarguard import PasarGuardError, get_pg
+from app.services.pasarguard import PasarGuardError, get_pg, is_panel_outage
 from app.services.pg_http_rebuild import HttpRebuildState, rebuild_holder_http_client
 from app.services.pg_link_reconnect import is_reconnect_locked
 from app.services.pg_read_resilience import force_mark_circuit_healthy
+from app.services.security_policy import UnsafePgUrlError
 from app.services.users import get_setting
 
 logger = logging.getLogger(__name__)
@@ -114,6 +115,24 @@ async def panel_answers() -> bool:
         return False
     ok, _kind = await _probe()
     return ok
+
+
+async def panel_is_silent(*, within: float) -> bool:
+    """True when the panel gives no answer in ``within`` seconds, login included.
+
+    Asked before a step that would otherwise wait out the client's long timeouts. Any answer, a refusal
+    too, means the panel is there; so does a client that cannot even be built, which the step reports itself.
+    """
+    try:
+        async with asyncio.timeout(within):
+            await get_pg().request("GET", "/api/system", use_cache=False, timeout=httpx.Timeout(within))
+    except (httpx.ConnectError, httpx.TimeoutException, TimeoutError):
+        return True
+    except PasarGuardError as exc:
+        return is_panel_outage(exc)
+    except (httpx.HTTPError, UnsafePgUrlError):
+        logger.debug("panel answer check could not run", exc_info=True)
+    return False
 
 
 async def run_watchdog_tick(session: AsyncSession) -> WatchdogTickResult:
