@@ -10,7 +10,7 @@
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast', back='/store', back_label='فروشگاه') %}
+{% call(slot) page_header('broadcast', 'پیام گروهی', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید') }}</button>
   {%- elif slot == 'more' %}

@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon, icon_tile %}
 {% from "_ds.html" import ds_modal, ico %}
-{% from "macros.html" import group_head %}
+{% from "macros.html" import group_head, wait_bar %}
 {# Home building blocks shared by the owner and the shops: today's sales, counters, status tiles, account card. #}
 
 {% macro delta(pct, suffix, none_text) -%}
@@ -33,22 +33,23 @@
 {%- endmacro %}
 
 {# Today's sales with the last seven days as bars; the whole card opens the finance report for staff who have it. #}
-{% macro sales_card(periods, trend, href=none) -%}
+{% macro sales_card(periods, trend, href=none, pending=false) -%}
 {% set day = (periods or {}).day or {} %}
 {% set sales = trend or {} %}
-{% set days = sales.days or [] %}
+{% set days = [{'weekday': '', 'revenue': 0}] * 7 if pending else sales.days or [] %}
 {% set top = days | map(attribute='revenue') | max if days else 0 %}
 {% set tag = 'a' if href else 'section' %}
 <{{ tag }} class="card home-today"{% if href %} href="{{ href }}"{% endif %} aria-label="فروش امروز">
   <span class="home-head"><span class="home-today-title">فروش امروز</span>{% if href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</span>
-  <strong class="home-today-sum"><span dir="ltr">{{ (sales.today if sales.today is defined else day.revenue or 0) | money }}</span> <i>تومان</i></strong>
+  <strong class="home-today-sum">{% if pending %}{{ wait_bar() }}{% else %}<span dir="ltr">{{ (sales.today if sales.today is defined else day.revenue or 0) | money }}</span> <i>تومان</i>{% endif %}</strong>
+  {% if pending %}<span class="kpi-d">{{ wait_bar() }}</span>{% endif %}
   {{ delta(sales.today_change_pct, 'نسبت به دیروز', 'دیروز فروشی نبود') if sales.today_change_pct is defined else '' }}
   {%- if days %}
-  <span class="home-bars" role="img" aria-label="فروش هفت روز گذشته">
+  <span class="home-bars{% if pending %} wait-bars{% endif %}" role="img" aria-label="فروش هفت روز گذشته">
     {%- for d in days %}
-    <span class="home-bar{% if loop.last %} is-today{% endif %}" title="{{ d.weekday }}: {{ d.revenue | money }} تومان">
+    <span class="home-bar{% if loop.last and not pending %} is-today{% endif %}"{% if not pending %} title="{{ d.weekday }}: {{ d.revenue | money }} تومان"{% endif %}>
       <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><path d="M5 100V{{ 100 - ((d.revenue * 82 / top) | int if top else 0) }}"/></svg>
-      <small>{{ d.weekday[:1] }}</small>
+      <small>{{ d.weekday[:1] or '&nbsp;' | safe }}</small>
     </span>
     {%- endfor %}
   </span>
@@ -63,25 +64,30 @@
 {%- endmacro %}
 
 {# One small figure of the home page: today's number, its week in grey, and the week as a line. #}
-{% macro stat_card(label, today, week, values, href=none) -%}
+{% macro stat_card(label, today, week, values, href=none, pending=false) -%}
 {% set tag = 'a' if href else 'div' %}
 <{{ tag }} class="stat-card"{% if href %} href="{{ href }}"{% endif %}>
   <span class="stat-card-label">{{ label }}</span>
+  {% if pending -%}
+  <span class="stat-card-line"><strong>{{ wait_bar('short') }}</strong></span>
+  <small>{{ wait_bar() }}</small>
+  {%- else -%}
   <span class="stat-card-line"><strong>{{ today | num }}</strong>{% if values %}{{ sparkline(values) }}{% endif %}</span>
   <small>این هفته: {{ week | num }}</small>
+  {%- endif %}
 </{{ tag }}>
 {%- endmacro %}
 
 {# People who came and services renewed today, beside the week. Receipts and tickets are counted once, under «منتظر شما». #}
-{% macro glance(periods, trend=none, renewals_href=none) -%}
+{% macro glance(periods, trend=none, renewals_href=none, pending=false) -%}
 {% set days = (trend or {}).days or [] %}
 {% set day = (periods or {}).day or {} %}
 {% set week = (periods or {}).week or {} %}
 {% set people = days | map(attribute='new_users') | list %}
 {% set renewals = days | map(attribute='renewals') | list %}
 <div class="home-glance">
-  {{ stat_card('کاربر جدید', day.new_users or 0, week.new_users or 0, people, '/users') }}
-  {{ stat_card('تمدید', renewals | last if renewals else 0, renewals | sum, renewals, renewals_href) }}
+  {{ stat_card('کاربر جدید', day.new_users or 0, week.new_users or 0, people, '/users', pending) }}
+  {{ stat_card('تمدید', renewals | last if renewals else 0, renewals | sum, renewals, renewals_href, pending) }}
 </div>
 {%- endmacro %}
 
@@ -130,11 +136,11 @@
 {# tiles: list of {name, detail, state (ok|warn|err|neutral), icon, href?, id?}; a tile without href is not a link. #}
 {# Status tile names in the shared icon set; an unknown one falls back to the bell. #}
 {% set TILE_ICONS = {'pg': 'nodes', 'nodes': 'server', 'delivery': 'cart', 'users': 'user'} %}
-{% macro status_tiles(tiles, label='وضعیت اتصال') -%}
+{% macro status_tiles(tiles, label='وضعیت اتصال', pending=false) -%}
 <div class="ds status-box"><div class="hub-list" role="list" aria-label="{{ label }}">
   {%- for t in tiles %}
   {%- set tag = 'a' if t.href else 'div' %}
-  <{{ tag }} class="hub-row" role="listitem" data-state="{{ t.state }}"{% if t.href %} href="{{ t.href }}"{% endif %}{% if t.id %} id="{{ t.id }}"{% endif %}>{{ icon_tile(TILE_ICONS.get(t.icon, t.icon), class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ t.name }}</span></span><span class="hub-value">{{ t.detail }}</span>{% if t.href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
+  <{{ tag }} class="hub-row" role="listitem" data-state="{{ 'neutral' if pending else t.state }}"{% if t.href %} href="{{ t.href }}"{% endif %}{% if t.id %} id="{{ t.id }}"{% endif %}>{{ icon_tile(TILE_ICONS.get(t.icon, t.icon), class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ t.name }}</span></span><span class="hub-value">{% if pending %}{{ wait_bar() }}{% else %}{{ t.detail }}{% endif %}</span>{% if t.href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
   {%- endfor %}
 </div></div>
 {%- endmacro %}

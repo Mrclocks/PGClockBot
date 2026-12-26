@@ -8,7 +8,7 @@
 {% block title %}ویرایش پلن{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('plan-edit', plan.name, help='plans', back='/plans', back_label='پلن‌ها') }}
+{{ page_header('plan-edit', plan.name, back='/plans', back_label='پلن‌ها') }}
 
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }}</div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}

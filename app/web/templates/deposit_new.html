@@ -6,7 +6,7 @@
 {% block title %}فروش دستی{% endblock %}
 {% block content %}
 <div class="ds">
-{{ page_header('receipt', 'فروش دستی', help='deposits', back='/deposits', back_label='واریزها') }}
+{{ page_header('receipt', 'فروش دستی', back='/deposits', back_label='واریزها') }}
 {# panel.js sends a form with a chosen file itself and hides the answer's text; this page shows it, so it opts out. #}
 <form method="post" action="/deposits" enctype="multipart/form-data" class="form-stack ds-page-stack" id="deposit-form" data-upload-xhr="1">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

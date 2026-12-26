@@ -93,7 +93,7 @@
 {% include "_outage_settings.html" %}
 {% else %}
 <div class="ds">
-{{ page_header('pulse', 'گزارش قطعی', help='outage-reports', back='/tickets' if support_tabs.has_strip else none, back_label='پشتیبانی', settings='/outage-reports?settings=1' if can_edit_settings else none, settings_label='تنظیمات گزارش قطعی') }}
+{{ page_header('pulse', 'گزارش قطعی', back='/tickets' if support_tabs.has_strip else none, back_label='پشتیبانی', settings='/outage-reports?settings=1' if can_edit_settings else none, settings_label='تنظیمات گزارش قطعی') }}
 
 {% if not policy.enabled %}
 <div class="flash info"><p class="flash-copy">گزارش قطعی خاموش است.{% if can_edit_settings %} از چرخ‌دنده روشنش کنید.{% endif %}</p></div>

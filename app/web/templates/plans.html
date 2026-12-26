@@ -13,7 +13,7 @@
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
 {% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'categories': 'دسته‌ها', 'packs': 'حجم و زمان'} %}
 {% set in_store = plans_tab != 'categories' %}
-{% call(slot) page_header('plans', plan_titles[plans_tab], help='plans', back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), settings=nav.settings_of('plans') if nav is defined and nav else none, settings_label='تنظیمات تحویل سرویس') %}
+{% call(slot) page_header('plans', plan_titles[plans_tab], back=('/store' if in_store else '/plans'), back_label=('فروشگاه' if in_store else 'پلن‌ها'), settings=nav.settings_of('plans') if nav is defined and nav else none, settings_label='تنظیمات تحویل سرویس') %}
   {%- if slot == 'primary' and plans_tab == 'categories' %}
   <button type="button" class="btn" data-modal-open="modal-plan-categories" data-category-new>{{ act_label('دستهٔ جدید') }}</button>
   {%- elif slot == 'primary' %}

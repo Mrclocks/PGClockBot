@@ -489,7 +489,8 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .status-box .hub-row { --st-tone: var(--ok); }
 .status-box .hub-row[data-state="warn"] { --st-tone: var(--warn-fg); }
 .status-box .hub-row[data-state="err"] { --st-tone: var(--destructive); }
-.status-box .hub-row[data-state="neutral"] { --st-tone: var(--muted-fg); }
+.status-box .hub-row:is([data-state="neutral"], [data-state="disabled"]) { --st-tone: var(--muted-fg); }
+.status-box .hub-row[data-state="disabled"] .tile { --tile-bg: var(--tile-gray); }
 .status-box .hub-value { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .status-box .hub-value::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--st-tone); }
 .st { --st-tone: var(--ok); display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1) var(--card-pad); color: var(--foreground); font-size: var(--fs-3); text-decoration: none; }
@@ -504,6 +505,24 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .home-update-go { flex: 0 0 auto; margin-inline-start: auto; font-style: normal; font-weight: 600; color: var(--accent-fg); }
 :is(.home-today, .home-create-item, .stat-card, .kpi-link, .st):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (hover: hover) { :is(.home-create-item, a.home-today, a.stat-card, .kpi-link, a.st):hover { background: var(--fill); } }
+
+/* A figure and what it is made of (DESIGN_SYSTEM.md §6-9): the number, one bar, and the rows under it in the colours of the bar. */
+.share-card { margin-bottom: var(--section-gap); }
+.settings-domain-stack > .share-card { margin-bottom: 0; } /* this stack keeps its own gap */
+.share-top { display: flex; flex-direction: column; padding: var(--space-2) 0; }
+.share-note { color: var(--muted-fg); font-size: var(--fs-2); }
+.share-note[data-tone="ok"] { color: var(--ok-text); font-weight: 600; }
+.share-note[data-tone="warn"] { color: var(--warn-fg); font-weight: 600; }
+.share-note[data-tone="err"] { color: var(--danger-text); font-weight: 600; }
+.share-bar { display: flex; height: 12px; margin-top: var(--space-1_5); overflow: hidden; border-radius: var(--control-radius); background: var(--fill); }
+.share-bar.is-split { gap: var(--space-hair); overflow: visible; background: none; }
+.share-bar > i { flex: 0 0 calc(var(--w) * 1%); min-width: 12px; border-radius: var(--control-radius); background: var(--tile-bg, var(--tile-blue)); }
+.share-bar.is-split > i { flex: var(--w) 1 0; }
+.share-foot { margin: 0; padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
+.share-foot > p { margin: 0; font-size: var(--fs-2); }
+.share-foot > .actions { margin: 0 0 var(--space-1); }
+.node-load [data-tone="warn"] { color: var(--warn-fg); font-weight: 600; }
+.node-load [data-tone="err"] { color: var(--danger-text); font-weight: 600; }
 
 /* ===================================================================== 11. Figures
    Every small figure of the panel, whatever page it is on: the name above, the number under it, starting where the text
@@ -735,7 +754,6 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 .ds .report-period a { flex: 1 1 0; }
 .figure-list > .hub-group-title { margin-bottom: var(--space-1); }
 .figure-list { margin-bottom: var(--section-gap); }
-.li-title > .fin-dot { flex: 0 0 auto; display: inline-block; margin-inline-end: var(--space-1); }
 .sales-range { font-size: var(--fs-2); }
 .home-sales-card .home-sales-head { justify-content: space-between; }
 
@@ -768,3 +786,18 @@ form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bot
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main :is(.main-body, .site-footer) { max-width: none; }
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main { padding-left: calc(var(--beside-w) + var(--space-2)); }
 .table-list-sm.li-tap > tbody > tr:has(.cell-name-link[aria-current="true"]) { background: var(--sel-soft); }
+
+/* —— What is still on its way (DESIGN_SYSTEM.md §6-3): a grey bar that takes the line of the words it stands for —— */
+.wait { display: inline-block; width: 6em; max-width: 100%; height: .7em; border-radius: var(--control-radius); background: var(--fill); animation: wait-pulse var(--wait-beat) var(--ease-standard) infinite alternate; }
+.wait--short { width: 3em; }
+.wait--long { width: 12em; }
+.wait-tile { background: var(--fill); }
+.wait-line { color: var(--muted-fg); }
+.home-bars.wait-bars .home-bar svg { color: var(--fill); }
+/* A window whose card is still on its way: a sheet on a phone starts about as tall as it will be. */
+.wait-lines { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; }
+@media (max-width: 900px) { [data-load-fragment][data-loading] { min-height: 60dvh; } }
+/* The figures did not come: the bars stay, quiet. */
+.wait.is-still { animation: none; }
+@keyframes wait-pulse { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .wait { animation: none; } }

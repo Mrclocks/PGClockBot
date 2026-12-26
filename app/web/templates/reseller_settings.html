@@ -13,7 +13,7 @@
 {% block title %}تنظیمات نمایندگی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('settings', 'تنظیمات نمایندگی', help='resellers', back='/resellers', back_label='نمایندگان') }}
+{{ page_header('settings', 'تنظیمات نمایندگی', back='/resellers', back_label='نمایندگان') }}
 <form method="post" action="/resellers/panel-url" class="settings-form" id="reseller-urls-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <section class="settings-group">
