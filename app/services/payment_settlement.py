@@ -984,15 +984,10 @@ async def _report_undelivered(
     # Local imports: notifications and the bot pull in handler modules that import this one.
     from app.bot import create_bot
     from app.services.notifications import notify_approved_delivery_stuck
-    from app.services.orders import hold_unknown_delivery_for_review
-    from app.services.delivery_failures import note_delivery_send_failure
+    from app.services.undelivered_orders import record_undelivered
 
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
-    if outcome_unknown and order is not None:
-        await hold_unknown_delivery_for_review(session, order, error=error)
-        await session.refresh(payment)
-    else:
-        await note_delivery_send_failure(session, order=order, payment=payment, error=error)
+    await record_undelivered(session, order=order, payment=payment, error=error, outcome_unknown=outcome_unknown)
     payer = await session.get(BotUser, int(payment.user_id)) if payment.user_id else None
     bot = create_bot()
     try:

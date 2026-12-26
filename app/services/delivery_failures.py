@@ -17,6 +17,7 @@ from app.db.models import (
     Payment,
     PaymentStatus,
 )
+from app.services.db_safe import rollback_quiet
 from app.services.delivery_failure_reasons import loggable_error
 from app.services.delivery_recovery_policy import (
     DELIVERING_STALE_AFTER,
@@ -100,6 +101,7 @@ async def note_delivery_send_failure(
         await session.commit()
     except Exception:
         logger.warning("note_delivery_send_failure failed", exc_info=True)
+        await rollback_quiet(session)
 
 
 async def resolve_delivery_failure(session: AsyncSession, order_id: int) -> None:
@@ -244,7 +246,7 @@ async def _reopen_for_retry(session: AsyncSession, order: Order) -> None:
 async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
     from app.db.models import Payment
     from app.services.delivery import send_delivery_to_user
-    from app.services.orders import fulfill_paid_order
+    from app.services.orders import DeliveryAttempt, fulfill_paid_order, hold_unknown_delivery_for_review
     from app.services.reseller_bots import open_notify_bot_for_user
 
     order = (
@@ -288,6 +290,7 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
     if not resend_only and order.status != OrderStatus.PAID.value:
         # Before the try: a refusal here is not one more failed delivery attempt.
         await _reopen_for_retry(session, order)
+    attempt = DeliveryAttempt()
     try:
         if resend_only:
             # Resend Telegram delivery only
@@ -295,7 +298,7 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
         else:
             # Route renew/addon/reseller_app correctly — deliver_order alone
             # seals mutation orders (service_id already set) without applying.
-            order = await fulfill_paid_order(session, order)
+            order = await fulfill_paid_order(session, order, attempt=attempt)
             try:
                 await _resend()
             except Exception as send_exc:
@@ -306,8 +309,12 @@ async def retry_delivery(session: AsyncSession, order_id: int) -> Order:
         await session.commit()
         return order
     except Exception as exc:
-        await record_delivery_failure(session, order=order, error=failure_text(exc))
-        await session.commit()
+        if attempt.panel_may_hold_account:
+            # Another create could give the buyer a second account, so the retry job must not follow up.
+            await hold_unknown_delivery_for_review(session, order, error=failure_text(exc))
+        else:
+            await record_delivery_failure(session, order=order, error=failure_text(exc))
+            await session.commit()
         if order.service_id and is_pg_not_found(exc):
             # A renewal or pack for a panel user that is gone: the same press will fail the same way.
             raise ValueError(SERVICE_USER_MISSING) from exc
