@@ -29,7 +29,7 @@ from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import displayed_quote, quote_product, sale_price
 from app.services.service_period import period_view
 from app.config import get_settings
-from app.db.models import BotUser, Order, OrderStatus, Plan, ResellerProfile, UserService
+from app.db.models import BotUser, Order, Plan, ResellerProfile, UserService
 from app.api.miniapp_buy_extras import (
     check_buy_extras,
     checkout_options,
@@ -972,7 +972,6 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         if not ask.staff_free and not on(ui.get("pay_wallet_enabled")):
             raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
         made = await purchase_already_made(session, ask, user_id=user_id, shop_id=scope.shop_id)
-        was_delivered = made is not None and made.status == OrderStatus.DELIVERED.value
         if made is None:
             # This Mini App's catalog only: load_mini_user set the shop context, and
             # get_catalog_plan refuses every plan another shop (or the platform) sells.
@@ -983,7 +982,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             if not ask.staff_free and sale_price(plan) > await _scope_wallet(session, user, request):
                 raise HTTPException(400, "موجودی کیف پول کافی نیست")
         try:
-            order = await purchase(session, user, ask, shop_id=scope.shop_id, made=made)
+            order, is_repeat = await purchase(session, user, ask, shop_id=scope.shop_id, made=made)
             await session.refresh(user)
         except HTTPException:
             raise
@@ -1003,12 +1002,12 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
                 "wallet": await _scope_wallet(session, user, request),
                 "message": "خرید با موفقیت انجام شد",
                 # A repeat of a request that had already been delivered: nothing was bought or paid now.
-                "repeated": was_delivered,
+                "repeated": is_repeat,
             }
         )
         if await session.scalar(select(Plan.is_trial).where(Plan.id == ask.plan_id)):
             # Unlike the purchase notice this one is not claimed, so a repeat does not send it again.
-            if made is None:
+            if not is_repeat:
                 await notify_trial_claimed_outside_bot(session, order=order, user=user)
         else:
             await notify_purchase_outside_bot(session, order=order, user=user)

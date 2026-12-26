@@ -138,10 +138,10 @@ async def purchase_already_made(
 
 async def purchase(
     session: AsyncSession, user: BotUser, ask: PurchaseRequest, *, shop_id: int | None, made: Order | None
-) -> Order:
-    """Pay and deliver one purchase, or answer with the order a repeat of it already delivered."""
+) -> tuple[Order, bool]:
+    """Pay and deliver one purchase; True beside an order that a repeat of it had already delivered."""
     if made is not None and made.status == OrderStatus.DELIVERED.value:
-        return made
+        return made, True
     user_id = int(user.id)
     try:
         order = made or await create_purchase(
@@ -151,8 +151,8 @@ async def purchase(
         await name_order_at_checkout(session, order, buyer_id=user_id, raw=ask.service_name)
         await session.refresh(user)
         if ask.staff_free:
-            return await deliver_free(session, order, user)
-        return await orders.pay_with_wallet(session, order, user)
+            return await deliver_free(session, order, user), False
+        return await orders.pay_with_wallet(session, order, user), False
     except ValueError as exc:
         # A repeat that ran beside this one may have taken the order; then this is not a failed purchase.
         await rollback_quiet(session)
@@ -166,7 +166,7 @@ async def purchase(
         except ValueError:
             raise exc from None
         if twin is not None and twin.status == OrderStatus.DELIVERED.value:
-            return twin
+            return twin, True
         raise
 
 
