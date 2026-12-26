@@ -518,7 +518,7 @@
      * Send one change. A lost answer keeps the window open with the same key, so pressing again is safe; anything else
      * the server says is final. ``after`` runs with the answer, ``leave`` moves on only from the window it was sent from.
      */
-    async function send({ path, body = {}, keyed = true, trigger, done, after, leave }) {
+    async function send({ path, body = {}, keyed = true, trigger, done, about, after, leave }) {
       await host.guarded("staff:" + path, trigger, async () => {
         const ask = keyFor(path, body);
         const seq = host.state.sheetSeq;
@@ -542,7 +542,7 @@
         }
         unanswered.delete(path);
         core.haptic("ok");
-        core.toast(res && res.changed === false ? ALREADY_SENT : done);
+        core.toast(res && res.changed === false ? ALREADY_SENT : done, "ok", about);
         if (after) after(res);
         if (seq === host.state.sheetSeq) leave(res);
       });
@@ -670,7 +670,8 @@
     function submitRenew(form, trigger) {
       const { id, back, draft } = desk.form;
       if (!hasReason(draft)) return undefined;
-      return send({ path: `services/${id}/renew`, body: { reason: draft.reason }, trigger, done: "سرویس تمدید شد", after: () => changed("customers"), leave: () => finish(back) });
+      const service = desk.services.get(id);
+      return send({ path: `services/${id}/renew`, body: { reason: draft.reason }, trigger, done: "سرویس تمدید شد", about: service && service.username, after: () => changed("customers"), leave: () => finish(back) });
     }
 
     function openLeft(id, back) {

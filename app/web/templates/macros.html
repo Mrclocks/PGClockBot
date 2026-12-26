@@ -259,8 +259,8 @@
 {# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important state with the count of the
    others inside the same capsule, then the risk tag and the trust score. ``words`` comes from services/person_tags.py;
    a blocked or stopped customer is not called «مطمئن» beside it. #}
-{% macro _tag(word, title='') -%}
-<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
+{% macro _tag(word, title='', mark='') -%}
+<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if mark %} data-tag="{{ mark }}"{% endif %}{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
 {%- endmacro %}
 {% macro person_tag(words) -%}
 {%- set words = words or [] -%}
@@ -271,7 +271,7 @@
 {%- endcall -%}
 {%- endif -%}
 {%- for word in words if word.kind == 'risk' and not (word.tone == 'ok' and states and states[0].tone == 'danger') -%}
-{%- call _tag(word, 'ریسک: ' ~ word.text) -%}{{ word.text }}{%- endcall -%}
+{%- call _tag(word, 'ریسک: ' ~ word.text, mark='risk') -%}{{ word.text }}{%- endcall -%}
 {%- endfor -%}
 {%- for word in words if word.kind == 'trust' -%}
 {%- call _tag(word, word.text ~ ' از ۱۰۰') -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
@@ -287,7 +287,7 @@
 {# Every tag of one person, centred under the name of their card. #}
 {% macro person_tag_line(words) -%}
 {%- if words -%}
-<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
+<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if word.kind == 'risk' %} data-tag="risk"{% endif %}>{{ word.text }}</span>{% endfor %}</p>
 {%- endif -%}
 {%- endmacro %}
 

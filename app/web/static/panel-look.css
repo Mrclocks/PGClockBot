@@ -402,13 +402,13 @@ html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop
 /* ===================================================================== 9. Weak phones
    header-motion.js marks a device with little memory or few processor cores, and one whose owner asked for less
    transparency. It gets the same layout in solid colours: no blur, no endless motion, no sliding shapes. */
-html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
+html.lite { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); --toast-glass: var(--dock-glass-solid); }
 /* The same without scripts, for someone who asked their device for less transparency, and in a browser without blur. */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-theme] { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
+  html[data-theme] { --dock-glass-blur: none; --dock-glass-bg: var(--dock-glass-solid); --toast-glass: var(--dock-glass-solid); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-theme] { --dock-glass-bg: var(--dock-glass-solid); }
+  html[data-theme] { --dock-glass-bg: var(--dock-glass-solid); --toast-glass: var(--dock-glass-solid); }
 }
 html.lite .ui-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-item *, .area-item, .area-toggle svg) { transition: none; }
@@ -739,21 +739,6 @@ input:is([type="number"], [inputmode="numeric"], [inputmode="decimal"]):not([dat
 .sales-range { font-size: var(--fs-2); }
 .home-sales-card .home-sales-head { justify-content: space-between; }
 
-/* The answer of a setting that was saved on its own (settings-autosave.js): one capsule at the foot, with the way back. */
-.save-toast {
-  position: fixed; z-index: 5000; inset-inline: var(--space-2); bottom: calc(var(--space-3) + var(--safe-bottom, 0px));
-  display: flex; align-items: center; justify-content: center; gap: var(--space-2); text-align: center;
-  box-sizing: border-box; width: fit-content; min-width: 200px; max-width: min(420px, calc(100vw - 2 * var(--space-2))); min-height: var(--btn-h);
-  margin-inline: auto; padding: var(--space-0) var(--space-2); border-radius: var(--control-radius);
-  background: var(--menu-bg); color: var(--foreground); box-shadow: var(--menu-shadow); font-size: var(--fs-3);
-  animation: upload-toast-in var(--motion-fast) ease both;
-}
-.save-toast:has(> button) { justify-content: space-between; text-align: start; }
-.save-toast[data-tone="err"] { border-radius: var(--inner-radius); padding-block: var(--space-1); color: var(--destructive); }
-.save-toast button { flex: 0 0 auto; min-height: 44px; padding: 0 var(--space-1); border: 0; background: none; color: var(--brand-fg); font: inherit; font-weight: 600; cursor: pointer; }
-.save-toast button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-@media (max-width: 900px) { html:has(.bottom-dock) .save-toast { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); } }
-@media (prefers-reduced-motion: reduce) { .save-toast { animation: none; } }
 /* The save button of such a form shows only while something typed waits for it, so it stays in sight. */
 form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bottom: var(--space-2); }
 @media (max-width: 900px) { html:has(.bottom-dock) form[data-autosave] > .actions:not([hidden]) { bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--space-1_5)); } }

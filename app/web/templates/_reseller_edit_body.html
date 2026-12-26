@@ -461,7 +461,7 @@
     {% if profile.pg_admin_username %}
     <label class="form-field">کلید API پاسارگارد
       <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
-        placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API از پنل پاسارگارد{% endif %}" />
+        placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری{% endif %}" />
       <small class="muted">به‌جای رمز استفاده می‌شود. {% if pg_api_key_ready %}<span class="badge approved">ذخیره شده</span>{% endif %}</small>
     </label>
     {% if pg_api_key_ready %}
@@ -510,12 +510,9 @@
     <p class="muted">فقط کارکنان می‌بینند.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <form method="post" action="/resellers/{{ user.id }}/color-tag" class="form-stack" data-color-tag-form>
+  <form method="post" action="/resellers/{{ user.id }}/color-tag" class="form-stack" data-autosave="tap" data-saves-itself data-color-tag-form data-person="{{ user.id }}">
     {% set selected_color = (user.color_tag or 'green') %}
     {% include "_color_tag_picker.html" %}
-    <div class="actions">
-      <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تگ ریسک</button>
-    </div>
   </form>
   </div>
 </details>
