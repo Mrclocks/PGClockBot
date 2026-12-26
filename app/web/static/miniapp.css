@@ -81,6 +81,8 @@
   --radius: 28px;
   --inner-radius: 22px;
   --sheet-radius: 36px;
+  /* Under a window: 8 like its sides, or 24 where the home indicator needs the room. */
+  --sheet-end-gap: clamp(var(--space-1), var(--safe-bottom), var(--space-3));
   --r-mark: 12px; --r-tile: 8px; --r-bar: 11px;  /* a figure on its way and the picked row of the result popup, and the 30 square of a row */
   --control-radius: 999px;
   /* The panel's text sizes and heights: 46 control, 34 compact, 48 named value, 60 one-line and 69 two-line row, 54 header and bar, 30 icon tile. */
@@ -962,7 +964,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @keyframes ptr-spin { to { transform: rotate(-360deg); } }
 
 /* ---------- bottom sheet: the panel's phone modal ---------- */
-.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; padding: var(--space-1); padding-bottom: calc(var(--safe-bottom) + var(--space-1)); }
+.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; padding: var(--space-1) var(--space-1) var(--sheet-end-gap); }
 .sheet[hidden] { display: none; }
 .sheet-backdrop {
   position: absolute; inset: 0; border: 0; background: var(--pop-dim); cursor: pointer;
@@ -973,7 +975,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-panel {
   position: relative; width: 100%; overflow-y: auto; overscroll-behavior: contain;
   /* Never under the status bar / Telegram header, never under the home indicator. */
-  max-height: calc(var(--viewport-h) - var(--safe-top) - var(--safe-bottom) - var(--space-3) - var(--space-1));
+  max-height: calc(var(--viewport-h) - var(--safe-top) - var(--space-3) - var(--sheet-end-gap));
   padding: 0 var(--space-2) var(--space-3);
   border-radius: var(--sheet-radius);
   --card: var(--sheet-card); --box-bg: var(--sheet-card);
