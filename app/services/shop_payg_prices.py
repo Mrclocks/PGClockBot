@@ -19,6 +19,7 @@ from app.services.numbers import parse_int
 from app.services.payg_pricing import BASIS_USER, MAX_PRICE, PaygRates, child_plan_id_of, rates_from_plan
 
 HISTORY_LIMIT = 10
+NEW_SHOP = "نمایندگی تازه"
 PAYG_ONLY = "نرخ اختصاصی فقط برای نمایندهٔ مصرفی (PAYG) است"
 PRICED_BY_PARENT = "نرخ این زیرنماینده را نمایندهٔ بالادستش تعیین کرده است"
 PRICE_LABELS = {"price_per_gb": "هر گیگ", "user_price": "هر کاربر", "unlimited_price": "کاربر نامحدود"}
@@ -145,6 +146,12 @@ async def set_shop_prices(session: AsyncSession, profile: ResellerProfile, price
     ))
     await session.commit()
     return True
+
+
+async def drop_own_prices(session: AsyncSession, shop_id: int) -> None:
+    """A new shop of the same person starts at its package's prices; the history stays. Does not commit."""
+    if not (await shop_prices(session, shop_id)).is_empty:
+        session.add(ShopPaygPrice(shop_id=int(shop_id), changed_by=NEW_SHOP))
 
 
 async def price_history(session: AsyncSession, shop_id: int) -> list[PriceChange]:

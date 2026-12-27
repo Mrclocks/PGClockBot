@@ -57,6 +57,7 @@ from app.services.representative_group_roles import plan_group_limit, plan_role_
 from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
 from app.services.shop_closing_errors import ShopNotClosed
+from app.services.shop_payg_prices import drop_own_prices
 from app.services.usage_rates import restart_usage_rates
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
@@ -885,8 +886,9 @@ async def make_reseller(
             allow_volume_oversell=False,
         )
         session.add(profile)
-        # The same person may have been a representative before; that one's traffic is not this one's.
+        # The same person may have been a representative before; that one's traffic and prices are not this one's.
         await restart_usage_rates(session, int(user.id))
+        await drop_own_prices(session, int(user.id))
 
     if issue_setup_token:
         # Legacy flag: web credentials unlock the panel; bot token is set in web dashboard.
