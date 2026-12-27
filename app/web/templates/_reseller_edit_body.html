@@ -420,7 +420,7 @@
       <li class="wallet-tx-item">
         <div class="wallet-tx-main">
           <span class="mono wallet-tx-amount {% if tx.amount < 0 %}is-debit{% else %}is-credit{% endif %}" dir="ltr">{{ tx.amount | money }}</span>
-          <span class="muted wallet-tx-reason">{{ {'topup': 'شارژ', 'usage': 'مصرف', 'adjustment': 'تنظیم دستی'}.get(tx.kind, tx.kind or '—') }}{% if tx.note %} · {{ tx.note }}{% endif %}</span>
+          <span class="muted wallet-tx-reason">{{ {'topup': 'شارژ', 'usage': 'مصرف', 'adjustment': 'تنظیم دستی', 'forgiven': 'بخشیده‌شده'}.get(tx.kind, tx.kind or '—') }}{% if tx.note %} · {{ tx.note }}{% endif %}</span>
         </div>
         <div class="wallet-tx-side">
           <span class="mono muted">{{ tx.id | fa }}</span>

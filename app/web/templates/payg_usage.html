@@ -38,6 +38,14 @@
   {{ spent('۷ روز اخیر', report.totals[7]) }}
   {{ spent('۳۰ روز اخیر', report.totals[30]) }}
 </div>
+{% if report.unbilled %}
+{% call share_card('مصرف کسرنشده', report.unbilled.cost | money, 'تومان', note=(report.unbilled.traffic | bytes) ~ ' که کیف پول پولش را نداشت؛ شارژ بعدی اول صرف همین می‌شود') %}
+  {% if can_forgive %}<div class="share-foot"><form class="actions" method="post" action="{{ page }}/forgive" data-confirm="{{ report.unbilled.text }} بخشیده شود؟ این کار برگشت ندارد." data-confirm-title="بخشیدن مصرف کسرنشده" data-confirm-label="بخشیدن" data-confirm-danger="1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="start" value="{{ report.unbilled.start }}"><input type="hidden" name="end" value="{{ report.unbilled.end }}">
+    <button type="submit" class="btn btn-ghost">{{ icon('gift', 'btn-ico') }}بخشیدن</button>
+  </form></div>{% endif %}
+{% endcall %}
+{% endif %}
 {% if report.cap and (report.cap.gb or not shop_name) %}
 {% set cap = report.cap %}
 {% set cap_note = 'سرویس‌ها قطع‌اند؛ سقف را عوض کنید یا بردارید' if cap.is_cut and not shop_name else ('سرویس‌ها قطع‌اند' if cap.is_cut else 'با پر شدن سقف، سرویس‌ها قطع می‌شوند') %}

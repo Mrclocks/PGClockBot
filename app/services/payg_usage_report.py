@@ -6,6 +6,7 @@ users who use the most come from the panel; when it does not answer they are lef
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from app.services.dashboard_trend import TEHRAN, WEEKDAYS_FA
 from app.services.finance_charts import CHART_RANGES, Series, day_series
 from app.services.formatting import format_bytes
 from app.services.numbers import to_fa_digits
+from app.services.payg_forgive import Unbilled, panel_counter, unbilled_usage
 from app.services.payg_usage_cap import SUGGESTED_GB, CapView, cap_view
 from app.services.pasarguard import PasarGuardError
 from app.services.payg_runway import runway_of
@@ -69,6 +71,8 @@ class UsageReport:
     top_users: list[TopUser] | None
     # The cap the representative chose; ``None`` where one cannot be used.
     cap: CapView | None = None
+    # Used but not paid for, because the wallet was empty.
+    unbilled: Unbilled | None = None
 
     @property
     def hours(self) -> list[HourSpent]:
@@ -148,10 +152,11 @@ async def usage_report(session: AsyncSession, profile: ResellerProfile, pg: Any,
     admin_username = str(profile.pg_admin_username or "")
     # The panel may be slow: nothing in the database waits for it.
     await session.commit()
+    busiest, counter = await asyncio.gather(top_users(pg, admin_username), panel_counter(pg, admin_username))
     return UsageReport(
         charts=charts, totals={days: Spent(one["total"], sum(day["extra"] for day in one["days"])) for days, one in charts.items()},
         balance=balance, bills_usage=bills_usage, time_left=runway.text if runway is not None else None,
-        top_users=await top_users(pg, admin_username), cap=cap,
+        top_users=busiest, cap=cap, unbilled=await unbilled_usage(session, profile, counter),
     )
 
 
@@ -162,6 +167,9 @@ def mini_usage(report: UsageReport) -> dict[str, Any]:
 
     return {
         "balance": report.balance, "time_left": report.time_left, "bills_usage": report.bills_usage,
+        "unbilled": None if report.unbilled is None else {
+            "text": report.unbilled.text, "start": report.unbilled.start, "end": report.unbilled.end,
+        },
         "cap": None if report.cap is None else {
             "gb": report.cap.gb, "text": report.cap.text, "is_cut": report.cap.is_cut, "choices": list(SUGGESTED_GB),
         },

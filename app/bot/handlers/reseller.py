@@ -65,6 +65,7 @@ from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.payg_cap_state import suspension_text
+from app.services.payg_forgive import KIND_FORGIVEN
 from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_app_notices import (
     ApplicationNotice,
@@ -871,7 +872,7 @@ async def res_billing(
         for tx in txs:
             sign = "+" if tx.amount >= 0 else ""
             lines.append(
-                f"• {tx.kind}: {sign}{format_toman(tx.amount, currency)}"
+                f"• {'بخشیده‌شده' if tx.kind == KIND_FORGIVEN else tx.kind}: {sign}{format_toman(tx.amount, currency)}"
             )
     if callback.message:
         await safe_edit_text(
