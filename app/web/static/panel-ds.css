@@ -263,10 +263,11 @@
 .ds .pay-dest-row[data-box] > :not(.pay-dest-remove-btn) { grid-column: 1 / -1; }
 
 /* ===================================================================== 5. Fields */
-.ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
+.ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row),
+.ds .auth-form label:not(.ui-switch-row, .upload-box) {
   --hint-gap: 0px; display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
 }
-.ds .form-field > small, .ds .setting-item small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
+.ds .form-field > small, .ds .setting-item small.muted, .ds .auth-form label > small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
 .ds input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), .ds select {
   height: var(--ctl-h); min-height: var(--ctl-h); margin: 0; line-height: normal; box-sizing: border-box;
 }
@@ -872,7 +873,7 @@
 /* ===================================================================== 15. Optical spacing
    Titles and field labels use a tight line box (1.25), so the space above their letters matches the space
    below the last control of a box. */
-.ds .settings-card > h2, .ds .edit-section-head h3, .ds .ds-sec-title, .ds .form-field, .ds .setting-item > label,
+.ds .settings-card > h2, .ds .edit-section-head h3, .ds .ds-sec-title, .ds .form-field, .ds .setting-item > label, .ds .auth-form label:not(.ui-switch-row, .upload-box),
 .ds .ui-switch-copy strong, .ds .ds-type-copy strong, .ui-modal.ds .modal-title h2 { line-height: 1.25; }
 /* A colour menu on the default tone looks like every other field; other tones keep their colour preview. */
 .ds .btn-color-card .ui-select[data-tone="default"] .ui-select-toggle,
