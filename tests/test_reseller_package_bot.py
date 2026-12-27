@@ -124,7 +124,7 @@ class ResellerPackageBotTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(handlers.res_package_pay, "res:pkg:ok:2:5")
         self.assertEqual(await self.wallet(), 800_000)
         self.assertEqual((await self.session.get(ResellerProfile, 1)).plan_id, 2)
-        self.assertIn("بستهٔ جدید", self.edit.await_args.args[1])
+        self.assertIn("پلن جدید", self.edit.await_args.args[1])
 
     async def test_stale_or_refused_targets_change_nothing(self) -> None:
         for handler, data in (

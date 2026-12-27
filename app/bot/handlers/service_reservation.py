@@ -41,7 +41,7 @@ from app.services.wallet import get_wallet_balance
 
 router = Router(name="service_reservation")
 
-TITLE = "📌 رزرو بسته"
+TITLE = "📌 رزرو پلن"
 EXPLAIN = (
     "سرویس: <code>{name}</code>\n\n"
     "پلنی را انتخاب کنید که بعد از تمام شدن حجم یا زمان این سرویس، یک بار خودکار فعال شود. "

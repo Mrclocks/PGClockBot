@@ -60,7 +60,7 @@
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ انتقال سرویس</button></div>
   {% endcall %}
 
-  {% call ds_toggle_sec('رزرو بسته', 'مشتری پلن بعدی را از حالا می‌خرد.', 's_service_reservation_enabled', 'sr-enabled', is_on('service_reservation_enabled')) %}
+  {% call ds_toggle_sec('رزرو پلن', 'مشتری پلن بعدی را از حالا می‌خرد.', 's_service_reservation_enabled', 'sr-enabled', is_on('service_reservation_enabled')) %}
     <p class="ds-desc">با تمام شدن سرویس، خودکار فعال می‌شود. تا آن موقع لغو دارد و پول برمی‌گردد.</p>
     {{ plan_scope_field('service_reservation_plans', 'sr-plans') }}
     <div class="ds-rows">{{ ds_switch('s_service_reservation_other_category', 'رزرو از دسته‌های دیگر', help='روشن: پلن هر دسته‌ای · خاموش: فقط دستهٔ خود سرویس', checked=is_on('service_reservation_other_category'), id='sr-other') }}</div>
@@ -68,7 +68,7 @@
       {{ number_field('service_reservation_ahead_hours', 'فعال‌سازی پیش از انقضا', 'ساعت', '۰ یعنی هنگام تمام شدن') }}
       {{ number_field('service_reservation_reminder_hours', 'یادآوری پیش از فعال شدن', 'ساعت', '۰ یعنی بدون یادآوری') }}
     </div>
-    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ رزرو بسته</button></div>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ رزرو پلن</button></div>
   {% endcall %}
 
   {% call ds_toggle_sec('تغییر لینک اشتراک', 'مشتری خودش لینکش را عوض می‌کند.', 's_service_link_reset_enabled', 'slr-enabled', is_on('service_link_reset_enabled')) %}

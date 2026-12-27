@@ -79,7 +79,7 @@ class PaygRateError(ValueError):
 
 
 PAYG_RATE_REQUIRED_MESSAGE = (
-    "نرخ هر گیگ پلن PAYG باید بیشتر از صفر باشد؛ با نرخ صفر مصرف نماینده رایگان می‌شود"
+    "نرخ هر گیگ پلن مصرفی باید بیشتر از صفر باشد؛ با نرخ صفر مصرف نماینده رایگان می‌شود"
 )
 
 
@@ -429,8 +429,8 @@ class PaygWalletGate:
         have = format_toman(self.wallet)
         more = format_toman(self.shortfall)
         return (
-            "برای خرید سرویس PAYG، موجودی کیف پول باید بیشتر از "
-            f"دو برابر آستانه هشدار PAYG باشد.\n"
+            "برای خرید پلن مصرفی، موجودی کیف پول باید بیشتر از "
+            f"دو برابر آستانه هشدار پلن مصرفی باشد.\n"
             f"حداقل لازم: <b>{need}</b>\n"
             f"موجودی فعلی: <b>{have}</b>\n"
             f"لطفاً حداقل <b>{more}</b> دیگر شارژ کنید."
@@ -444,7 +444,7 @@ class PaygWalletGate:
         from app.services.formatting import format_toman
 
         return (
-            "موجودی کیف پول برای PAYG کافی نیست.\n"
+            "موجودی کیف پول برای پلن مصرفی کافی نیست.\n"
             f"حداقل: {format_toman(self.required)}\n"
             f"موجودی: {format_toman(self.wallet)}\n"
             f"کمبود: {format_toman(self.shortfall)}"
@@ -645,7 +645,7 @@ async def credit_topup(
     if profile is None:
         raise ValueError("نماینده یافت نشد")
     if not is_payg(profile):
-        raise ValueError("شارژ Billing فقط برای حالت PAYG است")
+        raise ValueError("شارژ حساب مصرفی فقط برای حالت مصرفی است")
 
     existing = await _idempotent_tx_for_reseller(session, key, int(reseller_user_id))
     if existing:
@@ -747,7 +747,7 @@ async def debit_adjustment(
     if profile is None:
         raise ValueError("نماینده یافت نشد")
     if not is_payg(profile):
-        raise ValueError("کسر از کیف پول Billing فقط برای حالت PAYG است")
+        raise ValueError("کسر از کیف پول فقط برای حالت مصرفی است")
 
     existing = await _idempotent_tx_for_reseller(
         session, idempotency_key, int(reseller_user_id)

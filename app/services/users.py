@@ -1078,7 +1078,7 @@ DEFAULT_SETTINGS = {
     "btn_adm_hub_server": "🖥 پاسارگارد",
     "btn_adm_hub_support": "🎧 پشتیبانی",
     "btn_adm_hub_system": "🛠 سیستم",
-    "btn_adm_payg_review": "🧾 بازبینی PAYG",
+    "btn_adm_payg_review": "🧾 بازبینی هزینه‌ها",
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
@@ -1141,8 +1141,8 @@ DEFAULT_SETTINGS = {
     "btn_adm_plans_categories": "🏷 برچسب دسته",
     "btn_adm_plans_addons": "⏱ بسته حجم و زمان",
     "btn_adm_plans_add": "➕ افزودن پلن",
-    "btn_adm_plans_kind_res_fixed": "اشتراک ثابت",
-    "btn_adm_plans_kind_res_payg": "اشتراک PAYG",
+    "btn_adm_plans_kind_res_fixed": "پلن ثابت",
+    "btn_adm_plans_kind_res_payg": "پلن مصرفی",
     "btn_adm_plans_kind_res_addon_vol": "بسته حجم",
     "btn_adm_plans_kind_res_addon_users": "بسته کاربر",
     "btn_res_plan_add": "➕ پلن جدید",
@@ -1171,7 +1171,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
-    "btn_svc_reserve": "📌 رزرو بسته",
+    "btn_svc_reserve": "📌 رزرو پلن",
     # Staff: turn one service, a customer or a whole shop off and back on.
     "btn_svc_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
     "btn_customer_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی حساب",
@@ -1240,7 +1240,7 @@ DEFAULT_SETTINGS = {
     "btn_res_loyalty": "⭐ باشگاه مشتریان",
     "btn_res_broadcast": "📢 پیام گروهی",
     "btn_res_settings": "⚙️ تنظیمات فروشگاه",
-    "btn_res_billing": "💰 کیف پول PAYG",
+    "btn_res_billing": "💰 کیف پول",
     "btn_res_grp_customers": "👥 مشتریان",
     "btn_res_grp_reps": "🤝 نمایندگان",
     "btn_res_grp_sales": "📦 فروش و پلن‌ها",
@@ -1777,10 +1777,10 @@ SETTING_GROUPS = {
             [("classic", "تکی — هر دکمه یک ردیف"), ("compact", "فشرده — دکمه‌ها جفتی")],
         ),
     ],
-    "مدیریت PAYG": [
+    "پلن مصرفی": [
         (
             "billing_enabled",
-            "فعال‌سازی پلن مصرفی (PAYG)",
+            "فعال‌سازی پلن مصرفی",
             "toggle",
             "فقط برای نماینده‌های مصرفی؛ پلن ثابت تغییری نمی‌کند",
         ),
@@ -2515,7 +2515,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # The sections of «تنظیمات نمایندگی» (representative_settings.SECTIONS).
     "reseller_request": [RESELLER_TERMS_GROUP, SHOP_USERNAME_GROUP],
     "reseller_plans": [RESELLER_CAPACITY_GROUP],
-    "billing": ["مدیریت PAYG"],
+    "billing": ["پلن مصرفی"],
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],

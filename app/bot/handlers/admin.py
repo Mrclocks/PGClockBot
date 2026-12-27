@@ -2368,7 +2368,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
     suspended = ""
     if profile and profile.billing_suspended_at:
-        suspended = f"\nوضعیت PAYG: <b>مسدود</b> ({'سقف مصرف خودش' if is_cut_by_cap(profile) else 'موجودی صفر'})"
+        suspended = f"\nوضعیت پلن مصرفی: <b>مسدود</b> ({'سقف مصرف خودش' if is_cut_by_cap(profile) else 'موجودی صفر'})"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (

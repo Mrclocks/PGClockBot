@@ -58,7 +58,7 @@ class MakeResellerPlan(StatesGroup):
 def _plan_keyboard(plans: list, ui: dict[str, str]) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(
-            text=f"{'[PAYG]' if (p.billing_mode or 'fixed') == 'payg' else '[ثابت]'} {p.name}"[:64],
+            text=f"{'[مصرفی]' if (p.billing_mode or 'fixed') == 'payg' else '[ثابت]'} {p.name}"[:64],
             callback_data=f"{CALLBACK_PREFIX}{int(p.id)}",
         )]
         for p in plans[:PLAN_BUTTON_LIMIT]

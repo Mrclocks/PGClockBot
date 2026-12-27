@@ -41,10 +41,10 @@ DIFFERENCE_SUFFIX = ":d"
 OWNER_SUFFIX = ":o"
 _NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?(:o)?$")
 
-INVALID_ORDER = "سفارش تمدید بسته نامعتبر است"
+INVALID_ORDER = "سفارش تمدید پلن نامعتبر است"
 NOT_FOR_SHOP_BOT = "پرداخت با روش‌های دیگر فقط در ربات اصلی ممکن است؛ از کیف پول استفاده کنید"
-STALE_ORDER = "بعد از ساخت این سفارش، بسته تغییر کرده است و دیگر قابل اعمال نیست؛ سفارش تازه بسازید"
-STALE_RETURNED = "بعد از ساخت این سفارش، بسته تغییر کرده بود؛ مبلغ به کیف پول برگشت"
+STALE_ORDER = "بعد از ساخت این سفارش، پلن تغییر کرده است و دیگر قابل اعمال نیست؛ سفارش تازه بسازید"
+STALE_RETURNED = "بعد از ساخت این سفارش، پلن تغییر کرده بود؛ مبلغ به کیف پول برگشت"
 
 
 class StalePackageOrder(ValueError):
@@ -100,7 +100,7 @@ async def create_package_order(
         raise ValueError(STALE_PAGE)
     choice = next((c for c in overview.choices if int(c.plan.id) == int(plan_id)), None)
     if choice is None:
-        raise ValueError("بسته پیدا نشد")
+        raise ValueError("پلن پیدا نشد")
     if choice.blocked:
         raise ValueError(choice.blocked)
     if choice.relation != RELATION_CURRENT and overview.sub is not None:
@@ -231,7 +231,7 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
         await session.refresh(order)
         if order.status == OrderStatus.DELIVERED.value:
             return order
-        raise ValueError("سفارش تمدید بسته قابل پردازش نیست")
+        raise ValueError("سفارش تمدید پلن قابل پردازش نیست")
     await session.commit()
 
     try:

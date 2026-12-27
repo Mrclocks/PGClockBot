@@ -9,10 +9,10 @@ RELATION_UPGRADE = "upgrade"
 RELATION_DOWNGRADE = "downgrade"
 RELATION_OTHER = "other"
 RELATION_LABELS = {
-    RELATION_CURRENT: "بستهٔ فعلی",
+    RELATION_CURRENT: "پلن فعلی",
     RELATION_UPGRADE: "ارتقا",
     RELATION_DOWNGRADE: "تنزل",
-    RELATION_OTHER: "تغییر بسته",
+    RELATION_OTHER: "تغییر",
 }
 
 

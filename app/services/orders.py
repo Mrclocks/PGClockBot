@@ -1551,7 +1551,7 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{order.id}"
     if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{order.id}"
+        return f"تمدید پلن نمایندگی #{order.id}"
     return f"خرید سفارش #{order.id}"
 
 

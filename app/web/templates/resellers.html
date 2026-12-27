@@ -141,7 +141,7 @@
         <td class="li-sub">
           {#- On phones line two: what is wrong with the shop, how many users it has, its bot. -#}
           {% if oversold %}<span class="badge rejected">تجاوز از سقف حجم</span>{% endif %}
-          <span class="li-hide">{{ 'PAYG' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
+          <span class="li-hide">{{ 'مصرفی' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
           {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | fa }}</bdi> کاربر</span>{% endif %}
           <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text | string | fa }}{% endif %}</bdi>
         </td>
@@ -252,7 +252,7 @@
         <select name="plan_id" id="create-reseller-plan" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
           {% endfor %}
         </select>
       </label>

@@ -32,14 +32,14 @@
 <p class="muted sub-pack-note">{{ short | money }} تومان در کیف پول کم دارید</p>
 <a class="btn{{ '' if primary else ' btn-ghost' }} sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
 {% else %}
-{% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت بستهٔ جدید همین حالا اعمال می‌شود.') %}
+{% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت پلن جدید همین حالا اعمال می‌شود.') %}
 <form method="post" action="/my-subscription/renew" class="sub-go"
       data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}{% if choice.invoice.volume_note %} {{ choice.invoice.volume_note }}{% endif %}"
-      data-confirm-title="{{ 'تمدید بسته' if current else choice.label ~ ' بسته' }}" data-confirm-label="پرداخت و تمدید">
+      data-confirm-title="{{ 'تمدید پلن' if current else choice.label ~ ' پلن' }}" data-confirm-label="پرداخت و تمدید">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
   <input type="hidden" name="generation" value="{{ generation }}">
-  <button type="submit" class="btn{{ '' if primary else ' btn-ghost' }}">{{ icon('refresh', 'btn-ico') }}{% if current %}تمدید با {{ price }} تومان{% else %}{{ 'تغییر به این بسته' if choice.relation == 'other' else choice.label ~ ' به این بسته' }}{% endif %}</button>
+  <button type="submit" class="btn{{ '' if primary else ' btn-ghost' }}">{{ icon('refresh', 'btn-ico') }}{% if current %}تمدید با {{ price }} تومان{% else %}{{ 'تغییر به این پلن' if choice.relation == 'other' else choice.label ~ ' به این پلن' }}{% endif %}</button>
 </form>
 {% endif %}
 {%- endmacro %}
@@ -55,7 +55,7 @@
   <a class="btn btn-ghost sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
   {% else %}
   <form method="post" action="/my-subscription/upgrade" class="sub-go"
-        data-confirm="{{ price }} تومان از کیف پول کم و بستهٔ شما «{{ choice.plan.name }}» شود؟ {{ offer.explanation }}"
+        data-confirm="{{ price }} تومان از کیف پول کم و پلن شما «{{ choice.plan.name }}» شود؟ {{ offer.explanation }}"
         data-confirm-title="{{ offer.title }}" data-confirm-label="پرداخت و ارتقا">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
@@ -75,8 +75,8 @@
   <strong>از دورهٔ بعد</strong>
   <p class="muted sub-pack-note">تا پایان همین دوره چیزی عوض نمی‌شود و پولی کم نمی‌شود.</p>
   <form method="post" action="/my-subscription/next" class="sub-go"
-        data-confirm="از {{ starts | datetime }} بستهٔ شما «{{ choice.plan.name }}» می‌شود و {{ price }} تومان همان موقع از کیف پول کم می‌شود. تا آن روز می‌توانید لغوش کنید."
-        data-confirm-title="بستهٔ دورهٔ بعد" data-confirm-label="انتخاب برای دورهٔ بعد">
+        data-confirm="از {{ starts | datetime }} پلن شما «{{ choice.plan.name }}» می‌شود و {{ price }} تومان همان موقع از کیف پول کم می‌شود. تا آن روز می‌توانید لغوش کنید."
+        data-confirm-title="پلن دورهٔ بعد" data-confirm-label="انتخاب برای دورهٔ بعد">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
     <input type="hidden" name="generation" value="{{ generation }}">
@@ -90,10 +90,10 @@
 {% macro waiting_note(waiting, amount, starts, wallet, csrf_token) -%}
 {% set short = amount - wallet %}
 <form method="post" action="/my-subscription/next/cancel" class="flash {{ 'warn' if short > 0 or waiting.error else 'info' }}"
-      data-confirm="بستهٔ فعلی می‌ماند و در پایان دوره خودکار تمدید نمی‌شود." data-confirm-title="لغو بستهٔ دورهٔ بعد" data-confirm-label="لغو بستهٔ بعدی">
+      data-confirm="پلن فعلی می‌ماند و در پایان دوره خودکار تمدید نمی‌شود." data-confirm-title="لغو پلن دورهٔ بعد" data-confirm-label="لغو پلن بعدی">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="change_id" value="{{ waiting.id }}">
-  <p class="flash-copy">از {{ starts | datetime }} بستهٔ «{{ waiting.to_name }}» با {{ amount | money }} تومان از کیف پول شروع می‌شود.{% if waiting.error %} هنوز شروع نشده: {{ waiting.error | fa }}.{% elif short > 0 %} {{ short | money }} تومان کم دارید.{% endif %}</p>
+  <p class="flash-copy">از {{ starts | datetime }} پلن «{{ waiting.to_name }}» با {{ amount | money }} تومان از کیف پول شروع می‌شود.{% if waiting.error %} هنوز شروع نشده: {{ waiting.error | fa }}.{% elif short > 0 %} {{ short | money }} تومان کم دارید.{% endif %}</p>
   <button type="submit" class="btn btn-ghost btn-sm">لغو</button>
 </form>
 {%- endmacro %}

@@ -1,4 +1,4 @@
-"""«مالی» › «گزارش» › «تغییر بستهٔ نمایندگان», for the platform owner only."""
+"""«مالی» › «گزارش» › «تغییر پلن نمایندگان», for the platform owner only."""
 
 from __future__ import annotations
 

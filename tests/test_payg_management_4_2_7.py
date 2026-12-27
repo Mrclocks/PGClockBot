@@ -137,11 +137,11 @@ class SettingsPaygUiTests(unittest.TestCase):
 
         tabs = dict(SETTINGS_TABS)
         self.assertNotIn("billing", tabs)
-        self.assertIn("مدیریت PAYG", SETTING_GROUPS)
-        keys = [item[0] for item in SETTING_GROUPS["مدیریت PAYG"]]
+        self.assertIn("پلن مصرفی", SETTING_GROUPS)
+        keys = [item[0] for item in SETTING_GROUPS["پلن مصرفی"]]
         self.assertNotIn("billing_price_per_gb", keys)
         self.assertIn("billing_low_balance", keys)
-        self.assertEqual(TAB_SETTING_GROUPS.get("billing"), ["مدیریت PAYG"])
+        self.assertEqual(TAB_SETTING_GROUPS.get("billing"), ["پلن مصرفی"])
         from app.services.users import SETTINGS_DOMAIN_REDIRECTS
 
         self.assertIn("billing", SETTINGS_DOMAIN_REDIRECTS)

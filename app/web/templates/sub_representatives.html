@@ -29,9 +29,9 @@
 
 {% if package %}
 <div class="card">
-  <h2>{{ 'حجم نمایندگان شما' if is_prepaid else 'سهم نمایندگان از بستهٔ شما' }}</h2>
+  <h2>{{ 'حجم نمایندگان شما' if is_prepaid else 'سهم نمایندگان از پلن شما' }}</h2>
   <ul class="bc-lines">
-    <li><span class="bc-line-copy"><strong>کل بستهٔ شما</strong></span>
+    <li><span class="bc-line-copy"><strong>کل پلن شما</strong></span>
       <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
     <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'از کیف پول شما پرداخت شده' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
@@ -82,7 +82,7 @@
         <td class="li-title">
           <div class="cell-name"><span class="cell-name-primary"><bdi dir="ltr">{{ opener('cell-name-text cell-name-link', c.username) }}</bdi></span></div>
         </td>
-        <td class="li-value">{% if c.share.gb %}{{ c.share.gb | num }} گیگ{% elif c.is_payg %}<span class="badge info">PAYG</span>{% endif %}</td>
+        <td class="li-value">{% if c.share.gb %}{{ c.share.gb | num }} گیگ{% elif c.is_payg %}<span class="badge info">مصرفی</span>{% endif %}</td>
         <td class="li-sub"><span class="li-only">فروخته‌شده</span> {{ c.sold_gb | num }} گیگ
           <span class="li-only">{% if c.share.users %}{{ c.share.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></td>
         <td class="li-hide">{% if c.share.users %}{{ c.share.users | num }}{% else %}نامحدود{% endif %}</td>

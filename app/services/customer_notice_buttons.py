@@ -21,7 +21,7 @@ BUY_NEW = ("🛒 خرید سرویس جدید", "shop:list")
 RENEW_LABEL = "🔄 تمدید سرویس"
 VOLUME_PACK_LABEL = "📦 خرید بستهٔ حجم"
 AUTO_RENEW_LABEL = "⚙️ روشن کردن تمدید خودکار"
-RESERVATION_LABEL = "📌 بستهٔ رزروشده"
+RESERVATION_LABEL = "📌 پلن رزروشده"
 UNPAID_ORDER_LABEL = "💳 ادامهٔ پرداخت"
 # Style id of the renew button in «رنگ دکمه‌ها»; the id stays so saved colours keep working.
 RENEW_STYLE_ID = "one_tap_renew"

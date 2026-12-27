@@ -122,7 +122,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("orders_purge", "حذف کامل سفارش‌ها و پرداخت‌ها"),
     ("finance_export", "خروجی اکسل سفارش‌ها، پرداخت‌ها و کیف پول"),
     ("emergency_service", "تأیید سرویس اضطراری مشتری"),
-    ("reservations", "رزرو بسته مشتریان: مشاهده و لغو با برگشت مبلغ"),
+    ("reservations", "رزرو پلن مشتریان: مشاهده و لغو با برگشت مبلغ"),
     ("service_cleanup", "پاکسازی خودکار سرویس‌های منقضی"),
     ("miniapp", "مینی‌اپ فروشگاه برای مشتریان"),
     ("free_checkout", "دریافت رایگان سفارش خود توسط مالک فروشگاه"),
@@ -619,7 +619,7 @@ def normalize_reseller_billing_mode(raw: str | None) -> str:
 def reseller_billing_mode_label(mode: str | None) -> str:
     from app.services.billing import BILLING_MODE_PAYG
 
-    return "PAYG" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
+    return "مصرفی" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
 
 
 def reseller_plan_mode_of(plan: ResellerPlan | None) -> str:
@@ -1576,7 +1576,7 @@ def format_credentials_message(creds: dict) -> str:
         lines.append(f"📦 <b>پلن</b>\n{plan_name}")
         lines.append("")
     if billing == "payg":
-        lines.append("💳 <b>نوع</b>\nPAYG")
+        lines.append("💳 <b>نوع</b>\nمصرفی")
         if creds.get("rate_lines"):
             lines += ["", "💱 <b>نرخ شما</b>", *creds["rate_lines"]]
     else:

@@ -221,7 +221,7 @@ async def room_intro(session: AsyncSession, staff: Any, values: dict[str, Any]) 
 def share_steps(package: str) -> tuple[Step, Step]:
     """The volume and user questions; ``package`` names whose package the share comes from."""
     return (
-        Step("gb", "حجم (گیگ)", f"کل حجم او چند گیگ باشد؟ این مقدار از {package} کم می‌شود، یا اگر نماینده پلن مصرفی (PAYG) دارد پولش از کیف پولش.",
+        Step("gb", "حجم (گیگ)", f"کل حجم او چند گیگ باشد؟ این مقدار از {package} کم می‌شود، یا اگر نماینده پلن مصرفی دارد پولش از کیف پولش.",
              parse=whole_number("حجم", 1, MAX_GB)),
         Step("users", "سقف کاربر", f"حداکثر چند کاربر بسازد؟ اگر {package} سقف کاربر دارد، عدد بفرستید.",
              parse=whole_number("سقف کاربر", 0, MAX_USERS), quick=(UNLIMITED_ANSWER,)),
@@ -232,7 +232,7 @@ GROUP_STEP = Step(
     "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
     load_choices=group_choices, multi=True,
 )
-_SHARE_STEPS = share_steps("بستهٔ خود شما")
+_SHARE_STEPS = share_steps("پلن خود شما")
 SHARE_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
 
 CREATE_WIZARD = register_wizard(Wizard(

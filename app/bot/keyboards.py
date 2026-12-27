@@ -1215,14 +1215,14 @@ def admin_plan_kind_keyboard(
         rows = [
             [
                 _ikb(
-                    "اشتراک ثابت",
+                    "پلن ثابت",
                     callback_data="adm:plans:kind:resellers:fixed",
                     style=_style(ui, "plan_res_fixed", fallback="primary"),
                 )
             ],
             [
                 _ikb(
-                    "اشتراک PAYG",
+                    "پلن مصرفی",
                     callback_data="adm:plans:kind:resellers:payg",
                     style=_style(ui, "plan_res_payg", fallback="primary"),
                 )
@@ -1874,13 +1874,13 @@ def admin_plans_add_type_keyboard(audience: str, ui: dict | None = None) -> Inli
             [
                 [
                     InlineKeyboardButton(
-                        text="اشتراک ثابت",
+                        text="پلن ثابت",
                         callback_data="adm:plans:add:resellers:fixed",
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="اشتراک PAYG",
+                        text="پلن مصرفی",
                         callback_data="adm:plans:add:resellers:payg",
                     )
                 ],
@@ -2126,7 +2126,7 @@ def admin_reseller_actions(
         ],
     ]
     if has_package:
-        rows.append([InlineKeyboardButton(text="🔄 تغییر بسته", callback_data=f"rpc:l:{int(user_id)}")])
+        rows.append([InlineKeyboardButton(text="🔄 تغییر پلن", callback_data=f"rpc:l:{int(user_id)}")])
     if is_payg:
         rows.append([InlineKeyboardButton(text="📊 گزارش مصرف", callback_data=f"adm:resellers:usage:{user_id}")])
     if own_prices:

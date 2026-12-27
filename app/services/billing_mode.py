@@ -37,7 +37,7 @@ from app.services.usage_rates import rate_marks, restart_usage_rates
 logger = logging.getLogger(__name__)
 
 BILLING_MODES = frozenset({BILLING_MODE_FIXED, BILLING_MODE_PAYG})
-_MODE_LABELS = {BILLING_MODE_FIXED: "ثابت", BILLING_MODE_PAYG: "PAYG"}
+_MODE_LABELS = {BILLING_MODE_FIXED: "ثابت", BILLING_MODE_PAYG: "مصرفی"}
 
 
 class BillingModeChangeError(ValueError):
@@ -85,7 +85,7 @@ async def read_admin_traffic_bytes(pg_username: str) -> int:
         raise PanelAdminMissing("ادمین پاسارگارد این نماینده در پنل پیدا نشد")
     if not isinstance(admin, dict):
         raise BillingModeChangeError(
-            "پاسارگارد پاسخ نداد؛ برای تنظیم نقطهٔ شروع مصرف PAYG کمی بعد دوباره تلاش کنید"
+            "پاسارگارد پاسخ نداد؛ برای تنظیم نقطهٔ شروع مصرف کمی بعد دوباره تلاش کنید"
         )
     used = get_traffic_source().extract_bytes(admin)
     if used is None:
@@ -165,7 +165,7 @@ async def _assert_shop_billable(session: AsyncSession, profile: ResellerProfile)
     rate = await usage_price_per_gb(session, profile)
     if rate <= 0:
         raise PaygRateError(
-            "برای این نماینده نرخ هر گیگ تعریف نشده؛ پلن PAYG با نرخ مثبت را از "
+            "برای این نماینده نرخ هر گیگ تعریف نشده؛ پلن مصرفی با نرخ مثبت را از "
             "«اعطای نماینده» به او بدهید"
         )
 

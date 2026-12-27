@@ -7,7 +7,7 @@
 {% if ids and (plan_id is none or plan_id in ids) %}
 <label class="form-field"{% if select %} data-ds-show-when="#{{ select }}:{{ ids | join(',') }}" hidden{% endif %}>نرخ اختصاصی {{ label }}
   <span class="ds-unit"><input name="own_{{ name }}" type="number" data-money min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-  <small class="muted">خالی: قیمت بسته</small>
+  <small class="muted">خالی: قیمت پلن</small>
 </label>
 {% endif %}
 {% endfor %}

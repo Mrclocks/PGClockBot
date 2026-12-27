@@ -68,27 +68,27 @@ NOTICE_REFUNDED = "reservation_refunded"
 NOTICE_REMINDER = "reservation_reminder"
 NOTICE_TEXTS = {
     NOTICE_RESERVED: (
-        "📌 <b>بسته رزرو شد</b>\nسرویس: <code>{name}</code>\nپلن رزروشده: <b>{detail}</b>\n"
+        "📌 <b>پلن رزرو شد</b>\nسرویس: <code>{name}</code>\nپلن رزروشده: <b>{detail}</b>\n"
         "با تمام شدن حجم یا زمان سرویس، این پلن خودکار فعال می‌شود. تا پیش از فعال شدن می‌توانید "
         "از کارت سرویس رزرو را لغو کنید و مبلغ به کیف پول برمی‌گردد."
     ),
     NOTICE_DONE: (
-        "✅ <b>بستهٔ رزروی فعال شد</b>\nسرویس: <code>{name}</code>\nپلن: <b>{detail}</b>\n"
+        "✅ <b>پلن رزروی فعال شد</b>\nسرویس: <code>{name}</code>\nپلن: <b>{detail}</b>\n"
         "سرویس شما با پلن رزروشده ادامه پیدا کرد."
     ),
     NOTICE_REFUNDED: (
-        "↩️ <b>رزرو بسته لغو شد</b>\nسرویس: <code>{name}</code>\n{detail}\n"
+        "↩️ <b>رزرو پلن لغو شد</b>\nسرویس: <code>{name}</code>\n{detail}\n"
         "مبلغ رزرو به کیف پول شما برگشت."
     ),
     NOTICE_REMINDER: (
-        "⏰ <b>بستهٔ رزروی به‌زودی فعال می‌شود</b>\nسرویس: <code>{name}</code>\nپلن: <b>{detail}</b>\n"
+        "⏰ <b>پلن رزروی به‌زودی فعال می‌شود</b>\nسرویس: <code>{name}</code>\nپلن: <b>{detail}</b>\n"
         "با پایان زمان یا حجم فعلی، این پلن خودکار روی سرویس فعال می‌شود."
     ),
 }
 
-GROUP_TITLE = "رزرو بسته"
+GROUP_TITLE = "رزرو پلن"
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
-    (ENABLED_KEY, "رزرو بسته برای بعد از اتمام سرویس", "toggle",
+    (ENABLED_KEY, "رزرو پلن برای بعد از اتمام سرویس", "toggle",
      "مشتری از حالا می‌پردازد و پلن بعد از اتمام سرویس فعال می‌شود."),
     (PLANS_KEY, "پلن‌های قابل رزرو", "plans",
      "فقط این پلن‌ها رزرو می‌شوند."),

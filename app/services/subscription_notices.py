@@ -33,7 +33,7 @@ CHILD_SHOPS_LIMIT = 200
 WARNING_TITLE = "⏰ اشتراک نمایندگی شما رو به پایان است"
 WARNING_NOTE = "با رسیدن این تاریخ، سرویس مشتریان شما قطع و پنل شما بسته می‌شود؛ پیش از آن تمدید کنید."
 NEXT_PACKAGE_RETRY = "تا یک روز، هر ساعت دوباره امتحان می‌شود. برای باز شدن فوری، خودتان تمدید کنید."
-NEXT_PACKAGE_OFF = "بستهٔ «{name}» که برای دورهٔ بعد انتخاب کرده بودید دیگر فروخته نمی‌شود؛ پیش از این تاریخ تمدید کنید یا بستهٔ دیگری انتخاب کنید."
+NEXT_PACKAGE_OFF = "پلن «{name}» که برای دورهٔ بعد انتخاب کرده بودید دیگر فروخته نمی‌شود؛ پیش از این تاریخ تمدید کنید یا پلن دیگری انتخاب کنید."
 EXPIRED_TITLE = "⛔ اشتراک نمایندگی شما تمام شد"
 EXPIRED_NOTE = "سرویس مشتریان و پنل شما بسته شد. با تمدید، همه‌چیز خودکار برمی‌گردد."
 
@@ -103,7 +103,7 @@ async def _next_package_note(session: AsyncSession, sub: PgAdminSubscription, pr
         return NEXT_PACKAGE_OFF.format(name=name)
     amount = int(compute_renew_invoice(target, sub, moving=True)["total"])
     short = amount - int(owner.wallet_balance or 0) if owner is not None else 0
-    text = f"با رسیدن این تاریخ، بستهٔ «{name}» با {_money(amount)} از کیف پول شروع می‌شود."
+    text = f"با رسیدن این تاریخ، پلن «{name}» با {_money(amount)} از کیف پول شروع می‌شود."
     if short > 0:
         text += f" کیف پول شما {_money(short)} کم دارد؛ پیش از آن شارژ کنید، وگرنه سرویس مشتریان قطع می‌شود."
     return to_fa_digits(text)
@@ -115,7 +115,7 @@ async def notify_next_package(session: AsyncSession, change_id: int) -> None:
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == change.shop_id))
     if profile is None:
         return
-    name = NoticeRow("📦", "بستهٔ جدید", change.to_name, verbatim=True)
+    name = NoticeRow("📦", "پلن جدید", change.to_name, verbatim=True)
     if change.status == DONE:
         sub = await session.get(PgAdminSubscription, int(change.subscription_id))
         rows = [name, NoticeRow("💰", "از کیف پول", _money(change.amount)), *_end_rows(sub)]
@@ -123,7 +123,7 @@ async def notify_next_package(session: AsyncSession, change_id: int) -> None:
         return
     rows = [name, NoticeRow("⚠️", "دلیل", str(change.error or ""))]
     await notify_shop(
-        session, profile, NoticeCard("⛔ بستهٔ جدید شروع نشد", rows, notes=[NEXT_PACKAGE_RETRY]), markup=renew_markup()
+        session, profile, NoticeCard("⛔ پلن جدید شروع نشد", rows, notes=[NEXT_PACKAGE_RETRY]), markup=renew_markup()
     )
 
 

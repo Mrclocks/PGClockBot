@@ -555,14 +555,14 @@ SECTIONS: dict[str, dict] = {
                 ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
             ("capacity", RESELLER_CAPACITY_GROUP, RESELLER_CAPACITY_FIELDS),
-            ("payg", "مدیریت PAYG", [
-                ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
-                ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
+            ("payg", "پلن مصرفی", [
+                ("billing_enabled", "فعال‌سازی پلن مصرفی", "toggle"),
+                ("billing_low_balance", "حداقل موجودی (تومان)", "number"),
                 ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
                 *PAYG_NOTICE_BOT_FIELDS,
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
             ]),
-            ("payg_credit", "مهلت اعتبار PAYG", [
+            ("payg_credit", "مهلت اعتبار", [
                 ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
                 ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
                 ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),

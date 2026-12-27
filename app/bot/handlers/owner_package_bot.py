@@ -49,7 +49,7 @@ WAY = re.compile(r"^rpc:w:(\d{1,9}):(\d{1,9}):([dfr])\Z")
 ASK = re.compile(r"^rpc:a:(\d{1,9}):(\d{1,9}):(\d{1,9}):([dfr]):([iwz]):(\d{1,10})\Z")
 GO = re.compile(r"^rpc:g:(\d{1,9}):(\d{1,9}):(\d{1,9}):([dfr]):([iwz]):(\d{1,10})\Z")
 
-FAILED = "تغییر بسته انجام نشد؛ اتصال پاسارگارد را بررسی و دوباره تلاش کنید"
+FAILED = "تغییر پلن انجام نشد؛ اتصال پاسارگارد را بررسی و دوباره تلاش کنید"
 Screen = tuple[str, InlineKeyboardMarkup]
 
 
@@ -88,8 +88,8 @@ def _way(choice: OwnerChoice, code: str) -> OwnerWay:
 def list_screen(user: BotUser, view: OwnerChangeView) -> Screen:
     shop_id = int(user.id)
     name = html.escape(user.full_name or user.username or f"#{shop_id}")
-    current = html.escape(view.current.name) if view.current else "بدون بسته"
-    lines = ["🔄 <b>تغییر بسته</b>", "", f"نماینده: {name}", f"بستهٔ فعلی: <b>{current}</b>"]
+    current = html.escape(view.current.name) if view.current else "بدون پلن"
+    lines = ["🔄 <b>تغییر پلن</b>", "", f"نماینده: {name}", f"پلن فعلی: <b>{current}</b>"]
     rows = [
         _button(f"{one.plan.name} · {one.label}", f"rpc:p:{shop_id}:{int(one.plan.id)}")
         for one in view.choices if not one.blocked
@@ -97,7 +97,7 @@ def list_screen(user: BotUser, view: OwnerChangeView) -> Screen:
     if closed := [one for one in view.choices if one.blocked]:
         lines += ["", "ممکن نیست:"]
         lines += [f"• {html.escape(one.plan.name)}: {html.escape(one.blocked or '')}" for one in closed]
-    lines += ["", "بستهٔ جدید را انتخاب کنید:" if rows else "بستهٔ دیگری برای این نماینده ممکن نیست."]
+    lines += ["", "پلن جدید را انتخاب کنید:" if rows else "پلن دیگری برای این نماینده ممکن نیست."]
     rows.append([back_button(None, f"adm:resellers:view:{shop_id}")])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -125,7 +125,7 @@ def payments_screen(user: BotUser, view: OwnerChangeView, choice: OwnerChoice, w
     ]
     rows.append([back_button(None, f"rpc:p:{shop_id}:{plan_id}")])
     text = (
-        f"💳 <b>پرداخت</b>\n\nبسته: {html.escape(choice.plan.name)}\n{way.title}: <b>{_money(way.amount)}</b>\n"
+        f"💳 <b>پرداخت</b>\n\nپلن: {html.escape(choice.plan.name)}\n{way.title}: <b>{_money(way.amount)}</b>\n"
         f"کیف پول نماینده: {format_toman(int(user.wallet_balance or 0))}"
     )
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
@@ -133,9 +133,9 @@ def payments_screen(user: BotUser, view: OwnerChangeView, choice: OwnerChoice, w
 
 def confirm_screen(shop_id: int, choice: OwnerChoice, way: OwnerWay, tail: str, payment: str) -> Screen:
     what = {
-        PAY_INVOICE: f"صورت‌حساب {_money(way.amount)} برای نماینده فرستاده شود؟ بسته بعد از پرداخت عوض می‌شود.",
-        PAY_WALLET: f"{_money(way.amount)} از کیف پول نماینده کم و بسته همین حالا عوض شود؟",
-        PAY_FREE: "بسته همین حالا و بدون دریافت پول عوض شود؟",
+        PAY_INVOICE: f"صورت‌حساب {_money(way.amount)} برای نماینده فرستاده شود؟ پلن بعد از پرداخت عوض می‌شود.",
+        PAY_WALLET: f"{_money(way.amount)} از کیف پول نماینده کم و پلن همین حالا عوض شود؟",
+        PAY_FREE: "پلن همین حالا و بدون دریافت پول عوض شود؟",
     }[payment]
     lines = [f"🔄 <b>{html.escape(choice.plan.name)}</b> · {way.title}", "", what]
     if choice.changes_rights:

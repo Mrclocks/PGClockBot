@@ -75,12 +75,12 @@ logger = logging.getLogger(__name__)
 WAY_RENEW = "renew"
 OWNER_WAYS = (WAY_DIFFERENCE, WAY_FRESH, WAY_RENEW)
 
-OWNER_ONLY = "بستهٔ نماینده را فقط مالک عوض می‌کند"
+OWNER_ONLY = "پلن نماینده را فقط مالک عوض می‌کند"
 WAY_CLOSED = "این تغییر دیگر ممکن نیست؛ صفحه را دوباره باز کنید"
-NOT_FOUND = "بسته پیدا نشد"
-PAYG_HAS_NO_PACKAGE = "نمایندهٔ مصرفی (PAYG) بستهٔ دوره‌ای ندارد"
-CHILDREN_KEEP_ROLE = "این بسته نقش یا گروه‌های دیگری در پاسارگارد دارد ؛ برای نماینده‌ای که زیرنماینده دارد ممکن نیست"
-ROLE_NOT_SET = "بسته عوض شد ولی نقش تازه در پاسارگارد ثبت نشد؛ از ویرایش نماینده «ذخیره» را بزنید"
+NOT_FOUND = "پلن پیدا نشد"
+PAYG_HAS_NO_PACKAGE = "نمایندهٔ مصرفی پلن دوره‌ای ندارد"
+CHILDREN_KEEP_ROLE = "این پلن نقش یا گروه‌های دیگری در پاسارگارد دارد ؛ برای نماینده‌ای که زیرنماینده دارد ممکن نیست"
+ROLE_NOT_SET = "پلن عوض شد ولی نقش تازه در پاسارگارد ثبت نشد؛ از ویرایش نماینده «ذخیره» را بزنید"
 RIGHTS_NOTE = "دسترسی‌ها و نقش نماینده هم مطابق این بسته می‌شود."
 # Always open to a representative, like when it is made.
 CORE_PERMISSIONS = ("dashboard", "shop_settings")
@@ -171,12 +171,12 @@ def _renewal_way(target: ResellerPlan, sub: PgAdminSubscription | None) -> Owner
     invoice = compute_renew_invoice(target, sub, moving=True)
     days = int(target.duration_days or 0)
     if not days:
-        text = "ظرفیت بسته همین حالا اعمال می‌شود. این بسته زمان ندارد."
+        text = "ظرفیت پلن همین حالا اعمال می‌شود. این پلن زمان ندارد."
     elif invoice.get("carry_remaining_period", True):
-        text = f"مصرف بسته صفر می‌شود و {format_number(days)} روز به زمان مانده اضافه می‌شود."
+        text = f"مصرف پلن صفر می‌شود و {format_number(days)} روز به زمان مانده اضافه می‌شود."
     else:
-        text = f"مصرف بسته صفر می‌شود و دوره از امروز {format_number(days)} روز است؛ زمان مانده منتقل نمی‌شود."
-    return OwnerWay(WAY_RENEW, int(invoice["total"]), "تمدید با این بسته", to_fa_digits(text))
+        text = f"مصرف پلن صفر می‌شود و دوره از امروز {format_number(days)} روز است؛ زمان مانده منتقل نمی‌شود."
+    return OwnerWay(WAY_RENEW, int(invoice["total"]), "تمدید با این پلن", to_fa_digits(text))
 
 
 def may_have_package(profile: ResellerProfile | None) -> bool:

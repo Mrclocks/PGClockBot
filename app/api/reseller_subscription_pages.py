@@ -68,7 +68,7 @@ async def shop_owner_context(session: AsyncSession, staff: dict) -> tuple[BotUse
 
 def _valid_id(value: int) -> int:
     if not 0 < int(value) <= _ID_MAX:
-        raise ValueError("بسته نامعتبر است")
+        raise ValueError("پلن نامعتبر است")
     return int(value)
 
 
@@ -95,7 +95,7 @@ def _register_next_period(app, *, require_staff, get_db) -> None:
             )
         except ValueError as exc:
             await rollback_quiet(session)
-            return _back(err=user_safe_error(exc, fallback="انتخاب بسته ناموفق بود"))
+            return _back(err=user_safe_error(exc, fallback="انتخاب پلن ناموفق بود"))
         return _back(ok=f"«{change.to_name}» برای دورهٔ بعد انتخاب شد")
 
     @app.post(f"{PAGE}/next/cancel")
@@ -110,7 +110,7 @@ def _register_next_period(app, *, require_staff, get_db) -> None:
         except ValueError as exc:
             await rollback_quiet(session)
             return _back(err=user_safe_error(exc, fallback="لغو ناموفق بود"))
-        return _back(ok="بستهٔ دورهٔ بعد لغو شد")
+        return _back(ok="پلن دورهٔ بعد لغو شد")
 
 
 def register_reseller_subscription_pages(app, *, render, require_staff, get_db) -> None:
@@ -167,7 +167,7 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
         except ValueError as exc:
             await rollback_quiet(session)
             return _back(err=user_safe_error(exc, fallback="تمدید ناموفق بود"))
-        moved = f" — بستهٔ جدید: {result['plan_name']}" if result.get("changed") else ""
+        moved = f" — پلن جدید: {result['plan_name']}" if result.get("changed") else ""
         warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
         return _back(ok=f"تمدید انجام شد{moved} — {renewal_effect(result)}{warnings}")
 
@@ -190,7 +190,7 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
             await rollback_quiet(session)
             return _back(err=user_safe_error(exc, fallback="ارتقا ناموفق بود"))
         warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
-        return _back(ok=f"بستهٔ شما «{result['plan_name']}» شد — {renewal_effect(result)}{warnings}")
+        return _back(ok=f"پلن شما «{result['plan_name']}» شد — {renewal_effect(result)}{warnings}")
 
     @app.post(f"{PAGE}/extra")
     async def my_subscription_extra(

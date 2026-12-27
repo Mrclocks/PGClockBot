@@ -1,4 +1,4 @@
-"""Keys, defaults and choices of the owner's switches for usage-billed representatives (group «مدیریت PAYG»)."""
+"""Keys, defaults and choices of the owner's switches for usage-billed representatives (group «پلن مصرفی»)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ WEB_FIELDS: list[tuple] = [
         WARN_HOURS, "هشدار تمام شدن موجودی", "select",
         "از روی مصرف ۲۴ ساعت اخیر؛ ۳ ساعت مانده هم دوباره می‌رود.", list(WARN_HOURS_CHOICES),
     ),
-    (PRICE_NOTICE, "خبر تغییر نرخ به نماینده", "toggle", "با تغییر قیمت بسته یا نرخ اختصاصی، نرخ قبلی و جدید می‌رود"),
+    (PRICE_NOTICE, "خبر تغییر نرخ به نماینده", "toggle", "با تغییر قیمت پلن یا نرخ اختصاصی، نرخ قبلی و جدید می‌رود"),
     (USAGE_CAP, "سقف مصرف به انتخاب نماینده", "toggle", "با پر شدن سقفی که خودش گذاشته، سرویس‌هایش قطع می‌شود"),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, *_ in WEB_FIELDS]

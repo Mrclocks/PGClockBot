@@ -87,7 +87,7 @@ def _plan_type_label(order) -> str:
     if note.startswith("res_cap:"):
         return "ظرفیت نمایندگی"
     if note.startswith("res_pkg:"):
-        return "تمدید بسته نمایندگی"
+        return "تمدید پلن نمایندگی"
     if note.startswith("renew:"):
         return renewal_label(note, renewal="تمدید")
     if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
@@ -108,7 +108,7 @@ def _plan_type_label(order) -> str:
         if pk in {"addon_volume", "addon_users"}:
             return "بسته نماینده"
         if pk == "subscription" or bm == "fixed":
-            return "اشتراک ثابت"
+            return "پلن ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)
     return GENERIC_PLAN_KIND
@@ -569,7 +569,7 @@ async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, 
         if plan is not None:
             plan_name = str(plan.name or plan.id)
     text = format_message(
-        "✅ بسته ارتقا یافت" if pays_difference(order.note) else "✅ تمدید بسته انجام شد",
+        "✅ پلن ارتقا یافت" if pays_difference(order.note) else "✅ تمدید پلن انجام شد",
         "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):

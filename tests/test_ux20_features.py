@@ -241,7 +241,7 @@ class ButtonStyleTests(unittest.TestCase):
         self.assertEqual(STYLE_OPTIONS[0], ("", "سفید", "default"))
         self.assertNotIn("پیش‌فرض", "".join(label for _v, label, _t in STYLE_OPTIONS))
         labels = "".join(item["label"] for item in BUTTON_STYLE_CATALOG)
-        self.assertIn("پلن PAYG نماینده", labels)
+        self.assertIn("پلن مصرفی نماینده", labels)
         self.assertNotIn("Pay As You Go", labels)
         # Expanded catalog covers user/admin/reseller reply hubs.
         ids = {item["id"] for item in BUTTON_STYLE_CATALOG}

@@ -91,7 +91,7 @@ class WebSplitTests(unittest.TestCase):
         html = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
         self.assertIn('id="reseller-plans-fixed"', html)
         self.assertIn('id="reseller-plans-payg"', html)
-        self.assertIn("اشتراک ثابت", html)
+        self.assertIn("پلن ثابت", html)
         self.assertNotIn("ثابت (کمیسیون)", html)
         self.assertIn("PAYG", html)
         self.assertIn("payg_reseller_plans", html)
@@ -99,7 +99,7 @@ class WebSplitTests(unittest.TestCase):
 
     def test_kind_labels_distinguish_modes(self):
         html = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("اشتراک ثابت", html)
+        self.assertIn("پلن ثابت", html)
         self.assertNotIn("reseller-commission-field", html)
         self.assertNotIn("commission_percent", html)
         self.assertIn("reseller-price-per-gb-field", html)

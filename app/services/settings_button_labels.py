@@ -120,7 +120,7 @@ BTN_ADMIN_OPS: list[Field] = [
     ("btn_adm_tickets", "تیکت‌ها", "text"),
     ("btn_adm_plans", "فروش و پلن‌ها", "text"),
     ("btn_adm_pg", "پاسارگارد", "text"),
-    ("btn_adm_payg_review", "بازبینی هزینه‌های PAYG", "text"),
+    ("btn_adm_payg_review", "بازبینی هزینه‌های مصرف", "text"),
     ("btn_adm_outage_reports", "گزارش قطعی", "text"),
 ]
 
@@ -295,7 +295,7 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),
-    ("btn_svc_reserve", "رزرو بسته", "text"),
+    ("btn_svc_reserve", "رزرو پلن", "text"),
     ("btn_svc_name", "نام‌گذاری سرویس", "text"),
 ]
 
@@ -308,8 +308,8 @@ BTN_HOLD: list[Field] = [
     ("btn_hold_release", "فعال‌سازی دوباره", "text"),
 ]
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
-    ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
-    ("btn_adm_plans_kind_res_payg", "اشتراک PAYG", "text"),
+    ("btn_adm_plans_kind_res_fixed", "پلن ثابت", "text"),
+    ("btn_adm_plans_kind_res_payg", "پلن مصرفی", "text"),
     ("btn_adm_plans_kind_res_addon_vol", "بسته حجم", "text"),
     ("btn_adm_plans_kind_res_addon_users", "بسته کاربر", "text"),
 ]
@@ -357,7 +357,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_loyalty", "باشگاه مشتریان", "text"),
     ("btn_res_broadcast", "پیام گروهی", "text"),
     ("btn_res_settings", "تنظیمات فروشگاه", "text"),
-    ("btn_res_billing", "کیف پول PAYG", "text"),
+    ("btn_res_billing", "کیف پول", "text"),
     ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
     ("btn_res_renew", "تمدید سرویس", "text"),
     ("btn_res_deposits", "واریزها", "text"),

@@ -79,7 +79,7 @@
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
     <p class="muted payg-help">با صورت‌حساب، از کیف پول نماینده یا رایگان عوض می‌شود.</p>
-    <div class="actions"><a class="btn btn-ghost" href="/resellers/{{ user.id }}/package">{{ btn_icon('refresh', 'btn-ico') }}تغییر بسته</a></div>
+    <div class="actions"><a class="btn btn-ghost" href="/resellers/{{ user.id }}/package">{{ btn_icon('refresh', 'btn-ico') }}تغییر پلن</a></div>
   </div>
 </details>
 {% endif %}
@@ -313,7 +313,7 @@
 <details class="edit-section ds-fold">
   <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
-      <h3>پلن مصرفی (PAYG)</h3>
+      <h3>پلن مصرفی</h3>
       {% if profile.billing_suspended_at %}
       <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
       {% else %}
@@ -359,7 +359,7 @@
       {% for field in own_prices.fields %}
       <label class="form-field">{{ field.label }}
         <span class="ds-unit"><input name="own_{{ field.name }}" type="number" data-money min="1" inputmode="numeric" dir="ltr" value="{{ field.value if field.value is not none else '' }}" /><span class="ds-unit-label">تومان</span></span>
-        <small class="muted">خالی: قیمت بسته{% if field.package is none %} (ممنوع){% else %}، <span dir="ltr">{{ field.package | money }}</span>{% endif %}</small>
+        <small class="muted">خالی: قیمت پلن{% if field.package is none %} (ممنوع){% else %}، <span dir="ltr">{{ field.package | money }}</span>{% endif %}</small>
       </label>
       {% endfor %}
     </div>
@@ -443,7 +443,7 @@
       {{ ds_switch('is_active', 'نماینده فعال', ('کامل غیرفعال شده؛ از فهرست نمایندگان روشن کنید' if shop_held else ''), checked=profile.is_active) }}
       {% if children_switch is not none %}
       <input type="hidden" name="children_switch_shown" value="1" />
-      {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', ('از کیف پولش کم می‌شود.' if is_payg else 'از بستهٔ خودش کم می‌شود.') ~ ' زیرنماینده‌های فعلی می‌مانند.', checked=children_switch) }}
+      {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', ('از کیف پولش کم می‌شود.' if is_payg else 'از پلن خودش کم می‌شود.') ~ ' زیرنماینده‌های فعلی می‌مانند.', checked=children_switch) }}
       {% endif %}
       {% if owner_can_toggle_oversell and not is_payg %}
       <input type="hidden" name="volume_oversell_shown" value="1" />
@@ -453,7 +453,7 @@
     <label class="form-field">حالت پرداخت
       <select name="billing_mode" id="reseller-edit-billing" class="select-block">
         <option value="fixed" {% if (profile.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
-        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی (PAYG)</option>
+        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
       </select>
     </label>
     {#- Asked for only when the mode is really being changed; the server refuses a change without it. -#}

@@ -43,7 +43,7 @@ CODE_OF = {name: code for code, name in FIELD_CODES.items()}
 PRICES_OPEN = re.compile(r"^adm:resellers:rate:(\d{1,9})\Z")
 PRICE_ASK = re.compile(r"^adm:resellers:rate:([gun]):(\d{1,9})\Z")
 # The button's typed form; ``-`` cannot be a price.
-PACKAGE_ANSWER = QuickAnswer("↩️ قیمت بسته", "-")
+PACKAGE_ANSWER = QuickAnswer("↩️ قیمت پلن", "-")
 HISTORY_SHOWN = 3
 
 
@@ -70,8 +70,8 @@ async def prices_screen(session: AsyncSession, profile: ResellerProfile) -> tupl
         value, usual = getattr(own, name), getattr(package, name)
         usual_text = "ممنوع" if usual is None else format_toman(int(usual))
         lines.append(
-            f"{PRICE_LABELS[name]}: قیمت بسته ({usual_text})" if value is None
-            else f"{PRICE_LABELS[name]}: <b>{format_toman(value)}</b> (بسته: {usual_text})"
+            f"{PRICE_LABELS[name]}: قیمت پلن ({usual_text})" if value is None
+            else f"{PRICE_LABELS[name]}: <b>{format_toman(value)}</b> (پلن: {usual_text})"
         )
         rows.append([InlineKeyboardButton(
             text=f"✏️ {PRICE_LABELS[name]}", callback_data=f"adm:resellers:rate:{CODE_OF[name]}:{shop_id}"
@@ -117,7 +117,7 @@ async def ask_price(callback: CallbackQuery, state: FSMContext, session: AsyncSe
     try:
         profile = await _profile(session, int(match.group(2)))
         if name not in priced_fields(await package_rates(session, profile)):
-            raise ValueError("بستهٔ این نماینده این مورد را حساب نمی‌کند")
+            raise ValueError("پلن این نماینده این مورد را حساب نمی‌کند")
     except ValueError as exc:
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
@@ -126,7 +126,7 @@ async def ask_price(callback: CallbackQuery, state: FSMContext, session: AsyncSe
     await ask_text(
         callback,
         state,
-        prompt=f"💱 قیمت {PRICE_LABELS[name]} برای این نماینده\n\nمبلغ را به تومان بفرستید، یا «قیمت بسته» را بزنید.",
+        prompt=f"💱 قیمت {PRICE_LABELS[name]} برای این نماینده\n\nمبلغ را به تومان بفرستید، یا «قیمت پلن» را بزنید.",
         cancel_code="adm_res",
         return_to=f"adm:resellers:rate:{int(profile.user_id)}",
         fsm_state=ShopPriceStates.waiting_price,

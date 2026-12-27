@@ -1,4 +1,4 @@
-"""Owner bot settings expose the same «مدیریت PAYG» keys as the web finance modal."""
+"""Owner bot settings expose the same «پلن مصرفی» keys as the web finance modal."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         payg_subs = {sub[0]: sub for sub in SECTIONS["resellers"]["subs"]}
         self.assertIn("payg", payg_subs)
         self.assertIn("payg_credit", payg_subs)
-        self.assertEqual(payg_subs["payg"][1], "مدیریت PAYG")
-        self.assertEqual(payg_subs["payg_credit"][1], "مهلت اعتبار PAYG")
+        self.assertEqual(payg_subs["payg"][1], "پلن مصرفی")
+        self.assertEqual(payg_subs["payg_credit"][1], "مهلت اعتبار")
 
         payg_keys = [f[0] for f in payg_subs["payg"][2]]
         credit_keys = [f[0] for f in payg_subs["payg_credit"][2]]
@@ -51,7 +51,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         from app.bot.handlers.admin_settings import SECTIONS
         from app.services.users import SETTING_GROUPS
 
-        web_keys = [item[0] for item in SETTING_GROUPS["مدیریت PAYG"]]
+        web_keys = [item[0] for item in SETTING_GROUPS["پلن مصرفی"]]
         bot_keys: list[str] = []
         for sub in SECTIONS["resellers"]["subs"]:
             if sub[0] in ("payg", "payg_credit") and isinstance(sub[2], list):

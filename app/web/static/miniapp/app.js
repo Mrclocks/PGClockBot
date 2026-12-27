@@ -1260,7 +1260,7 @@
     const offer = target && target.ways.find((one) => one.way === way);
     if (!offer) return Promise.resolve();
     return resellerPurchase("resupgrade", trigger, {
-      question: `${core.money(offer.amount)} از کیف پول کم و بستهٔ شما «${target.name}» شود؟ ${offer.text}`,
+      question: `${core.money(offer.amount)} از کیف پول کم و پلن شما «${target.name}» شود؟ ${offer.text}`,
       path: "/api/mini/reseller/upgrade", body: { plan_id: planId, way, amount: offer.amount }, done: "بسته ارتقا یافت",
     });
   }
@@ -1270,8 +1270,8 @@
     const target = data && (data.next_packages || []).find((one) => one.plan_id === planId);
     if (!target) return Promise.resolve();
     return resellerPurchase("resnext", trigger, {
-      question: `در پایان همین دوره بستهٔ شما «${target.name}» شود و ${core.money(target.amount)} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.`,
-      path: "/api/mini/reseller/next", body: { plan_id: planId, amount: target.amount }, done: "بستهٔ دورهٔ بعد انتخاب شد",
+      question: `در پایان همین دوره پلن شما «${target.name}» شود و ${core.money(target.amount)} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.`,
+      path: "/api/mini/reseller/next", body: { plan_id: planId, amount: target.amount }, done: "پلن دورهٔ بعد انتخاب شد",
     });
   }
 
@@ -1279,8 +1279,8 @@
     const data = resubData();
     if (!data || !data.waiting) return Promise.resolve();
     return resellerPurchase("resnext", trigger, {
-      question: `بستهٔ دورهٔ بعد («${data.waiting.name}») لغو شود؟ در پایان دوره خودکار تمدید نمی‌شود.`,
-      path: "/api/mini/reseller/next/cancel", body: { change_id: data.waiting.id }, done: "بستهٔ دورهٔ بعد لغو شد",
+      question: `پلن دورهٔ بعد («${data.waiting.name}») لغو شود؟ در پایان دوره خودکار تمدید نمی‌شود.`,
+      path: "/api/mini/reseller/next/cancel", body: { change_id: data.waiting.id }, done: "پلن دورهٔ بعد لغو شد",
     });
   }
 
@@ -1800,7 +1800,7 @@
   }
 
   async function showReservation(id) {
-    const seq = openSheet("reservation", "رزرو بسته", R.loadingHtml(2), { serviceId: id });
+    const seq = openSheet("reservation", "رزرو پلن", R.loadingHtml(2), { serviceId: id });
     try {
       const data = await core.api(`/api/mini/service/${id}/reservation`);
       state.reservation = { serviceId: id, data };

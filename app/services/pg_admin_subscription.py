@@ -956,7 +956,7 @@ RENEW_UNKNOWN_WARNING = (
     "پاسخ پاسارگارد برای اعمال تمدید نرسید. تمدید ثبت شده؛ دوباره تمدید نکنید. "
     "اگر ظرفیت یا مصرف درست نشد با پشتیبانی تماس بگیرید."
 )
-SHARE_IS_NOT_A_PACKAGE = "این زیرنماینده بستهٔ جدا ندارد و از بستهٔ نمایندهٔ بالادستش استفاده می‌کند؛ سهمش را تغییر دهید"
+SHARE_IS_NOT_A_PACKAGE = "این زیرنماینده پلن جدا ندارد و از پلن نمایندهٔ بالادستش استفاده می‌کند؛ سهمش را تغییر دهید"
 NO_TIME_RENEWAL = "این پلن زمان ندارد و تمدید معنی ندارد؛ برای افزایش حجم یا کاربر بسته بخرید یا پلن را ارتقا دهید"
 
 
@@ -1008,7 +1008,7 @@ class _RenewSnapshot:
             setattr(sub, name, value)
 
 
-PRICE_ABOVE_AGREED = "قیمت این بسته از مبلغی که پذیرفته بودید بیشتر شده است"
+PRICE_ABOVE_AGREED = "قیمت این پلن از مبلغی که پذیرفته بودید بیشتر شده است"
 
 
 class _RenewRefused(Exception):
@@ -1235,7 +1235,7 @@ def _assert_renewable(sub: PgAdminSubscription, plan: ResellerPlan, *, timed: bo
     if sub.access_status == STATUS_REVOKED:
         raise ValueError("اشتراک لغو شده است")
     if str(getattr(plan, "billing_mode", "") or "").lower() == "payg":
-        raise ValueError("پلن PAYG تمدید زمانی ندارد")
+        raise ValueError("پلن مصرفی تمدید زمانی ندارد")
     if not timed and not moving:
         raise ValueError(NO_TIME_RENEWAL)
 

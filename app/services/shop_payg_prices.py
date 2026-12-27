@@ -22,7 +22,7 @@ from app.services.reseller_plan_payg import is_payg_plan
 
 HISTORY_LIMIT = 10
 NEW_SHOP = "نمایندگی تازه"
-PAYG_ONLY = "نرخ اختصاصی فقط برای نمایندهٔ مصرفی (PAYG) است"
+PAYG_ONLY = "نرخ اختصاصی فقط برای نمایندهٔ مصرفی است"
 PRICED_BY_PARENT = "نرخ این زیرنماینده را نمایندهٔ بالادستش تعیین کرده است"
 PRICE_LABELS = {"price_per_gb": "هر گیگ", "user_price": "هر کاربر", "unlimited_price": "کاربر نامحدود"}
 
@@ -60,7 +60,7 @@ class PriceChange:
 
     @staticmethod
     def text_of(value: int | None) -> str:
-        return "قیمت بسته" if value is None else format_toman(value)
+        return "قیمت پلن" if value is None else format_toman(value)
 
     @property
     def text(self) -> str:
@@ -81,7 +81,7 @@ def checked_price(raw: object, label: str) -> int | None:
     except ValueError:
         raise ValueError(f"«{label}» باید عدد باشد") from None
     if not 0 < value <= MAX_PRICE:
-        raise ValueError(f"«{label}» باید بیشتر از صفر باشد؛ برای برگشت به قیمت بسته خالی بگذارید")
+        raise ValueError(f"«{label}» باید بیشتر از صفر باشد؛ برای برگشت به قیمت پلن خالی بگذارید")
     return value
 
 

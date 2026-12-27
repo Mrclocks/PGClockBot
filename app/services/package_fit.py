@@ -21,7 +21,7 @@ from app.services.volume_count import recount_now
 
 SOLD_UNREADABLE = "حجم فروخته‌شده از پنل خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 
-SHOP_PACKAGE = "این ادمین یک نماینده است؛ بستهٔ او از این صفحه عوض نمی‌شود"
+SHOP_PACKAGE = "این ادمین یک نماینده است؛ پلن او از این صفحه عوض نمی‌شود"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +81,7 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         users = need.own_users + need.passed_on.users
         if users > total.users:
             return to_fa_digits(
-                f"این نمایندگی با زیرنماینده‌هایش {users} کاربر دارد و این بسته {total.users} کاربر ظرفیت دارد"
+                f"این نمایندگی با زیرنماینده‌هایش {users} کاربر دارد و این پلن {total.users} کاربر ظرفیت دارد"
             )
     if total.gb:
         if need.open_volume:
@@ -89,6 +89,6 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         gb = -(-need.sold_bytes // int(GB)) + need.passed_on.gb
         if gb > total.gb:
             return to_fa_digits(
-                f"{gb} گیگ فروخته یا به زیرنماینده‌ها داده شده و این بسته {total.gb} گیگ حجم دارد"
+                f"{gb} گیگ فروخته یا به زیرنماینده‌ها داده شده و این پلن {total.gb} گیگ حجم دارد"
             )
     return None

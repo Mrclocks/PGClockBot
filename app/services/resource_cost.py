@@ -91,7 +91,7 @@ JOB_LABELS: dict[str, str] = {
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
     "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
-    "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
+    "service_reservations": "فعال‌سازی و برگشت رزرو پلن",
     "service_freezes": "پایان توقف سرویس‌ها",
     "reward_followups": "تکمیل پاداش و برگشت ناتمام",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",

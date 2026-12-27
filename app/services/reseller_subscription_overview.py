@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 USAGE_READ_TIMEOUT_SEC = 6.0
 SECONDS_PER_DAY = 86400
-NOT_AVAILABLE_PAYG = "پلن PAYG بسته و تمدید زمانی ندارد؛ از شارژ کیف پول استفاده کنید"
+NOT_AVAILABLE_PAYG = "پلن مصرفی تمدید زمانی ندارد؛ از شارژ کیف پول استفاده کنید"
 NOT_AVAILABLE_EXPIRED = "اشتراک منقضی شده است؛ اول تمدید کنید"
 NOT_AVAILABLE_NO_PLAN = "هنوز پلن نمایندگی (اشتراک) ندارید"
 
