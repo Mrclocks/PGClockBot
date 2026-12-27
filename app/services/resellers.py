@@ -57,6 +57,14 @@ from app.services.representative_group_roles import plan_group_limit, plan_role_
 from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
 from app.services.shop_closing_errors import ShopNotClosed
+from app.services.shop_payg_prices import (
+    FirstPrices,
+    add_first_prices,
+    drop_own_prices,
+    rate_lines,
+    shop_prices,
+)
+from app.services.usage_rates import restart_usage_rates
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import plan_carries_unused
@@ -114,7 +122,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("orders_purge", "حذف کامل سفارش‌ها و پرداخت‌ها"),
     ("finance_export", "خروجی اکسل سفارش‌ها، پرداخت‌ها و کیف پول"),
     ("emergency_service", "تأیید سرویس اضطراری مشتری"),
-    ("reservations", "رزرو بسته مشتریان: مشاهده و لغو با برگشت مبلغ"),
+    ("reservations", "رزرو پلن مشتریان: مشاهده و لغو با برگشت مبلغ"),
     ("service_cleanup", "پاکسازی خودکار سرویس‌های منقضی"),
     ("miniapp", "مینی‌اپ فروشگاه برای مشتریان"),
     ("free_checkout", "دریافت رایگان سفارش خود توسط مالک فروشگاه"),
@@ -611,7 +619,7 @@ def normalize_reseller_billing_mode(raw: str | None) -> str:
 def reseller_billing_mode_label(mode: str | None) -> str:
     from app.services.billing import BILLING_MODE_PAYG
 
-    return "PAYG" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
+    return "مصرفی" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
 
 
 def reseller_plan_mode_of(plan: ResellerPlan | None) -> str:
@@ -819,6 +827,7 @@ async def make_reseller(
     issue_setup_token: bool = False,
     confirm_mode_change: bool = False,
     watermark_bytes: int | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> ResellerProfile:
     user.role = Role.RESELLER.value
     result = await session.execute(
@@ -851,6 +860,7 @@ async def make_reseller(
                 if profile.is_active:
                     assert_mode_change_confirmed(change.previous, mode, confirmed=confirm_mode_change)
                 apply_mode_fields(profile, mode, watermark_bytes=watermark_bytes)
+                await restart_usage_rates(session, int(user.id))
                 mode_change = change
         if pg_admin_username is not None:
             profile.pg_admin_username = pg_admin_username
@@ -883,6 +893,11 @@ async def make_reseller(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        # The same person may have been a representative before; that one's traffic and prices are not this one's.
+        await restart_usage_rates(session, int(user.id))
+        await drop_own_prices(session, int(user.id))
+    if first_prices is not None:
+        add_first_prices(session, int(user.id), first_prices)
 
     if issue_setup_token:
         # Legacy flag: web credentials unlock the panel; bot token is set in web dashboard.
@@ -1329,6 +1344,7 @@ async def provision_reseller(
     reuse_existing: bool = False,
     shop_username: str | None = None,
     may_create_children: bool | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> dict:
     """Activate reseller: PG admin + web panel creds + optional bot-token setup link.
 
@@ -1336,6 +1352,7 @@ async def provision_reseller(
     instead of silently returning without secrets. Approve retries pass ``True``.
     ``shop_username`` is the admin's chosen login; empty means a generated one.
     ``may_create_children`` is the owner's choice for this shop; None follows the package.
+    ``first_prices`` are its own PAYG prices, chosen by the owner; None follows the package.
     """
     from app.services.pasarguard import get_pg
     from app.services.pg_admin_subscription import (
@@ -1493,6 +1510,7 @@ async def provision_reseller(
             plan_id=plan.id if plan else None,
             billing_mode=plan_billing,
             issue_setup_token=True,
+            first_prices=first_prices,
         )
         profile.share_pg_panel_url = share_pg
         profile.allow_pg_panel_access = allow_pg_access
@@ -1532,6 +1550,10 @@ async def provision_reseller(
         "permissions": perms,
         "plan_name": (plan.name if plan else None) or None,
         "billing_mode": plan_billing,
+        "rate_lines": (
+            rate_lines(plan, await shop_prices(session, int(user.id)))
+            if plan is not None and plan_billing == "payg" else []
+        ),
     }
 
 
@@ -1554,7 +1576,9 @@ def format_credentials_message(creds: dict) -> str:
         lines.append(f"📦 <b>پلن</b>\n{plan_name}")
         lines.append("")
     if billing == "payg":
-        lines.append("💳 <b>نوع</b>\nPAYG")
+        lines.append("💳 <b>نوع</b>\nمصرفی")
+        if creds.get("rate_lines"):
+            lines += ["", "💱 <b>نرخ شما</b>", *creds["rate_lines"]]
     else:
         lines.append("📦 <b>نوع</b>\nثابت")
     lines.append("")
@@ -2115,6 +2139,7 @@ async def provision_existing_pg_admin(
         BillingModeChangeError,
         assert_mode_change_confirmed,
         normalize_mode,
+        settle_usage_before_leaving,
         starting_watermark,
     )
 
@@ -2126,6 +2151,8 @@ async def provision_existing_pg_admin(
             assert_mode_change_confirmed(current_mode, plan_mode, confirmed=confirm_mode_change)
         if plan_mode == "payg" and (current is None or current_mode != "payg"):
             watermark_bytes = await starting_watermark(pg_u)
+        if plan_mode != "payg" and current is not None:
+            await settle_usage_before_leaving(session, current)
     except BillingModeChangeError as exc:
         return None, None, str(exc)
 
@@ -2461,18 +2488,20 @@ async def _provision_for_application(
     plan: ResellerPlan,
     panel_base_url: str,
     requested_username: str | None,
+    first_prices: FirstPrices | None,
 ) -> dict:
     """Use the applicant's name while it is free; once taken, a generated name, said in the message."""
     if requested_username:
         try:
             return await provision_reseller(
                 session, user=user, plan=plan, panel_base_url=panel_base_url,
-                reuse_existing=True, shop_username=requested_username,
+                reuse_existing=True, shop_username=requested_username, first_prices=first_prices,
             )
         except UsernameTakenError:
             logger.warning("requested shop username no longer free user_id=%s", user.id)
     creds = await provision_reseller(
         session, user=user, plan=plan, panel_base_url=panel_base_url, reuse_existing=True,
+        first_prices=first_prices,
     )
     creds["requested_username_unavailable"] = bool(requested_username)
     return creds
@@ -2485,8 +2514,12 @@ async def approve_application(
     reviewer_tg: int | None,
     panel_base_url: str = "",
     admin_note: str | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> dict:
-    """Approve a reseller application once: claim → provision → mark approved."""
+    """Approve a reseller application once: claim → provision → mark approved.
+
+    ``first_prices`` are the applicant's own PAYG prices, chosen by the owner while approving.
+    """
     user = await session.get(BotUser, app.user_id)
     plan = await session.get(ResellerPlan, app.plan_id)
     if not user or not plan:
@@ -2517,7 +2550,7 @@ async def approve_application(
     try:
         creds = await _provision_for_application(
             session, user=user, plan=plan, panel_base_url=panel_base_url,
-            requested_username=app.requested_username,
+            requested_username=app.requested_username, first_prices=first_prices,
         )
     except PanelOutcomeUnknown:
         # The panel admin may exist: keep ``provisioning`` so only a retry after

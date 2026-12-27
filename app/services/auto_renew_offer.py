@@ -22,6 +22,7 @@ from app.db.models import BotUser, Order, OrderStatus, ServiceAutomation, UserSe
 from app.services.auto_renew_settings import OFFER_KEY as SETTING_KEY, offered_actions
 from app.services.customer_notice_queue import add_notice
 from app.services.db_safe import rollback_quiet
+from app.services.plan_change_notes import CHANGE_NOTE_PATTERNS, is_plan_change
 from app.services.service_reservation_guard import has_open_reservation
 from app.services.service_scope import service_shop_id
 from app.services.users import get_all_settings, on
@@ -42,7 +43,7 @@ OFFER_TEXT = (
 
 def is_manual_renewal(order: Order) -> bool:
     note = (order.note or "").strip()
-    return note.startswith(RENEW_NOTE_PREFIX) and not note.endswith(AUTO_NOTE_SUFFIX)
+    return note.startswith(RENEW_NOTE_PREFIX) and not note.endswith(AUTO_NOTE_SUFFIX) and not is_plan_change(note)
 
 
 async def _manual_renewal_count(session: AsyncSession, service_id: int) -> int:
@@ -53,6 +54,7 @@ async def _manual_renewal_count(session: AsyncSession, service_id: int) -> int:
                 Order.status == OrderStatus.DELIVERED.value,
                 Order.note.like(f"{RENEW_NOTE_PREFIX}%"),
                 Order.note.not_like(f"%{AUTO_NOTE_SUFFIX}"),
+                *(Order.note.not_like(pattern) for pattern in CHANGE_NOTE_PATTERNS),
             )
         )
         or 0

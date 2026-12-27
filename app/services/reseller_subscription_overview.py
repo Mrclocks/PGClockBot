@@ -18,6 +18,9 @@ from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerPr
 from app.py_compat import TIMEOUT_ERRORS
 from app.services.billing import GB, is_payg
 from app.services.hand_added import shown_total
+from app.services.package_changes import WAY_NEXT_PERIOD, WAY_RENEW
+from app.services.package_relations import RELATION_CURRENT
+from app.services.package_schedule import NEXT_EXPLAIN
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_ADDON_VOLUME,
@@ -40,15 +43,28 @@ from app.services.reseller_plan_extra_packs import (
     KIND_USERS,
     active_amounts_for_plan,
 )
-from app.services.reseller_package import AdminUsage, read_admin_usage, renewal_volume_note
+from app.services.reseller_package import (
+    MOVE_UNTIMED_EXPLAIN,
+    RENEW_EXPLAIN,
+    AdminUsage,
+    PackageChoice,
+    PackageOverview,
+    package_overview,
+    read_admin_usage,
+    renew_confirm_warnings_from_invoice,
+    renewal_volume_note,
+)
 from app.services.wallet import get_wallet_balance
 
 logger = logging.getLogger(__name__)
 
 USAGE_READ_TIMEOUT_SEC = 6.0
 SECONDS_PER_DAY = 86400
-NOT_AVAILABLE_PAYG = "پلن PAYG بسته و تمدید زمانی ندارد؛ از شارژ کیف پول استفاده کنید"
+NOT_AVAILABLE_PAYG = "پلن مصرفی تمدید زمانی ندارد؛ از شارژ کیف پول استفاده کنید"
 NOT_AVAILABLE_EXPIRED = "اشتراک منقضی شده است؛ اول تمدید کنید"
+START_NOW = "از همین حالا با دورهٔ تازه"
+APPLY_NOW = "همین حالا"
+FROM_NEXT = "از دورهٔ بعد"
 NOT_AVAILABLE_NO_PLAN = "هنوز پلن نمایندگی (اشتراک) ندارید"
 
 
@@ -66,6 +82,42 @@ class PackRow:
 class UnitOffer:
     unit_price: int
     options: list[int]
+
+
+@dataclass(slots=True)
+class PlanWay:
+    """One way to have another plan: now (``renew`` or an upgrade way), or from the next period."""
+
+    way: str
+    title: str
+    text: str
+    amount: int
+    warnings: list[str]
+
+
+@dataclass(slots=True)
+class PlanOption:
+    """Another plan with every way open to it; the owner picks the plan first."""
+
+    id: int
+    name: str
+    description: str
+    gb: int
+    users: int
+    days: int
+    label: str
+    from_amount: int
+    ways: list[PlanWay]
+
+
+@dataclass(slots=True)
+class WaitingPackage:
+    """The package already chosen for the next period."""
+
+    id: int
+    name: str
+    amount: int
+    error: str
 
 
 @dataclass(slots=True)
@@ -90,6 +142,8 @@ class SubscriptionOverview:
     packs: list[PackRow] = field(default_factory=list)
     unit_gb: UnitOffer | None = None
     unit_users: UnitOffer | None = None
+    plans: list[PlanOption] = field(default_factory=list)
+    waiting: WaitingPackage | None = None
 
     def payload(self) -> dict:
         return asdict(self)
@@ -142,6 +196,52 @@ async def _renew_note(
     return await renewal_volume_note(session, sub, plan, usage) if plan_has_time(plan) else NO_TIME_RENEWAL
 
 
+async def _packages(session: AsyncSession, profile: ResellerProfile, usage: AdminUsage | None) -> PackageOverview | None:
+    """The other packages; None while the panel does not answer or when this shop buys no package itself."""
+    if usage is None:
+        return None
+    try:
+        return await package_overview(session, profile, usage=usage)
+    except ValueError:
+        return None
+
+
+def _waiting(overview: PackageOverview) -> WaitingPackage | None:
+    row = overview.waiting
+    return None if row is None else WaitingPackage(int(row.id), row.to_name, overview.waiting_amount, row.error or "")
+
+
+def _ways(choice: PackageChoice, *, is_waiting: bool) -> list[PlanWay]:
+    ways: list[PlanWay] = []
+    if choice.offers and not choice.blocked:
+        ways += [PlanWay(one.way, one.title, one.explanation, one.amount, []) for one in choice.offers]
+    elif not choice.blocked:
+        timed = plan_has_time(choice.plan)
+        ways.append(PlanWay(
+            WAY_RENEW, START_NOW if timed else APPLY_NOW, RENEW_EXPLAIN if timed else MOVE_UNTIMED_EXPLAIN,
+            int(choice.invoice["total"]), renew_confirm_warnings_from_invoice(choice.plan, choice.invoice),
+        ))
+    if choice.may_wait and not is_waiting:
+        ways.append(PlanWay(WAY_NEXT_PERIOD, FROM_NEXT, NEXT_EXPLAIN, int(choice.invoice["total"]), []))
+    return ways
+
+
+def _plans(overview: PackageOverview) -> list[PlanOption]:
+    """The other plans with their ways; one that cannot be had in any way is left out."""
+    waiting_id = overview.waiting.to_plan_id if overview.waiting is not None else None
+    options: list[PlanOption] = []
+    for choice in overview.choices:
+        plan = choice.plan
+        ways = [] if choice.relation == RELATION_CURRENT else _ways(choice, is_waiting=waiting_id == int(plan.id))
+        if ways:
+            options.append(PlanOption(
+                int(plan.id), str(plan.name or ""), str(plan.description or ""), int(plan.included_gb or 0),
+                int(plan.included_users or 0), int(plan.duration_days or 0), choice.label,
+                min(way.amount for way in ways), ways,
+            ))
+    return options
+
+
 async def build_overview(session: AsyncSession, *, user: BotUser, profile: ResellerProfile) -> SubscriptionOverview:
     """The owner's subscription screen. ``profile`` must already be checked to belong to ``user``."""
     uname = (profile.pg_admin_username or "").strip()
@@ -174,6 +274,8 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
         renew_note=await _renew_note(session, sub, plan, usage) if invoice else None,
         unavailable=unavailable,
     )
+    if (packages := await _packages(session, profile, usage)) is not None:
+        overview.plans, overview.waiting = _plans(packages), _waiting(packages)
     if unavailable is None and plan is not None:
         overview.packs = [_pack_row(p) for p in await list_addon_plans(session, category_id=plan.category_id)]
         if plan_allows_buy_extra(plan):

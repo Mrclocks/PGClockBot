@@ -14,12 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile, Role
 from app.services.billing import is_payg
+from app.services.bot_principal_identity import resolve_bot_org_principal
 from app.services.customer_row import Mark
 from app.services.formatting import customer_name
 from app.services.gift_codes import utc
 from app.services.miniapp_customers import NotInShop
 from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
 from app.services.miniapp_staff_actor import desk_staff
+from app.services.org_principals import is_owner_principal
+from app.services.pasarguard import get_pg
+from app.services.payg_forgive import forgive_usage
+from app.services.payg_usage_cap import clear_cap
+from app.services.payg_usage_report import NOT_PAYG, mini_usage, usage_report
 from app.services.person_tags import REPRESENTATIVE, tags_of
 from app.services.pg_admin_subscription import get_subscription
 from app.services.principal_lifecycle import PrincipalLifecycleError
@@ -104,6 +110,35 @@ async def reseller_card(session: AsyncSession, who: MiniStaff, reseller_id: int)
         "ends_at": _iso(package.expires_at) if package else None, "bot": (profile.bot_username or "") if profile else "",
         "pg_username": username,
     }
+
+
+async def reseller_usage(session: AsyncSession, who: MiniStaff, reseller_id: int) -> dict[str, Any]:
+    """The usage report of one representative that pays by use, for the platform's admin."""
+    _require_admin(who)
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(reseller_id)))
+    if profile is None or not is_payg(profile):
+        raise NotInShop(NOT_PAYG)
+    return mini_usage(await usage_report(session, profile, get_pg()))
+
+
+async def _payg_shop_of_owner(session: AsyncSession, who: MiniStaff, reseller_id: int) -> ResellerProfile:
+    """The usage-billed shop for a change only the platform's owner makes; the admin role alone is not enough."""
+    _require_admin(who)
+    if not is_owner_principal(await resolve_bot_org_principal(session, db_user=who.user)):
+        raise StaffDenied(NO_PERMISSION)
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(reseller_id)))
+    if profile is None or not is_payg(profile):
+        raise NotInShop(NOT_PAYG)
+    return profile
+
+
+async def forgive_reseller_usage(session: AsyncSession, who: MiniStaff, reseller_id: int, *, start: int, end: int) -> None:
+    profile = await _payg_shop_of_owner(session, who, reseller_id)
+    await forgive_usage(session, profile, get_pg(), start=start, end=end, actor=f"tg:{who.user.telegram_id}")
+
+
+async def remove_reseller_cap(session: AsyncSession, who: MiniStaff, reseller_id: int) -> bool:
+    return await clear_cap(session, await _payg_shop_of_owner(session, who, reseller_id), by_owner=True)
 
 
 def _child_item(card: ChildCard) -> dict[str, Any]:

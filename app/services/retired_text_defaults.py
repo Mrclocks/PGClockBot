@@ -101,6 +101,12 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
     "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
+    # One name per thing: a plan is what is bought, a usage plan is billed by use.
+    "btn_adm_payg_review": ("🧾 بازبینی PAYG",),
+    "btn_adm_plans_kind_res_fixed": ("اشتراک ثابت",),
+    "btn_adm_plans_kind_res_payg": ("اشتراک PAYG",),
+    "btn_svc_reserve": ("📌 رزرو بسته",),
+    "btn_res_billing": ("💰 کیف پول PAYG",),
 }
 
 

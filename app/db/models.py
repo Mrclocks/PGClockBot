@@ -1766,6 +1766,8 @@ class ResellerProfile(Base):
     )
     # Deepest low-balance level already announced (toman); NULL while above every level.
     billing_low_warned_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Fewest hours of balance left already announced (``payg_runway``); NULL while it lasts longer.
+    billing_warned_hours: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Last billing problem announced to the owner (see billing_alerts.TickIssue); NULL when healthy.
     billing_tick_issue: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     # PAYG empty-balance suspension (admin + users cut until topup)
@@ -1777,6 +1779,14 @@ class ResellerProfile(Base):
     )  # JSON list of PG user ids disabled by suspend
     # The panel has not confirmed every step of the last suspension or of its end.
     billing_access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Why the shop is suspended (``payg_cap_state.CUT_BY_CAP``); NULL for an empty wallet.
+    billing_suspend_reason: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    # The cap the representative chose for its own usage, and what was used since (``payg_usage_cap``).
+    usage_cap_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    usage_cap_used_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    # The panel counter at the last count; NULL until the first run after the cap was set.
+    usage_cap_counter_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    usage_cap_warned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # After True: shop wallet is SoT; billing_balance is kept as a mirror
     payg_wallet_linked: Mapped[bool] = mapped_column(Boolean, default=False)
     capacity_warned_at: Mapped[Optional[datetime]] = mapped_column(
@@ -1820,6 +1830,7 @@ class ResellerBillingTransaction(Base):
     __tablename__ = "reseller_billing_transactions"
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_reseller_billing_idempotency"),
+        Index("ix_reseller_billing_tx_shop_time", "reseller_user_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -2238,6 +2249,50 @@ class PaygPanelSnapshot(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class UsageRateMark(Base):
+    """From which value of a PAYG shop's traffic counter a rate applies (see ``usage_rates``)."""
+
+    __tablename__ = "usage_rate_marks"
+    __table_args__ = (Index("ix_usage_rate_marks_shop_from", "reseller_user_id", "from_bytes"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reseller_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    from_bytes: Mapped[int] = mapped_column(BigInteger)
+    # 0: traffic from here on is not billed by usage.
+    rate_per_gb: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ShopPaygPrice(Base):
+    """A representative's own PAYG prices; the newest row is in force (see ``shop_payg_prices``)."""
+
+    __tablename__ = "shop_payg_prices"
+    __table_args__ = (Index("ix_shop_payg_prices_shop_id", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    # NULL: the package's price.
+    price_per_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    unlimited_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    changed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ShopRateNotice(Base):
+    """The PAYG prices a representative was last told, and a change waiting to be told (``payg_rate_notices``)."""
+
+    __tablename__ = "shop_rate_notices"
+
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True)
+    # The price list the prices come from: moving to another package is told by that change itself.
+    source: Mapped[str] = mapped_column(String(32))
+    told: Mapped[str] = mapped_column(Text)
+    pending: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pending_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ResellerBillingRate(Base):
     """Extensible price table. MVP UI uses global Setting; this enables per-reseller/plan/inbound/node later."""
 
@@ -2356,6 +2411,8 @@ class ResellerPlan(Base):
     )
     # When true, the volume a period did not use is added to the next one.
     carry_unused_volume: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # When true, moving up to this package in the middle of a period also pays the difference of the entry fees.
+    charge_entry_on_upgrade: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # NULL = inherit plan-kind btn_style_*; "" = explicit Telegram default (white)
     button_style: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     # Optional category label (audience=resellers); NULL = uncategorized
@@ -2447,6 +2504,10 @@ class PgAdminSubscription(Base):
         DateTime(timezone=True), nullable=True
     )
     renew_generation: Mapped[int] = mapped_column(Integer, default=0)
+    # Renewal price of the package when this period began; NULL for a period older than this column.
+    period_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # What was paid for this period; NULL when nobody recorded it, 0 when the owner gave it free.
+    period_paid: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     warn_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Raised with every change of the limits the panel must get; they differ until the panel confirms.
     limits_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -2467,6 +2528,46 @@ class PgAdminSubscription(Base):
     @classmethod
     def _added_gb_sql(cls) -> ColumnElement[int]:
         return func.coalesce(cls.extra_gb_purchased, 0) + func.coalesce(cls.carried_gb, 0)
+
+
+class PackageChange(Base):
+    """One move of a representative to another package: done, or chosen for its next period."""
+
+    __tablename__ = "package_changes"
+    __table_args__ = (
+        Index(
+            "uq_package_changes_open", "subscription_id", unique=True, postgresql_where=text("status = 'scheduled'"),
+        ),
+        Index("ix_package_changes_finished", "status", "finished_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subscription_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("pg_admin_subscriptions.id", ondelete="SET NULL"), nullable=True
+    )
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True, index=True)
+    pg_username: Mapped[str] = mapped_column(String(128))
+    from_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id", ondelete="SET NULL"), nullable=True)
+    to_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id", ondelete="SET NULL"), nullable=True)
+    # The names as they were, for a package renamed or deleted since.
+    from_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    to_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    direction: Mapped[str] = mapped_column(String(16))
+    way: Mapped[str] = mapped_column(String(16))
+    # What was paid; for a waiting choice, what it costs with the extras of that moment.
+    amount: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # The prices a waiting choice was agreed at; a higher one is never charged.
+    agreed_base: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_gb_price: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_user_price: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # scheduled | done | cancelled | failed
+    status: Mapped[str] = mapped_column(String(16))
+    # ``last_renewed_at`` of the period this choice follows.
+    period_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    tried_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ResellerApplicationStatus(str, Enum):

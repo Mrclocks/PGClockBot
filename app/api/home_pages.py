@@ -20,6 +20,7 @@ from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
 from app.services.inbox_entries import inbox_entries
 from app.services.jalali_date import today_label
+from app.services.payg_cap_state import suspension_text
 from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
@@ -491,6 +492,7 @@ async def _shop_billing_card(session: AsyncSession, profile, rid: int) -> dict |
             "balance_fa": format_toman(int(bal)),
             "mode": "payg",
             "suspended": profile.billing_suspended_at is not None,
+            "reason": suspension_text(profile),
         }
     except Exception:
         logger.exception("reseller home billing card failed rid=%s", rid)

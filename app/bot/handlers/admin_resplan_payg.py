@@ -56,7 +56,7 @@ def _mark(on: bool) -> str:
 
 
 def screen_text(plan: ResellerPlan) -> str:
-    lines = [f"💳 <b>PAYG و دسترسی پاسارگارد</b>\nپکیج: {html.escape(str(plan.name or ''))}"]
+    lines = [f"💳 <b>پلن مصرفی و دسترسی پاسارگارد</b>\nپلن: {html.escape(str(plan.name or ''))}"]
     lines.append(NEW_ONLY_NOTE)
     if is_payg_plan(plan):
         unlimited = plan.payg_unlimited_price

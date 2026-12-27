@@ -188,6 +188,7 @@
     const main = [
       s.rights.renew && buttonHtml("staff-renew", id, "refresh", "تمدید"),
       s.rights.change && buttonHtml("staff-left", id, "plus", "حجم و زمان", "ghost"),
+      s.rights.plan && buttonHtml("staff-moves", id, "swap", "تغییر پلن", "ghost"),
     ].filter(Boolean);
     const online = core.formatRelative(s.online_at);
     return `<div class="who"><h3 class="who-name"><bdi dir="auto">${esc(s.plan_name || s.username)}</bdi></h3><p>${R.serviceStateHtml(s)}</p></div>${serviceNoteHtml(s)}
@@ -209,6 +210,34 @@
       <div class="form-card">${reasonFieldHtml(draft.reason, "برای کاربر هم فرستاده می‌شود.")}</div>${submitHtml("refresh", "تمدید سرویس")}</form>`;
   }
 
+  const PAYMENTS = {
+    invoice: ["صورت‌حساب", "با دکمهٔ پرداخت برای مشتری فرستاده می‌شود؛ پلن بعد از پرداخت عوض می‌شود."],
+    wallet: ["کیف پول", "همین حالا از کیف پول مشتری کم و پلن عوض می‌شود."],
+    free: ["رایگان", "پلن همین حالا عوض می‌شود و پولی گرفته نمی‌شود."],
+  };
+
+  function planListHtml(data, serviceId) {
+    return (data.plans || []).length ? R.planPickHtml(data.plans, planSizeText, "staff-move-pick", serviceId)
+      : R.emptyHtml("plans", "پلن دیگری برای این سرویس نیست.");
+  }
+
+  function planWaysHtml(plan, serviceId) {
+    return R.planWaysHtml(plan, plan.ways, {
+      confirm: "staff-move-way", back: "staff-moves", serviceId, payHtml: (way) => (way.amount ? `انتخاب با ${moneyHtml(way.amount)}` : "انتخاب بدون هزینه"),
+    });
+  }
+
+  /** The last step: how it is paid and why; ``form`` holds the plan, the way and the customer's wallet. */
+  function planPayHtml({ plan, way, wallet, draft }) {
+    const tabs = way.payments.map((key) => ({ id: key, label: PAYMENTS[key][0] }));
+    return `<form data-form="staff-move">${listHtml("", [
+      rowHtml({ title: "پلن جدید", valueHtml: `<bdi dir="auto">${esc(plan.name)}</bdi>`, fact: true }),
+      rowHtml({ title: way.title, valueHtml: moneyHtml(way.amount), fact: true }),
+      rowHtml({ title: "کیف پول مشتری", valueHtml: moneyHtml(wallet), fact: true }),
+    ])}<div class="form-card">${modeTabsHtml(draft.mode, tabs, "پرداخت")}<p class="muted sm">${esc(PAYMENTS[draft.mode][1])}</p>
+      ${reasonFieldHtml(draft.reason, "برای کاربر هم فرستاده می‌شود.")}</div>${submitHtml("check", draft.mode === "invoice" ? "ارسال صورت‌حساب" : "تغییر پلن")}</form>`;
+  }
+
   function leftHtml(draft) {
     return `<form data-form="staff-left"><div class="form-card">${modeTabsHtml(draft.mode)}
       ${fieldHtml({ name: "days", label: "زمان", value: draft.days, unit: "روز", numeric: true, max: 5 })}
@@ -218,6 +247,6 @@
 
   root.PGMini.people = Object.freeze({
     customerRowsHtml, countLineHtml, customerHtml, purseHtml, afterHtml, balanceAfter, reasonWindowHtml, messageHtml, newCustomerHtml, assignHtml,
-    serviceHtml, renewHtml, leftHtml, fieldHtml, reasonFieldHtml, submitHtml, buttonHtml, modeTabsHtml, checkHtml, whoLineHtml, planSizeText,
+    serviceHtml, renewHtml, leftHtml, planListHtml, planWaysHtml, planPayHtml, fieldHtml, reasonFieldHtml, submitHtml, buttonHtml, modeTabsHtml, checkHtml, whoLineHtml, planSizeText,
   });
 })(typeof window === "object" ? window : globalThis);

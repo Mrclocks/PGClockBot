@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,20 +18,24 @@ from app.db.models import (
     Payment,
     PaymentMethod,
     PgAdminSubscription,
+    ResellerPlan,
     ResellerProfile,
 )
 from app.services.approval_rule import is_delayed_purchase
+from app.services.delivery import _deliver_package_order
 from app.services.orders import fulfill_paid_order, is_mutation_order_note
+from app.services.pg_admin_subscription import _RenewRefused
 from app.services.reseller_package import STALE_PAGE, renew_package
 from app.services.reseller_package_orders import (
     INVALID_ORDER,
     NOT_FOR_SHOP_BOT,
-    STALE_ORDER,
+    STALE_RETURNED,
     apply_package_order,
     create_package_order,
     format_note,
     parse_note,
 )
+from app.services.stuck_order_resolution import refund_undelivered_order
 from tests.test_reseller_package_bot import ResellerPackageBotTests, buttons
 
 
@@ -116,6 +122,15 @@ class PackageOrderServiceTests(ResellerPackageBotTests):
         self.assertEqual(int((await self.sub()).renew_generation or 0), 6)
         self.assertFalse((await self.order_row(order_id)).service_mutation_pending)
 
+    async def test_the_message_after_the_payment_names_the_plan_as_plain_text(self) -> None:
+        order = await self.create()
+        plan = await self.session.get(ResellerPlan, 1)
+        plan.name = "طلا <VIP>"
+        await self.session.commit()
+        bot_client = AsyncMock()
+        text = await _deliver_package_order(bot_client, 1, self.session, order, None)
+        self.assertIn("پلن: طلا &lt;VIP&gt;", text)
+
     async def test_upgrade_via_order_moves_the_profile_plan(self) -> None:
         order = await self.create(2, 5)
         order_id = int(order.id)
@@ -134,17 +149,85 @@ class PackageOrderServiceTests(ResellerPackageBotTests):
         self.assertEqual(again.status, "delivered")
         self.assertEqual(int((await self.sub()).renew_generation or 0), 6)
 
-    async def test_stale_order_after_wallet_renew_stays_paid(self) -> None:
+    async def test_stale_order_after_a_wallet_renewal_returns_its_money(self) -> None:
         order = await self.create(1, 5)
         order_id = int(order.id)
         owner = await self.session.get(BotUser, 3)
         profile = await self.session.get(ResellerProfile, 1)
         await renew_package(self.session, owner=owner, profile=profile, plan_id=1, generation=5)
         await self.pay(order_id)
-        with self.assertRaises(ValueError) as caught:
+        with patch("app.services.stuck_order_resolution.notify_payer", AsyncMock()), self.assertRaises(ValueError) as caught:
             await fulfill_paid_order(self.session, await self.order_row(order_id))
-        self.assertEqual(str(caught.exception), STALE_ORDER)
-        self.assertEqual((await self.order_row(order_id)).status, "paid")
+        self.assertEqual(str(caught.exception), STALE_RETURNED)
+        self.assertEqual((await self.order_row(order_id)).status, "cancelled")
+        self.assertEqual(await self.wallet(), 1_000_000, "the wallet renewal is paid with the returned money")
+
+    async def stop_midway(self, order_id: int) -> None:
+        """The service dies after the change is saved and before the order is closed; then it is reopened."""
+        await self.pay(order_id)
+        with patch("app.services.pg_admin_subscription._panel_step", AsyncMock(side_effect=asyncio.CancelledError)):
+            with self.assertRaises(asyncio.CancelledError):
+                await fulfill_paid_order(self.session, await self.order_row(order_id))
+        await self.session.rollback()
+        row = await self.order_row(order_id)
+        self.assertEqual(row.status, "delivering")
+        row.status = OrderStatus.PAID.value
+        await self.session.commit()
+
+    async def retry_after_a_stop(self, *, difference: bool) -> None:
+        sub = await self.sub()
+        sub.expires_at = datetime.now(timezone.utc) + timedelta(days=20)
+        await self.session.commit()
+        order = Order(
+            user_id=3, amount=300, status="pending", note=format_note(2, 5, difference=difference), reseller_id=None,
+        )
+        self.session.add(order)
+        await self.session.commit()
+        order_id = int(order.id)
+        await self.stop_midway(order_id)
+        with self.assertRaises(ValueError):
+            await refund_undelivered_order(
+                self.session, await self.order_row(order_id), now=datetime.now(timezone.utc),
+            )
+        done = await fulfill_paid_order(self.session, await self.order_row(order_id))
+        self.assertEqual(done.status, "delivered")
+        self.assertEqual(await self.wallet(), 1_000_000)
+        self.assertEqual((await self.session.get(ResellerProfile, 1)).plan_id, 2)
+        self.assertEqual(int((await self.sub()).renew_generation), 6)
+
+    async def test_a_retry_after_a_stop_closes_the_applied_renewal_and_returns_no_money(self) -> None:
+        await self.retry_after_a_stop(difference=False)
+
+    async def test_a_retry_after_a_stop_closes_the_applied_upgrade_and_returns_no_money(self) -> None:
+        await self.retry_after_a_stop(difference=True)
+
+    async def test_a_failure_after_the_change_still_closes_the_order(self) -> None:
+        order_id = int((await self.create(2, 5)).id)
+        await self.pay(order_id)
+        with patch("app.services.reseller_package.finish_package_change", AsyncMock(side_effect=RuntimeError("late"))):
+            done = await fulfill_paid_order(self.session, await self.order_row(order_id))
+        self.assertEqual((done.status, await self.wallet()), ("delivered", 1_000_000))
+
+    async def test_a_refusal_of_the_panel_leaves_the_order_open(self) -> None:
+        order_id = int((await self.create(2, 5)).id)
+        await self.pay(order_id)
+        with patch("app.services.pg_admin_subscription._panel_step", AsyncMock(side_effect=_RenewRefused)):
+            with self.assertRaises(ValueError):
+                await fulfill_paid_order(self.session, await self.order_row(order_id))
+        row = await self.order_row(order_id)
+        self.assertEqual((row.status, row.delivered_at), ("paid", None))
+        self.assertEqual((await self.session.get(ResellerProfile, 1)).plan_id, 1)
+
+    async def test_an_order_closed_meanwhile_changes_nothing(self) -> None:
+        order_id = int((await self.create(2, 5)).id)
+        await self.pay(order_id)
+        with self.assertRaises(ValueError):
+            await renew_package(
+                self.session, owner=await self.session.get(BotUser, 3), profile=await self.session.get(ResellerProfile, 1),
+                plan_id=2, generation=5, charge_wallet=False, order_id=order_id,
+            )
+        await self.session.rollback()
+        self.assertEqual(int((await self.sub()).renew_generation), 5)
 
     async def test_shop_scoped_orders_are_never_applied(self) -> None:
         order = await self.create(1, 5)

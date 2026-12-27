@@ -179,7 +179,7 @@ class SelectTests(ShopEditHarness):
         callback.answer.assert_awaited_once_with(feedback.SAVED)
 
     async def test_select_on_a_non_select_key_is_refused(self) -> None:
-        for key in ("billing_on_empty", "user_alert_low_enabled", "nope"):
+        for key in ("receipt_dup_policy_x", "user_alert_low_enabled", "nope"):
             with self.subTest(key=key):
                 saved, callback = await self.cycle(f"res:st:sel:{key}")
                 saved.assert_not_awaited()

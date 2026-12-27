@@ -71,6 +71,8 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
+from app.services.plan_change_notes import WAY_FRESH, change_way, is_plan_change, renewal_label
+from app.services.plan_change_terms import change_result, is_in_period
 from app.services.plan_hwid import make_room_for_device_limit, plan_hwid_value, template_followup_payload
 from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
@@ -1216,12 +1218,18 @@ async def assert_service_change_open(session: AsyncSession, shop_rid: int | None
         await _assert_sale_open(session, int(shop_rid), _assert_shop_writable(session, int(shop_rid)))
 
 
+def _planned_period(info: dict, terms: dict) -> dict:
+    """The panel target of an order's frozen terms: a new period, or a change of the running one."""
+    from app.services.service_renewals import calculate_renewal  # imports this module
+
+    return change_result(info, terms) if is_in_period(terms) else calculate_renewal(info, terms)
+
+
 async def _assert_renewal_volume_available(
     session: AsyncSession, shop_id: int, service: UserService, terms: dict
 ) -> None:
     """Refuse a renewal that would give more volume than the shop has left; the write holds it again."""
     from app.services.pasarguard import get_pg_for_reseller
-    from app.services.service_renewals import calculate_renewal  # imports this module
 
     if not service.pg_user_id or not await shop_is_gated(session, shop_id):
         return
@@ -1232,7 +1240,7 @@ async def _assert_renewal_volume_available(
     except (PasarGuardError, httpx.HTTPError, TimeoutError):
         logger.warning("renewal volume check skipped service=%s", service.id, exc_info=True)
         return
-    limit = int(calculate_renewal(info, terms)["payload"]["data_limit"])
+    limit = int(_planned_period(info, terms)["payload"]["data_limit"])
     gain = volume_now(info).gain(new_limit=limit) if limit else 0
     if limit and gain <= 0:
         return
@@ -1244,10 +1252,18 @@ async def _assert_renewal_volume_available(
 
 async def assert_order_deliverable(session: AsyncSession, order: Order) -> None:
     """Checked again right before money is taken: the shop may have filled up since the order was made."""
+    note = _order_note(order)
+    if note.startswith("res_pkg:"):
+        from app.services.reseller_package_orders import assert_package_order_open  # imports this module
+
+        await assert_package_order_open(session, order)
+    if is_plan_change(note):
+        from app.services.service_plan_change import assert_change_payable  # imports this module
+
+        await assert_change_payable(session, order)
     if not order.reseller_id:
         return
     shop_id = int(order.reseller_id)
-    note = _order_note(order)
     if is_addon_order_note(note):
         from app.services.service_addons import assert_pack_order_available  # imports this module
 
@@ -1527,7 +1543,7 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("wholesale:") or qty > 1:
         return f"خرید عمده #{order.id} ({qty} سرویس)"
     if note.startswith("renew:"):
-        return f"تمدید سرویس #{order.id}"
+        return f"{renewal_label(note, renewal='تمدید سرویس')} #{order.id}"
     if note.startswith("svc_addon:"):
         return f"افزونه سرویس #{order.id}"
     if note.startswith("reseller_app:"):
@@ -1535,7 +1551,7 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{order.id}"
     if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{order.id}"
+        return f"تمدید پلن نمایندگی #{order.id}"
     return f"خرید سفارش #{order.id}"
 
 
@@ -2010,6 +2026,9 @@ async def _release_trial_claim_for_order(session: AsyncSession, order: Order) ->
         await session.delete(claim)
 
 
+FRESH_NEEDS_WALLET = "شروع دورهٔ تازه فقط با کیف پول پرداخت می‌شود؛ اول کیف پول را شارژ کنید."
+
+
 async def start_card_payment(session: AsyncSession, order: Order, user_id: int) -> Payment:
     return await start_method_payment(session, order, user_id, PaymentMethod.CARD.value)
 
@@ -2023,6 +2042,9 @@ async def start_method_payment(
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
     await assert_method_open(session, int(order.reseller_id) if order.reseller_id else None, int(user_id), method)
+    if change_way(order.note) == WAY_FRESH:
+        # Its price counts what is left of the period today; a receipt may be approved days later.
+        raise ValueError(FRESH_NEEDS_WALLET)
     await assert_order_deliverable(session, order)
     order_id = int(order.id)
     with session.no_autoflush:
@@ -2763,7 +2785,12 @@ async def _loyalty_after_delivery(session: AsyncSession, order: Order) -> bool:
 
 
 async def _reward_renewal(session: AsyncSession, order: Order) -> bool:
-    """The rewards of a committed renewal; False when one must run again."""
+    """The rewards of a committed renewal; False when one must run again.
+
+    A plan change only uses up its points discount: a fixed reward could pay the whole difference back.
+    """
+    if is_plan_change(order.note):
+        return await _loyalty_after_delivery(session, order)
     return all([
         await _loyalty_after_delivery(session, order),
         await grant_after_delivery(session, order),
@@ -3180,6 +3207,13 @@ async def create_wallet_topup(
     return payment
 
 
+async def assert_shop_can_renew(session: AsyncSession, shop_id: int, service: UserService, terms: dict) -> None:
+    """Refuse a renewal or a plan change the shop could not deliver now: closed, full or out of balance."""
+    await assert_service_change_open(session, shop_id)
+    await _assert_renewal_volume_available(session, shop_id, service, terms)
+    await _assert_affordable(session, shop_id, _sold_change(terms))
+
+
 async def renew_service_with_plan(
     session: AsyncSession,
     *,
@@ -3190,11 +3224,12 @@ async def renew_service_with_plan(
     request_key: str | None = None,
     expected_price: int | None = None,
     expected_terms: dict | None = None,
+    free: bool = False,
 ) -> Order:
     """Create a pending renewal order. Caller shows pay_methods (or uses pay_with_wallet).
 
     ``expected_terms`` are the terms the buyer's preview showed: an order is frozen only on those,
-    so a plan, category or template change since the preview asks for a new one.
+    so a plan, category or template change since the preview asks for a new one. ``free`` is a renewal staff give away.
     """
     from app.services.service_renewals import PREVIEW_STALE, validate_renewal_selection
 
@@ -3213,20 +3248,14 @@ async def renew_service_with_plan(
     if expected_terms is not None and terms != expected_terms:
         raise ValueError(PREVIEW_STALE)
     if shop_rid is not None:
-        await assert_service_change_open(session, int(shop_rid))
-        await _assert_renewal_volume_available(session, int(shop_rid), service, terms)
-        await _assert_affordable(session, int(shop_rid), ServiceChange(
-            ChargeEvent.RENEW,
-            data_limit_bytes=int(terms.get("volume_bytes") or 0),
-            days=-(-int(terms.get("duration_seconds") or 0) // 86400),
-        ))
+        await assert_shop_can_renew(session, int(shop_rid), service, terms)
 
     quote = await quote_product(session, plan, shop_id=shop_rid)
     assert_expected_price(quote, expected_price)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
-        amount=quote.price,
+        amount=0 if free else quote.price,
         status=OrderStatus.PENDING.value,
         note=f"renew:{service.id}",
         service_id=service.id,
@@ -3248,7 +3277,8 @@ async def renew_service_with_plan(
             if (existing.user_id, existing.service_id, existing.plan_id, existing.reseller_id) != (user_id, service.id, plan.id, shop_rid):
                 raise ValueError("درخواست تمدید نامعتبر است") from None
             return existing
-    await apply_automatic_discounts(session, order)
+    if not free:
+        await apply_automatic_discounts(session, order)
     if commit:
         await session.commit()
         await session.refresh(order)
@@ -3341,20 +3371,20 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
         data_limit = int(plan.data_limit_gb * (1024**3)) if plan.data_limit_gb is not None else None
         expire = int(time.time()) + plan.duration_days * 86400 if plan.duration_days else None
         return None, data_limit, expire, expire
-    if snapshot.get("version") != 1:
+    if snapshot.get("version") != 1 and not is_in_period(snapshot):
         raise ValueError("اطلاعات سفارش تمدید نامعتبر است")
     payload = snapshot.get("target")
     if payload is None:
-        from app.services.service_renewals import calculate_renewal
-
         info = await pg.get_user_by_id(service.pg_user_id)
-        result = calculate_renewal(info, snapshot)
+        result = _planned_period(info, snapshot)
         payload = result["payload"]
         if is_switched_off(info):
             # Turned off by staff after the customer paid: the new period waits until staff turn it on.
             payload["status"] = DISABLED
         # Saved with the target before the panel write, so a retry keeps the same period start.
-        snapshot["period_start"] = result["period_start"]
+        snapshot["period_start"] = result.get("period_start")
+        if is_in_period(snapshot):
+            snapshot["previous_limit"] = result["previous_limit"]
     gate_expire = payload["expire"]
     if payload.get("on_hold_expire_duration"):
         gate_expire = int(time.time()) + payload["on_hold_expire_duration"]
@@ -3466,6 +3496,8 @@ def _record_renewed_service(
 
 def _record_period_start(service: UserService, snapshot: dict | None, *, data_limit: int | None) -> None:
     """Open the new period on the service (legacy orders without a snapshot keep raw numbers)."""
+    if is_in_period(snapshot) and data_limit:
+        return
     start = (snapshot or {}).get("period_start")
     if not isinstance(start, dict):
         clear_period_start(service)
@@ -3522,29 +3554,49 @@ async def _hold_renewal_volume(
         raise ValueError(e.message) from e
 
 
+def _sold_change(terms: dict) -> ServiceChange:
+    """What the shop owes for: a whole period, or only the volume a change inside it adds."""
+    if is_in_period(terms):
+        previous, added = int(terms.get("previous_limit") or 0), terms.get("added_bytes")
+        return ServiceChange(
+            ChargeEvent.ADD_VOLUME, previous_limit_bytes=previous,
+            data_limit_bytes=previous + int(added) if previous and added is not None else 0,
+        )
+    return ServiceChange(
+        ChargeEvent.RENEW, data_limit_bytes=int(terms.get("volume_bytes") or 0),
+        days=-(-int(terms.get("duration_seconds") or 0) // 86400),
+    )
+
+
+async def _charge_snapshot(
+    session: AsyncSession, order: Order, service: UserService, change: ServiceChange
+) -> ResellerCharge | None:
+    return await charge_shop_change(
+        session,
+        shop_id=int(order.reseller_id),
+        change=change,
+        request_key=f"renew:{int(order.id)}",
+        pg_username=str(service.pg_username or ""),
+        panel_target={"order_id": int(order.id), "service_id": int(service.id)},
+        created_by="renewal",
+    )
+
+
 async def _charge_renewal(
     session: AsyncSession, order: Order, service: UserService, plan: Plan, pg, run: _RenewalRun
 ) -> ResellerCharge | None:
-    """Take the shop's PAYG charge for a renewal: the period it sells, frozen on the order."""
+    """Take the shop's PAYG charge for a renewal: what it sells, frozen on the order."""
     if not order.reseller_id or not await shop_charges_at_creation(session, int(order.reseller_id)):
         return None
     try:
         if run.snapshot is not None:
-            limit = int(run.snapshot.get("volume_bytes") or 0)
-            days = -(-int(run.snapshot.get("duration_seconds") or 0) // 86400)
-        elif plan.pg_template_id:
+            return await _charge_snapshot(session, order, service, _sold_change(run.snapshot))
+        if plan.pg_template_id:
             limit, days = await read_template_volume(pg, int(plan.pg_template_id))
         else:
             limit, days = plan_limit_bytes(plan), int(plan.duration_days or 0)
-        return await charge_shop_change(
-            session,
-            shop_id=int(order.reseller_id),
-            change=ServiceChange(ChargeEvent.RENEW, data_limit_bytes=limit, days=days),
-            request_key=f"renew:{int(order.id)}",
-            pg_username=str(service.pg_username or ""),
-            panel_target={"order_id": int(order.id), "service_id": int(service.id)},
-            created_by="renewal",
-        )
+        change = ServiceChange(ChargeEvent.RENEW, data_limit_bytes=limit, days=days)
+        return await _charge_snapshot(session, order, service, change)
     except ProvisionError as e:
         logger.warning("payg renewal charge refused order=%s: %s", order.id, e.message)
         raise ValueError(SHORTFALL_FOR_CUSTOMER) from e
@@ -3570,6 +3622,10 @@ async def apply_renewal(
     payg_charge: ResellerCharge | None = None
     panel_touched = had_saved_target
     try:
+        if is_plan_change(order.note) and not had_saved_target:
+            from app.services.service_plan_change import assert_same_period  # imports this module
+
+            await assert_same_period(session, service, snapshot or {})
         pg = await _renewal_panel_client(session, order, service)
         payload, data_limit, expire, gate_expire = await _renewal_targets(pg, service, plan, snapshot)
         await _assert_renewal_provision_gate(

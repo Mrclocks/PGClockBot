@@ -69,6 +69,7 @@ ACTION_LABELS = {
     "pg_admin_reset_usage": "ریست مصرف ادمین پاسارگارد",
     "plan_assign": "ساخت سرویس برای مشتری",
     "service_renew": "تمدید دستی سرویس",
+    "service_plan_change": "تغییر پلن سرویس مشتری",
     "service_extend": "تغییر مانده سرویس",
     "service_delete": "حذف سرویس",
     "service_import_assign": "افزودن سرویس قبلی به مشتری",

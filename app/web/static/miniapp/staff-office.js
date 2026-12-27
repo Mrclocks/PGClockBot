@@ -38,12 +38,13 @@
       ], "خلاصهٔ نماینده")
       + listHtml("", [
         rowHtml({ title: "کیف پول", valueHtml: moneyHtml(r.wallet), fact: true }),
-        r.plan && rowHtml({ title: "پکیج", valueHtml: `<bdi dir="auto">${esc(r.plan)}</bdi>`, fact: true }),
-        rowHtml({ title: "نوع حساب", value: r.is_payg ? "به‌اندازهٔ مصرف" : r.has_package ? "حجم ثابت" : "بدون پکیج", fact: true }),
+        r.plan && rowHtml({ title: "پلن", valueHtml: `<bdi dir="auto">${esc(r.plan)}</bdi>`, fact: true }),
+        rowHtml({ title: "نوع حساب", value: r.is_payg ? "به‌اندازهٔ مصرف" : r.has_package ? "پلن ثابت" : "بدون پلن", fact: true }),
         ...(r.is_payg || !r.has_package ? [] : shareRows(r)),
         r.ends_at && rowHtml({ title: "پایان", value: core.formatMoment(r.ends_at), fact: true }),
         r.pg_username && R.copyFactHtml("ادمین پاسارگارد", r.pg_username),
         r.bot && R.copyFactHtml("ربات", "@" + r.bot),
+        r.is_payg && rowHtml({ title: "گزارش مصرف", tile: "chart", action: "staff-reseller-usage", attrs: { id: Number(r.id) || 0 } }),
       ], "مشخصات نماینده")
       + `<div class="btn-row">${P.buttonHtml("staff-customer", r.id, "account", "کیف پول، پیام و دسترسی", "ghost")}</div>`;
   }

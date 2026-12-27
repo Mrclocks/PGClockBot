@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
 from app.services.panel_nav import TOOLS_KEY, NavViewer, build_sidebar
+from app.services.representative_settings import SECTIONS
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_hub import SYSTEM_ICONS, TAB_ICONS
 from app.services.settings_search import SettingsSearchEntry, search_settings
@@ -35,14 +36,14 @@ CUSTOMERS_PATH = "/users"
 OWNER_SETTINGS_BASE = "/settings"
 SHOP_SETTINGS_BASE = "/shop-settings"
 SYSTEM_SETTINGS_LABEL = "تنظیمات سیستم"
+REPRESENTATIVE_SETTINGS_LABEL = "تنظیمات نمایندگی"
 # Settings kept beside the page they belong to, at the address they redirect to.
 AREA_SETTINGS_LABELS: dict[str, str] = {
     "payment": "تنظیمات مالی",
-    "billing": "پلن مصرفی (PAYG)",
     "supports": "تنظیمات پشتیبانی",
     "loyalty": "تنظیمات دعوت دوستان",
 }
-AREA_SETTINGS_ICONS: dict[str, str] = {"payment": "card", "billing": "payg", "supports": "ticket", "loyalty": "loyalty"}
+AREA_SETTINGS_ICONS: dict[str, str] = {"payment": "card", "supports": "ticket", "loyalty": "loyalty"}
 PAGES_GROUP = "صفحه‌ها"
 SETTINGS_GROUP = "تنظیم‌ها"
 CUSTOMERS_GROUP = "مشتری‌ها"
@@ -133,6 +134,17 @@ def _area_settings_entries(page_labels: dict[str, str]) -> list[SettingsSearchEn
     return entries
 
 
+def _representative_entries() -> list[SettingsSearchEntry]:
+    """The sections of «تنظیمات نمایندگی», which only the Owner opens."""
+    entries: list[SettingsSearchEntry] = []
+    for section in SECTIONS:
+        entries.extend(_tab_entries(
+            section.tab, section.label, section.href, tab_where=REPRESENTATIVE_SETTINGS_LABEL,
+            area=REPRESENTATIVE_SETTINGS_LABEL, icon=section.icon,
+        ))
+    return entries
+
+
 def search_entries(viewer: NavViewer) -> list[SettingsSearchEntry]:
     """Searchable places for ``viewer``; settings appear only where its sidebar shows the settings page."""
     items = [(section.label, item) for section in build_sidebar(viewer, path="/") for item in section.items]
@@ -156,6 +168,7 @@ def search_entries(viewer: NavViewer) -> list[SettingsSearchEntry]:
             SHOP_SETTINGS_BASE, RESELLER_SETTINGS_TABS, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, for_shop=True
         )
     if "system_settings" in keys:
+        entries += _representative_entries()
         entries += _system_entries()
     return entries
 

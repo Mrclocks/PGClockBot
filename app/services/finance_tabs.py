@@ -32,7 +32,7 @@ _ACTION_TABS: tuple[tuple[str, FinanceTab], ...] = (
     ("orders", FinanceTab("cancellations", "درخواست لغو", "/finance?tab=cancellations")),
     ("orders", FinanceTab("automation", "تمدید خودکار", "/finance?tab=automation")),
     ("emergency", FinanceTab("emergency", "سرویس اضطراری", "/emergency")),
-    ("reservations", FinanceTab("reservations", "رزرو بسته", "/reservations")),
+    ("reservations", FinanceTab("reservations", "رزرو پلن", "/reservations")),
 )
 
 # «گزارش» is open to everyone with a finance tab, so a tab the caller may not open falls back to it.
@@ -89,7 +89,7 @@ def resolve_finance_tab(requested: str, *, orders: bool, payments: bool) -> str:
 
 # Finance pages on addresses of their own, and the page of the strip each belongs to.
 _DESK_PATHS: tuple[tuple[str, str], ...] = (
-    ("/finance/payg", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
+    ("/finance/payg", REPORTS_TAB), ("/finance/packages", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
     ("/service-cancellations", WAITING_TAB),
 )
 
@@ -124,7 +124,7 @@ def emergency_scope(staff: dict) -> int | None:
 
 def reservation_scope(staff: dict) -> int | None:
     """The reservation desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
-    return _desk_scope(staff, RESERVATIONS_PERMISSION, "دسترسی رزرو بسته ندارید")
+    return _desk_scope(staff, RESERVATIONS_PERMISSION, "دسترسی رزرو پلن ندارید")
 
 
 def trial_users_shop_scope(staff: dict, permission: str = TRIAL_USERS_PERMISSION) -> int | None:

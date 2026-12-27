@@ -1,4 +1,4 @@
-"""Owner bot settings expose the same «مدیریت PAYG» keys as the web finance modal."""
+"""Owner bot settings expose the same «پلن مصرفی» keys as the web finance modal."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ import unittest
 
 class AdminPaygSettingsBotTests(unittest.TestCase):
     def test_reseller_section_lists_payg_and_credit_ladder_subs(self) -> None:
-        from app.bot.handlers.admin_settings import FIELDS, SECTIONS, SELECT_CYCLE_OPTIONS
+        from app.bot.handlers.admin_settings import FIELDS, SECTIONS
 
         payg_subs = {sub[0]: sub for sub in SECTIONS["resellers"]["subs"]}
         self.assertIn("payg", payg_subs)
         self.assertIn("payg_credit", payg_subs)
-        self.assertEqual(payg_subs["payg"][1], "مدیریت PAYG")
-        self.assertEqual(payg_subs["payg_credit"][1], "مهلت اعتبار PAYG")
+        self.assertEqual(payg_subs["payg"][1], "پلن مصرفی")
+        self.assertEqual(payg_subs["payg_credit"][1], "مهلت اعتبار")
 
         payg_keys = [f[0] for f in payg_subs["payg"][2]]
         credit_keys = [f[0] for f in payg_subs["payg_credit"][2]]
@@ -22,10 +22,12 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
             [
                 "billing_enabled",
                 "billing_low_balance",
-                "billing_on_empty",
                 "billing_usage_on_credit",
                 "billing_tick_minutes",
             ],
+        )
+        self.assertEqual(
+            [f[0] for f in payg_subs["payg_alerts"][2]], ["billing_warn_hours", "billing_price_notice", "billing_usage_cap"],
         )
         self.assertEqual(
             credit_keys,
@@ -43,23 +45,15 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         for key in payg_keys + credit_keys:
             self.assertIn(key, FIELDS)
         self.assertEqual(FIELDS["billing_enabled"][2], "toggle")
-        self.assertEqual(FIELDS["billing_on_empty"][2], "select")
         self.assertEqual(FIELDS["billing_tick_minutes"][2], "number")
-        self.assertEqual(
-            SELECT_CYCLE_OPTIONS["billing_on_empty"][0][0],
-            "block_provision",
-        )
 
-    def test_bot_keys_match_web_setting_group(self) -> None:
+    def test_bot_groups_match_the_web_groups(self) -> None:
         from app.bot.handlers.admin_settings import SECTIONS
-        from app.services.users import SETTING_GROUPS
+        from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS
 
-        web_keys = [item[0] for item in SETTING_GROUPS["مدیریت PAYG"]]
-        bot_keys: list[str] = []
-        for sub in SECTIONS["resellers"]["subs"]:
-            if sub[0] in ("payg", "payg_credit") and isinstance(sub[2], list):
-                bot_keys.extend(f[0] for f in sub[2])
-        self.assertEqual(bot_keys, web_keys)
+        web = [(name, [f[:3] for f in SETTING_GROUPS[name]]) for name in TAB_SETTING_GROUPS["billing"]]
+        bot = [(sub[1], sub[2]) for sub in SECTIONS["resellers"]["subs"] if sub[0].startswith("payg")]
+        self.assertEqual(bot, web)
 
     def test_reseller_settings_do_not_expose_platform_payg(self) -> None:
         from app.bot.handlers.reseller_settings import FIELDS as RES_FIELDS
@@ -68,8 +62,10 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         for key in (
             "billing_enabled",
             "billing_low_balance",
-            "billing_on_empty",
             "billing_usage_on_credit",
+            "billing_warn_hours",
+            "billing_price_notice",
+            "billing_usage_cap",
             "billing_tick_minutes",
             "credit_due_days",
             "credit_block_create_days",
@@ -86,7 +82,6 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
 
         self.assertEqual(_owner_screen_for_key("billing_enabled"), ("resellers", "payg"))
         self.assertEqual(_owner_screen_for_key("credit_due_days"), ("resellers", "payg_credit"))
-        self.assertEqual(_owner_screen_for_key("billing_on_empty"), ("resellers", "payg"))
 
     def test_payg_number_keys_require_int_in_consumer_range(self) -> None:
         from app.bot.handlers.admin_settings import NUMBER_INT_RANGES, _parse_bounded_int

@@ -89,6 +89,7 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
+from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
@@ -255,13 +256,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_btn", "دکمه موافقت خرید نماینده", "text"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
+                ("terms_buy_user_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -311,7 +308,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
-            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
+            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *PLAN_CHANGE_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
@@ -342,9 +339,9 @@ SECTIONS: dict[str, dict] = {
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
             ]),
             ("terms", "قوانین ورود", [
-                ("terms_entry_enabled", "فعال ورود", "toggle"),
+                ("terms_entry_enabled", "نمایش قوانین ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
+                ("terms_entry_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
                 ("referral_required", "معرف اجباری", "toggle"),

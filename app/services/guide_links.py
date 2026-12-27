@@ -17,6 +17,7 @@ _PATHS: dict[str, str] = {
     "/outage-reports": "outage-reports",
     "/finance": "finance",
     "/finance/payg": "payg",
+    "/finance/packages": "reseller-plans",
     "/payg": "payg",
     "/reservations": "customer-services",
     "/emergency": "customer-services",

@@ -1452,7 +1452,7 @@ def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptio
     """The optional actions in their default order, only those this service has."""
     buttons: list[InlineKeyboardButton] = []
     if options.reserve:
-        buttons.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو بسته", f"svc:rsv:{sid}", "svc_reserve"))
+        buttons.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو پلن", f"svc:rsv:{sid}", "svc_reserve"))
     if options.wireguard:
         buttons.append(_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard"))
     if options.emergency:

@@ -1,5 +1,5 @@
 {# «تنظیمات مالی» as pages of /finance: the list of the sections this role may open (?settings=list), or one of them
-   (?settings=payment|billing|export|cleanup) with a way back to the list (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). #}
+   (?settings=payment|export|cleanup) with a way back to the list (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). #}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header %}
 {% from "_settings_hub.html" import area_section_rows, area_section, area_section_title %}
@@ -8,7 +8,6 @@
 {% set open_settings = (open_finance_settings or '')|string %}
 {% set rows = [] %}
 {% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
-{% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'پلن مصرفی (PAYG)', 'icon': 'payg', 'href': here ~ 'settings=billing'}] %}{% endif %}
 {% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
 {% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'page': true, 'label': 'واریزها', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
 {% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'page': true, 'label': 'اعتماد مشتریان', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
@@ -35,11 +34,6 @@
   {% set settings_form_action = payment_settings_action %}
   {% set tab_groups = payment_tab_groups %}
   {% set groups = payment_groups %}
-  {% include "_domain_settings_form.html" %}
-{% elif shown == 'billing' %}
-  {% set settings_form_action = billing_settings_action %}
-  {% set tab_groups = billing_tab_groups %}
-  {% set groups = billing_groups %}
   {% include "_domain_settings_form.html" %}
 {% elif shown == 'export' %}
   {% include "_finance_export_form.html" %}

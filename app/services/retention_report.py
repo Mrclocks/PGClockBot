@@ -21,6 +21,7 @@ from app.db.models import Order, OrderStatus, Plan
 from app.services.dashboard_trend import change_percent
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import format_toman
+from app.services.plan_change_notes import DIFFERENCE_NOTE_PATTERN
 
 WINDOW_DAYS = 30
 GRACE_DAYS = 7
@@ -61,7 +62,8 @@ def _delivered_at():
 async def _renewal_income(session: AsyncSession, shop_id: int | None, now: datetime) -> tuple[int, int, int, int]:
     """(renewal income, renewals, renewal income of the thirty days before, all income) of the window."""
     since = now - timedelta(days=WINDOW_DAYS)
-    is_renewal = Order.note.like(RENEWAL_NOTE)
+    # A plan change inside a period pays for more of it; it neither renews nor lengthens it.
+    is_renewal = and_(Order.note.like(RENEWAL_NOTE), Order.note.not_like(DIFFERENCE_NOTE_PATTERN))
     is_recent = _delivered_at() >= since
     row = (await session.execute(
         select(
@@ -92,7 +94,7 @@ async def _due_and_lost(session: AsyncSession, shop_id: int | None, now: datetim
             _shop_orders(shop_id),
             _delivered_at() >= now - timedelta(days=HISTORY_DAYS),
             Plan.is_trial.is_(False),
-            or_(Order.note.is_(None), Order.note.not_like(ADDON_NOTE)),
+            or_(Order.note.is_(None), and_(Order.note.not_like(ADDON_NOTE), Order.note.not_like(DIFFERENCE_NOTE_PATTERN))),
         )
         .group_by(Order.user_id)
         .subquery()

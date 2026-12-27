@@ -1,4 +1,4 @@
-"""Owner-only: decide PAYG charges whose panel outcome was unknown (web «بازبینی هزینه‌های PAYG»).
+"""Owner-only: decide PAYG charges whose panel outcome was unknown (web «بازبینی هزینه‌های مصرف»).
 
 List -> charge card -> «اعمال شده» (the charge stands) or «انجام نشده» (the money goes back to the
 shop's wallet) -> confirm. ``payg_charges.resolve_review_charge`` claims the charge with an atomic
@@ -36,7 +36,7 @@ LIST_CALLBACK = PAYG_REVIEW_CALLBACK
 BACK_CALLBACK = RESELLERS_HUB_CALLBACK
 PAGE_SIZE = 8
 ID = r"(\d{1,12})"
-TITLE = "🧾 بازبینی هزینه‌های PAYG"
+TITLE = "🧾 بازبینی هزینه‌های مصرف"
 EVENT_LABELS: dict[str, str] = {
     "create": "ساخت",
     "renew": "تمدید",

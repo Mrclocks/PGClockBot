@@ -116,7 +116,7 @@ def _payg_entries(risk: dict[str, Any]) -> list[InboxEntry]:
     review = int(risk.get("review") or 0)
     if review:
         entries.append(InboxEntry(
-            title=f"{review} هزینهٔ مصرفی منتظر بازبینی",
+            title=f"{review} هزینهٔ مصرف منتظر بازبینی",
             detail="مشخص کنید تغییر اعمال شد یا نه.",
             href="/payg/charges/review",
             icon="payg",

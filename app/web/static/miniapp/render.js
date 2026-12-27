@@ -297,7 +297,7 @@
       open && features.walletPay && s.addons_allowed && actionRow("addons", id, "افزایش حجم", { kind: "volume" }),
       open && features.walletPay && s.addons_allowed && actionRow("addons", id, "افزایش زمان", { kind: "duration" }),
       open && manage && s.auto_renew_allowed && actionRow("automation", id, "تمدید خودکار"),
-      open && manage && s.reservation_allowed && actionRow("reservation", id, "رزرو بسته"),
+      open && manage && s.reservation_allowed && actionRow("reservation", id, "رزرو پلن"),
       open && manage && s.link_reset_allowed && actionRow("link-reset", id, "تغییر لینک اشتراک"),
       open && manage && s.emergency_allowed && actionRow("emergency", id, "سرویس اضطراری"),
       ...serviceControlRows(s),
@@ -739,7 +739,7 @@
     const d = data || {};
     if (d.unavailable) return emptyHtml("refresh", d.unavailable);
     const suggested = renewSuggestionHtml(d.suggestion, serviceId);
-    if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId);
+    if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId) + planChangeEntryHtml(d, serviceId);
     const categories = (d.categories || []).filter((c) => (c.plans || []).length);
     const other = d.other || [];
     if (!d.current && !categories.length && !other.length) return emptyHtml("refresh", "پلنی برای تمدید فعال نیست.");
@@ -747,7 +747,66 @@
     if (other.length) buttons.push(renewCategoryButton(serviceId, OTHER_CATEGORY, "سایر", other.length));
     return `${suggested}<p class="muted sm">پلن فعلی را تمدید کنید یا از دسته‌ها پلن دیگری انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       ${d.current ? `<div class="plan-list">${renewPlanButton(d.current, serviceId)}</div>` : ""}
-      <div class="plan-list">${buttons.join("")}</div>`;
+      <div class="plan-list">${buttons.join("")}</div>${planChangeEntryHtml(d, serviceId)}`;
+  }
+
+  /** The way to a dearer plan before the period ends; only when the server says this service may. */
+  function planChangeEntryHtml(d, serviceId) {
+    return d.plan_change
+      ? `<button type="button" class="btn ghost block" data-action="plan-change" data-id="${Number(serviceId) || 0}">${icon("swap", 18)}تغییر پلن</button>`
+      : "";
+  }
+
+  /** Plans to move to, as one list for a service and for a representative: the plan comes first, its ways next. */
+  function planPickHtml(plans, meta, action, serviceId) {
+    const sid = Number(serviceId) || 0;
+    return `<p class="muted sm">قیمت‌ها برای تغییر از همین حالا هستند.</p>
+      <div class="plan-list">${plans.map((p) => `<button type="button" class="plan-option" data-action="${action}" data-id="${sid}" data-plan="${Number(p.id) || 0}">
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong>${p.label ? ` ${badge(p.label, "info")}` : ""}</span><span class="muted sm">${esc(meta(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-price">${priceHtml({ price: p.from_amount })}</span>${icon("chevron", 16)}
+      </button>`).join("")}</div>`;
+  }
+
+  function payWayHtml(way) {
+    return way.way === "next_period" ? `انتخاب با ${moneyHtml(way.amount)}` : `پرداخت ${moneyHtml(way.amount)} از کیف پول`;
+  }
+
+  /** The ways to one plan, each with its result, its price and its own button. */
+  function planWaysHtml(plan, ways, { confirm, back, serviceId, payHtml = payWayHtml }) {
+    const sid = Number(serviceId) || 0;
+    const pid = Number(plan.id) || 0;
+    const body = (ways || []).map((way, index) => groupHtml(way.title, `<p class="sm">${esc(faDigits(way.text))}</p>
+        ${previewWarningsHtml(way.warnings)}
+        ${previewLinesHtml(way.lines)}
+        <button type="button" class="btn block${index ? " ghost" : ""}" data-action="${confirm}" data-id="${sid}" data-plan="${pid}" data-way="${esc(way.way)}">${icon("check", 18)}<span>${payHtml(way)}</span></button>`));
+    return `<p><strong>${esc(plan.name)}</strong></p>${plan.note ? `<p class="muted sm">${esc(plan.note)}</p>` : ""}
+      ${body.join("")}
+      <button type="button" class="btn ghost block" data-action="${back}" data-id="${sid}">${icon("back", 18)}پلن‌های دیگر</button>`;
+  }
+
+  function planChangeListHtml(data, serviceId) {
+    const plans = (data && data.plans) || [];
+    if (!plans.length) return emptyHtml("plans", "پلن بزرگ‌تری برای این سرویس نیست.");
+    return planPickHtml(plans, planMetaText, "plan-change-pick", serviceId);
+  }
+
+  function planChangeWaysHtml(plan, serviceId) {
+    const ways = (plan.offers || []).map((offer) => ({ ...offer, text: offer.explanation }));
+    return planWaysHtml(plan, ways, { confirm: "confirm-plan-change", back: "plan-change", serviceId });
+  }
+
+  function resellerPlanMeta(p) {
+    return [p.gb ? `${num(p.gb)} گیگ` : "حجم نامحدود", p.users ? `${num(p.users)} کاربر` : "کاربر نامحدود",
+      p.days ? `${num(p.days)} روز` : "بدون انقضا"].join(" · ");
+  }
+
+  function resellerPlansHtml(plans) {
+    if (!(plans || []).length) return emptyHtml("plans", "پلن دیگری برای تغییر نیست.");
+    return planPickHtml(plans, resellerPlanMeta, "res-plan-pick");
+  }
+
+  function resellerPlanWaysHtml(plan) {
+    return planWaysHtml({ ...plan, note: resellerPlanMeta(plan) }, plan.ways, { confirm: "res-plan-confirm", back: "res-plans" });
   }
 
   /** One category's plans; «سایر» is the plans without a category. Null when the key is unknown. */
@@ -882,7 +941,7 @@
   function reservationHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const d = data || {};
-    if (!d.offered) return emptyHtml("timer", d.message || "رزرو بسته برای این سرویس فعال نیست.");
+    if (!d.offered) return emptyHtml("timer", d.message || "رزرو پلن برای این سرویس فعال نیست.");
     const r = d.reservation;
     if (r) {
       const warning = r.other_category ? `<p class="muted sm">${esc(d.other_category_warning || "")}</p>` : "";
@@ -1759,6 +1818,47 @@
     })));
   }
 
+  /** The way to another plan, and the plan already chosen for the next period with its way back. */
+  function resellerChangeHtml(d) {
+    const count = (d.plans || []).length;
+    const next = d.waiting && rowHtml({
+      title: `دورهٔ بعد: ${d.waiting.name}`, sub: d.waiting.error || "با پایان این دوره شروع می‌شود · برای لغو بزنید",
+      valueHtml: moneyHtml(d.waiting.amount), action: "res-next-cancel",
+    });
+    return count || next ? listHtml("", [
+      count && rowHtml({ title: "تغییر پلن", sub: `${num(count)} پلن دیگر`, tile: "swap", action: "res-plans" }), next,
+    ], "تغییر پلن") : "";
+  }
+
+  /** What a usage-billed representative used and paid (``miniapp_payg_usage``); its own report and the owner's. */
+  function usageReportHtml(d, own) {
+    const cost = (one) => ({ valueHtml: moneyHtml(one.amount), sub: d.bills_usage ? one.traffic : "" });
+    const hours = (d.hours || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true }));
+    const users = (d.top_users || []).map((one) => rowHtml({ title: one.username, dir: "ltr", value: one.used, fact: true }));
+    return listHtml("", [
+      rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(d.balance), fact: true }),
+      d.time_left && rowHtml({ title: "با مصرف فعلی می‌ماند", value: d.time_left, fact: true }),
+      d.cap && (own ? rowHtml({ title: "سقف مصرف", value: d.cap.text, action: "res-cap", wordTone: "danger" })
+        : d.cap.gb && rowHtml({ title: "سقف مصرف", value: d.cap.text, sub: "برای برداشتن بزنید", action: "staff-cap-off" })),
+      d.unbilled && rowHtml({ title: "مصرف کسرنشده", value: d.unbilled.text, sub: own ? "شارژ بعدی اول صرف همین می‌شود" : "برای بخشیدن بزنید",
+        ...(own ? { fact: true } : { action: "staff-forgive" }) }),
+    ], "موجودی")
+      + listHtml("هزینه", (d.totals || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true })))
+      + (hours.length ? listHtml("ساعت به ساعت", hours) : `<p class="foot">در ۲۴ ساعت اخیر هزینه‌ای کم نشده است.</p>`)
+      + (d.top_users === null ? `<p class="foot">کاربران پرمصرف: پاسارگارد جواب نداد.</p>` : listHtml("کاربران پرمصرف", users));
+  }
+
+  /** The representative's own usage cap: one tap for a usual size, a number for any other. */
+  function usageCapHtml(cap) {
+    return `<p class="muted sm">با پر شدن سقف، سرویس‌های شما قطع می‌شوند. شمارش از همین حالا و از صفر است.</p>`
+      + listHtml("", (cap.choices || []).map((gb) => rowHtml({ title: `${num(gb)} گیگ`, action: "res-cap-set", attrs: { gb: Number(gb) || 0 } })), "سقف مصرف")
+      + `<form class="code-form" data-form="res-cap">
+      <label class="form-field"><span>مقدار دیگر (گیگ)</span>
+        <input type="text" name="gb" maxlength="9" autocomplete="off" dir="ltr" inputmode="numeric" required></label>
+      <button type="submit" class="btn block">${icon("check", 18)}ذخیره</button>
+    </form>${cap.gb ? `<button type="button" class="btn ghost block" data-action="res-cap-off">برداشتن سقف</button>` : ""}`;
+  }
+
   /** The reseller's own package: capacity, time, wallet, renewal and the packs they can buy. */
   function resellerSubscriptionHtml(d) {
     const notice = d.unavailable ? `<p class="lead" role="status">${badge(d.unavailable, "warn")}</p>` : "";
@@ -1766,13 +1866,14 @@
     const buttons = `<div class="btn-row">
       ${canRenew ? `<button type="button" class="btn" data-action="res-renew">${icon("refresh", 18)}تمدید</button>` : ""}
       <button type="button" class="btn${canRenew ? " ghost" : ""}" data-action="topup">${icon("plus", 18)}شارژ کیف پول</button></div>`;
-    const note = canRenew ? "با تمدید، مدت بسته اضافه و مصرف خود ادمین صفر می‌شود؛ مصرف مشتریان شما دست‌نخورده می‌ماند." : "";
+    const note = canRenew ? "با تمدید، مدت پلن اضافه و مصرف خود ادمین صفر می‌شود؛ مصرف مشتریان شما دست‌نخورده می‌ماند." : "";
     const wallet = listHtml("", [
       rowHtml({ title: "کیف پول", valueHtml: moneyHtml(d.wallet), fact: true }),
+      d.is_payg && rowHtml({ title: "گزارش مصرف", sub: "ساعت به ساعت و کاربران پرمصرف", tile: "chart", action: "res-usage" }),
       canRenew && rowHtml({ title: "مبلغ تمدید", valueHtml: moneyHtml(d.renew_total), fact: true }),
     ], "کیف پول");
     return resellerStatusCardHtml(d) + notice + `<div class="group">${buttons}${[note, d.renew_note].filter(Boolean).map((text) => `<p class="foot">${esc(text)}</p>`).join("")}</div>` + wallet
-      + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
+      + resellerChangeHtml(d) + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
       + resellerUnitHtml("کاربر اضافه", "users", "کاربر", d.unit_users);
   }
 
@@ -1780,9 +1881,9 @@
     icon, badge, rowHtml, listHtml, groupHtml, moneyHtml, whoHtml, serviceState, timeLeft, serviceName, serviceRowHtml, serviceCardHtml,
     noteHtml, headHtml, headButtonHtml, tabsHtml, brandHeaderHtml, noticeBannerHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, planGroup, planTabs, planOptionsHtml, checkoutHtml, discountFormHtml, buyConfirmHtml, discountedCheckoutHtml,
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
-    validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml,
+    validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml, planPickHtml, planWaysHtml, planChangeListHtml, planChangeWaysHtml, resellerPlansHtml, resellerPlanWaysHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
-    errorHtml, resellerSubscriptionHtml,
+    errorHtml, resellerSubscriptionHtml, usageReportHtml, usageCapHtml,
   });
 })(typeof window === "object" ? window : globalThis);

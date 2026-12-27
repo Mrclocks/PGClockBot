@@ -49,7 +49,7 @@
           <select name="billing_mode" id="edit-billing-mode">
             <option value="fixed" {% if (plan.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
             {% if not is_system_plan %}
-            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>مصرفی (PAYG)</option>
+            <option value="payg" {% if plan.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
             {% endif %}
           </select>
         </label>
@@ -102,13 +102,14 @@
       <div class="ds-rows" id="edit-renew-carry-block">
         {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده در تمدید', 'خاموش: دوره از همین الان شروع می‌شود', plan.carry_remaining_period) }}
         {{ ds_switch('carry_unused_volume', 'انتقال حجم مانده در تمدید', 'خاموش: فقط حجم همین پلن', plan.carry_unused_volume) }}
+        {{ ds_switch('charge_entry_on_upgrade', 'گرفتن تفاوت هزینهٔ ورود در ارتقا', 'خاموش: در ارتقا به این پلن فقط تفاوت قیمت تمدید گرفته می‌شود', plan.charge_entry_on_upgrade) }}
         {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_gb_on_renew) }}
         {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه در تمدید', 'خاموش: با تمدید پاک می‌شود', plan.keep_extra_users_on_renew) }}
       </div>
   {% endcall %}
 
   {% call ds_sec('فروش حجم و کاربر اضافه', sid='edit-buy-extra-block', fold='قیمت هر گیگ و هر کاربر، بسته‌ها', attrs='data-edit-subscription-only') %}
-      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط برای اشتراک ثابت', plan.allow_buy_extra) }}
+      {{ ds_switch('allow_buy_extra', 'امکان خرید حجم و کاربر اضافه', 'فقط برای پلن ثابت', plan.allow_buy_extra) }}
       <div class="ds-grid-2" id="edit-extra-prices" {% if not plan.allow_buy_extra %}hidden{% endif %}>
         <label class="form-field">قیمت هر گیگ اضافه
           <span class="ds-unit"><input name="extra_gb_price" type="number" data-money min="0" value="{{ plan.extra_gb_price or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -165,7 +166,7 @@
         {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'وقتی ورود به پاسارگارد روشن است', plan.share_pg_panel_url) }}
         {% if can_set_children_right %}
         <input type="hidden" name="children_right_shown" value="1" />
-        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از بستهٔ خودشان کم می‌شود', plan.can_create_children) }}
+        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از پلن خودشان کم می‌شود', plan.can_create_children) }}
         {% endif %}
       </div>
   {% endcall %}

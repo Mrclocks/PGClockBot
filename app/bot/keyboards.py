@@ -1215,14 +1215,14 @@ def admin_plan_kind_keyboard(
         rows = [
             [
                 _ikb(
-                    "اشتراک ثابت",
+                    "پلن ثابت",
                     callback_data="adm:plans:kind:resellers:fixed",
                     style=_style(ui, "plan_res_fixed", fallback="primary"),
                 )
             ],
             [
                 _ikb(
-                    "اشتراک PAYG",
+                    "پلن مصرفی",
                     callback_data="adm:plans:kind:resellers:payg",
                     style=_style(ui, "plan_res_payg", fallback="primary"),
                 )
@@ -1874,13 +1874,13 @@ def admin_plans_add_type_keyboard(audience: str, ui: dict | None = None) -> Inli
             [
                 [
                     InlineKeyboardButton(
-                        text="اشتراک ثابت",
+                        text="پلن ثابت",
                         callback_data="adm:plans:add:resellers:fixed",
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="اشتراک PAYG",
+                        text="پلن مصرفی",
                         callback_data="adm:plans:add:resellers:payg",
                     )
                 ],
@@ -2073,6 +2073,9 @@ def admin_reseller_actions(
     children: bool | None = None,
     pg_access: bool = False,
     child_principal_id: int | None = None,
+    own_prices: bool = False,
+    has_package: bool = False,
+    is_payg: bool = False,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
@@ -2080,6 +2083,9 @@ def admin_reseller_actions(
     ``children`` is the switch for creating sub-representatives; None hides it as well.
     ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
     ``child_principal_id`` marks a sub-representative and opens its volume screen.
+    ``own_prices`` opens the PAYG prices the owner may set for this shop alone.
+    ``has_package`` opens the change to another package, for one that buys a package from the platform.
+    ``is_payg`` opens the usage report of one that pays by use.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2119,6 +2125,12 @@ def admin_reseller_actions(
             )
         ],
     ]
+    if has_package:
+        rows.append([InlineKeyboardButton(text="🔄 تغییر پلن", callback_data=f"rpc:l:{int(user_id)}")])
+    if is_payg:
+        rows.append([InlineKeyboardButton(text="📊 گزارش مصرف", callback_data=f"adm:resellers:usage:{user_id}")])
+    if own_prices:
+        rows.append([InlineKeyboardButton(text="💱 نرخ اختصاصی", callback_data=f"adm:resellers:rate:{user_id}")])
     if oversell is not None:
         rows.append(
             [
@@ -2467,6 +2479,7 @@ def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardM
     ids = f"{user_id}:{service_id}"
     actions = [
         InlineKeyboardButton(text="🔄 تمدید با پلن فعلی", callback_data=f"adm:users:svcrenew:{ids}"),
+        InlineKeyboardButton(text="🔀 تغییر پلن", callback_data=f"spc:a:l:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"adm:users:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),
     ]
@@ -2665,11 +2678,13 @@ def reseller_app_review(
     *,
     allow_approve: bool = True,
     user_id: int | None = None,
+    own_prices: bool = False,
 ) -> InlineKeyboardMarkup:
     """Message-scoped approve/reject (notifications). No nav chrome.
 
     ``allow_approve=False`` for unpaid (pending_payment) apps — reject only.
     Optional ``user_id`` adds a platform customer-card button under the review row.
+    ``own_prices`` adds approving with the applicant's own PAYG prices, for a usage package.
     """
     row: list[InlineKeyboardButton] = []
     if allow_approve:
@@ -2688,6 +2703,8 @@ def reseller_app_review(
         )
     )
     rows: list[list[InlineKeyboardButton]] = [row]
+    if allow_approve and own_prices:
+        rows.append([_ikb("💱 تأیید با نرخ اختصاصی", callback_data=f"adm:resapp:rate:{app_id}")])
     if user_id:
         rows.append(
             [

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
+{% from "_own_price_fields.html" import own_price_fields %}
 {% from "macros.html" import person_tag, switch, oversell_create_switch, children_right_field, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links, list_pager, server_sort %}
 {% from "_ds.html" import ds_fragment_modal, ds_perm_groups %}
 {% from "_edit_window.html" import edit_window, edit_window_start %}
@@ -140,7 +141,7 @@
         <td class="li-sub">
           {#- On phones line two: what is wrong with the shop, how many users it has, its bot. -#}
           {% if oversold %}<span class="badge rejected">تجاوز از سقف حجم</span>{% endif %}
-          <span class="li-hide">{{ 'PAYG' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
+          <span class="li-hide">{{ 'مصرفی' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
           {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | fa }}</bdi> کاربر</span>{% endif %}
           <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text | string | fa }}{% endif %}</bdi>
         </td>
@@ -248,13 +249,14 @@
         <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود. خالی: نام خودکار</small>
       </label>
       <label class="form-field">پلن نمایندگی
-        <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
+        <select name="plan_id" id="create-reseller-plan" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
           {% endfor %}
         </select>
       </label>
+      {{ own_price_fields(own_price_plans, select='create-reseller-plan') }}
       {% if can_set_children_right %}{{ children_right_field() }}{% endif %}
 
       {% if color_tags is defined and color_tags %}

@@ -451,7 +451,7 @@ def test_panel_settings_save_checks_the_login_then_preserves_password_and_change
     probe.assert_awaited_once_with(
         username="panel-user",
         password="stored-secret",
-        api_key=None,
+        api_key="",  # None would test the saved key instead of this password.
         base_url="https://pg.example:8443/dashboard",
         use_cache=False,
     )
@@ -466,7 +466,7 @@ def test_panel_connection_test_does_not_save(settings_endpoint):
     probe.assert_awaited_once_with(
         username="panel-user",
         password="new-secret",
-        api_key=None,
+        api_key="",  # None would test the saved key instead of this password.
         base_url="https://pg.example:8443/dashboard",
         use_cache=False,
     )

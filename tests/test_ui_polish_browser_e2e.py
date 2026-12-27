@@ -155,7 +155,7 @@ class BrowserTests(AppPagesCase):
             server.stop()
 
     async def test_the_repair_button_spans_the_card_on_a_phone(self):
-        html = await self.fetch("/resellers/settings")
+        html = await self.fetch("/resellers/settings?section=plans")
 
         def check(browser, base):
             page = browser.new_page(viewport=MOBILE)

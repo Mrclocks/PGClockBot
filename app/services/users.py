@@ -58,6 +58,20 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.payg_settings import (
+    ALERTS_GROUP as PAYG_ALERTS_GROUP,
+    CREDIT_GROUP as PAYG_CREDIT_GROUP,
+    MAIN_GROUP as PAYG_MAIN_GROUP,
+    PAYG_GROUPS,
+    PAYG_NOTICE_DEFAULTS,
+    WEB_FIELDS as PAYG_NOTICE_FIELDS,
+)
+from app.services.representative_plan_fields import (
+    GROUP_TITLE as REPRESENTATIVE_PLAN_GROUP,
+    REPRESENTATIVE_PLAN_DEFAULTS,
+    WEB_FIELDS as REPRESENTATIVE_PLAN_FIELDS,
+)
+from app.services.plan_change_settings import PLAN_CHANGE_DEFAULTS, WEB_FIELDS as PLAN_CHANGE_FIELDS
 from app.services.renewal_category_settings import (
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
     RENEWAL_CATEGORY_DEFAULTS,
@@ -1076,7 +1090,7 @@ DEFAULT_SETTINGS = {
     "btn_adm_hub_server": "🖥 پاسارگارد",
     "btn_adm_hub_support": "🎧 پشتیبانی",
     "btn_adm_hub_system": "🛠 سیستم",
-    "btn_adm_payg_review": "🧾 بازبینی PAYG",
+    "btn_adm_payg_review": "🧾 بازبینی هزینه‌ها",
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
@@ -1139,8 +1153,8 @@ DEFAULT_SETTINGS = {
     "btn_adm_plans_categories": "🏷 برچسب دسته",
     "btn_adm_plans_addons": "⏱ بسته حجم و زمان",
     "btn_adm_plans_add": "➕ افزودن پلن",
-    "btn_adm_plans_kind_res_fixed": "اشتراک ثابت",
-    "btn_adm_plans_kind_res_payg": "اشتراک PAYG",
+    "btn_adm_plans_kind_res_fixed": "پلن ثابت",
+    "btn_adm_plans_kind_res_payg": "پلن مصرفی",
     "btn_adm_plans_kind_res_addon_vol": "بسته حجم",
     "btn_adm_plans_kind_res_addon_users": "بسته کاربر",
     "btn_res_plan_add": "➕ پلن جدید",
@@ -1169,7 +1183,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
-    "btn_svc_reserve": "📌 رزرو بسته",
+    "btn_svc_reserve": "📌 رزرو پلن",
     # Staff: turn one service, a customer or a whole shop off and back on.
     "btn_svc_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
     "btn_customer_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی حساب",
@@ -1238,7 +1252,7 @@ DEFAULT_SETTINGS = {
     "btn_res_loyalty": "⭐ باشگاه مشتریان",
     "btn_res_broadcast": "📢 پیام گروهی",
     "btn_res_settings": "⚙️ تنظیمات فروشگاه",
-    "btn_res_billing": "💰 کیف پول PAYG",
+    "btn_res_billing": "💰 کیف پول",
     "btn_res_grp_customers": "👥 مشتریان",
     "btn_res_grp_reps": "🤝 نمایندگان",
     "btn_res_grp_sales": "📦 فروش و پلن‌ها",
@@ -1389,6 +1403,8 @@ DEFAULT_SETTINGS = {
     "billing_low_balance": "10000",
     "billing_on_empty": "block_provision",
     "billing_usage_on_credit": "0",
+    **PAYG_NOTICE_DEFAULTS,
+    **REPRESENTATIVE_PLAN_DEFAULTS,
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1461,7 +1477,7 @@ DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
-DEFAULT_SETTINGS.update({**RENEWAL_CATEGORY_DEFAULTS, **SUGGESTION_DEFAULTS})
+DEFAULT_SETTINGS.update({**RENEWAL_CATEGORY_DEFAULTS, **SUGGESTION_DEFAULTS, **PLAN_CHANGE_DEFAULTS})
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
@@ -1506,7 +1522,9 @@ SETTINGS_TABS: list[tuple[str, str]] = [
 # Legacy bot-settings tabs moved to page-level modals (finance / support / loyalty).
 SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "payment": "/finance?tab=orders&settings=payment",
-    "billing": "/finance?tab=orders&settings=billing",
+    "billing": "/resellers/settings?section=payg",
+    "reseller_request": "/resellers/settings?section=request",
+    "reseller_plans": "/resellers/settings?section=plans",
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
@@ -1568,11 +1586,14 @@ MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+RESELLER_CAPACITY_GROUP = "هشدار ظرفیت نماینده"
+# Only the main bot takes requests to become a representative, so only its owner has rules for them.
+RESELLER_TERMS_GROUP = "قوانین خرید نماینده"
 # Only the Owner decides whether shops may give free emergency traffic on the one panel.
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
     {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
-     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, REPRESENTATIVE_PLAN_GROUP, RESELLER_CAPACITY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1769,10 +1790,10 @@ SETTING_GROUPS = {
             [("classic", "تکی — هر دکمه یک ردیف"), ("compact", "فشرده — دکمه‌ها جفتی")],
         ),
     ],
-    "مدیریت PAYG": [
+    PAYG_MAIN_GROUP: [
         (
             "billing_enabled",
-            "فعال‌سازی پلن مصرفی (PAYG)",
+            "فعال‌سازی پلن مصرفی",
             "toggle",
             "فقط برای نماینده‌های مصرفی؛ پلن ثابت تغییری نمی‌کند",
         ),
@@ -1781,13 +1802,6 @@ SETTING_GROUPS = {
             "حداقل موجودی (تومان)",
             "number",
             "حداقل موجودی برای خرید پلن مصرفی. رفع تعلیق دو برابر آن است.",
-        ),
-        (
-            "billing_on_empty",
-            "رفتار اتمام موجودی",
-            "select",
-            "وقتی موجودی نماینده تمام شود.",
-            [("block_provision", "مسدود کردن ساخت و تمدید سرویس")],
         ),
         (
             "billing_usage_on_credit",
@@ -1801,6 +1815,9 @@ SETTING_GROUPS = {
             "number",
             "هر چند دقیقه مصرف نماینده کسر شود.",
         ),
+    ],
+    PAYG_ALERTS_GROUP: PAYG_NOTICE_FIELDS,
+    PAYG_CREDIT_GROUP: [
         (
             "credit_due_days",
             "مهلت پرداخت صورت‌حساب (روز)",
@@ -1952,17 +1969,15 @@ SETTING_GROUPS = {
             "دکمهٔ «تمدید سرویس» زیر پیام هشدار.",
         ),
         (
-            "capacity_warn_pct",
-            "آستانه هشدار ظرفیت نماینده (٪)",
-            "number",
-            "مثلاً ۸۰ — قبل از پر شدن سهمیه هشدار داده می‌شود",
-        ),
-        (
             "funnel_tracking_enabled",
             "ثبت رفتار کاربر",
             "toggle",
             "برای آمار صفحهٔ «رفتار کاربر».",
         ),
+    ],
+    REPRESENTATIVE_PLAN_GROUP: REPRESENTATIVE_PLAN_FIELDS,
+    RESELLER_CAPACITY_GROUP: [
+        ("capacity_warn_pct", "هشدار پر شدن ظرفیت (٪)", "number", "وقتی حجم یا تعداد کاربر نماینده به این درصد برسد"),
     ],
     "رنگ دکمه‌ها": button_style_setting_fields(),
     "بکاپ زمان‌بندی": [
@@ -2377,7 +2392,7 @@ SETTING_GROUPS = {
         ),
     ],
     "قوانین ورود به ربات": [
-        ("terms_entry_enabled", "فعال", "toggle", "قبل از منوی اصلی — فقط کاربران"),
+        ("terms_entry_enabled", "نمایش قوانین ورود", "toggle", "قبل از منوی اصلی — فقط کاربران"),
         (
             "terms_entry_text",
             "متن قوانین ورود",
@@ -2387,13 +2402,13 @@ SETTING_GROUPS = {
         ("terms_entry_btn", "متن دکمه موافقت", "text", "برچسب دکمه اینلاین (ایموجی عادی؛ پریمیوم از ربات)"),
         (
             "terms_entry_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
     ],
-    "قوانین خرید پلن کاربر": [
-        ("terms_buy_user_enabled", "فعال", "toggle", "قبل از ثبت سفارش خرید کاربر"),
+    "قوانین خرید کاربر": [
+        ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle", "قبل از ثبت سفارش خرید کاربر"),
         (
             "terms_buy_user_text",
             "متن قوانین خرید کاربر",
@@ -2403,13 +2418,13 @@ SETTING_GROUPS = {
         ("terms_buy_user_btn", "متن دکمه موافقت", "text", ""),
         (
             "terms_buy_user_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
     ],
-    "قوانین خرید پلن نماینده": [
-        ("terms_buy_reseller_enabled", "فعال", "toggle", "قبل از ثبت درخواست/خرید نمایندگی"),
+    RESELLER_TERMS_GROUP: [
+        ("terms_buy_reseller_enabled", "قوانین خرید نماینده", "toggle", "قبل از ثبت درخواست/خرید نمایندگی"),
         (
             "terms_buy_reseller_text",
             "متن قوانین خرید نماینده",
@@ -2419,7 +2434,7 @@ SETTING_GROUPS = {
         ("terms_buy_reseller_btn", "متن دکمه موافقت", "text", ""),
         (
             "terms_buy_reseller_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
@@ -2435,7 +2450,7 @@ SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
-SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = [*RENEWAL_CATEGORY_FIELDS, *SUGGESTION_FIELDS]
+SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = [*RENEWAL_CATEGORY_FIELDS, *PLAN_CHANGE_FIELDS, *SUGGESTION_FIELDS]
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2491,7 +2506,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
     TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
-    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP],
+    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
     "limits": [
         # Right under the requests list it controls.
         ENTRY_APPROVAL_GROUP,
@@ -2501,8 +2516,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "ضدتقلب رسید",
         "کانال اجباری",
         "قوانین ورود به ربات",
-        "قوانین خرید پلن کاربر",
-        "قوانین خرید پلن نماینده",
+        "قوانین خرید کاربر",
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
@@ -2513,8 +2527,11 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
-    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
-    "billing": ["مدیریت PAYG"],
+    "terms": ["قوانین ورود به ربات", "قوانین خرید کاربر"],
+    # The sections of «تنظیمات نمایندگی» (representative_settings.SECTIONS).
+    "reseller_request": [RESELLER_TERMS_GROUP, SHOP_USERNAME_GROUP],
+    "reseller_plans": [REPRESENTATIVE_PLAN_GROUP, RESELLER_CAPACITY_GROUP],
+    "billing": PAYG_GROUPS,
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],

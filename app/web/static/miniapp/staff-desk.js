@@ -327,6 +327,37 @@
       });
     }
 
+    async function openResellerUsage(id, back) {
+      if (!id) return;
+      const seq = openWindow("staff-reseller-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: () => openResellerUsage(id, back), back });
+      try {
+        const report = await core.api(BASE + "resellers/" + id + "/usage");
+        desk.usage = { id, back, report };
+        host.setSheetBody(seq, R.usageReportHtml(report));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
+    /** One change on the report that is open; the report is read again afterwards. */
+    async function changeUsage({ question, path, body, done, trigger }) {
+      const { id, back } = desk.usage;
+      if (!(await core.confirmAction(question))) return;
+      await send({ path: `resellers/${id}/${path}`, body, keyed: false, trigger, done, leave: () => openResellerUsage(id, back) });
+    }
+
+    function forgiveUsage(trigger) {
+      const owed = desk.usage && desk.usage.report.unbilled;
+      if (!owed) return undefined;
+      return changeUsage({ question: `${owed.text} بخشیده شود؟ این کار برگشت ندارد.`, path: "forgive",
+        body: { start: owed.start, end: owed.end }, done: "بخشیده شد", trigger });
+    }
+
+    function removeCap(trigger) {
+      if (!desk.usage) return undefined;
+      return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
+    }
+
     function openChild(id) {
       const child = listOf("children").items.find((item) => Number(item.id) === id);
       if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
@@ -535,7 +566,7 @@
         }
         unanswered.delete(path);
         core.haptic("ok");
-        core.toast(res && res.changed === false ? ALREADY_SENT : done, "ok", about);
+        core.toast(res && res.changed === false ? ALREADY_SENT : (res && res.message) || done, "ok", about);
         if (after) after(res);
         if (seq === host.state.sheetSeq) leave(res);
       });
@@ -667,6 +698,47 @@
       return send({ path: `services/${id}/renew`, body: { reason: draft.reason }, trigger, done: "سرویس تمدید شد", about: service && service.username, after: () => changed("customers"), leave: () => finish(back) });
     }
 
+    /** The plans of one service, read anew every time so the prices are today's. */
+    async function openPlans(id, back) {
+      const reopen = () => openPlans(id, back);
+      const seq = openWindow("staff-moves", "تغییر پلن", R.loadingHtml(3), { reopen, back });
+      desk.plans = null;
+      try {
+        const data = await core.api(BASE + `services/${id}/plans`);
+        desk.plans = { id, back, ...data };
+        host.setSheetBody(seq, P.planListHtml(data, id));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
+    function chosenPlan(id, planId) {
+      return (desk.plans && desk.plans.id === id && desk.plans.plans.find((one) => one.id === planId)) || null;
+    }
+
+    function pickPlan(id, planId) {
+      const plan = chosenPlan(id, planId);
+      if (plan) host.setSheetBody(host.state.sheetSeq, P.planWaysHtml(plan, id));
+    }
+
+    function openPlanPay(id, planId, wayName) {
+      const plan = chosenPlan(id, planId);
+      const way = plan && plan.ways.find((one) => one.way === wayName);
+      if (!way) return;
+      const { back, wallet } = desk.plans;
+      const draw = () => openWindow("staff-move", "تغییر پلن", P.planPayHtml(desk.form), { reopen: draw, back: () => openPlans(id, back) });
+      openForm({ id, back, plan, way, wallet, modes: way.payments, draft: { mode: way.payments[0] } }, draw);
+    }
+
+    function submitPlan(form, trigger) {
+      const { id, back, plan, way, draft } = desk.form;
+      if (!hasReason(draft)) return undefined;
+      return send({
+        path: `services/${id}/plan`, trigger, done: "پلن عوض شد", after: () => changed("customers"), leave: () => finish(back),
+        body: { plan_id: plan.id, way: way.way, payment: draft.mode, amount: way.amount, reason: draft.reason },
+      });
+    }
+
     function openLeft(id, back) {
       const draw = () => openWindow("staff-left", "حجم و زمان", P.leftHtml(desk.form.draft), { reopen: draw, back });
       openForm({ id, back }, draw);
@@ -771,6 +843,9 @@
       "staff-service-on": (el) => release(`services/${idOf(el)}/switch`, "این سرویس دوباره روشن شود؟", "سرویس روشن شد", opener(), el),
       "staff-renew": (el) => openRenew(idOf(el), opener()),
       "staff-left": (el) => openLeft(idOf(el), opener()),
+      "staff-moves": (el) => openPlans(idOf(el), desk.plans && desk.plans.id === idOf(el) && host.state.sheet && host.state.sheet.kind === "staff-moves" ? desk.plans.back : opener()),
+      "staff-move-pick": (el) => pickPlan(idOf(el), Number(el.getAttribute("data-plan"))),
+      "staff-move-way": (el) => openPlanPay(idOf(el), Number(el.getAttribute("data-plan")), el.getAttribute("data-way")),
       "staff-void": (el) => openVoid(idOf(el), opener()),
       "staff-void-resume": (el) => resumeVoid(idOf(el), el),
       "open-review": (el) => openReview(idOf(el)),
@@ -778,6 +853,9 @@
       "review-reject": (el) => pickRejectReason(idOf(el), opener()),
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
       "staff-reseller": (el) => openReseller(idOf(el), opener()),
+      "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
+      "staff-forgive": (el) => forgiveUsage(el),
+      "staff-cap-off": (el) => removeCap(el),
       "staff-child": (el) => openChild(idOf(el)),
       ...store.actions,
     };
@@ -785,7 +863,7 @@
     const withButton = (submit) => (form) => submit(form, form.querySelector("button[type=submit]"));
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
-      "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-void": withButton(submitVoid),
+      "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-move": withButton(submitPlan), "staff-void": withButton(submitVoid),
       ...Object.fromEntries(Object.entries(store.forms).map(([name, submit]) => [name, withButton(submit)])),
     };
 

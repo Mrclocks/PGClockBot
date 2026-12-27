@@ -69,6 +69,7 @@
       <div class="ds-rows" id="reseller-renew-carry-block">
         {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
         {{ ds_switch('carry_unused_volume', 'انتقال حجم مانده', 'خاموش: فقط حجم همین پلن') }}
+        {{ ds_switch('charge_entry_on_upgrade', 'گرفتن تفاوت هزینهٔ ورود در ارتقا', 'خاموش: در ارتقا به این پلن فقط تفاوت قیمت تمدید گرفته می‌شود') }}
         {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
         {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
       </div>
@@ -106,7 +107,7 @@
         {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'خاموش: همهٔ گروه‌های مجاز نقش', true) }}
         {% if can_set_children_right %}
         <input type="hidden" name="children_right_shown" value="1" />
-        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از بستهٔ خودشان کم می‌شود', false) }}
+        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از پلن خودشان کم می‌شود', false) }}
         {% endif %}
       </div>
       <details class="ds-acc" id="reseller-pg-more">

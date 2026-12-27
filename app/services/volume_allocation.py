@@ -727,7 +727,7 @@ def apply_oversell_switch(profile: ResellerProfile, *, shown: bool, allow: bool,
 
 
 OVERSELL_OWNER_ONLY_MSG = "فقط مالک سیستم می‌تواند فروش بیش از سقف حجم را تغییر دهد"
-OVERSELL_PAYG_MSG = "نمایندهٔ PAYG سقف حجم ندارد"
+OVERSELL_PAYG_MSG = "نمایندهٔ مصرفی سقف حجم ندارد"
 
 
 async def set_shop_oversell(session: AsyncSession, shop_id: int, *, allow: bool, actor_is_owner: bool) -> bool:

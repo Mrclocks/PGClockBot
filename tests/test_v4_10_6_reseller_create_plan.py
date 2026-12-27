@@ -24,7 +24,7 @@ class ResellerCreatePlanUiTests(unittest.TestCase):
         self.assertIn('name="plan_id"', modal)
         self.assertIn("پلن نمایندگی", modal)
         self.assertIn("— انتخاب پلن —", modal)
-        self.assertIn("[PAYG]", modal)
+        self.assertIn("[مصرفی]", modal)
         self.assertIn("[ثابت]", modal)
         self.assertIn("reseller_plans", modal)
         self.assertNotIn('name="commission_percent"', modal)

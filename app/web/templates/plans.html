@@ -297,7 +297,7 @@
   <div class="flash warn">{{ reseller_plans_err }}</div>
   {% endif %}
 
-  <h3 id="reseller-plans-fixed">اشتراک ثابت</h3>
+  <h3 id="reseller-plans-fixed">پلن ثابت</h3>
     {{ table_bulk_bar('/resellers/plans/bulk-action', [
     {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن نمایندگی تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
@@ -339,7 +339,7 @@
             {% endif %}
           {% endcall %}
         </td>
-        <td class="li-only-cell li-sub"><span dir="auto">{{ 'سیستمی · برای ادمین موجود پاسارگارد' if is_system_plan else p.description or (((p.duration_days | fa) ~ ' روز') if p.duration_days else 'اشتراک ثابت') }}</span></td>
+        <td class="li-only-cell li-sub"><span dir="auto">{{ 'سیستمی · برای ادمین موجود پاسارگارد' if is_system_plan else p.description or (((p.duration_days | fa) ~ ' روز') if p.duration_days else 'پلن ثابت') }}</span></td>
       </tr>
     {% else %}
       {{ empty_state('هنوز پلن ثابتی نیست.', 'plans', colspan=5) }}
@@ -349,7 +349,7 @@
   </div>
 
   {% if payg_reseller_plans %}
-  <h3 id="reseller-plans-payg">به اندازهٔ مصرف (PAYG)</h3>
+  <h3 id="reseller-plans-payg">به اندازهٔ مصرف</h3>
     {{ table_bulk_bar('/resellers/plans/bulk-action', [
     {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن نمایندگی تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
     {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
@@ -394,7 +394,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز پلن PAYG نیست.', 'plans', colspan=7) }}
+      {{ empty_state('هنوز پلن مصرفی نیست.', 'plans', colspan=7) }}
     {% endfor %}
     </tbody>
   </table>
@@ -494,7 +494,7 @@
       {% for strip, kinds in [
         ('plan-kinds-users', [('fixed', '', 'ثابت'), ('custom', '', 'دلخواه'), ('trial', '', 'تست'), ('wholesale', '', 'عمده')]),
         ('plan-kinds-packs', [('addon_volume', '', 'حجم'), ('addon_duration', '', 'زمان')])]
-        + ([('plan-kinds-resellers', [('fixed', '', 'ثابت'), ('payg', '', 'مصرفی (PAYG)'), ('addon_volume', 'addon_users', 'بسته')]),
+        + ([('plan-kinds-resellers', [('fixed', '', 'ثابت'), ('payg', '', 'مصرفی'), ('addon_volume', 'addon_users', 'بسته')]),
             ('plan-pack-kind', [('addon_volume', '', 'حجم'), ('addon_users', '', 'کاربر')])] if is_platform_admin else []) %}
       <div class="sales-seg ds-seg" role="radiogroup" aria-label="{{ 'نوع بسته' if 'pack' in strip else 'نوع پلن' }}" data-ds-choice data-ds-target="#plan-kind" id="{{ strip }}" hidden>
         {% for value, also, title in kinds %}<button type="button" role="radio" data-value="{{ value }}"{% if also %} data-ds-also="{{ also }}"{% endif %}>{{ title }}</button>{% endfor %}
@@ -681,8 +681,8 @@
     {value: 'addon_duration', label: 'بسته زمان'}
   ];
   const RESELLER_KINDS = [
-    {value: 'fixed', label: 'اشتراک ثابت'},
-    {value: 'payg', label: 'اشتراک PAYG'},
+    {value: 'fixed', label: 'پلن ثابت'},
+    {value: 'payg', label: 'پلن مصرفی'},
     {value: 'addon_volume', label: 'بسته حجم'},
     {value: 'addon_users', label: 'بسته کاربر'}
   ];
@@ -890,7 +890,7 @@
     'resellers:addon_volume': 'فقط برای نماینده‌هایی که اشتراک دارند.',
     'resellers:addon_users': 'فقط برای نماینده‌هایی که اشتراک دارند.',
   };
-  const RESELLER_KIND_LABELS = {fixed: 'اشتراک ثابت', payg: 'مصرفی (PAYG)', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
+  const RESELLER_KIND_LABELS = {fixed: 'پلن ثابت', payg: 'مصرفی', addon_volume: 'بستهٔ حجم', addon_users: 'بستهٔ کاربر'};
 
   function toNumber(raw){
     return Number(String(raw == null ? '' : raw).replace(/[^\d.]/g, '')) || 0;

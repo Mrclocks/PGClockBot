@@ -166,8 +166,12 @@ class OwnerBotFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.setting("receipt_dup_policy"), "warn")
 
     async def test_a_one_value_select_explains_and_saves_nothing(self) -> None:
-        with patch.object(admin_settings, "set_setting", AsyncMock()) as saved:
-            await self.sim._tap(self.last_bot(), "adm:st:sel:billing_on_empty")
+        one_choice = {"receipt_dup_policy": (("warn", "هشدار"),)}
+        with (
+            patch.dict(admin_settings.SELECT_CYCLE_OPTIONS, one_choice),
+            patch.object(admin_settings, "set_setting", AsyncMock()) as saved,
+        ):
+            await self.sim._tap(self.last_bot(), "adm:st:sel:receipt_dup_policy")
         saved.assert_not_awaited()
         self.assertIn(ONLY_ONE_CHOICE, self.sim.telegram.alerts)
 

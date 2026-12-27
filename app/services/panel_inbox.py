@@ -96,6 +96,8 @@ async def _payg_risk_strip(session: AsyncSession) -> dict:
                     select(ResellerProfile).where(
                         ResellerProfile.is_active.is_(True),
                         ResellerProfile.billing_mode == BILLING_MODE_PAYG,
+                        # Stopped by the cap it chose for itself: nothing waits for the owner.
+                        ResellerProfile.billing_suspend_reason.is_(None),
                     )
                 )
             )

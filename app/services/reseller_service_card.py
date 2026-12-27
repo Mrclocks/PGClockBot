@@ -64,7 +64,7 @@ async def load_reseller_service_card(session: AsyncSession, profile) -> Reseller
     card.add(ACCOUNT, "🛡", "ادمین پاسارگارد", uname, verbatim=True, code=bool(uname))
     if plan is not None:
         card.add(ACCOUNT, "💎", "پلن", plan.name, verbatim=True)
-    card.add(ACCOUNT, "💳", "حالت صورتحساب", "PAYG" if is_payg(profile) else "اشتراک ثابت")
+    card.add(ACCOUNT, "💳", "حالت صورتحساب", "مصرفی" if is_payg(profile) else "پلن ثابت")
     _add_overview(card, overview)
     if sub is not None:
         _add_subscription(card, sub, plan)
