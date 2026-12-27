@@ -262,9 +262,11 @@
   /* The window: modal, menu and drawer, solid; only the page behind it is dimmed and blurred. */
   --sheet-bg: #1c1c1e;
   --sheet-bar: #1c1c1e;
-  /* The head of a window: its own colour with a little of what scrolls under it, much less than the glass has. */
-  --sheet-head-glass: color-mix(in srgb, var(--sheet-bar) 82%, transparent);
-  --sheet-head-blur: blur(14px) saturate(1.6);
+  /* The head of a window: its own colour, thin enough to show what scrolls under it and still more covering than the
+     glass, so the title is read first. Its foot catches a hair of light, or white cards under it would hide it. */
+  --sheet-head-glass: color-mix(in srgb, var(--sheet-bar) 60%, transparent);
+  --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
   --sheet-box: #2c2c2e;
   --sheet-field: rgb(255 255 255 / 0.09);
   --sheet-fill: rgb(255 255 255 / 0.12);
@@ -5988,6 +5990,8 @@ html[data-theme="light"] {
   --btn-danger: #d70015;
   --sheet-bg: #f2f2f7;
   --sheet-bar: #f2f2f7;
+  --sheet-head-blur: blur(14px) saturate(1.8);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --sheet-box: #ffffff;
   --sheet-field: rgb(118 118 128 / 0.1);
   --sheet-fill: #e5e5ea;
