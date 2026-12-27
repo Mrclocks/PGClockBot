@@ -2238,6 +2238,20 @@ class PaygPanelSnapshot(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class UsageRateMark(Base):
+    """From which value of a PAYG shop's traffic counter a rate applies (see ``usage_rates``)."""
+
+    __tablename__ = "usage_rate_marks"
+    __table_args__ = (Index("ix_usage_rate_marks_shop_from", "reseller_user_id", "from_bytes"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reseller_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    from_bytes: Mapped[int] = mapped_column(BigInteger)
+    # 0: traffic from here on is not billed by usage.
+    rate_per_gb: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ResellerBillingRate(Base):
     """Extensible price table. MVP UI uses global Setting; this enables per-reseller/plan/inbound/node later."""
 

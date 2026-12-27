@@ -76,7 +76,7 @@ STAYS_WITH_SHOP = frozenset({
     "shop_broad_campaign_days", "shop_channels", "shop_credit_accounts", "shop_points", "shop_points_adjust_days",
     "shop_staff_actions", "shop_targeted_message_days", "shop_wallet_adjust_days", "switch_reverts",
     "targeted_campaigns", "terms_acceptances", "ticket_canned_replies", "ticket_categories", "trial_claims",
-    "volume_holds", "wallet_transactions",
+    "usage_rate_marks", "volume_holds", "wallet_transactions",
 })
 
 

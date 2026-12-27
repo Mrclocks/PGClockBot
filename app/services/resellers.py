@@ -57,6 +57,7 @@ from app.services.representative_group_roles import plan_group_limit, plan_role_
 from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
 from app.services.representative_role import default_role_id
 from app.services.shop_closing_errors import ShopNotClosed
+from app.services.usage_rates import restart_usage_rates
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import plan_carries_unused
@@ -851,6 +852,7 @@ async def make_reseller(
                 if profile.is_active:
                     assert_mode_change_confirmed(change.previous, mode, confirmed=confirm_mode_change)
                 apply_mode_fields(profile, mode, watermark_bytes=watermark_bytes)
+                await restart_usage_rates(session, int(user.id))
                 mode_change = change
         if pg_admin_username is not None:
             profile.pg_admin_username = pg_admin_username
@@ -883,6 +885,8 @@ async def make_reseller(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        # The same person may have been a representative before; that one's traffic is not this one's.
+        await restart_usage_rates(session, int(user.id))
 
     if issue_setup_token:
         # Legacy flag: web credentials unlock the panel; bot token is set in web dashboard.
@@ -2115,6 +2119,7 @@ async def provision_existing_pg_admin(
         BillingModeChangeError,
         assert_mode_change_confirmed,
         normalize_mode,
+        settle_usage_before_leaving,
         starting_watermark,
     )
 
@@ -2126,6 +2131,8 @@ async def provision_existing_pg_admin(
             assert_mode_change_confirmed(current_mode, plan_mode, confirmed=confirm_mode_change)
         if plan_mode == "payg" and (current is None or current_mode != "payg"):
             watermark_bytes = await starting_watermark(pg_u)
+        if plan_mode != "payg" and current is not None:
+            await settle_usage_before_leaving(session, current)
     except BillingModeChangeError as exc:
         return None, None, str(exc)
 
