@@ -75,6 +75,7 @@ class PackTestBase(unittest.IsolatedAsyncioTestCase):
         self.live = {"data_limit": 100 * GB, "max_users": 10}
         self.pg = SimpleNamespace(
             get_admin=AsyncMock(side_effect=lambda _name: dict(self.live)), modify_admin=AsyncMock(return_value={}),
+            get_admin_gate=AsyncMock(side_effect=lambda _name: ("ok", dict(self.live))),
             reset_admin_usage=AsyncMock(return_value={}), reset_user_by_id=AsyncMock(),
             get_users=AsyncMock(return_value={"users": []}), set_disabled_by_id=AsyncMock(),
         )
