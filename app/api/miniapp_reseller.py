@@ -19,6 +19,7 @@ from app.db.models import BotUser, ResellerProfile
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import mini_scope
+from app.services.package_schedule import cancel_scheduled, schedule_package
 from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.reseller_capacity import buy_extra_gb, buy_extra_users, load_reseller_plan
@@ -59,6 +60,15 @@ class UpgradeBody(_Body):
     amount: StrictInt = Field(gt=0, le=ID_MAX)
 
 
+class NextBody(_Body):
+    plan_id: StrictInt = Field(gt=0, le=ID_MAX)
+    amount: StrictInt = Field(ge=0, le=ID_MAX)
+
+
+class NextCancelBody(_Body):
+    change_id: StrictInt = Field(gt=0, le=ID_MAX)
+
+
 async def _owner_context(session: AsyncSession, request: Request) -> tuple[BotUser, ResellerProfile]:
     """The reseller behind this request and their own profile, on or ended; anyone else gets a 403."""
     user = await load_mini_user(session, request)
@@ -80,7 +90,33 @@ async def _refused(session: AsyncSession, exc: ValueError) -> HTTPException:
     return HTTPException(400, user_safe_error(exc, fallback="خرید ناموفق بود"))
 
 
+def _register_next_period(app: FastAPI, *, get_db) -> None:
+    @app.post("/api/mini/reseller/next")
+    async def mini_reseller_next(body: NextBody, request: Request, session: AsyncSession = Depends(get_db)):
+        user, profile = await _owner_context(session, request)
+        try:
+            change = await schedule_package(
+                session, profile=profile, plan_id=body.plan_id, generation=body.generation, agreed_amount=body.amount,
+            )
+        except ValueError as exc:
+            raise await _refused(session, exc) from None
+        return await _done(session, user, f"«{change.to_name}» برای دورهٔ بعد انتخاب شد")
+
+    @app.post("/api/mini/reseller/next/cancel")
+    async def mini_reseller_next_cancel(
+        body: NextCancelBody, request: Request, session: AsyncSession = Depends(get_db)
+    ):
+        user, profile = await _owner_context(session, request)
+        try:
+            await cancel_scheduled(session, profile=profile, change_id=body.change_id)
+        except ValueError as exc:
+            raise await _refused(session, exc) from None
+        return await _done(session, user, "بستهٔ دورهٔ بعد لغو شد")
+
+
 def register_miniapp_reseller(app: FastAPI, *, get_db) -> None:
+    _register_next_period(app, get_db=get_db)
+
     @app.get("/api/mini/reseller/subscription")
     async def mini_reseller_subscription(request: Request, session: AsyncSession = Depends(get_db)):
         user, profile = await _owner_context(session, request)

@@ -27,6 +27,7 @@ from app.services.formatting import format_message, format_toman
 from app.services.db_safe import rollback_quiet
 from app.services.new_shop_children import package_lets_children
 from app.services.package_offers import WAY_DIFFERENCE, WAY_FRESH
+from app.services.package_schedule import NEXT_EXPLAIN, cancel_scheduled, schedule_package
 from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.pg_admin_subscription import plan_has_time
@@ -58,6 +59,8 @@ PAY = "res:pkg:ok:"
 ORDER = "res:pkg:o:"
 UPGRADE = "res:pkg:u:"
 DIFFERENCE_ORDER = "res:pkg:od:"
+NEXT = "res:pkg:n:"
+NEXT_CANCEL = "res:pkg:nx:"
 _WAY_CODES = {"d": WAY_DIFFERENCE, "f": WAY_FRESH}
 RENEW_SCREEN = "res:renew"
 RELATION_ICONS = {RELATION_CURRENT: "🔄", RELATION_UPGRADE: "⬆️", RELATION_DOWNGRADE: "⬇️"}
@@ -161,6 +164,34 @@ def _upgrade_view(
     return format_message("⬆️ ارتقای بسته", "\n".join(lines)), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _next_button(choice: PackageChoice, generation: int) -> InlineKeyboardButton:
+    amount = int(choice.invoice.get("total", 0) or 0)
+    return InlineKeyboardButton(
+        text=f"⏳ از دورهٔ بعد — {_money(amount)}", callback_data=f"{NEXT}{int(choice.plan.id)}:{generation}:{amount}",
+    )
+
+
+def _next_view(choice: PackageChoice, generation: int, starts: datetime | None) -> tuple[str, InlineKeyboardMarkup]:
+    """A package that fits only the next period: nothing to pay now."""
+    body = (
+        f"بستهٔ جدید: <b>{html.escape(str(choice.plan.name or ''))}</b> ({choice.label})\nظرفیت: {_capacity(choice)}\n"
+        f"⛔️ همین حالا ممکن نیست: {html.escape(choice.blocked or '')}\n\n{NEXT_EXPLAIN}" + _expiry_line("شروع", starts)
+    )
+    rows = [[_next_button(choice, generation)], [kb.back_button(None, LIST)]]
+    return format_message(f"⏳ {choice.label} از دورهٔ بعد", body), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _waiting_lines(overview: PackageOverview) -> str:
+    waiting = overview.waiting
+    if waiting is None:
+        return ""
+    error = f"\n⚠️ هنوز شروع نشده: {html.escape(waiting.error)}" if waiting.error else ""
+    return (
+        f"\n\n⏳ دورهٔ بعد: <b>{html.escape(waiting.to_name)}</b> — {_money(overview.waiting_amount)} از کیف پول"
+        + _expiry_line("شروع", overview.sub.expires_at if overview.sub else None) + error
+    )
+
+
 def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
     lines: list[str] = []
     rows: list[list[InlineKeyboardButton]] = []
@@ -171,16 +202,24 @@ def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
         line = f"• <b>{name}</b> ({choice.label}) — {_capacity(choice)} — {_price_text(choice)}"
         if choice.blocked:
             lines.append(f"{line}\n   ⛔️ {html.escape(choice.blocked)}")
-            continue
-        lines.append(line)
-        icon = RELATION_ICONS.get(choice.relation, "🔁")
+            if not choice.may_wait:
+                continue
+            line = ""
+        if line:
+            lines.append(line)
+        icon = "⏳" if choice.blocked else RELATION_ICONS.get(choice.relation, "🔁")
         rows.append([InlineKeyboardButton(
             text=f"{icon} {choice.label}: {choice.plan.name}",
             callback_data=f"{VIEW}{int(choice.plan.id)}:{overview.generation}",
         )])
+    if overview.waiting is not None:
+        rows.append([InlineKeyboardButton(
+            text="✖️ لغو بستهٔ دورهٔ بعد", callback_data=f"{NEXT_CANCEL}{int(overview.waiting.id)}"
+        )])
     rows.append([kb.back_button(None, RENEW_SCREEN)])
     current = html.escape(str(overview.current.name)) if overview.current else "—"
     body = f"بستهٔ فعلی: <b>{current}</b>\n\n" + ("\n".join(lines) if lines else "بستهٔ دیگری برای تغییر نیست.")
+    body += _waiting_lines(overview)
     if overview.usage is None:
         body += "\n\n⚠️ مصرف فعلی از پنل خوانده نشد؛ بسته‌های کوچک‌تر هنگام پرداخت دوباره بررسی می‌شوند."
     return format_message("🔁 ارتقا یا تغییر بسته", body), InlineKeyboardMarkup(inline_keyboard=rows)
@@ -213,6 +252,9 @@ def _confirm_view(
     ]
     if order_callback:
         rows.append([InlineKeyboardButton(text="💳 سایر روش‌های پرداخت", callback_data=order_callback)])
+    if choice.may_wait:
+        body += f"\n\n{NEXT_EXPLAIN}"
+        rows.append([_next_button(choice, generation)])
     rows.append([kb.back_button(None, LIST)])
     return format_message(f"{RELATION_ICONS.get(choice.relation, '🔁')} {choice.label} بسته", body), InlineKeyboardMarkup(
         inline_keyboard=rows,
@@ -281,10 +323,14 @@ async def res_package_view(
     if generation != overview.generation or choice is None or choice.relation == RELATION_CURRENT:
         await callback.answer(STALE_PAGE[:180], show_alert=True)
         return
-    if choice.blocked:
+    if choice.blocked and not choice.may_wait:
         await callback.answer(choice.blocked[:180], show_alert=True)
         return
     await callback.answer()
+    if callback.message and choice.blocked:
+        text, markup = _next_view(choice, overview.generation, overview.sub.expires_at if overview.sub else None)
+        await safe_edit_text(callback.message, text, reply_markup=markup)
+        return
     if callback.message and choice.offers:
         text, markup = _upgrade_view(choice, overview.generation, is_reseller_bot=is_reseller_bot)
         await safe_edit_text(callback.message, text, reply_markup=markup)
@@ -298,6 +344,53 @@ async def res_package_view(
             ),
         )
         await safe_edit_text(callback.message, text, reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith(NEXT))
+async def res_package_next(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    actor = await _owner(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    ids, _, amount = (callback.data or "").removeprefix(NEXT).rpartition(":")
+    parsed = _parse_ids(ids, "")
+    if actor is None or parsed is None or not amount.isdigit() or int(amount) > _ID_MAX:
+        await callback.answer(feedback.RESELLERS_ONLY if actor is None else feedback.INVALID, show_alert=True)
+        return
+    try:
+        await schedule_package(
+            session, profile=actor[1], plan_id=parsed[0], generation=parsed[1], agreed_amount=int(amount),
+        )
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await callback.answer(user_safe_error(exc, limit=180), show_alert=True)
+        return
+    await _show_list(callback, session, actor[1])
+
+
+@router.callback_query(F.data.regexp(r"^res:pkg:nx:\d{1,10}$"))
+async def res_package_next_cancel(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    actor = await _owner(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    change_id = int((callback.data or "").removeprefix(NEXT_CANCEL))
+    if actor is None or not 0 < change_id <= _ID_MAX:
+        await callback.answer(feedback.RESELLERS_ONLY if actor is None else feedback.INVALID, show_alert=True)
+        return
+    try:
+        await cancel_scheduled(session, profile=actor[1], change_id=change_id)
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await callback.answer(user_safe_error(exc, limit=180), show_alert=True)
+        return
+    await _show_list(callback, session, actor[1])
 
 
 @router.callback_query(F.data.startswith(PAY))

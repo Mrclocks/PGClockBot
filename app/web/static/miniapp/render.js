@@ -1802,6 +1802,18 @@
     )).join("");
   }
 
+  /** The package chosen for the next period with its way back, and the ones that can still be chosen. */
+  function resellerNextHtml(d) {
+    const chosen = d.waiting ? listHtml("بستهٔ دورهٔ بعد", [rowHtml({
+      title: d.waiting.name, sub: d.waiting.error || "با پایان این دوره شروع می‌شود · برای لغو بزنید",
+      valueHtml: moneyHtml(d.waiting.amount), action: "res-next-cancel",
+    })]) : "";
+    return chosen + ((d.next_packages || []).length ? listHtml("بستهٔ کوچک‌تر از دورهٔ بعد", d.next_packages.map((p) => rowHtml({
+      title: p.name, sub: `${p.gb ? `${num(p.gb)} گیگ` : "حجم نامحدود"} · ${p.users ? `${num(p.users)} کاربر` : "کاربر نامحدود"}`,
+      valueHtml: moneyHtml(p.amount), action: "res-next", attrs: { plan: Number(p.plan_id) || 0 },
+    }))) : "");
+  }
+
   /** The reseller's own package: capacity, time, wallet, renewal and the packs they can buy. */
   function resellerSubscriptionHtml(d) {
     const notice = d.unavailable ? `<p class="lead" role="status">${badge(d.unavailable, "warn")}</p>` : "";
@@ -1815,7 +1827,7 @@
       canRenew && rowHtml({ title: "مبلغ تمدید", valueHtml: moneyHtml(d.renew_total), fact: true }),
     ], "کیف پول");
     return resellerStatusCardHtml(d) + notice + `<div class="group">${buttons}${[note, d.renew_note].filter(Boolean).map((text) => `<p class="foot">${esc(text)}</p>`).join("")}</div>` + wallet
-      + resellerUpgradesHtml(d.upgrades) + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
+      + resellerUpgradesHtml(d.upgrades) + resellerNextHtml(d) + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
       + resellerUnitHtml("کاربر اضافه", "users", "کاربر", d.unit_users);
   }
 

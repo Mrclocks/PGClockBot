@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import is_payg
 from app.services.hand_added import hand_added_in, read_hand_added, with_added
+from app.services.package_changes import record_change, undo_change
 from app.services.package_offers import (
     WAY_DIFFERENCE,
     WAYS,
@@ -126,6 +127,9 @@ async def raise_in_period(
     snapshot = _RenewSnapshot.of(sub)
     _raise_base(sub, target, amount)
     old_plan = await _move_profile_to_plan(session, uname, int(target.id))
+    change = await record_change(
+        session, sub, from_plan_id=old_plan or snapshot.plan_id, target=target, way=WAY_DIFFERENCE, amount=amount,
+    )
     await session.commit()
 
     warnings: list[str] = []
@@ -135,6 +139,7 @@ async def raise_in_period(
     except _RenewRefused:
         if old_plan is not None:
             await _move_profile_to_plan(session, uname, old_plan)
+        await undo_change(session, change)
         await unmark_order_applied(session, order_id)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None

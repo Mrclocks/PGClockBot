@@ -1265,6 +1265,25 @@
     });
   }
 
+  function chooseNextPackage(planId, trigger) {
+    const data = resubData();
+    const target = data && (data.next_packages || []).find((one) => one.plan_id === planId);
+    if (!target) return Promise.resolve();
+    return resellerPurchase("resnext", trigger, {
+      question: `در پایان همین دوره بستهٔ شما «${target.name}» شود و ${core.money(target.amount)} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.`,
+      path: "/api/mini/reseller/next", body: { plan_id: planId, amount: target.amount }, done: "بستهٔ دورهٔ بعد انتخاب شد",
+    });
+  }
+
+  function cancelNextPackage(trigger) {
+    const data = resubData();
+    if (!data || !data.waiting) return Promise.resolve();
+    return resellerPurchase("resnext", trigger, {
+      question: `بستهٔ دورهٔ بعد («${data.waiting.name}») لغو شود؟ در پایان دوره خودکار تمدید نمی‌شود.`,
+      path: "/api/mini/reseller/next/cancel", body: { change_id: data.waiting.id }, done: "بستهٔ دورهٔ بعد لغو شد",
+    });
+  }
+
   function renewResellerPackage(trigger) {
     const data = resubData();
     if (!data || data.renew_total === null || data.renew_total === undefined) return Promise.resolve();
@@ -2715,6 +2734,8 @@
     "random-service-name": () => fillRandomServiceName(),
     "res-pack-buy": (el) => buyResellerPack(intAttr(el, "data-pack"), el),
     "res-extra-buy": (el) => buyResellerExtra(el.getAttribute("data-kind"), intAttr(el, "data-amount"), el),
+    "res-next": (el) => chooseNextPackage(intAttr(el, "data-plan"), el),
+    "res-next-cancel": (el) => cancelNextPackage(el),
     "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),

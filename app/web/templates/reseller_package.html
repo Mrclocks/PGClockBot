@@ -18,6 +18,7 @@
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 {% if not view.is_usage_known %}<div class="flash warn">مصرف از پاسارگارد خوانده نشد؛ بستهٔ کوچک‌تر هنگام ثبت بررسی می‌شود.</div>{% endif %}
+{% if view.waiting %}<div class="flash info">نماینده برای دورهٔ بعد «{{ view.waiting.to_name }}» را انتخاب کرده است. هر تغییر از این‌جا آن را لغو می‌کند.</div>{% endif %}
 
 <div class="ds-page-stack">
 <section class="card" aria-label="بستهٔ فعلی">

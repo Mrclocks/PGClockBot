@@ -24,6 +24,7 @@ from app.services.billing import GB
 from app.services.formatting import format_number
 from app.services.hand_added import HandAdded, with_added
 from app.services.numbers import to_fa_digits
+from app.services.package_changes import WAY_DIFFERENCE, WAY_FRESH
 from app.services.pg_admin_subscription import (
     EXTRA_KINDS,
     STATUS_ACTIVE,
@@ -36,8 +37,6 @@ from app.services.pg_quota import _as_int
 from app.services.representative_shares import child_admins_of, total_of
 from app.services.volume_allocation import committed_by_shop
 
-WAY_DIFFERENCE = "difference"
-WAY_FRESH = "fresh"
 WAYS = (WAY_DIFFERENCE, WAY_FRESH)
 _DAY = timedelta(days=1)
 

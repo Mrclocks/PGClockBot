@@ -1171,4 +1171,6 @@ tests/test_shop_payg_prices.py
 tests/test_package_upgrade.py
 tests/test_owner_package_change.py
 tests/test_service_plan_change.py
+tests/test_package_schedule.py
+tests/test_package_change_report.py
 tests/test_pg_api_key_dashboard_address.py

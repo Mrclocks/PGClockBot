@@ -2505,6 +2505,46 @@ class PgAdminSubscription(Base):
         return func.coalesce(cls.extra_gb_purchased, 0) + func.coalesce(cls.carried_gb, 0)
 
 
+class PackageChange(Base):
+    """One move of a representative to another package: done, or chosen for its next period."""
+
+    __tablename__ = "package_changes"
+    __table_args__ = (
+        Index(
+            "uq_package_changes_open", "subscription_id", unique=True, postgresql_where=text("status = 'scheduled'"),
+        ),
+        Index("ix_package_changes_finished", "status", "finished_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subscription_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("pg_admin_subscriptions.id", ondelete="SET NULL"), nullable=True
+    )
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True, index=True)
+    pg_username: Mapped[str] = mapped_column(String(128))
+    from_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id", ondelete="SET NULL"), nullable=True)
+    to_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id", ondelete="SET NULL"), nullable=True)
+    # The names as they were, for a package renamed or deleted since.
+    from_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    to_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    direction: Mapped[str] = mapped_column(String(16))
+    way: Mapped[str] = mapped_column(String(16))
+    # What was paid; for a waiting choice, what it costs with the extras of that moment.
+    amount: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # The prices a waiting choice was agreed at; a higher one is never charged.
+    agreed_base: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_gb_price: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_user_price: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # scheduled | done | cancelled | failed
+    status: Mapped[str] = mapped_column(String(16))
+    # ``last_renewed_at`` of the period this choice follows.
+    period_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    tried_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ResellerApplicationStatus(str, Enum):
     PENDING_PAYMENT = "pending_payment"
     AWAITING_APPROVAL = "awaiting_approval"
