@@ -31,6 +31,7 @@ from app.services.package_schedule import NEXT_EXPLAIN, cancel_scheduled, schedu
 from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.pg_admin_subscription import plan_has_time
+from app.services.plan_change_notes import CHANGE_BUTTON
 from app.services.reseller_access import load_reseller_capacity_actor
 from app.services.reseller_package import (
     MOVE_UNTIMED_EXPLAIN,
@@ -118,7 +119,7 @@ def renew_button(price: int, plan_id: int, generation: int) -> InlineKeyboardBut
 
 
 def change_button() -> InlineKeyboardButton:
-    return InlineKeyboardButton(text="🔁 ارتقا یا تغییر پلن", callback_data=LIST)
+    return InlineKeyboardButton(text=CHANGE_BUTTON, callback_data=LIST)
 
 
 def order_callback_for(plan_id: int, generation: int, *, is_reseller_bot: bool) -> str | None:
@@ -222,7 +223,7 @@ def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
     body += _waiting_lines(overview)
     if overview.usage is None:
         body += "\n\n⚠️ مصرف فعلی از پنل خوانده نشد؛ پلن‌های کوچک‌تر هنگام پرداخت دوباره بررسی می‌شوند."
-    return format_message("🔁 ارتقا یا تغییر پلن", body), InlineKeyboardMarkup(inline_keyboard=rows)
+    return format_message(CHANGE_BUTTON, body), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _confirm_view(

@@ -12,11 +12,10 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.main_menu_items import ORDER_SETTING, order_with_item
+from app.services.representative_addresses import PANEL_KEY, PG_PANEL_KEY, clean_panel_address, clean_pg_panel_address
 from app.services.resellers import default_reseller_panel_base_url, reseller_pg_panel_url
 from app.services.users import DEFAULT_SETTINGS, get_setting_values, set_settings_bulk
 
-PANEL_KEY = "reseller_panel_base_url"
-PG_PANEL_KEY = "reseller_pg_panel_base_url"
 APPLY_KEY = "show_reseller_apply"
 APPLY_ITEM = "reseller_apply"
 _MENU_DEFAULTS = {ORDER_SETTING: DEFAULT_SETTINGS[ORDER_SETTING], APPLY_KEY: DEFAULT_SETTINGS[APPLY_KEY]}
@@ -89,7 +88,8 @@ async def representative_urls(session: AsyncSession) -> RepresentativeUrls:
 
 
 async def save_representative_urls(session: AsyncSession, *, panel: str, pg_panel: str) -> None:
-    await set_settings_bulk(session, {PANEL_KEY: panel, PG_PANEL_KEY: pg_panel})
+    """Save both addresses; ``ValueError`` when one of them is not an address (nothing is saved then)."""
+    await set_settings_bulk(session, {PANEL_KEY: clean_panel_address(panel), PG_PANEL_KEY: clean_pg_panel_address(pg_panel)})
 
 
 async def save_apply_switch(

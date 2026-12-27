@@ -117,6 +117,9 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
     )},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
     "miniapp_shops_enabled": "وب: تنظیمات نمایندگی › فروشگاه و نشانی‌ها (فرم اختصاصی)",
+    **{key: "وب: تنظیمات نمایندگی › فروشگاه و نشانی‌ها (فرم اختصاصی)" for key in (
+        "reseller_panel_base_url", "reseller_pg_panel_base_url",
+    )},
     "show_reseller_apply": "وب: تنظیمات نمایندگی › درخواست و ساخت (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     **{key: "وب: تنظیمات ربات › هویت ربات (فرم اختصاصی، مستقیم به تلگرام)" for key in (

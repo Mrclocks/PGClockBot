@@ -256,9 +256,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
+                ("terms_buy_user_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -339,9 +339,9 @@ SECTIONS: dict[str, dict] = {
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
             ]),
             ("terms", "قوانین ورود", [
-                ("terms_entry_enabled", "فعال ورود", "toggle"),
+                ("terms_entry_enabled", "نمایش قوانین ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
+                ("terms_entry_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
                 ("referral_required", "معرف اجباری", "toggle"),

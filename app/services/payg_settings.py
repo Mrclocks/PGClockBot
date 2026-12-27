@@ -1,6 +1,11 @@
-"""Keys, defaults and choices of the owner's switches for usage-billed representatives (group «پلن مصرفی»)."""
+"""Names of the «پلن مصرفی» setting groups, and the keys, defaults and choices of its warnings and usage cap."""
 
 from __future__ import annotations
+
+MAIN_GROUP = "پلن مصرفی"
+ALERTS_GROUP = "هشدار و سقف مصرف"
+CREDIT_GROUP = "مهلت اعتبار"
+PAYG_GROUPS = [MAIN_GROUP, ALERTS_GROUP, CREDIT_GROUP]
 
 PRICE_NOTICE = "billing_price_notice"
 WARN_HOURS = "billing_warn_hours"

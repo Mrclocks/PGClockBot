@@ -1180,8 +1180,8 @@ tests/test_payg_runway.py
 tests/test_payg_usage_report.py
 tests/test_payg_usage_cap.py
 tests/test_payg_forgive.py
-tests/test_reseller_apply_switch.py
 tests/test_representative_plan_settings.py
 tests/test_staff_plan_change.py
 tests/test_staff_plan_screens.py
+tests/test_representative_settings_in_bot.py
 tests/test_pg_api_key_dashboard_address.py

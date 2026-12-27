@@ -58,7 +58,14 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
-from app.services.payg_settings import PAYG_NOTICE_DEFAULTS, WEB_FIELDS as PAYG_NOTICE_FIELDS
+from app.services.payg_settings import (
+    ALERTS_GROUP as PAYG_ALERTS_GROUP,
+    CREDIT_GROUP as PAYG_CREDIT_GROUP,
+    MAIN_GROUP as PAYG_MAIN_GROUP,
+    PAYG_GROUPS,
+    PAYG_NOTICE_DEFAULTS,
+    WEB_FIELDS as PAYG_NOTICE_FIELDS,
+)
 from app.services.representative_plan_fields import (
     GROUP_TITLE as REPRESENTATIVE_PLAN_GROUP,
     REPRESENTATIVE_PLAN_DEFAULTS,
@@ -1581,7 +1588,7 @@ PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 OPERATIONS_GROUP = "گزارش و عملیات"
 RESELLER_CAPACITY_GROUP = "هشدار ظرفیت نماینده"
 # Only the main bot takes requests to become a representative, so only its owner has rules for them.
-RESELLER_TERMS_GROUP = "قوانین خرید پلن نماینده"
+RESELLER_TERMS_GROUP = "قوانین خرید نماینده"
 # Only the Owner decides whether shops may give free emergency traffic on the one panel.
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
@@ -1783,7 +1790,7 @@ SETTING_GROUPS = {
             [("classic", "تکی — هر دکمه یک ردیف"), ("compact", "فشرده — دکمه‌ها جفتی")],
         ),
     ],
-    "پلن مصرفی": [
+    PAYG_MAIN_GROUP: [
         (
             "billing_enabled",
             "فعال‌سازی پلن مصرفی",
@@ -1802,13 +1809,15 @@ SETTING_GROUPS = {
             "toggle",
             "با خالی شدن کیف پول، مصرف از خط اعتبار کم می‌شود",
         ),
-        *PAYG_NOTICE_FIELDS,
         (
             "billing_tick_minutes",
             "بازه شارژ خودکار (دقیقه)",
             "number",
             "هر چند دقیقه مصرف نماینده کسر شود.",
         ),
+    ],
+    PAYG_ALERTS_GROUP: PAYG_NOTICE_FIELDS,
+    PAYG_CREDIT_GROUP: [
         (
             "credit_due_days",
             "مهلت پرداخت صورت‌حساب (روز)",
@@ -2383,7 +2392,7 @@ SETTING_GROUPS = {
         ),
     ],
     "قوانین ورود به ربات": [
-        ("terms_entry_enabled", "فعال", "toggle", "قبل از منوی اصلی — فقط کاربران"),
+        ("terms_entry_enabled", "نمایش قوانین ورود", "toggle", "قبل از منوی اصلی — فقط کاربران"),
         (
             "terms_entry_text",
             "متن قوانین ورود",
@@ -2393,13 +2402,13 @@ SETTING_GROUPS = {
         ("terms_entry_btn", "متن دکمه موافقت", "text", "برچسب دکمه اینلاین (ایموجی عادی؛ پریمیوم از ربات)"),
         (
             "terms_entry_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
     ],
-    "قوانین خرید پلن کاربر": [
-        ("terms_buy_user_enabled", "فعال", "toggle", "قبل از ثبت سفارش خرید کاربر"),
+    "قوانین خرید کاربر": [
+        ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle", "قبل از ثبت سفارش خرید کاربر"),
         (
             "terms_buy_user_text",
             "متن قوانین خرید کاربر",
@@ -2409,13 +2418,13 @@ SETTING_GROUPS = {
         ("terms_buy_user_btn", "متن دکمه موافقت", "text", ""),
         (
             "terms_buy_user_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
     ],
     RESELLER_TERMS_GROUP: [
-        ("terms_buy_reseller_enabled", "فعال", "toggle", "قبل از ثبت درخواست/خرید نمایندگی"),
+        ("terms_buy_reseller_enabled", "قوانین خرید نماینده", "toggle", "قبل از ثبت درخواست/خرید نمایندگی"),
         (
             "terms_buy_reseller_text",
             "متن قوانین خرید نماینده",
@@ -2425,7 +2434,7 @@ SETTING_GROUPS = {
         ("terms_buy_reseller_btn", "متن دکمه موافقت", "text", ""),
         (
             "terms_buy_reseller_reaccept",
-            "پذیرش مجدد با تغییر متن",
+            "پذیرش دوباره بعد از تغییر متن",
             "toggle",
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
@@ -2507,7 +2516,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "ضدتقلب رسید",
         "کانال اجباری",
         "قوانین ورود به ربات",
-        "قوانین خرید پلن کاربر",
+        "قوانین خرید کاربر",
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
@@ -2518,11 +2527,11 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
-    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر"],
+    "terms": ["قوانین ورود به ربات", "قوانین خرید کاربر"],
     # The sections of «تنظیمات نمایندگی» (representative_settings.SECTIONS).
     "reseller_request": [RESELLER_TERMS_GROUP, SHOP_USERNAME_GROUP],
     "reseller_plans": [REPRESENTATIVE_PLAN_GROUP, RESELLER_CAPACITY_GROUP],
-    "billing": ["پلن مصرفی"],
+    "billing": PAYG_GROUPS,
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
