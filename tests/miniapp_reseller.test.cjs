@@ -211,6 +211,8 @@ test("the usage cap is one tap or a typed number, sent once", async () => {
   assert.ok(env.element("sheet-body").innerHTML.includes('data-action="res-cap"'));
   ACTIONS["res-cap"]();
   assert.ok(env.element("sheet-body").innerHTML.includes("res-cap-off"));
+  const { icon } = env.mini.rows;
+  assert.ok(env.element("sheet-body").innerHTML.includes(`${icon("check", 18)}ذخیره`) && icon("check", 18) !== icon("home", 18));
   await ACTIONS["res-cap-set"](trigger({ "data-gb": "100" }));
   assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ url: "/api/mini/reseller/usage-cap", body: { gb: 100 } }]);
   assert.ok(!env.mini.render.usageReportHtml({ ...USAGE, cap }).includes("res-cap"), "the owner only reads it");
