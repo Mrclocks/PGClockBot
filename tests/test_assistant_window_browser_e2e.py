@@ -83,6 +83,25 @@ class AssistantWindowTests(unittest.TestCase):
           return { scrolls: log.scrollHeight > log.clientHeight, top: log.scrollTop }; }""")
         self.assertEqual(shown, {"scrolls": True, "top": 0})
 
+    def test_the_chat_slides_under_a_glass_head_and_a_question_stops_below_it(self) -> None:
+        self.replies = [{**ANSWER, "html": '<div class="asst-msg asst-ai"><p>' + "پاسخ بلند<br>" * 60 + "</p></div>"}]
+        look = self.page.evaluate("""() => {
+          const head = document.querySelector('.asst-head'), log = document.querySelector('.asst-log');
+          const first = [...log.querySelectorAll('.asst-hello > p')][0];
+          return { under: log.getBoundingClientRect().top <= head.getBoundingClientRect().top,
+                   clear: first.getBoundingClientRect().top >= head.getBoundingClientRect().bottom,
+                   height: head.getBoundingClientRect().height, blur: getComputedStyle(head, '::before').backdropFilter }; }""")
+        self.assertEqual((look["under"], look["clear"], look["height"]), (True, True, 70))
+        self.assertIn("blur(", look["blur"])
+        box = self.page.locator("[data-assistant-input]")
+        box.fill("سوال")
+        box.press("Enter")
+        self.page.locator(".asst-ai", has_text="پاسخ بلند").wait_for()
+        gap = self.page.evaluate("""() => document.querySelector('.asst-me').getBoundingClientRect().top
+            - document.querySelector('.asst-head').getBoundingClientRect().bottom""")
+        self.assertGreaterEqual(gap, 0)
+        self.assertLess(gap, 40)
+
     def test_the_open_window_covers_the_header_of_the_page(self) -> None:
         shown = self.page.evaluate("""() => {
           const head = document.createElement('header');

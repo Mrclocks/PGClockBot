@@ -18,9 +18,10 @@ from app.services.color_tags import color_tags_for_ui, normalize_color_filter
 from app.services.customer_list import WEB_DEFAULT_SORT, WEB_SORT_OPTIONS
 from app.services.customer_row import Mark, ServiceLine, customer_row
 from app.services.formatting import customer_name
-from app.services.miniapp_staff import MiniStaff
+from app.services.miniapp_shop import MiniScope
+from app.services.miniapp_staff import MiniStaff, StaffDenied, mini_staff
 from app.services.miniapp_staff_actor import desk_staff
-from app.services.person_tags import tags_of
+from app.services.person_tags import tags_for_ids, tags_of
 from app.services.platform_identity import deliverable_telegram_id, is_explicit_owner_staff
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.shop_customer_block import CUSTOMERS_BLOCK_PERMISSION, shop_block_state
@@ -62,8 +63,20 @@ class CustomerRights:
     orders: bool = False
 
 
+async def tag_customers(session: AsyncSession, user: BotUser, scope: MiniScope, items: list[dict[str, Any]]) -> None:
+    """Write beside each row's customer the tags the panel's lists show; without an office there are none."""
+    try:
+        staff = await desk_staff(session, await mini_staff(session, user, scope))
+    except StaffDenied:
+        return
+    tags = await tags_for_ids(session, staff, [item["customer_id"] for item in items])
+    for item in items:
+        item["tags"] = [mark.as_item() for mark in tags.get(int(item["customer_id"]), [])]
+
+
 def _line_value(line: ServiceLine) -> dict[str, str]:
-    return {"value": line.time_text, "tone": line.tone}
+    """The figure and its unit apart: the list writes only the figure large, and a word («تمام شده») small."""
+    return {"amount": line.amount, "unit": line.unit, "tone": line.tone}
 
 
 def _row_item(row: UserOpsRow, marks: list[Mark], now: datetime) -> dict[str, Any]:

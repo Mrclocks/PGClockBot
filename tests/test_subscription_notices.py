@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from app.db.models import BotUser, PgAdminSubscription, ResellerProfile
 from app.services.pg_admin_subscription import run_subscription_expiry_tick
+from app.services.representative_child_period import tell_ended_children
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import Member, add_member
 
@@ -79,5 +80,12 @@ class SubscriptionNoticeTests(PostgresTestCase):
         await self._ends_in(self.child, timedelta(days=-1))
         self.send.side_effect = RuntimeError("telegram is down")
         stats = await self._tick()
-        self.assertEqual((stats["expired"], stats["errors"]), (2, 0))
+        self.assertEqual((stats["expired"], stats["errors"]), (1, 0))
+        self.assertTrue(self.send.await_count)
+
+    async def test_the_own_end_of_a_sub_shop_is_announced_once_even_when_telegram_fails(self) -> None:
+        await self._ends_in(self.child, timedelta(days=-1))
+        self.send.side_effect = RuntimeError("telegram is down")
+        self.assertEqual((await self._tick())["expired"], 0)
+        self.assertEqual([await tell_ended_children(self.Session), await tell_ended_children(self.Session)], [1, 0])
         self.assertTrue(self.send.await_count)

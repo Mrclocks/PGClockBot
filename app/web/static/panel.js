@@ -3330,8 +3330,8 @@ function readCsrfToken() {
         const item = link || {};
         return (
           '<div class="guides-link-row" data-guides-link>' +
-            '<label>متن دکمه<input type="text" class="guides-link-label" maxlength="48" value="' + escapeHtml(item.label) + '" placeholder="▶️ دیدن ویدیو" autocomplete="off" /></label>' +
-            '<label>لینک<input type="url" class="guides-link-url" dir="ltr" maxlength="512" value="' + escapeHtml(item.url) + '" placeholder="https://youtu.be/…" autocomplete="off" /></label>' +
+            '<label class="form-field">متن دکمه<input type="text" class="guides-link-label" maxlength="48" value="' + escapeHtml(item.label) + '" placeholder="▶️ دیدن ویدیو" autocomplete="off" /></label>' +
+            '<label class="form-field">لینک<input type="url" class="guides-link-url" dir="ltr" maxlength="512" value="' + escapeHtml(item.url) + '" placeholder="https://youtu.be/…" autocomplete="off" /></label>' +
             '<button type="button" class="icon-btn icon-remove guides-link-remove" aria-label="حذف این لینک" title="حذف این لینک">' +
               '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>' +
             '</button>' +

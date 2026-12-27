@@ -20,7 +20,7 @@ function measureLayout() {
     return `${el.tagName.toLowerCase()}${names ? '.' + names : ''} «${words}»`;
   };
   const add = (rule, text, el) => { const line = `${text} ${el ? label(el) : ''}`.trim(); found.set(rule + line, { rule, text: line }); };
-  const FIELD_PAD = 16;
+  const FIELD_PAD = 16, FIELD_NAME_GAP = 5;
   const shown = (el) => {
     const box = rect(el);
     return box.width > 2 && box.height > 2 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -174,13 +174,23 @@ function measureLayout() {
   }
 
   // Fields side by side start on one line.
-  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper');
+  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper, :scope > .pw-field');
   const fields = all.filter((el) => el.matches('label, .form-field') && boxOf(el) && shown(boxOf(el)));
   for (const field of fields) {
     const next = field.nextElementSibling;
     if (!fields.includes(next) || Math.abs(rect(field).top - rect(next).top) > 1) continue;
     const off = rect(boxOf(field)).top - rect(boxOf(next)).top;
     if (Math.abs(off) > 1) add('PAIR', `${off.toFixed(0)}px between ${label(field)} and`, next);
+  }
+
+  // The name of a field keeps 8 above its box; the line box of the name takes up to three of them.
+  for (const field of fields) {
+    const box = rect(boxOf(field));
+    // A name beside its box (a settings line) is not above it.
+    const names = textBoxes(field).filter((line) => line.bottom <= box.top + 4 && line.left < box.right && line.right > box.left);
+    if (!names.length) continue;
+    const room = box.top - Math.max(...names.map((line) => line.bottom));
+    if (room < FIELD_NAME_GAP) add('NAME', `${room.toFixed(0)}px above its box`, field);
   }
 
   // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.

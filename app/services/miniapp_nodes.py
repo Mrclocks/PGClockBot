@@ -1,4 +1,4 @@
-"""«وضعیت اتصال» for the platform admin in the Mini App: the panel's nodes and connecting one again."""
+"""«نودها» for the platform admin in the Mini App: the panel's nodes and connecting one again."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ PANEL_SECONDS = 10
 PANEL_SILENT = "پاسارگارد پاسخ نداد؛ وضعیت نودها معلوم نیست"
 NODES_SHOWN = 100
 # The usual state is not written in a list; the window says it.
-_WORDS = {"ok": "وصل", "warn": "در حال اتصال", "err": "قطع", "disabled": "خاموش", "neutral": "نامشخص"}
+_WORDS = {"ok": "وصل", "warn": "در حال اتصال", "err": "خطا", "disabled": "خاموش", "neutral": "نامشخص"}
 _TONES = {"warn": "warn", "err": "danger"}
 _ORDER = {"err": 0, "warn": 1, "neutral": 2, "ok": 3, "disabled": 4}
 

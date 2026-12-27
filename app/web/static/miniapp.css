@@ -11,9 +11,9 @@
   --hint: #aeaeb2;
   --brand: #0071e3;
   --brand-fg: #5cb8ff;
-  --ok: #4ade80;
-  --warn: #ffb340;
-  --danger-base: #ff6961;
+  --ok: #4cd973;
+  --warn: #ffa14f;
+  --danger-base: #ff8a8d;
   /* A solid red button; its words are white, as on every solid. */
   --danger-solid: #d70015;
   --on-solid: #ffffff;
@@ -152,12 +152,12 @@
   --surface: #ffffff;
   --surface-2: #f0f0f3;
   --line: #e5e5ea;
-  --hint: #6c6c70;
+  --hint: #636367;
   --brand: #0071e3;
   --brand-fg: #1757c4;
-  --ok: #1a7f37;
-  --warn: #9a5b00;
-  --danger-base: #c9252d;
+  --ok: #007029;
+  --warn: #a84700;
+  --danger-base: #ac1022;
   --danger-solid: #d70015;
   --switch-on: #34c759;
   --track: #d1d1d6;
@@ -193,18 +193,31 @@
   :root {
     --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
-    --link: color-mix(in srgb, var(--accent) 65%, #ffffff);
     --sel-bg: color-mix(in srgb, var(--accent) 16%, transparent);
   }
   :root[data-theme="light"] {
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-    --link: color-mix(in srgb, var(--accent) 62%, #000000);
     --sel-bg: color-mix(in srgb, var(--accent) 10%, transparent);
   }
+  /* Words in the shop's own colour; the default blue has its ink above, the panel's. */
+  :root[style*="--brand-custom"] { --link: color-mix(in srgb, var(--accent) 65%, #ffffff); }
+  :root[data-theme="light"][style*="--brand-custom"] { --link: color-mix(in srgb, var(--accent) 62%, #000000); }
 }
 
 * { box-sizing: border-box; }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--space-2); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: color-mix(in srgb, var(--hint) 40%, transparent) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--hint) 40%, transparent) transparent; } }
+.sheet-panel { scrollbar-width: none; }
+.sheet-panel::-webkit-scrollbar { display: none; }
+
 html, body {
   margin: 0;
   min-height: 100%;
@@ -275,6 +288,7 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .view-head {
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);
+  margin-block-end: var(--space-0);  /* 24 to the page, as in the panel */
 }
 .head-title {
   min-width: 0; height: var(--dock-h); padding: 0 var(--space-2);
@@ -283,6 +297,9 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 }
 .head-title .muted.sm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head-title h1 { min-width: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An area's icon before its name, as in the panel. */
+.head-title h1:has(> svg) { display: flex; align-items: center; gap: var(--space-1); }
+.head-title h1 > svg { flex-shrink: 0; }
 /* With a caption above it the title steps down one size, like the panel's brand capsule. */
 .head-title:has(> .muted) h1 { font-size: var(--fs-3); line-height: 1.25; }
 /* Home with a saved photo: the photo's circle, then the caption and the name beside it. */
@@ -383,11 +400,13 @@ button.sales-card { cursor: pointer; }
 }
 button.figure { cursor: pointer; }
 .figure:only-child { grid-column: 1 / -1; }
-.figure-label { font-size: var(--fs-2); font-weight: 600; }
+.figure-label { color: var(--muted-fg); font-size: var(--fs-2); }
 .figure-value { height: 36px; display: flex; align-items: center; font-size: var(--fs-5); font-weight: 700; white-space: nowrap; }
+.figure-value small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .figure-value.is-mid { font-size: var(--fs-who); }
 .figure-value.is-long { font-size: var(--fs-4); }
-.figure-sub { min-height: 20px; color: var(--muted-fg); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figure-sub:empty { display: none; }
+.figure-sub { color: var(--muted-fg); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- what is left: a figure and a bar that empties ---------- */
 .left { display: block; }
@@ -455,7 +474,7 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .list-card { padding: 0; gap: 0; overflow: hidden; }
 
 /* The state of a thing is a word in its colour, never a capsule. */
-.badge { color: var(--muted-fg); font-weight: 600; }
+.badge { color: var(--muted-fg); font-weight: 500; }
 .badge.is-ok { color: var(--ok); }
 .badge.is-warn { color: var(--warn); }
 .badge.is-danger { color: var(--danger); }
@@ -543,6 +562,10 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 .row-value small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* «بدون سرویس»: nothing to read, so it does not stand out. */
 .row-value.is-muted { color: var(--muted-fg); font-weight: 400; }
+/* A word in place of a figure («تمام شده») is as quiet as a unit; both take the colour of a problem. */
+.row-word { font-size: var(--fs-2); font-weight: 400; }
+.row-value:not(.is-warn, .is-danger) > .row-word { color: var(--muted-fg); }
+.row-value:is(.is-warn, .is-danger) small { color: inherit; }
 .row-value.is-ok { color: var(--ok); }
 .row-value.is-warn { color: var(--warn); }
 .row-value.is-danger { color: var(--danger); }
@@ -622,6 +645,12 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 }
 .seg button[aria-pressed="true"] { background: var(--seg-on); }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A sideways drag of the page (tab-swipe.js), as in the panel: what is under the strip follows the finger, and the tab that
+   a release would open wears the pill. */
+.has-tab-swipe { touch-action: pan-y pinch-zoom; }
+.view.is-tab-slide .is-tab-part { transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.seg:has(> .is-next) button[aria-pressed="true"] { background: transparent; }
+.seg button.is-next, .seg button.is-next[aria-pressed="true"] { background: var(--seg-on); }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of words. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -722,7 +751,8 @@ body.has-sheet .wheel-win { animation-play-state: paused; }
 /* An empty box that follows its text's direction has none yet: its hint reads as Persian. */
 :is(input, textarea):is([dir="auto"], [data-input="staff-form"]):placeholder-shown { direction: rtl; }
 /* How many and in what order stand close under the search they belong to. */
-#staff-list:has(> .group > .group-head) { margin-top: calc(-1 * var(--space-1_5)); }
+:is(.search-field, .list-tools) + #staff-list:has(> .group > .count-line) { margin-top: calc(-1 * var(--space-1)); }
+.group:has(> .count-line) { gap: var(--space-1_5); }
 /* The search of a staff list and its filter, in one line. */
 .list-tools { display: flex; gap: var(--space-1); }
 .list-tools .search-field { flex: 1; min-width: 0; }
@@ -1017,7 +1047,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-head h2 { max-width: 100%; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .card { --box-bg: var(--sheet-box); }
 .sheet .card.inset { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
-.sheet-body { display: flex; flex-direction: column; gap: var(--space-2_5); padding-top: var(--space-2); }
+.sheet-panel { display: flex; flex-direction: column; gap: var(--space-2_5); padding-top: var(--space-2); }
 /* The one main button of a window is a step taller. */
 .sheet-body .btn.block { height: var(--ctl-lg); }
 
@@ -1042,7 +1072,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet.is-pop .sheet-head h2 {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
-.sheet.is-pop .sheet-body { gap: var(--space-1_5); padding-top: 0; }
+.sheet.is-pop .sheet-panel { gap: var(--space-1_5); padding-top: 0; }
 @keyframes pop-in { from { transform: translateY(12px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 .result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); text-align: center; }
 .result-eyebrow { color: var(--pop-tone); font-size: var(--fs-2); font-weight: 700; }
