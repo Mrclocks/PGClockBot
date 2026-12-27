@@ -25,7 +25,7 @@ const WIDTHS = (args.widths || '320,390,820,1280').split(',').map(Number);
 const THEMES = (args.themes || 'light,dark').split(',');
 const JOBS = Number(args.jobs || 4);
 const START = ['/home', '/dashboard', '/users', '/resellers', '/tickets', '/finance', '/orders', '/payments', '/plans',
-  '/marketing', '/settings', '/pg', '/connection-status', '/security', '/update', '/help'];
+  '/marketing', '/settings', '/pg', '/connection-status', '/security', '/update', '/help', '/finance/payg/3'];
 const SKIP = /logout|export|csv|download|delete|remove|purge|reset|restart|\/run|setup|\/media\//i;
 const MAX_PAGES = 400;
 

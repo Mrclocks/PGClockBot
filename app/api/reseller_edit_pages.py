@@ -188,6 +188,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "billing_txs": billing_txs,
             "billing_rate": billing_rate,
             "package_door": await package_door(session, profile, staff),
+            "can_see_payg_usage": is_payg(profile) and is_explicit_owner_staff(staff),
             "own_prices": await own_price_context(session, profile, staff),
             "wallet_balance": wallet_balance,
             "wallet_txs": wallet_txs,

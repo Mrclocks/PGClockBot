@@ -803,6 +803,11 @@ async def res_stats(
         await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"), rich_message=rich)
 
 
+def billing_keyboard() -> InlineKeyboardMarkup:
+    report = InlineKeyboardButton(text="📊 گزارش مصرف", callback_data="res:usage")
+    return InlineKeyboardMarkup(inline_keyboard=[[report], *_group_back("res_billing").inline_keyboard])
+
+
 @router.callback_query(F.data == "res:billing")
 async def res_billing(
     callback: CallbackQuery,
@@ -869,7 +874,7 @@ async def res_billing(
             )
     if callback.message:
         await safe_edit_text(
-            callback.message, "\n".join(lines), reply_markup=_group_back("res_billing")
+            callback.message, "\n".join(lines), reply_markup=billing_keyboard()
         )
 
 

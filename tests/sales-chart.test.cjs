@@ -57,3 +57,6 @@ const traffic = chart.niceByteScale(7 * Math.pow(1024, 3));
 assert.strictEqual(traffic.step / Math.pow(1024, 3), 2);
 assert.ok(traffic.max >= 7 * Math.pow(1024, 3));
 assert.ok(chart.niceByteScale(0).step > 0);
+
+// A day is drawn by its hours: 24 bars never touch on a phone either.
+assert.ok(chart.barWidth(24, 260) < 260 / 24);

@@ -26,11 +26,12 @@ function subscription(extra) {
   };
 }
 
-function boot(persona, subs, posts) {
+function boot(persona, subs, posts, usage) {
   const routes = async (method, url, body) => {
     if (url === "/api/mini/me") return { status: 200, body: me(persona) };
     if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: [], next_before_id: null } };
     if (url === "/api/mini/reseller/subscription") return { status: 200, body: subs() };
+    if (url === "/api/mini/reseller/usage" && usage) return { status: 200, body: usage };
     if (url === "/api/mini/ops") return { status: 200, body: { stats: {}, today: null, shop: { active: true }, ...staffDesk() } };
     if (method === "POST" && url.startsWith("/api/mini/reseller/")) {
       posts.push({ url, body });
@@ -176,6 +177,29 @@ test("a customer cannot open the subscription screen", async () => {
   await settle();
   assert.ok(!env.element("root").innerHTML.includes("res-pack-buy"));
   assert.ok(!env.calls.some((c) => c.url === "/api/mini/reseller/subscription"), "no request is made");
+});
+
+const USAGE = {
+  balance: 180000, time_left: "حدود ۲۳ ساعت", bills_usage: true,
+  totals: [{ label: "۲۴ ساعت اخیر", amount: 5000, traffic: "۵ گیگ" }],
+  hours: [{ label: "۱۲:۰۰", amount: 5000, traffic: "۵ گیگ" }], top_users: [{ username: HOSTILE, used: "۳ گیگ" }],
+};
+
+test("a usage package opens its report, escaped; a fixed one has no such row", async () => {
+  const env = await boot("reseller", () => subscription(), [], USAGE);
+  env.mini.app.go("subscription");
+  await settle();
+  assert.ok(!env.element("root").innerHTML.includes("res-usage"));
+  const payg = await boot("reseller", () => subscription({ is_payg: true }), [], USAGE);
+  payg.mini.app.go("subscription");
+  await settle();
+  assert.ok(payg.element("root").innerHTML.includes('data-action="res-usage"'));
+  await payg.mini.app.ACTIONS["res-usage"]();
+  await settle();
+  const html = payg.element("sheet-body").innerHTML;
+  assert.ok(html.includes("ساعت به ساعت") && html.includes("حدود ۲۳ ساعت") && !html.includes("<img"));
+  const down = payg.mini.render.usageReportHtml({ ...USAGE, top_users: null, hours: [] });
+  assert.ok(down.includes("پاسارگارد جواب نداد") && down.includes("هزینه‌ای کم نشده"));
 });
 
 test("a reseller finds the package on the home screen, and leaves it back to home", async () => {

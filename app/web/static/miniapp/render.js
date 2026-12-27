@@ -1814,6 +1814,20 @@
     }))) : "");
   }
 
+  /** What a usage-billed representative used and paid (``miniapp_payg_usage``); its own report and the owner's. */
+  function usageReportHtml(d) {
+    const cost = (one) => ({ valueHtml: moneyHtml(one.amount), sub: d.bills_usage ? one.traffic : "" });
+    const hours = (d.hours || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true }));
+    const users = (d.top_users || []).map((one) => rowHtml({ title: one.username, dir: "ltr", value: one.used, fact: true }));
+    return listHtml("", [
+      rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(d.balance), fact: true }),
+      d.time_left && rowHtml({ title: "با مصرف فعلی می‌ماند", value: d.time_left, fact: true }),
+    ], "موجودی")
+      + listHtml("هزینه", (d.totals || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true })))
+      + (hours.length ? listHtml("ساعت به ساعت", hours) : `<p class="foot">در ۲۴ ساعت اخیر هزینه‌ای کم نشده است.</p>`)
+      + (d.top_users === null ? `<p class="foot">کاربران پرمصرف: پاسارگارد جواب نداد.</p>` : listHtml("کاربران پرمصرف", users));
+  }
+
   /** The reseller's own package: capacity, time, wallet, renewal and the packs they can buy. */
   function resellerSubscriptionHtml(d) {
     const notice = d.unavailable ? `<p class="lead" role="status">${badge(d.unavailable, "warn")}</p>` : "";
@@ -1824,6 +1838,7 @@
     const note = canRenew ? "با تمدید، مدت بسته اضافه و مصرف خود ادمین صفر می‌شود؛ مصرف مشتریان شما دست‌نخورده می‌ماند." : "";
     const wallet = listHtml("", [
       rowHtml({ title: "کیف پول", valueHtml: moneyHtml(d.wallet), fact: true }),
+      d.is_payg && rowHtml({ title: "گزارش مصرف", sub: "ساعت به ساعت و کاربران پرمصرف", tile: "chart", action: "res-usage" }),
       canRenew && rowHtml({ title: "مبلغ تمدید", valueHtml: moneyHtml(d.renew_total), fact: true }),
     ], "کیف پول");
     return resellerStatusCardHtml(d) + notice + `<div class="group">${buttons}${[note, d.renew_note].filter(Boolean).map((text) => `<p class="foot">${esc(text)}</p>`).join("")}</div>` + wallet
@@ -1838,6 +1853,6 @@
     validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml, planChangeListHtml, planChangeWaysHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
-    errorHtml, resellerSubscriptionHtml,
+    errorHtml, resellerSubscriptionHtml, usageReportHtml,
   });
 })(typeof window === "object" ? window : globalThis);

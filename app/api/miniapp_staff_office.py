@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import staff_errors, staff_member, valid_id
 from app.services.home_shortcuts import MAX_SHORTCUTS
-from app.services.miniapp_resellers import children_page, reseller_card, resellers_page
+from app.services.miniapp_resellers import children_page, reseller_card, reseller_usage, resellers_page
 from app.services.miniapp_shortcuts import choose_shortcuts, shortcut_choice
 
 PAGE_MAX = 100_000
@@ -34,6 +34,12 @@ def register_miniapp_staff_office(app: FastAPI, *, get_db) -> None:
         who = await staff_member(session, request)
         async with staff_errors(session, "reseller card"):
             return _no_store(await reseller_card(session, who, valid_id(reseller_id)))
+
+    @app.get("/api/mini/staff/resellers/{reseller_id}/usage")
+    async def staff_reseller_usage(reseller_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        who = await staff_member(session, request)
+        async with staff_errors(session, "reseller usage"):
+            return _no_store(await reseller_usage(session, who, valid_id(reseller_id)))
 
     @app.get("/api/mini/staff/children")
     async def staff_children(request: Request, session: AsyncSession = Depends(get_db)):

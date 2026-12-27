@@ -327,6 +327,16 @@
       });
     }
 
+    async function openResellerUsage(id, back) {
+      if (!id) return;
+      const seq = openWindow("staff-reseller-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: () => openResellerUsage(id, back), back });
+      try {
+        host.setSheetBody(seq, R.usageReportHtml(await core.api(BASE + "resellers/" + id + "/usage")));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
     function openChild(id) {
       const child = listOf("children").items.find((item) => Number(item.id) === id);
       if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
@@ -778,6 +788,7 @@
       "review-reject": (el) => pickRejectReason(idOf(el), opener()),
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
       "staff-reseller": (el) => openReseller(idOf(el), opener()),
+      "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
       "staff-child": (el) => openChild(idOf(el)),
       ...store.actions,
     };

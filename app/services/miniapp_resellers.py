@@ -20,6 +20,8 @@ from app.services.gift_codes import utc
 from app.services.miniapp_customers import NotInShop
 from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
 from app.services.miniapp_staff_actor import desk_staff
+from app.services.pasarguard import get_pg
+from app.services.payg_usage_report import NOT_PAYG, mini_usage, usage_report
 from app.services.person_tags import REPRESENTATIVE, tags_of
 from app.services.pg_admin_subscription import get_subscription
 from app.services.principal_lifecycle import PrincipalLifecycleError
@@ -104,6 +106,15 @@ async def reseller_card(session: AsyncSession, who: MiniStaff, reseller_id: int)
         "ends_at": _iso(package.expires_at) if package else None, "bot": (profile.bot_username or "") if profile else "",
         "pg_username": username,
     }
+
+
+async def reseller_usage(session: AsyncSession, who: MiniStaff, reseller_id: int) -> dict[str, Any]:
+    """The usage report of one representative that pays by use, for the platform's admin."""
+    _require_admin(who)
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(reseller_id)))
+    if profile is None or not is_payg(profile):
+        raise NotInShop(NOT_PAYG)
+    return mini_usage(await usage_report(session, profile, get_pg()))
 
 
 def _child_item(card: ChildCard) -> dict[str, Any]:
