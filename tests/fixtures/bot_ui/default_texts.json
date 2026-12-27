@@ -40,6 +40,7 @@
   "billing_price_notice": "1",
   "billing_price_per_gb": "0",
   "billing_tick_minutes": "15",
+  "billing_usage_cap": "1",
   "billing_usage_on_credit": "0",
   "billing_warn_hours": "24",
   "bot_tg_description": "",
