@@ -105,6 +105,7 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
+from app.services.payg_settings import BOT_FIELDS as PAYG_NOTICE_BOT_FIELDS
 from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
@@ -547,7 +548,7 @@ SECTIONS: dict[str, dict] = {
                 ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
                 ("billing_on_empty", "رفتار اتمام موجودی", "select"),
                 ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
-                ("billing_price_notice", "خبر تغییر نرخ به نماینده", "toggle"),
+                *PAYG_NOTICE_BOT_FIELDS,
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
             ]),
             ("payg_credit", "مهلت اعتبار PAYG", [

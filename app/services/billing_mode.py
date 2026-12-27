@@ -133,6 +133,7 @@ def apply_mode_fields(
     profile.billing_mode = new_mode
     profile.billing_low_warned_at = None
     profile.billing_low_warned_level = None
+    profile.billing_warned_hours = None
     profile.billing_tick_issue = None
     if new_mode == BILLING_MODE_PAYG:
         profile.billing_watermark_bytes = int(watermark_bytes or 0)

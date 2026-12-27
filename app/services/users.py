@@ -58,6 +58,7 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.payg_settings import PAYG_NOTICE_DEFAULTS, WEB_FIELDS as PAYG_NOTICE_FIELDS
 from app.services.plan_change_settings import PLAN_CHANGE_DEFAULTS, WEB_FIELDS as PLAN_CHANGE_FIELDS
 from app.services.renewal_category_settings import (
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
@@ -1390,7 +1391,7 @@ DEFAULT_SETTINGS = {
     "billing_low_balance": "10000",
     "billing_on_empty": "block_provision",
     "billing_usage_on_credit": "0",
-    "billing_price_notice": "1",
+    **PAYG_NOTICE_DEFAULTS,
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1797,12 +1798,7 @@ SETTING_GROUPS = {
             "toggle",
             "با خالی شدن کیف پول، مصرف از خط اعتبار کم می‌شود",
         ),
-        (
-            "billing_price_notice",
-            "خبر تغییر نرخ به نماینده",
-            "toggle",
-            "با تغییر قیمت بسته یا نرخ اختصاصی، نرخ قبلی و جدید می‌رود",
-        ),
+        *PAYG_NOTICE_FIELDS,
         (
             "billing_tick_minutes",
             "بازه شارژ خودکار (دقیقه)",

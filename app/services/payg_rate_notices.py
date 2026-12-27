@@ -25,13 +25,13 @@ from app.services.billing_alerts import notify_reseller
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
 from app.services.payg_pricing import PaygPriceError, PaygRates, child_plan_id_of, rates_from_plan
+from app.services.payg_settings import PRICE_NOTICE
 from app.services.shop_payg_prices import PACKAGE_PRICES, PRICE_LABELS, priced_fields, prices_of_shops
 from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.users import get_setting, on
 
 logger = logging.getLogger(__name__)
 
-SETTING_PRICE_NOTICE = "billing_price_notice"
 SETTLE = timedelta(minutes=2)
 SHOPS_PER_READ = 500
 NOTICES_PER_RUN = 20
@@ -55,7 +55,7 @@ class ShopRates:
 
 
 async def notices_enabled(session: AsyncSession) -> bool:
-    return on(await get_setting(session, SETTING_PRICE_NOTICE, "1")) and await is_billing_enabled(session)
+    return on(await get_setting(session, PRICE_NOTICE, "1")) and await is_billing_enabled(session)
 
 
 async def _price_lists(session: AsyncSession, model: type, ids: set[int]) -> dict[int, PaygRates]:
