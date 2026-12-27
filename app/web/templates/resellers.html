@@ -285,6 +285,12 @@
             </select>
             <small class="muted">بدون نقش: نقش آمادهٔ نماینده</small>
           </label>
+          {% if can_set_own_price %}
+          <label class="form-field">نرخ اختصاصی هر گیگ
+            <span class="ds-unit"><input name="own_price_per_gb" type="number" data-money min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+            <small class="muted">فقط برای بستهٔ مصرفی؛ خالی: قیمت بسته</small>
+          </label>
+          {% endif %}
           <div class="ui-switch-list">
             {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
           </div>

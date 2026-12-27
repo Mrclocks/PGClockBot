@@ -76,6 +76,7 @@ from app.api.setup_pages import register_setup_pages
 from app.api.setup_migration_pages import is_migration_sender, register_setup_migration_pages
 from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
+from app.api.shop_payg_price_pages import register_shop_payg_price_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
@@ -1725,6 +1726,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_pg_panel_access_pages(app, require_admin=require_admin, get_db=get_db)
     register_payg_charge_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
+    register_shop_payg_price_pages(app, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_referral_gift_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)

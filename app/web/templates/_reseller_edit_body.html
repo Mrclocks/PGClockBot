@@ -324,7 +324,7 @@
       <strong><span dir="ltr">{{ (wallet_balance or user.wallet_balance or 0) | money }}</span> تومان</strong>
     </div>
     <div class="stat">
-      <div class="stat-top"><span>نرخ پلن</span></div>
+      <div class="stat-top"><span>نرخ هر گیگ</span></div>
       <strong class="num-ratio"><span dir="ltr">{{ (billing_rate or 0) | money }}</span> تومان / گیگ</strong>
     </div>
     <div class="stat">
@@ -333,6 +333,39 @@
     </div>
   </div>
   <p class="muted payg-help">هزینهٔ ترافیک هم از همین کیف پول کم می‌شود.</p>
+  {% if own_prices and own_prices.fields %}
+  {% if own_prices.can_edit %}
+  <h4 class="edit-section-sub">نرخ اختصاصی</h4>
+  <form method="post" action="/resellers/{{ user.id }}/payg-prices" class="form-stack">
+    <div class="ds-grid-2">
+      {% for field in own_prices.fields %}
+      <label class="form-field">{{ field.label }}
+        <span class="ds-unit"><input name="own_{{ field.name }}" type="number" data-money min="1" inputmode="numeric" dir="ltr" value="{{ field.value if field.value is not none else '' }}" /><span class="ds-unit-label">تومان</span></span>
+        <small class="muted">خالی: قیمت بسته{% if field.package is none %} (ممنوع){% else %}، <span dir="ltr">{{ field.package | money }}</span>{% endif %}</small>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted payg-help">{% if own_prices.bills_usage %}مصرف قبل از تغییر با نرخ قبلی حساب می‌شود.{% else %}از فروش بعدی حساب می‌شود.{% endif %}</p>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ نرخ</button></div>
+  </form>
+  {% endif %}
+  {% if own_prices.history %}
+  <div class="wallet-tx-block">
+    <header class="edit-section-head"><h4 class="edit-section-sub">تغییرهای نرخ</h4></header>
+    <ul class="wallet-tx-list">
+      {% for change in own_prices.history %}
+      <li class="wallet-tx-item">
+        <div class="wallet-tx-main"><span class="muted wallet-tx-reason">{{ change.text }}</span></div>
+        <div class="wallet-tx-side">
+          <span class="mono muted" dir="ltr">{{ change.created_at | date if change.created_at else '' }}</span>
+          {% if change.changed_by %}<bdi>{{ change.changed_by }}</bdi>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% endif %}
   {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
   {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup',
        'موجودی این نماینده تغییر کند؟ اگر صفر شود، سرویس همهٔ کاربرانش همان لحظه قطع می‌شود.',
