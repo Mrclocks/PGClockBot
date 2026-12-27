@@ -23,6 +23,7 @@ from app.services.package_offers import (
     unused_percent,
     upgrade_offers,
 )
+from app.services.paid_order_mark import mark_order_applied, unmark_order_applied
 from app.services.pg_admin_subscription import (
     EXTRA_GB,
     EXTRA_KINDS,
@@ -96,11 +97,12 @@ def _raise_base(sub: PgAdminSubscription, target: ResellerPlan, paid: int) -> No
 
 
 async def raise_in_period(
-    session: AsyncSession, *, sub: PgAdminSubscription, target: ResellerPlan, payer: BotUser | None, amount: int
+    session: AsyncSession, *, sub: PgAdminSubscription, target: ResellerPlan, payer: BotUser | None, amount: int,
+    order_id: int | None = None,
 ) -> list[str]:
     """Give ``target``'s capacity for the rest of the period; the clock and the usage stay. Returns warnings.
 
-    ``payer`` is charged ``amount`` from the wallet; without one the amount was collected already.
+    ``payer`` is charged ``amount`` from the wallet; without one the paid order ``order_id`` collected it.
     """
     from app.services.pasarguard import get_pg
 
@@ -120,6 +122,7 @@ async def raise_in_period(
         await debit_wallet(
             session, payer, amount, reason=f"reseller_upgrade:{uname}:g{sub.renew_generation}", commit=False,
         )
+    await mark_order_applied(session, order_id)
     snapshot = _RenewSnapshot.of(sub)
     _raise_base(sub, target, amount)
     old_plan = await _move_profile_to_plan(session, uname, int(target.id))
@@ -132,6 +135,7 @@ async def raise_in_period(
     except _RenewRefused:
         if old_plan is not None:
             await _move_profile_to_plan(session, uname, old_plan)
+        await unmark_order_applied(session, order_id)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     await session.commit()
@@ -167,8 +171,9 @@ async def upgrade_package(
     way: str,
     agreed_amount: int | None = None,
     collected: int | None = None,
+    order_id: int | None = None,
 ) -> dict:
-    """Move up to ``plan_id`` once per shown page, from the wallet or with ``collected`` of a paid order.
+    """Move up to ``plan_id`` once per shown page, from the wallet or with ``collected`` of the paid order ``order_id``.
 
     ``agreed_amount`` is the price the page showed: a higher one is refused, never charged. A paid order
     keeps its frozen amount.
@@ -197,7 +202,7 @@ async def upgrade_package(
         if agreed_amount is not None and amount > int(agreed_amount):
             raise ValueError(PRICE_CHANGED)
     if way == WAY_DIFFERENCE:
-        warnings = await raise_in_period(session, sub=sub, target=target, payer=payer, amount=amount)
+        warnings = await raise_in_period(session, sub=sub, target=target, payer=payer, amount=amount, order_id=order_id)
         result = {"amount": amount, "expires_at": sub.expires_at, "warnings": warnings, "in_period": True}
         result["has_children"] = bool(await child_admins_of(session, uname))
     else:

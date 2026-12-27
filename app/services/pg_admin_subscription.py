@@ -50,6 +50,7 @@ from app.services.hand_added import (
     with_added,
 )
 from app.services.org_principals import DEPTH_TWO
+from app.services.paid_order_mark import mark_order_applied, unmark_order_applied
 from app.services.renewal_carry import plan_carries_unused
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_shares import (
@@ -1235,6 +1236,7 @@ async def renew_subscription(
     moving: bool = False,
     collected: int = 0,
     fresh: FreshStart | None = None,
+    order_id: int | None = None,
 ) -> dict[str, Any]:
     """Start the plan's next period: extend the time, refill the admin's volume, reopen access.
 
@@ -1245,8 +1247,8 @@ async def renew_subscription(
     priced, so a panel that cannot be read stops the renewal before the charge. The volume the period
     did not use is carried over when the package says so. A customer's usage is never reset. A plan with no
     period cannot be renewed: it changes only through a pack or by moving to it (``moving``), and
-    moving to it neither extends the time nor refills the volume. ``collected`` is what a paid order already
-    took for this period. ``fresh`` starts the period now at its own price, with no time or volume carried.
+    moving to it neither extends the time nor refills the volume. ``collected`` is what the paid
+    order ``order_id`` already took for this period. ``fresh`` starts the period now at its own price, with no time or volume carried.
     """
     from app.services.pasarguard import get_pg
     from app.services.wallet import debit_wallet
@@ -1290,6 +1292,7 @@ async def renew_subscription(
         await debit_wallet(
             session, payer, amount, reason=f"reseller_renew:{sub.pg_username}:g{sub.renew_generation}", commit=False,
         )
+    await mark_order_applied(session, order_id)
     snapshot = _RenewSnapshot.of(sub)
     _extend_period(
         sub, plan, _utcnow(), moving=moving, carried_gb=carried_gb, starts_now=fresh is not None,
@@ -1305,6 +1308,7 @@ async def renew_subscription(
     except _RenewRefused:
         if old_profile_plan is not None:
             await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
+        await unmark_order_applied(session, order_id)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     if timed:
