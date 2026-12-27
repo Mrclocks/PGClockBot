@@ -47,6 +47,7 @@ def heavy_setting_note(key: str) -> str:
 JOB_LABELS: dict[str, str] = {
     "representative_families": "نمایندگان و زیرنماینده‌ها",
     "billing_tick": "صورت‌حساب مصرفی نماینده‌ها",
+    "payg_rate_notices": "خبر تغییر قیمت مصرفی",
     "credit_cycle": "دورهٔ اعتبار نماینده‌ها",
     "cashback_mature": "آزادسازی کش‌بک",
     "referral_reward_mature": "واریز پاداش درصدی معرف",
