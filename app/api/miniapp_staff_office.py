@@ -10,7 +10,6 @@ from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import staff_errors, staff_member, valid_id
 from app.services.home_shortcuts import MAX_SHORTCUTS
 from app.services.miniapp_resellers import (
-    children_page,
     forgive_reseller_usage,
     remove_reseller_cap,
     reseller_card,
@@ -69,12 +68,6 @@ def register_miniapp_staff_office(app: FastAPI, *, get_db) -> None:
         who = await staff_member(session, request, fresh=True)
         async with staff_errors(session, "remove usage cap"):
             return _no_store({"changed": await remove_reseller_cap(session, who, valid_id(reseller_id))})
-
-    @app.get("/api/mini/staff/children")
-    async def staff_children(request: Request, session: AsyncSession = Depends(get_db)):
-        who = await staff_member(session, request)
-        async with staff_errors(session, "sub-representatives"):
-            return _no_store(await children_page(session, who))
 
     @app.get("/api/mini/staff/shortcuts")
     async def staff_shortcuts(request: Request, session: AsyncSession = Depends(get_db)):

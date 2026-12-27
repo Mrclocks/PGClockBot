@@ -24,7 +24,10 @@
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
       icon: "store", empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "store", empty: "هنوز زیرمجموعه‌ای ندارید." },
+    children: {
+      view: "customers", url: BASE + "children", next: (list) => ({ page: list.page + 1 }), rows: root.PGMini.children.rowsHtml,
+      icon: "store", empty: "هنوز زیرمجموعه‌ای ندارید.", more: "زیرمجموعه‌های بیشتر",
+    },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
       search: "نام یا مبلغ", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
@@ -114,9 +117,11 @@
       if (!list.data) return R.loadingHtml(3);
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
       const line = SORTED[name] ? P.countLineHtml(`${num(list.total)} ${SORTED[name]}`, pickLabel(list, "sorts", "sort"))
-        : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`) : "";
-      if (!list.items.length) return R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
-      return `<div class="group">${line}${spec.rows(list.items)}</div>`
+        : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`)
+          : name === "children" ? P.countLineHtml(`${num(list.total)}${list.data.limit ? ` از ${num(list.data.limit)}` : ""} زیرمجموعه`) : "";
+      const closed = list.data.closed ? R.noteHtml(list.data.closed) : "";
+      if (!list.items.length) return closed + R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
+      return closed + `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
     }
 
@@ -356,11 +361,6 @@
     function removeCap(trigger) {
       if (!desk.usage) return undefined;
       return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
-    }
-
-    function openChild(id) {
-      const child = listOf("children").items.find((item) => Number(item.id) === id);
-      if (child) openWindow("staff-child", "زیرمجموعه", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
     }
 
     async function openOrdersOf(id, back) {
@@ -796,8 +796,10 @@
       desk.form.draw();
     }
 
+    const kit = { host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form };
+    const children = root.PGMini.createChildrenDesk(kit);
     const store = root.PGMini.createStoreDesk({
-      host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form,
+      ...kit,
       webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
     });
 
@@ -856,7 +858,7 @@
       "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
       "staff-forgive": (el) => forgiveUsage(el),
       "staff-cap-off": (el) => removeCap(el),
-      "staff-child": (el) => openChild(idOf(el)),
+      ...children.actions,
       ...store.actions,
     };
 
@@ -864,7 +866,7 @@
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
       "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-move": withButton(submitPlan), "staff-void": withButton(submitVoid),
-      ...Object.fromEntries(Object.entries(store.forms).map(([name, submit]) => [name, withButton(submit)])),
+      ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms }).map(([name, submit]) => [name, withButton(submit)])),
     };
 
     const inputs = { "staff-search": typeSearch, "staff-form": typeForm };
@@ -883,6 +885,7 @@
       desk.cards.clear();
       desk.services.clear();
       desk.resellers.clear();
+      children.forget();
       store.forget();
     }
 
@@ -897,6 +900,10 @@
     }
 
     function addButtonHtml() {
+      if (desk.peopleTab === "children") {
+        const { data } = listOf("children");
+        return data && !data.closed ? R.headButtonHtml("plus", "زیرمجموعهٔ جدید", "staff-child-new") : "";
+      }
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 

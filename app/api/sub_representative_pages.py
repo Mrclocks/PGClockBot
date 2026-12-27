@@ -16,17 +16,15 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
-from app.services.bot_links import bot_deep_link
-from app.services.numbers import parse_bounded_int
 from app.services.db_safe import rollback_quiet
+from app.services.delete_reason import extract_delete_reason
 from app.services.formatting import format_number
 from app.services.list_query import normalize_search_q
-from app.services.miniapp_main_app import platform_bot_username
-from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
-from app.services.pg_panel_access import pg_login_open
+from app.services.notifications import actor_label_from_staff
+from app.services.numbers import parse_bounded_int
+from app.services.owner_telegram_link import OwnerLinkError
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
@@ -36,9 +34,10 @@ from app.services.principal_child_provisioning import (
 from app.services.principal_l2_lifecycle import PrincipalLifecycleError
 from app.services.representative_group_roles import PICK_ONE, GroupError
 from app.services.representative_groups import GroupAccess
+from app.services.representative_login import LINK_MINUTES, login_card
 from app.services.representative_rights import staff_may_create_children
 from app.services.representative_shares import ShareError
-from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
+from app.services.shop_closing import with_note
 from app.services.users_page import parse_page
 
 logger = logging.getLogger(__name__)
@@ -49,6 +48,7 @@ CARD_URL = BASE_URL + "/{principal_id}"
 ID_MAX = 2**31 - 1
 # The service sets the real ceilings; this only keeps absurd input away from it.
 NUMBER_MAX = 10**9
+REASON_MAX = 300
 
 BAD_NUMBER = "حجم، تعداد کاربر و زمان باید عدد صحیح باشند"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
@@ -60,6 +60,7 @@ END_SAVED = "زمان ذخیره شد"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
 PENDING = "پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند"
+REMOVED = "زیرمجموعه حذف شد"
 TURNED_ON = "زیرمجموعه فعال شد؛ اگر رمز پاسارگارد لازم دارد «رمز تازه» بسازید"
 TURNED_OFF = "زیرمجموعه غیرفعال شد و ورودش بسته شد؛ سرویس مشتریانش وصل می‌ماند"
 
@@ -144,19 +145,8 @@ async def _login_page(
     *, render: Callable, note: str = "",
 ) -> Response:
     """Show the new login once; nothing here is stored in the browser or a proxy."""
-    family = await desk.managed_family(session, staff, principal_id)
-    card = await desk.child_card(session, family)
-    principal = await session.get(OrgPrincipal, principal_id)
-    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
-    issued = None if card.has_telegram else await desk.telegram_link(session, staff, principal_id)
     response = render(request, "sub_representative_login.html", {
-        "staff": staff,
-        "username": login[0],
-        "password": login[1],
-        "web_url": await get_reseller_panel_base_url(session),
-        "pg_url": await get_reseller_pg_panel_base_url(session) if pg_login_open(profile) else "",
-        "telegram_url": bot_deep_link(platform_bot_username(), issued.start_payload) if issued else "",
-        "link_minutes": int(LINK_TTL.total_seconds() // 60),
+        "staff": staff, "login": await login_card(session, staff, principal_id, login), "link_minutes": LINK_MINUTES,
         "note": note,
     })
     response.headers["Cache-Control"] = "no-store"
@@ -254,7 +244,7 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         return render(request, "_sub_representative_card.html", {
             "staff": staff, "child": card, "room": room, "room_error": room_error,
             "groups": groups, "groups_error": groups_error, "offer": offer,
-            "permissions": await desk.permissions_of(session, family),
+            "permissions": await desk.permissions_of(session, family), "remove_effect": desk.REMOVE_EFFECT,
             "wallet": "کیف پول نمایندهٔ بالادست" if is_explicit_owner_staff(staff) else "کیف پول شما",
         })
 
@@ -342,6 +332,21 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
             return await _login_page(request, session, staff, principal_id, login, render=render)
 
         return await _guarded(session, renew(), what="login")
+
+    @app.post(CARD_URL + "/delete")
+    async def remove(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        reason = extract_delete_reason(await request.form())[:REASON_MAX]
+
+        async def delete() -> Response:
+            moved = await desk.remove_child(
+                session, staff, principal_id, reason=reason, actor=actor_label_from_staff(staff),
+            )
+            return _back(ok=with_note(REMOVED, moved))
+
+        return await _guarded(session, delete(), what="removal")
 
     @app.post(CARD_URL + "/{state}")
     async def switch(

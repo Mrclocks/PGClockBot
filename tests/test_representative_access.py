@@ -91,7 +91,7 @@ class ScopeTests(DeskCase):
         for member, expected in ((self.parent, ["sub"]), (self.stranger, [])):
             staff = await self.staff(member)
             async with self.Session() as session:
-                self.assertEqual([c.username for c in await desk.list_children(session, staff)], expected)
+                self.assertEqual([c.username for c in (await desk.children_page(session, staff, page=1)).cards], expected)
 
     async def test_a_parent_cannot_be_managed_as_a_child(self) -> None:
         staff = await self.staff(self.parent)

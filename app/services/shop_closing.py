@@ -61,7 +61,7 @@ PANEL_MSG = (
     "چند لحظهٔ دیگر دوباره تلاش کنید تا ادامه پیدا کند."
 )
 NOT_BACK_ON_MSG = "پاسارگارد روشن شدن چند مشتری را تأیید نکرد؛ نمایندگی حذف نشد. دوباره تلاش کنید."
-STILL_SELLING_MSG = "هنگام انتقال، کاربر تازه‌ای در پنل این نماینده ساخته شد؛ نمایندگی حذف نشد. دوباره تلاش کنید."
+STILL_SELLING_MSG = "هنگام انتقال، کاربر تازه‌ای در پنل این فروشگاه ساخته شد؛ نمایندگی حذف نشد. دوباره تلاش کنید."
 
 _closing = asyncio.Lock()
 
@@ -81,8 +81,11 @@ class HandedOver:
                 "moved_to_parent": self.receiver.admin if self.receiver else None}
 
 
-def handed_over_note(info: dict[str, Any]) -> str:
-    """One sentence for the person who removed the representative; empty when there was nothing to hand over."""
+def handed_over_note(info: dict[str, Any], *, to_reader: bool = False) -> str:
+    """One sentence for the person who removed the representative; empty when there was nothing to hand over.
+
+    ``to_reader``: the parent itself reads it.
+    """
     services, amount = int(info.get("moved_services") or 0), int(info.get("moved_wallet_amount") or 0)
     parts = []
     if services:
@@ -91,8 +94,9 @@ def handed_over_note(info: dict[str, Any]) -> str:
         parts.append(f"{amount:,} تومان کیف پول مشتری‌ها")
     if not parts:
         return ""
-    settle = "؛ مبلغ کیف پول‌ها را با نماینده تسویه کنید" if amount else ""
-    where = "به نمایندهٔ بالادستش رسید" if info.get("moved_to_parent") else "به فروشگاه اصلی آمد"
+    settle = "؛ مبلغ کیف پول‌ها را با او تسویه کنید" if amount else ""
+    receiver = "به شما رسید" if to_reader else "به نمایندهٔ بالادستش رسید"
+    where = receiver if info.get("moved_to_parent") else "به فروشگاه اصلی آمد"
     return f"{' و '.join(parts)} {where}{settle}"
 
 
@@ -136,11 +140,11 @@ async def _assert_nothing_waits(session: AsyncSession, shops: Iterable[_Shop]) -
         payments, orders = await open_work(session, shop.shop_id)
         if payments:
             raise ShopNotClosed(
-                f"{payments:,} پرداخت مشتری‌های این نماینده منتظر تأیید است؛ اول تأیید یا ردشان کنید، بعد حذف کنید."
+                f"{payments:,} پرداخت مشتری‌های این فروشگاه منتظر تأیید است؛ اول تأیید یا ردشان کنید، بعد حذف کنید."
             )
         if orders:
             raise ShopNotClosed(
-                f"{orders:,} سفارش پرداخت‌شدهٔ این نماینده هنوز تحویل نشده است؛ اول تکلیفشان را روشن کنید، بعد حذف کنید."
+                f"{orders:,} سفارش پرداخت‌شدهٔ این فروشگاه هنوز تحویل نشده است؛ اول تکلیفشان را روشن کنید، بعد حذف کنید."
             )
 
 

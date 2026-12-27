@@ -1,7 +1,6 @@
-"""The representatives in the Mini App: the admin's resellers, and a level-1 reseller's own sub-representatives.
+"""The platform's representatives in the Mini App; a representative's own ones are in ``miniapp_children``.
 
-Read only: a reseller's purse and access are changed on their customer card, and permissions, packages and shares in
-the web panel.
+A reseller's purse and access are changed on their customer card, and permissions and packages in the web panel.
 """
 
 from __future__ import annotations
@@ -28,8 +27,6 @@ from app.services.payg_usage_cap import clear_cap
 from app.services.payg_usage_report import NOT_PAYG, mini_usage, usage_report
 from app.services.person_tags import REPRESENTATIVE, tags_of
 from app.services.pg_admin_subscription import get_subscription
-from app.services.principal_lifecycle import PrincipalLifecycleError
-from app.services.representative_desk import ChildCard, list_children
 from app.services.representative_shares import total_of
 from app.services.reseller_list import RESELLER_SORT_OPTIONS, ResellerRow, reseller_figures, reseller_page
 
@@ -139,23 +136,3 @@ async def forgive_reseller_usage(session: AsyncSession, who: MiniStaff, reseller
 
 async def remove_reseller_cap(session: AsyncSession, who: MiniStaff, reseller_id: int) -> bool:
     return await clear_cap(session, await _payg_shop_of_owner(session, who, reseller_id), by_owner=True)
-
-
-def _child_item(card: ChildCard) -> dict[str, Any]:
-    kind, words = card.status
-    return {
-        "id": card.shop_id, "name": card.name, "username": card.username, "gigabytes": card.share.gb, "users": card.share.users,
-        "sold": card.sold_gb, "is_payg": card.is_payg, "state": "" if kind == "ok" else words,
-        "tone": {"rejected": "danger", "warn": "warn", "pending": "warn"}.get(kind, ""), "refusal": card.refusal or "",
-        "ends_at": _iso(card.ends_at),
-    }
-
-
-async def children_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
-    """The sub-representatives of the signed-in representative, newest first."""
-    if who.shop_id is None:
-        raise StaffDenied(NO_PERMISSION)
-    try:
-        return {"items": [_child_item(card) for card in await list_children(session, await desk_staff(session, who))]}
-    except PrincipalLifecycleError as exc:
-        raise StaffDenied(exc.message) from None

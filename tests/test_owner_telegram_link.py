@@ -22,13 +22,20 @@ from app.api.reseller_owner_link_pages import register_reseller_owner_link_pages
 from app.bot.handlers.owner_telegram_link import link_owner_account
 from app.db.models import (
     BotUser,
+    BotUserShop,
+    ChargeCode,
+    ChargeCodeRedemption,
     Order,
     OrderStatus,
     OwnerTelegramLink,
+    Payment,
     PgAdminOwnerAccount,
     ResellerProfile,
+    RewardGrant,
+    ShopPoints,
     ShopWallet,
     Ticket,
+    WalletTransaction,
 )
 from app.services import owner_telegram_link as link
 from app.services.reseller_access import load_reseller_capacity_actor
@@ -206,48 +213,64 @@ class RedeemTests(OwnerLinkCase):
                 await self.redeem(issued.token, bad)
         self.assertEqual(await self.link_count(), 1)
 
-    async def test_an_account_with_an_order_keeps_its_data_and_the_link_stays_usable(self) -> None:
-        await self.add_account(601)
+    async def test_an_account_with_history_brings_it_along(self) -> None:
+        await self.add_account(601, wallet_balance=700, points_balance=5)
+        await self.add_account(602, REAL_TG + 602, referred_by_id=601)
         async with self.Session() as session:
-            session.add(Order(user_id=601, amount=1000, status=OrderStatus.DELIVERED.value))
+            session.add_all([
+                Order(user_id=601, amount=1000, status=OrderStatus.DELIVERED.value),
+                Ticket(user_id=601, subject="help"),
+                ShopWallet(user_id=601, reseller_id=OTHER_SHOP, balance=40),
+                ShopPoints(user_id=601, reseller_id=OTHER_SHOP, balance=3),
+                BotUserShop(bot_user_id=601, shop_id=OTHER_SHOP),
+                RewardGrant(user_id=602, source_user_id=601, shop_id=0, kind="wallet", source="referral", amount=1,
+                            issue_key="g1", available_at=NOW, expires_at=NOW + timedelta(days=9)),
+            ])
+            await session.commit()
+        linked = await self.redeem((await self.issue()).token)
+        self.assertEqual(linked.retired_user_id, 601)
+        owner, old = await self.user(SHOP), await self.user(601)
+        self.assertEqual((owner.telegram_id, owner.wallet_balance, owner.points_balance), (REAL_TG, 700, 5))
+        self.assertEqual((old.wallet_balance, old.points_balance), (0, 0))
+        # Links they already shared still lead to them.
+        self.assertEqual((owner.referral_code, old.referral_code), ("u-601", "shop-a"))
+        async with self.Session() as session:
+            for model in (Order, Ticket):
+                self.assertEqual(await session.scalar(select(model.user_id)), SHOP)
+            for model, balance in ((ShopWallet, 40), (ShopPoints, 3)):
+                self.assertEqual(await session.scalar(select(model.balance).where(model.user_id == SHOP)), balance)
+                self.assertEqual(await session.scalar(select(model.balance).where(model.user_id == 601)), 0)
+            self.assertEqual(await session.scalar(select(BotUserShop.bot_user_id)), SHOP)
+            self.assertEqual(await session.scalar(select(RewardGrant.source_user_id)), SHOP)
+            # The ledger still explains the balance: everything that came and went is on one account.
+            rows = (await session.scalars(select(WalletTransaction).where(WalletTransaction.user_id == SHOP))).all()
+            self.assertEqual(sum(row.amount for row in rows), 0)
+        self.assertEqual((await self.user(602)).referred_by_id, SHOP)
+
+    async def test_an_account_with_work_on_its_way_waits(self) -> None:
+        await self.add_account(601, wallet_balance=700)
+        async with self.Session() as session:
+            session.add(Payment(id=9, user_id=601, amount=10, method="card", status="pending", receipt_file_id="r"))
             await session.commit()
         issued = await self.issue()
-        with self.assertRaisesRegex(link.OwnerLinkError, "سابقه"):
+        with self.assertRaisesRegex(link.OwnerLinkError, "باز"):
             await self.redeem(issued.token)
-        self.assertEqual((await self.user(601)).telegram_id, REAL_TG)
+        self.assertEqual(((await self.user(601)).telegram_id, (await self.user(601)).wallet_balance), (REAL_TG, 700))
         self.assertLess((await self.user(SHOP)).telegram_id, 0)
         self.assertEqual(await self.link_count(), 1)
-        await self.redeem(issued.token, OTHER_TG)
-        self.assertEqual((await self.user(SHOP)).telegram_id, OTHER_TG)
 
-    async def test_money_points_shop_wallets_and_referrals_count_as_history(self) -> None:
-        cases = {
-            602: {"wallet_balance": 10},
-            603: {"points_balance": 5},
-        }
-        for user_id, fields in cases.items():
-            await self.add_account(user_id, REAL_TG + user_id, **fields)
-        await self.add_account(604, REAL_TG + 604)
-        await self.add_account(605, REAL_TG + 605)
+    async def test_a_record_both_accounts_have_refuses_the_whole_move(self) -> None:
+        await self.add_account(601, wallet_balance=700)
         async with self.Session() as session:
-            session.add(ShopWallet(user_id=604, reseller_id=OTHER_SHOP, balance=1))
-            session.add(BotUser(id=606, telegram_id=REAL_TG + 606, referral_code="u-606", role="user",
-                                referred_by_id=605))
+            code = ChargeCode(code="GIFT", amount=1)
+            session.add(code)
+            await session.flush()
+            session.add_all([ChargeCodeRedemption(code_id=code.id, user_id=uid) for uid in (601, SHOP)])
             await session.commit()
-        for user_id in (602, 603, 604, 605):
-            issued = await self.issue()
-            with self.assertRaisesRegex(link.OwnerLinkError, "سابقه"):
-                await self.redeem(issued.token, REAL_TG + user_id)
-            self.assertEqual((await self.user(user_id)).telegram_id, REAL_TG + user_id)
-
-    async def test_any_other_record_such_as_a_ticket_counts_as_history(self) -> None:
-        await self.add_account(608)
-        async with self.Session() as session:
-            session.add(Ticket(user_id=608, subject="help"))
-            await session.commit()
-        with self.assertRaisesRegex(link.OwnerLinkError, "سابقه"):
+        with self.assertRaisesRegex(link.OwnerLinkError, "منتقل نمی‌شود"):
             await self.redeem((await self.issue()).token)
-        self.assertEqual((await self.user(608)).telegram_id, REAL_TG)
+        self.assertEqual(((await self.user(601)).telegram_id, (await self.user(601)).wallet_balance), (REAL_TG, 700))
+        self.assertEqual((await self.user(SHOP)).wallet_balance, 0)
 
     async def test_another_shop_owner_admin_or_blocked_account_is_refused(self) -> None:
         issued = await self.issue()

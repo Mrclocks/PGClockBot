@@ -15,31 +15,38 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, start_wizard, whole_number
+from app.bot.form_wizard import (
+    REQUEST_KEY,
+    BotContext,
+    Choice,
+    Step,
+    Wizard,
+    register_wizard,
+    start_wizard,
+    whole_number,
+)
 from app.bot.nav_input import UNLIMITED_ANSWER, zero_answer
 from app.bot.sub_representative_entries import PANEL_CALLBACK
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile
+from app.db.models import BotUser
 from app.services import representative_desk as desk
-from app.services.bot_links import bot_deep_link
 from app.services.date_display import format_date
+from app.services.delete_reason import delete_reason_too_short
 from app.services.formatting import format_number, format_toman
-from app.services.miniapp_main_app import platform_bot_username
-from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
-from app.services.pg_panel_access import pg_login_open
-from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
 from app.services.prepaid_shares import PrepaidOffer
+from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_child_period import MAX_DAYS
 from app.services.representative_groups import GroupsChanged
+from app.services.representative_login import LINK_MINUTES, login_card, telegram_url
 from app.services.representative_rights import NOT_IN_PACKAGE, staff_may_create_children, staff_may_manage_children
 from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
 from app.services.representative_shares import ShareError
 from app.services.representative_unification import shop_owner_staff
-from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
 
 logger = logging.getLogger(__name__)
 
 USERNAME_MAX = 64
+REASON_MAX = 300
 PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
 NO_GROUP_CHOICE = "گروه‌ها از پاسارگارد خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گروه دیگری برای انتخاب نیست"
@@ -68,34 +75,24 @@ async def _manager(session: AsyncSession, context: BotContext) -> dict[str, Any]
 
 async def telegram_text(session: AsyncSession, staff: Mapping[str, Any], principal_id: int) -> str:
     """A fresh link that makes whoever opens it the owner of this shop in Telegram."""
-    issued = await desk.telegram_link(session, staff, principal_id)
-    url = bot_deep_link(platform_bot_username(), issued.start_payload)
-    if url is None:
-        raise ValueError("نام ربات اصلی هنوز معلوم نیست؛ کمی بعد دوباره تلاش کنید")
-    minutes = format_number(int(LINK_TTL.total_seconds() // 60))
+    return _link_text(await telegram_url(session, staff, principal_id))
+
+
+def _link_text(url: str) -> str:
     return (
-        f"🔗 لینک اتصال تلگرام (تا {minutes} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
+        f"🔗 لینک اتصال تلگرام (تا {format_number(LINK_MINUTES)} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
         "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
     )
 
 
 async def login_text(session: AsyncSession, staff: Mapping[str, Any], principal_id: int, username: str, password: str) -> str:
     """The login card: addresses, name, password and, until Telegram is connected, the link for it."""
-    principal = await session.get(OrgPrincipal, int(principal_id))
-    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
-    web_url = await get_reseller_panel_base_url(session)
-    pg_url = await get_reseller_pg_panel_base_url(session) if pg_login_open(profile) else ""
+    card = await login_card(session, staff, principal_id, (username, password))
     lines = ["🔑 <b>اطلاعات ورود</b>", ""]
-    lines += [f"وب‌پنل: {html.escape(web_url)}"] if web_url else []
-    lines += [f"پاسارگارد: {html.escape(pg_url)}"] if pg_url else []
+    lines += [f"وب‌پنل: {html.escape(card.web_url)}"] if card.web_url else []
+    lines += [f"پاسارگارد: {html.escape(card.pg_url)}"] if card.pg_url else []
     lines += [f"نام کاربری: <code>{html.escape(username)}</code>", f"رمز: <code>{html.escape(password)}</code>", "", KEEP_SAFE]
-    card = await desk.child_card(session, await desk.managed_family(session, staff, principal_id))
-    if not card.has_telegram:
-        try:
-            lines += ["", await telegram_text(session, staff, principal_id)]
-        except (OwnerLinkError, ValueError):
-            lines += ["", "لینک تلگرام را از کارت زیرمجموعه بگیرید."]
-    return "\n".join(lines)
+    return "\n".join([*lines, "", _link_text(card.telegram_url)] if card.telegram_url else lines)
 
 
 def _username(raw: str) -> str:
@@ -304,6 +301,30 @@ PERMISSIONS_WIZARD = register_wizard(Wizard(
 END_WIZARD = register_wizard(Wizard(
     key="kidend", title="زمان زیرمجموعه", steps=(END_STEP,),
     authorize=_manager, submit=change_child_end, back=lambda _staff: PANEL_CALLBACK, labels=END_LABELS,
+))
+
+
+def _reason(raw: str) -> str:
+    reason = raw.strip()
+    if delete_reason_too_short(reason) or len(reason) > REASON_MAX:
+        raise ValueError(f"علت حذف را در ۳ تا {format_number(REASON_MAX)} حرف بنویسید.")
+    return reason
+
+
+async def _remove(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    try:
+        moved = await desk.remove_child(
+            session, staff, int(values["principal_id"]), reason=str(values["reason"]), actor=str(staff.get("username") or ""),
+        )
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    return "زیرمجموعه حذف شد." + (f" {moved}." if moved else "")
+
+
+REMOVE_WIZARD = register_wizard(Wizard(
+    key="kiddel", title="حذف زیرمجموعه", intro=desk.REMOVE_EFFECT,
+    steps=(Step("reason", "علت حذف", "علت حذف را بنویسید؛ برای خود زیرمجموعه فرستاده می‌شود.", parse=_reason),),
+    authorize=_manager, submit=_remove, back=lambda _staff: PANEL_CALLBACK,
 ))
 
 

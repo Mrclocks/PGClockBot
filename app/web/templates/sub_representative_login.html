@@ -19,17 +19,17 @@
   {% if note %}<div class="flash warn">{{ note }}</div>{% endif %}
   {% call ds_sec('ورود') %}
     <div class="form-stack magic-links-stack">
-      {% if web_url %}{{ copy_row('rep-web', 'آدرس وب‌پنل', web_url) }}{% endif %}
-      {{ copy_row('rep-user', 'نام کاربری', username) }}
-      {{ copy_row('rep-pass', 'رمز', password) }}
-      {% if pg_url %}{{ copy_row('rep-pg', 'آدرس پاسارگارد (با همین نام کاربری و رمز)', pg_url) }}{% endif %}
+      {% if login.web_url %}{{ copy_row('rep-web', 'آدرس وب‌پنل', login.web_url) }}{% endif %}
+      {{ copy_row('rep-user', 'نام کاربری', login.username) }}
+      {{ copy_row('rep-pass', 'رمز', login.password) }}
+      {% if login.pg_url %}{{ copy_row('rep-pg', 'آدرس پاسارگارد (با همین نام کاربری و رمز)', login.pg_url) }}{% endif %}
       <div class="ds-note" data-tone="danger" role="note">{{ ico('shield') }}<span>رمز فقط همین یک بار دیده می‌شود. کپی کنید و فقط برای خودش بفرستید.</span></div>
     </div>
   {% endcall %}
-  {% if telegram_url %}
+  {% if login.telegram_url %}
   {% call ds_sec('اتصال تلگرام') %}
     <div class="form-stack magic-links-stack">
-      {{ copy_row('rep-tg', 'لینک اتصال در ربات اصلی', telegram_url) }}
+      {{ copy_row('rep-tg', 'لینک اتصال در ربات اصلی', login.telegram_url) }}
       <small class="muted">زیرمجموعه تا {{ link_minutes | fa }} دقیقه با تلگرام خودش بازش کند. لینک را به کس دیگری ندهید.</small>
     </div>
   {% endcall %}

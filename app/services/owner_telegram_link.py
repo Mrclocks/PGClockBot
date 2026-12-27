@@ -18,23 +18,19 @@ import logging
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 
-from sqlalchemy import Column, delete, exists, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db import Base
 from app.db.models import (
     BotUser,
     OwnerTelegramLink,
     PgAdminOwnerAccount,
     ResellerProfile,
     Role,
-    ShopPoints,
-    ShopWallet,
 )
 from app.services.db_safe import rollback_quiet
 from app.services.platform_identity import is_synthetic_telegram_id
@@ -52,25 +48,6 @@ PURGE_LIMIT = 500
 # range of the internal ids given to shops of existing PasarGuard admins (around -2.1e15).
 RETIRED_TELEGRAM_ID_BASE = -3_000_000_000_000_000
 TELEGRAM_ID_MAX = 2**63 - 1
-# Rows that opening the bot, accepting its terms or receiving a broadcast leave behind. They carry no
-# money, service or entitlement, so an account that has only these may be retired.
-FRESH_ACCOUNT_REFERENCES: frozenset[tuple[str, str]] = frozenset({
-    ("bot_user_shops", "bot_user_id"),
-    ("terms_acceptances", "bot_user_id"),
-    ("marketing_preferences", "user_id"),
-    ("funnel_events", "user_id"),
-    ("entry_approvals", "bot_user_id"),
-    ("purchase_contacts", "user_id"),
-    ("referral_events", "referred_id"),
-    ("broadcast_unreachable", "user_id"),
-    ("broadcast_failures", "bot_user_id"),
-    ("campaign_recipients", "user_id"),
-    ("channel_post_visits", "bot_user_id"),
-    ("service_import_offer_dismissals", "user_id"),
-    # Empty purses may be created by just opening a shop; a non-zero balance is checked on its own.
-    ("shop_wallets", "user_id"),
-    ("shop_points", "user_id"),
-})
 
 ALREADY_LINKED = "این نماینده از قبل به یک حساب تلگرام وصل است؛ لینک اتصال لازم نیست."
 SHOP_NOT_FOUND = "نماینده یافت نشد."
@@ -79,10 +56,6 @@ MAIN_BOT_ONLY = "لینک اتصال حساب نماینده فقط در ربا�
 ACCOUNT_HAS_ROLE = (
     "این حساب تلگرام خودش ادمین یا نماینده است و نمی‌تواند به این فروشگاه وصل شود. "
     "با حساب تلگرام دیگری لینک را باز کنید یا با مدیر تماس بگیرید."
-)
-ACCOUNT_HAS_HISTORY = (
-    "این حساب تلگرام در ربات سابقه دارد (مثل خرید، سرویس، کیف پول، امتیاز، تیکت یا دعوت) "
-    "و برای حفظ اطلاعاتش به‌طور خودکار وصل نمی‌شود. با مدیر تماس بگیرید."
 )
 ACCOUNT_BLOCKED = "این حساب تلگرام در ربات مسدود است و نمی‌تواند وصل شود. با مدیر تماس بگیرید."
 TRY_AGAIN = "اتصال انجام نشد؛ چند ثانیه بعد دوباره لینک را باز کنید."
@@ -172,37 +145,11 @@ async def _claim_link(session: AsyncSession, token: str, now: datetime) -> int:
     return int(shop_id)
 
 
-@lru_cache(maxsize=1)
-def _history_columns() -> tuple[Column, ...]:
-    """Every foreign key column that points at ``bot_users`` and is not a fresh-account trace."""
-    found = []
-    for table in Base.metadata.tables.values():
-        for column in table.columns:
-            refs_users = any(fk.column.table.name == BotUser.__tablename__ for fk in column.foreign_keys)
-            if refs_users and (table.name, column.name) not in FRESH_ACCOUNT_REFERENCES:
-                found.append(column)
-    return tuple(found)
-
-
-async def _has_history(session: AsyncSession, user: BotUser) -> bool:
-    """True when the account owns anything a retired row would hide from its person (one query)."""
-    if int(user.wallet_balance or 0) != 0 or int(user.points_balance or 0) != 0:
-        return True
-    user_id = int(user.id)
-    checks = [exists().where(column == user_id) for column in _history_columns()]
-    checks += [
-        exists().where(model.user_id == user_id, model.balance != 0) for model in (ShopWallet, ShopPoints)
-    ]
-    return bool(await session.scalar(select(or_(*checks))))
-
-
-async def _check_can_retire(session: AsyncSession, user: BotUser) -> None:
+def _check_can_retire(user: BotUser) -> None:
     if user.role != Role.USER.value or _is_bot_admin_id(user.telegram_id):
         raise OwnerLinkError(ACCOUNT_HAS_ROLE)
     if user.is_blocked:
         raise OwnerLinkError(ACCOUNT_BLOCKED)
-    if await _has_history(session, user):
-        raise OwnerLinkError(ACCOUNT_HAS_HISTORY)
 
 
 async def _retire_account(session: AsyncSession, user: BotUser, *, shop_id: int) -> None:
@@ -240,7 +187,14 @@ async def _link(
     current = await session.scalar(select(BotUser).where(BotUser.telegram_id == telegram_id).with_for_update())
     retired_id = None
     if current is not None:
-        await _check_can_retire(session, current)
+        _check_can_retire(current)
+        # Deferred: it uses the wallet and points services, and those import the family modules that import this one.
+        from app.services.account_history_move import HistoryNotMoved, move_history
+
+        try:
+            await move_history(session, current, owner)
+        except HistoryNotMoved as exc:
+            raise OwnerLinkError(str(exc)) from exc
         await _retire_account(session, current, shop_id=shop_id)
         retired_id = int(current.id)
     owner.telegram_id = telegram_id

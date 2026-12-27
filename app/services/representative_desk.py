@@ -23,6 +23,15 @@ from app.db.models import (
     UserService,
 )
 from app.services.billing import GB, is_payg, payg_spendable_for_charges
+from app.services.child_change_notices import (
+    tell_end,
+    tell_groups,
+    tell_new_login,
+    tell_permissions,
+    tell_share,
+    tell_switched,
+)
+from app.services.delete_reason import delete_reason_too_short
 from app.services.list_query import build_list_pager, fold_search_text, ilike_pattern, list_offset
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.owner_telegram_link import IssuedLink, issue_owner_link, needs_owner_link
@@ -54,11 +63,11 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, shares_passed_on, total_of
+from app.services.resellers import notify_reseller_revoked, revoke_reseller
+from app.services.shop_closing import handed_over_note
 from app.services.user_search import bot_user_search_clause, clean_handle, folded_column
 from app.services.users_ops import days_until
 from app.services.volume_allocation import committed_by_shop
-
-LIST_LIMIT = 200
 
 TURN_OFF_EFFECT = "فروش و ورود این زیرمجموعه بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
 TURN_OFF_EFFECT_EARLIER = "ورود این زیرمجموعه بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
@@ -73,6 +82,12 @@ EARLIER_OUTSIDE = (
     "این زیرمجموعه از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از پلن بالادست کم نمی‌شود. "
     "با ذخیرهٔ حجم، از این پس سهمی از پلن بالادست می‌شود."
 )
+
+REMOVE_EFFECT = (
+    "پنل، ربات و ورود این زیرمجموعه حذف می‌شود و برگشت ندارد. مشتریان، سرویس‌ها و کیف پولشان بدون تغییر به "
+    "نمایندهٔ بالادست می‌رسند و حجم مصرف‌نشده آزاد می‌شود."
+)
+REASON_NEEDED = "علت حذف را بنویسید (حداقل ۳ کاراکتر)؛ برای خود زیرمجموعه فرستاده می‌شود"
 
 LOGIN_CLOSED_LATER = "غیرفعال شد. پاسارگارد پاسخ نداد؛ بستن ورود او به پاسارگارد خودکار تکرار می‌شود"
 
@@ -205,17 +220,6 @@ async def sub_representative_links(session: AsyncSession, shop_ids: list[int]) -
         .where(OrgPrincipal.depth == DEPTH_TWO, ResellerProfile.user_id.in_(shop_ids))
     )
     return {int(shop): ChildLink(int(principal_id), str(status) == STATUS_ACTIVE) for shop, principal_id, status in rows}
-
-
-async def list_children(session: AsyncSession, staff: Mapping[str, Any] | None) -> list[ChildCard]:
-    """The signed-in representative's own sub-representatives, newest first."""
-    actor = await load_management_actor(session, staff)
-    query, child = children_query()
-    parents = select(OrgPrincipal.id).where(OrgPrincipal.id == int(actor.id), OrgPrincipal.depth == DEPTH_ONE)
-    rows = await session.execute(
-        query.where(child.id.in_(_profiles_below(parents))).order_by(child.id.desc()).limit(LIST_LIMIT)
-    )
-    return await _cards(session, list(rows.all()))
 
 
 CHILDREN_PAGE_SIZE = 50
@@ -371,14 +375,35 @@ async def change_share(
     """Save the share; ``expected_amount`` is the price a PAYG parent's form showed for the added volume."""
     family = await managed_family(session, staff, principal_id)
     purchase = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {})))
-    return await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase)
+    before = await _share_of(session, family)
+    result = await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase)
+    return await _shared(session, family, before, result)
+
+
+async def _share_of(session: AsyncSession, family: Family) -> Share:
+    return total_of(await session.scalar(
+        select(PgAdminSubscription).where(PgAdminSubscription.pg_username == family.child_admin)
+    ))
+
+
+async def _shared(session: AsyncSession, family: Family, before: Share, result: ShareResult) -> ShareResult:
+    if result.share != before:
+        await tell_share(session, family.child_shop_id, result.share)
+    return result
 
 
 async def change_end(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, days: object
 ) -> datetime | None:
     """Give a sub-representative ``days`` from now, or no end of its own (None)."""
-    return await set_child_end(session, await managed_family(session, staff, principal_id), days)
+    family = await managed_family(session, staff, principal_id)
+    before = await session.scalar(
+        select(PgAdminSubscription.expires_at).where(PgAdminSubscription.pg_username == family.child_admin)
+    )
+    ends_at = await set_child_end(session, family, days)
+    if ends_at != before:
+        await tell_end(session, family.child_shop_id, ends_at)
+    return ends_at
 
 
 async def _offer(session: AsyncSession, parent: ResellerProfile | None, *, paid_gb: int = 0) -> PrepaidOffer | None:
@@ -406,9 +431,7 @@ async def offer_for(session: AsyncSession, staff: Mapping[str, Any] | None, fami
         return None
     if not await price_for_children(session, parent) and is_explicit_owner_staff(dict(staff or {})):
         return None
-    current = total_of(await session.scalar(
-        select(PgAdminSubscription).where(PgAdminSubscription.pg_username == family.child_admin)
-    ))
+    current = await _share_of(session, family)
     used_gb = sold_bytes = 0
     if is_payg(child) or not current.gb:
         await session.commit()  # Nothing stays open while the panel answers.
@@ -440,7 +463,10 @@ async def change_groups(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, group_ids: Collection[int]
 ) -> GroupsChanged:
     family = await managed_family(session, staff, principal_id)
-    return await set_child_groups(session, family, group_ids, client=get_pg())
+    done = await set_child_groups(session, family, group_ids, client=get_pg())
+    if done.is_new:
+        await tell_groups(session, family.child_shop_id, done)
+    return done
 
 
 async def permissions_of(session: AsyncSession, family: Family) -> PermissionAccess:
@@ -450,18 +476,26 @@ async def permissions_of(session: AsyncSession, family: Family) -> PermissionAcc
 async def change_permissions(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, keys: Collection[str]
 ) -> PermissionAccess:
-    return await set_child_permissions(session, await managed_family(session, staff, principal_id), keys)
+    family = await managed_family(session, staff, principal_id)
+    before = await permission_access(session, family)
+    saved = await set_child_permissions(session, family, keys)
+    if saved.chosen != before.chosen:
+        await tell_permissions(session, family.child_shop_id)
+    return saved
 
 
 async def take_back(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> ShareResult:
     family = await managed_family(session, staff, principal_id)
     purchase = Purchase(by_owner=is_explicit_owner_staff(dict(staff or {})))
-    return await take_back_unsold(session, family, pg=get_pg(), purchase=purchase)
+    before = await _share_of(session, family)
+    return await _shared(session, family, before, await take_back_unsold(session, family, pg=get_pg(), purchase=purchase))
 
 
 async def new_login(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> tuple[str, str]:
-    await managed_family(session, staff, principal_id)
-    return await renew_password(session, principal_id)
+    family = await managed_family(session, staff, principal_id)
+    login = await renew_password(session, principal_id)
+    await tell_new_login(session, family.child_shop_id)
+    return login
 
 
 async def telegram_link(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> IssuedLink:
@@ -473,10 +507,28 @@ async def switch_child(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, on: bool
 ) -> str | None:
     """Turn a sub-representative on or off; returns what is still to come, if anything. Commits."""
-    if on:
-        await enable_level2_principal(session, staff, principal_id)
-        await session.commit()
-        return None
-    await disable_level2_principal(session, staff, principal_id)
+    family = await managed_family(session, staff, principal_id)
+    was_on = str((await session.get(OrgPrincipal, int(principal_id))).status) == STATUS_ACTIVE
+    await (enable_level2_principal if on else disable_level2_principal)(session, staff, principal_id)
     await session.commit()
-    return None if await close_login(session, principal_id) else LOGIN_CLOSED_LATER
+    closed = on or await close_login(session, principal_id)
+    if on != was_on:
+        await tell_switched(session, family.child_shop_id, on=on)
+    return None if closed else LOGIN_CLOSED_LATER
+
+
+async def remove_child(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, reason: str, actor: str
+) -> str:
+    """Delete a sub-representative for good; its customers, their money and its volume go to its parent.
+
+    Returns what arrived there, in one sentence. ``ValueError`` when something still waits or the panel refused:
+    the sub-representative stays as it was, and a second try goes on from there.
+    """
+    family = await managed_family(session, staff, principal_id)
+    if delete_reason_too_short(reason):
+        raise ValueError(REASON_NEEDED)
+    info = await revoke_reseller(session, family.child_shop_id, delete_pg_admin=True, reason=reason)
+    person = await session.get(BotUser, family.child_shop_id)
+    await notify_reseller_revoked(int(info["telegram_id"]), reason, session=session, user=person, actor=actor)
+    return handed_over_note(info, to_reader=not is_explicit_owner_staff(dict(staff or {})))

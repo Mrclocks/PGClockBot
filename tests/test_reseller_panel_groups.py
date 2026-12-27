@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.bot.handlers.sub_representatives_bot import list_markup
-from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.bot.handlers import reseller, reseller_hub, reseller_reps
+from app.bot.handlers.sub_representatives_bot import list_markup
+from app.bot.list_pages import page_of
 from app.bot.nav_inline import reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.bot.reply_keyboards import _reseller_submenu_entries
 from app.bot.reseller_hub_groups import (
@@ -17,6 +17,7 @@ from app.bot.reseller_hub_groups import (
     RESELLER_HOME_LAYOUT,
     back_callback_for,
 )
+from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.services import bot_feedback_texts as feedback
 from app.services.admin_counters import PendingCounts
 from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
@@ -225,7 +226,7 @@ class SubRepresentativeFormTests(unittest.TestCase):
     def test_the_forms_and_the_list_lead_back_to_the_representatives_group(self) -> None:
         for wizard in (reseller_reps.CREATE_WIZARD, reseller_reps.SHARE_WIZARD):
             self.assertEqual(wizard.back(None), PANEL_CALLBACK)
-        last_row = list_markup([], {}, may_create=False).inline_keyboard[-1]
+        last_row = list_markup(page_of([], 0, 10), {}, may_create=False).inline_keyboard[-1]
         self.assertEqual(last_row[-1].callback_data, "nv:res:grp:reps")
 
 

@@ -47,7 +47,7 @@ class StaffStoreCase(MiniAppStaffCase):
 class AccessTests(StaffStoreCase):
     async def test_a_person_without_the_right_opens_and_changes_nothing(self) -> None:
         self.caller = PLAIN_OWNER
-        for path in (*PAGES, "nodes", "resellers", f"resellers/{OWNER}", "children"):
+        for path in (*PAGES, "nodes", "resellers", f"resellers/{OWNER}"):
             with self.subTest(path=path):
                 self.assertEqual((await self.get(path)).status_code, 403)
         for path, body in {
@@ -218,12 +218,6 @@ class ResellerTests(StaffStoreCase):
         await self.session.commit()
         self.caller = ADMIN
         self.assertEqual((await self.get(f"resellers/{OWNER}")).json()["state"], "غیرفعال")
-
-    async def test_a_representative_reads_only_their_own_children(self) -> None:
-        with patch("app.services.miniapp_resellers.list_children", AsyncMock(return_value=())) as children:
-            self.assertEqual((await self.get("children")).json(), {"items": []})
-        self.assertEqual(children.await_args.args[1]["bot_user_id"], OWNER)
-        self.assertEqual((await self.get("children")).status_code, 403, "making representatives is not open for this account")
 
 
 class ShortcutTests(StaffStoreCase):

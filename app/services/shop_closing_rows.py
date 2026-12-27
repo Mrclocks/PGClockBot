@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,8 @@ from app.services.wallet import credit_wallet, debit_wallet
 WALLET_BATCH = 200
 # Nobody paid these yet; a receipt or a gateway payment on its way stops the closing before they are dropped.
 # A refused order may be paid again and keeps its chosen service name reserved, so it ends too.
+# Paid and not finished: whoever delivers them has the shop and the customer in hand.
+ORDERS_ON_THEIR_WAY = ("paid", "delivering")
 UNPAID_ORDERS = ("pending", "awaiting_receipt", "awaiting_approval", "rejected")
 
 # The customer's own things: the shop that takes the customer over goes on with them.
@@ -159,8 +161,8 @@ async def move_wallets(session: AsyncSession, shop_id: int, to_shop: int | None,
             moved.amount += int(balance)
 
 
-async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
-    """(receipts or gateway payments on their way, paid orders not delivered) that belong to this shop."""
+def payment_on_its_way() -> Any:
+    """A payment somebody still answers: its receipt was sent, or a gateway may confirm it any moment."""
     paying = select(m.PaymentSettlement.payment_id).where(
         m.PaymentSettlement.status.in_(("created", "awaiting", "settling")),
         or_(
@@ -168,16 +170,22 @@ async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
             m.PaymentSettlement.created_at > func.now() - func.make_interval(0, 0, 0, 0, 1),
         ),
     )
+    return and_(
+        m.Payment.status == "pending",
+        or_(m.Payment.receipt_at.is_not(None), m.Payment.receipt_file_id.is_not(None), m.Payment.id.in_(paying)),
+    )
+
+
+async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
+    """(receipts or gateway payments on their way, paid orders not delivered) that belong to this shop."""
     payments = await session.scalar(
         select(func.count()).select_from(m.Payment).outerjoin(m.Order, m.Order.id == m.Payment.order_id).where(
-            m.Payment.status == "pending",
-            or_(m.Payment.wallet_shop_id == shop_id, m.Order.reseller_id == shop_id),
-            or_(m.Payment.receipt_at.is_not(None), m.Payment.receipt_file_id.is_not(None), m.Payment.id.in_(paying)),
+            payment_on_its_way(), or_(m.Payment.wallet_shop_id == shop_id, m.Order.reseller_id == shop_id),
         )
     )
     orders = await session.scalar(
         select(func.count()).select_from(m.Order)
-        .where(m.Order.reseller_id == shop_id, m.Order.status.in_(("paid", "delivering")))
+        .where(m.Order.reseller_id == shop_id, m.Order.status.in_(ORDERS_ON_THEIR_WAY))
     )
     return int(payments or 0), int(orders or 0)
 
