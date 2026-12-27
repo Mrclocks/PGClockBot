@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting
+from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting, UsageRateMark
 from app.services.payg_pricing import PaygPriceError, assert_billable_rates, child_plan_id_of, rates_from_plan
 from app.services.shop_closing_errors import CLOSING_KEY
 from app.services.shop_credit import shop_credit_limit, shop_standing_limit
@@ -29,6 +29,14 @@ from app.services.billing_alerts import (
     report_tick_issue,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.usage_rates import (
+    UsageSegment,
+    forget_paid_marks,
+    note_rate,
+    rate_marks,
+    restart_usage_rates,
+    segments_between,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1148,7 +1156,8 @@ async def tick_reseller_usage(
     """Bill one PAYG reseller from PG admin traffic since watermark.
 
     Only the delta since the last billed watermark is charged, e.g. 1.0 GB then
-    1.2 GB → second tick bills 0.2 GB at the plan rate.
+    1.2 GB → second tick bills 0.2 GB at the plan rate. A changed rate applies to
+    traffic after the first tick that sees it (``usage_rates``).
     """
     if not is_payg(profile):
         return None
@@ -1167,6 +1176,7 @@ async def tick_reseller_usage(
     if used < watermark:
         # Counter reset / admin recreate — reset watermark, no charge
         profile.billing_watermark_bytes = used
+        await restart_usage_rates(session, int(profile.user_id))
         if commit:
             await session.commit()
         logger.info(
@@ -1177,19 +1187,19 @@ async def tick_reseller_usage(
         )
         return None
 
-    delta = used - watermark
-    if delta <= 0:
+    rate = await _rate_now(session, profile, rate_ctx)
+    if rate is None:
         return None
-    if not await shop_bills_usage(session, profile):
-        # Traffic is paid when it is set on a user; keep the counter current so a later
-        # switch back to usage billing never charges traffic that was already paid for.
-        profile.billing_watermark_bytes = used
-        if commit:
-            await session.commit()
-        return None
+    marks = await note_rate(session, profile, used=used, rate=rate)
+    return await _bill_segments(session, profile, marks, used=used, commit=commit)
 
-    ctx = rate_ctx or rate_context_for_profile(profile)
-    rate = await resolve_price_per_gb(session, ctx)
+
+async def _rate_now(session: AsyncSession, profile: ResellerProfile, ctx: RateContext | None) -> int | None:
+    """What a gigabyte used from now on costs; 0 when usage is not billed, None while no price is set."""
+    if not await shop_bills_usage(session, profile):
+        # Traffic is paid when it is set on a user, so a later switch back never charges it again.
+        return 0
+    rate = await resolve_price_per_gb(session, ctx or rate_context_for_profile(profile))
     if rate <= 0:
         # Hold the watermark: usage stays unbilled and is charged once a rate exists.
         logger.warning(
@@ -1200,19 +1210,59 @@ async def tick_reseller_usage(
         await _report_tick_issue_safely(session, profile, TickIssue.RATE_ZERO)
         return None
     await clear_tick_issue(session, profile, (TickIssue.RATE_ZERO,))
+    return rate
 
-    key = f"usage:{int(profile.user_id)}:{watermark}:{used}"
-    return await debit_usage(
-        session,
-        profile,
-        delta,
-        rate_per_gb=rate,
-        watermark_after=used,
-        watermark_before=watermark,
-        idempotency_key=key,
-        note="مصرف ترافیک",
-        commit=commit,
+
+async def _bill_segments(
+    session: AsyncSession, profile: ResellerProfile, marks: list[UsageRateMark], *, used: int, commit: bool
+) -> ResellerBillingTransaction | None:
+    """Bill the unbilled traffic, each part at the rate it was used at; returns the last ledger row."""
+    last: ResellerBillingTransaction | None = None
+    for segment in segments_between(marks, int(profile.billing_watermark_bytes or 0), used):
+        if segment.cost <= 0 and segment.end == used and segment.rate_per_gb > 0:
+            break  # worth less than one toman so far: it adds up until the next run
+        if segment.cost <= 0:
+            # Not billed by usage, or a remainder below one toman at a rate that ended.
+            await _skip_usage(session, profile, segment)
+        else:
+            billed = await debit_usage(
+                session,
+                profile,
+                segment.end - segment.start,
+                rate_per_gb=segment.rate_per_gb,
+                watermark_after=segment.end,
+                watermark_before=segment.start,
+                idempotency_key=f"usage:{int(profile.user_id)}:{segment.start}:{segment.end}",
+                note="مصرف ترافیک",
+                commit=commit,
+            )
+            last = billed or last
+        if int(profile.billing_watermark_bytes or 0) != segment.end:
+            break  # the wallet ran out, or another run billed this traffic
+    await forget_paid_marks(session, marks, watermark=int(profile.billing_watermark_bytes or 0))
+    if commit:
+        await session.commit()
+    return last
+
+
+async def _skip_usage(session: AsyncSession, profile: ResellerProfile, segment: UsageSegment) -> None:
+    """Move the watermark over traffic that costs nothing, unless another run moved it first."""
+    await session.execute(
+        update(ResellerProfile)
+        .where(
+            ResellerProfile.user_id == int(profile.user_id),
+            ResellerProfile.billing_watermark_bytes == segment.start,
+        )
+        .values(billing_watermark_bytes=segment.end)
+        .execution_options(synchronize_session=False)
     )
+    await session.refresh(profile, ["billing_watermark_bytes"])
+
+
+async def unbilled_usage_cost(session: AsyncSession, profile: ResellerProfile, used: int) -> int:
+    """What the traffic up to ``used`` that no run could bill yet costs, in toman."""
+    marks = await rate_marks(session, int(profile.user_id))
+    return sum(part.cost for part in segments_between(marks, int(profile.billing_watermark_bytes or 0), used))
 
 
 async def _report_usage_held(
@@ -1224,10 +1274,8 @@ async def _report_usage_held(
     """
     line = await shop_standing_limit(session, int(profile.user_id))
     owed = 0
-    if line > 0 and not await usage_uses_credit(session) and await shop_bills_usage(session, profile):
-        used = get_traffic_source().extract_bytes(admin_payload) or 0
-        rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
-        owed = bytes_cost_proportional(max(0, used - int(profile.billing_watermark_bytes or 0)), rate)
+    if line > 0 and not await usage_uses_credit(session):
+        owed = await unbilled_usage_cost(session, profile, get_traffic_source().extract_bytes(admin_payload) or 0)
     if owed <= 0:
         await clear_tick_issue(session, profile, (TickIssue.USAGE_HELD,))
         return

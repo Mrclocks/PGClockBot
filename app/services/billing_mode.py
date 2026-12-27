@@ -20,12 +20,19 @@ from app.services.billing import (
     PaygRateError,
     ensure_billing_enabled,
     get_traffic_source,
+    is_billing_enabled,
+    is_payg,
+    is_receiving_customers,
     require_billable_payg_plan,
     rate_context_for_profile,
     resolve_price_per_gb,
+    shop_bills_usage,
+    tick_reseller_usage,
+    unbilled_usage_cost,
 )
-
+from app.services.formatting import format_toman
 from app.services.payg_pricing import BASIS_USER, rates_from_plan
+from app.services.usage_rates import rate_marks, restart_usage_rates
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +42,10 @@ _MODE_LABELS = {BILLING_MODE_FIXED: "ثابت", BILLING_MODE_PAYG: "PAYG"}
 
 class BillingModeChangeError(ValueError):
     """A billing mode change was refused; the message is safe to show to an admin."""
+
+
+class PanelAdminMissing(BillingModeChangeError):
+    """The shop's PasarGuard admin does not exist any more."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +82,7 @@ async def read_admin_traffic_bytes(pg_username: str) -> int:
 
     gate, admin = await get_pg().get_admin_gate(pg_username)
     if gate == "missing":
-        raise BillingModeChangeError("ادمین پاسارگارد این نماینده در پنل پیدا نشد")
+        raise PanelAdminMissing("ادمین پاسارگارد این نماینده در پنل پیدا نشد")
     if not isinstance(admin, dict):
         raise BillingModeChangeError(
             "پاسارگارد پاسخ نداد؛ برای تنظیم نقطهٔ شروع مصرف PAYG کمی بعد دوباره تلاش کنید"
@@ -80,6 +91,34 @@ async def read_admin_traffic_bytes(pg_username: str) -> int:
     if used is None:
         raise BillingModeChangeError("مصرف ترافیک این ادمین از پاسارگارد خوانده نشد")
     return used
+
+
+async def settle_usage_before_leaving(session: AsyncSession, profile: ResellerProfile) -> None:
+    """Bill what a PAYG shop used so far; refuse while some of it is still unpaid.
+
+    Leaving PAYG ends usage billing, so traffic nobody billed by then would never be paid.
+    """
+    if not is_payg(profile) or not await is_billing_enabled(session):
+        return
+    uname = (profile.pg_admin_username or "").strip()
+    if not uname:
+        return
+    marks = await rate_marks(session, int(profile.user_id))
+    if not any(mark.rate_per_gb for mark in marks) and not await shop_bills_usage(session, profile):
+        return
+    if await is_receiving_customers(session, int(profile.user_id)):
+        raise BillingModeChangeError("کاربران یک زیرنمایندهٔ بسته‌شده در حال انتقال به این نماینده‌اند؛ کمی بعد دوباره تلاش کنید")
+    await session.commit()
+    try:
+        used = await read_admin_traffic_bytes(uname)
+    except PanelAdminMissing:
+        return  # its counter is gone, so nothing more can be billed
+    await tick_reseller_usage(session, profile, {"lifetime_used_traffic": used})
+    owed = await unbilled_usage_cost(session, profile, used)
+    if owed > 0:
+        raise BillingModeChangeError(
+            f"این نماینده {format_toman(owed)} مصرف پرداخت‌نشده دارد؛ اول کیف پولش را به این اندازه شارژ کنید"
+        )
 
 
 async def starting_watermark(pg_username: str | None) -> int:
@@ -146,6 +185,9 @@ async def switch_billing_mode(
     if target == BILLING_MODE_PAYG:
         await _assert_shop_billable(session, profile)
         watermark = await starting_watermark(profile.pg_admin_username)
+        await restart_usage_rates(session, int(profile.user_id))
+    else:
+        await settle_usage_before_leaving(session, profile)
 
     apply_mode_fields(profile, target, watermark_bytes=watermark)
     await session.commit()
