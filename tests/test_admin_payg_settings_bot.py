@@ -23,11 +23,11 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
                 "billing_enabled",
                 "billing_low_balance",
                 "billing_usage_on_credit",
-                "billing_warn_hours",
-                "billing_price_notice",
-                "billing_usage_cap",
                 "billing_tick_minutes",
             ],
+        )
+        self.assertEqual(
+            [f[0] for f in payg_subs["payg_alerts"][2]], ["billing_warn_hours", "billing_price_notice", "billing_usage_cap"],
         )
         self.assertEqual(
             credit_keys,
@@ -47,16 +47,13 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         self.assertEqual(FIELDS["billing_enabled"][2], "toggle")
         self.assertEqual(FIELDS["billing_tick_minutes"][2], "number")
 
-    def test_bot_keys_match_web_setting_group(self) -> None:
+    def test_bot_groups_match_the_web_groups(self) -> None:
         from app.bot.handlers.admin_settings import SECTIONS
-        from app.services.users import SETTING_GROUPS
+        from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS
 
-        web_keys = [item[0] for item in SETTING_GROUPS["پلن مصرفی"]]
-        bot_keys: list[str] = []
-        for sub in SECTIONS["resellers"]["subs"]:
-            if sub[0] in ("payg", "payg_credit") and isinstance(sub[2], list):
-                bot_keys.extend(f[0] for f in sub[2])
-        self.assertEqual(bot_keys, web_keys)
+        web = [(name, [f[:3] for f in SETTING_GROUPS[name]]) for name in TAB_SETTING_GROUPS["billing"]]
+        bot = [(sub[1], sub[2]) for sub in SECTIONS["resellers"]["subs"] if sub[0].startswith("payg")]
+        self.assertEqual(bot, web)
 
     def test_reseller_settings_do_not_expose_platform_payg(self) -> None:
         from app.bot.handlers.reseller_settings import FIELDS as RES_FIELDS

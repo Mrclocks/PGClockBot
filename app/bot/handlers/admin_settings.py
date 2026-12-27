@@ -85,6 +85,7 @@ from app.services.bot_setting_values import (
     parse_bounded_int,
     parse_number_setting,
     select_label,
+    text_quick_answers,
     text_template_hint,
     wants_default_text,
 )
@@ -107,7 +108,8 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
-from app.services.payg_settings import BOT_FIELDS as PAYG_NOTICE_BOT_FIELDS
+from app.services.payg_settings import ALERTS_GROUP as PAYG_ALERTS_GROUP, BOT_FIELDS as PAYG_NOTICE_BOT_FIELDS, CREDIT_GROUP as PAYG_CREDIT_GROUP
+from app.services.representative_addresses import ADDRESS_NORMALIZERS, BOT_FIELDS as ADDRESS_BOT_FIELDS, DEFAULT_LABEL
 from app.services.representative_plan_fields import BOT_FIELDS as REPRESENTATIVE_PLAN_BOT_FIELDS
 from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
@@ -144,6 +146,7 @@ from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.receipt_reason_editor import reason_list_rows
+from app.bot.handlers.representative_capacity_bot import capacity_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.settings_groups import back_from_section
 from app.bot.plan_scope_picker import (
@@ -405,9 +408,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
+                ("terms_buy_user_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -492,9 +495,9 @@ SECTIONS: dict[str, dict] = {
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
             ]),
             ("terms", "قوانین ورود", [
-                ("terms_entry_enabled", "فعال ورود", "toggle"),
+                ("terms_entry_enabled", "نمایش قوانین ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
+                ("terms_entry_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
                 ("referral_required", "معرف اجباری", "toggle"),
@@ -541,13 +544,13 @@ SECTIONS: dict[str, dict] = {
     },
     RESELLERS_SECTION: {
         "title": "تنظیمات نمایندگان",
-        "hint": "درخواست و ساخت، پلن و تمدید، پلن مصرفی و مینی‌اپ فروشگاه‌ها.",
+        "hint": "درخواست و ساخت، پلن و تمدید، پلن مصرفی، فروشگاه و نشانی‌ها.",
         "subs": [
             # The groups of the web's «تنظیمات نمایندگی», in its order.
             ("request", "درخواست نمایندگی", [(APPLY_KEY, "نمایش درخواست نمایندگی", "toggle")]),
             ("resterms", "قوانین خرید نماینده", [
                 ("terms_buy_reseller_enabled", "قوانین خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین", "textarea"),
+                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
                 ("terms_buy_reseller_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("shopname", "نام نماینده", [
@@ -559,17 +562,18 @@ SECTIONS: dict[str, dict] = {
                 ("billing_enabled", "فعال‌سازی پلن مصرفی", "toggle"),
                 ("billing_low_balance", "حداقل موجودی (تومان)", "number"),
                 ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
-                *PAYG_NOTICE_BOT_FIELDS,
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
             ]),
-            ("payg_credit", "مهلت اعتبار", [
+            ("payg_alerts", PAYG_ALERTS_GROUP, PAYG_NOTICE_BOT_FIELDS),
+            ("payg_credit", PAYG_CREDIT_GROUP, [
                 ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
                 ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
                 ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
                 ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
             ]),
-            ("miniapp_shops", "مینی‌اپ فروشگاه نمایندگان", [
+            ("miniapp_shops", "فروشگاه و نشانی‌ها", [
                 (MINIAPP_SHOPS_SWITCH, "مینی‌اپ فروشگاه نمایندگان", "toggle"),
+                *ADDRESS_BOT_FIELDS,
             ]),
         ],
     },
@@ -782,7 +786,7 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
             text=f"{label}: {current}",
             callback_data=f"adm:st:sel:{key}",
         )
-    raw = ui.get(key)
+    raw = ui.get(key) or (DEFAULT_LABEL if key in ADDRESS_NORMALIZERS else "")
     shown = secret_state(raw) if is_secret(kind) else value_preview(raw, is_number=kind == "number")
     return InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"adm:st:edit:{key}")
 
@@ -879,6 +883,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
+                *capacity_rows(sec_id, sub_id),
             ],
             intro=intro,
         )
@@ -1173,6 +1178,7 @@ async def _settings_location_panel(
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
+                *capacity_rows(sec_id, sub_id),
             ],
             intro=intro,
         )
@@ -1481,7 +1487,7 @@ async def settings_edit_ask(
         cancel_code="adm_set",
         fsm_state=SettingsStates.edit_value,
         edit=True,
-        quick=tuple(QuickAnswer(*answer) for answer in number_quick_answers(key)) if kind == "number" else (),
+        quick=tuple(QuickAnswer(*answer) for answer in (number_quick_answers(key) if kind == "number" else text_quick_answers(key))),
     )
 
 
@@ -1491,6 +1497,8 @@ def _owner_setting_value(key: str, kind: str, text: str, message: Message) -> st
         return text
     if kind == "number":
         return _parse_number_setting(key, text)
+    if wants_default_text(key, text):
+        return ""
     if key in TEXT_NORMALIZERS:
         try:
             return TEXT_NORMALIZERS[key](text)
@@ -1500,8 +1508,6 @@ def _owner_setting_value(key: str, kind: str, text: str, message: Message) -> st
         return normalize_force_join_channel_value(text)
     if key == "receipt_dup_policy":
         return normalize_dup_policy(text)
-    if wants_default_text(key, text):
-        return ""
     return pack_setting_from_message(key, message)
 
 

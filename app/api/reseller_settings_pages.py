@@ -10,7 +10,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
-from app.config import normalize_pg_base_url
 from app.services.miniapp_shop import PLATFORM_SWITCH, set_platform_shop_miniapps
 from app.services.representative_settings import (
     SECTIONS,
@@ -76,9 +75,12 @@ def register_reseller_settings_pages(app: FastAPI, *, render: Callable, require_
         request: Request, _staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         form = await request.form()
-        await save_representative_urls(
-            session,
-            panel=str(form.get("reseller_panel_base_url") or "").strip().rstrip("/"),
-            pg_panel=normalize_pg_base_url(str(form.get("reseller_pg_panel_base_url") or "")),
-        )
+        try:
+            await save_representative_urls(
+                session,
+                panel=str(form.get("reseller_panel_base_url") or ""),
+                pg_panel=str(form.get("reseller_pg_panel_base_url") or ""),
+            )
+        except ValueError as exc:
+            return RedirectResponse(f"{SETTINGS_PATH}?section=shops&err={quote(str(exc))}", status_code=303)
         return _back("shops")

@@ -17,6 +17,8 @@ DIFFERENCE_TERMS_VERSION = 2
 DIFFERENCE_NOTE_PATTERN = f"renew:%:{WAY_DIFFERENCE}"
 CHANGE_NOTE_PATTERNS = tuple(f"renew:%:{way}" for way in WAYS)
 CHANGE_LABEL = "تغییر پلن"
+# The button of a customer and of a representative.
+CHANGE_BUTTON = f"🔁 {CHANGE_LABEL}"
 
 
 def change_note(service_id: int, way: str) -> str:

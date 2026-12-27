@@ -15,6 +15,7 @@ from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KE
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.representative_plan_fields import END_WARN_CHOICES, END_WARN_KEY
+from app.services.representative_addresses import ADDRESS_HINT, ADDRESS_NORMALIZERS, DEFAULT_LABEL
 from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
 from app.services.settings_operation_fields import PSP_LINK_MODE_CHOICES, PSP_LINK_MODE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
@@ -164,6 +165,11 @@ def number_quick_answers(key: str) -> tuple[tuple[str, str], ...]:
     return tuple(answers)
 
 
+def text_quick_answers(key: str) -> tuple[tuple[str, str], ...]:
+    """One-tap answers of a text setting: back to the built-in address."""
+    return ((f"↩️ نشانی {DEFAULT_LABEL}", DEFAULT_LABEL),) if key in ADDRESS_NORMALIZERS else ()
+
+
 def number_range_hint(key: str) -> str:
     """The Persian hint for a bounded number field."""
     low, high = NUMBER_BOUNDS[key]
@@ -230,7 +236,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | {
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | ADDRESS_NORMALIZERS.keys() | {
     "user_alert_time_text",
     "user_alert_traffic_text",
     "first_connect_text",
@@ -246,6 +252,8 @@ def wants_default_text(key: str, text: str | None) -> bool:
 
 def text_template_hint(key: str, *, actor: str = "owner") -> str:
     """Extra prompt lines for a text template: its placeholders and how to restore the default."""
+    if key in ADDRESS_NORMALIZERS:
+        return ADDRESS_HINT
     names = template_variable_specs(actor).get(key) or {}
     lines = []
     if names:
@@ -257,6 +265,7 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
 
 
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
+    **ADDRESS_NORMALIZERS,
     MINIAPP_NOTICE: normalize_notice,
     TOPUP_PRESETS_KEY: normalize_topup_presets,
     "cardpay_base_url": cardpay.normalize_base_url,

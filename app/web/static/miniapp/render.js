@@ -753,7 +753,7 @@
   /** The way to a dearer plan before the period ends; only when the server says this service may. */
   function planChangeEntryHtml(d, serviceId) {
     return d.plan_change
-      ? `<button type="button" class="btn ghost block" data-action="plan-change" data-id="${Number(serviceId) || 0}">${icon("swap", 18)}تغییر پلن همین حالا</button>`
+      ? `<button type="button" class="btn ghost block" data-action="plan-change" data-id="${Number(serviceId) || 0}">${icon("swap", 18)}تغییر پلن</button>`
       : "";
   }
 

@@ -1,4 +1,4 @@
-"""Mini App «تغییر پلن همین حالا»: the plans a service can move to now, and the change itself.
+"""Mini App «تغییر پلن»: the plans a service can move to now, and the change itself.
 
 The service must be the Mini App user's and sold by this Mini App's shop. The page sends back only its
 choice, the amount it showed and its key; every price and term is worked out again on the server.

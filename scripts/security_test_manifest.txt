@@ -1184,3 +1184,4 @@ tests/test_reseller_apply_switch.py
 tests/test_representative_plan_settings.py
 tests/test_staff_plan_change.py
 tests/test_staff_plan_screens.py
+tests/test_representative_settings_in_bot.py

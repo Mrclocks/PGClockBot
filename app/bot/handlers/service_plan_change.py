@@ -1,4 +1,4 @@
-"""«تغییر پلن همین حالا» of a service: pick a dearer plan, see the ways and prices, confirm, pay.
+"""«تغییر پلن» of a service: pick a dearer plan, see the ways and prices, confirm, pay.
 
 The screens only show what ``service_plan_change`` priced. The amount and one key per way are kept in the
 chat's state, so a tap buys exactly what it showed and a repeated tap finds the same order.
@@ -22,6 +22,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Plan, UserService
 from app.services import bot_feedback_texts as feedback
+from app.services.plan_change_notes import CHANGE_BUTTON
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message, format_toman
 from app.services.numbers import to_fa_digits
@@ -42,7 +43,7 @@ from app.services.users import current_shop_reseller_id, get_all_settings, on
 logger = logging.getLogger(__name__)
 router = Router(name="service_plan_change")
 
-TITLE = "⬆️ تغییر پلن"
+TITLE = CHANGE_BUTTON
 STATE_KEY = "plan_change"
 LIST_TEXT = "پلن جدید را انتخاب کنید. قیمت‌ها برای تغییر از همین حالا هستند."
 NOTHING_LARGER = "پلن بزرگ‌تری برای این سرویس نیست"
