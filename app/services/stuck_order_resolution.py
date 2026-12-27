@@ -82,7 +82,8 @@ def mutation_may_be_applied(order: Order) -> bool:
     """A renewal or add-on whose last panel write may have gone through."""
     if not is_mutation_order_note(order.note):
         return False
-    if order.service_mutation_pending:
+    # ``delivered_at`` on an order that is not closed: what it bought is applied (paid_order_mark).
+    if order.service_mutation_pending or order.delivered_at is not None:
         return True
     try:
         snapshot = json.loads(order.renewal_snapshot) if order.renewal_snapshot else None

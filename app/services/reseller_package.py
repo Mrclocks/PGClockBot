@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB, is_payg
+from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
@@ -331,10 +331,14 @@ def _pg_username(profile: ResellerProfile) -> str:
 
 
 async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
+    """What a representative with a period may move to; a plan paid by usage has no period to buy."""
     return list(
         await session.scalars(
             select(ResellerPlan)
-            .where(ResellerPlan.is_active.is_(True), ResellerPlan.plan_kind == PLAN_KIND_SUBSCRIPTION)
+            .where(
+                ResellerPlan.is_active.is_(True), ResellerPlan.is_system.is_(False),
+                ResellerPlan.plan_kind == PLAN_KIND_SUBSCRIPTION, ResellerPlan.billing_mode == BILLING_MODE_FIXED,
+            )
             .order_by(ResellerPlan.sort_order, ResellerPlan.id)
             .limit(PACKAGE_LIST_LIMIT)
         )
@@ -481,6 +485,7 @@ async def renew_package(
     notify_owner: bool = True,
     scheduled: ScheduledTerms | None = None,
     agreed_amount: int | None = None,
+    order_id: int | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
 
@@ -523,6 +528,7 @@ async def renew_package(
         moving=changed,
         collected=collected,
         scheduled=scheduled,
+        order_id=order_id,
     )
     return await finish_package_change(
         session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result,

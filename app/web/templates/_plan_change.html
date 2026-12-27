@@ -5,7 +5,7 @@
 {% macro choice(value, icon_name, title, text, amount=none) -%}
 <button type="button" class="ds-type" role="radio" data-value="{{ value }}">
   <span class="ds-type-ico" aria-hidden="true">{{ ico(icon_name) }}</span>
-  <span class="ds-type-copy"><strong>{{ title }}{% if amount is not none %} · {{ (amount | money) ~ ' تومان' if amount else 'بدون هزینه' }}{% endif %}</strong><small>{{ text }}</small></span>
+  <span class="ds-type-copy"><strong>{{ title }}{% if amount is not none %} · {{ (amount | money) ~ '\u00a0تومان' if amount else 'بدون هزینه' }}{% endif %}</strong><small>{{ text }}</small></span>
   <span class="ds-radio" aria-hidden="true"></span>
 </button>
 {%- endmacro %}
