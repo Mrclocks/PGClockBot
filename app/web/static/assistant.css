@@ -86,6 +86,9 @@
   .asst-round:hover { background: var(--dock-tint); color: var(--foreground); }
 }
 
+/* The glass of every window's round buttons. Nothing scrolls under this head, so there is nothing to blur. */
+.asst-head .asst-round { background: var(--dock-glass-bg); box-shadow: var(--dock-glass-highlight), var(--dock-shadow); }
+
 /* Only the log gives way in a long chat. */
 .asst-win > :not(.asst-log) { flex: 0 0 auto; }
 .asst-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1) var(--space-2) var(--space-2); }

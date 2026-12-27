@@ -25,6 +25,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_creation import ChildProvisionError
 from app.services.representative_rights import staff_may_manage_children
 from app.services.resellers import DEFAULT_FEATURE_PERMS
+from app.services.shop_payg_prices import drop_own_prices
 
 
 class RepresentativeUnifyError(Exception):
@@ -150,6 +151,7 @@ async def attach_shop_package_to_principal(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        await drop_own_prices(session, int(user.id))
         await session.flush()
     else:
         profile = existing

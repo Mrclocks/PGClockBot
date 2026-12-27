@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
-from app.services.billing_mode import apply_mode_fields
+from app.services.billing_mode import BillingModeChangeError, apply_mode_fields, settle_usage_before_leaving
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, read_hand_added, with_added
 from app.services.numbers import to_fa_digits
@@ -257,9 +257,21 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
 ShareChoice = Callable[[Share, Share], Share]
 
 
+async def _settle_child_usage(session: AsyncSession, child_shop_id: int) -> None:
+    """A sub-representative that paid per use pays what it used before it gets a share."""
+    child = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(child_shop_id)))
+    if child is None:
+        return
+    try:
+        await settle_usage_before_leaving(session, child)
+    except BillingModeChangeError as exc:
+        raise ShareError(str(exc)) from exc
+
+
 async def _change(
     session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase
 ) -> ShareResult:
+    await _settle_child_usage(session, family.child_shop_id)
     parent_use = await read_admin_use(session, pg, family.parent_admin)
     child_use = await read_admin_use(session, pg, family.child_admin)
     try:

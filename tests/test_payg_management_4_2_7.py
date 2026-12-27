@@ -92,7 +92,7 @@ class TickDifferentialTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "app.services.billing.resolve_price_per_gb",
+                "app.services.billing.usage_price_per_gb",
                 AsyncMock(return_value=1000),
             ),
             patch("app.services.billing.debit_usage", side_effect=_debit) as debit,

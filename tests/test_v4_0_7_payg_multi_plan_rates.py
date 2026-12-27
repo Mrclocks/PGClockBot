@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from app.services.billing import usage_price_per_gb
+from app.services.shop_payg_prices import ShopPrices
 from tests.template_source import template_with_includes
 from tests.postgres_support import scoped_async_engine
 from tests.api_sources import family_source
@@ -122,10 +127,15 @@ class PaygRateResolveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.reseller_user_id, 9)
         self.assertEqual(ctx.plan_id, 42)
 
-    def test_tick_uses_rate_context_for_profile(self):
-        src = (ROOT / "app/services/billing.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def tick_reseller_usage") : src.find("async def maybe_warn_low_balance")]
-        self.assertIn("rate_context_for_profile", fn)
+    def test_usage_is_priced_by_the_shops_own_package(self):
+        profile = SimpleNamespace(user_id=9, plan_id=42)
+        resolve = AsyncMock(return_value=1300)
+        with (
+            patch("app.services.billing.shop_prices", AsyncMock(return_value=ShopPrices())),
+            patch("app.services.billing.resolve_price_per_gb", resolve),
+        ):
+            self.assertEqual(asyncio.run(usage_price_per_gb(AsyncMock(), profile)), 1300)
+        self.assertEqual((resolve.await_args.args[1].reseller_user_id, resolve.await_args.args[1].plan_id), (9, 42))
 
 
 if __name__ == "__main__":

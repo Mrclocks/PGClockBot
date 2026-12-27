@@ -346,6 +346,14 @@ async def notify_shop_owner(session: AsyncSession, profile: ResellerProfile, car
     )
 
 
+async def notify_reseller(session: AsyncSession, profile: ResellerProfile, card: NoticeCard) -> None:
+    """Send ``card`` to the representative itself, with the way to its billing screen."""
+    reseller = await session.get(BotUser, int(profile.user_id))
+    chat_id = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
+    if chat_id is not None:
+        await _send_card(session, int(profile.user_id), [chat_id], card, markup=_billing_markup())
+
+
 async def notify_low_balance(
     session: AsyncSession,
     profile: ResellerProfile,

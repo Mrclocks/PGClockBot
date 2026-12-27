@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
+from app.api.shop_payg_price_pages import own_price_context
 from app.db.models import BotUser, ResellerProfile, Role
 from app.services.account_hold_guard import shop_hold_open
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
@@ -20,6 +21,7 @@ from app.services.miniapp_shop import (
 )
 from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
+from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.person_tags import representative_tags
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
@@ -85,8 +87,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         from app.services.billing import (
             is_payg,
             list_billing_transactions,
-            rate_context_for_profile,
-            resolve_price_per_gb,
+            usage_price_per_gb,
         )
         from app.services.formatting import format_toman
 
@@ -124,7 +125,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             wallet_txs = await list_wallet_txs(
                 session, int(user_id), limit=15, shop_id=None
             )
-            billing_rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+            billing_rate = await usage_price_per_gb(session, profile)
             if profile.billing_suspended_at is not None:
                 from app.services.billing_suspend import min_topup_to_unsuspend
 
@@ -185,6 +186,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "is_payg": is_payg(profile),
             "billing_txs": billing_txs,
             "billing_rate": billing_rate,
+            "own_prices": await own_price_context(session, profile, staff),
             "wallet_balance": wallet_balance,
             "wallet_txs": wallet_txs,
             "pg_limits": pg_limits,
@@ -325,6 +327,16 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         ).scalar_one_or_none()
         if not user or not profile:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
+        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {"1", "on", "true", "yes"}
+        new_api_key = ""
+        if not clear_api_key:
+            target_admin = str(form.get("pg_admin_username") or "").strip() or profile.pg_admin_username
+            # The panel is asked before anything of the form is applied, outside a transaction.
+            await session.commit()
+            try:
+                new_api_key = await verify_admin_api_key(str(form.get("pg_api_key") or ""), target_admin)
+            except PgConnectionError as e:
+                return _redirect_reseller_edit(user_id, err=str(e))
         perms = _feature_perms_from_form(form)
         miniapp_before = _shop_miniapp_may_open(profile)
         was_active = bool(profile.is_active)
@@ -395,13 +407,6 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 return _redirect_reseller_edit(user_id, err=str(e))
             if profile.web_username and not profile.setup_completed_at:
                 profile.setup_completed_at = datetime.now(timezone.utc)
-        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {
-            "1",
-            "on",
-            "true",
-            "yes",
-        }
-        new_api_key = str(form.get("pg_api_key") or "").strip()
         if clear_api_key or new_api_key:
             from app.services.resellers import apply_reseller_pg_api_key
 

@@ -38,7 +38,7 @@ class ZeroRateTickTests(unittest.IsolatedAsyncioTestCase):
         profile.plan_id = 3
         profile.billing_watermark_bytes = GB
         session = AsyncMock()
-        with patch("app.services.billing.resolve_price_per_gb", AsyncMock(return_value=0)):
+        with patch("app.services.billing.usage_price_per_gb", AsyncMock(return_value=0)):
             result = await tick_reseller_usage(
                 session, profile, {"lifetime_used_traffic": 3 * GB}, commit=True
             )
