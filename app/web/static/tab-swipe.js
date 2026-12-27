@@ -1,6 +1,7 @@
 /* On a phone a sideways drag of the page opens the tab beside the open one (DESIGN_SYSTEM.md §7). A page is changed only by
    a drag that was meant: it starts away from the screen's edges, goes sideways from its first centimetre and passes a
-   third of the screen; anything else is scrolling, and the page springs back. The tabs are links to pages of their
+   third of the screen. It may start anywhere under the header, also on the footer and the empty space of a short page;
+   anything else is scrolling, and the page springs back. The tabs are links to pages of their
    own, so the change itself is a press of that link. */
 (function (root) {
   "use strict";
@@ -41,16 +42,17 @@
 
   const doc = root.document;
   const page = doc.querySelector(".main-body");
+  const area = page && page.closest(".main");
   const strip = page && page.querySelector(".section-tabs");
   const tabs = strip ? Array.from(strip.children) : [];
   const active = tabs.findIndex((tab) => tab.classList.contains("active"));
   // Tabs that only change a part of the page are buttons; those stay with a tap.
-  if (tabs.length < 2 || active < 0 || strip.closest(".ui-modal") || !tabs.every((tab) => tab.matches("a[href]"))) return;
+  if (!area || tabs.length < 2 || active < 0 || strip.closest(".ui-modal") || !tabs.every((tab) => tab.matches("a[href]"))) return;
 
   const phone = root.matchMedia("(max-width: 900px) and (pointer: coarse)");
   const calm = root.matchMedia("(prefers-reduced-motion: reduce)");
   const isRtl = getComputedStyle(strip).direction === "rtl";
-  const OWN_DRAG = "input, textarea, select, [contenteditable], canvas, .sales-plot, .section-tabs, .ui-modal, video, audio";
+  const OWN_DRAG = "input, textarea, select, [contenteditable], canvas, .sales-plot, .section-tabs, .page-head, .topbar, .ui-modal, video, audio";
   let drag = null;
 
   /** Everything of the page under the strip: the header, the strip and the bottom bar stay where they are. */
@@ -63,7 +65,7 @@
   }
 
   function scrollsSideways(node) {
-    for (let at = node; at && at !== page; at = at.parentElement) {
+    for (let at = node; at && at !== area; at = at.parentElement) {
       if (at.scrollWidth > at.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
     }
     return false;
@@ -89,7 +91,7 @@
     const node = event.target;
     const touch = event.touches[0];
     const selection = root.getSelection();
-    return phone.matches && event.touches.length === 1 && page.contains(node) && !startsAtEdge(touch.clientX, root.innerWidth)
+    return phone.matches && event.touches.length === 1 && area.contains(node) && !startsAtEdge(touch.clientX, root.innerWidth)
       && !(root.visualViewport && root.visualViewport.scale > 1.01) && !(selection && selection.type === "Range")
       && !node.closest(OWN_DRAG) && !scrollsSideways(node) && !hasUnsaved()
       && !doc.querySelector(".ui-modal.open, .table-list-sm.is-selecting");
@@ -162,5 +164,5 @@
   doc.addEventListener("touchcancel", cancel, { passive: true });
   // Shown again from the browser's memory, as it was left.
   root.addEventListener("pageshow", (event) => { if (event.persisted) rest(movedParts()); });
-  page.classList.add("has-tab-swipe");
+  area.classList.add("has-tab-swipe");
 })(typeof window !== "undefined" ? window : globalThis);

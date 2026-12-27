@@ -68,9 +68,10 @@
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.4);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
   --edge-fade: 45%;
-  /* The head of a window: its own colour with a little of what scrolls under it (panel.css, --sheet-head-*). */
-  --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 82%, transparent);
-  --sheet-head-blur: blur(14px) saturate(1.6);
+  /* The head of a window: its own colour with what scrolls under it showing through (panel.css, --sheet-head-*). */
+  --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 60%, transparent);
+  --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
   /* The sheet and the result popup are the same glass, thicker so their text reads over the page. */
   --pop-glass: color-mix(in srgb, var(--card) 86%, transparent);
   --pop-blur: blur(24px) saturate(1.8);
@@ -180,6 +181,8 @@
   --glass-solid: #fdfdfe;
   --toast-glass: rgb(253 253 254 / 0.8);
   --glass-blur: blur(8px) saturate(2) brightness(1.03);
+  --sheet-head-blur: blur(14px) saturate(1.8);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.95), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 0 6px rgb(255 255 255 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
   --note-tint: 9%;
@@ -994,14 +997,14 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   animation: sheet-up var(--sheet-in) var(--ease-out);
 }
 @keyframes sheet-up { from { transform: translateY(calc(100% + var(--space-3))); } to { transform: none; } }
-/* Header: the title in the middle and the close circle at its side, no line under them. */
+/* Header: the title in the middle and the close circle at its side, no line under them but the light at its foot (--sheet-head-foot). */
 .sheet-head {
   position: sticky; top: 0; z-index: 1; height: var(--sheet-head-h); flex-shrink: 0;
   display: grid; place-items: center; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--sheet-head-h);
 }
 /* Its ground is a layer of its own: a blur on the head itself would keep the content from the button's glass. */
 .sheet-head::before {
-  content: ""; position: absolute; z-index: -1; inset: 0; background: var(--sheet-head-glass); pointer-events: none;
+  content: ""; position: absolute; z-index: -1; inset: 0; background: var(--sheet-head-glass); box-shadow: var(--sheet-head-foot); pointer-events: none;
   -webkit-backdrop-filter: var(--sheet-head-blur); backdrop-filter: var(--sheet-head-blur);
 }
 .sheet-head .icon-btn {
