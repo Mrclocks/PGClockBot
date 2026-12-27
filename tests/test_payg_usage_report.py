@@ -111,7 +111,7 @@ class AccessTests(ReportCase):
         route = next(one for one in app.routes if getattr(one, "path", "") == path)
         async with self.Session() as session:
             with patch("app.api.payg_usage_pages.get_pg", return_value=panel()):
-                answer = await route.endpoint(request=None, staff=staff, session=session, **kwargs)
+                answer = await route.endpoint(request=SimpleNamespace(query_params={}), staff=staff, session=session, **kwargs)
         return (answer if isinstance(answer, str) else answer.headers["location"]), shown
 
     async def test_a_representative_reads_its_own_and_its_staff_nothing(self) -> None:

@@ -20,6 +20,7 @@ from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, as
 from app.services.miniapp_shop import (
     shop_miniapp_state,
 )
+from app.services.payg_cap_state import is_cut_by_cap
 from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
 from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
@@ -127,7 +128,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 session, int(user_id), limit=15, shop_id=None
             )
             billing_rate = await usage_price_per_gb(session, profile)
-            if profile.billing_suspended_at is not None:
+            if profile.billing_suspended_at is not None and not is_cut_by_cap(profile):
                 from app.services.billing_suspend import min_topup_to_unsuspend
 
                 min_unsuspend = await min_topup_to_unsuspend(session)

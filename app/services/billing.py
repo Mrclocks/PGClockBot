@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting, UsageRateMark
+from app.services.payg_cap_state import CUT_MESSAGE, is_cut_by_cap
 from app.services.payg_pricing import PaygPriceError, assert_billable_rates, child_plan_id_of, rates_from_plan
 from app.services.payg_runway import claim_runway_warning, runway_of, warn_levels
 from app.services.shop_closing_errors import CLOSING_KEY
@@ -1110,6 +1111,8 @@ async def assert_billing_allows_provision(
     profile = await load_payg_profile(session, int(reseller_user_id))
     if profile is None:
         return
+    if is_cut_by_cap(profile):
+        raise BillingError(CUT_MESSAGE)
     policy = await get_on_empty_policy(session)
     if policy != ON_EMPTY_BLOCK_PROVISION:
         # Future policies (e.g. block_new) hook here; default remains block_provision
@@ -1367,6 +1370,7 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
 
     from app.services.pasarguard import get_pg
     from app.services.payg_gate import alert_credit_use  # local: payg_gate imports this module
+    from app.services.payg_usage_cap import watch_usage_cap  # local: it imports this module
 
     pg = get_pg()
     panel_unreachable: list[ResellerProfile] = []
@@ -1438,6 +1442,7 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
                         logger.warning(
                             "low balance notify failed reseller=%s", profile.user_id, exc_info=True
                         )
+            await watch_usage_cap(session, profile, get_traffic_source().extract_bytes(admin))
         except Exception:
             await rollback_quiet(session)
             stats["errors"] += 1

@@ -325,8 +325,13 @@
   {% if profile.billing_suspended_at %}
   <div class="flash err" role="alert">
     <div class="flash-copy">
+      {% if profile.billing_suspend_reason == 'cap' %}
+      <strong>سقف مصرفی که خود نماینده گذاشته پر شده است</strong>
+      <span>خودش در «گزارش مصرف» عوضش می‌کند؛ شما هم می‌توانید همان‌جا آن را بردارید.</span>
+      {% else %}
       <strong>نماینده به‌خاطر موجودی صفر مسدود است</strong>
       <span>با شارژ دست‌کم <b><span dir="ltr">{{ (min_unsuspend or 0) | money }}</span> تومان</b> مسدودی برداشته می‌شود. این وضعیت از سوییچ «نماینده فعال» جداست.</span>
+      {% endif %}
     </div>
   </div>
   {% endif %}
