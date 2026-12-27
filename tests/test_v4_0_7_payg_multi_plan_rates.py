@@ -10,10 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.billing import usage_price_per_gb
 from app.services.shop_payg_prices import ShopPrices
-from tests.test_edit_forms_design import plan, render
-from tests.test_plan_modal_design import render_reseller_form
-from tests.postgres_support import scoped_async_engine
 from tests.api_sources import family_source
+from tests.postgres_support import scoped_async_engine
+from tests.test_edit_forms_design import plan as saved_plan
+from tests.test_edit_forms_design import render
+from tests.test_plan_modal_design import render_reseller_form
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +43,7 @@ class PaygPlanUiTests(unittest.TestCase):
         self.assertIn("نرخ هر گیگ", html)
 
     def test_edit_has_payg_rate(self):
-        html = render("reseller_plan_edit.html", plan=plan())
+        html = render("reseller_plan_edit.html", plan=saved_plan())
         self.assertIn('name="price_per_gb"', html)
         self.assertIn('id="edit-groups"', html)
         self.assertIn('name="group_1"', html)
