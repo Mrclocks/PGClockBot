@@ -36,6 +36,16 @@ NEXT_PACKAGE_RETRY = "تا یک روز، هر ساعت دوباره امتحان
 NEXT_PACKAGE_OFF = "پلن «{name}» که برای دورهٔ بعد انتخاب کرده بودید دیگر فروخته نمی‌شود؛ پیش از این تاریخ تمدید کنید یا پلن دیگری انتخاب کنید."
 EXPIRED_TITLE = "⛔ اشتراک نمایندگی شما تمام شد"
 EXPIRED_NOTE = "سرویس مشتریان و پنل شما بسته شد. با تمدید، همه‌چیز خودکار برمی‌گردد."
+# A sub-representative buys no package: only its representative can give it more time.
+SHARE_WARNING_NOTE = (
+    f"با رسیدن این تاریخ فروش جدید شما بسته می‌شود و {GRACE.days} روز بعد سرویس مشتریان شما قطع می‌شود؛ "
+    "برای زمان بیشتر با نمایندهٔ بالادست هماهنگ کنید."
+)
+SHARE_ENDED_NOTE = (
+    f"فروش جدید شما بسته شد و {GRACE.days} روز بعد سرویس مشتریان شما قطع می‌شود؛ "
+    "با زمان تازه از نمایندهٔ بالادست، همه‌چیز خودکار برمی‌گردد."
+)
+SHARE_PARENT_NOTE = "برای زمان بیشتر، کارت او را در «زیرمجموعه‌ها» باز کنید."
 
 
 def _money(amount: int) -> str:
@@ -91,6 +101,17 @@ async def _tell_children(session: AsyncSession, profile: ResellerProfile, card: 
             await rollback_quiet(session)
 
 
+async def _notify_share_end(
+    session: AsyncSession, profile: ResellerProfile, sub: PgAdminSubscription, *, title: str, note: str, parent_title: str
+) -> None:
+    """The own end of a sub-representative: told to it and to its representative."""
+    rows = _end_rows(sub)
+    await notify_shop(session, profile, NoticeCard(title, rows, notes=[to_fa_digits(note)]))
+    await notify_shop_owner(
+        session, profile, NoticeCard(parent_title, [reseller_row(profile), *rows], notes=[SHARE_PARENT_NOTE])
+    )
+
+
 async def _next_package_note(session: AsyncSession, sub: PgAdminSubscription, profile: ResellerProfile) -> str | None:
     """What starts by itself at the end of the period, and what the wallet lacks for it."""
     change = await open_change(session, sub)
@@ -132,6 +153,12 @@ async def notify_subscription_ending(session: AsyncSession, sub: PgAdminSubscrip
     profile = await _profile_of(session, sub)
     if profile is None:
         return
+    if profile.shares_parent_package:
+        await _notify_share_end(
+            session, profile, sub, title="⏰ زمان نمایندگی شما رو به پایان است", note=SHARE_WARNING_NOTE,
+            parent_title="⏰ زمان یک زیرمجموعه رو به پایان است",
+        )
+        return
     rows = _end_rows(sub)
     note = await _next_package_note(session, sub, profile) or WARNING_NOTE
     await notify_shop(session, profile, NoticeCard(WARNING_TITLE, rows, notes=[note]), markup=renew_markup())
@@ -150,6 +177,12 @@ async def notify_subscription_ended(session: AsyncSession, sub: PgAdminSubscript
     """Say that ``sub`` ended and what closed with it."""
     profile = await _profile_of(session, sub)
     if profile is None:
+        return
+    if profile.shares_parent_package:
+        await _notify_share_end(
+            session, profile, sub, title="⛔ زمان نمایندگی شما تمام شد", note=SHARE_ENDED_NOTE,
+            parent_title="⛔ زمان یک زیرمجموعه تمام شد",
+        )
         return
     rows = _end_rows(sub)
     await notify_shop(session, profile, NoticeCard(EXPIRED_TITLE, rows, notes=[EXPIRED_NOTE]), markup=renew_markup())

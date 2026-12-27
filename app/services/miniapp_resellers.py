@@ -147,6 +147,7 @@ def _child_item(card: ChildCard) -> dict[str, Any]:
         "id": card.shop_id, "name": card.name, "username": card.username, "gigabytes": card.share.gb, "users": card.share.users,
         "sold": card.sold_gb, "is_payg": card.is_payg, "state": "" if kind == "ok" else words,
         "tone": {"rejected": "danger", "warn": "warn", "pending": "warn"}.get(kind, ""), "refusal": card.refusal or "",
+        "ends_at": _iso(card.ends_at),
     }
 
 

@@ -152,10 +152,11 @@ async def read_admin_use(
 async def needed_by(session: AsyncSession, profile: ResellerProfile, use: AdminUse) -> Share:
     """The least this shop's own admin must keep: what it used and what its customers may still use.
 
-    The panel stops an admin whose use reaches its limit, so one gigabyte above the use stays.
+    The panel stops an admin whose use reaches its limit, so one gigabyte above the use stays. A shop that
+    may sell above its limit still cannot give away volume it sold: its customers would lose it.
     """
     needed_gb = use.used_gb + 1
-    if not is_payg(profile) and not profile.allow_volume_oversell:
+    if not is_payg(profile):
         shop_id = int(profile.user_id)
         unused = await customers_left_bytes(session, shop_id, use.customers) + await sum_open_holds(
             session, shop_id, since=use.read_at

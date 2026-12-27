@@ -199,18 +199,18 @@ class ParentBudgetTests(CascadeHarness):
             uncapped = await list_uncapped_children(session, 10)
             self.assertEqual([(c.shop_id, c.pg_username) for c in uncapped], [(20, "child-admin")])
 
-    async def test_parent_that_allows_oversell_passes_at_most_its_own_total(self) -> None:
-        await self._tree(parent_ceiling_gb=50, child_ceiling_gb=40)
+    async def test_parent_that_allows_oversell_cannot_pass_on_what_its_customers_bought(self) -> None:
+        await self._tree(parent_ceiling_gb=100, child_ceiling_gb=40)
         async with self.Session() as session:
             parent = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 10))
             parent.allow_volume_oversell = True
-            await session.commit()
             session.add(BotUser(id=500, telegram_id=500, role=Role.USER.value, referral_code="c500"))
+            await session.flush()
             session.add(UserService(bot_user_id=500, pg_username="u", shop_id=10, quota_data_limit_bytes=45 * GB))
             await session.commit()
         self.panel.add_customer("parent-admin", 1, gb=45)
-        await self._adjust_child(9)
-        self.assertEqual(await self._child_total(), 49)
+        await self._adjust_child(15)
+        self.assertEqual(await self._child_total(), 55)
         with self.assertRaises(ParentVolumeError):
             await self._adjust_child(1)
 

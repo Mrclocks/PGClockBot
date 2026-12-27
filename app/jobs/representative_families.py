@@ -7,8 +7,10 @@ from datetime import timedelta
 
 from app.db.session import SessionLocal
 from app.services.pasarguard import get_pg
+from app.services.period_refills import finish_pending_refills
 from app.services.representative_access import settle_logins
 from app.services.representative_cascade import settle_children
+from app.services.representative_child_period import tell_ended_children
 from app.services.representative_creation import finish_pending_children
 from app.services.representative_creation_rights import settle_creation_rights
 from app.services.representative_limits import push_pending_limits
@@ -33,6 +35,14 @@ async def run_representative_families() -> None:
         await push_pending_limits(SessionLocal, get_pg(), older_than=PUSH_AFTER)
     except Exception:
         logger.exception("representative limits pass failed")
+    try:
+        await finish_pending_refills(SessionLocal, get_pg())
+    except Exception:
+        logger.exception("period refills pass failed")
+    try:
+        await tell_ended_children(SessionLocal)
+    except Exception:
+        logger.exception("ended sub-representatives pass failed")
     try:
         await settle_logins(SessionLocal)
     except Exception:

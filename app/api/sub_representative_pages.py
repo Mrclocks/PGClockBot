@@ -50,11 +50,12 @@ ID_MAX = 2**31 - 1
 # The service sets the real ceilings; this only keeps absurd input away from it.
 NUMBER_MAX = 10**9
 
-BAD_NUMBER = "حجم و تعداد کاربر باید عدد صحیح باشند"
+BAD_NUMBER = "حجم، تعداد کاربر و زمان باید عدد صحیح باشند"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
 SAVED = "حجم و تعداد کاربر ذخیره شد"
 GROUPS_SAVED = "گروه‌ها ذخیره شد: {names}. سرویس‌های قبلی مشتریان در گروه خودشان می‌مانند"
 BROKEN_PLANS = "؛ {count} پلن فعال این فروشگاه به گروه دیگری وصل است و خرید تازه از آن تحویل نمی‌شود، گروه آن‌ها را عوض کنید"
+END_SAVED = "زمان ذخیره شد"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
 PENDING = "پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند"
@@ -271,6 +272,19 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
             return _back(ok=SAVED if result.applied else SAVED + APPLYING)
 
         return await _guarded(session, save(), what="share")
+
+    @app.post(CARD_URL + "/end")
+    async def save_end(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def save() -> Response:
+            await desk.change_end(session, staff, principal_id, _number(form, "days") if form.get("days") else None)
+            return _back(ok=END_SAVED)
+
+        return await _guarded(session, save(), what="end")
 
     @app.post(CARD_URL + "/groups")
     async def save_groups(

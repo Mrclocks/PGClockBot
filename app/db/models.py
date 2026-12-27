@@ -2471,6 +2471,7 @@ class PgAdminSubscription(Base):
     __tablename__ = "pg_admin_subscriptions"
     __table_args__ = (
         Index("ix_pg_admin_subscriptions_access_pending", "id", postgresql_where=text("access_pending")),
+        Index("ix_pg_admin_subscriptions_refill_pending", "id", postgresql_where=text("refill_pending")),
         Index(
             "ix_pg_admin_subscriptions_limits_pending",
             "id",
@@ -2496,10 +2497,17 @@ class PgAdminSubscription(Base):
     # What this period has besides the package and never pays for: unused volume of the last one, less what
     # customers of a deleted sub-representative had used of its share. Replaced at each renewal.
     carried_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Volume its sub-representatives hold that it paid for per gigabyte; the first package it moves to gets it on top.
+    prepaid_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # When the end was acted on; a sub-representative keeps ``active``, because its state is derived from ``expires_at``.
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # The panel has not confirmed every step of the last expiry or of the return after it.
     access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # A new period started and the panel has not confirmed that the admin's usage went back to zero.
+    refill_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # The usage read just before the reset; less on the panel means that a lost answer was a yes.
+    refill_from_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     last_renewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

@@ -16,6 +16,7 @@
     <ul class="bc-lines">
       <li><span class="bc-line-copy"><strong><bdi dir="ltr">{{ child.username }}</bdi></strong>{% if child.refusal %}<small>{{ child.refusal }}</small>{% endif %}</span><span class="badge {{ badge }}">{{ word }}</span></li>
       <li><span class="bc-line-copy"><strong>فروخته‌شده</strong></span><span class="bc-line-value">{{ child.sold_gb | num }}{% if child.share.gb %} از {{ child.share.gb | num }}{% endif %} گیگ</span></li>
+      {% if child.ends_at %}<li><span class="bc-line-copy"><strong>پایان زمان</strong></span><span class="bc-line-value">{{ child.ends_at | date }}</span></li>{% endif %}
       <li><span class="bc-line-copy"><strong>تلگرام</strong></span><span class="bc-line-value">{{ 'وصل است' if child.has_telegram else 'وصل نیست' }}</span></li>
     </ul>
   {% endcall %}
@@ -38,6 +39,18 @@
     {% endcall %}
     {{ ds_foot('ذخیرهٔ حجم و کاربر') }}
   </form>
+  {% if child.in_family %}
+  <form method="post" action="{{ base }}/end" class="form-stack" id="sub-rep-end-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% call ds_sec('زمان') %}
+      <label class="form-field">زمان مانده
+        <span class="ds-unit"><input name="days" type="number" min="1" max="3650" inputmode="numeric" dir="ltr" placeholder="بدون پایان جدا" value="{{ child.days_left or '' }}" /><span class="ds-unit-label">روز</span></span>
+        <small class="muted">خالی یعنی تا پایان اشتراک نمایندهٔ بالادست.</small>
+      </label>
+      <div class="actions"><button type="submit" class="btn btn-ghost">{{ icon('time', 'btn-ico') }}ذخیرهٔ زمان</button></div>
+    {% endcall %}
+  </form>
+  {% endif %}
   {% if groups and groups.is_choosable %}
   <form method="post" action="{{ base }}/groups" class="form-stack" id="sub-rep-groups-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

@@ -32,6 +32,7 @@ from app.services.billing import (
 from app.services.formatting import format_toman
 from app.services.payg_cap_state import NO_CAP
 from app.services.payg_pricing import BASIS_USER, rates_from_plan
+from app.services.prepaid_carry import remember_prepaid_volume
 from app.services.usage_rates import rate_marks, restart_usage_rates
 
 logger = logging.getLogger(__name__)
@@ -191,6 +192,7 @@ async def switch_billing_mode(
         await restart_usage_rates(session, int(profile.user_id))
     else:
         await settle_usage_before_leaving(session, profile)
+        await remember_prepaid_volume(session, profile)
 
     apply_mode_fields(profile, target, watermark_bytes=watermark)
     await session.commit()

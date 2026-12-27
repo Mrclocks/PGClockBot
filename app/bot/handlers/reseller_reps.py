@@ -16,11 +16,12 @@ from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, start_wizard, whole_number
-from app.bot.nav_input import UNLIMITED_ANSWER
+from app.bot.nav_input import UNLIMITED_ANSWER, zero_answer
 from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.db.models import BotUser, OrgPrincipal, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.bot_links import bot_deep_link
+from app.services.date_display import format_date
 from app.services.formatting import format_number, format_toman
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
@@ -28,6 +29,7 @@ from app.services.pg_panel_access import pg_login_open
 from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
 from app.services.prepaid_shares import PrepaidOffer
 from app.services.principal_lifecycle import PrincipalLifecycleError
+from app.services.representative_child_period import MAX_DAYS
 from app.services.representative_creation import SWITCH_OFF
 from app.services.representative_groups import GroupsChanged
 from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
@@ -124,6 +126,16 @@ async def change_child_share(session: AsyncSession, staff: Any, values: dict[str
     except PrincipalLifecycleError as exc:
         raise ValueError(exc.message) from exc
     return "حجم و تعداد کاربر ذخیره شد." + ("" if result.applied else " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود.")
+
+
+async def change_child_end(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    try:
+        ends_at = await desk.change_end(session, staff, int(values["principal_id"]), int(values["days"]) or None)
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    if ends_at is None:
+        return "ذخیره شد؛ تا پایان اشتراک نمایندهٔ بالادست کار می‌کند."
+    return f"زمان ذخیره شد؛ پایان: {format_date(ends_at)}"
 
 
 async def group_choices(session: AsyncSession, staff: Any, values: dict[str, Any]) -> list[Choice]:
@@ -228,6 +240,11 @@ def share_steps(package: str) -> tuple[Step, Step]:
     )
 
 
+END_STEP = Step(
+    "days", "زمان", "از امروز چند روز کار کند؟ با رسیدن پایان، فروشش بسته و سه روز بعد سرویس مشتریانش قطع می‌شود.",
+    parse=whole_number("زمان", 0, MAX_DAYS), quick=(zero_answer("♾ بدون پایان جدا"),),
+)
+END_LABELS = {"days": lambda value: f"{format_number(value)} روز" if value else "بدون پایان جدا"}
 GROUP_STEP = Step(
     "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
     load_choices=group_choices, multi=True,
@@ -258,6 +275,12 @@ SHARE_WIZARD = register_wizard(Wizard(
 GROUPS_WIZARD = register_wizard(Wizard(
     key="kidgrp", title="گروه‌های زیرمجموعه", steps=(GROUP_STEP,),
     authorize=_manager, submit=change_child_groups, back=lambda _staff: PANEL_CALLBACK,
+))
+
+
+END_WIZARD = register_wizard(Wizard(
+    key="kidend", title="زمان زیرمجموعه", steps=(END_STEP,),
+    authorize=_manager, submit=change_child_end, back=lambda _staff: PANEL_CALLBACK, labels=END_LABELS,
 ))
 
 

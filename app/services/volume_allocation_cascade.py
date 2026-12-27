@@ -8,8 +8,8 @@ parent's own panel limit shrinks by what it passes on (``representative_shares``
 what its customers may still use must fit into the rest. A child from before shares existed does not
 shrink that limit; its ceiling counts as committed by the parent (``volume_allocation``).
 
-A parent that is not gated (PAYG, oversell allowed, no ceiling) may pass on volume it also sold,
-but never more than its own total. A child
+A PAYG parent, or one without a ceiling, is checked against its own total only. One that may sell above
+its ceiling still cannot pass on volume its customers bought. A child
 without a subscription total is uncapped: it counts as zero for the parent and is listed as a
 warning on the parent's capacity page.
 """
@@ -77,7 +77,7 @@ async def parent_shop_of(session: AsyncSession, pg_username: str) -> int | None:
 
 
 async def _assert_parent_total_covers(session: AsyncSession, child: str) -> None:
-    """A parent that may oversell still cannot pass on more than its own total."""
+    """Whatever its gate says, a parent cannot pass on more than its own total."""
     parent = await parent_admin_of(session, child)
     sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == parent))
     total, passed_on = total_of(sub), await shares_passed_on(session, parent)
@@ -113,7 +113,7 @@ async def _assert_parent_covers(
 ) -> None:
     await _assert_parent_total_covers(session, pg_username)
     # Read before the limits are flagged: from then on the panel's number is the old split.
-    ceiling = await shop_ceiling(session, parent_shop)
+    ceiling = await shop_ceiling(session, parent_shop, for_shares=parent_admin is not None)
     if ceiling is not None:
         # The recorded limit, and the ceiling of a child outside the family, already hold the flushed total.
         is_counted = parent_admin is None or not ceiling.is_live
