@@ -64,6 +64,7 @@ from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
+from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
@@ -1368,7 +1369,9 @@ async def submit_reseller_application(
         )
         await send_review_card(
             session, callback.bot, card, app_id=int(app.id),
-            markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id)),
+            markup=notice_markup(kb.reseller_app_review(
+                app.id, user_id=db_user.id, own_prices=is_payg_plan(plan)
+            )),
         )
         return True
 

@@ -141,7 +141,9 @@ def list_rows() -> list[object]:
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows: list[object] = [
         ResellerPlan(id=90, name="نمایندگی برنزی", price=2_000_000, is_active=True),
+        ResellerPlan(id=91, name="نمایندگی مصرفی", billing_mode="payg", price_per_gb=1000, is_active=True),
         ResellerApplication(id=1, user_id=15, plan_id=90, status="awaiting_approval", created_at=at(-2)),
+        ResellerApplication(id=3, user_id=18, plan_id=91, status="awaiting_approval", created_at=at(-1)),
         ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
         Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
              sort_order=9, **plan_flags),

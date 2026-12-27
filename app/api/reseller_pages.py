@@ -27,7 +27,7 @@ from app.services.reseller_application_notify import (
     rejection_note,
     tell_applicant_rejected,
 )
-from app.services.shop_payg_prices import set_shop_prices
+from app.services.shop_payg_prices import plans_by_price
 from app.services.resellers import (
     approve_application,
     format_credentials_message,
@@ -150,13 +150,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 panel_base_url=panel_url,
                 shop_username=str(form.get("shop_username") or ""),
                 may_create_children=choice_from_form(form, staff),
+                first_prices=own_prices,
             )
         except Exception as e:
             return RedirectResponse(f"/resellers?err={_q(panel_error_text(e))}", status_code=303)
-        if own_prices is not None and not creds.get("already_provisioned"):
-            await set_shop_prices(
-                session, creds["profile"], own_prices, actor=str(staff.get("username") or "owner")
-            )
         await apply_create_form_oversell(
             session, int(user.id), form_value=form.get("allow_volume_oversell"),
             actor_is_owner=is_explicit_owner_staff(staff),
@@ -206,6 +203,9 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "staff": staff,
                 "apps": apps,
                 "person_tags": await tags_of(session, staff, [application.user for application in apps]),
+                "own_price_plans": plans_by_price(
+                    [application.plan for application in apps if application.plan]
+                ) if is_explicit_owner_staff(staff) else {},
                 "tabs": _tabs("apps"),
                 "tab": "apps",
                 "flash_ok": request.query_params.get("ok"),
@@ -216,6 +216,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
     @app.post("/resellers/applications/{app_id}/approve")
     async def reseller_app_approve(
         app_id: int,
+        request: Request,
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
@@ -224,11 +225,13 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if not app:
             return RedirectResponse(f"/resellers/applications?err={_q('یافت نشد')}", status_code=303)
         try:
+            own_prices = first_prices_from_form(await request.form(), app.plan, staff)
             creds = await approve_application(
                 session,
                 app,
                 reviewer_tg=0,
                 panel_base_url=await get_reseller_panel_base_url(session),
+                first_prices=own_prices,
             )
         except Exception as e:
             return RedirectResponse(

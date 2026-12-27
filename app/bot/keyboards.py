@@ -2673,11 +2673,13 @@ def reseller_app_review(
     *,
     allow_approve: bool = True,
     user_id: int | None = None,
+    own_prices: bool = False,
 ) -> InlineKeyboardMarkup:
     """Message-scoped approve/reject (notifications). No nav chrome.
 
     ``allow_approve=False`` for unpaid (pending_payment) apps — reject only.
     Optional ``user_id`` adds a platform customer-card button under the review row.
+    ``own_prices`` adds approving with the applicant's own PAYG prices, for a usage package.
     """
     row: list[InlineKeyboardButton] = []
     if allow_approve:
@@ -2696,6 +2698,8 @@ def reseller_app_review(
         )
     )
     rows: list[list[InlineKeyboardButton]] = [row]
+    if allow_approve and own_prices:
+        rows.append([_ikb("💱 تأیید با نرخ اختصاصی", callback_data=f"adm:resapp:rate:{app_id}")])
     if user_id:
         rows.append(
             [
