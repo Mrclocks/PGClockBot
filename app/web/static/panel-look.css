@@ -338,6 +338,7 @@ html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--s
   z-index: -1;
   inset: 0;
   background: var(--sheet-head-glass);
+  box-shadow: var(--sheet-head-foot);
   -webkit-backdrop-filter: var(--sheet-head-blur);
   backdrop-filter: var(--sheet-head-blur);
   pointer-events: none;
