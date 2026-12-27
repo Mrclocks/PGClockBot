@@ -16,6 +16,7 @@ from app.db.models import PlanCategory
 from app.services.button_styles import parse_plan_button_style_form
 from app.services.numbers import to_fa_digits
 from app.services.plan_categories import (
+    AUDIENCE_CHILDREN,
     AUDIENCE_RESELLERS,
     AUDIENCE_USERS,
     create_category,
@@ -44,6 +45,7 @@ def pack_rows_from_form(amounts: list[float], prices: list[int], styles: list[st
 CATEGORY_LISTS = {
     AUDIENCE_USERS: ("/plans", "#plan-category-board"),
     AUDIENCE_RESELLERS: ("/plans?tab=resellers", "#reseller-category-board"),
+    AUDIENCE_CHILDREN: ("/resellers/child-plans", "#child-category-board"),
 }
 
 

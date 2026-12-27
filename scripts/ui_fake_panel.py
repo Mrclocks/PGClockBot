@@ -20,12 +20,16 @@ ANSWERS = {
     ("POST", "/api/admin/token"): (200, {"access_token": "ui-regression-token", "token_type": "bearer"}),
     ("GET", "/api/admin"): (200, {"username": "ui-regression", "is_sudo": True, "is_disabled": False}),
 }
-# The two representatives of the sample data (ui_fixture.py): their own pages open only while their panel account does.
+SHOP_ROLE = {"id": 5, "name": "representative", "is_owner": False, "limits": {}, "access": {}}
+# The representatives of the sample data (ui_fixture.py): their own pages open only while their panel account does.
 SHOP_ADMINS = [
-    {"id": number, "username": name, "is_sudo": False, "is_disabled": False, "users_usage": 0, "total_users": 0}
-    for number, name in enumerate(("shop_payg", "shop_fixed"), start=2)
+    {"id": number, "username": name, "is_sudo": False, "is_disabled": False, "users_usage": 0, "total_users": 0,
+     "role": SHOP_ROLE}
+    for number, name in enumerate(("shop_payg", "shop_fixed", "shop_child"), start=2)
 ]
 ANSWERS[("GET", "/api/admins")] = (200, SHOP_ADMINS)
+ANSWERS[("GET", "/api/admin-role/5")] = (200, SHOP_ROLE)
+ANSWERS[("GET", "/api/groups/simple")] = (200, {"groups": [{"id": 1, "name": "عمومی"}, {"id": 2, "name": "VIP"}]})
 NOT_FOUND = (404, {"detail": "Not Found"})
 
 

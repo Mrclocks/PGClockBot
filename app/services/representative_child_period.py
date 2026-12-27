@@ -56,20 +56,32 @@ async def set_child_end(session: AsyncSession, family: Family, days: object) -> 
         raise ShareError(NO_SHARE_YET)
     if wanted is None or days_until(sub.expires_at, now=now) != wanted:
         sub.expires_at = now + timedelta(days=wanted) if wanted is not None else None
+    was_cut, ends_at = forget_end(sub), sub.expires_at
+    await session.commit()
+    await reopen_child(session, sub, family.child_shop_id, was_cut=was_cut)
+    return ends_at
+
+
+def forget_end(sub: PgAdminSubscription) -> bool:
+    """Undo what the passed end left on the row; True when ``reopen_child`` must also open the panel again.
+
+    One that ended before its end was derived had its panel access cut by the subscription itself.
+    """
     sub.warn_sent_at = sub.expired_at = None
-    # One that ended before its end was derived had its panel access cut by the subscription itself.
     was_cut = sub.access_status == STATUS_EXPIRED
     if was_cut:
         sub.access_status, sub.access_pending = STATUS_ACTIVE, True
-    ends_at = sub.expires_at
-    await session.commit()
+    return was_cut
+
+
+async def reopen_child(session: AsyncSession, sub: PgAdminSubscription, child_shop_id: int, *, was_cut: bool) -> None:
+    """After the new end is committed: bring the shop and, when it was cut, its panel access back."""
     if was_cut:
         # Deferred: the subscription service imports the family modules.
         from app.services.pg_admin_subscription import restore_subscription_access
 
         await restore_subscription_access(session, sub, commit=True)
-    await settle_child(session, family.child_shop_id)
-    return ends_at
+    await settle_child(session, child_shop_id)
 
 
 async def _claim_end(session: AsyncSession, sub_id: int, now: datetime) -> bool:

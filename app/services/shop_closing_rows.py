@@ -65,7 +65,7 @@ ENDS_WITH_REPRESENTATIVE = frozenset({
 STAYS_WITH_SHOP = frozenset({
     "account_holds", "assistant_actions", "assistant_messages", "assistant_models", "assistant_usage",
     "broadcast_logs", "broadcast_unreachable", "cashback_budgets", "cashback_rules", "catalog_discounts",
-    "channel_post_drafts", "channel_posts", "charge_codes", "child_price_plans", "connection_monitor_snapshots",
+    "channel_post_drafts", "channel_posts", "charge_codes", "child_packages", "child_price_plans", "connection_monitor_snapshots",
     "connection_monitor_states", "connection_monitor_targets", "coupon_programs", "credit_events",
     "credit_statements", "customer_trust_events", "discount_budgets", "discount_rules", "entry_approvals",
     "faq_items", "funnel_events", "loyalty_discount_entitlements", "loyalty_rewards", "lucky_wheel_prizes",

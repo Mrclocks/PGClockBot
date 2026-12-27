@@ -243,44 +243,7 @@
   </div>
 </div>
 
-{# —— Plan category labels modal —— #}
-<div class="ui-modal ds" id="modal-plan-categories" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="plan-categories-title">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('plans', 'دستهٔ پلن', tone='brand', heading_id='plan-categories-title') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/plans/categories" class="form-stack ds-body plan-cat-form" id="plan-category-form" data-create-action="/plans/categories">
-      {# Whose plans the category is for: the list it was opened from says so (plan-categories.js). #}
-      <input type="hidden" name="audience" id="plan-category-audience" value="users" />
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <div class="settings-grid">
-        <label class="form-field">نام دسته
-          <input name="name" id="plan-category-name" required maxlength="128" placeholder="مثلاً ویژه / اقتصادی" />
-        </label>
-        <label class="form-field">توضیح (اختیاری)
-          <input name="description" id="plan-category-desc" maxlength="255" placeholder="نمایش در ربات" />
-        </label>
-        {% set plan_button_style = 'inherit' %}
-        {% set button_style_name = 'button_style' %}
-        {% set plan_style_options = category_style_options if category_style_options is defined else plan_style_options %}
-        {% set plan_color_hint = '«ارث»: رنگ پیش‌فرض رنگ‌بندی' %}
-        <div class="form-field plan-cat-color-field" id="plan-category-color-field">
-          {% include "_plan_button_style_field.html" %}
-        </div>
-      </div>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit" id="plan-category-submit">{{ btn_icon('plus', 'btn-ico') }}<span>ساخت دسته</span></button>
-        <button type="button" class="btn btn-ghost" id="plan-category-cancel-edit" hidden>{{ btn_icon('close', 'btn-ico') }}انصراف از ویرایش</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
+{% include "_plan_category_modal.html" %}
 
 {# —— Service addon packs modal —— #}
 <div class="ui-modal ds{% if open_addons %} open{% endif %}" id="modal-service-addons" {% if not open_addons %}hidden{% endif %}>
@@ -827,46 +790,6 @@
   // Initial: user kinds
   setKindOptions('users', 'fixed');
   syncAudienceAndKind();
-
-  // —— Category label form: create / edit ——
-  (function(){
-    const form = document.getElementById('plan-category-form');
-    if (!form) return;
-    const createAction = form.getAttribute('data-create-action') || '/plans/categories';
-    const nameEl = document.getElementById('plan-category-name');
-    const descEl = document.getElementById('plan-category-desc');
-    const styleEl = form.querySelector('select[name="button_style"]');
-    const submitEl = document.getElementById('plan-category-submit');
-    const cancelEl = document.getElementById('plan-category-cancel-edit');
-    function resetCreate(){
-      form.action = createAction;
-      if (nameEl) nameEl.value = '';
-      if (descEl) descEl.value = '';
-      if (styleEl) {
-        styleEl.value = 'inherit';
-        styleEl.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (submitEl) submitEl.querySelector('span').textContent = 'ساخت دسته';
-      if (cancelEl) cancelEl.hidden = true;
-    }
-    document.querySelectorAll('[data-category-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-id');
-        form.action = '/plans/categories/' + id + '/edit';
-        if (nameEl) nameEl.value = btn.getAttribute('data-name') || '';
-        if (descEl) descEl.value = btn.getAttribute('data-description') || '';
-        if (styleEl) {
-          const st = btn.getAttribute('data-button-style');
-          styleEl.value = (st === null || st === undefined) ? 'inherit' : st;
-          styleEl.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        if (submitEl) submitEl.querySelector('span').textContent = 'ذخیره';
-        if (cancelEl) cancelEl.hidden = false;
-        nameEl && nameEl.focus();
-      });
-    });
-    if (cancelEl) cancelEl.addEventListener('click', resetCreate);
-  })();
 
   // —— Service addon form: several rows when adding, one when editing ——
   (function(){

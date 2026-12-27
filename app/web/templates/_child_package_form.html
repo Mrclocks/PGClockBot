@@ -1,0 +1,49 @@
+{% from "_ds.html" import ds_sec, ds_foot, ds_unlimited, ds_perm_groups %}
+{% from "_sub_representative_groups.html" import group_tags %}
+{% from "_plan_category_field.html" import plan_category_field %}
+{% from "macros.html" import error_flash %}
+{#- Body of «پلن زیرمجموعه» (child_package_pages.py). ``package`` is none for a new one, ``choices`` a PackageChoices or none. -#}
+{% if not choices %}
+<div class="ds-stack">{{ error_flash(groups_error) }}</div>
+{% else %}
+<form method="post" action="/resellers/child-plans{{ '/' ~ package.id if package else '' }}" class="form-stack ds-body" id="child-package-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('', extra_class='ds-sec-first') %}
+    <label class="form-field">نام پلن
+      <input name="name" required maxlength="128" placeholder="نقره‌ای" value="{{ package.name if package else '' }}" />
+    </label>
+    {% if can_sort or categories %}{{ plan_category_field(categories, tones, selected=category_id, field_id='child-package-category', style_options=category_style_options if can_sort else [], audience='children') }}{% endif %}
+    <label class="form-field">قیمت
+      <span class="ds-unit"><input name="price" type="number" data-money min="0" inputmode="numeric" dir="ltr" value="{{ package.price if package else 0 }}" /><span class="ds-unit-label">تومان</span></span>
+    </label>
+    <div class="ds-grid-2">
+      <label class="form-field"><span class="ds-label-row"><span class="ds-label-text">حجم</span></span>
+        <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" value="{{ package.gb if package else '' }}" /><span class="ds-unit-label">گیگ</span></span>
+      </label>
+      {{ ds_unlimited('تعداد کاربر', 'users', 'child-package-users', 'کاربر', value=package.users if package else 0) }}
+    </div>
+    <label class="form-field">مدت
+      <span class="ds-unit"><input name="duration_days" type="number" min="0" max="3650" inputmode="numeric" dir="ltr" value="{{ package.duration_days if package else 30 }}" /><span class="ds-unit-label">روز</span></span>
+      <small class="muted">۰ یعنی تا پایان اشتراک خود شما.</small>
+    </label>
+  {% endcall %}
+  {% if choices.groups.is_choosable %}
+  {% call ds_sec('گروه‌ها') %}
+    {{ group_tags(choices.groups) }}
+    <small class="muted">فقط در این گروه‌ها سرویس می‌سازد.</small>
+  {% endcall %}
+  {% endif %}
+  {% if choices.permissions.groups %}
+  {% call ds_sec('دسترسی‌ها', fold='چه کارهایی در پنل و ربات بکند', attrs='data-ds-perms') %}
+    <input type="hidden" name="permissions_shown" value="1" />
+    {{ ds_perm_groups(choices.permissions.groups, checked_keys=choices.permissions.chosen) }}
+  {% endcall %}
+  {% endif %}
+  {% call ds_sec('توضیح', fold='زیر نام پلن در ربات') %}
+    <label class="form-field">توضیح
+      <textarea name="description" rows="2" maxlength="255">{{ (package.description or '') if package else '' }}</textarea>
+    </label>
+  {% endcall %}
+  {{ ds_foot('ذخیرهٔ پلن') }}
+</form>
+{% endif %}

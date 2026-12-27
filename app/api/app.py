@@ -85,6 +85,7 @@ from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.static_files import GuideStatic, PanelStatic
+from app.api.child_package_pages import register_child_package_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
 from app.api.support_settings_pages import register_support_settings_pages
 from app.api.ticket_canned_pages import register_ticket_canned_pages
@@ -1748,6 +1749,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
     register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reservation_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_child_package_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_sub_representative_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)

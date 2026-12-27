@@ -2,7 +2,8 @@
 
 Categories are additive labels (not replacements for plan kinds like
 fixed/trial/custom). Each category targets an ``audience``:
-``users`` (sales ``Plan``) or ``resellers`` (``ResellerPlan`` packages).
+``users`` (sales ``Plan``), ``resellers`` (``ResellerPlan`` packages) or ``children`` (the ``ChildPackage``s a
+representative offers its sub-representatives).
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owne
 
 AUDIENCE_USERS = "users"
 AUDIENCE_RESELLERS = "resellers"
-VALID_AUDIENCES = frozenset({AUDIENCE_USERS, AUDIENCE_RESELLERS})
+AUDIENCE_CHILDREN = "children"
+VALID_AUDIENCES = frozenset({AUDIENCE_USERS, AUDIENCE_RESELLERS, AUDIENCE_CHILDREN})
 
 
 def normalize_audience(raw: str | None, *, default: str = AUDIENCE_USERS) -> str:
@@ -270,6 +272,8 @@ async def create_category(
     # Only platform Owner may create reseller-audience labels (ResellerPlan packages).
     if aud == AUDIENCE_RESELLERS and not is_platform_admin(staff):
         raise ShopScopeError("دستهٔ پلن نماینده فقط برای ادمین اصلی است")
+    if aud == AUDIENCE_CHILDREN and owner_id is None:
+        raise ShopScopeError("دستهٔ پلن زیرمجموعه را خود نماینده می‌سازد")
     from app.services.button_styles import normalize_style
 
     # None = inherit; "" = white; primary/success/danger explicit
@@ -469,7 +473,7 @@ async def delete_category(
             .execution_options(synchronize_session=False)
         )
         await session.execute(detach)
-    else:
+    elif aud == AUDIENCE_USERS:
         pack_count = await _category_pack_count(session, cat)
         if pack_count:
             raise ValueError(
@@ -487,6 +491,7 @@ async def delete_category(
         else:
             detach = detach.where(Plan.owner_reseller_id == int(cat.owner_reseller_id))
         await session.execute(detach)
+    # A sub-representative package loses the category with it (ON DELETE SET NULL).
     await session.delete(cat)
     await session.commit()
 

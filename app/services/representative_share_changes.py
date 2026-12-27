@@ -5,11 +5,14 @@ read from the child's own record. The panel is read before the locks, the split 
 committed under them (parent first, then child, the order every sale uses), and the panel limits
 follow (``representative_limits``). A panel that does not answer afterwards only delays them.
 A PAYG parent buys the volume it gives (``prepaid_shares``), so its shares only grow.
+
+A share has a fixed part and, below a representative with a package, a part for the present period only
+(``PgAdminSubscription.carried_gb``), which goes back when the representative's renewal empties the counters.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -46,8 +49,11 @@ MAX_USERS = 1_000_000
 NOT_A_CHILD = "زیرمجموعه یافت نشد"
 PANEL_UNREADABLE = "مصرف فعلی از پاسارگارد خوانده نشد؛ چیزی تغییر نکرد. کمی بعد دوباره تلاش کنید"
 GB_REQUIRED = "حجم زیرمجموعه باید یک عدد از ۱ گیگ به بالا باشد"
+PERIOD_GB_INVALID = "حجم این دوره باید عددی از صفر به بالا باشد"
 USERS_INVALID = "تعداد کاربر زیرمجموعه نامعتبر است"
 USERS_REQUIRED = "تعداد کاربر نمایندهٔ شما سقف دارد؛ برای زیرمجموعه هم تعداد کاربر تعیین کنید"
+NO_PERIOD = "پلن شما دوره ندارد؛ حجم را در «حجم ثابت» بنویسید"
+REFILL_WAITS = "مصرف دورهٔ قبل هنوز در پاسارگارد صفر نشده است؛ چند دقیقه بعد دوباره تلاش کنید"
 NO_PACKAGE = "سقف این نماینده در ربات ثبت نشده است؛ مالک باید اول پلن نمایندگی او را ثبت کند"
 
 
@@ -89,6 +95,40 @@ class Room:
 
     gb: int | None
     users: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Portion:
+    """A share as it is recorded: the fixed part, and the volume for this period only."""
+
+    fixed: Share
+    period_gb: int = 0
+
+    @property
+    def total(self) -> Share:
+        return Share(gb=self.fixed.gb + self.period_gb, users=self.fixed.users)
+
+
+def portion_of(sub: PgAdminSubscription | None) -> Portion:
+    total = total_of(sub)
+    period_gb = min(total.gb, max(0, int(sub.carried_gb or 0))) if sub is not None else 0
+    return Portion(Share(gb=total.gb - period_gb, users=total.users), period_gb)
+
+
+@dataclass(frozen=True, slots=True)
+class ShareMoment:
+    """What a change is decided from, read under the locks of both shops."""
+
+    parent: ResellerProfile
+    parent_sub: PgAdminSubscription | None
+    child_sub: PgAdminSubscription | None
+    child_use: AdminUse
+    # The least the sub-representative must keep.
+    needed: Share
+
+    @property
+    def current(self) -> Portion:
+        return portion_of(self.child_sub)
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +277,9 @@ def _assert_child_keeps_enough(new: Share, needed: Share, current: Share) -> Non
         raise ShareError(to_fa_digits(f"این زیرمجموعه {needed.users} کاربر دارد؛ کمتر از آن نمی‌شود"))
 
 
-async def write_share(session: AsyncSession, child: ResellerProfile, parent_admin: str, share: Share) -> None:
+async def write_share(
+    session: AsyncSession, child: ResellerProfile, parent_admin: str, share: Share, *, period_gb: int = 0
+) -> PgAdminSubscription:
     """Save the share as the child's own subscription and flag both admins' limits (the caller commits)."""
     uname = str(child.pg_admin_username)
     sub = await _subscription(session, uname)
@@ -245,7 +287,8 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
         sub = PgAdminSubscription(pg_username=uname)
         session.add(sub)
     sub.base_gb, sub.base_users = share.gb, share.users
-    sub.extra_gb_purchased = sub.extra_users_purchased = sub.carried_gb = 0
+    sub.extra_gb_purchased = sub.extra_users_purchased = 0
+    sub.carried_gb = period_gb
     child.shares_parent_package = True
     if is_payg(child):
         # A sub-representative with a share is not billed per use any more.
@@ -253,9 +296,12 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
         child.child_plan_id = None
     await session.flush()
     await mark_limits_changed(session, parent_admin, uname)
+    return sub
 
 
-ShareChoice = Callable[[Share, Share], Share]
+ShareChoice = Callable[[ShareMoment], Portion]
+# Writes the rest of a change into its transaction, before the commit.
+ShareFinish = Callable[[AsyncSession, PgAdminSubscription], Awaitable[None]]
 
 
 async def _settle_child_usage(session: AsyncSession, child_shop_id: int) -> None:
@@ -269,9 +315,20 @@ async def _settle_child_usage(session: AsyncSession, child_shop_id: int) -> None
         raise ShareError(str(exc)) from exc
 
 
-async def _change(
-    session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase
+def _assert_period_part(moment: ShareMoment, wanted: Portion) -> None:
+    if wanted.period_gb <= moment.current.period_gb:
+        return
+    if is_payg(moment.parent):
+        raise ShareError(NO_PERIOD)
+    if moment.child_sub is not None and moment.child_sub.refill_pending:
+        raise ShareError(REFILL_WAITS)
+
+
+async def change_portion(
+    session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase,
+    *, finish: ShareFinish | None = None,
 ) -> ShareResult:
+    """Decide the share under the locks and commit it, with what ``finish`` adds, in one transaction."""
     await _settle_child_usage(session, family.child_shop_id)
     parent_use = await read_admin_use(session, pg, family.parent_admin)
     child_use = await read_admin_use(session, pg, family.child_admin)
@@ -281,9 +338,14 @@ async def _change(
         if parent is None or child is None:
             raise ShareError(NOT_A_CHILD)
         was_suspended = is_payg(child) and child.billing_suspended_at is not None
-        current = total_of(await _subscription(session, family.child_admin))
-        needed = _less(await needed_by(session, child, child_use), child_use.added)
-        share = choose(current, needed)
+        moment = ShareMoment(
+            parent=parent, parent_sub=await _subscription(session, family.parent_admin),
+            child_sub=await _subscription(session, family.child_admin), child_use=child_use,
+            needed=_less(await needed_by(session, child, child_use), child_use.added),
+        )
+        portion, before, needed = choose(moment), moment.current, moment.needed
+        _assert_period_part(moment, portion)
+        share, current = portion.total, before.total
         _assert_child_keeps_enough(share, needed, current)
         # A volume from before shares existed was never taken out of the parent's package.
         carved = current if child.shares_parent_package else NOTHING
@@ -293,8 +355,11 @@ async def _change(
         charge = await buy_share(
             session, parent, family.child_admin, gb=share.gb, paid_gb=paid_gb, purchase=purchase
         )
-        if share != carved or is_payg(child):
-            await write_share(session, child, family.parent_admin, share)
+        sub = moment.child_sub
+        if sub is None or carved != current or portion != before or is_payg(child):
+            sub = await write_share(session, child, family.parent_admin, portion.fixed, period_gb=portion.period_gb)
+        if finish is not None:
+            await finish(session, sub)
         await session.commit()
     except ShareError:
         await rollback_quiet(session)
@@ -310,12 +375,29 @@ async def _change(
     return ShareResult(share, applied=await push_family_limits(session, family.parent_admin, pg, added=added))
 
 
+def checked_period_gb(gb: object) -> int | None:
+    """None leaves the volume for this period as it is."""
+    if gb is None:
+        return None
+    if isinstance(gb, bool) or not isinstance(gb, int) or not 0 <= gb <= MAX_GB:
+        raise ShareError(PERIOD_GB_INVALID)
+    return gb
+
+
 async def set_child_share(
-    session: AsyncSession, family: Family, *, gb: object, users: object, pg: Any, purchase: Purchase = Purchase()
+    session: AsyncSession, family: Family, *, gb: object, users: object, pg: Any, purchase: Purchase = Purchase(),
+    period_gb: object = None,
 ) -> ShareResult:
-    """Set what the sub-representative may use; refused when the parent has no room or the child sold more."""
-    wanted = checked_share(gb, users)
-    return await _change(session, family, lambda _current, _needed: wanted, pg, purchase)
+    """Set what the sub-representative may use; refused when the parent has no room or the child sold more.
+
+    ``gb`` is the fixed part and ``period_gb`` what it has on top until the parent's next renewal.
+    """
+    wanted, period = checked_share(gb, users), checked_period_gb(period_gb)
+
+    def choose(moment: ShareMoment) -> Portion:
+        return Portion(wanted, moment.current.period_gb if period is None else period)
+
+    return await change_portion(session, family, choose, pg, purchase)
 
 
 async def take_back_unsold(
@@ -323,9 +405,12 @@ async def take_back_unsold(
 ) -> ShareResult:
     """Lower the share to what the sub-representative sold and used; the rest returns to the parent."""
 
-    def least(current: Share, needed: Share) -> Share:
-        if not current.gb:
+    def least(moment: ShareMoment) -> Portion:
+        current, needed = moment.current, moment.needed
+        if not current.total.gb:
             raise ShareError("برای این زیرمجموعه هنوز حجمی تعیین نشده است")
-        return Share(gb=min(current.gb, needed.gb), users=min(current.users, needed.users))
+        kept_gb = min(current.total.gb, needed.gb)
+        fixed_gb = min(current.fixed.gb, kept_gb)
+        return Portion(Share(gb=fixed_gb, users=min(current.fixed.users, needed.users)), kept_gb - fixed_gb)
 
-    return await _change(session, family, least, pg, purchase)
+    return await change_portion(session, family, least, pg, purchase)

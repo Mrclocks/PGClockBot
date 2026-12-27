@@ -1126,13 +1126,13 @@ class _PanelOutcome:
     usage_reset: bool
 
 
-async def _refill_children(session: AsyncSession, uname: str, warnings: list[str]) -> None:
+async def _refill_children(session: AsyncSession, uname: str, warnings: list[str], added: HandAdded) -> None:
     """A new period refills the shares too: they are part of the volume the parent renewed."""
     from app.services.pasarguard import get_pg
 
     for child in await child_admins_of(session, uname):
         try:
-            await refill(session, get_pg(), child)
+            await refill(session, get_pg(), child, parent_added=added)
         except Exception:
             logger.warning("renewal: refilling sub-representative %s failed; will retry", child, exc_info=True)
             await rollback_quiet(session)
@@ -1169,7 +1169,7 @@ async def _apply_renewal_on_panel(
         "reset_usage", uname, lambda: refill(session, get_pg(), uname), warnings,
     )
     if refills_volume:
-        await _refill_children(session, uname, warnings)
+        await _refill_children(session, uname, warnings, added)
     await _push_capacity(session, sub, warnings, lifted=lifted, added=added)
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
