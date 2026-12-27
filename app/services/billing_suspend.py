@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import BigInteger, cast, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerProfile
@@ -17,6 +17,13 @@ from app.services.billing import (
 from app.services.account_hold_guard import defer_shop_reenable_to_hold
 from app.services.after_commit import run_after_commit
 from app.services.db_safe import rollback_quiet
+from app.services.payg_cap_state import (
+    BYTES_PER_GB,
+    CUT_BY_CAP,
+    caps_enabled,
+    is_cap_reached,
+    is_cut_by_cap,
+)
 from app.services.shop_access_cut import (
     PanelUsersUnreadable,
     bring_users_back,
@@ -31,6 +38,11 @@ from app.services.staff_notice_buttons import shop_panel_markup
 logger = logging.getLogger(__name__)
 
 PENDING_LIMIT = 50
+CAP_NOTICE = (
+    "🚫 <b>سقف مصرف شما پر شد</b>\n\n"
+    "ادمین پاسارگارد و سرویس‌های شما قطع شدند.\n"
+    "برای وصل شدن، سقف را در «گزارش مصرف» عوض کنید یا بردارید؛ شارژ کیف پول این قطعی را برنمی‌دارد."
+)
 
 
 async def _set_admin_enabled(pg: Any, username: str, *, enabled: bool) -> bool:
@@ -108,6 +120,7 @@ async def _finish_return(session: AsyncSession, pg: Any, profile: ResellerProfil
 def _record_return(session: AsyncSession, profile: ResellerProfile, *, notify: bool) -> None:
     """End the suspension in this transaction; ``billing_access_pending`` keeps the panel work for a retry."""
     profile.billing_suspended_at = None
+    profile.billing_suspend_reason = None
     profile.billing_access_pending = True
     profile.billing_low_warned_at = None
     profile_id = int(profile.id)
@@ -179,6 +192,67 @@ async def suspend_payg_reseller(
     return stats
 
 
+async def cut_shop_by_cap(session: AsyncSession, profile: ResellerProfile) -> bool:
+    """Stop a shop that used up its own cap; False when it is already stopped or the cap changed meanwhile."""
+    from app.services.pasarguard import get_pg
+
+    claimed = await session.execute(
+        update(ResellerProfile)
+        .where(
+            ResellerProfile.id == int(profile.id), ResellerProfile.billing_suspended_at.is_(None),
+            ResellerProfile.usage_cap_used_bytes >= cast(ResellerProfile.usage_cap_gb, BigInteger) * BYTES_PER_GB,
+        )
+        .values(billing_suspended_at=datetime.now(timezone.utc), billing_suspend_reason=CUT_BY_CAP, billing_access_pending=True)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    await session.refresh(profile)
+    if claimed.rowcount != 1:
+        return False
+    stats = {"users_cut": 0, "errors": 0}
+    await _cut_suspended(session, get_pg(), profile, (profile.pg_admin_username or "").strip(), stats, commit=True)
+    await send_reseller_notice(session, int(profile.user_id), CAP_NOTICE)
+    return True
+
+
+async def return_from_cap(session: AsyncSession, profile: ResellerProfile, *, was_switched_off: bool = False) -> bool:
+    """Bring back a shop only its cap had stopped; with an empty wallet it stays stopped for that."""
+    from app.services.billing import payg_available_balance
+
+    if not is_cut_by_cap(profile) or (is_cap_reached(profile) and not was_switched_off):
+        return False
+    if await payg_available_balance(session, profile) <= 0:
+        profile.billing_suspend_reason = None
+        await session.commit()
+        await _notify_suspended(session, profile)
+        return False
+    _record_return(session, profile, notify=False)
+    await session.commit()
+    return True
+
+
+async def _must_stay_cut(session: AsyncSession, profile: ResellerProfile) -> bool:
+    """Whether a top-up is not enough: the wallet is still empty, or the shop's own cap is used up."""
+    from app.services.billing import payg_available_balance
+
+    if is_cut_by_cap(profile) or await payg_available_balance(session, profile) <= 0:
+        return True
+    if not is_cap_reached(profile) or not await caps_enabled(session):
+        return False
+    profile.billing_suspend_reason = CUT_BY_CAP
+    shop_id = int(profile.user_id)
+
+    async def tell() -> None:
+        # Local import: the app session module builds the engine at import time.
+        from app.db.session import SessionLocal
+
+        async with SessionLocal() as own_session:
+            await send_reseller_notice(own_session, shop_id, CAP_NOTICE)
+
+    run_after_commit(session, f"cap-notice-{shop_id}", tell)
+    return True
+
+
 async def restore_payg_reseller(
     session: AsyncSession,
     profile: ResellerProfile,
@@ -199,9 +273,9 @@ async def restore_payg_reseller(
     if profile.billing_suspended_at is None:
         stats["skipped"] = 1
         return stats
-    from app.services.billing import payg_available_balance
 
-    if not force and await payg_available_balance(session, profile) <= 0:
+    if not force and await _must_stay_cut(session, profile):
+        await _save(session, commit=commit)
         stats["skipped"] = 1
         return stats
 
@@ -225,6 +299,7 @@ async def restore_payg_reseller(
         stats["errors"] = len(failed) + int(not admin_done)
 
     profile.billing_suspended_at = None
+    profile.billing_suspend_reason = None
     # Whoever the panel did not confirm stays listed; the scheduler asks again.
     profile.billing_suspended_user_ids = dump_id_list(failed) if failed else None
     profile.billing_access_pending = bool(stats["errors"])
@@ -253,7 +328,7 @@ async def assert_topup_clears_suspend(
     amount: int,
 ) -> None:
     """When suspended, topup amount must be at least 2× warning threshold."""
-    if profile.billing_suspended_at is None:
+    if profile.billing_suspended_at is None or is_cut_by_cap(profile):
         return
     need = await min_topup_to_unsuspend(session)
     if int(amount) < need:

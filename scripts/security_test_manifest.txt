@@ -1178,3 +1178,4 @@ tests/test_first_own_prices.py
 tests/test_payg_rate_notices.py
 tests/test_payg_runway.py
 tests/test_payg_usage_report.py
+tests/test_payg_usage_cap.py

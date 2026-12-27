@@ -1,5 +1,8 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_modal, ds_sec, ds_foot %}
 {% from "macros.html" import page_header, card_title, empty_state %}
+{% from "_share_card.html" import share_card %}
 {% from "_sales_chart_state.html" import chart_change, chart_empty_class %}
 {% block title %}گزارش مصرف{% endblock %}
 
@@ -35,6 +38,16 @@
   {{ spent('۷ روز اخیر', report.totals[7]) }}
   {{ spent('۳۰ روز اخیر', report.totals[30]) }}
 </div>
+{% if report.cap and (report.cap.gb or not shop_name) %}
+{% set cap = report.cap %}
+{% set cap_note = 'سرویس‌ها قطع‌اند؛ سقف را عوض کنید یا بردارید' if cap.is_cut and not shop_name else ('سرویس‌ها قطع‌اند' if cap.is_cut else 'با پر شدن سقف، سرویس‌ها قطع می‌شوند') %}
+{% call share_card('سقف مصرف', (cap.used | bytes) if cap.gb else 'ندارد', ('از ' ~ (cap.gb | num) ~ ' گیگ') if cap.gb else '', note=cap_note, note_tone='danger' if cap.is_cut else '', meter={'pct': cap.percent, 'tone': 'red' if cap.is_cut else 'blue', 'label': 'مصرف از سقف'} if cap.gb else none) %}
+  <div class="share-foot"><div class="actions">
+    {% if not shop_name %}<button type="button" class="btn" data-modal-open="modal-usage-cap">{{ icon('edit', 'btn-ico') }}{{ 'تغییر سقف' if cap.gb else 'گذاشتن سقف' }}</button>{% endif %}
+    {% if cap.gb %}<form method="post" action="{{ page }}/cap/off" data-confirm="سقف مصرف برداشته شود؟{% if cap.is_cut %} سرویس‌ها دوباره وصل می‌شوند.{% endif %}" data-confirm-title="برداشتن سقف" data-confirm-label="برداشتن"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-ghost">{{ icon('close', 'btn-ico') }}برداشتن سقف</button></form>{% endif %}
+  </div></div>
+{% endcall %}
+{% endif %}
 {{ cost_chart('ساعت به ساعت', 'time', {24: report.charts[24]}, 24, '۲۴ ساعت قبل هزینه‌ای نداشت') }}
 {{ cost_chart('روز به روز', 'sales', {7: report.charts[7], 30: report.charts[30]}, 7, 'دورهٔ قبل هزینه‌ای نداشت') }}
 <div class="card card-flush">
@@ -50,5 +63,20 @@
   {% endif %}
 </div>
 </div>
+{% if report.cap and not shop_name %}
+{% call ds_modal('modal-usage-cap', 'bell', 'سقف مصرف') %}
+<form method="post" action="{{ page }}/cap" class="form-stack ds-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_sec('', extra_class='ds-lines') %}
+  <label class="form-field">سقف از همین حالا
+    <span class="ds-unit"><input name="gb" type="number" min="1" max="1000000" inputmode="numeric" dir="ltr" required value="{{ report.cap.gb or '' }}" list="cap-choices" /><span class="ds-unit-label">گیگ</span></span>
+    <small class="muted">شمارش از صفر شروع می‌شود</small>
+  </label>
+  {% endcall %}
+  <datalist id="cap-choices">{% for gb in cap_choices %}<option value="{{ gb }}">{% endfor %}</datalist>
+  {{ ds_foot('ذخیره') }}
+</form>
+{% endcall %}
+{% endif %}
 <script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% endblock %}

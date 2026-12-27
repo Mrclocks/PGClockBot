@@ -1786,17 +1786,30 @@
   }
 
   /** What a usage-billed representative used and paid (``miniapp_payg_usage``); its own report and the owner's. */
-  function usageReportHtml(d) {
+  function usageReportHtml(d, own) {
     const cost = (one) => ({ valueHtml: moneyHtml(one.amount), sub: d.bills_usage ? one.traffic : "" });
     const hours = (d.hours || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true }));
     const users = (d.top_users || []).map((one) => rowHtml({ title: one.username, dir: "ltr", value: one.used, fact: true }));
     return listHtml("", [
       rowHtml({ title: "موجودی کیف پول", valueHtml: moneyHtml(d.balance), fact: true }),
       d.time_left && rowHtml({ title: "با مصرف فعلی می‌ماند", value: d.time_left, fact: true }),
+      d.cap && (own ? rowHtml({ title: "سقف مصرف", value: d.cap.text, action: "res-cap", wordTone: "danger" })
+        : rowHtml({ title: "سقف مصرف", value: d.cap.text, fact: true })),
     ], "موجودی")
       + listHtml("هزینه", (d.totals || []).map((one) => rowHtml({ title: one.label, ...cost(one), fact: true })))
       + (hours.length ? listHtml("ساعت به ساعت", hours) : `<p class="foot">در ۲۴ ساعت اخیر هزینه‌ای کم نشده است.</p>`)
       + (d.top_users === null ? `<p class="foot">کاربران پرمصرف: پاسارگارد جواب نداد.</p>` : listHtml("کاربران پرمصرف", users));
+  }
+
+  /** The representative's own usage cap: one tap for a usual size, a number for any other. */
+  function usageCapHtml(cap) {
+    return `<p class="muted sm">با پر شدن سقف، سرویس‌های شما قطع می‌شوند. شمارش از همین حالا و از صفر است.</p>`
+      + listHtml("", (cap.choices || []).map((gb) => rowHtml({ title: `${num(gb)} گیگ`, action: "res-cap-set", attrs: { gb: Number(gb) || 0 } })), "سقف مصرف")
+      + `<form class="code-form" data-form="res-cap">
+      <label class="form-field"><span>مقدار دیگر (گیگ)</span>
+        <input type="text" name="gb" maxlength="9" autocomplete="off" dir="ltr" inputmode="numeric" required></label>
+      <button type="submit" class="btn block">${icon("ok", 18)}ذخیره</button>
+    </form>${cap.gb ? `<button type="button" class="btn ghost block" data-action="res-cap-off">برداشتن سقف</button>` : ""}`;
   }
 
   /** The reseller's own package: capacity, time, wallet, renewal and the packs they can buy. */
@@ -1824,6 +1837,6 @@
     validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml, planChangeListHtml, planChangeWaysHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
-    errorHtml, resellerSubscriptionHtml, usageReportHtml,
+    errorHtml, resellerSubscriptionHtml, usageReportHtml, usageCapHtml,
   });
 })(typeof window === "object" ? window : globalThis);

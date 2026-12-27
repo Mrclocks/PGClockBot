@@ -30,6 +30,7 @@ from app.services.billing import (
     usage_price_per_gb,
 )
 from app.services.formatting import format_toman
+from app.services.payg_cap_state import NO_CAP
 from app.services.payg_pricing import BASIS_USER, rates_from_plan
 from app.services.usage_rates import rate_marks, restart_usage_rates
 
@@ -135,6 +136,8 @@ def apply_mode_fields(
     profile.billing_low_warned_level = None
     profile.billing_warned_hours = None
     profile.billing_tick_issue = None
+    for name, value in NO_CAP.items():
+        setattr(profile, name, value)
     if new_mode == BILLING_MODE_PAYG:
         profile.billing_watermark_bytes = int(watermark_bytes or 0)
 

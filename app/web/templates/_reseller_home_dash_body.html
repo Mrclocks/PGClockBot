@@ -33,7 +33,7 @@
   <p class="muted">هزینهٔ ترافیک از همین کیف پول کم می‌شود.</p>
   <p class="home-balance"><strong><span dir="ltr">{{ billing_card.balance | money }}</span> تومان</strong></p>
   {% if billing_card.suspended %}
-  <p class="flash err">حساب به‌خاطر موجودی صفر مسدود است</p>
+  <p class="flash err">{{ billing_card.reason }}</p>
   {% endif %}
 </div>
 {% endif %}

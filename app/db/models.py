@@ -1779,6 +1779,14 @@ class ResellerProfile(Base):
     )  # JSON list of PG user ids disabled by suspend
     # The panel has not confirmed every step of the last suspension or of its end.
     billing_access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Why the shop is suspended (``payg_cap_state.CUT_BY_CAP``); NULL for an empty wallet.
+    billing_suspend_reason: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    # The cap the representative chose for its own usage, and what was used since (``payg_usage_cap``).
+    usage_cap_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    usage_cap_used_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    # The panel counter at the last count; NULL until the first run after the cap was set.
+    usage_cap_counter_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    usage_cap_warned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # After True: shop wallet is SoT; billing_balance is kept as a mirror
     payg_wallet_linked: Mapped[bool] = mapped_column(Boolean, default=False)
     capacity_warned_at: Mapped[Optional[datetime]] = mapped_column(

@@ -22,6 +22,7 @@ from app.services.dashboard_trend import TEHRAN, WEEKDAYS_FA
 from app.services.finance_charts import CHART_RANGES, Series, day_series
 from app.services.formatting import format_bytes
 from app.services.numbers import to_fa_digits
+from app.services.payg_usage_cap import SUGGESTED_GB, CapView, cap_view
 from app.services.pasarguard import PasarGuardError
 from app.services.payg_runway import runway_of
 
@@ -66,6 +67,8 @@ class UsageReport:
     time_left: str | None
     # ``None``: the panel did not answer.
     top_users: list[TopUser] | None
+    # The cap the representative chose; ``None`` where one cannot be used.
+    cap: CapView | None = None
 
     @property
     def hours(self) -> list[HourSpent]:
@@ -141,13 +144,14 @@ async def usage_report(session: AsyncSession, profile: ResellerProfile, pg: Any,
     charts = {HOURS_SHOWN: _hour_series(spent, this_hour), **_day_series_of(spent, this_hour)}
     balance, bills_usage = await payg_available_balance(session, profile), await shop_bills_usage(session, profile)
     runway = await runway_of(session, shop_id, balance, now=moment) if bills_usage else None
+    cap = await cap_view(session, profile)
     admin_username = str(profile.pg_admin_username or "")
     # The panel may be slow: nothing in the database waits for it.
     await session.commit()
     return UsageReport(
         charts=charts, totals={days: Spent(one["total"], sum(day["extra"] for day in one["days"])) for days, one in charts.items()},
         balance=balance, bills_usage=bills_usage, time_left=runway.text if runway is not None else None,
-        top_users=await top_users(pg, admin_username),
+        top_users=await top_users(pg, admin_username), cap=cap,
     )
 
 
@@ -158,6 +162,9 @@ def mini_usage(report: UsageReport) -> dict[str, Any]:
 
     return {
         "balance": report.balance, "time_left": report.time_left, "bills_usage": report.bills_usage,
+        "cap": None if report.cap is None else {
+            "gb": report.cap.gb, "text": report.cap.text, "is_cut": report.cap.is_cut, "choices": list(SUGGESTED_GB),
+        },
         "totals": [item(name, report.totals[key].amount, report.totals[key].traffic) for key, name in RANGE_NAMES.items()],
         "hours": [item(one.label, one.amount, one.traffic) for one in report.hours],
         "top_users": None if report.top_users is None else [

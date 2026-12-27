@@ -26,6 +26,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
                 "billing_usage_on_credit",
                 "billing_warn_hours",
                 "billing_price_notice",
+                "billing_usage_cap",
                 "billing_tick_minutes",
             ],
         )
@@ -74,6 +75,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
             "billing_usage_on_credit",
             "billing_warn_hours",
             "billing_price_notice",
+            "billing_usage_cap",
             "billing_tick_minutes",
             "credit_due_days",
             "credit_block_create_days",

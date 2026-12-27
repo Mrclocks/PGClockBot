@@ -64,6 +64,7 @@ from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
+from app.services.payg_cap_state import suspension_text
 from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_app_notices import (
     ApplicationNotice,
@@ -853,7 +854,7 @@ async def res_billing(
         "برای افزایش موجودی از منوی «کیف پول» اقدام کنید یا با ادمین هماهنگ کنید.",
     ]
     if profile.billing_suspended_at is not None:
-        lines.insert(3, "⚠️ <b>حساب به‌خاطر موجودی صفر مسدود است</b>")
+        lines.insert(3, f"⚠️ <b>{suspension_text(profile)}</b>")
     try:
         from app.bot.handlers.shop_credit_bot import credit_summary_lines
         from app.services.shop_credit import credit_overview

@@ -77,6 +77,7 @@ from app.services.user_services_rich import service_snapshot_rich
 from app.services.users_quick import quick_renew_target, quick_renew_user
 from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
+from app.services.payg_cap_state import is_cut_by_cap
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
@@ -2367,7 +2368,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
     suspended = ""
     if profile and profile.billing_suspended_at:
-        suspended = "\nوضعیت PAYG: <b>مسدود</b>"
+        suspended = f"\nوضعیت PAYG: <b>مسدود</b> ({'سقف مصرف خودش' if is_cut_by_cap(profile) else 'موجودی صفر'})"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (

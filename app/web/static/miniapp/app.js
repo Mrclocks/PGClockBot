@@ -1284,10 +1284,32 @@
     });
   }
 
+  let usage = null;
+
+  function showUsageCap() {
+    if (usage && usage.cap) openSheet("res-cap", "سقف مصرف", R.usageCapHtml(usage.cap), { reopen: showUsageCap, back: showResellerUsage });
+  }
+
+  /** ``gb`` null removes the cap; the report opens again with the new state. */
+  async function saveUsageCap(gb, trigger) {
+    if (gb !== null && !gb) return core.toast("سقف را با عدد گیگ بنویسید", "err");
+    if (gb === null && !(await core.confirmAction("سقف مصرف برداشته شود؟"))) return undefined;
+    return guarded("res-cap", trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/reseller/usage-cap", { method: "POST", body: { gb } });
+        core.toast(res.message);
+        await showResellerUsage();
+      } catch (err) {
+        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
   async function showResellerUsage() {
     const seq = openSheet("res-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: showResellerUsage });
     try {
-      setSheetBody(seq, R.usageReportHtml(await core.api("/api/mini/reseller/usage")));
+      usage = await core.api("/api/mini/reseller/usage");
+      setSheetBody(seq, R.usageReportHtml(usage, true));
     } catch (err) {
       setSheetBody(seq, R.errorHtml(err.message, "res-usage"));
     }
@@ -2747,6 +2769,9 @@
     "res-next-cancel": (el) => cancelNextPackage(el),
     "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "res-usage": () => showResellerUsage(),
+    "res-cap": () => showUsageCap(),
+    "res-cap-set": (el) => saveUsageCap(intAttr(el, "data-gb"), el),
+    "res-cap-off": (el) => saveUsageCap(null, el),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
@@ -2886,7 +2911,9 @@
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService,
+    "res-cap": (form) => saveUsageCap(core.parseAmount(textField(form, "gb")), form.querySelector("button[type=submit]")),
+    automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
     "custom-plan": submitCustomPlan, ...desk.forms };
 

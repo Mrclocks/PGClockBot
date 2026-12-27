@@ -4,8 +4,9 @@ from __future__ import annotations
 
 PRICE_NOTICE = "billing_price_notice"
 WARN_HOURS = "billing_warn_hours"
+USAGE_CAP = "billing_usage_cap"
 
-PAYG_NOTICE_DEFAULTS: dict[str, str] = {PRICE_NOTICE: "1", WARN_HOURS: "24"}
+PAYG_NOTICE_DEFAULTS: dict[str, str] = {PRICE_NOTICE: "1", WARN_HOURS: "24", USAGE_CAP: "1"}
 
 WARN_HOURS_CHOICES: tuple[tuple[str, str], ...] = (
     ("0", "خاموش"), ("12", "۱۲ ساعت مانده"), ("24", "۲۴ ساعت مانده"), ("48", "۲ روز مانده"), ("72", "۳ روز مانده"),
@@ -17,5 +18,6 @@ WEB_FIELDS: list[tuple] = [
         "از روی مصرف ۲۴ ساعت اخیر؛ ۳ ساعت مانده هم دوباره می‌رود.", list(WARN_HOURS_CHOICES),
     ),
     (PRICE_NOTICE, "خبر تغییر نرخ به نماینده", "toggle", "با تغییر قیمت بسته یا نرخ اختصاصی، نرخ قبلی و جدید می‌رود"),
+    (USAGE_CAP, "سقف مصرف به انتخاب نماینده", "toggle", "با پر شدن سقفی که خودش گذاشته، سرویس‌هایش قطع می‌شود"),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, *_ in WEB_FIELDS]

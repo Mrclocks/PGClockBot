@@ -202,6 +202,20 @@ test("a usage package opens its report, escaped; a fixed one has no such row", a
   assert.ok(down.includes("پاسارگارد جواب نداد") && down.includes("هزینه‌ای کم نشده"));
 });
 
+test("the usage cap is one tap or a typed number, sent once", async () => {
+  const posts = [];
+  const cap = { gb: 50, text: "۱ گیگ از ۵۰ گیگ", is_cut: false, choices: [50, 100] };
+  const env = await boot("reseller", () => subscription({ is_payg: true }), posts, { ...USAGE, cap });
+  const { ACTIONS } = env.mini.app;
+  await ACTIONS["res-usage"]();
+  assert.ok(env.element("sheet-body").innerHTML.includes('data-action="res-cap"'));
+  ACTIONS["res-cap"]();
+  assert.ok(env.element("sheet-body").innerHTML.includes("res-cap-off"));
+  await ACTIONS["res-cap-set"](trigger({ "data-gb": "100" }));
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ url: "/api/mini/reseller/usage-cap", body: { gb: 100 } }]);
+  assert.ok(!env.mini.render.usageReportHtml({ ...USAGE, cap }).includes("res-cap"), "the owner only reads it");
+});
+
 test("a reseller finds the package on the home screen, and leaves it back to home", async () => {
   const env = await boot("reseller", () => subscription(), []);
   assert.ok(env.element("root").innerHTML.includes('data-view="subscription"'), "on the capacity card");
