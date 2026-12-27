@@ -20,11 +20,12 @@ from app.api.shop_payg_price_pages import (
 )
 from app.bot.handlers import shop_payg_prices_bot as bot
 from app.bot.keyboards import admin_reseller_actions
-from app.db.models import BotUser, ResellerPlan, ResellerProfile, Role
+from app.db.models import BotUser, OrgPrincipal, ResellerPlan, ResellerProfile, Role
 from app.services.billing import GB, usage_price_per_gb
 from app.services.payg_charges import quote_for_shop
 from app.services.payg_pricing import ChargeEvent, PaygPriceError, ServiceChange
 from app.services.prepaid_shares import price_for_children
+from app.services.representative_unification import attach_shop_package_to_principal
 from app.services.shop_payg_price_notice import notify_price_change
 from app.services.shop_payg_prices import ShopPrices, price_history, set_shop_prices, shop_prices
 from tests.postgres_support import scoped_sync_engine
@@ -82,6 +83,29 @@ class WhereItCountsTests(OwnPriceCase):
 
 
 class SavingTests(OwnPriceCase):
+    async def test_a_representative_made_again_follows_the_package_and_the_history_stays(self) -> None:
+        await self.own(price_per_gb=700)
+        await self.own(OTHER, price_per_gb=800)
+        await self.make_again(watermark_gb=0)
+        async with self.Session() as session:
+            profile = await session.get(ResellerProfile, self.made_again)
+            self.assertEqual(await usage_price_per_gb(session, profile), 1000)
+            self.assertEqual([(one.old, one.new) for one in await price_history(session, SHOP)], [(700, None), (None, 700)])
+        self.assertEqual(await self.ask(usage_price_per_gb, OTHER), 800)
+
+    async def test_a_shop_attached_to_a_panel_admin_again_follows_the_package(self) -> None:
+        await self.own(price_per_gb=700)
+        async with self.Session() as session:
+            await session.delete(await session.get(ResellerProfile, SHOP))
+            principal = OrgPrincipal(id=50, depth=1, status="active")
+            session.add(principal)
+            await session.commit()
+            with patch("app.services.resellers.get_or_create_pg_linked_bot_user",
+                       AsyncMock(return_value=await session.get(BotUser, SHOP))):
+                await attach_shop_package_to_principal(session, principal, pg_username="again")
+            await session.commit()
+            self.assertTrue((await shop_prices(session, SHOP)).is_empty)
+
     async def test_the_history_names_every_step_and_an_equal_save_adds_none(self) -> None:
         await self.own(price_per_gb=700)
         self.assertFalse(await self.own(price_per_gb=700))
