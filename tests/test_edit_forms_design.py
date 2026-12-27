@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from jinja2 import ChainableUndefined
 
 from app.api.app import templates
-from app.services.resellers import FEATURE_PERMS
+from app.services.resellers import FEATURE_PERMS, feature_perm_groups
 
 PLAN_EDIT_FIELDS = {
     "name", "price", "description", "duration_days", "data_limit_gb", "carry_remaining_volume", "carry_remaining_time", "mode", "group_1",
@@ -114,7 +114,8 @@ class ResellerPlanEditFormTests(unittest.TestCase):
 
 class ResellerEditBodyTests(unittest.TestCase):
     def test_permissions_are_grouped_and_keep_the_saved_choice(self) -> None:
-        html = render("_reseller_edit_body.html", profile=SimpleNamespace(is_active=True, share_pg_panel_url=False))
+        html = render("_reseller_edit_body.html", profile=SimpleNamespace(is_active=True, share_pg_panel_url=False),
+                      perm_groups=feature_perm_groups())
         self.assertEqual(checked_perms(html), SELECTED)
         self.assertEqual({n for n in names(html) if n.startswith("perm_")}, {f"perm_{k}" for k, _ in FEATURE_PERMS})
 
