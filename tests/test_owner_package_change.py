@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -36,7 +37,14 @@ from app.services.package_upgrade import PRICE_CHANGED
 from app.services.pasarguard import PasarGuardError
 from app.services.representative_shares import Share
 from app.services.reseller_package import NEEDS_SUPPORT, STALE_PAGE, renew_package
-from app.services.reseller_package_orders import chosen_by_owner, create_package_order, format_note, parse_note, pays_difference
+from app.services.reseller_package_orders import (
+    STOPPED_MIDWAY,
+    chosen_by_owner,
+    create_package_order,
+    format_note,
+    parse_note,
+    pays_difference,
+)
 from tests.test_package_fit import BIG, CURRENT, SMALL
 from tests.test_package_upgrade import UpgradeCase
 
@@ -290,6 +298,25 @@ class InvoiceTests(OwnerCase):
         await self.pay(int((await self.orders())[0].id))
         profile = await self.profile()
         self.assertEqual((profile.plan_id, profile.pg_role_id, "plans" in profile.web_permissions), (BIG, 7, True))
+
+    async def test_an_invoice_applied_before_a_stop_is_closed_and_the_owner_is_told(self) -> None:
+        for way, amount in ((WAY_DIFFERENCE, 300), (WAY_RENEW, 400)):
+            await self.settle(PAY_INVOICE, way=way, amount=amount)
+        order_id = int((await self.orders())[0].id)
+        with patch("app.services.pg_admin_subscription._panel_step", AsyncMock(side_effect=asyncio.CancelledError)):
+            with self.assertRaises(asyncio.CancelledError):
+                await self.pay(order_id)
+        async with self.Session() as session:
+            order = await session.get(Order, order_id)
+            self.assertEqual(order.status, "delivering")
+            order.status = "paid"
+            await session.commit()
+            with patch("app.services.owner_package_notice.warn_owner_about_package", AsyncMock()) as told:
+                self.assertEqual((await fulfill_paid_order(session, order)).status, "delivered")
+        self.assertEqual(told.await_args.kwargs["warnings"], [STOPPED_MIDWAY])
+        sub = await self.sub()
+        self.assertEqual((await self.wallet(), (await self.profile()).plan_id), (1000, BIG))
+        self.assertNotEqual(sub.limits_version, sub.limits_applied_version, "the scheduler writes the paid limits")
 
     async def test_an_overtaken_invoice_returns_the_money_to_the_wallet(self) -> None:
         await self.settle(PAY_INVOICE)
