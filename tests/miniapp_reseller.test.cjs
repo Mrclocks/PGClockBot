@@ -116,6 +116,26 @@ test("an upgrade sends the way and the price of the loaded screen, and escapes t
   assert.deepEqual(posts, [{ url: "/api/mini/reseller/upgrade", body: { plan_id: 5, way: "difference", amount: 150000, generation: 4 } }]);
 });
 
+test("a smaller package is chosen for the next period, shown escaped, and cancelled by its id", async () => {
+  const posts = [];
+  const next_packages = [{ plan_id: 3, name: HOSTILE, gb: 50, users: 0, amount: 40000 }];
+  const waiting = { id: 8, name: HOSTILE, amount: 40000, error: "" };
+  const env = await boot("reseller", () => subscription({ next_packages, waiting }), posts);
+  env.mini.app.go("subscription");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="res-next"') && html.includes('data-action="res-next-cancel"') && !html.includes("<img"));
+  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 4 }));
+  assert.equal(posts.length, 0, "only what the screen offers is sent");
+  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 3 }));
+  await settle();
+  await env.mini.app.ACTIONS["res-next-cancel"](trigger({}));
+  assert.deepEqual(posts, [
+    { url: "/api/mini/reseller/next", body: { plan_id: 3, amount: 40000, generation: 4 } },
+    { url: "/api/mini/reseller/next/cancel", body: { change_id: 8, generation: 4 } },
+  ]);
+});
+
 test("a declined confirmation buys nothing", async () => {
   const posts = [];
   const routes = async (method, url, body) => {

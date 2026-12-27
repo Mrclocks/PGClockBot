@@ -16,12 +16,13 @@ from datetime import datetime, timezone
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import is_payg
 from app.services.formatting import format_number
 from app.services.hand_added import NONE_ADDED, HandAdded, hand_added_in, with_added
 from app.services.numbers import to_fa_digits
 from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
+from app.services.package_changes import open_change
 from app.services.package_offers import (
     WAY_DIFFERENCE,
     WAY_FRESH,
@@ -123,6 +124,8 @@ class OwnerChangeView:
     expires_at: datetime | None
     choices: list[OwnerChoice]
     is_usage_known: bool
+    # What the representative chose for its next period; a change from here replaces it.
+    waiting: PackageChange | None = None
 
     def choice(self, plan_id: int) -> OwnerChoice | None:
         return next((one for one in self.choices if int(one.plan.id) == int(plan_id)), None)
@@ -223,6 +226,7 @@ async def owner_change_view(session: AsyncSession, profile: ResellerProfile) -> 
     return OwnerChangeView(
         current=current, generation=int(sub.renew_generation or 0) if sub else 0,
         expires_at=sub.expires_at if sub else None, choices=choices, is_usage_known=usage is not None,
+        waiting=await open_change(session, sub),
     )
 
 

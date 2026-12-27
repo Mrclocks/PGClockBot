@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -185,6 +186,28 @@ class MySubscriptionPageTests(unittest.IsolatedAsyncioTestCase):
         err = await self.post("/renew", plan_id=1, generation=2)
         self.assertIn("err", err)
         self.assertEqual(await self.wallet(), 1_000_000)
+
+    async def test_a_smaller_package_waits_for_the_next_period_and_only_its_shop_cancels_it(self) -> None:
+        async with self.Session() as session:
+            session.add(plan(5, users=5, gb=50, price=40_000))
+            (await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "shop3"))).expires_at = (
+                datetime.now(timezone.utc) + timedelta(days=9)
+            )
+            await session.commit()
+        self.assertIn("err", await self.post("/next", plan_id=5, generation=2, amount=39_999))
+        self.assertIn("err", await self.post("/next", plan_id=5, generation=1, amount=40_000))
+        self.assertIn("ok", await self.post("/next", plan_id=5, generation=2, amount=40_000))
+        await self.client.get("/my-subscription")
+        overview = self.rendered[-1][1]["overview"]
+        self.assertEqual((overview.waiting.to_name, overview.waiting_amount, await self.wallet()), ("plan5", 40_000, 1_000_000))
+        self.staff["bot_user_id"] = 4
+        self.assertIn("err", await self.post("/next/cancel", change_id=overview.waiting.id))
+        self.staff["bot_user_id"] = 3
+        self.assertIn("ok", await self.post("/next/cancel", change_id=overview.waiting.id))
+        self.assertIn("err", await self.post("/next/cancel", change_id=overview.waiting.id))
+        self.staff = {"role": "admin"}
+        response = await self.client.post("/my-subscription/next", data={"plan_id": 5, "generation": 2, "amount": 40_000})
+        self.assertEqual(response.status_code, 403)
 
 
 if __name__ == "__main__":

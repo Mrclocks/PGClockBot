@@ -89,7 +89,7 @@ def resolve_finance_tab(requested: str, *, orders: bool, payments: bool) -> str:
 
 # Finance pages on addresses of their own, and the page of the strip each belongs to.
 _DESK_PATHS: tuple[tuple[str, str], ...] = (
-    ("/finance/payg", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
+    ("/finance/payg", REPORTS_TAB), ("/finance/packages", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
     ("/service-cancellations", WAITING_TAB),
 )
 

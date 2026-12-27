@@ -598,8 +598,13 @@ async def run_pg_admin_subscription_tick() -> None:
     try:
         async with SessionLocal() as session:
             from app.services.billing_suspend import finish_pending_suspensions
+            from app.services.package_schedule import apply_due_changes
             from app.services.pg_admin_subscription import run_subscription_expiry_tick
 
+            # First: a period that starts now must not be closed as an ended one.
+            moved = await apply_due_changes(session)
+            if any(moved.values()):
+                logger.info("packages chosen for the next period: %s", moved)
             stats = await run_subscription_expiry_tick(session)
             await finish_pending_suspensions(session)
             if stats.get("expired") or stats.get("warned") or stats.get("errors"):

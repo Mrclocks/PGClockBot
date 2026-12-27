@@ -21,11 +21,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
+from app.services.package_changes import ScheduledTerms, open_change
 from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
 from app.services.package_offers import (
     WAY_DIFFERENCE,
@@ -33,6 +34,14 @@ from app.services.package_offers import (
     may_start_fresh,
     unused_percent,
     upgrade_offers,
+)
+from app.services.package_relations import (
+    RELATION_CURRENT,
+    RELATION_DOWNGRADE,
+    RELATION_LABELS,
+    RELATION_OTHER,
+    RELATION_UPGRADE,
+    package_relation,
 )
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
@@ -60,16 +69,6 @@ from app.services.unused_volume import renewal_note, unused_gb
 
 logger = logging.getLogger(__name__)
 
-RELATION_CURRENT = "current"
-RELATION_UPGRADE = "upgrade"
-RELATION_DOWNGRADE = "downgrade"
-RELATION_OTHER = "other"
-RELATION_LABELS = {
-    RELATION_CURRENT: "بستهٔ فعلی",
-    RELATION_UPGRADE: "ارتقا",
-    RELATION_DOWNGRADE: "تنزل",
-    RELATION_OTHER: "تغییر بسته",
-}
 NEEDS_SUPPORT = "تغییر به این بسته با هماهنگی پشتیبانی انجام می‌شود"
 STALE_PAGE = "این صفحه قدیمی است یا تمدید دیگری همین حالا انجام شد؛ صفحه را دوباره باز کنید"
 USAGE_UNREADABLE = "مصرف فعلی از پنل خوانده نشد؛ کمی بعد دوباره تلاش کنید"
@@ -119,6 +118,8 @@ class PackageChoice:
     blocked: str | None
     # Ways to move up now without paying the whole renewal; empty means the move is a renewal.
     offers: tuple[UpgradeOffer, ...] = ()
+    # May be chosen now to start, and be paid, when the current period ends.
+    may_wait: bool = False
 
     @property
     def label(self) -> str:
@@ -136,6 +137,17 @@ class PackageOverview:
     generation: int
     choices: list[PackageChoice]
     usage: AdminUsage | None
+    # The package already chosen for the next period.
+    waiting: PackageChange | None = None
+
+    @property
+    def waiting_amount(self) -> int:
+        """What the chosen package costs with the extras bought until now."""
+        if self.waiting is None:
+            return 0
+        plan_id = self.waiting.to_plan_id
+        priced = next((one.invoice["total"] for one in self.choices if int(one.plan.id) == plan_id), None)
+        return int(self.waiting.amount if priced is None else priced)
 
     @property
     def expires_at_iso(self) -> str | None:
@@ -177,26 +189,8 @@ def renew_confirm_warnings_from_invoice(plan: ResellerPlan, invoice: dict) -> li
     return warnings
 
 
-def _rank(value: int) -> float:
-    return float("inf") if value <= 0 else float(value)
-
-
 def _is_other_package(current: ResellerPlan | None, target: ResellerPlan) -> bool:
     return current is None or int(target.id) != int(current.id)
-
-
-def package_relation(current: ResellerPlan | None, target: ResellerPlan) -> str:
-    if current is None or int(target.id) == int(current.id):
-        return RELATION_CURRENT
-    cur = (_rank(int(current.included_users or 0)), _rank(int(current.included_gb or 0)))
-    new = (_rank(int(target.included_users or 0)), _rank(int(target.included_gb or 0)))
-    if new == cur:
-        return RELATION_UPGRADE if int(target.price or 0) > int(current.price or 0) else RELATION_OTHER
-    if all(n >= c for n, c in zip(new, cur, strict=True)):
-        return RELATION_UPGRADE
-    if all(n <= c for n, c in zip(new, cur, strict=True)):
-        return RELATION_DOWNGRADE
-    return RELATION_OTHER
 
 
 def _group_set(plan: ResellerPlan) -> frozenset[str]:
@@ -238,6 +232,17 @@ def owner_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | N
     if current is not None and str(current.billing_mode or "fixed").strip().lower() != "fixed":
         return "نمایندهٔ مصرفی (PAYG) از این‌جا بسته نمی‌گیرد"
     return None
+
+
+def may_start_next_period(
+    current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription | None, now: datetime
+) -> bool:
+    """Whether ``target`` may be chosen now for the period after the running one; a larger one is had at once."""
+    if sub is None or sub.expires_at is None or sub.access_status != STATUS_ACTIVE or not plan_has_time(target):
+        return False
+    ends = sub.expires_at if sub.expires_at.tzinfo else sub.expires_at.replace(tzinfo=timezone.utc)
+    is_smaller = package_relation(current, target) in (RELATION_DOWNGRADE, RELATION_OTHER)
+    return ends > now and is_smaller and switch_blocker(current, target) is None
 
 
 def usage_blocker(
@@ -357,6 +362,7 @@ async def package_overview(
             None if relation == RELATION_CURRENT else switch_blocker(current, plan)
         )
         offers: tuple[UpgradeOffer, ...] = ()
+        may_wait = False
         if blocked is None and relation == RELATION_UPGRADE:
             offers = upgrade_offers(current, plan, sub, now, unused_percent=unused)
         # Post-renew capacity (extras dropped when the target plan does not keep them).
@@ -365,15 +371,20 @@ async def package_overview(
             if blocked not in (None, ADMIN_OFF) and (in_period := [o for o in offers if o.way == WAY_DIFFERENCE]):
                 # Bought extras stay until the period ends, so what does not fit a renewal fits this.
                 blocked, offers = None, tuple(in_period)
-            if blocked is None and relation in (RELATION_DOWNGRADE, RELATION_OTHER):
-                blocked = _family_blocker(plan, sub, usage, added, need)
+            if blocked != ADMIN_OFF and relation in (RELATION_DOWNGRADE, RELATION_OTHER):
+                # What this period used is no obstacle to the next one, only what the family still holds.
+                unfit = _family_blocker(plan, sub, usage, added, need)
+                may_wait = unfit is None and may_start_next_period(current, plan, sub, now)
+                blocked = blocked or unfit
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
         invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
-        choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked, offers=offers))
+        choices.append(PackageChoice(
+            plan=plan, relation=relation, invoice=invoice, blocked=blocked, offers=offers, may_wait=may_wait,
+        ))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
         sub=sub, current=current, generation=int(sub.renew_generation or 0) if sub else 0, choices=choices,
-        usage=usage,
+        usage=usage, waiting=await open_change(session, sub),
     )
 
 
@@ -386,9 +397,12 @@ def drops_bought_extras(sub: PgAdminSubscription, target: ResellerPlan) -> bool:
 
 async def _assert_target_allowed(
     session: AsyncSession, *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription,
-    profile: ResellerProfile, by_owner: bool = False,
+    profile: ResellerProfile, by_owner: bool = False, at_period_end: bool = False,
 ) -> None:
-    """``by_owner``: the platform owner chose the package, so a different role or permissions do not refuse it."""
+    """``by_owner``: the platform owner chose the package, so a different role or permissions do not refuse it.
+
+    ``at_period_end``: the period is over when it starts, so what it used does not count.
+    """
     uname = _pg_username(profile)
     relation = RELATION_OTHER if by_owner and current is None else package_relation(current, target)
     if relation == RELATION_CURRENT:
@@ -411,7 +425,7 @@ async def _assert_target_allowed(
         return
     added = await hand_added_in(session, uname, usage.limits)
     # The family check below covers the usage too, in words that suit the owner.
-    blocked = None if by_owner else usage_blocker(target, sub, usage, added)
+    blocked = None if by_owner or at_period_end else usage_blocker(target, sub, usage, added)
     if not blocked and relation != RELATION_CURRENT:
         need = await _family_need(session, profile, usage, count_now=True)
         blocked = _family_blocker(target, sub, usage, added, need)
@@ -442,13 +456,14 @@ async def renew_package(
     collected: int = 0,
     by_owner: bool = False,
     notify_owner: bool = True,
+    scheduled: ScheduledTerms | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
 
     Renewing a timed package starts its next period (time extended, the admin's volume refilled,
     customers' usage untouched). A package without time is not renewed: moving to it applies its
     capacity only. ``charge_wallet=False`` is for a paid platform order that already collected
-    the money through another method.
+    the money through another method. ``scheduled`` is the choice this renewal carries out.
     """
     # Expiry flips is_active off; renew must still work. Soft-deactivate while open is refused.
     await assert_shop_allows_renew(session, profile)
@@ -465,7 +480,10 @@ async def renew_package(
         raise ValueError(STALE_PAGE)
     if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
         raise ValueError(ADMIN_OFF)
-    await _assert_target_allowed(session, current=current, target=target, sub=sub, profile=profile, by_owner=by_owner)
+    await _assert_target_allowed(
+        session, current=current, target=target, sub=sub, profile=profile, by_owner=by_owner,
+        at_period_end=scheduled is not None,
+    )
     changed = _is_other_package(current, target)
     result = await renew_subscription(
         session,
@@ -475,6 +493,7 @@ async def renew_package(
         charge_wallet=charge_wallet,
         moving=changed,
         collected=collected,
+        scheduled=scheduled,
     )
     return await finish_package_change(
         session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result,

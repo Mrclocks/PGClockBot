@@ -50,6 +50,7 @@ from app.services.hand_added import (
     with_added,
 )
 from app.services.org_principals import DEPTH_TWO
+from app.services.package_changes import WAY_FRESH, WAY_RENEWAL, ScheduledTerms, record_change, undo_change
 from app.services.renewal_carry import plan_carries_unused
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_shares import (
@@ -1007,6 +1008,9 @@ class _RenewSnapshot:
             setattr(sub, name, value)
 
 
+PRICE_ABOVE_AGREED = "قیمت این بسته از مبلغی که پذیرفته بودید بیشتر شده است"
+
+
 class _RenewRefused(Exception):
     """The panel definitely refused a renewal step, so nothing it sold was applied."""
 
@@ -1225,6 +1229,17 @@ async def _claim_renewal(session: AsyncSession, sub: PgAdminSubscription) -> Non
     await session.refresh(sub)
 
 
+def _assert_renewable(sub: PgAdminSubscription, plan: ResellerPlan, *, timed: bool, moving: bool) -> None:
+    if not is_subscription_plan(plan):
+        raise ValueError("تمدید فقط برای پلن اشتراک است")
+    if sub.access_status == STATUS_REVOKED:
+        raise ValueError("اشتراک لغو شده است")
+    if str(getattr(plan, "billing_mode", "") or "").lower() == "payg":
+        raise ValueError("پلن PAYG تمدید زمانی ندارد")
+    if not timed and not moving:
+        raise ValueError(NO_TIME_RENEWAL)
+
+
 async def renew_subscription(
     session: AsyncSession,
     *,
@@ -1235,6 +1250,7 @@ async def renew_subscription(
     moving: bool = False,
     collected: int = 0,
     fresh: FreshStart | None = None,
+    scheduled: ScheduledTerms | None = None,
 ) -> dict[str, Any]:
     """Start the plan's next period: extend the time, refill the admin's volume, reopen access.
 
@@ -1247,19 +1263,13 @@ async def renew_subscription(
     period cannot be renewed: it changes only through a pack or by moving to it (``moving``), and
     moving to it neither extends the time nor refills the volume. ``collected`` is what a paid order already
     took for this period. ``fresh`` starts the period now at its own price, with no time or volume carried.
+    ``scheduled`` is the choice made for this period; a price above what was agreed is refused.
     """
     from app.services.pasarguard import get_pg
     from app.services.wallet import debit_wallet
 
-    if not is_subscription_plan(plan):
-        raise ValueError("تمدید فقط برای پلن اشتراک است")
-    if sub.access_status == STATUS_REVOKED:
-        raise ValueError("اشتراک لغو شده است")
-    if str(getattr(plan, "billing_mode", "") or "").lower() == "payg":
-        raise ValueError("پلن PAYG تمدید زمانی ندارد")
     timed = plan_has_time(plan)
-    if not timed and not moving:
-        raise ValueError(NO_TIME_RENEWAL)
+    _assert_renewable(sub, plan, timed=timed, moving=moving)
     if charge_wallet and payer is None:
         raise ValueError("پرداخت‌کننده مشخص نیست")
 
@@ -1285,6 +1295,8 @@ async def renew_subscription(
     await assert_total_covers_shares(session, sub.pg_username, total)
     invoice = compute_renew_invoice(plan, sub, moving=moving)
     price = fresh.amount if fresh is not None else int(invoice["total"])
+    if scheduled is not None and price > scheduled.at_most:
+        raise ValueError(PRICE_ABOVE_AGREED)
     amount = price if charge_wallet else 0
     if amount > 0:
         await debit_wallet(
@@ -1296,6 +1308,10 @@ async def renew_subscription(
         paid=fresh.worth if fresh is not None else amount or collected,
     )
     old_profile_plan = await _move_profile_to_plan(session, sub.pg_username, int(plan.id)) if moving else None
+    change = await record_change(
+        session, sub, from_plan_id=(old_profile_plan or snapshot.plan_id) if moving else int(plan.id), target=plan,
+        way=WAY_RENEWAL if fresh is None else WAY_FRESH, amount=amount or collected, scheduled=scheduled,
+    )
     await session.commit()
 
     warnings: list[str] = []
@@ -1305,6 +1321,7 @@ async def renew_subscription(
     except _RenewRefused:
         if old_profile_plan is not None:
             await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
+        await undo_change(session, change)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     if timed:
