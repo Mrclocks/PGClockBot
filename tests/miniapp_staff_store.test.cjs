@@ -100,6 +100,23 @@ test("representatives and sub-representatives are lists of «مشتری‌ها»
   }
 });
 
+test("the owner forgives the amount shown and removes a cap, each only after a yes", async () => {
+  const report = { balance: 0, time_left: null, bills_usage: true, totals: [], hours: [], top_users: [],
+    unbilled: { text: "۸ گیگ", start: 10, end: 18 }, cap: { gb: 5, text: "پر شد", is_cut: true, choices: [] } };
+  const pages = { "resellers/10": { ...PAGES["resellers/10"], is_payg: true }, "resellers/10/usage": report };
+  for (const confirm of [false, true]) {
+    const { act, asked, posts, sheet } = await boot({ pages, confirm });
+    await act("staff-reseller", { "data-id": 10 });
+    assert.ok(sheet().includes('data-action="staff-reseller-usage"'));
+    await act("staff-reseller-usage", { "data-id": 10 });
+    await act("staff-forgive");
+    await act("staff-cap-off");
+    assert.equal(asked.length, 2);
+    assert.deepEqual(posts().map(([, url, body]) => [url, JSON.stringify(body)]), confirm
+      ? [["/api/mini/staff/resellers/10/forgive", '{"start":10,"end":18}'], ["/api/mini/staff/resellers/10/cap-off", "{}"]] : []);
+  }
+});
+
 test("a node in trouble is written beside its row, and a silent panel does not hide the shop", async () => {
   assert.ok((await (await boot()).open("store")).includes("۱ نود قطع"));
   const { open } = await boot({ pages: { nodes: null } });

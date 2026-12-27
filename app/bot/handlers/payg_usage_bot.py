@@ -23,6 +23,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_bytes, format_toman
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import get_pg
+from app.services.payg_forgive import CHANGED, NOTHING_OWED, forgive_usage, unbilled_usage
 from app.services.payg_usage_cap import CAP_OFF, SUGGESTED_GB, CapView, cap_view, clear_cap, set_cap
 from app.services.payg_usage_report import NOT_PAYG, RANGE_NAMES, UsageReport, usage_report
 from app.services.redact import user_safe_error
@@ -32,6 +33,9 @@ router = Router(name="payg_usage_bot")
 owner_router = Router(name="payg_usage_owner_bot")
 
 USAGE_OF = re.compile(r"^adm:resellers:usage:(\d{1,9})\Z")
+# ``a`` asks, ``y`` forgives: the shop and the two counter values the owner saw.
+FORGIVE = re.compile(r"^prf:([ay]):(\d{1,9}):(\d{1,19}):(\d{1,19})\Z")
+CARD = "adm:resellers:view:"
 CAP_SET = re.compile(r"^res:cap:(\d{1,7})\Z")
 CAP_OFF_OF = re.compile(r"^adm:resellers:capoff:(\d{1,9})\Z")
 USERS_SHOWN = 5
@@ -49,6 +53,8 @@ def report_text(report: UsageReport) -> str:
     lines = ["📊 <b>گزارش مصرف</b>", "", f"💰 موجودی: <b>{format_toman(report.balance)}</b>"]
     if report.time_left is not None:
         lines.append(f"⏳ با مصرف فعلی می‌ماند: {report.time_left}")
+    if report.unbilled is not None:
+        lines.append(f"🧾 مصرف کسرنشده: {report.unbilled.text}")
     if report.cap is not None:
         lines.append(f"🚦 سقف مصرف: {report.cap.text}")
     lines.append("")
@@ -82,6 +88,9 @@ async def _show(
             rows.insert(0, _button("🚦 سقف مصرف", "res:cap"))
         elif report.cap is not None and report.cap.gb:
             rows.insert(0, _button("🚦 برداشتن سقف مصرف", f"adm:resellers:capoff:{int(profile.user_id)}"))
+        if report.unbilled is not None and not is_own and back.startswith(CARD):
+            data = f"prf:a:{int(profile.user_id)}:{report.unbilled.start}:{report.unbilled.end}"
+            rows.insert(0, _button("🎁 بخشیدن مصرف کسرنشده", data))
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
         await safe_edit_text(callback.message, report_text(report), reply_markup=markup)
 
@@ -201,7 +210,7 @@ async def usage_of(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     shop_id = int(match.group(1))
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop_id))
-    await _show(callback, session, profile, back=f"adm:resellers:view:{shop_id}")
+    await _show(callback, session, profile, back=f"{CARD}{shop_id}")
 
 
 @owner_router.callback_query(F.data.regexp(CAP_OFF_OF.pattern))
@@ -216,4 +225,36 @@ async def remove_cap_of(callback: CallbackQuery, session: AsyncSession, db_user:
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop_id))
     if profile is not None and is_payg(profile):
         await clear_cap(session, profile, by_owner=True)
-    await _show(callback, session, profile, back=f"adm:resellers:view:{shop_id}")
+    await _show(callback, session, profile, back=f"{CARD}{shop_id}")
+
+
+@owner_router.callback_query(F.data.regexp(FORGIVE.pattern))
+@require_bot_owner_handler
+@require_platform_rep_mgmt
+async def forgive_step(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
+    """Ask with the amount, then forgive exactly that; a billing run in between makes the owner look again."""
+    match = FORGIVE.match(callback.data or "")
+    if not is_platform_admin(db_user) or match is None:
+        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
+        return
+    step, shop_id, start, end = match.group(1), *(int(part) for part in match.groups()[1:])
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop_id))
+    try:
+        if profile is None:
+            raise ValueError(NOTHING_OWED)
+        if step == "y":
+            await forgive_usage(session, profile, get_pg(), start=start, end=end, actor=f"tg:{db_user.telegram_id}")
+            await _show(callback, session, profile, back=f"{CARD}{shop_id}")
+            return
+        owed = await unbilled_usage(session, profile, end)
+        if owed is None or owed.start != start:
+            raise ValueError(CHANGED)
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await callback.answer(user_safe_error(exc), show_alert=True)
+        return
+    await callback.answer()
+    if callback.message is not None:
+        rows = [_button("🎁 بله، ببخش", f"prf:y:{shop_id}:{start}:{end}"), [back_button(None, f"adm:resellers:usage:{shop_id}")]]
+        text = f"🎁 <b>بخشیدن مصرف کسرنشده</b>\n\n{owed.text} بخشیده شود؟\nاین کار برگشت ندارد."
+        await safe_edit_text(callback.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))

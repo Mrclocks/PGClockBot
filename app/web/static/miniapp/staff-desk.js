@@ -331,10 +331,31 @@
       if (!id) return;
       const seq = openWindow("staff-reseller-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: () => openResellerUsage(id, back), back });
       try {
-        host.setSheetBody(seq, R.usageReportHtml(await core.api(BASE + "resellers/" + id + "/usage")));
+        const report = await core.api(BASE + "resellers/" + id + "/usage");
+        desk.usage = { id, back, report };
+        host.setSheetBody(seq, R.usageReportHtml(report));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }
+    }
+
+    /** One change on the report that is open; the report is read again afterwards. */
+    async function changeUsage({ question, path, body, done, trigger }) {
+      const { id, back } = desk.usage;
+      if (!(await core.confirmAction(question))) return;
+      await send({ path: `resellers/${id}/${path}`, body, keyed: false, trigger, done, leave: () => openResellerUsage(id, back) });
+    }
+
+    function forgiveUsage(trigger) {
+      const owed = desk.usage && desk.usage.report.unbilled;
+      if (!owed) return undefined;
+      return changeUsage({ question: `${owed.text} بخشیده شود؟ این کار برگشت ندارد.`, path: "forgive",
+        body: { start: owed.start, end: owed.end }, done: "بخشیده شد", trigger });
+    }
+
+    function removeCap(trigger) {
+      if (!desk.usage) return undefined;
+      return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
     }
 
     function openChild(id) {
@@ -789,6 +810,8 @@
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
       "staff-reseller": (el) => openReseller(idOf(el), opener()),
       "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
+      "staff-forgive": (el) => forgiveUsage(el),
+      "staff-cap-off": (el) => removeCap(el),
       "staff-child": (el) => openChild(idOf(el)),
       ...store.actions,
     };

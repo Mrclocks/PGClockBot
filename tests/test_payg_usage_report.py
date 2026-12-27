@@ -24,8 +24,11 @@ NOW = datetime(2026, 5, 10, 11, 10, tzinfo=timezone.utc)
 OWNER = {"role": "admin", "username": "owner"}
 
 
-def panel(users: list | None = None) -> SimpleNamespace:
-    return SimpleNamespace(get_users=AsyncMock(return_value={"users": users or []}))
+def panel(users: list | None = None, used: int | None = None) -> SimpleNamespace:
+    admin = None if used is None else {"lifetime_used_traffic": used}
+    return SimpleNamespace(
+        get_users=AsyncMock(return_value={"users": users or []}), get_admin_gate=AsyncMock(return_value=("ok", admin)),
+    )
 
 
 class ReportCase(RateChangeCase):
@@ -91,7 +94,8 @@ class TopUserTests(ReportCase):
 
     async def test_a_panel_that_is_down_leaves_the_figures(self) -> None:
         await self.spent(5, 1000, 1)
-        pg = SimpleNamespace(get_users=AsyncMock(side_effect=PasarGuardError("down", 502)))
+        down = AsyncMock(side_effect=PasarGuardError("down", 502))
+        pg = SimpleNamespace(get_users=down, get_admin_gate=down)
         report = await self.report(pg)
         self.assertIsNone(report.top_users)
         self.assertEqual(report.totals[24].amount, 1000)
