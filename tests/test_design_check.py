@@ -195,6 +195,12 @@ class WindowAndFoldTests(unittest.TestCase):
         pointer = "@media (hover: hover) and (pointer: fine) {\n  .a { gap: 0; }\n  .a:hover { opacity: 1; }\n}\n.b { gap: 0; }"
         self.assertEqual(findings_for(sheet, pointer), [])
 
+    def test_a_box_with_a_scrollbar_of_its_own_is_found(self) -> None:
+        sheet = "app/web/static/x.css"
+        self.assertEqual(rules(findings_for(sheet, ".a { scrollbar-width: thin; }")), ["scrollbar"])
+        self.assertEqual(rules(findings_for(sheet, ".a { scrollbar-color: red var(--fill); }")), ["scrollbar"])
+        self.assertEqual(findings_for(sheet, ".a { scrollbar-width: none; }"), [])
+
 
 class ScopeTests(unittest.TestCase):
     def test_only_panel_templates_and_stylesheets_are_checked(self) -> None:

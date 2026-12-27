@@ -120,12 +120,12 @@ test("customer badges: counts on support and club, «۹۹+» past 99, none for z
   assert.ok(!/class="(head-)?count"/.test(env.element("root").innerHTML), "closed sections show neither tile nor badge");
 });
 
-test("staff counts: receipts open the in-app review, tickets the panel, receipts the finance page without review; the bell sums them", async () => {
+test("staff counts: receipts open the in-app review, tickets the panel, receipts the finance page without review; the bell counts the kinds", async () => {
   let env = await boot(me("admin"));
   let html = env.element("root").innerHTML;
   assert.ok(tile(html, 'data-tab="waiting"').includes("۴ رسید در انتظار"));
   assert.ok(tile(html, 'data-path="/tickets"').includes("۲ تیکت باز"));
-  assert.ok(html.includes('class="head-count" aria-hidden="true">۶<'), "the bell");
+  assert.ok(html.includes('class="head-count" aria-hidden="true">۲<'), "the bell");
   env = await boot(me("admin"), { canReview: false });
   html = env.element("root").innerHTML;
   assert.ok(tile(html, 'data-path="/finance?tab=waiting"').includes("۴ رسید در انتظار"));

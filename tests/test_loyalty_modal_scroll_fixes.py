@@ -69,13 +69,6 @@ class ModalScrollLockTests(unittest.TestCase):
         self.assertIn("flex-direction: column;", scroll_chrome)
         self.assertIn("gap: var(--space-3);", scroll_chrome)
         self.assertIn("padding: calc(var(--space-3) + var(--modal-scrollbar-room, 8px));", scroll_chrome)
-        # Both edges: RTL gutter mismatch + overlay thumbs on the physical right
-        self.assertIn("scrollbar-gutter: stable both-edges;", scroll_chrome)
-        base_sel = ".ui-modal-scroll {\n"
-        self.assertIn(base_sel, css)
-        base_scroll = css.split(base_sel, 1)[1].split("}", 1)[0]
-        self.assertIn("scrollbar-gutter: stable both-edges;", base_scroll)
-        self.assertIn(".ui-modal-scroll::-webkit-scrollbar {", css)
         # Global room stays 8px — #586's 14px narrowed every modal
         self.assertIn("--modal-scrollbar-room: 8px;", css)
         self.assertNotIn("--modal-scrollbar-room: 14px;", css)

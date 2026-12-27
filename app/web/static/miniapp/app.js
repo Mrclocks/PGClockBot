@@ -167,6 +167,7 @@
     ["account", { parent: "settings", tab: "settings" }],
     ["desk-ticket", { parent: "customers", tab: "customers" }],
     ...Object.keys(root.PGMini.STORE_VIEWS).map((view) => [view, { parent: "store", tab: "store" }]),
+    ["nodes", { parent: "settings", tab: "settings" }],
   ]);
   const VIEW_NAMES = { home: "خانه", customers: "مشتری‌ها", finance: "مالی", store: "فروشگاه", settings: "تنظیمات",
     services: "سرویس‌ها", shop: "خرید سرویس", account: "حساب", support: "پشتیبانی", club: "باشگاه", wheel: "گردونه",
@@ -600,21 +601,21 @@
   }
 
   /** The areas' header: the search of the whole shop at the right of the title, ``endHtml`` at the other side. */
-  function areaHead(title, endHtml) {
-    return R.headHtml({ title, startHtml: desk.searchButtonHtml(), endHtml });
+  function areaHead(title, iconName, endHtml) {
+    return R.headHtml({ title, iconName, startHtml: desk.searchButtonHtml(), endHtml });
   }
 
   function customersViewHtml() {
-    return staffView(areaHead("مشتری‌ها", desk.addButtonHtml()), (ops) =>
-      desk.customersHtml(ops, () => pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab))));
+    return staffView(areaHead("مشتری‌ها", "users", desk.addButtonHtml()), (ops) =>
+      desk.customersHtml(ops, () => pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab, state.desk.total))));
   }
 
   function financeViewHtml() {
-    return staffView(areaHead("مالی"), (ops) => desk.financeHtml(ops, S.otherWorkHtml(ops)));
+    return staffView(areaHead("مالی", "coins"), (ops) => desk.financeHtml(ops, S.otherWorkHtml(ops)));
   }
 
   function storeViewHtml() {
-    return staffView(areaHead("فروشگاه"), () => desk.storeHtml());
+    return staffView(areaHead("فروشگاه", "shop"), () => desk.storeHtml());
   }
 
   function storePageViewHtml() {
@@ -635,7 +636,7 @@
   }
 
   function settingsViewHtml() {
-    return staffView(areaHead("تنظیمات"), (ops) => S.settingsHtml(ops, ownAccountRows()));
+    return staffView(areaHead("تنظیمات", "gear"), (ops) => S.settingsHtml(ops, ownAccountRows(), desk.settingsHtml()));
   }
 
   function showWaitingWork() {
@@ -1022,13 +1023,13 @@
     const prev = fresh ? null : state[key];
     if (prev && (prev.status === "loading" || prev.next == null)) return;
     const seq = ((state[key] && state[key].seq) || 0) + 1;
-    state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
+    state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, total: prev ? prev.total : 0, status: "loading", seq };
     const base = typeof spec.url === "function" ? spec.url() : spec.url;
     const query = prev ? `${base.includes("?") ? "&" : "?"}${spec.param}=` + encodeURIComponent(prev.next) : "";
     let next;
     try {
       const data = await core.api(base + query);
-      next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, status: "ready", seq };
+      next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, total: data.total ?? (prev ? prev.total : 0), status: "ready", seq };
     } catch (err) {
       next = { ...state[key], status: "error", error: err.message };
       if (prev) core.toast(err.message, "err");
@@ -1040,7 +1041,12 @@
 
   /* ---------- staff ticket desk ---------- */
 
+  function openDeskFilter() {
+    openSheet("desk-filter", "فیلتر تیکت‌ها", R.deskFilterHtml(state.deskTab), { reopen: openDeskFilter });
+  }
+
   function switchDeskTab(tab) {
+    closeSheet();
     if (!["waiting", "answered"].includes(tab) || tab === state.deskTab) return;
     state.deskTab = tab;
     state.desk = null;
@@ -2799,7 +2805,8 @@
     "staff-work": () => showWaitingWork(),
     "plan-tab": (el) => openPlanTab(el.getAttribute("data-tab")),
     "discount-open": () => openSheet("discount", "کد تخفیف", R.discountFormHtml()),
-    "desk-tab": (el) => switchDeskTab(el.getAttribute("data-tab")),
+    "desk-filter": () => openDeskFilter(),
+    "desk-tab": (el) => switchDeskTab(el.getAttribute("data-id")),
     "desk-more": () => loadPage("desk", false),
     "open-desk-ticket": (el) => go("desk-ticket", { ticketId: intAttr(el, "data-id") }),
     "desk-refresh": (el) => loadDeskTicket(intAttr(el, "data-id")),
@@ -3212,6 +3219,23 @@
     });
   }
 
+  // The strips that split a whole screen; a strip inside a window or a page only answers a tap.
+  const SWIPED_TABS = ["customers-tab", "finance-tab", "plan-tab"].map((action) => `.view > .seg > [data-action="${action}"]`).join();
+
+  function attachTabSwipe() {
+    if (!root.TabSwipe) return;
+    root.TabSwipe.attach({
+      area: doc.documentElement, ownDrag: ".seg, .view-head, .wheel-win, .pay-bar, .tabbar, .toast", canStart: () => !!state.me && !state.sheet,
+      find() {
+        const first = els.root.querySelector(SWIPED_TABS);
+        if (!first) return null;
+        const strip = first.parentElement;
+        const tabs = Array.from(strip.children);
+        return { page: strip.parentElement, strip, tabs, active: tabs.findIndex((tab) => tab.getAttribute("aria-pressed") === "true") };
+      },
+    });
+  }
+
   function start() {
     els.root = doc.getElementById("root");
     els.nav = doc.getElementById("nav");
@@ -3224,6 +3248,7 @@
     core.onHomeScreenChange(onHomeScreenChange);
     bindEvents();
     attachPullToRefresh();
+    attachTabSwipe();
     boot();
   }
 

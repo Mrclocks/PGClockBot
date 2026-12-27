@@ -16,7 +16,7 @@ from app.db.models import BotUser
 from app.services.panel_nav import TOOLS_KEY, NavViewer, build_sidebar
 from app.services.representative_settings import SECTIONS
 from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.settings_hub import SYSTEM_ICONS, TAB_ICONS
+from app.services.settings_hub import ASSISTANT_TAB, SYSTEM_ICONS, TAB_ICONS, UPDATE_TAB
 from app.services.settings_search import SettingsSearchEntry, search_settings
 from app.services.settings_tab_groups import BOT_AREA, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, group_settings_tabs
 from app.services.user_search import search_bot_users
@@ -36,6 +36,7 @@ CUSTOMERS_PATH = "/users"
 OWNER_SETTINGS_BASE = "/settings"
 SHOP_SETTINGS_BASE = "/shop-settings"
 SYSTEM_SETTINGS_LABEL = "تنظیمات سیستم"
+SETTINGS_LABEL = "تنظیمات"
 REPRESENTATIVE_SETTINGS_LABEL = "تنظیمات نمایندگی"
 # Settings kept beside the page they belong to, at the address they redirect to.
 AREA_SETTINGS_LABELS: dict[str, str] = {
@@ -116,10 +117,15 @@ def _system_entries() -> list[SettingsSearchEntry]:
     entries: list[SettingsSearchEntry] = []
     for key, label in PANEL_SETTINGS_TABS:
         href = f"{OWNER_SETTINGS_BASE}?tab={key}"
+        where = SETTINGS_LABEL if key == UPDATE_TAB.key else SYSTEM_SETTINGS_LABEL
         entries.extend(_tab_entries(
-            key, label, href, tab_where=SYSTEM_SETTINGS_LABEL, area=SYSTEM_SETTINGS_LABEL,
+            key, label, href, tab_where=where, area=where,
             icon=SYSTEM_ICONS.get(key, "gear"),
         ))
+    entries.extend(_tab_entries(
+        ASSISTANT_TAB.key, ASSISTANT_TAB.label, ASSISTANT_TAB.href, tab_where=SETTINGS_LABEL, area=SETTINGS_LABEL,
+        icon=SYSTEM_ICONS[ASSISTANT_TAB.key],
+    ))
     return entries
 
 

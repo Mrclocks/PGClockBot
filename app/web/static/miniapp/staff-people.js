@@ -5,7 +5,7 @@
 
   const { core, rows, render: R } = root.PGMini;
   const { esc, num } = core;
-  const { icon, rowHtml, listHtml, moneyHtml, tagsHtml, tagLineHtml, toolHtml } = rows;
+  const { icon, rowHtml, listHtml, moneyHtml, tagsHtml, tagLineHtml, toolHtml, amountHtml } = rows;
 
   const REASON_MAX = 255;
   const MESSAGE_MAX = 2000;
@@ -14,18 +14,13 @@
 
   function customerRow(c) {
     return rowHtml({
-      title: c.name, dir: "auto", tagsHtml: tagsHtml(c.tags), sub: c.detail, value: c.value, valueTone: c.tone,
+      title: c.name, dir: "auto", tagsHtml: tagsHtml(c.tags), sub: c.detail, valueHtml: amountHtml(c.amount, c.unit), valueTone: c.tone,
       action: "staff-customer", attrs: { id: Number(c.id) || 0 },
     });
   }
 
   function customerRowsHtml(items) {
     return listHtml("", (items || []).map(customerRow), "کاربران");
-  }
-
-  /** How many were found and the order they stand in; the order is chosen in a window. */
-  function countLineHtml(text, sortLabel) {
-    return `<div class="group-head"><h2 class="group-title">${esc(text)}</h2>${sortLabel ? toolHtml(sortLabel, "staff-sort", { iconName: "sort" }) : ""}</div>`;
   }
 
   /* ---------- shared pieces of the windows ---------- */
@@ -68,7 +63,7 @@
 
   function serviceRow(s) {
     return rowHtml({
-      title: s.plan || s.name, dir: s.plan ? "auto" : "ltr", sub: s.detail || (s.plan ? s.name : ""), value: s.value, valueTone: s.tone,
+      title: s.plan || s.name, dir: s.plan ? "auto" : "ltr", sub: s.detail || (s.plan ? s.name : ""), valueHtml: amountHtml(s.amount, s.unit), valueTone: s.tone,
       action: "staff-service", attrs: { id: Number(s.id) || 0 },
     });
   }
@@ -246,7 +241,7 @@
   }
 
   root.PGMini.people = Object.freeze({
-    customerRowsHtml, countLineHtml, customerHtml, purseHtml, afterHtml, balanceAfter, reasonWindowHtml, messageHtml, newCustomerHtml, assignHtml,
+    customerRowsHtml, customerHtml, purseHtml, afterHtml, balanceAfter, reasonWindowHtml, messageHtml, newCustomerHtml, assignHtml,
     serviceHtml, renewHtml, leftHtml, planListHtml, planWaysHtml, planPayHtml, fieldHtml, reasonFieldHtml, submitHtml, buttonHtml, modeTabsHtml, checkHtml, whoLineHtml, planSizeText,
   });
 })(typeof window === "object" ? window : globalThis);

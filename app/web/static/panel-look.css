@@ -675,6 +675,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .todo-count { margin: 0; padding-inline: var(--box-pad); color: var(--muted-fg); font-size: var(--fs-2); }
 /* Facts in a window: the name on the right, its value on the left. */
 .hub-value { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); }
+.hub-value.is-new { color: var(--brand-fg); font-weight: 600; }
 .waiting-tools > .filter-menu:only-child { margin-inline-start: auto; }
 
 /* «رفتار کاربر»: each step's count beside a bar as long as its share of the first step. */

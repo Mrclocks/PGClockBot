@@ -1,0 +1,14 @@
+{% from "_ds.html" import ds_modal_head, ico, run_card %}
+{# «تعمیر نصب» after its confirm dialog: a small ring that follows it (run_card, repair-progress.js). #}
+<div class="ui-modal ds ds-dialog" id="modal-repair" hidden data-repair-action="{{ repair_path }}" data-repair-status="{{ repair_status_path }}">
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="repair-title">
+    {{ ds_modal_head('download', 'تعمیر نصب', 'repair-title') }}
+    <div class="ds-body">
+      {% set version_line %}نسخهٔ <bdi dir="ltr">v{{ app_version }}</bdi> دوباره نصب می‌شود{% endset %}
+      {{ run_card('repair', 'شروع تعمیر نصب…', meta=version_line) }}
+      <p class="ds-note" data-repair-note>{{ ico('info') }}<span>صفحه را نبندید؛ چند دقیقه طول می‌کشد.</span></p>
+    </div>
+  </div>
+</div>
+<script src="/static/repair-progress.js?v={{ asset_v('repair-progress.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>

@@ -14,10 +14,18 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerProfile
-from app.services.authz import parent_permission_cap, resolve_shop_permissions_from_profile
+from app.services.authz import resolve_shop_permissions_from_profile
 from app.services.representative_share_changes import Family
 from app.services.representative_shares import ShareError
-from app.services.resellers import DEFAULT_FEATURE_PERMS, FeaturePerm, FeaturePermGroup, feature_perm_groups, join_perms, parse_perms
+from app.services.resellers import (
+    DEFAULT_FEATURE_PERMS,
+    FeaturePerm,
+    FeaturePermGroup,
+    feature_perm_groups,
+    join_perms,
+    parent_permission_cap,
+    parse_perms,
+)
 
 NOT_OFFERED = "یکی از دسترسی‌های انتخاب‌شده را نمایندهٔ بالادست ندارد؛ صفحه را تازه کنید"
 # The home page; a shop without it has nothing to open.
