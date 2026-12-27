@@ -425,6 +425,7 @@ async def renew_package(
     generation: int,
     charge_wallet: bool = True,
     collected: int = 0,
+    order_id: int | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
 
@@ -458,6 +459,7 @@ async def renew_package(
         charge_wallet=charge_wallet,
         moving=changed,
         collected=collected,
+        order_id=order_id,
     )
     return await finish_package_change(
         session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result

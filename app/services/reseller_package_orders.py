@@ -7,7 +7,8 @@ methods. Applying claims the paid order, renews without a second wallet debit, a
 profile plan when the target differs. An order whose page is
 out of date (another renewal or purchase happened, or the period ended) is refused before it takes
 money; one that was paid elsewhere meanwhile gives the money to the wallet. A panel refusal undoes
-the subscription change and returns the order to paid.
+the subscription change and returns the order to paid. The order notes that it is applied in the
+transaction that applies it (``paid_order_mark``), so a retry after a crash only closes it.
 """
 
 from __future__ import annotations
@@ -188,13 +189,22 @@ async def _apply(session: AsyncSession, order: Order) -> None:
     if pays_difference(order.note):
         await upgrade_package(
             session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=WAY_DIFFERENCE,
-            collected=int(order.amount or 0),
+            collected=int(order.amount or 0), order_id=int(order.id),
         )
         return
     await renew_package(
         session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, charge_wallet=False,
-        collected=int(order.amount or 0),
+        collected=int(order.amount or 0), order_id=int(order.id),
     )
+
+
+async def _close(session: AsyncSession, order: Order) -> Order:
+    await _set_state(
+        session, int(order.id), expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False,
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order
 
 
 async def apply_package_order(session: AsyncSession, order: Order) -> Order:
@@ -214,11 +224,20 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             return order
         raise ValueError("سفارش تمدید بسته قابل پردازش نیست")
     await session.commit()
+    await session.refresh(order)
 
     try:
-        await _apply(session, order)
+        if order.delivered_at is None:
+            await _apply(session, order)
+        else:
+            # An earlier attempt stopped after the change: applying it again or a refund would both be wrong.
+            logger.warning("package order %s was applied by an attempt that stopped; closing it", order_id)
     except Exception as exc:
         await rollback_quiet(session)
+        await session.refresh(order)
+        if order.delivered_at is not None:
+            logger.exception("package order %s is applied but a later step failed", order_id)
+            return await _close(session, order)
         await _set_state(
             session,
             order_id,
@@ -232,13 +251,4 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             raise ValueError(STALE_RETURNED) from exc
         raise
 
-    await _set_state(
-        session,
-        order_id,
-        expected=OrderStatus.DELIVERING.value,
-        status=OrderStatus.DELIVERED.value,
-        pending=False,
-    )
-    await session.commit()
-    await session.refresh(order)
-    return order
+    return await _close(session, order)
