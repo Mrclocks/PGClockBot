@@ -33,7 +33,7 @@
   <td class="li-sub"><span>
     {%- if is_system_plan %}سیستمی · برای ادمین موجود پاسارگارد
     {%- elif p.billing_mode == 'payg' %}مصرفی · {% if p.price_per_gb %}هر گیگ {{ p.price_per_gb | money }} تومان{% else %}بدون نرخ{% endif %}
-    {%- else %}{% if p.included_gb %}{{ p.included_gb | gb }}{% else %}بدون حجم{% endif %} · {% if p.duration_days %}{{ p.duration_days | fa }} روز{% else %}بدون پایان{% endif %}{% endif -%}
+    {%- else %}{% if p.included_gb %}{{ p.included_gb | gb }}{% else %}حجم نامحدود{% endif %} · {% if p.duration_days %}{{ p.duration_days | fa }} روز{% else %}بدون پایان{% endif %}{% endif -%}
   </span></td>
   <td class="li-badge">{% if p.is_active %}<span class="badge active">روشن</span>{% else %}<span class="badge neutral">خاموش</span>{% endif %}</td>
   <td class="col-actions">{{ plan_actions(p, 'این پلن نمایندگی حذف شود؟') }}</td>
