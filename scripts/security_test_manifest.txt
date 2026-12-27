@@ -1174,3 +1174,7 @@ tests/test_owner_package_change.py
 tests/test_service_plan_change.py
 tests/test_package_schedule.py
 tests/test_package_change_report.py
+tests/test_first_own_prices.py
+tests/test_payg_rate_notices.py
+tests/test_payg_runway.py
+tests/test_payg_usage_report.py

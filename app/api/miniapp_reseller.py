@@ -16,11 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store
 from app.db.models import BotUser, ResellerProfile
+from app.services.billing import is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import mini_scope
 from app.services.package_schedule import cancel_scheduled, schedule_package
 from app.services.package_upgrade import upgrade_package
+from app.services.pasarguard import get_pg
+from app.services.payg_usage_report import NOT_PAYG, mini_usage, usage_report
 from app.services.redact import user_safe_error
 from app.services.reseller_capacity import buy_extra_gb, buy_extra_users, load_reseller_plan
 from app.services.reseller_packs import buy_addon_pack
@@ -121,6 +124,13 @@ def register_miniapp_reseller(app: FastAPI, *, get_db) -> None:
     async def mini_reseller_subscription(request: Request, session: AsyncSession = Depends(get_db)):
         user, profile = await _owner_context(session, request)
         return _no_store((await build_overview(session, user=user, profile=profile)).payload())
+
+    @app.get("/api/mini/reseller/usage")
+    async def mini_reseller_usage(request: Request, session: AsyncSession = Depends(get_db)):
+        _user, profile = await _owner_context(session, request)
+        if not is_payg(profile):
+            raise HTTPException(404, NOT_PAYG)
+        return _no_store(mini_usage(await usage_report(session, profile, get_pg())))
 
     @app.post("/api/mini/reseller/pack")
     async def mini_reseller_pack(body: PackBody, request: Request, session: AsyncSession = Depends(get_db)):

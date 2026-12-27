@@ -345,6 +345,7 @@
     </div>
   </div>
   <p class="muted payg-help">هزینهٔ ترافیک هم از همین کیف پول کم می‌شود.</p>
+  {% if can_see_payg_usage %}<div class="actions"><a class="btn btn-ghost" href="/finance/payg/{{ user.id }}">{{ btn_icon('pulse', 'btn-ico') }}گزارش مصرف</a></div>{% endif %}
   {% if own_prices and own_prices.fields %}
   {% if own_prices.can_edit %}
   <h4 class="edit-section-sub">نرخ اختصاصی</h4>

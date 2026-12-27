@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, card_title, empty_state %}
+{% from "_sales_chart_state.html" import chart_change, chart_empty_class %}
+{% block title %}گزارش مصرف{% endblock %}
+
+{% macro spent(label, one) -%}
+<div class="kpi"><small>{{ label }}</small><strong><span dir="ltr">{{ one.amount | money }}</span> <i>تومان</i></strong>{% if report.bills_usage %}<small>{{ one.traffic | bytes }}</small>{% endif %}</div>
+{%- endmacro %}
+
+{# One chart; ``series`` maps its numbers of bars to their data, the first one is shown first. #}
+{% macro cost_chart(label, icon, series, first, none_text) -%}
+{% set shown = series[first] %}
+<section class="card home-sales-card{{ chart_empty_class(shown) }}" aria-label="{{ label }}" data-sales-chart data-metric="value"
+  data-title="{{ label }}" data-prev-none="{{ none_text }}" data-initial-days="{{ first }}" data-extra="extra"{% if report.bills_usage %} data-extra-unit="bytes"{% endif %}
+  {% for bars, one in series.items() %} data-trend{{ '' if loop.first else '-' ~ bars }}='{{ one | tojson }}'{% endfor %}>
+  <div class="home-sales-head">
+    {{ card_title(icon, label) }}
+    {% if series | length > 1 %}<div class="sales-seg" role="group" aria-label="بازهٔ نمودار">
+      {% for bars in series %}<button type="button"{% if bars == first %} class="on"{% endif %} data-range="{{ bars }}" aria-pressed="{{ 'true' if bars == first else 'false' }}">{{ bars | num }} روز</button>{% endfor %}
+    </div>{% endif %}
+  </div>
+  <div class="sales-total"><strong data-total>{{ shown.total | money }} تومان</strong> {{ chart_change(shown, first, none_text) }}</div>
+  <div class="sales-plot-wrap"><div class="sales-plot" data-plot tabindex="0" role="img" aria-label="{{ label }}"></div></div>
+  <p class="muted sales-empty" data-empty{% if shown.has_data %} hidden{% endif %}>در این بازه هزینه‌ای کم نشده است.</p>
+  <p class="muted sales-error" data-error>نمودار نیامد؛ صفحه را تازه کنید.</p>
+</section>
+{%- endmacro %}
+
+{% block content %}
+<div class="ds">
+{{ page_header('payg', 'گزارش مصرف' ~ (' ' ~ shop_name if shop_name else ''), back=back, back_label=back_label) }}
+<div class="kpi-strip">
+  <div class="kpi"><small>موجودی کیف پول</small><strong><span dir="ltr">{{ report.balance | money }}</span> <i>تومان</i></strong>{% if report.time_left %}<small>با مصرف فعلی {{ report.time_left }}</small>{% endif %}</div>
+  {{ spent('۲۴ ساعت اخیر', report.totals[24]) }}
+  {{ spent('۷ روز اخیر', report.totals[7]) }}
+  {{ spent('۳۰ روز اخیر', report.totals[30]) }}
+</div>
+{{ cost_chart('ساعت به ساعت', 'time', {24: report.charts[24]}, 24, '۲۴ ساعت قبل هزینه‌ای نداشت') }}
+{{ cost_chart('روز به روز', 'sales', {7: report.charts[7], 30: report.charts[30]}, 7, 'دورهٔ قبل هزینه‌ای نداشت') }}
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>کاربران پرمصرف</h2><p class="muted">مصرف هر کاربر در دورهٔ فعلی خودش</p></div>
+  {% if report.top_users is none %}<p class="ds-note" role="status">پاسارگارد جواب نداد؛ کمی بعد صفحه را تازه کنید.</p>{% else %}
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
+    <thead><tr><th>کاربر</th><th>مصرف</th><th class="li-head" scope="col"><span class="li-count">{{ report.top_users | length | num }} کاربر</span></th></tr></thead>
+    <tbody>{% for one in report.top_users %}<tr>
+      <td class="li-title"><bdi dir="ltr">{{ one.username }}</bdi></td>
+      <td class="cell-tight li-value">{{ one.used | bytes }}</td>
+    </tr>{% else %}{{ empty_state('هنوز کسی مصرفی نداشته است', 'users', small=true, colspan=2) }}{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</div>
+</div>
+<script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}

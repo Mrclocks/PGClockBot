@@ -1284,6 +1284,15 @@
     });
   }
 
+  async function showResellerUsage() {
+    const seq = openSheet("res-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: showResellerUsage });
+    try {
+      setSheetBody(seq, R.usageReportHtml(await core.api("/api/mini/reseller/usage")));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message, "res-usage"));
+    }
+  }
+
   function renewResellerPackage(trigger) {
     const data = resubData();
     if (!data || data.renew_total === null || data.renew_total === undefined) return Promise.resolve();
@@ -2737,6 +2746,7 @@
     "res-next": (el) => chooseNextPackage(intAttr(el, "data-plan"), el),
     "res-next-cancel": (el) => cancelNextPackage(el),
     "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
+    "res-usage": () => showResellerUsage(),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),

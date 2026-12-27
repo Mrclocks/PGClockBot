@@ -78,6 +78,7 @@ from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
 from app.api.owner_package_pages import register_owner_package_pages
 from app.api.package_change_pages import register_package_change_pages
+from app.api.payg_usage_pages import register_payg_usage_pages
 from app.api.shop_payg_price_pages import register_shop_payg_price_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.shop_points_pages import register_shop_points_pages
@@ -1737,6 +1738,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_payg_usage_pages(app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
     register_package_change_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_ticket_canned_pages(app, require_staff=require_staff, get_db=get_db)
     register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)

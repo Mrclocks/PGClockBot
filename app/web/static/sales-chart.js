@@ -92,6 +92,13 @@
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var PAD = 14;
+  var HOURS = 24;
+  // A range is known by its number of bars: a week, a month, or the hours of a day.
+  var RANGES = {
+    7: { name: '۷ روز', before: 'نسبت به هفتهٔ قبل' },
+    24: { name: '۲۴ ساعت', before: 'نسبت به ۲۴ ساعت قبل' },
+    30: { name: '۳۰ روز', before: 'نسبت به ماه قبل' },
+  };
   var dayFormat = null;
   // The Owner's chosen calendar (Jalali by default) and Persian month names and digits.
   var dayLocale = (numbers && numbers.dateLocale ? numbers.dateLocale() : 'fa-IR-u-ca-persian') + '-nu-arabext';
@@ -105,7 +112,7 @@
   }
 
   function dayLabel(day, days) {
-    if (days <= 7) return day.weekday;
+    if (days <= HOURS) return day.weekday;
     return dayFormat ? dayFormat.format(new Date(day.date + 'T12:00:00')) : day.date;
   }
 
@@ -120,6 +127,8 @@
     this.metric = card.getAttribute('data-metric') || 'revenue';
     this.isCount = card.getAttribute('data-unit') === 'count';
     this.isBytes = card.getAttribute('data-unit') === 'bytes';
+    // The second figure of a day in bytes instead of a count: what the money of that day paid for.
+    this.isExtraBytes = card.getAttribute('data-extra-unit') === 'bytes';
     this.noun = card.getAttribute('data-noun') || '';
     this.extraKey = card.getAttribute('data-extra');
     this.extraNoun = card.getAttribute('data-extra-noun') || '';
@@ -129,13 +138,14 @@
     this.days = 7;
     this.active = null;
     var self = this;
-    ['data-trend', 'data-trend-30'].forEach(function (name) {
+    ['data-trend', 'data-trend-24', 'data-trend-30'].forEach(function (name) {
       var initial = null;
       try { initial = JSON.parse(card.getAttribute(name) || 'null'); } catch (e) { initial = null; }
       if (initial && initial.days) self.cache[initial.days.length] = initial;
     });
     this.bind();
-    var first = Number(card.getAttribute('data-initial-days')) === 30 ? 30 : 7;
+    var asked = Number(card.getAttribute('data-initial-days'));
+    var first = RANGES[asked] ? asked : 7;
     if (this.cache[first]) this.show(first); else this.load(first);
   }
 
@@ -193,13 +203,13 @@
     if (this.total) this.total.textContent = this.amount(data.total);
     if (this.delta) {
       var pct = data.change_pct;
-      var label = this.days === 7 ? 'نسبت به هفتهٔ قبل' : 'نسبت به ماه قبل';
+      var label = RANGES[this.days].before;
       this.delta.className = 'sales-delta' + (pct == null || pct === 0 ? ' flat' : pct > 0 ? ' up' : ' down');
       this.delta.textContent = pct == null ? this.prevNone : (pct === 0 ? 'بدون تغییر ' : (pct > 0 ? '▲ ' : '▼ ')) + (pct === 0 ? '' : fa(Math.abs(pct)) + '٪ ') + label;
     }
     this.card.classList.toggle('is-empty', !data.has_data);
     if (this.empty) this.empty.hidden = !!data.has_data;
-    this.plot.setAttribute('aria-label', this.title + ' ' + (this.days === 7 ? '۷' : '۳۰') + ' روز اخیر؛ جمع ' + this.amount(data.total));
+    this.plot.setAttribute('aria-label', this.title + ' ' + RANGES[this.days].name + ' اخیر؛ جمع ' + this.amount(data.total));
     this.active = null;
     this.draw();
   };
@@ -242,12 +252,13 @@
       return bar;
     });
     this.plot.appendChild(svg);
-    var week = this.days <= 7, narrow = width < 520, every = narrow ? 14 : 5, days = this.days;
+    var week = this.days <= 7, narrow = width < 520, hourly = this.days === HOURS, days = this.days;
+    var every = hourly ? (narrow ? 8 : 4) : narrow ? 14 : 5;
     data.days.forEach(function (d, index) {
       var last = index === data.days.length - 1, first = index === 0;
       if (!week && !first && !last && (index % every !== 0 || index >= data.days.length - 3)) return;
       // Seven whole names do not fit a phone: their first letters, as on «خانه».
-      var text = week && narrow ? d.weekday.charAt(0) : last ? 'امروز' : dayLabel(d, days);
+      var text = week && narrow ? d.weekday.charAt(0) : last ? (hourly ? 'الان' : 'امروز') : dayLabel(d, days);
       var atEdge = !week && (first || last);
       var label = el('span', 'sc-xtick' + (atEdge ? (last ? ' is-end' : ' is-start') : ''), text);
       if (!atEdge) label.style.left = g.x(index) + 'px';
@@ -267,10 +278,10 @@
     if (index == null) return;
     var day = data.days[index];
     this.tip.textContent = '';
-    var when = this.days <= 7 ? day.weekday : dayLabel(day, this.days);
-    var detail = this.isBytes ? '' : this.isCount
+    var when = dayLabel(day, this.days);
+    var detail = this.isBytes ? '' : this.isExtraBytes ? ' · ' + formatBytes(day[this.extraKey]) : this.isCount
       ? (this.extraKey ? ' · ' + fa(day[this.extraKey]) + ' ' + this.extraNoun : '')
-      : ' · ' + fa(day.orders) + ' سفارش';
+      : this.extraKey ? '' : ' · ' + fa(day.orders) + ' سفارش';
     this.tip.appendChild(el('span', null, when + detail));
     this.tip.appendChild(el('b', null, this.amount(day[this.metric])));
     var tipWidth = this.tip.offsetWidth, width = this.plot.clientWidth;
