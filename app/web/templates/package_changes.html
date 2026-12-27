@@ -18,7 +18,7 @@
       <td class="li-title"><bdi>{{ r.shop_name }}</bdi></td>
       <td class="li-sub"><span>{{ r.from_name or 'بدون پلن' }} ← {{ r.to_name }}</span>{% if r.at %}<span>{{ r.at | datetime }}</span>{% endif %}</td>
       <td class="cell-tight li-value">{{ (r.amount | money) if r.amount else 'رایگان' }}</td>
-      <td class="cell-tight li-badge">{% if r.error %}<span class="badge danger">شروع نشد</span>{% else %}<span class="badge {{ {'upgrade': 'ok', 'downgrade': 'warn'}.get(r.direction, 'neutral') }}">{{ r.label }}</span>{% endif %}</td>
+      <td class="cell-tight li-badge">{% if r.error %}<span class="badge danger">شروع نشد</span>{% else %}<span class="badge {{ 'warn' if r.direction == 'downgrade' else 'neutral' }}">{{ r.label }}</span>{% endif %}</td>
       <td class="col-actions">{% if r.shop_id %}
         <a class="btn btn-sm btn-ghost li-hide" href="/resellers?edit={{ r.shop_id }}">{{ icon('user', 'btn-ico') }}کارت نماینده</a>
         <a class="li-only li-open" href="/resellers?edit={{ r.shop_id }}" aria-label="کارت نماینده {{ r.shop_name }}">{{ icon('chev', 'ico') }}</a>

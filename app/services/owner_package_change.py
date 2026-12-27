@@ -339,11 +339,12 @@ async def change_package(
     charge_wallet: bool,
     agreed_amount: int | None = None,
     collected: int | None = None,
+    order_id: int | None = None,
 ) -> dict:
     """Move ``user``'s shop to ``plan_id`` once per shown page.
 
     ``charge_wallet`` takes the price, at most ``agreed_amount``, from the representative's wallet; otherwise
-    it is free, or paid already with ``collected`` of an invoice. The caller has checked that the owner asks.
+    it is free, or paid already with ``collected`` of the invoice ``order_id``. The caller has checked that the owner asks.
     """
     await _assert_has_a_package(session, profile)
     await assert_shop_allows_renew(session, profile)
@@ -367,12 +368,12 @@ async def change_package(
     if way == WAY_RENEW:
         result = await renew_package(
             session, owner=user, profile=profile, plan_id=plan_id, generation=generation, charge_wallet=charge_wallet,
-            collected=int(collected or 0), by_owner=True, notify_owner=is_order,
+            collected=int(collected or 0), by_owner=True, notify_owner=is_order, order_id=order_id,
         )
     else:
         result = await _change_now(
             session, profile=profile, current=current, target=target, sub=sub, offer=offer,
-            payer=user if charge_wallet else None, collected=collected,
+            payer=user if charge_wallet else None, collected=collected, order_id=order_id,
         )
         result = await finish_package_change(
             session, owner=user, profile_id=profile_id, target=target, changed=True, result=result, notify_owner=is_order,
@@ -385,6 +386,7 @@ async def change_package(
 async def _change_now(
     session: AsyncSession, *, profile: ResellerProfile, current: ResellerPlan | None, target: ResellerPlan,
     sub: PgAdminSubscription, offer: UpgradeOffer | None, payer: BotUser | None, collected: int | None,
+    order_id: int | None,
 ) -> dict:
     """The two ways that do not wait for the period to end; ``offer`` is None for a paid invoice."""
     if offer is not None and offer.way == WAY_FRESH:
@@ -397,7 +399,7 @@ async def _change_now(
     if _relation(current, target) != RELATION_UPGRADE:
         await _assert_fits_in_period(session, profile, sub, target)
     amount = int(collected or 0) if offer is None else (offer.amount if payer is not None else 0)
-    warnings = await raise_in_period(session, sub=sub, target=target, payer=payer, amount=amount)
+    warnings = await raise_in_period(session, sub=sub, target=target, payer=payer, amount=amount, order_id=order_id)
     return {
         "amount": amount, "expires_at": sub.expires_at, "warnings": warnings, "in_period": True,
         "has_children": bool(await child_admins_of(session, str(sub.pg_username))),
