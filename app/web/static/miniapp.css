@@ -11,9 +11,9 @@
   --hint: #aeaeb2;
   --brand: #0071e3;
   --brand-fg: #5cb8ff;
-  --ok: #4ade80;
-  --warn: #ffb340;
-  --danger-base: #ff6961;
+  --ok: #4cd973;
+  --warn: #ffa14f;
+  --danger-base: #ff8a8d;
   /* A solid red button; its words are white, as on every solid. */
   --danger-solid: #d70015;
   --on-solid: #ffffff;
@@ -152,12 +152,12 @@
   --surface: #ffffff;
   --surface-2: #f0f0f3;
   --line: #e5e5ea;
-  --hint: #6c6c70;
+  --hint: #636367;
   --brand: #0071e3;
   --brand-fg: #1757c4;
-  --ok: #1a7f37;
-  --warn: #9a5b00;
-  --danger-base: #c9252d;
+  --ok: #007029;
+  --warn: #a84700;
+  --danger-base: #ac1022;
   --danger-solid: #d70015;
   --switch-on: #34c759;
   --track: #d1d1d6;
@@ -193,15 +193,16 @@
   :root {
     --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
-    --link: color-mix(in srgb, var(--accent) 65%, #ffffff);
     --sel-bg: color-mix(in srgb, var(--accent) 16%, transparent);
   }
   :root[data-theme="light"] {
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-    --link: color-mix(in srgb, var(--accent) 62%, #000000);
     --sel-bg: color-mix(in srgb, var(--accent) 10%, transparent);
   }
+  /* Words in the shop's own colour; the default blue has its ink above, the panel's. */
+  :root[style*="--brand-custom"] { --link: color-mix(in srgb, var(--accent) 65%, #ffffff); }
+  :root[data-theme="light"][style*="--brand-custom"] { --link: color-mix(in srgb, var(--accent) 62%, #000000); }
 }
 
 * { box-sizing: border-box; }
@@ -461,7 +462,7 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .list-card { padding: 0; gap: 0; overflow: hidden; }
 
 /* The state of a thing is a word in its colour, never a capsule. */
-.badge { color: var(--muted-fg); font-weight: 600; }
+.badge { color: var(--muted-fg); font-weight: 500; }
 .badge.is-ok { color: var(--ok); }
 .badge.is-warn { color: var(--warn); }
 .badge.is-danger { color: var(--danger); }
