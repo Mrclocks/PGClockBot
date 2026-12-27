@@ -10,11 +10,11 @@
   const PERCENT_MAX = 100;
   // The answers a shop's page keeps; ``add`` is the «+» of its header, ``web`` its part of the web panel.
   const PAGES = {
-    plans: { title: "پلن‌ها", url: "plans", html: (page) => S.plansHtml(page.items), empty: "هنوز پلنی ندارید." },
-    discounts: { title: "تخفیف‌ها", url: "discounts", html: (page) => S.discountsHtml(page.items), empty: "هنوز تخفیفی نساخته‌اید.", add: ["تخفیف جدید", "staff-discount-new"] },
-    gifts: { title: "کد هدیه", url: "gift-codes", html: (page) => S.codesHtml(page.items), empty: "هنوز کدی نساخته‌اید.", add: ["کد جدید", "staff-code-new"], web: "gift_codes" },
-    broadcasts: { title: "پیام گروهی", url: "broadcasts", html: (page) => S.broadcastsHtml(page.items), empty: "هنوز پیام گروهی نفرستاده‌اید.", add: ["پیام جدید", "staff-broadcast-new"], web: "broadcast" },
-    nodes: { title: "وضعیت اتصال", url: "nodes", html: (page) => S.nodesHtml(page), empty: "نودی پیدا نشد." },
+    plans: { title: "پلن‌ها", url: "plans", html: (page) => S.plansHtml(page.items), icon: "plans", empty: "هنوز پلنی ندارید." },
+    discounts: { title: "تخفیف‌ها", url: "discounts", html: (page) => S.discountsHtml(page.items), icon: "tag", empty: "هنوز تخفیفی نساخته‌اید.", add: ["تخفیف جدید", "staff-discount-new"] },
+    gifts: { title: "کد هدیه", url: "gift-codes", html: (page) => S.codesHtml(page.items), icon: "gift", empty: "هنوز کدی نساخته‌اید.", add: ["کد جدید", "staff-code-new"], web: "gift_codes" },
+    broadcasts: { title: "پیام گروهی", url: "broadcasts", html: (page) => S.broadcastsHtml(page.items), icon: "megaphone", empty: "هنوز پیام گروهی نفرستاده‌اید.", add: ["پیام جدید", "staff-broadcast-new"], web: "broadcast" },
+    nodes: { title: "وضعیت اتصال", url: "nodes", html: (page) => S.nodesHtml(page), icon: "activity", empty: "نودی پیدا نشد." },
     store: { title: "فروشگاه", url: "store" },
   };
 
@@ -81,7 +81,7 @@
       const data = ensure(name);
       if (!data) return pageOf(name).status === "error" ? R.errorHtml(pageOf(name).error, "staff-list-retry") : R.loadingHtml(3);
       const note = data.closed ? R.noteHtml(data.closed) : "";
-      return note + (data.items.length ? spec.html(data) : R.emptyHtml(spec.empty)) + kit.webPageHtml(spec.web || name);
+      return note + (data.items.length ? spec.html(data) : R.emptyHtml(spec.icon, spec.empty)) + kit.webPageHtml(spec.web || name);
     }
 
     function find(name, id) {

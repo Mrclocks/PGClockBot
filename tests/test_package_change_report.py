@@ -68,6 +68,8 @@ class FigureTests(ReportCase):
         self.assertNotIn(HOSTILE, shown)
         self.assertEqual(shown.count('class="li-only li-open" href="/resellers?edit=5"'), 5)
         self.assertEqual(len(list_rows(shown)), 5)
+        for kind in ("ارتقا", "تنزل"):
+            self.assertRegex(shown, f'<span class="badge (neutral|warn)">{kind}</span>', "a row hides a badge of the usual state")
 
 
 class AccessTests(ReportCase):

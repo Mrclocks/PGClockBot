@@ -86,6 +86,7 @@ class ReportTests(MiniAppStaffCase):
         self.assertEqual((week["total"], week["previous_total"], week["change_pct"]), (125_000, 50_000, 150))
         self.assertEqual((week["orders"], week["previous_orders"], week["renewals"], week["previous_renewals"]), (2, 1, 1, 0))
         self.assertEqual({row["label"]: row["amount"] for row in week["methods"]}, {"کارت به کارت": 100_000, "کیف پول": 25_000})
+        self.assertEqual({row["method"]: row["share_pct"] for row in week["methods"]}, {"card": 80, "wallet": 20})
         day = (await self.get("report?period=day")).json()
         self.assertEqual((day["total"], day["previous_total"], day["change_pct"], len(day["days"])), (125_000, 0, None, 7))
         month = (await self.get("report?period=month")).json()
