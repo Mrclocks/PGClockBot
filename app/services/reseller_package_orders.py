@@ -1,7 +1,7 @@
 """Package renew/upgrade paid like a plan: an order any enabled method can settle, applied once.
 
 The note freezes the target (``res_pkg:{plan_id}:{generation}``, with ``:d`` for an upgrade that pays
-only the difference) and ``order.amount`` freezes the
+only the difference and ``:o`` for a change the platform owner chose) and ``order.amount`` freezes the
 invoice total. Orders belong to the platform (no shop): money goes to the platform's payment
 methods. Applying claims the paid order, renews without a second wallet debit, and updates the
 profile plan when the target differs. An order whose page is
@@ -22,8 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, PaymentMethod, PgAdminSubscription, ResellerProfile, delivered_stamp
 from app.services.db_safe import rollback_quiet
+from app.services.owner_package_change import WAY_RENEW, change_package
+from app.services.owner_package_notice import report_problems
 from app.services.package_offers import WAY_DIFFERENCE, period_is_running
 from app.services.package_upgrade import UPGRADE_CLOSED, upgrade_package
+from app.services.representative_shares import mark_limits_changed
 from app.services.reseller_shop_gates import assert_shop_allows_renew
 from app.services.reseller_package import (
     RELATION_CURRENT,
@@ -37,12 +40,14 @@ logger = logging.getLogger(__name__)
 
 NOTE_PREFIX = "res_pkg:"
 DIFFERENCE_SUFFIX = ":d"
-_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?$")
+OWNER_SUFFIX = ":o"
+_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?(:o)?$")
 
 INVALID_ORDER = "سفارش تمدید بسته نامعتبر است"
 NOT_FOR_SHOP_BOT = "پرداخت با روش‌های دیگر فقط در ربات اصلی ممکن است؛ از کیف پول استفاده کنید"
 STALE_ORDER = "بعد از ساخت این سفارش، بسته تغییر کرده است و دیگر قابل اعمال نیست؛ سفارش تازه بسازید"
 STALE_RETURNED = "بعد از ساخت این سفارش، بسته تغییر کرده بود؛ مبلغ به کیف پول برگشت"
+STOPPED_MIDWAY = "پرداخت و بسته ثبت شد ولی کار وسط راه قطع شد؛ حجم، تعداد کاربر، نقش و دسترسی‌های این نماینده را بررسی کنید."
 
 
 class StalePackageOrder(ValueError):
@@ -52,13 +57,21 @@ class StalePackageOrder(ValueError):
         super().__init__(STALE_ORDER)
 
 
-def format_note(plan_id: int, generation: int, *, difference: bool = False) -> str:
-    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}{DIFFERENCE_SUFFIX if difference else ''}"
+def format_note(plan_id: int, generation: int, *, difference: bool = False, by_owner: bool = False) -> str:
+    suffix = (DIFFERENCE_SUFFIX if difference else "") + (OWNER_SUFFIX if by_owner else "")
+    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}{suffix}"
 
 
 def pays_difference(note: str | None) -> bool:
     """True for an upgrade inside the current period; the other package orders start a new period."""
-    return parse_note(note) is not None and str(note).strip().endswith(DIFFERENCE_SUFFIX)
+    match = _NOTE_RE.match((note or "").strip())
+    return match is not None and match.group(3) is not None
+
+
+def chosen_by_owner(note: str | None) -> bool:
+    """True for an invoice the platform owner sent: its package may differ in role and permissions."""
+    match = _NOTE_RE.match((note or "").strip())
+    return match is not None and match.group(4) is not None
 
 
 def parse_note(note: str | None) -> tuple[int, int] | None:
@@ -186,6 +199,14 @@ async def _apply(session: AsyncSession, order: Order) -> None:
     if profile is None or owner is None:
         raise ValueError(INVALID_ORDER)
     await assert_package_order_open(session, order)
+    if chosen_by_owner(order.note):
+        result = await change_package(
+            session, user=owner, profile=profile, plan_id=plan_id, generation=generation,
+            way=WAY_DIFFERENCE if pays_difference(order.note) else WAY_RENEW, charge_wallet=False,
+            collected=int(order.amount or 0), order_id=int(order.id),
+        )
+        await report_problems(session, owner, result["warnings"])
+        return
     if pays_difference(order.note):
         await upgrade_package(
             session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=WAY_DIFFERENCE,
@@ -196,6 +217,27 @@ async def _apply(session: AsyncSession, order: Order) -> None:
         session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, charge_wallet=False,
         collected=int(order.amount or 0), order_id=int(order.id),
     )
+
+
+async def _finish_stopped(session: AsyncSession, order: Order) -> None:
+    """The change is saved but its later steps may be missing: write the limits again and tell the platform owner."""
+    from app.services.resellers import get_reseller_profile
+
+    order_id = int(order.id)
+    logger.warning("package order %s was applied by an attempt that stopped; closing it", order_id)
+    try:
+        profile = await get_reseller_profile(session, int(order.user_id))
+        user = await session.get(BotUser, int(order.user_id))
+        if profile is None or user is None:
+            return
+        await mark_limits_changed(session, profile.pg_admin_username)
+        await session.commit()
+        await report_problems(session, user, [STOPPED_MIDWAY])
+    except Exception:
+        # The money is settled and the change is saved: a notice that fails must not leave the order open.
+        logger.warning("what follows package order %s was not finished", order_id, exc_info=True)
+        await rollback_quiet(session)
+        await session.refresh(order)
 
 
 async def _close(session: AsyncSession, order: Order) -> Order:
@@ -231,12 +273,13 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             await _apply(session, order)
         else:
             # An earlier attempt stopped after the change: applying it again or a refund would both be wrong.
-            logger.warning("package order %s was applied by an attempt that stopped; closing it", order_id)
+            await _finish_stopped(session, order)
     except Exception as exc:
         await rollback_quiet(session)
         await session.refresh(order)
         if order.delivered_at is not None:
             logger.exception("package order %s is applied but a later step failed", order_id)
+            await _finish_stopped(session, order)
             return await _close(session, order)
         await _set_state(
             session,

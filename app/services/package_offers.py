@@ -64,7 +64,7 @@ class UpgradeOffer:
     def explanation(self) -> str:
         """What is paid for and what happens, the same words on every screen."""
         if self.way == WAY_DIFFERENCE:
-            parts = ["فقط ظرفیت بیشتر می‌شود؛ تاریخ پایان و مصرف همان می‌ماند."]
+            parts = ["فقط ظرفیت عوض می‌شود؛ تاریخ پایان و مصرف همان می‌ماند."]
             if self.is_scaled:
                 parts.append(f"مبلغ برای همهٔ {self.days_left} روز مانده است.")
         else:
@@ -112,7 +112,7 @@ def _is_running(current: ResellerPlan | None, sub: PgAdminSubscription | None, n
 
 
 def _difference_offer(
-    current: ResellerPlan, target: ResellerPlan, sub: PgAdminSubscription, now: datetime
+    current: ResellerPlan, target: ResellerPlan, sub: PgAdminSubscription, now: datetime, *, may_be_free: bool = False
 ) -> UpgradeOffer | None:
     duration, left = _duration(current), _time_left(sub, now)
     if duration != _duration(target) or bool(duration) != (left is not None):
@@ -122,13 +122,15 @@ def _difference_offer(
         # A price raised since the period began was never paid.
         held = min(held, max(0, int(sub.period_price)))
     difference = renew_base_amount(target) - held
-    if difference <= 0:
+    if difference <= 0 and not may_be_free:
         return None
+    difference = max(0, difference)
     days = -(-left // _DAY) if left is not None else 0
     entry = _entry_difference(current, target)
-    price = -(-difference * days // duration) if days > duration else difference
+    is_scaled = days > duration and difference > 0
+    price = -(-difference * days // duration) if is_scaled else difference
     return UpgradeOffer(
-        WAY_DIFFERENCE, price + entry, entry=entry, days_left=days, is_scaled=days > duration,
+        WAY_DIFFERENCE, price + entry, entry=entry, days_left=days, is_scaled=is_scaled,
         drops_extras=any(_bought(sub, kind) and lifts_limit(target, kind) for kind in EXTRA_KINDS),
     )
 
@@ -171,6 +173,22 @@ def upgrade_offers(
     if not _is_running(current, sub, now):
         return ()
     offers = [_difference_offer(current, target, sub, now)]
+    if unused_percent is not None and may_start_fresh(current, sub, now):
+        offers.append(_fresh_offer(current, target, sub, now, unused_percent))
+    return tuple(offer for offer in offers if offer is not None)
+
+
+def owner_offers(
+    current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription | None, now: datetime,
+    *, unused_percent: int | None,
+) -> tuple[UpgradeOffer, ...]:
+    """The ways the platform owner may move a representative to any package before its period ends.
+
+    A package that is not dearer costs nothing for the rest of the period, and nothing is given back.
+    """
+    if not _is_running(current, sub, now):
+        return ()
+    offers = [_difference_offer(current, target, sub, now, may_be_free=True)]
     if unused_percent is not None and may_start_fresh(current, sub, now):
         offers.append(_fresh_offer(current, target, sub, now, unused_percent))
     return tuple(offer for offer in offers if offer is not None)

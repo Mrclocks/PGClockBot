@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing import GB, is_payg
+from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
@@ -207,7 +207,7 @@ def _limits_groups(plan: ResellerPlan) -> bool:
     return getattr(plan, "limit_to_groups", False) is True
 
 
-def _perm_set(plan: ResellerPlan) -> frozenset[str]:
+def plan_permissions(plan: ResellerPlan) -> frozenset[str]:
     return frozenset(parse_perms(normalize_feature_perms(plan.web_permissions or plan.bot_permissions)))
 
 
@@ -226,9 +226,18 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
         target.pg_role_id == current.pg_role_id
         and _group_set(target) == _group_set(current)
         and _limits_groups(target) == _limits_groups(current)
-        and _perm_set(target) == _perm_set(current)
+        and plan_permissions(target) == plan_permissions(current)
     )
     return None if same_rules else NEEDS_SUPPORT
+
+
+def owner_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | None:
+    """Why even the platform owner may not move a representative to ``target``."""
+    if not target.is_active or bool(target.is_system) or not _is_fixed_subscription(target):
+        return "این بسته برای تمدید در دسترس نیست"
+    if current is not None and str(current.billing_mode or "fixed").strip().lower() != "fixed":
+        return "نمایندهٔ مصرفی (PAYG) از این‌جا بسته نمی‌گیرد"
+    return None
 
 
 def usage_blocker(
@@ -309,10 +318,14 @@ def _pg_username(profile: ResellerProfile) -> str:
 
 
 async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
+    """What a representative with a period may move to; a plan paid by usage has no period to buy."""
     return list(
         await session.scalars(
             select(ResellerPlan)
-            .where(ResellerPlan.is_active.is_(True), ResellerPlan.plan_kind == PLAN_KIND_SUBSCRIPTION)
+            .where(
+                ResellerPlan.is_active.is_(True), ResellerPlan.is_system.is_(False),
+                ResellerPlan.plan_kind == PLAN_KIND_SUBSCRIPTION, ResellerPlan.billing_mode == BILLING_MODE_FIXED,
+            )
             .order_by(ResellerPlan.sort_order, ResellerPlan.id)
             .limit(PACKAGE_LIST_LIMIT)
         )
@@ -368,25 +381,30 @@ async def package_overview(
     )
 
 
+def drops_bought_extras(sub: PgAdminSubscription, target: ResellerPlan) -> bool:
+    """Whether renewing onto ``target`` clears bought volume or users."""
+    return (not plan_keeps_extra(target, EXTRA_GB) and int(sub.extra_gb_purchased or 0) > 0) or (
+        not plan_keeps_extra(target, EXTRA_USERS) and int(sub.extra_users_purchased or 0) > 0
+    )
+
+
 async def _assert_target_allowed(
     session: AsyncSession, *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription,
-    profile: ResellerProfile,
+    profile: ResellerProfile, by_owner: bool = False,
 ) -> None:
+    """``by_owner``: the platform owner chose the package, so a different role or permissions do not refuse it."""
     uname = _pg_username(profile)
-    relation = package_relation(current, target)
+    relation = RELATION_OTHER if by_owner and current is None else package_relation(current, target)
     if relation == RELATION_CURRENT:
         if not is_subscription_plan(target):
             raise ValueError("تمدید فقط برای پلن اشتراک است")
     else:
-        blocked = switch_blocker(current, target)
+        blocked = owner_blocker(current, target) if by_owner else switch_blocker(current, target)
         if blocked:
             raise ValueError(blocked)
         # Refused here, before an order is made or money moves; the renewal checks it again.
         await assert_move_fits_owner_budget(session, sub, target)
-    clears_extras = (
-        not plan_keeps_extra(target, EXTRA_GB) and int(sub.extra_gb_purchased or 0) > 0
-    ) or (not plan_keeps_extra(target, EXTRA_USERS) and int(sub.extra_users_purchased or 0) > 0)
-    may_shrink = clears_extras or relation in (RELATION_DOWNGRADE, RELATION_OTHER)
+    may_shrink = drops_bought_extras(sub, target) or relation in (RELATION_DOWNGRADE, RELATION_OTHER)
     if not may_shrink and relation == RELATION_UPGRADE:
         return
     # Same-plan renew that drops extras, or a smaller/other package, must fit live usage.
@@ -396,7 +414,8 @@ async def _assert_target_allowed(
             raise ValueError(USAGE_UNREADABLE)
         return
     added = await hand_added_in(session, uname, usage.limits)
-    blocked = usage_blocker(target, sub, usage, added)
+    # The family check below covers the usage too, in words that suit the owner.
+    blocked = None if by_owner else usage_blocker(target, sub, usage, added)
     if not blocked and relation != RELATION_CURRENT:
         need = await _family_need(session, profile, usage, count_now=True)
         blocked = _family_blocker(target, sub, usage, added, need)
@@ -425,6 +444,8 @@ async def renew_package(
     generation: int,
     charge_wallet: bool = True,
     collected: int = 0,
+    by_owner: bool = False,
+    notify_owner: bool = True,
     order_id: int | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
@@ -449,7 +470,7 @@ async def renew_package(
         raise ValueError(STALE_PAGE)
     if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
         raise ValueError(ADMIN_OFF)
-    await _assert_target_allowed(session, current=current, target=target, sub=sub, profile=profile)
+    await _assert_target_allowed(session, current=current, target=target, sub=sub, profile=profile, by_owner=by_owner)
     changed = _is_other_package(current, target)
     result = await renew_subscription(
         session,
@@ -462,12 +483,14 @@ async def renew_package(
         order_id=order_id,
     )
     return await finish_package_change(
-        session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result
+        session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result,
+        notify_owner=notify_owner,
     )
 
 
 async def finish_package_change(
     session: AsyncSession, *, owner: BotUser, profile_id: int, target: ResellerPlan, changed: bool, result: dict,
+    notify_owner: bool = True,
 ) -> dict:
     """What follows a paid and applied change: the right of the new package, and the owner's report."""
     if changed and package_lets_children(target):
@@ -478,6 +501,8 @@ async def finish_package_change(
             logger.exception("sub-representative right not granted profile=%s plan=%s", profile_id, target.id)
             await rollback_quiet(session)
     out = {**result, "plan_name": target.name, "changed": changed}
+    if not notify_owner:
+        return out
     try:
         from app.services.reseller_purchase_notify import notify_package_wallet_renew
 

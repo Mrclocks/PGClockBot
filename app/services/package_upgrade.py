@@ -19,6 +19,7 @@ from app.services.package_offers import (
     WAYS,
     UpgradeOffer,
     may_start_fresh,
+    owner_offers,
     unused_percent,
     upgrade_offers,
 )
@@ -76,6 +77,12 @@ def _raised_base(sub: PgAdminSubscription, target: ResellerPlan, kind: str) -> t
     return int(getattr(target, f"included_{kind}")), int(getattr(sub, f"extra_{kind}_purchased") or 0)
 
 
+def in_period_total(sub: PgAdminSubscription, target: ResellerPlan) -> Share:
+    """The capacity (0 is unlimited) after moving to ``target`` inside the period, without what was added by hand."""
+    (gb, more_gb), (users, more_users) = (_raised_base(sub, target, kind) for kind in EXTRA_KINDS)
+    return Share(gb=gb + more_gb + int(sub.carried_gb or 0) if gb else 0, users=users + more_users)
+
+
 def _raise_base(sub: PgAdminSubscription, target: ResellerPlan, paid: int) -> None:
     for kind in EXTRA_KINDS:
         base, extra = _raised_base(sub, target, kind)
@@ -105,8 +112,7 @@ async def raise_in_period(
     added = await read_hand_added(session, get_pg(), uname)
     before = total_of(sub)
     await _claim_renewal(session, sub)
-    (gb, more_gb), (users, more_users) = (_raised_base(sub, target, kind) for kind in EXTRA_KINDS)
-    after = Share(gb=gb + more_gb + int(sub.carried_gb or 0) if gb else 0, users=users + more_users)
+    after = in_period_total(sub, target)
     await _assert_owner_capacity_budget(
         session, target_pg_username=uname, next_total_gb=after.gb, next_total_users=after.users,
         previous_total_gb=before.gb, previous_total_users=before.users,
@@ -136,9 +142,9 @@ async def raise_in_period(
     return warnings
 
 
-async def _current_offer(
+async def current_offer(
     session: AsyncSession, *, profile: ResellerProfile, current: ResellerPlan | None, target: ResellerPlan,
-    sub: PgAdminSubscription, way: str,
+    sub: PgAdminSubscription, way: str, by_owner: bool = False,
 ) -> UpgradeOffer:
     """The offer as it is now, with the volume counted again when its price depends on it."""
     now, unused = datetime.now(timezone.utc), None
@@ -148,7 +154,7 @@ async def _current_offer(
             raise ValueError(USAGE_UNREADABLE)
         added = await hand_added_in(session, str(sub.pg_username), usage.limits)
         unused = await unused_percent(session, sub, usage.used_bytes, added)
-    offers = upgrade_offers(current, target, sub, now, unused_percent=unused)
+    offers = (owner_offers if by_owner else upgrade_offers)(current, target, sub, now, unused_percent=unused)
     offer = next((one for one in offers if one.way == way), None)
     if offer is None:
         raise ValueError(UPGRADE_CLOSED)
@@ -191,7 +197,7 @@ async def upgrade_package(
     if collected is not None:
         amount, payer = int(collected), None
     else:
-        offer = await _current_offer(session, profile=profile, current=current, target=target, sub=sub, way=way)
+        offer = await current_offer(session, profile=profile, current=current, target=target, sub=sub, way=way)
         amount, payer = offer.amount, owner
         if agreed_amount is not None and amount > int(agreed_amount):
             raise ValueError(PRICE_CHANGED)
