@@ -258,10 +258,6 @@ SECTIONS: dict[str, dict] = {
                 ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
                 ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_btn", "دکمه موافقت خرید نماینده", "text"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),

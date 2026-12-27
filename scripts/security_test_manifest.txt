@@ -1166,3 +1166,4 @@ tests/test_sale_readiness.py
 tests/test_refused_sales.py
 tests/test_representative_list.py
 tests/test_miniapp_purchase_key.py
+tests/test_reseller_apply_switch.py
