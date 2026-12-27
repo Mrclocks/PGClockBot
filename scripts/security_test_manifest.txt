@@ -598,7 +598,6 @@ tests/test_magic_links_bot_token.py
 tests/test_mobile_bar.py
 tests/test_settings_hub.py
 tests/test_marketing_list.py
-tests/test_area_settings_pages.py
 tests/test_empty_state.py
 tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py
@@ -1179,3 +1178,4 @@ tests/test_payg_rate_notices.py
 tests/test_payg_runway.py
 tests/test_payg_usage_report.py
 tests/test_payg_usage_cap.py
+tests/test_pg_api_key_dashboard_address.py
