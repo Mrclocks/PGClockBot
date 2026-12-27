@@ -399,7 +399,7 @@
 }
 /* A sideways drag of the page (tab-swipe.js). The browser keeps the scrolling up and down and the zoom; the page under the
    strip follows the finger, and the tab that a release would open wears the pill. */
-@media (max-width: 900px) and (pointer: coarse) { .main-body.has-tab-swipe { touch-action: pan-y pinch-zoom; } }
+@media (max-width: 900px) and (pointer: coarse) { .main.has-tab-swipe { touch-action: pan-y pinch-zoom; } }
 .main-body.is-tab-slide .is-tab-part { transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
 .ds .section-tabs:not(.settings-subtabs):has(> .is-next) a.active { background: transparent; }
 .ds .section-tabs:not(.settings-subtabs) a.is-next { background: var(--seg-on); }
