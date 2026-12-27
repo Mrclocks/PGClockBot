@@ -294,7 +294,9 @@ class ResellerCarryRenewalTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "app.services.pasarguard.get_pg",
-                return_value=SimpleNamespace(reset_admin_usage=AsyncMock()),
+                return_value=SimpleNamespace(
+                    reset_admin_usage=AsyncMock(), get_admin_gate=AsyncMock(return_value=("ok", {"used_traffic": 1})),
+                ),
             ),
         ):
             outcome = await _apply_renewal_on_panel(
