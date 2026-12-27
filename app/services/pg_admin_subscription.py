@@ -1387,8 +1387,13 @@ async def _claim_expiry_warning(session: AsyncSession, sub_id: int, now: datetim
 
 
 async def _send_expiry_warnings(session: AsyncSession, now: datetime) -> int:
-    """Warn the active subscriptions that end within ``WARN_DAYS_BEFORE`` days; returns how many."""
+    """Warn the active subscriptions that end within the days the owner chose; returns how many."""
+    from app.services.representative_plan_settings import end_warning_days  # it prices a plan with this module
     from app.services.subscription_notices import notify_subscription_ending  # aiogram stack, only when due
+
+    days = await end_warning_days(session)
+    if days <= 0:
+        return 0
 
     payg_shop = (
         select(ResellerProfile.id)
@@ -1404,7 +1409,7 @@ async def _send_expiry_warnings(session: AsyncSession, now: datetime) -> int:
             .where(
                 PgAdminSubscription.access_status == STATUS_ACTIVE,
                 PgAdminSubscription.expires_at > now,
-                PgAdminSubscription.expires_at <= now + timedelta(days=WARN_DAYS_BEFORE),
+                PgAdminSubscription.expires_at <= now + timedelta(days=days),
                 PgAdminSubscription.warn_sent_at.is_(None),
                 ~payg_shop,
             )

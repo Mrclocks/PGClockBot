@@ -40,7 +40,7 @@ class SettingsSection:
 
 SECTIONS: tuple[SettingsSection, ...] = (
     SettingsSection("request", "درخواست و ساخت", "applications", "reseller_request"),
-    SettingsSection("plans", "ظرفیت", "pack", "reseller_plans"),
+    SettingsSection("plans", "پلن و تمدید", "plans", "reseller_plans"),
     SettingsSection("payg", "پلن مصرفی", "payg", "billing"),
     SettingsSection("shops", "فروشگاه و نشانی‌ها", "shop"),
 )

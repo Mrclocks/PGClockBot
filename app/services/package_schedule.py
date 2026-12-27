@@ -42,6 +42,7 @@ from app.services.reseller_package import (
     may_start_next_period,
     renew_package,
 )
+from app.services.representative_plan_settings import NEXT_OFF, plan_rules
 from app.services.reseller_shop_gates import assert_shop_allows_renew
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,8 @@ async def schedule_package(
     await assert_shop_allows_renew(session, profile)
     if is_payg(profile):
         raise ValueError(NOT_POSSIBLE)
+    if not (await plan_rules(session)).may_choose_next:
+        raise ValueError(NEXT_OFF)
     target = await session.get(ResellerPlan, int(plan_id))
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
     sub = await get_or_create_subscription(session, _pg_username(profile))

@@ -62,6 +62,13 @@ from app.services.pg_admin_subscription import (
 from app.services.pg_quota import _as_int
 from app.services.representative_rights import grant_with_package
 from app.services.representative_shares import Share
+from app.services.representative_plan_settings import (
+    CHANGE_OFF,
+    PlanRules,
+    assert_may_change_plan,
+    in_running_period,
+    plan_rules,
+)
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 from app.services.switched_off import ADMIN_OFF, is_switched_off
@@ -337,6 +344,17 @@ async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
     )
 
 
+def _follow_rules(choice: PackageChoice, rules: PlanRules, *, running: bool) -> bool:
+    """Close what the owner's switches close on ``choice``; False when nothing of it is left to show."""
+    if choice.relation == RELATION_CURRENT:
+        return True
+    choice.may_wait = choice.may_wait and rules.may_choose_next
+    if running and not rules.may_change:
+        choice.blocked, choice.offers = CHANGE_OFF, ()
+        return choice.may_wait
+    return True
+
+
 async def package_overview(
     session: AsyncSession, profile: ResellerProfile, *, usage: AdminUsage | None = None
 ) -> PackageOverview:
@@ -356,6 +374,8 @@ async def package_overview(
     left_gb = await _left_gb(session, sub, usage)
     now = datetime.now(timezone.utc)
     unused = await unused_percent(session, sub, usage.used_bytes, added) if usage and may_start_fresh(current, sub, now) else None
+    waiting = await open_change(session, sub)
+    rules, running = await plan_rules(session), in_running_period(current, sub, now)
     choices: list[PackageChoice] = []
     plans = await _subscription_plans(session)
     if current is not None and is_subscription_plan(current) and all(int(p.id) != int(current.id) for p in plans):
@@ -382,13 +402,15 @@ async def package_overview(
                 blocked = blocked or unfit
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
         invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
-        choices.append(PackageChoice(
+        choice = PackageChoice(
             plan=plan, relation=relation, invoice=invoice, blocked=blocked, offers=offers, may_wait=may_wait,
-        ))
+        )
+        if _follow_rules(choice, rules, running=running) or (waiting is not None and waiting.to_plan_id == int(plan.id)):
+            choices.append(choice)
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
         sub=sub, current=current, generation=int(sub.renew_generation or 0) if sub else 0, choices=choices,
-        usage=usage, waiting=await open_change(session, sub),
+        usage=usage, waiting=waiting,
     )
 
 
@@ -485,6 +507,8 @@ async def renew_package(
         raise ValueError(STALE_PAGE)
     if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
         raise ValueError(ADMIN_OFF)
+    if charge_wallet and scheduled is None and not by_owner:
+        await assert_may_change_plan(session, current=current, target=target, sub=sub, now=datetime.now(timezone.utc))
     await _assert_target_allowed(
         session, current=current, target=target, sub=sub, profile=profile, by_owner=by_owner,
         at_period_end=scheduled is not None,

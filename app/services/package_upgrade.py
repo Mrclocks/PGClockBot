@@ -62,6 +62,7 @@ from app.services.reseller_package import (
     read_admin_usage,
     switch_blocker,
 )
+from app.services.representative_plan_settings import assert_may_change_plan
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.switched_off import ADMIN_OFF
 from app.services.volume_count import recount_now
@@ -202,6 +203,7 @@ async def upgrade_package(
     if collected is not None:
         amount, payer = int(collected), None
     else:
+        await assert_may_change_plan(session, current=current, target=target, sub=sub, now=datetime.now(timezone.utc))
         offer = await current_offer(session, profile=profile, current=current, target=target, sub=sub, way=way)
         amount, payer = offer.amount, owner
         if agreed_amount is not None and amount > int(agreed_amount):
