@@ -20,6 +20,7 @@ from app.services.staff_plan_change import (
     NO_INVOICE,
     NO_RIGHT,
     NO_WALLET_RIGHT,
+    NOT_APPLIED,
     PAY_FREE,
     PAY_INVOICE,
     PAY_WALLET,
@@ -142,6 +143,19 @@ class ChangeTests(StaffChangeCase):
         self.assertEqual([one.status for one in await self.orders()], ["cancelled"], "no open order to nag about")
         self.assertIsNone(await self.session.scalar(select(ShopStaffAction)))
         self.assertIsNone(await self.session.scalar(select(CustomerNotice)))
+
+    async def test_a_panel_that_refuses_leaves_no_open_order(self) -> None:
+        self.pg.reject = True
+        for payment in (PAY_FREE, PAY_WALLET):
+            with self.subTest(payment=payment):
+                with self.assertRaisesRegex(ValueError, NOT_APPLIED[:15]):
+                    await self.change(payment=payment)
+                self.assertEqual((await self.wallet(), await self.plan_id()), (1000, 1))
+                self.assertEqual({one.status for one in await self.orders()}, {"cancelled"}, "a free one could be taken later")
+                self.assertIsNone(await self.session.scalar(select(ShopStaffAction)))
+        self.pg.reject = False
+        await self.change()
+        self.assertEqual((await self.wallet(), await self.plan_id()), (700, BIG))
 
     async def test_a_lost_panel_answer_keeps_the_payment_and_is_not_repeated(self) -> None:
         self.pg.fail_after_write = True

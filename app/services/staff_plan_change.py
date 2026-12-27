@@ -60,6 +60,7 @@ NO_RIGHT = "نقش پاسارگارد شما اجازهٔ تغییر سرویس 
 NO_WALLET_RIGHT = "دسترسی کم کردن از کیف پول مشتری ندارید"
 NO_INVOICE = "برای این تغییر صورت‌حساب فرستاده نمی‌شود؛ روش دیگری انتخاب کنید"
 WAY_CLOSED = "این تغییر دیگر ممکن نیست؛ دوباره انتخاب کنید"
+NOT_APPLIED = "پاسارگارد این تغییر را انجام نداد؛ چیزی عوض نشد و پولی کم نشد. دوباره تلاش کنید"
 ALREADY_DONE = "این درخواست قبلاً ثبت شده بود"
 
 
@@ -217,12 +218,14 @@ async def _order_of(
     )
 
 
-async def _drop_unpaid(session: AsyncSession, order: Order) -> None:
-    """A change that was refused leaves no open order the customer would be asked to pay."""
+async def _drop_unpaid(session: AsyncSession, order: Order) -> bool:
+    """Leave no open order the customer could pay, or take for free, later; False when it was not open."""
     try:
         await cancel_order(session, order, note="staff plan change refused")
     except ValueError:
         logger.info("refused plan change is already closed order=%s", order.id)
+        return False
+    return True
 
 
 async def _pay(session: AsyncSession, order: Order, customer: BotUser) -> None:
@@ -231,9 +234,12 @@ async def _pay(session: AsyncSession, order: Order, customer: BotUser) -> None:
     except (RenewalPendingReview, DeliveryOutcomeUnknown) as exc:
         # The order stays paid and the retry job finishes it, so this must not be offered again.
         raise UnknownOutcome(str(exc)) from exc
-    except ValueError:
-        await _drop_unpaid(session, order)
-        raise
+    except Exception as exc:
+        # The money is back and the order open again, whatever stopped the change.
+        if not await _drop_unpaid(session, order):
+            raise
+        logger.warning("staff plan change refused order=%s", order.id, exc_info=True)
+        raise ValueError(str(exc) if isinstance(exc, ValueError) else NOT_APPLIED) from None
 
 
 async def change_customer_plan(
@@ -277,7 +283,7 @@ async def change_customer_plan(
 
 
 __all__ = [
-    "ACTION", "ALREADY_DONE", "NO_INVOICE", "NO_RIGHT", "NO_WALLET_RIGHT", "PAYMENTS", "PAY_FREE", "PAY_INVOICE",
+    "ACTION", "ALREADY_DONE", "NO_INVOICE", "NO_RIGHT", "NO_WALLET_RIGHT", "NOT_APPLIED", "PAYMENTS", "PAY_FREE", "PAY_INVOICE",
     "PAY_WALLET", "STAFF_WAYS", "WAY_CLOSED", "PlanChoice", "StaffChangeView", "StaffPlan", "StaffWay",
     "change_customer_plan", "may_charge_wallet", "staff_change_view",
 ]
