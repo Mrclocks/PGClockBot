@@ -37,10 +37,11 @@ from app.services.principal_l2_lifecycle import (
     load_management_actor,
 )
 from app.services.representative_access import close_login, renew_password
+from app.services.representative_child_period import set_child_end
 from app.services.representative_creation import STATUS_PENDING
 from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
-from app.services.representative_child_period import set_child_end
 from app.services.representative_parent_state import ChildState, child_state, children_query
+from app.services.representative_permissions import PermissionAccess, permission_access, set_child_permissions
 from app.services.representative_share_changes import (
     Family,
     Room,
@@ -52,8 +53,8 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, shares_passed_on, total_of
-from app.services.users_ops import days_until
 from app.services.user_search import bot_user_search_clause, clean_handle, folded_column
+from app.services.users_ops import days_until
 from app.services.volume_allocation import committed_by_shop
 
 LIST_LIMIT = 200
@@ -434,6 +435,16 @@ async def change_groups(
 ) -> GroupsChanged:
     family = await managed_family(session, staff, principal_id)
     return await set_child_groups(session, family, group_ids, client=get_pg())
+
+
+async def permissions_of(session: AsyncSession, family: Family) -> PermissionAccess:
+    return await permission_access(session, family)
+
+
+async def change_permissions(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, keys: Collection[str]
+) -> PermissionAccess:
+    return await set_child_permissions(session, await managed_family(session, staff, principal_id), keys)
 
 
 async def take_back(session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int) -> ShareResult:

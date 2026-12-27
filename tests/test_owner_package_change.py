@@ -16,7 +16,6 @@ from app.db.models import BotUser, Order, Payment, ResellerPlan, ResellerProfile
 from app.services.billing import GB
 from app.services.orders import fulfill_paid_order
 from app.services.owner_package_change import (
-    CHILDREN_KEEP_ROLE,
     OWNER_ONLY,
     ROLE_NOT_SET,
     WAY_CLOSED,
@@ -214,11 +213,13 @@ class RightsTests(OwnerCase):
         profile = await self.profile()
         self.assertEqual((profile.web_permissions, profile.pg_role_id), ("orders", 9))
 
-    async def test_another_role_is_refused_while_there_are_sub_representatives(self) -> None:
-        self.assertEqual((await self.view()).choice(BIG).blocked, CHILDREN_KEEP_ROLE)
-        with self.assertRaisesRegex(ValueError, CHILDREN_KEEP_ROLE[:20]):
+    async def test_another_role_narrows_the_sub_representatives_too(self) -> None:
+        self.panel.roles[7]["access"] = {"allowed_group_ids": [1]}
+        self.assertIsNone((await self.view()).choice(BIG).blocked)
+        with patch("app.services.representative_role_follow._remember", AsyncMock()):
             await self.change()
-        await self.untouched()
+        self.assertEqual(self.panel.admins["rep"]["role"]["id"], 7)
+        self.assertEqual(self.panel.allowed("sub"), [1])
 
     async def test_an_owner_role_is_never_given(self) -> None:
         self.without_children()

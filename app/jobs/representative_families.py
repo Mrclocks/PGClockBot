@@ -14,6 +14,7 @@ from app.services.representative_child_period import tell_ended_children
 from app.services.representative_creation import finish_pending_children
 from app.services.representative_creation_rights import settle_creation_rights
 from app.services.representative_limits import push_pending_limits
+from app.services.representative_role_follow import follow_parent_roles
 
 logger = logging.getLogger(__name__)
 
@@ -54,3 +55,15 @@ async def run_representative_families() -> None:
         return
     if changed:
         logger.info("sub-representatives settled with their parents: %s", changed)
+
+
+async def run_representative_roles() -> None:
+    """Sub-representatives whose PasarGuard role reaches further than their representative's, also after a change on the panel."""
+    try:
+        async with SessionLocal() as session:
+            moved = await follow_parent_roles(session, get_pg())
+    except Exception:
+        logger.exception("representative roles pass failed")
+        return
+    if moved:
+        logger.info("sub-representatives moved to a narrower role: %s", moved)

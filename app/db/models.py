@@ -20,11 +20,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    select,
     text,
 )
 from sqlalchemy import event
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db import Base
 
@@ -2808,6 +2809,25 @@ class OrgPrincipal(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+def _parent_permissions() -> ColumnElement[Optional[str]]:
+    """The permissions of the representative above a level-2 shop; NULL for a shop with nobody above it."""
+    child, parent = OrgPrincipal.__table__.alias("own_principal"), OrgPrincipal.__table__.alias("parent_principal")
+    above = ResellerProfile.__table__.alias("parent_profile")
+    return (
+        select(func.coalesce(above.c.web_permissions, PARENT_HAS_DEFAULTS))
+        .select_from(child.join(parent, parent.c.id == child.c.parent_id).join(above, above.c.id == parent.c.reseller_profile_id))
+        .where(child.c.reseller_profile_id == ResellerProfile.id, child.c.depth == 2)
+        .correlate_except(child, parent, above)
+        .scalar_subquery()
+    )
+
+
+# What ``ResellerProfile.parent_permissions`` says for a parent that never had its permissions edited.
+PARENT_HAS_DEFAULTS = "default"
+# Read with the row itself, so narrowing a representative narrows everybody below it at once (``authz``).
+ResellerProfile.parent_permissions = column_property(_parent_permissions())
 
 
 class OrgPrincipalProvision(Base):

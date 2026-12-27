@@ -23,8 +23,9 @@ from app.bot.handlers.reseller_reps import (
     CREATE_WIZARD,
     END_WIZARD,
     GROUPS_WIZARD,
+    PERMISSIONS_WIZARD,
     SHARE_WIZARD,
-    assert_groups_choosable,
+    assert_form_opens,
     child_staff,
     login_text,
     telegram_text,
@@ -140,7 +141,7 @@ def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboa
     rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
     if card.in_family:
         rows.append([_button("⏳ زمان", "end", pid)])
-    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
+    rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
     if card.is_on:
@@ -239,6 +240,8 @@ async def _ask(callback: CallbackQuery, session: AsyncSession, staff: dict, pid:
     await present_nav_panel(callback.message, text=text, inline=markup)
 
 
+# Actions that open a form; each form checks the sub-representative again when it is saved.
+FORMS = {"share": SHARE_WIZARD, "groups": GROUPS_WIZARD, "end": END_WIZARD, "perms": PERMISSIONS_WIZARD}
 Action = Callable[[CallbackQuery, AsyncSession, dict, int], Awaitable[None]]
 ACTIONS: dict[str, Action] = {
     "view": _show_card, "back": _take_back, "login": _login, "link": _link, "off": _off, "on": _on,
@@ -248,22 +251,16 @@ ACTIONS: dict[str, Action] = {
 async def _run(
     callback: CallbackQuery, session: AsyncSession, state: FSMContext, staff: dict, action: str, pid: int
 ) -> None:
-    if action == "share":
-        await desk.managed_family(session, staff, pid)
-        await start_wizard(callback, state, session, wizard=SHARE_WIZARD, actor=staff, initial={"principal_id": pid})
-    elif action == "groups":
-        await assert_groups_choosable(session, staff, pid)
-        await start_wizard(callback, state, session, wizard=GROUPS_WIZARD, actor=staff, initial={"principal_id": pid})
-    elif action == "end":
-        await desk.managed_family(session, staff, pid)
-        await start_wizard(callback, state, session, wizard=END_WIZARD, actor=staff, initial={"principal_id": pid})
+    if action in FORMS:
+        await assert_form_opens(session, staff, action, pid)
+        await start_wizard(callback, state, session, wizard=FORMS[action], actor=staff, initial={"principal_id": pid})
     elif action.startswith("ask_"):
         await _ask(callback, session, staff, pid, action.removeprefix("ask_"))
     else:
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|end|groups|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|end|groups|perms|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

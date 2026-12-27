@@ -1793,7 +1793,8 @@ async def complete_reseller_setup(
     profile.setup_token = None
     profile.setup_token_expires = None
     profile.setup_completed_at = datetime.now(timezone.utc)
-    profile.web_permissions = normalize_feature_perms(profile.web_permissions)
+    if profile.web_permissions is None:  # An empty list is the owner's «nothing»; finishing the setup keeps it.
+        profile.web_permissions = normalize_feature_perms(None)
     profile.bot_permissions = profile.web_permissions
     profile.can_approve_receipts = "payments" in parse_perms(profile.web_permissions)
     await session.commit()

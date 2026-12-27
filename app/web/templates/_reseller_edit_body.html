@@ -444,7 +444,7 @@
   {% call ds_sec('سطح دسترسی', side=perms_reset, flush=true) %}
     <div id="reseller-edit-perms" data-ds-perms>
       <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن · ربات و وب یکسان</span></div>
-      {{ ds_perm_groups(feature_perm_groups(), checked_keys=selected_perms) }}
+      {{ ds_perm_groups(perm_groups, checked_keys=selected_perms) }}
     </div>
   {% endcall %}
 

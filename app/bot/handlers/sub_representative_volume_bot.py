@@ -29,9 +29,11 @@ from app.bot.handlers.reseller_reps import (
     END_STEP,
     GROUP_STEP,
     SHARE_LABELS,
-    assert_groups_choosable,
+    PERMISSION_STEP,
+    assert_form_opens,
     change_child_end,
     change_child_groups,
+    change_child_permissions,
     change_child_share,
     price_summary,
     room_intro,
@@ -74,8 +76,12 @@ OWNER_END_WIZARD = register_wizard(Wizard(
     key="kidoend", title="زمان زیرنماینده", steps=(END_STEP,),
     authorize=_owner, submit=change_child_end, back=lambda _staff: "adm:resellers:list:0", labels=END_LABELS,
 ))
+OWNER_PERMISSIONS_WIZARD = register_wizard(Wizard(
+    key="kidoperm", title="دسترسی‌های زیرنماینده", steps=(PERMISSION_STEP,),
+    authorize=_owner, submit=change_child_permissions, back=lambda _staff: "adm:resellers:list:0",
+))
 # Actions that open a form; each form checks the sub-representative again when it is saved.
-FORMS = {"go": OWNER_SHARE_WIZARD, "end": OWNER_END_WIZARD, "groups": OWNER_GROUPS_WIZARD}
+FORMS = {"go": OWNER_SHARE_WIZARD, "end": OWNER_END_WIZARD, "groups": OWNER_GROUPS_WIZARD, "perms": OWNER_PERMISSIONS_WIZARD}
 
 
 def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
@@ -87,7 +93,7 @@ def volume_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
     rows = [[_button("📦 تغییر حجم و کاربر", "ask" if card.earlier_note else "go", pid)]]
     if card.in_family:
         rows.append([_button("⏳ زمان", "end", pid)])
-    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
+    rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "askback", pid)])
     rows.append([kb.back_button(None, f"adm:resellers:view:{card.shop_id}")])
@@ -118,10 +124,7 @@ async def _screen(session: AsyncSession, staff: dict[str, Any], action: str, pid
 async def _run(callback: CallbackQuery, session: AsyncSession, state: FSMContext, staff: dict[str, Any]) -> None:
     action, raw_id = str(callback.data).rsplit(":", 2)[1:]
     if action in FORMS:
-        if action == "groups":
-            await assert_groups_choosable(session, staff, int(raw_id))
-        else:
-            await desk.managed_family(session, staff, int(raw_id))
+        await assert_form_opens(session, staff, action, int(raw_id))
         await start_wizard(callback, state, session, wizard=FORMS[action], actor=staff, initial={"principal_id": int(raw_id)})
         return
     text, markup = await _screen(session, staff, action, int(raw_id))
@@ -129,7 +132,7 @@ async def _run(callback: CallbackQuery, session: AsyncSession, state: FSMContext
         await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|end|groups|askback|back):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|end|groups|perms|askback|back):\d{{1,9}}$"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
 async def child_volume(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:

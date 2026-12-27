@@ -31,7 +31,7 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_holds import run_service_holds
-from app.jobs.representative_families import run_representative_families
+from app.jobs.representative_families import run_representative_families, run_representative_roles
 from app.jobs.restore_review_job import run_restore_review
 from app.jobs.reward_followups import run_reward_followups
 from app.jobs.service_transfers import run_service_transfers
@@ -873,6 +873,8 @@ def start_background_scheduler() -> None:
         ("shop_closing", run_shop_closing_job, {"minutes": 1}, 120),
         # Unconfirmed limits of representative families, and sub-representatives of stopped representatives.
         ("representative_families", run_representative_families, {"minutes": 2}, 240),
+        # Roles and groups of sub-representatives after their representative got a narrower one; two panel reads.
+        ("representative_roles", run_representative_roles, {"minutes": 10}, 600),
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),

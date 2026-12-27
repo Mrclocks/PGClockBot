@@ -45,7 +45,8 @@ def heavy_setting_note(key: str) -> str:
 
 # Persian names of the scheduled jobs (ids from app/jobs/scheduler.py) for the resource view.
 JOB_LABELS: dict[str, str] = {
-    "representative_families": "نمایندگان و زیرنماینده‌ها",
+    "representative_families": "نمایندگان و زیرمجموعه‌ها",
+    "representative_roles": "نقش زیرمجموعه‌ها در پاسارگارد",
     "billing_tick": "صورت‌حساب مصرفی نماینده‌ها",
     "payg_rate_notices": "خبر تغییر قیمت مصرفی",
     "credit_cycle": "دورهٔ اعتبار نماینده‌ها",

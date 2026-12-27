@@ -24,6 +24,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Mapping
 
+from sqlalchemy import inspect
+
+from app.db.models import PARENT_HAS_DEFAULTS
+
 
 class PrincipalKind(str, Enum):
     """Logical principal. Explicit Owner uses principal depth 0 (Phase 1B)."""
@@ -308,6 +312,7 @@ def resolve_shop_permissions_from_profile(profile: Any) -> list[str] | None:
       - ``web_permissions is None`` → DEFAULT + core shop keys
       - ``web_permissions == ""`` / empty parse → intentional deny (``[]``)
       - non-empty → parsed + core shop keys via ``with_shop_settings``
+      - a sub-representative never has more than its representative
     Source of truth is ``web_permissions`` (``bot_permissions`` is a mirrored column).
     """
     if not profile or not getattr(profile, "is_active", False):
@@ -319,10 +324,24 @@ def resolve_shop_permissions_from_profile(profile: Any) -> list[str] | None:
     )
 
     raw = getattr(profile, "web_permissions", None)
-    if raw is None:
-        return with_shop_settings(parse_perms(DEFAULT_FEATURE_PERMS))
-    parsed = parse_perms(raw)
-    return with_shop_settings(parsed) if parsed else parsed
+    own = parse_perms(DEFAULT_FEATURE_PERMS if raw is None else raw)
+    cap = parent_permission_cap(profile)
+    if cap is not None:
+        own = [key for key in own if key in cap]
+    return with_shop_settings(own) if own else own
+
+
+def parent_permission_cap(profile: Any) -> frozenset[str] | None:
+    """What the representative above this sub-representative may do, the most it can have; None for level 1."""
+    from app.services.resellers import DEFAULT_FEATURE_PERMS, parse_perms
+
+    state = inspect(profile, raiseerr=False)
+    # Not read from the database yet: the shop is being made right now, with permissions checked by its maker.
+    is_new = state is not None and "parent_permissions" in state.unloaded
+    above = None if is_new else getattr(profile, "parent_permissions", None)
+    if not isinstance(above, str):
+        return None
+    return frozenset(parse_perms(DEFAULT_FEATURE_PERMS if above == PARENT_HAS_DEFAULTS else above))
 
 
 def authz_from_profile(profile: Any, *, role: str | None = None) -> AuthzContext:
