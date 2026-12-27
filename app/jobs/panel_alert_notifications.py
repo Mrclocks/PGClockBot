@@ -36,6 +36,7 @@ from app.services.panel_alert_notifications import (
     release_signal,
     update_signal,
 )
+from app.services.refused_sales import refused_sale_signals
 from app.services.service_panel_presence import missing_signals, scan_panel_presence
 from app.services.ssl_certs import public_panel_base_url, read_meta
 from app.services.users import get_all_settings
@@ -175,7 +176,7 @@ async def run_panel_alert_notifications(bot: Bot) -> None:
             gate = asyncio.Semaphore(CAPACITY_READ_CONCURRENCY)
             for shop_id in await capacity_due(session, list(shops)):
                 await _check_capacity(session, bot, shop_id, shops[shop_id], gate)
-            for signal in await volume_threshold_signals(session):
+            for signal in [*await refused_sale_signals(session), *await volume_threshold_signals(session)]:
                 await announce(bot, session, signal)
     except Exception:  # noqa: BLE001 - a failed batch is logged and retried on the next tick
         logger.exception("panel alert notification batch failed")
