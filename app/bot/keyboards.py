@@ -2479,6 +2479,7 @@ def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardM
     ids = f"{user_id}:{service_id}"
     actions = [
         InlineKeyboardButton(text="🔄 تمدید با پلن فعلی", callback_data=f"adm:users:svcrenew:{ids}"),
+        InlineKeyboardButton(text="🔀 تغییر پلن", callback_data=f"spc:a:l:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"adm:users:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),
     ]

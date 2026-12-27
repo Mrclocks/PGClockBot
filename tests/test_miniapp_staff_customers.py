@@ -40,6 +40,7 @@ CUSTOMER, PLATFORM_CUSTOMER, OTHER_CUSTOMER = 11, 12, 13
 ALL_RIGHTS = '["dashboard","customer_services","wallet_adjust","loyalty_adjust","customers_block","accounts_disable",' \
     '"services_disable","orders","payments","payment_void","plans","gift_codes","catalog_discounts","broadcast","shop_settings"]'
 KEY = "a" * 32
+PLAN_CHANGE = {"plan_id": 50, "way": "renew", "payment": "free", "amount": 100_000, "reason": "a gift", "key": KEY}
 
 
 class MiniAppStaffCase(unittest.IsolatedAsyncioTestCase):
@@ -172,11 +173,12 @@ class ScopeTests(MiniAppStaffCase):
             for caller in (OTHER_OWNER, ADMIN):
                 self.caller = caller
                 with self.subTest(caller=caller):
-                    for path in (f"customers/{CUSTOMER}", "services/70"):
+                    for path in (f"customers/{CUSTOMER}", "services/70", "services/70/plans"):
                         self.assertEqual((await self.get(path)).status_code, 404, path)
                     self.assertEqual((await self.post(f"customers/{CUSTOMER}/wallet", **purse)).status_code, 404)
                     self.assertEqual((await self.post(f"customers/{CUSTOMER}/block", on=True, reason="spam here")).status_code, 404)
                     self.assertEqual((await self.post("services/70/renew", reason="a gift", key=KEY)).status_code, 404)
+                    self.assertEqual((await self.post("services/70/plan", **PLAN_CHANGE)).status_code, 404)
                     self.assertIn((await self.post("payments/30/void", reason="wrong one")).status_code, (400, 404))
         renew.assert_not_awaited()
         self.assertEqual(await self.purse(), 0)
@@ -185,7 +187,7 @@ class ScopeTests(MiniAppStaffCase):
 
     async def test_a_customer_is_not_staff(self) -> None:
         self.caller = CUSTOMER
-        for path in ("customers", f"customers/{CUSTOMER}", "services/70", "orders", "payments", "report", "assignable-plans"):
+        for path in ("customers", f"customers/{CUSTOMER}", "services/70", "services/70/plans", "orders", "payments", "report", "assignable-plans"):
             with self.subTest(path=path):
                 self.assertEqual((await self.get(path)).status_code, 403)
 
@@ -217,8 +219,9 @@ class PermissionTests(MiniAppStaffCase):
         for path, body in tries.items():
             with self.subTest(path=path):
                 self.assertEqual((await self.post(f"customers/{CUSTOMER}/{path}", **body)).status_code, 403)
-        for path in ("orders", "payments", "report"):
+        for path in ("orders", "payments", "report", "services/70/plans"):
             self.assertEqual((await self.get(path)).status_code, 403)
+        self.assertEqual((await self.post("services/70/plan", **PLAN_CHANGE)).status_code, 403)
         self.assertEqual((await self.post("payments/30/void", reason="wrong one")).status_code, 403)
 
     async def test_changes_need_a_window_opened_lately_and_reading_does_not(self) -> None:
@@ -310,10 +313,10 @@ class ServiceTests(MiniAppStaffCase):
     async def test_the_window_shows_usage_and_what_the_viewer_may_do(self) -> None:
         view = (await self.get("services/70")).json()
         self.assertEqual((view["traffic_pct"], view["plan_name"], view["customer"]["id"]), (40, "Month", CUSTOMER))
-        self.assertEqual(view["rights"], {"renew": True, "change": True, "hold": True, "release": False})
+        self.assertEqual(view["rights"], {"renew": True, "change": True, "plan": True, "hold": True, "release": False})
         self.assertNotIn("subscription_token", view)
         self.panel_rights = {}
-        self.assertEqual((await self.get("services/70")).json()["rights"], {"renew": False, "change": False, "hold": True, "release": False})
+        self.assertEqual((await self.get("services/70")).json()["rights"], {"renew": False, "change": False, "plan": False, "hold": True, "release": False})
         with self._renew() as renew:
             self.assertEqual((await self.post("services/70/renew", reason="a gift", key=KEY)).status_code, 403)
         renew.assert_not_awaited()

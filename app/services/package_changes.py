@@ -20,6 +20,8 @@ SCHEDULED, DONE, CANCELLED, FAILED = "scheduled", "done", "cancelled", "failed"
 WAY_DIFFERENCE, WAY_FRESH = "difference", "fresh"
 WAY_NEXT_PERIOD = "next_period"
 WAY_RENEWAL = "renewal"
+# Another plan with a whole new period, as a way beside the three above.
+WAY_RENEW = "renew"
 NAME_LENGTH = 128
 
 SCHEDULE_GONE = "این تغییر پلن دیگر در انتظار نیست؛ صفحه را دوباره باز کنید"

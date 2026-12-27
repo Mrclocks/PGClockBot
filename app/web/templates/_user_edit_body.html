@@ -98,6 +98,9 @@
             <button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}تمدید</button>
           </div>
         </form>
+        {% if s.service.pg_user_id and s.service.remark != 'linked' %}
+        <a class="btn btn-ghost" href="/users/{{ user.id }}/services/{{ s.service.id }}/plan">{{ btn_icon('plans', 'btn-ico') }}تغییر پلن با پرداخت</a>
+        {% endif %}
 {% endif %}
 {% if can_pg_update and not hold %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/extend" class="form-stack"

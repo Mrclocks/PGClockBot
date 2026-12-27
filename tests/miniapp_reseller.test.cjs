@@ -102,33 +102,39 @@ test("a pack that is not on the screen is never sent", async () => {
   assert.equal(posts.length, 0);
 });
 
-test("an upgrade sends the way and the price of the loaded screen, and escapes the package name", async () => {
+const PLANS = [
+  { id: 5, name: HOSTILE, gb: 200, users: 20, from_amount: 150000, ways: [{ way: "difference", title: "ارتقا", text: "ظرفیت بیشتر می‌شود", amount: 150000 }] },
+  { id: 3, name: HOSTILE, gb: 50, users: 0, from_amount: 40000, ways: [{ way: "next_period", title: "دورهٔ بعد", text: "با پایان این دوره", amount: 40000 }] },
+];
+
+test("a plan is picked first, then its way; only what the screen offers is sent, with its price", async () => {
   const posts = [];
-  const ways = [{ way: "difference", title: "ارتقا", text: "ظرفیت بیشتر می‌شود", amount: 150000 }];
-  const env = await boot("reseller", () => subscription({ upgrades: [{ plan_id: 5, name: HOSTILE, gb: 200, users: 20, ways }] }), posts);
+  const env = await boot("reseller", () => subscription({ plans: PLANS }), posts);
+  const act = async (name, attrs) => { await env.mini.app.ACTIONS[name](trigger(attrs || {})); await settle(); };
+  const sheet = () => env.element("sheet-body").innerHTML;
   env.mini.app.go("subscription");
   await settle();
-  const html = env.element("root").innerHTML;
-  assert.ok(html.includes('data-action="res-upgrade"') && html.includes("۱۵۰") && !html.includes("<img"));
-  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "fresh" }));
-  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 6, "data-way": "difference" }));
-  assert.equal(posts.length, 0, "only what the screen offers is sent");
-  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "difference" }));
+  assert.ok(env.element("root").innerHTML.includes('data-action="res-plans"'));
+  await act("res-plans");
+  assert.ok(sheet().includes('data-action="res-plan-pick"') && !sheet().includes("<img"));
+  await act("res-plan-pick", { "data-plan": 5 });
+  assert.ok(sheet().includes('data-action="res-plan-confirm"') && sheet().includes("۱۵۰") && !sheet().includes("<img"));
+  await act("res-plan-confirm", { "data-plan": 5, "data-way": "fresh" });
+  await act("res-plan-confirm", { "data-plan": 6, "data-way": "difference" });
+  assert.equal(posts.length, 0);
+  await act("res-plan-confirm", { "data-plan": 5, "data-way": "difference" });
   assert.deepEqual(posts, [{ url: "/api/mini/reseller/upgrade", body: { plan_id: 5, way: "difference", amount: 150000, generation: 4 } }]);
 });
 
-test("a smaller package is chosen for the next period, shown escaped, and cancelled by its id", async () => {
+test("a plan for the next period is chosen from the same list, and cancelled by its id", async () => {
   const posts = [];
-  const next_packages = [{ plan_id: 3, name: HOSTILE, gb: 50, users: 0, amount: 40000 }];
   const waiting = { id: 8, name: HOSTILE, amount: 40000, error: "" };
-  const env = await boot("reseller", () => subscription({ next_packages, waiting }), posts);
+  const env = await boot("reseller", () => subscription({ plans: PLANS, waiting }), posts);
   env.mini.app.go("subscription");
   await settle();
   const html = env.element("root").innerHTML;
-  assert.ok(html.includes('data-action="res-next"') && html.includes('data-action="res-next-cancel"') && !html.includes("<img"));
-  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 4 }));
-  assert.equal(posts.length, 0, "only what the screen offers is sent");
-  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 3 }));
+  assert.ok(html.includes('data-action="res-next-cancel"') && !html.includes("<img"));
+  await env.mini.app.ACTIONS["res-plan-confirm"](trigger({ "data-plan": 3, "data-way": "next_period" }));
   await settle();
   await env.mini.app.ACTIONS["res-next-cancel"](trigger({}));
   assert.deepEqual(posts, [

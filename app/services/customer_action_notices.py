@@ -72,6 +72,7 @@ BULK_NOTICE_LIMIT = 500  # one bulk action notifies at most this many services
 NOTICE_RECIPIENT_LIMIT = 5  # one panel user is linked to a handful of local rows at most
 ACTION_NOTICE_TITLES = {
     "service_renew": "🔄 سرویس شما تمدید شد",
+    "service_plan_change": "🔄 پلن سرویس شما عوض شد",
     "service_extend": "⚙️ مانده سرویس شما تغییر کرد",
     "service_delete": "🗑 سرویس شما حذف شد",
     "service_detach": "📤 سرویس از لیست شما جدا شد",

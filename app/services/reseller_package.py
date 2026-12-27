@@ -76,6 +76,7 @@ from app.services.unused_volume import renewal_note, unused_gb
 
 logger = logging.getLogger(__name__)
 
+PRICE_CHANGED = "مبلغ این پلن تغییر کرده است؛ صفحه را دوباره باز کنید"
 NEEDS_SUPPORT = "تغییر به این پلن با هماهنگی پشتیبانی انجام می‌شود"
 STALE_PAGE = "این صفحه قدیمی است یا تمدید دیگری همین حالا انجام شد؛ صفحه را دوباره باز کنید"
 USAGE_UNREADABLE = "مصرف فعلی از پنل خوانده نشد؛ کمی بعد دوباره تلاش کنید"
@@ -479,6 +480,7 @@ async def renew_package(
     by_owner: bool = False,
     notify_owner: bool = True,
     scheduled: ScheduledTerms | None = None,
+    agreed_amount: int | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
 
@@ -486,6 +488,7 @@ async def renew_package(
     customers' usage untouched). A package without time is not renewed: moving to it applies its
     capacity only. ``charge_wallet=False`` is for a paid platform order that already collected
     the money through another method. ``scheduled`` is the choice this renewal carries out.
+    ``agreed_amount`` is the price the page showed: a higher one is refused, never charged.
     """
     # Expiry flips is_active off; renew must still work. Soft-deactivate while open is refused.
     await assert_shop_allows_renew(session, profile)
@@ -509,6 +512,8 @@ async def renew_package(
         at_period_end=scheduled is not None,
     )
     changed = _is_other_package(current, target)
+    if agreed_amount is not None and int(compute_renew_invoice(target, sub, moving=changed)["total"]) > int(agreed_amount):
+        raise ValueError(PRICE_CHANGED)
     result = await renew_subscription(
         session,
         sub=sub,

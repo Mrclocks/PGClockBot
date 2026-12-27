@@ -379,6 +379,29 @@ class MiniAppTests(ScheduleCase):
         self.assertIsNone(await self.waiting())
         self.assertEqual(await self.wallet(), 1000)
 
+    async def plans(self) -> dict[int, dict[str, int]]:
+        data = (await self.client.get("/api/mini/reseller/subscription")).json()
+        return {one["id"]: {way["way"]: way["amount"] for way in one["ways"]} for one in data["plans"]}
+
+    async def test_the_plan_comes_first_with_every_way_to_it(self) -> None:
+        self.assertEqual(await self.plans(), {
+            SMALL: {"renew": 100, "next_period": 100}, BIG: {"difference": 300, "fresh": 334},
+        })
+        await self.choose()
+        self.assertEqual((await self.plans())[SMALL], {"renew": 100}, "chosen already")
+
+    async def test_a_smaller_plan_starts_now_once_and_only_at_the_shown_price(self) -> None:
+        async def move(amount: int, **body: object) -> int:
+            sent = {"plan_id": SMALL, "generation": 0, "amount": amount, **body}
+            return (await self.client.post("/api/mini/reseller/move", json=sent)).status_code
+
+        self.assertEqual([await move(99), await move(True), await move(100, shop_id=1)], [400, 422, 422])
+        await self.untouched()
+        self.assertEqual([await move(100), await move(100)], [200, 400])
+        self.assertEqual((await self.wallet(), await self.plan_of_shop()), (900, SMALL))
+        self.caller = self.child.shop_id
+        self.assertIn(await move(100, generation=1), (400, 403))
+
     async def test_others_and_bad_input_are_refused(self) -> None:
         change_id = await self.choose()
         for body in ({"plan_id": SMALL, "amount": True}, {"plan_id": 0, "amount": 1}, {"plan_id": SMALL, "amount": 1, "shop_id": 9}):

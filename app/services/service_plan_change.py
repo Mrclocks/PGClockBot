@@ -68,6 +68,10 @@ PRICE_CHANGED = "مبلغ تغییر پلن عوض شده است؛ دوباره 
 INVALID_KEY = "شناسهٔ درخواست تغییر پلن نامعتبر است"
 
 
+class NoRunningPeriod(ValueError):
+    """Nothing can be changed inside this period; the service can still be renewed onto another plan."""
+
+
 @dataclass(frozen=True, slots=True)
 class ChangeOffer:
     way: str
@@ -158,7 +162,7 @@ async def _live_info(session: AsyncSession, service: UserService, shop_id: int |
 async def _bought_period(session: AsyncSession, service: UserService) -> PeriodPlan:
     period = await period_plan(session, service)
     if period is None or service.plan_id is None or period.plan_id != int(service.plan_id):
-        raise ValueError(NOT_CHANGEABLE)
+        raise NoRunningPeriod(NOT_CHANGEABLE)
     return period
 
 
@@ -169,7 +173,7 @@ async def read_running_period(
     period = await _bought_period(session, service)
     plan = await session.get(Plan, period.plan_id)
     if plan is None or plan.is_trial or plan.owner_reseller_id != shop_id:
-        raise ValueError(NOT_CHANGEABLE)
+        raise NoRunningPeriod(NOT_CHANGEABLE)
     quote = await quote_product(session, plan, shop_id=shop_id)
     payment = await period_payment(session, service)
     info = await _live_info(session, service, shop_id)
@@ -178,9 +182,9 @@ async def read_running_period(
     now = int(time.time()) if now is None else int(now)
     expire = live_expire(info)
     if expire is not None and expire <= now:
-        raise ValueError(PERIOD_ENDED)
+        raise NoRunningPeriod(PERIOD_ENDED)
     if expire is not None and expire - now < DAY:
-        raise ValueError(PERIOD_ENDING)
+        raise NoRunningPeriod(PERIOD_ENDING)
     listed_now = quote.price if quote.original_price is None else quote.original_price
     return RunningPeriod(
         period=period, plan=plan, held_price=min(period.list_price, listed_now), paid=payment.amount,
@@ -313,9 +317,12 @@ async def _made_before(session: AsyncSession, key: str, order: Order) -> Order |
 
 async def create_change_order(
     session: AsyncSession, *, user_id: int, service: UserService, plan: Plan, way: str, shop_id: int | None,
-    agreed_amount: int, request_key: str,
+    agreed_amount: int, request_key: str, by_staff: bool = False, free: bool = False,
 ) -> Order:
-    """The unpaid order of one change, made once per ``request_key`` and only at the price that was shown."""
+    """The unpaid order of one change, made once per ``request_key`` and only at the price that was shown.
+
+    ``by_staff`` works in a shop that does not let customers do this; ``free`` asks no money for it.
+    """
     key = parse_purchase_key(request_key)
     if key is None or way not in WAYS:
         raise ValueError(INVALID_KEY)
@@ -327,7 +334,7 @@ async def create_change_order(
     made = await _made_before(session, key, order)
     if made is not None:
         return made
-    if not allows_plan_change(await get_all_settings(session, reseller_id=shop_id)):
+    if not by_staff and not allows_plan_change(await get_all_settings(session, reseller_id=shop_id)):
         raise ValueError(CHANGE_OFF)
     plan_terms = await validate_renewal_selection(session, user_id=user_id, service=service, plan=plan, shop_id=shop_id)
     state = await read_running_period(session, service=service, shop_id=shop_id)
@@ -340,7 +347,7 @@ async def create_change_order(
     terms = {**plan_terms, **offer.terms}
     if shop_id is not None:
         await orders.assert_shop_can_renew(session, int(shop_id), service, terms)
-    order.amount, order.renewal_snapshot = offer.amount, json.dumps(terms)
+    order.amount, order.renewal_snapshot = 0 if free else offer.amount, json.dumps(terms)
     try:
         async with session.begin_nested():
             session.add(order)

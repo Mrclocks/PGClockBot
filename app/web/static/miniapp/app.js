@@ -1218,7 +1218,7 @@
   }
 
   /** Confirm, then POST one purchase carrying the generation the screen was loaded with. */
-  async function resellerPurchase(key, trigger, { question, path, body, done }) {
+  async function resellerPurchase(key, trigger, { question, path, body, done, closes }) {
     const data = resubData();
     if (!data || persona() !== "reseller") return;
     await guarded(key, trigger, async () => {
@@ -1229,6 +1229,8 @@
       } catch (err) {
         core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
       }
+      // The prices in the window belong to the state before this purchase.
+      if (closes) closeSheet();
       await refreshSubscription();
     });
   }
@@ -1254,25 +1256,41 @@
     });
   }
 
-  function upgradeResellerPackage(planId, way, trigger) {
+  function showResellerPlans() {
     const data = resubData();
-    const target = data && (data.upgrades || []).find((one) => one.plan_id === planId);
-    const offer = target && target.ways.find((one) => one.way === way);
-    if (!offer) return Promise.resolve();
-    return resellerPurchase("resupgrade", trigger, {
-      question: `${core.money(offer.amount)} از کیف پول کم و پلن شما «${target.name}» شود؟ ${offer.text}`,
-      path: "/api/mini/reseller/upgrade", body: { plan_id: planId, way, amount: offer.amount }, done: "بسته ارتقا یافت",
-    });
+    if (data) openSheet("res-plans", "تغییر پلن", R.resellerPlansHtml(data.plans));
   }
 
-  function chooseNextPackage(planId, trigger) {
+  function resellerPlan(planId) {
     const data = resubData();
-    const target = data && (data.next_packages || []).find((one) => one.plan_id === planId);
-    if (!target) return Promise.resolve();
-    return resellerPurchase("resnext", trigger, {
-      question: `در پایان همین دوره پلن شما «${target.name}» شود و ${core.money(target.amount)} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.`,
-      path: "/api/mini/reseller/next", body: { plan_id: planId, amount: target.amount }, done: "پلن دورهٔ بعد انتخاب شد",
-    });
+    return (data && (data.plans || []).find((one) => one.id === planId)) || null;
+  }
+
+  function pickResellerPlan(planId) {
+    const plan = resellerPlan(planId);
+    if (plan) setSheetBody(state.sheetSeq, R.resellerPlanWaysHtml(plan));
+    else showResellerPlans();
+  }
+
+  /** Where each way is paid or chosen, and what it asks first. */
+  function resellerPlanRequest(plan, offer) {
+    const body = { plan_id: plan.id, amount: offer.amount };
+    const price = core.money(offer.amount);
+    if (offer.way === "next_period") {
+      return { path: "/api/mini/reseller/next", body, done: "پلن دورهٔ بعد انتخاب شد",
+        question: `در پایان همین دوره پلن شما «${plan.name}» شود و ${price} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.` };
+    }
+    const question = `${price} از کیف پول کم و پلن شما همین حالا «${plan.name}» شود؟`;
+    return offer.way === "renew"
+      ? { path: "/api/mini/reseller/move", body, question, done: "پلن عوض شد" }
+      : { path: "/api/mini/reseller/upgrade", body: { ...body, way: offer.way }, question, done: "پلن ارتقا یافت" };
+  }
+
+  function confirmResellerPlan(planId, way, trigger) {
+    const plan = resellerPlan(planId);
+    const offer = plan && plan.ways.find((one) => one.way === way);
+    if (!offer) return Promise.resolve();
+    return resellerPurchase("resplan", trigger, { ...resellerPlanRequest(plan, offer), closes: true });
   }
 
   function cancelNextPackage(trigger) {
@@ -2765,9 +2783,10 @@
     "random-service-name": () => fillRandomServiceName(),
     "res-pack-buy": (el) => buyResellerPack(intAttr(el, "data-pack"), el),
     "res-extra-buy": (el) => buyResellerExtra(el.getAttribute("data-kind"), intAttr(el, "data-amount"), el),
-    "res-next": (el) => chooseNextPackage(intAttr(el, "data-plan"), el),
     "res-next-cancel": (el) => cancelNextPackage(el),
-    "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
+    "res-plans": () => showResellerPlans(),
+    "res-plan-pick": (el) => pickResellerPlan(intAttr(el, "data-plan")),
+    "res-plan-confirm": (el) => confirmResellerPlan(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "res-usage": () => showResellerUsage(),
     "res-cap": () => showUsageCap(),
     "res-cap-set": (el) => saveUsageCap(intAttr(el, "data-gb"), el),

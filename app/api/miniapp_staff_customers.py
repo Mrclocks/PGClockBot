@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store, _serialize_service
 from app.api.miniapp_staff_access import staff_errors, staff_member, valid_id
+from app.api.miniapp_staff_plans import register_miniapp_staff_plans
 from app.services.miniapp_customer_actions import (
     change_block,
     change_hold,
@@ -209,3 +210,4 @@ def register_miniapp_staff_customers(app: FastAPI, *, get_db) -> None:
     _register_purse(app, get_db)
     _register_people(app, get_db)
     _register_services(app, get_db)
+    register_miniapp_staff_plans(app, get_db=get_db)

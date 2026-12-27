@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, empty_state %}
+{% from "_ds.html" import ico, item_row, item_table %}
+{% from "_plan_change.html" import plan_window %}
+{% block title %}تغییر پلن{% endblock %}
+
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('payments', 'تغییر پلن', back='/users?edit=' ~ user.id, back_label='مشتری', note=service.pg_username or user.full_name) }}
+{% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+{% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+
+<div class="ds-page-stack">
+<section class="card" aria-label="پلن فعلی">
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>پلن فعلی</strong></span><span class="bc-line-value"><bdi>{{ view.current.name if view.current else 'بدون پلن' }}</bdi></span></li>
+    <li><span class="bc-line-copy"><strong>پایان دوره</strong></span><span class="bc-line-value">{{ (service.quota_expire_at | datetime) if service.quota_expire_at else 'بدون پایان' }}</span></li>
+    <li><span class="bc-line-copy"><strong>کیف پول مشتری</strong></span><span class="bc-line-value">{{ view.wallet | money }} تومان</span></li>
+  </ul>
+</section>
+
+{% if view.plans %}
+{% call item_table(['پلن', 'اندازه', 'قیمت تمدید', 'وضعیت'], (view.plans | length | fa) ~ ' پلن دیگر') %}
+{% for one in view.plans %}
+{% set size = (one.plan.data_limit_gb | gb if one.plan.data_limit_gb is not none else 'حجم نامحدود') ~ ' · ' ~ ((one.plan.duration_days | fa) ~ ' روز' if one.plan.duration_days else 'بدون پایان') %}
+{{ item_row('modal-package-' ~ one.plan.id, one.plan.name, size, (one.way('renew').amount | money) ~ ' تومان', open_label='تغییر به این پلن') }}
+{% endfor %}
+{% endcall %}
+{% else %}
+<div class="card">{{ empty_state('پلن دیگری برای این سرویس نیست', 'payments') }}</div>
+{% endif %}
+</div>
+
+{% for one in view.plans %}
+{% call plan_window(one.plan, one.ways, '/users/' ~ user.id ~ '/services/' ~ service.id ~ '/plan', csrf_token, {'request_key': request_key},
+  one.ways | map(attribute='payments') | sum(start=()), one.ways[0].payments[0], view.wallet, 'مشتری', asks_reason=true) %}
+  {% for warning in one.ways[0].warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>{{ warning | fa }}</span></div>{% endfor %}
+{% endcall %}
+{% endfor %}
+</div>
+{% endblock %}
