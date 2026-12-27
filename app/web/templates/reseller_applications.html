@@ -6,7 +6,7 @@
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}درخواست‌های نمایندگی{% endblock %}
 {# A request for a usage package is approved in a window, where the owner may set the applicant's own prices. #}
-{% macro has_rates(a) %}{% if a.status == 'awaiting_approval' and a.plan and own_price_plans.values() | sum(start=[]) | select('equalto', a.plan.id) | list %}1{% endif %}{% endmacro %}
+{% macro has_rates(a) %}{% if a.status == 'awaiting_approval' and a.plan and (own_price_plans or {}).values() | sum(start=[]) | select('equalto', a.plan.id) | list %}1{% endif %}{% endmacro %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('applications', 'درخواست‌های نمایندگی', back='/resellers', back_label='نمایندگان') }}
