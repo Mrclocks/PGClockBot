@@ -1390,6 +1390,7 @@ DEFAULT_SETTINGS = {
     "billing_low_balance": "10000",
     "billing_on_empty": "block_provision",
     "billing_usage_on_credit": "0",
+    "billing_price_notice": "1",
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1795,6 +1796,12 @@ SETTING_GROUPS = {
             "ثبت مصرف از خط اعتبار",
             "toggle",
             "با خالی شدن کیف پول، مصرف از خط اعتبار کم می‌شود",
+        ),
+        (
+            "billing_price_notice",
+            "خبر تغییر نرخ به نماینده",
+            "toggle",
+            "با تغییر قیمت بسته یا نرخ اختصاصی، نرخ قبلی و جدید می‌رود",
         ),
         (
             "billing_tick_minutes",

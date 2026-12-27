@@ -24,6 +24,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
                 "billing_low_balance",
                 "billing_on_empty",
                 "billing_usage_on_credit",
+                "billing_price_notice",
                 "billing_tick_minutes",
             ],
         )
@@ -70,6 +71,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
             "billing_low_balance",
             "billing_on_empty",
             "billing_usage_on_credit",
+            "billing_price_notice",
             "billing_tick_minutes",
             "credit_due_days",
             "credit_block_create_days",

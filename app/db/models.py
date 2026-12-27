@@ -2268,6 +2268,20 @@ class ShopPaygPrice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ShopRateNotice(Base):
+    """The PAYG prices a representative was last told, and a change waiting to be told (``payg_rate_notices``)."""
+
+    __tablename__ = "shop_rate_notices"
+
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True)
+    # The price list the prices come from: moving to another package is told by that change itself.
+    source: Mapped[str] = mapped_column(String(32))
+    told: Mapped[str] = mapped_column(Text)
+    pending: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pending_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ResellerBillingRate(Base):
     """Extensible price table. MVP UI uses global Setting; this enables per-reseller/plan/inbound/node later."""
 

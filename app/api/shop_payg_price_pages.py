@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ResellerPlan, ResellerProfile
 from app.services.payg_pricing import PaygPriceError
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.shop_payg_price_notice import notify_price_change
+from app.services.payg_rate_notices import notify_price_change
 from app.services.shop_payg_prices import (
     PRICE_LABELS,
     FirstPrices,

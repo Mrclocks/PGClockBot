@@ -7,14 +7,14 @@ users or both, at creation or by usage); these rows only change how much it cost
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ResellerPlan, ResellerProfile, ShopPaygPrice
+from app.db.models import ResellerPlan, ResellerProfile, ShopPaygPrice, ShopRateNotice
 from app.services.formatting import format_toman
 from app.services.numbers import parse_int
 from app.services.payg_pricing import BASIS_USER, MAX_PRICE, PaygRates, child_plan_id_of, rates_from_plan
@@ -93,6 +93,15 @@ async def _latest(session: AsyncSession, shop_id: int) -> ShopPaygPrice | None:
 
 async def shop_prices(session: AsyncSession, shop_id: int) -> ShopPrices:
     return _prices_of(await _latest(session, shop_id))
+
+
+async def prices_of_shops(session: AsyncSession, shop_ids: Collection[int]) -> dict[int, ShopPrices]:
+    """The own prices in force of many shops in one read; a shop without any is left out."""
+    if not shop_ids:
+        return {}
+    newest = select(func.max(ShopPaygPrice.id)).where(ShopPaygPrice.shop_id.in_(shop_ids)).group_by(ShopPaygPrice.shop_id)
+    rows = await session.scalars(select(ShopPaygPrice).where(ShopPaygPrice.id.in_(newest)))
+    return {int(row.shop_id): _prices_of(row) for row in rows}
 
 
 async def package_rates(session: AsyncSession, profile: ResellerProfile) -> PaygRates:
@@ -203,7 +212,11 @@ def rate_lines(plan: ResellerPlan, own: ShopPrices = PACKAGE_PRICES) -> list[str
 
 
 async def drop_own_prices(session: AsyncSession, shop_id: int) -> None:
-    """A new shop of the same person starts at its package's prices; the history stays. Does not commit."""
+    """A new shop of the same person starts at its package's prices; the history stays. Does not commit.
+
+    What the earlier shop was told is forgotten too: the login message names the prices of the new one.
+    """
+    await session.execute(delete(ShopRateNotice).where(ShopRateNotice.shop_id == int(shop_id)))
     if not (await shop_prices(session, shop_id)).is_empty:
         session.add(ShopPaygPrice(shop_id=int(shop_id), changed_by=NEW_SHOP))
 
