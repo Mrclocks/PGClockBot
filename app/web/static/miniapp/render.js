@@ -1074,7 +1074,7 @@
   }
 
   // A longer code takes the smaller size of the ticket.
-  const LONG_CODE = 12;
+  const LONG_CODE = 8;
 
   function copyPillHtml() {
     return `<span class="shape-copy copy-cap">${icon("copy", 16)}<span>کپی</span></span>`;
