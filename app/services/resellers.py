@@ -885,6 +885,8 @@ async def make_reseller(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        # The same person may have been a representative before; that one's traffic is not this one's.
+        await restart_usage_rates(session, int(user.id))
 
     if issue_setup_token:
         # Legacy flag: web credentials unlock the panel; bot token is set in web dashboard.

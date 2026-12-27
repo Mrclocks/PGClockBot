@@ -16,6 +16,7 @@ from app.db import Base
 from app.db.models import BotUser, ResellerBillingTransaction, ResellerPlan, ResellerProfile, UsageRateMark
 from app.services.billing import GB, ensure_billing_enabled, tick_reseller_usage, unbilled_usage_cost
 from app.services.billing_mode import BillingModeChangeError, PanelAdminMissing, switch_billing_mode
+from app.services.resellers import make_reseller
 from app.services.usage_rates import shift_usage_rates
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
@@ -74,7 +75,33 @@ class RateChangeCase(unittest.IsolatedAsyncioTestCase):
             return [(row.from_bytes // GB, row.rate_per_gb) for row in rows]
 
 
+    async def make_again(self, *, watermark_gb: int) -> None:
+        """The representative is removed and made again for the same person."""
+        async with self.Session() as session:
+            await session.delete(await session.get(ResellerProfile, SHOP))
+            await session.commit()
+            with patch("app.services.billing_mode.finish_mode_change", AsyncMock()):
+                await make_reseller(
+                    session, await session.get(BotUser, SHOP), pg_admin_username="again", plan_id=USAGE,
+                    billing_mode="payg", watermark_bytes=watermark_gb * GB,
+                )
+            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == SHOP))
+            profile.payg_wallet_linked = True
+            await session.commit()
+            self.made_again = int(profile.id)
+
+
 class RateChangeTests(RateChangeCase):
+    async def test_a_representative_made_again_starts_at_the_rate_of_today(self) -> None:
+        await self.tick(10)
+        await self.make_again(watermark_gb=50)
+        await self.rate(3000)
+        async with self.Session() as session:
+            await tick_reseller_usage(
+                session, await session.get(ResellerProfile, self.made_again), {"lifetime_used_traffic": 60 * GB}
+            )
+        self.assertEqual(await self.wallet(), 1_000_000 - 10_000 - 30_000)
+
     async def test_usage_before_the_change_keeps_the_old_rate(self) -> None:
         await self.tick(10)
         await self.rate(3000)
