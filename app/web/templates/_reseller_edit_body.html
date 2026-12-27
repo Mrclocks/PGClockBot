@@ -71,6 +71,18 @@
   </div>
 </details>
 {% endif %}
+{% if package_door %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>بسته</h3>
+    <p class="muted"><bdi>{{ package_door.name }}</bdi></p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+    <p class="muted payg-help">با صورت‌حساب، از کیف پول نماینده یا رایگان عوض می‌شود.</p>
+    <div class="actions"><a class="btn btn-ghost" href="/resellers/{{ user.id }}/package">{{ btn_icon('refresh', 'btn-ico') }}تغییر بسته</a></div>
+  </div>
+</details>
+{% endif %}
 {% if pg_subscription %}
 {% from "macros.html" import num_stepper %}
 <details class="edit-section ds-fold">

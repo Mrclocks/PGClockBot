@@ -1,7 +1,7 @@
 """Package renew/upgrade paid like a plan: an order any enabled method can settle, applied once.
 
 The note freezes the target (``res_pkg:{plan_id}:{generation}``, with ``:d`` for an upgrade that pays
-only the difference) and ``order.amount`` freezes the
+only the difference and ``:o`` for a change the platform owner chose) and ``order.amount`` freezes the
 invoice total. Orders belong to the platform (no shop): money goes to the platform's payment
 methods. Applying claims the paid order, renews without a second wallet debit, and updates the
 profile plan when the target differs. An order whose page is
@@ -21,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, PaymentMethod, PgAdminSubscription, ResellerProfile, delivered_stamp
 from app.services.db_safe import rollback_quiet
+from app.services.owner_package_change import WAY_RENEW, change_package
+from app.services.owner_package_notice import report_problems
 from app.services.package_offers import WAY_DIFFERENCE, period_is_running
 from app.services.package_upgrade import UPGRADE_CLOSED, upgrade_package
 from app.services.reseller_shop_gates import assert_shop_allows_renew
@@ -36,7 +38,8 @@ logger = logging.getLogger(__name__)
 
 NOTE_PREFIX = "res_pkg:"
 DIFFERENCE_SUFFIX = ":d"
-_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?$")
+OWNER_SUFFIX = ":o"
+_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?(:o)?$")
 
 INVALID_ORDER = "سفارش تمدید بسته نامعتبر است"
 NOT_FOR_SHOP_BOT = "پرداخت با روش‌های دیگر فقط در ربات اصلی ممکن است؛ از کیف پول استفاده کنید"
@@ -51,13 +54,21 @@ class StalePackageOrder(ValueError):
         super().__init__(STALE_ORDER)
 
 
-def format_note(plan_id: int, generation: int, *, difference: bool = False) -> str:
-    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}{DIFFERENCE_SUFFIX if difference else ''}"
+def format_note(plan_id: int, generation: int, *, difference: bool = False, by_owner: bool = False) -> str:
+    suffix = (DIFFERENCE_SUFFIX if difference else "") + (OWNER_SUFFIX if by_owner else "")
+    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}{suffix}"
 
 
 def pays_difference(note: str | None) -> bool:
     """True for an upgrade inside the current period; the other package orders start a new period."""
-    return parse_note(note) is not None and str(note).strip().endswith(DIFFERENCE_SUFFIX)
+    match = _NOTE_RE.match((note or "").strip())
+    return match is not None and match.group(3) is not None
+
+
+def chosen_by_owner(note: str | None) -> bool:
+    """True for an invoice the platform owner sent: its package may differ in role and permissions."""
+    match = _NOTE_RE.match((note or "").strip())
+    return match is not None and match.group(4) is not None
 
 
 def parse_note(note: str | None) -> tuple[int, int] | None:
@@ -185,6 +196,14 @@ async def _apply(session: AsyncSession, order: Order) -> None:
     if profile is None or owner is None:
         raise ValueError(INVALID_ORDER)
     await assert_package_order_open(session, order)
+    if chosen_by_owner(order.note):
+        result = await change_package(
+            session, user=owner, profile=profile, plan_id=plan_id, generation=generation,
+            way=WAY_DIFFERENCE if pays_difference(order.note) else WAY_RENEW, charge_wallet=False,
+            collected=int(order.amount or 0),
+        )
+        await report_problems(session, owner, result["warnings"])
+        return
     if pays_difference(order.note):
         await upgrade_package(
             session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=WAY_DIFFERENCE,

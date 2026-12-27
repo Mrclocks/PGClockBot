@@ -81,7 +81,7 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         users = need.own_users + need.passed_on.users
         if users > total.users:
             return to_fa_digits(
-                f"شما و زیرنماینده‌هایتان {users} کاربر دارید و این بسته {total.users} کاربر ظرفیت دارد"
+                f"این نمایندگی با زیرنماینده‌هایش {users} کاربر دارد و این بسته {total.users} کاربر ظرفیت دارد"
             )
     if total.gb:
         if need.open_volume:
@@ -89,6 +89,6 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         gb = -(-need.sold_bytes // int(GB)) + need.passed_on.gb
         if gb > total.gb:
             return to_fa_digits(
-                f"{gb} گیگ فروخته یا به زیرنماینده‌ها داده‌اید و این بسته {total.gb} گیگ حجم دارد"
+                f"{gb} گیگ فروخته یا به زیرنماینده‌ها داده شده و این بسته {total.gb} گیگ حجم دارد"
             )
     return None

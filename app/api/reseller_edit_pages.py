@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.owner_package_pages import package_door
 from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
 from app.api.shop_payg_price_pages import own_price_context
@@ -185,6 +186,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "is_payg": is_payg(profile),
             "billing_txs": billing_txs,
             "billing_rate": billing_rate,
+            "package_door": await package_door(session, profile, staff),
             "own_prices": await own_price_context(session, profile, staff),
             "wallet_balance": wallet_balance,
             "wallet_txs": wallet_txs,

@@ -1170,3 +1170,4 @@ tests/test_package_fit.py
 tests/test_payg_rate_changes.py
 tests/test_shop_payg_prices.py
 tests/test_package_upgrade.py
+tests/test_owner_package_change.py

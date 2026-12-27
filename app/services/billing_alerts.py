@@ -346,12 +346,20 @@ async def notify_shop_owner(session: AsyncSession, profile: ResellerProfile, car
     )
 
 
-async def notify_reseller(session: AsyncSession, profile: ResellerProfile, card: NoticeCard) -> None:
-    """Send ``card`` to the representative itself, with the way to its billing screen."""
+async def notify_reseller(
+    session: AsyncSession, profile: ResellerProfile, card: NoticeCard, *, markup: InlineKeyboardMarkup | None = None,
+    from_platform: bool = False,
+) -> bool:
+    """Send ``card`` to the representative itself, with the way to its billing screen or with ``markup``.
+
+    ``from_platform`` uses the platform's bot, for buttons only that bot answers. Returns whether it arrived.
+    """
     reseller = await session.get(BotUser, int(profile.user_id))
     chat_id = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
-    if chat_id is not None:
-        await _send_card(session, int(profile.user_id), [chat_id], card, markup=_billing_markup())
+    if chat_id is None:
+        return False
+    shop_id = None if from_platform else int(profile.user_id)
+    return await _send_card(session, shop_id, [chat_id], card, markup=markup or _billing_markup()) > 0
 
 
 async def notify_low_balance(
@@ -390,8 +398,8 @@ async def _send_card(
     card: NoticeCard,
     *,
     markup: InlineKeyboardMarkup | None = None,
-) -> None:
-    await _send(session, shop_user_id, chat_ids, card.text(), markup=markup, rich=card.rich())
+) -> int:
+    return await _send(session, shop_user_id, chat_ids, card.text(), markup=markup, rich=card.rich())
 
 
 async def _send(
@@ -402,10 +410,10 @@ async def _send(
     *,
     markup: InlineKeyboardMarkup | None = None,
     rich: InputRichMessage | None = None,
-) -> None:
+) -> int:
     """Send through the shop's bot (the platform bot for the platform); ``rich`` first, ``text`` where refused."""
     if not chat_ids:
-        return
+        return 0
     from app.bot import create_bot
     from app.services.notifications import _send_to_chats
     from app.services.reseller_bots import open_notify_bot_for_reseller
@@ -416,7 +424,7 @@ async def _send(
     if bot is None:
         bot, owned = create_bot(), True
     try:
-        await _send_to_chats(bot, chat_ids, text, markup=markup, rich=rich)
+        return await _send_to_chats(bot, chat_ids, text, markup=markup, rich=rich)
     finally:
         if owned:
             await bot.session.close()
