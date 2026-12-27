@@ -939,7 +939,7 @@ async def make_reseller(
     return profile
 
 
-_OPEN_APPLICATION_STATUSES = frozenset(
+OPEN_APPLICATION_STATUSES = frozenset(
     {
         ResellerApplicationStatus.PENDING_PAYMENT.value,
         ResellerApplicationStatus.AWAITING_APPROVAL.value,
@@ -1064,7 +1064,7 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
         select(ResellerApplication.id)
         .where(
             func.lower(ResellerApplication.requested_username) == username,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+            ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
         )
         .limit(1)
     )
@@ -1078,7 +1078,7 @@ async def _assert_no_open_application(session: AsyncSession, user_id: int) -> No
         select(ResellerApplication.id)
         .where(
             ResellerApplication.user_id == user_id,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+            ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
         )
         .limit(1)
     )
@@ -1198,7 +1198,7 @@ async def list_open_applications(
     """Apps that block a new apply: awaiting payment or awaiting admin review."""
     return await list_applications(
         session,
-        statuses=list(_OPEN_APPLICATION_STATUSES),
+        statuses=OPEN_APPLICATION_STATUSES,
         limit=limit,
     )
 

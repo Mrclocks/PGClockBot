@@ -26,21 +26,33 @@ NOT_FOUND = "این سفارش یافت نشد"
 NOT_CANCELLABLE = "این سفارش دیگر قابل لغو نیست؛ اگر پرداخت کرده‌اید منتظر بررسی بمانید یا با پشتیبانی تماس بگیرید"
 
 
+def _is_paid_or_has_receipt():
+    """A payment a person or the bank already answered for: approved, or waiting with its receipt."""
+    return or_(
+        Payment.status == PaymentStatus.APPROVED.value,
+        and_(
+            Payment.status == PaymentStatus.PENDING.value,
+            or_(Payment.receipt_file_id.is_not(None), Payment.receipt_at.is_not(None)),
+        ),
+    )
+
+
+async def has_receipt_or_approval(session: AsyncSession, order_id: int) -> bool:
+    """Nothing is left for the customer to do: the order waits for a review or is paid."""
+    found = await session.scalar(
+        select(Payment.id).where(Payment.order_id == int(order_id), _is_paid_or_has_receipt()).limit(1)
+    )
+    return found is not None
+
+
 def _payment_in_progress(order_id: object):
     """A payment of the order that may move money: approved, with a receipt, or an online payment still open."""
     return exists(
         select(Payment.id).where(
             Payment.order_id == order_id,
             or_(
-                Payment.status == PaymentStatus.APPROVED.value,
-                and_(
-                    Payment.status == PaymentStatus.PENDING.value,
-                    or_(
-                        Payment.receipt_file_id.is_not(None),
-                        Payment.receipt_at.is_not(None),
-                        Payment.method != PaymentMethod.CARD.value,
-                    ),
-                ),
+                _is_paid_or_has_receipt(),
+                and_(Payment.status == PaymentStatus.PENDING.value, Payment.method != PaymentMethod.CARD.value),
             ),
         )
     )

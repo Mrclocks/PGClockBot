@@ -1128,6 +1128,7 @@ tests/test_assistant_pages.py
 tests/test_assistant_bot.py
 tests/test_assistant_window.py
 tests/test_plan_children_right.py
+tests/test_reseller_open_application.py
 
 # «منتظر» in «مالی»: only this shop's receipts, orders and wallet top-ups alike, counted by the home page's rule.
 tests/test_finance_waiting_receipts.py
