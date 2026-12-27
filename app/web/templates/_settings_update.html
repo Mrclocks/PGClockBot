@@ -2,6 +2,7 @@
    change; panel-update.css shows one part or the other by data-show-ops and the card's data-tone. #}
 {% from "_icons.html" import icon, icon_tile %}
 {% from "_dial.html" import clock, job_stages %}
+{% from "_settings_hub.html" import status_hub %}
 {% set available = update_info.update_available %}
 {% set running = status.state == 'running' %}
 {% set has_error = status.state == 'error' or status.restart_required %}
@@ -104,6 +105,7 @@
         {% endfor %}
       </div>
     </div></div>
+    {% if repair_groups is defined and not (running or awaiting) %}<div class="upd-repair upd-busy-hide">{{ status_hub(repair_groups) }}</div>{% endif %}
   </div>
 
   <section class="hub-group upd-busy-hide" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl.get('has_notes') %}hidden{% endif %}>
@@ -131,3 +133,4 @@
     <template id="upd-note-icons">{% for name in note_icons %}<span data-icon="{{ name }}">{{ icon_tile(name, class_name='hub-ico') }}</span>{% endfor %}</template>
   </section>
 </div>
+{% if repair_groups is defined and not (running or awaiting) %}{% include "_repair_window.html" %}{% endif %}

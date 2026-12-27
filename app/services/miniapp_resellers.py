@@ -19,6 +19,7 @@ from app.services.customer_row import Mark
 from app.services.formatting import customer_name
 from app.services.gift_codes import utc
 from app.services.miniapp_customers import NotInShop
+from app.services.miniapp_finance import clean_search
 from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.org_principals import is_owner_principal
@@ -70,15 +71,18 @@ async def _tags(session: AsyncSession, who: MiniStaff, users: list[BotUser]) -> 
 
 
 def _row_item(row: ResellerRow, profile: ResellerProfile | None, plan: str, tags: list[Mark]) -> dict[str, Any]:
+    state = _state(profile)
+    # What is wrong with a shop stands beside its owner's name, before any other tag, as in the panel.
+    marks = [Mark(state, "danger"), *tags] if state else tags
     return {
-        "id": int(row.user.id), "name": customer_name(row.user), "tags": [mark.as_item() for mark in tags], "plan": plan,
-        "customers": row.customers, "sales": row.sales, "state": _state(profile),
+        "id": int(row.user.id), "name": customer_name(row.user), "tags": [mark.as_item() for mark in marks],
+        "sub": plan or str(row.user.telegram_id or ""), "customers": row.customers, "sales": row.sales,
     }
 
 
-async def resellers_page(session: AsyncSession, who: MiniStaff, *, sort: str, page: int) -> dict[str, Any]:
+async def resellers_page(session: AsyncSession, who: MiniStaff, *, sort: str, page: int, search: str = "") -> dict[str, Any]:
     _require_admin(who)
-    found = await reseller_page(session, sort=sort, page=page - 1, size=PAGE_SIZE)
+    found = await reseller_page(session, sort=sort, page=page - 1, size=PAGE_SIZE, search=clean_search(search))
     ids = [int(row.user.id) for row in found.rows]
     shops = await _profiles(session, ids) if ids else {}
     tags = await _tags(session, who, [row.user for row in found.rows])

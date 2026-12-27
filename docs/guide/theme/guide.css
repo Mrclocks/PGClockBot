@@ -68,6 +68,16 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--edge); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--r-pill); background: color-mix(in srgb, var(--sub) 40%, transparent) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sub) 40%, transparent) transparent; } }
+
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--top) + var(--bar-h) + 24px); }
 body {
   margin: 0;

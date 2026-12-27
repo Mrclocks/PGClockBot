@@ -46,11 +46,14 @@ SORT_OPTIONS: tuple[SortOption, ...] = (
     SortOption(SORT_EXPIRY, "زودترین انقضا"),
     SortOption(SORT_NAME, "نام"),
 )
-# The web panel also offers its long-standing default, the customers who need attention first, and the other columns
-# of its table.
+# The web panel's list, in its order and words; the Mini App offers the same. It opens on the customers who need
+# attention first.
 WEB_SORT_OPTIONS: tuple[SortOption, ...] = (
-    SortOption(SORT_URGENT, "فوری‌ترین"),
-    *SORT_OPTIONS,
+    SortOption(SORT_URGENT, "نیازمند توجه"),
+    SortOption(SORT_EXPIRY, "نزدیک‌ترین پایان"),
+    SortOption(SORT_NEWEST, "جدیدترین"),
+    SortOption(SORT_WALLET, "بیشترین موجودی"),
+    SortOption(SORT_NAME, "نام"),
     SortOption(SORT_SERVICES, "بیشترین سرویس"),
     SortOption(SORT_VOLUME, "کمترین حجم"),
 )

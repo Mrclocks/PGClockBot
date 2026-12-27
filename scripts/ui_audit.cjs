@@ -4,7 +4,7 @@
    opens (the ones inside «⋯» menus and the ones filled from the server too, such as a user's card), at each width, and
    reports what the design rules forbid. scripts/ui_audit_page.cjs holds the measurements:
      SCROLL horizontal scroll · LABEL a button label spilling or on two lines · CENTRE label off the middle
-     HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side
+     HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side · NAME a field's name too close to its box
      FOLD a closed section of another height · ALONE a lone button short of its line on a phone
      OPENED the box under a choice · MIDDLE a name off the middle of its row · NOTE a settings row that says nothing
      MENU a single action behind «⋯» · INK a button without a colour of its own
@@ -134,7 +134,8 @@ async function main() {
   const started = Date.now(), browser = await chromium.launch(), report = [];
   const state = await signIn(browser, args.user || 'admin'), pages = await findPages(browser, state);
   const shops = args.shops && !args.pages ? await Promise.all(args.shops.split(',').map((name) => signIn(browser, name))) : [];
-  const work = WIDTHS.flatMap((width) => [{ who: state, urls: pages }, ...shops.map((who) => ({ who, urls: SHOP_PAGES }))]
+  const signedOut = args.pages ? [] : [{ who: undefined, urls: ['/login'] }];
+  const work = WIDTHS.flatMap((width) => [...signedOut, { who: state, urls: pages }, ...shops.map((who) => ({ who, urls: SHOP_PAGES }))]
     .flatMap(({ who, urls }) => urls.map((url) => ({ width, url, who }))));
   const shared = { windows: new Set(), opened: 0, address: (url) => BASE + url };
   await Promise.all(Array.from({ length: JOBS }, async () => {

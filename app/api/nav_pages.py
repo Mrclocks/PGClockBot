@@ -28,8 +28,10 @@ from app.services.nav_areas import (
     store_sections,
 )
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.settings_hub import with_version
 from app.services.store_state import sells_to_resellers, store_values, with_values
 from app.services.tools_nav import tool_sections
+from app.services.updates import local_version, peek_update_cache
 
 
 def _open_tab(request: Request) -> str:
@@ -70,6 +72,8 @@ def register_nav_pages(app: FastAPI, *, render: Callable, require_staff: Callabl
     async def settings_list(request: Request, staff: dict = Depends(require_staff)) -> HTMLResponse:
         nav = nav_for_request(request, staff)
         hub = settings_sections(nav.areas, bar=nav.bar, is_owner=bool(is_explicit_owner_staff(staff)))
+        # Only what the last check found: opening the list never waits for the network.
+        hub = with_version(hub, local_version(), is_new=bool((peek_update_cache() or {}).get("update_available")))
         return render(request, "panel_settings.html", {"staff": staff, "nav": nav, "hub": hub})
 
     @app.get(PG_STRUCTURE_HREF, response_class=HTMLResponse)

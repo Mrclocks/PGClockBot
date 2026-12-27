@@ -70,7 +70,7 @@ def render_update(
         "settings.html", "/settings", OWNER, query=b"tab=update", tabs=[], tab="update", is_panel_settings=True,
         update_info={"update_available": available, "remote_version": remote, "checked": True, "label": ""},
         status={"state": state, "percent": 40, "step": "نصب وابستگی‌ها", "message": message, "step_key": step_key, "to_version": remote},
-        local_version="0.9.0", can_start_update=available and not preflight, changelog=changelog, update_channels=CHANNELS,
+        local_version="0.9.0", can_start_update=available and (preflight or {}).get("tone", "warn") == "warn", changelog=changelog, update_channels=CHANNELS,
         update_channel="main", update_channel_label="پایدار", migration_preflight=preflight or {},
     )
     parsed = _Elements()
