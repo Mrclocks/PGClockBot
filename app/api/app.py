@@ -1646,6 +1646,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_orders import register_miniapp_orders
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_plan_change import register_miniapp_plan_change
     from app.api.miniapp_renewal import register_miniapp_renewal
     from app.api.miniapp_reseller import register_miniapp_reseller
     from app.api.miniapp_reservation import register_miniapp_reservation
@@ -1663,6 +1664,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_pages(app, render=render, get_db=get_db)
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
+    register_miniapp_plan_change(app, get_db=get_db)
     register_miniapp_link_reset(app, get_db=get_db)
     register_miniapp_reservation(app, get_db=get_db)
     register_miniapp_emergency(app, get_db=get_db)

@@ -37,6 +37,7 @@ from app.services.loyalty import void_loyalty_discount_on_refund
 from app.services.order_target_service import renewal_service_labels
 from app.services.orders import is_mutation_order_note
 from app.services.payer_notify import notify_payer
+from app.services.plan_change_notes import renewal_label
 from app.services.shop_scope import assert_order_retry_in_scope
 from app.services.wallet import credit_wallet
 
@@ -298,7 +299,7 @@ APPLICATION_REASONS = {
 
 def _order_kind(note: str) -> str:
     if note.startswith("renew:"):
-        return "تمدید"
+        return renewal_label(note, renewal="تمدید")
     if note.startswith("svc_addon:"):
         return "بستهٔ افزودنی"
     if note.startswith("reseller_app:"):

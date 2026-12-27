@@ -14,6 +14,7 @@ from app.services.service_renewals import RENEWAL_LABELS, RenewalChoices
 OTHER_CATEGORY_LABEL = "سایر"
 OTHER_CATEGORY_CODE = "none"
 SUGGESTED_LABEL = "💡 پیشنهاد ما"
+PLAN_CHANGE_LABEL = "⬆️ تغییر پلن همین حالا"
 
 
 def renewal_button_text(plan: object, relation: str | None) -> str:
@@ -37,9 +38,13 @@ def _suggested_button(service_id: int, plan: object) -> InlineKeyboardButton:
 
 
 def renewal_keyboard(
-    service_id: int, choices: RenewalChoices, ui: dict, categories: dict, *, suggested: object | None = None
+    service_id: int, choices: RenewalChoices, ui: dict, categories: dict, *, suggested: object | None = None,
+    plan_change: bool = False,
 ) -> InlineKeyboardMarkup:
-    """The suggested plan, if any, then the current plan; then the categories, or every plan when the shop has none."""
+    """The suggested plan, if any, then the current plan; then the categories, or every plan when the shop has none.
+
+    ``plan_change`` adds the way to a dearer plan without waiting for the period to end.
+    """
     if not choices.categories:
         rows = [[_plan_button(service_id, p, choices, categories)] for p in choices.options]
     else:
@@ -63,6 +68,8 @@ def renewal_keyboard(
             )])
     if suggested is not None:
         rows.insert(0, [_suggested_button(service_id, suggested)])
+    if plan_change:
+        rows.append([InlineKeyboardButton(text=PLAN_CHANGE_LABEL, callback_data=f"svc:pc:{int(service_id)}")])
     rows.append([kb.back_button(ui, f"svc:view:{int(service_id)}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

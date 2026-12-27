@@ -15,6 +15,7 @@
   const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
   const BUY_UNKNOWN_OUTCOME = "نتیجهٔ خرید مشخص نشد؛ سرویس‌ها را ببینید. اگر انجام نشده بود دوباره بخرید؛ همان خرید دو بار انجام نمی‌شود.";
   const ALREADY_BOUGHT = "خرید قبلی شما انجام شده بود و مبلغی کم نشد. برای یک سرویس دیگر دوباره بخرید.";
+  const PLAN_CHANGE_UNKNOWN_OUTCOME = "نتیجهٔ تغییر پلن مشخص نشد. دوباره پرداخت را بزنید؛ این تغییر فقط یک بار انجام می‌شود.";
   const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «تأیید» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
   const ADDON_UNKNOWN_OUTCOME = "نتیجهٔ افزایش مشخص نشد. دوباره «تأیید» را بزنید؛ این خرید فقط یک بار انجام می‌شود.";
 
@@ -1410,6 +1411,49 @@
     });
   }
 
+  /** Dearer plans the service can move to now; opened again after every change of mind, so prices stay fresh. */
+  async function showPlanChange(id) {
+    const seq = openSheet("plan-change", "تغییر پلن", R.loadingHtml(2), { serviceId: id });
+    state.planChange = null;
+    try {
+      const data = await core.api(`/api/mini/service/${id}/plan-change`);
+      if (seq !== state.sheetSeq) return;
+      state.planChange = { serviceId: id, plans: data.plans || [] };
+      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  function plannedChange(id, planId) {
+    const kept = state.planChange;
+    return kept && kept.serviceId === id ? kept.plans.find((p) => p.id === planId) || null : null;
+  }
+
+  function pickPlanChange(id, planId) {
+    const plan = plannedChange(id, planId);
+    if (plan) setSheetBody(state.sheetSeq, R.planChangeWaysHtml(plan, id));
+    else showPlanChange(id);
+  }
+
+  async function confirmPlanChange(id, planId, way, trigger) {
+    const plan = plannedChange(id, planId);
+    const offer = plan && plan.offers.find((o) => o.way === way);
+    if (!offer || !commerce()) return;
+    await guarded("plan-change:" + id, trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/plan-change", {
+          method: "POST",
+          body: { service_id: id, plan_id: planId, way, amount: offer.amount, request_key: offer.request_key },
+        });
+        await afterPurchase(res.message || "پلن سرویس تغییر کرد", { serviceId: id });
+      } catch (err) {
+        // The offer keeps its key, so a repeat after a lost answer finds the same order.
+        core.toast(err.status === 0 ? PLAN_CHANGE_UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
   async function showAddons(id, kind) {
     if (kind !== "volume" && kind !== "duration") return;
     const title = kind === "volume" ? "افزایش حجم" : "افزایش زمان";
@@ -2652,6 +2696,9 @@
     "renew-category": (el) => showRenewCategory(intAttr(el, "data-id"), el.getAttribute("data-cat")),
     "renew-groups": (el) => showRenewGroups(intAttr(el, "data-id")),
     "preview-renew": (el) => previewRenew(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "plan-change": (el) => showPlanChange(intAttr(el, "data-id")),
+    "plan-change-pick": (el) => pickPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "confirm-plan-change": (el) => confirmPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "confirm-renew": (el) => confirmRenew(intAttr(el, "data-id"), intAttr(el, "data-plan"), el),
     addons: (el) => showAddons(intAttr(el, "data-id"), el.getAttribute("data-kind")),
     "preview-addon": (el) => previewAddon(intAttr(el, "data-id"), intAttr(el, "data-pack")),
