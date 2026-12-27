@@ -44,6 +44,30 @@
 {% endif %}
 {%- endmacro %}
 
+{# One way to move up in the middle of a period: its price, what it does, and the payment. #}
+{% macro upgrade_action(choice, offer, wallet, generation, csrf_token) -%}
+{% set price = offer.amount | money %}
+<div class="sub-way">
+  <strong>{{ offer.title }}</strong>
+  <p class="muted sub-pack-note">{{ offer.explanation }}</p>
+  {% if offer.amount > wallet %}
+  <p class="muted sub-pack-note">مبلغ {{ price }} تومان است و {{ (offer.amount - wallet) | money }} تومان کم دارید</p>
+  <a class="btn btn-ghost sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
+  {% else %}
+  <form method="post" action="/my-subscription/upgrade" class="sub-go"
+        data-confirm="{{ price }} تومان از کیف پول کم و بستهٔ شما «{{ choice.plan.name }}» شود؟ {{ offer.explanation }}"
+        data-confirm-title="{{ offer.title }}" data-confirm-label="پرداخت و ارتقا">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
+    <input type="hidden" name="generation" value="{{ generation }}">
+    <input type="hidden" name="way" value="{{ offer.way }}">
+    <input type="hidden" name="amount" value="{{ offer.amount }}">
+    <button type="submit" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}{{ 'ارتقا' if offer.way == 'difference' else 'دورهٔ تازه' }} با {{ price }} تومان</button>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro %}
+
 {# One package to move to: name and direction, price, what it holds, and its action at the bottom. #}
 {% macro package_box(choice, wallet, generation, csrf_token) -%}
 {% set plan = choice.plan %}
@@ -52,7 +76,7 @@
   <p class="sub-pack-price"><strong>{{ choice.invoice.total | money }}</strong> <span>تومان · {{ (plan.duration_days | num) ~ ' روز' if plan.duration_days else 'بدون انقضا' }}</span></p>
   {{ capacity_lines(plan.included_gb, plan.included_users) }}
   {% if choice.lets_children %}<p class="muted sub-pack-note">اجازهٔ ساخت زیرنماینده دارد</p>{% endif %}
-  <div class="sub-pack-foot">{{ renew_action(choice, wallet, generation, csrf_token) }}</div>
+  <div class="sub-pack-foot">{% for offer in choice.offers if not choice.blocked %}{{ upgrade_action(choice, offer, wallet, generation, csrf_token) }}{% else %}{{ renew_action(choice, wallet, generation, csrf_token) }}{% endfor %}</div>
 </li>
 {%- endmacro %}
 

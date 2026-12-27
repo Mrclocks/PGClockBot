@@ -1019,11 +1019,11 @@ def _capacity_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
 
 def _package_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
     """Kind and rows for a reseller package renew/upgrade order."""
-    from app.services.reseller_package_orders import parse_note
+    from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(note)
     rows = [NoticeRow("📦", "شناسه بسته", str(parsed[0]))] if parsed is not None else []
-    return "تمدید بسته نمایندگی", rows
+    return "ارتقای بسته نمایندگی" if pays_difference(note) else "تمدید بسته نمایندگی", rows
 
 
 async def _addon_order_detail_rows(

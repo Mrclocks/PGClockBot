@@ -559,7 +559,7 @@ async def _deliver_capacity_order(bot: Bot, chat_id: int, order, reply_kb: Any) 
 
 async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, order, reply_kb: Any) -> str:
     from app.db.models import ResellerPlan
-    from app.services.reseller_package_orders import parse_note
+    from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(order.note)
     plan_name = "—"
@@ -568,7 +568,7 @@ async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, 
         if plan is not None:
             plan_name = str(plan.name or plan.id)
     text = format_message(
-        "✅ تمدید بسته انجام شد",
+        "✅ بسته ارتقا یافت" if pays_difference(order.note) else "✅ تمدید بسته انجام شد",
         "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):

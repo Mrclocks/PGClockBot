@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from datetime import timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -27,6 +27,13 @@ from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
 from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
+from app.services.package_offers import (
+    WAY_DIFFERENCE,
+    UpgradeOffer,
+    may_start_fresh,
+    unused_percent,
+    upgrade_offers,
+)
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_SUBSCRIPTION,
@@ -110,6 +117,8 @@ class PackageChoice:
     relation: str
     invoice: dict
     blocked: str | None
+    # Ways to move up now without paying the whole renewal; empty means the move is a renewal.
+    offers: tuple[UpgradeOffer, ...] = ()
 
     @property
     def label(self) -> str:
@@ -310,18 +319,25 @@ async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
     )
 
 
-async def package_overview(session: AsyncSession, profile: ResellerProfile) -> PackageOverview:
-    """The current package first, then every package the owner could renew into."""
+async def package_overview(
+    session: AsyncSession, profile: ResellerProfile, *, usage: AdminUsage | None = None
+) -> PackageOverview:
+    """The current package first, then every package the owner could renew into.
+
+    ``usage`` is the panel's answer when the caller already has it.
+    """
     await assert_buys_from_the_platform(session, profile)
     if is_payg(profile):
         raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)
     sub = await get_subscription(session, uname)
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
-    usage = await read_admin_usage(uname)
+    usage = usage or await read_admin_usage(uname)
     added = await hand_added_in(session, uname, usage.limits) if usage is not None else NONE_ADDED
     need = await _family_need(session, profile, usage) if usage is not None else FamilyNeed()
     left_gb = await _left_gb(session, sub, usage)
+    now = datetime.now(timezone.utc)
+    unused = await unused_percent(session, sub, usage.used_bytes, added) if usage and may_start_fresh(current, sub, now) else None
     choices: list[PackageChoice] = []
     plans = await _subscription_plans(session)
     if current is not None and is_subscription_plan(current) and all(int(p.id) != int(current.id) for p in plans):
@@ -331,14 +347,20 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         blocked = NO_TIME_RENEWAL if relation == RELATION_CURRENT and not plan_has_time(plan) else (
             None if relation == RELATION_CURRENT else switch_blocker(current, plan)
         )
+        offers: tuple[UpgradeOffer, ...] = ()
+        if blocked is None and relation == RELATION_UPGRADE:
+            offers = upgrade_offers(current, plan, sub, now, unused_percent=unused)
         # Post-renew capacity (extras dropped when the target plan does not keep them).
         if blocked is None and usage is not None:
             blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage, added)
+            if blocked not in (None, ADMIN_OFF) and (in_period := [o for o in offers if o.way == WAY_DIFFERENCE]):
+                # Bought extras stay until the period ends, so what does not fit a renewal fits this.
+                blocked, offers = None, tuple(in_period)
             if blocked is None and relation in (RELATION_DOWNGRADE, RELATION_OTHER):
                 blocked = _family_blocker(plan, sub, usage, added, need)
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
         invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
-        choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
+        choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked, offers=offers))
     choices.sort(key=lambda c: (c.relation != RELATION_CURRENT, c.blocked is not None))
     return PackageOverview(
         sub=sub, current=current, generation=int(sub.renew_generation or 0) if sub else 0, choices=choices,
@@ -384,6 +406,9 @@ async def _assert_target_allowed(
 
 def renewal_effect(result: dict) -> str:
     """One sentence on what a finished renewal did to the volume, for every screen that reports it."""
+    if result.get("in_period"):
+        shares = " سهم زیرنماینده‌ها همان است؛ می‌توانید از ظرفیت تازه به آن‌ها بدهید." if result.get("has_children") else ""
+        return f"ظرفیت بستهٔ جدید اعمال شد؛ تاریخ پایان و مصرف تغییری نکرد.{shares}"
     if not result.get("timed"):
         return "ظرفیت بستهٔ جدید اعمال شد؛ زمان و مصرف تغییری نکرد."
     if result.get("usage_reset"):
@@ -399,6 +424,8 @@ async def renew_package(
     plan_id: int,
     generation: int,
     charge_wallet: bool = True,
+    collected: int = 0,
+    order_id: int | None = None,
 ) -> dict:
     """Renew into ``plan_id`` (the current package or an allowed one), once per shown page.
 
@@ -431,13 +458,24 @@ async def renew_package(
         payer=owner if charge_wallet else None,
         charge_wallet=charge_wallet,
         moving=changed,
+        collected=collected,
+        order_id=order_id,
     )
+    return await finish_package_change(
+        session, owner=owner, profile_id=profile_id, target=target, changed=changed, result=result
+    )
+
+
+async def finish_package_change(
+    session: AsyncSession, *, owner: BotUser, profile_id: int, target: ResellerPlan, changed: bool, result: dict,
+) -> dict:
+    """What follows a paid and applied change: the right of the new package, and the owner's report."""
     if changed and package_lets_children(target):
         try:
             await grant_with_package(session, profile_id)
         except SQLAlchemyError:
             # The renewal is paid and applied; the owner can still turn this on for the shop.
-            logger.exception("sub-representative right not granted profile=%s plan=%s", profile_id, plan_id)
+            logger.exception("sub-representative right not granted profile=%s plan=%s", profile_id, target.id)
             await rollback_quiet(session)
     out = {**result, "plan_name": target.name, "changed": changed}
     try:

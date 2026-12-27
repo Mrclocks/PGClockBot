@@ -2386,6 +2386,8 @@ class ResellerPlan(Base):
     )
     # When true, the volume a period did not use is added to the next one.
     carry_unused_volume: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # When true, moving up to this package in the middle of a period also pays the difference of the entry fees.
+    charge_entry_on_upgrade: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # NULL = inherit plan-kind btn_style_*; "" = explicit Telegram default (white)
     button_style: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     # Optional category label (audience=resellers); NULL = uncategorized
@@ -2477,6 +2479,10 @@ class PgAdminSubscription(Base):
         DateTime(timezone=True), nullable=True
     )
     renew_generation: Mapped[int] = mapped_column(Integer, default=0)
+    # Renewal price of the package when this period began; NULL for a period older than this column.
+    period_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # What was paid for this period; NULL when nobody recorded it, 0 when the owner gave it free.
+    period_paid: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     warn_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Raised with every change of the limits the panel must get; they differ until the panel confirms.
     limits_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

@@ -1168,4 +1168,5 @@ tests/test_miniapp_purchase_key.py
 tests/test_package_fit.py
 tests/test_payg_rate_changes.py
 tests/test_shop_payg_prices.py
+tests/test_package_upgrade.py
 tests/test_pg_api_key_dashboard_address.py

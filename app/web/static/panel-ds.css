@@ -1202,6 +1202,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-extra { display: flex; align-items: flex-end; gap: var(--space-1); }
 .ds .sub-extra > .form-field { flex: 1 1 auto; min-width: 0; margin: 0; }
 .ds .sub-extra > .btn { flex: 0 0 auto; }
+/* Beside its field on a phone too, where a form's own button is full width. */
+.ds .card.sub-stack .sub-extra > .btn[type="submit"] { width: auto; }
 .ds .sub-packs {
   list-style: none; margin: 0; padding: 0;
   display: grid; gap: var(--section-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -1215,6 +1217,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-pack-price { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
 .ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
 .ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
+.ds .sub-way { display: flex; flex-direction: column; gap: var(--space-1); }
+.ds .sub-way + .sub-way { padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }
 
 /* The answer to an action when the page came back scrolled or under a window (window-place.js): above everything. */

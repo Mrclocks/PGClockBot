@@ -50,6 +50,7 @@ from app.services.hand_added import (
     with_added,
 )
 from app.services.org_principals import DEPTH_TWO
+from app.services.paid_order_mark import mark_order_applied, unmark_order_applied
 from app.services.renewal_carry import plan_carries_unused
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_shares import (
@@ -636,6 +637,7 @@ async def start_or_refresh_subscription(
             sub.extra_gb_purchased = 0
             sub.extra_users_purchased = 0
             sub.carried_gb = 0
+        sub.period_price = sub.period_paid = None
         sub.started_at = sub.started_at or _utcnow()
         await session.flush()
         await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
@@ -655,6 +657,8 @@ async def start_or_refresh_subscription(
     sub.started_at = sub.started_at or now
     sub.base_gb = base_gb
     sub.base_users = base_users
+    # What the first period cost is decided by whoever sold it, not here.
+    sub.period_price, sub.period_paid = renew_base_amount(plan), None
     for kind in EXTRA_KINDS:
         # An extra on top of "unlimited" would become the whole limit.
         if reset_extras or kind in lifted:
@@ -977,6 +981,8 @@ class _RenewSnapshot:
     expired_at: datetime | None
     access_pending: bool
     carried_gb: int
+    period_price: int | None
+    period_paid: int | None
 
     @classmethod
     def of(cls, sub: PgAdminSubscription) -> _RenewSnapshot:
@@ -993,6 +999,8 @@ class _RenewSnapshot:
             sub.expired_at,
             bool(sub.access_pending),
             int(sub.carried_gb or 0),
+            sub.period_price,
+            sub.period_paid,
         )
 
     def restore(self, sub: PgAdminSubscription) -> None:
@@ -1040,11 +1048,23 @@ def _total_after_renewal(sub: PgAdminSubscription, plan: ResellerPlan, *, moving
     return Share(gb=sold.gb + carried_gb if sold.gb > 0 else 0, users=sold.users)
 
 
-def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime, *, moving: bool = False, carried_gb: int = 0) -> None:
+@dataclass(frozen=True, slots=True)
+class FreshStart:
+    """A new period that begins now and takes nothing along: what the rest of the old one is worth is money."""
+
+    amount: int
+    # The amount and the credit together: what the new period counts as paid for.
+    worth: int
+
+
+def _extend_period(
+    sub: PgAdminSubscription, plan: ResellerPlan, now: datetime, *, moving: bool = False, carried_gb: int = 0,
+    starts_now: bool = False, paid: int = 0,
+) -> None:
     days = max(0, int(getattr(plan, "duration_days", 0) or 0))
     if days > 0:
         anchor = _as_aware(sub.expires_at) or now
-        if (not plan_carries_remaining_period(plan)) or anchor < now:
+        if starts_now or (not plan_carries_remaining_period(plan)) or anchor < now:
             anchor = now
         sub.expires_at = anchor + timedelta(days=days)
     else:
@@ -1059,6 +1079,7 @@ def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime, 
     # On top of «unlimited» it would become the whole limit.
     sub.carried_gb = carried_gb if int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0) > 0 else 0
     sub.last_renewed_at = now
+    sub.period_price, sub.period_paid = renew_base_amount(plan), max(0, int(paid))
     sub.warn_sent_at = None
     # Paid means active; the panel is reopened right after, and the scheduler repeats what fails there.
     sub.access_pending = sub.access_pending or sub.access_status == STATUS_EXPIRED
@@ -1107,6 +1128,21 @@ async def _refill_children(session: AsyncSession, uname: str, warnings: list[str
             warnings.append(f"حجم زیرمجموعهٔ «{child}» برای دورهٔ تازه صفر نشد؛ با پشتیبانی تماس بگیرید.")
 
 
+async def _push_capacity(
+    session: AsyncSession, sub: PgAdminSubscription, warnings: list[str], *, lifted: frozenset[str], added: HandAdded,
+) -> None:
+    if not lifted and not _has_capacity_totals(sub):
+        return
+    uname = normalize_pg_username(sub.pg_username)
+    is_written = await _panel_step(
+        "capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted, added=added), warnings,
+    )
+    if not is_written and not lifted and added == NONE_ADDED:
+        # The old limit may still be there and would be read as added by hand: the scheduler writes the new one.
+        # It knows neither gifts nor a lifted limit, so those are left to the warning.
+        await mark_limits_changed(session, uname)
+
+
 async def _apply_renewal_on_panel(
     session: AsyncSession, sub: PgAdminSubscription, warnings: list[str], *, refills_volume: bool,
     lifted: frozenset[str], added: HandAdded,
@@ -1123,14 +1159,7 @@ async def _apply_renewal_on_panel(
     )
     if refills_volume:
         await _refill_children(session, uname, warnings)
-    if lifted or _has_capacity_totals(sub):
-        is_written = await _panel_step(
-            "capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted, added=added), warnings,
-        )
-        if not is_written and not lifted and added == NONE_ADDED:
-            # The old limit may still be there and would be read as added by hand: the scheduler writes the new one.
-            # It knows neither gifts nor a lifted limit, so those are left to the warning.
-            await mark_limits_changed(session, uname)
+    await _push_capacity(session, sub, warnings, lifted=lifted, added=added)
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
         warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ خودکار دوباره انجام می‌شود.")
@@ -1205,6 +1234,9 @@ async def renew_subscription(
     payer: BotUser | None,
     charge_wallet: bool = True,
     moving: bool = False,
+    collected: int = 0,
+    fresh: FreshStart | None = None,
+    order_id: int | None = None,
 ) -> dict[str, Any]:
     """Start the plan's next period: extend the time, refill the admin's volume, reopen access.
 
@@ -1215,7 +1247,8 @@ async def renew_subscription(
     priced, so a panel that cannot be read stops the renewal before the charge. The volume the period
     did not use is carried over when the package says so. A customer's usage is never reset. A plan with no
     period cannot be renewed: it changes only through a pack or by moving to it (``moving``), and
-    moving to it neither extends the time nor refills the volume.
+    moving to it neither extends the time nor refills the volume. ``collected`` is what the paid
+    order ``order_id`` already took for this period. ``fresh`` starts the period now at its own price, with no time or volume carried.
     """
     from app.services.pasarguard import get_pg
     from app.services.wallet import debit_wallet
@@ -1237,7 +1270,8 @@ async def renew_subscription(
     if moving:
         await assert_move_fits_owner_budget(session, sub, plan)
     added = await read_hand_added(session, get_pg(), sub.pg_username)
-    before, carried_gb = total_of(sub), await _carried_after_renewal(session, sub, plan)
+    before = total_of(sub)
+    carried_gb = await _carried_after_renewal(session, sub, plan) if fresh is None else 0
     await _claim_renewal(session, sub)
     if plan_carries_unused(plan) and total_of(sub) != before:
         # The unused volume was worked out from a capacity that has changed since.
@@ -1252,13 +1286,18 @@ async def renew_subscription(
     total = with_added(_total_after_renewal(sub, plan, moving=moving, carried_gb=carried_gb), added)
     await assert_total_covers_shares(session, sub.pg_username, total)
     invoice = compute_renew_invoice(plan, sub, moving=moving)
-    amount = int(invoice["total"]) if charge_wallet else 0
+    price = fresh.amount if fresh is not None else int(invoice["total"])
+    amount = price if charge_wallet else 0
     if amount > 0:
         await debit_wallet(
             session, payer, amount, reason=f"reseller_renew:{sub.pg_username}:g{sub.renew_generation}", commit=False,
         )
+    await mark_order_applied(session, order_id)
     snapshot = _RenewSnapshot.of(sub)
-    _extend_period(sub, plan, _utcnow(), moving=moving, carried_gb=carried_gb)
+    _extend_period(
+        sub, plan, _utcnow(), moving=moving, carried_gb=carried_gb, starts_now=fresh is not None,
+        paid=fresh.worth if fresh is not None else amount or collected,
+    )
     old_profile_plan = await _move_profile_to_plan(session, sub.pg_username, int(plan.id)) if moving else None
     await session.commit()
 
@@ -1269,6 +1308,7 @@ async def renew_subscription(
     except _RenewRefused:
         if old_profile_plan is not None:
             await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
+        await unmark_order_applied(session, order_id)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     if timed:

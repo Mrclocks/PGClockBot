@@ -1244,10 +1244,14 @@ async def _assert_renewal_volume_available(
 
 async def assert_order_deliverable(session: AsyncSession, order: Order) -> None:
     """Checked again right before money is taken: the shop may have filled up since the order was made."""
+    note = _order_note(order)
+    if note.startswith("res_pkg:"):
+        from app.services.reseller_package_orders import assert_package_order_open  # imports this module
+
+        await assert_package_order_open(session, order)
     if not order.reseller_id:
         return
     shop_id = int(order.reseller_id)
-    note = _order_note(order)
     if is_addon_order_note(note):
         from app.services.service_addons import assert_pack_order_available  # imports this module
 

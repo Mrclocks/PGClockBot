@@ -1,23 +1,29 @@
 """Package renew/upgrade paid like a plan: an order any enabled method can settle, applied once.
 
-The note freezes the target (``res_pkg:{plan_id}:{generation}``) and ``order.amount`` freezes the
+The note freezes the target (``res_pkg:{plan_id}:{generation}``, with ``:d`` for an upgrade that pays
+only the difference) and ``order.amount`` freezes the
 invoice total. Orders belong to the platform (no shop): money goes to the platform's payment
 methods. Applying claims the paid order, renews without a second wallet debit, and updates the
-profile plan when the target differs. A stale generation (another renew already happened) leaves
-the order paid for staff; a panel refusal undoes the subscription change and returns the order
-to paid.
+profile plan when the target differs. An order whose page is
+out of date (another renewal or purchase happened, or the period ended) is refused before it takes
+money; one that was paid elsewhere meanwhile gives the money to the wallet. A panel refusal undoes
+the subscription change and returns the order to paid. The order notes that it is applied in the
+transaction that applies it (``paid_order_mark``), so a retry after a crash only closes it.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order, OrderStatus, ResellerProfile, delivered_stamp
+from app.db.models import BotUser, Order, OrderStatus, PaymentMethod, PgAdminSubscription, ResellerProfile, delivered_stamp
 from app.services.db_safe import rollback_quiet
+from app.services.package_offers import WAY_DIFFERENCE, period_is_running
+from app.services.package_upgrade import UPGRADE_CLOSED, upgrade_package
 from app.services.reseller_shop_gates import assert_shop_allows_renew
 from app.services.reseller_package import (
     RELATION_CURRENT,
@@ -25,22 +31,34 @@ from app.services.reseller_package import (
     package_overview,
     renew_package,
 )
+from app.services.stuck_order_resolution import refund_undelivered_order, tell_customer_refunded
 
 logger = logging.getLogger(__name__)
 
 NOTE_PREFIX = "res_pkg:"
-_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})$")
+DIFFERENCE_SUFFIX = ":d"
+_NOTE_RE = re.compile(r"^res_pkg:(\d{1,10}):(\d{1,10})(:d)?$")
 
 INVALID_ORDER = "سفارش تمدید بسته نامعتبر است"
 NOT_FOR_SHOP_BOT = "پرداخت با روش‌های دیگر فقط در ربات اصلی ممکن است؛ از کیف پول استفاده کنید"
-STALE_ORDER = (
-    "این سفارش برای یک تمدید قبلی است و دیگر قابل اعمال نیست؛ "
-    "با پشتیبانی برای بازگشت وجه هماهنگ کنید."
-)
+STALE_ORDER = "بعد از ساخت این سفارش، بسته تغییر کرده است و دیگر قابل اعمال نیست؛ سفارش تازه بسازید"
+STALE_RETURNED = "بعد از ساخت این سفارش، بسته تغییر کرده بود؛ مبلغ به کیف پول برگشت"
 
 
-def format_note(plan_id: int, generation: int) -> str:
-    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}"
+class StalePackageOrder(ValueError):
+    """The subscription moved on since the order was made, so the order must not be applied."""
+
+    def __init__(self) -> None:
+        super().__init__(STALE_ORDER)
+
+
+def format_note(plan_id: int, generation: int, *, difference: bool = False) -> str:
+    return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}{DIFFERENCE_SUFFIX if difference else ''}"
+
+
+def pays_difference(note: str | None) -> bool:
+    """True for an upgrade inside the current period; the other package orders start a new period."""
+    return parse_note(note) is not None and str(note).strip().endswith(DIFFERENCE_SUFFIX)
 
 
 def parse_note(note: str | None) -> tuple[int, int] | None:
@@ -58,8 +76,12 @@ async def create_package_order(
     profile: ResellerProfile,
     plan_id: int,
     generation: int,
+    difference: bool = False,
 ) -> Order:
-    """A pending platform order to renew/upgrade into ``plan_id`` for the generation the page showed."""
+    """A pending platform order to renew/upgrade into ``plan_id`` for the generation the page showed.
+
+    ``difference`` is the upgrade inside the current period; its amount is frozen like any other invoice.
+    """
     from app.services.pg_admin_subscription import NO_TIME_RENEWAL, assert_move_fits_owner_budget, plan_has_time
 
     await assert_shop_allows_renew(session, profile)
@@ -75,10 +97,16 @@ async def create_package_order(
         await assert_move_fits_owner_budget(session, overview.sub, choice.plan)
     if choice.relation == RELATION_CURRENT and not plan_has_time(choice.plan):
         raise ValueError(NO_TIME_RENEWAL)
-    amount = int(choice.invoice.get("total") or 0)
+    if difference:
+        offer = next((o for o in choice.offers if o.way == WAY_DIFFERENCE), None)
+        if offer is None:
+            raise ValueError(UPGRADE_CLOSED)
+        amount = offer.amount
+    else:
+        amount = int(choice.invoice.get("total") or 0)
     if amount <= 0:
         raise ValueError(INVALID_ORDER)
-    note = format_note(plan_id, generation)
+    note = format_note(plan_id, generation, difference=difference)
     if parse_note(note) is None:
         raise ValueError(INVALID_ORDER)
     order = Order(
@@ -112,15 +140,77 @@ async def _set_state(
     return bool(result.rowcount == 1)
 
 
-async def apply_package_order(session: AsyncSession, order: Order) -> Order:
-    """Apply a paid package renew/upgrade once; see the module docstring for failure handling."""
+async def _subscription_of(session: AsyncSession, order: Order) -> PgAdminSubscription | None:
     from app.services.pg_admin_subscription import get_subscription
     from app.services.resellers import get_reseller_profile
 
+    profile = await get_reseller_profile(session, int(order.user_id))
+    uname = ((profile.pg_admin_username if profile is not None else None) or "").strip()
+    return await get_subscription(session, uname) if uname else None
+
+
+async def assert_package_order_open(session: AsyncSession, order: Order) -> None:
+    """Refuse an out-of-date order before it takes money or is applied."""
     parsed = parse_note(order.note)
     if parsed is None or order.reseller_id is not None:
         raise ValueError(INVALID_ORDER)
-    plan_id, generation = parsed
+    sub = await _subscription_of(session, order)
+    if sub is None or int(sub.renew_generation or 0) != parsed[1]:
+        raise StalePackageOrder()
+    if pays_difference(order.note) and not period_is_running(sub, datetime.now(timezone.utc)):
+        raise StalePackageOrder()
+
+
+async def _return_stale_payment(session: AsyncSession, order: Order) -> bool:
+    """Money that arrived through another method goes to the wallet; a wallet payment is undone by its checkout."""
+    if order.payment_method == PaymentMethod.WALLET.value:
+        return False
+    try:
+        result = await refund_undelivered_order(session, order, now=datetime.now(timezone.utc))
+    except ValueError:
+        logger.warning("stale package order %s was not refunded", int(order.id), exc_info=True)
+        return False
+    finally:
+        await session.refresh(order)
+    await tell_customer_refunded(session, result)
+    return True
+
+
+async def _apply(session: AsyncSession, order: Order) -> None:
+    from app.services.resellers import get_reseller_profile
+
+    plan_id, generation = parse_note(order.note) or (0, 0)
+    profile = await get_reseller_profile(session, int(order.user_id))
+    owner = await session.get(BotUser, int(order.user_id))
+    # ``renew_package`` checks the shop itself: one that ended while the payment waited still renews.
+    if profile is None or owner is None:
+        raise ValueError(INVALID_ORDER)
+    await assert_package_order_open(session, order)
+    if pays_difference(order.note):
+        await upgrade_package(
+            session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=WAY_DIFFERENCE,
+            collected=int(order.amount or 0), order_id=int(order.id),
+        )
+        return
+    await renew_package(
+        session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, charge_wallet=False,
+        collected=int(order.amount or 0), order_id=int(order.id),
+    )
+
+
+async def _close(session: AsyncSession, order: Order) -> Order:
+    await _set_state(
+        session, int(order.id), expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False,
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order
+
+
+async def apply_package_order(session: AsyncSession, order: Order) -> Order:
+    """Apply a paid package renew/upgrade once; see the module docstring for failure handling."""
+    if parse_note(order.note) is None or order.reseller_id is not None:
+        raise ValueError(INVALID_ORDER)
     order_id = int(order.id)
     if not await _set_state(
         session,
@@ -134,29 +224,20 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             return order
         raise ValueError("سفارش تمدید بسته قابل پردازش نیست")
     await session.commit()
+    await session.refresh(order)
 
     try:
-        profile = await get_reseller_profile(session, int(order.user_id))
-        # ``renew_package`` checks the shop itself: one that ended while the payment waited still renews.
-        if profile is None:
-            raise ValueError(INVALID_ORDER)
-        owner = await session.get(BotUser, int(order.user_id))
-        if owner is None:
-            raise ValueError(INVALID_ORDER)
-        uname = (profile.pg_admin_username or "").strip()
-        sub = await get_subscription(session, uname) if uname else None
-        if sub is None or int(sub.renew_generation or 0) != int(generation):
-            raise ValueError(STALE_ORDER)
-        await renew_package(
-            session,
-            owner=owner,
-            profile=profile,
-            plan_id=plan_id,
-            generation=generation,
-            charge_wallet=False,
-        )
-    except Exception:
+        if order.delivered_at is None:
+            await _apply(session, order)
+        else:
+            # An earlier attempt stopped after the change: applying it again or a refund would both be wrong.
+            logger.warning("package order %s was applied by an attempt that stopped; closing it", order_id)
+    except Exception as exc:
         await rollback_quiet(session)
+        await session.refresh(order)
+        if order.delivered_at is not None:
+            logger.exception("package order %s is applied but a later step failed", order_id)
+            return await _close(session, order)
         await _set_state(
             session,
             order_id,
@@ -165,15 +246,9 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             pending=False,
         )
         await session.commit()
+        await session.refresh(order)
+        if isinstance(exc, StalePackageOrder) and await _return_stale_payment(session, order):
+            raise ValueError(STALE_RETURNED) from exc
         raise
 
-    await _set_state(
-        session,
-        order_id,
-        expected=OrderStatus.DELIVERING.value,
-        status=OrderStatus.DELIVERED.value,
-        pending=False,
-    )
-    await session.commit()
-    await session.refresh(order)
-    return order
+    return await _close(session, order)
