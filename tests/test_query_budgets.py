@@ -113,11 +113,11 @@ class RepresentativeSettingsPageTests(RoutesHarness):
             await set_setting(session, "reseller_panel_base_url", "https://shops.example.com/")
             await set_setting(session, "reseller_pg_panel_base_url", "https://panel.example.com/")
         seen: list[str] = []
-        await self.call(OWNER_SESSION, "GET", "/resellers/settings")
+        await self.call(OWNER_SESSION, "GET", "/resellers/settings?section=shops")
         event.listen(
             self.engine.sync_engine, "before_cursor_execute", lambda _c, _cu, sql, *_rest: seen.append(sql)
         )
-        page = await self.call(OWNER_SESSION, "GET", "/resellers/settings")
+        page = await self.call(OWNER_SESSION, "GET", "/resellers/settings?section=shops")
         self.assertEqual(page.status_code, 200)
         self.assertIn("https://shops.example.com", page.text)
         self.assertIn("https://panel.example.com", page.text)
