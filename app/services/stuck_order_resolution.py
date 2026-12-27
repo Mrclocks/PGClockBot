@@ -307,7 +307,7 @@ def _order_kind(note: str) -> str:
     if note.startswith("res_cap:"):
         return "ظرفیت نمایندگی"
     if note.startswith("res_pkg:"):
-        return "تمدید بسته نمایندگی"
+        return "تمدید پلن نمایندگی"
     return "خرید سرویس"
 
 
@@ -321,7 +321,7 @@ def _reason_text(order: Order, app: ResellerApplication | None) -> str:
         if note.startswith("res_cap:"):
             return "پرداخت شده ولی ظرفیت روی ادمین نماینده اعمال نشد"
         if note.startswith("res_pkg:"):
-            return "پرداخت شده ولی تمدید بسته روی ادمین نماینده اعمال نشد"
+            return "پرداخت شده ولی تمدید پلن روی ادمین نماینده اعمال نشد"
         if order.service_id is None:
             return "سرویسی که باید تمدید یا افزوده شود دیگر وجود ندارد (حذف یا لغو شده)"
         return "پرداخت شده ولی هنوز در پاسارگارد اعمال نشده است (مثلاً پنل در دسترس نبود)"

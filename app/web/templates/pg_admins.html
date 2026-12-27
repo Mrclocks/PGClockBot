@@ -332,7 +332,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <select name="plan_id" required {% if not grant_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in grant_plans %}
-          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
+          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
         <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
@@ -390,7 +390,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <select name="plan_id" required {% if not grant_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in grant_plans %}
-          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
+          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
         <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
@@ -472,7 +472,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
             <option value="">— انتخاب پلن —</option>
             {% for p in reseller_plans or [] %}
             {% if (p.plan_kind or 'subscription') == 'subscription' %}
-            <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+            <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
             {% endif %}
             {% endfor %}
           </select>

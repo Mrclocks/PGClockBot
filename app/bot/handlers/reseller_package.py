@@ -118,7 +118,7 @@ def renew_button(price: int, plan_id: int, generation: int) -> InlineKeyboardBut
 
 
 def change_button() -> InlineKeyboardButton:
-    return InlineKeyboardButton(text="🔁 ارتقا یا تغییر بسته", callback_data=LIST)
+    return InlineKeyboardButton(text="🔁 ارتقا یا تغییر پلن", callback_data=LIST)
 
 
 def order_callback_for(plan_id: int, generation: int, *, is_reseller_bot: bool) -> str | None:
@@ -146,7 +146,7 @@ def _upgrade_view(
     choice: PackageChoice, generation: int, *, is_reseller_bot: bool
 ) -> tuple[str, InlineKeyboardMarkup]:
     """The ways to move up in the middle of the period, each with its own price and button."""
-    lines = [f"بستهٔ جدید: <b>{html.escape(str(choice.plan.name or ''))}</b>", f"ظرفیت: {_capacity(choice)}"]
+    lines = [f"پلن جدید: <b>{html.escape(str(choice.plan.name or ''))}</b>", f"ظرفیت: {_capacity(choice)}"]
     rows: list[list[InlineKeyboardButton]] = []
     plan_id = int(choice.plan.id)
     for code, way in _WAY_CODES.items():
@@ -161,7 +161,7 @@ def _upgrade_view(
                     text="💳 سایر روش‌های پرداخت", callback_data=f"{DIFFERENCE_ORDER}{plan_id}:{generation}",
                 )])
     rows.append([kb.back_button(None, LIST)])
-    return format_message("⬆️ ارتقای بسته", "\n".join(lines)), InlineKeyboardMarkup(inline_keyboard=rows)
+    return format_message("⬆️ ارتقای پلن", "\n".join(lines)), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _next_button(choice: PackageChoice, generation: int) -> InlineKeyboardButton:
@@ -174,7 +174,7 @@ def _next_button(choice: PackageChoice, generation: int) -> InlineKeyboardButton
 def _next_view(choice: PackageChoice, generation: int, starts: datetime | None) -> tuple[str, InlineKeyboardMarkup]:
     """A package that fits only the next period: nothing to pay now."""
     body = (
-        f"بستهٔ جدید: <b>{html.escape(str(choice.plan.name or ''))}</b> ({choice.label})\nظرفیت: {_capacity(choice)}\n"
+        f"پلن جدید: <b>{html.escape(str(choice.plan.name or ''))}</b> ({choice.label})\nظرفیت: {_capacity(choice)}\n"
         f"⛔️ همین حالا ممکن نیست: {html.escape(choice.blocked or '')}\n\n{NEXT_EXPLAIN}" + _expiry_line("شروع", starts)
     )
     rows = [[_next_button(choice, generation)], [kb.back_button(None, LIST)]]
@@ -214,15 +214,15 @@ def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
         )])
     if overview.waiting is not None:
         rows.append([InlineKeyboardButton(
-            text="✖️ لغو بستهٔ دورهٔ بعد", callback_data=f"{NEXT_CANCEL}{int(overview.waiting.id)}"
+            text="✖️ لغو پلن دورهٔ بعد", callback_data=f"{NEXT_CANCEL}{int(overview.waiting.id)}"
         )])
     rows.append([kb.back_button(None, RENEW_SCREEN)])
     current = html.escape(str(overview.current.name)) if overview.current else "—"
-    body = f"بستهٔ فعلی: <b>{current}</b>\n\n" + ("\n".join(lines) if lines else "بستهٔ دیگری برای تغییر نیست.")
+    body = f"پلن فعلی: <b>{current}</b>\n\n" + ("\n".join(lines) if lines else "پلن دیگری برای تغییر نیست.")
     body += _waiting_lines(overview)
     if overview.usage is None:
-        body += "\n\n⚠️ مصرف فعلی از پنل خوانده نشد؛ بسته‌های کوچک‌تر هنگام پرداخت دوباره بررسی می‌شوند."
-    return format_message("🔁 ارتقا یا تغییر بسته", body), InlineKeyboardMarkup(inline_keyboard=rows)
+        body += "\n\n⚠️ مصرف فعلی از پنل خوانده نشد؛ پلن‌های کوچک‌تر هنگام پرداخت دوباره بررسی می‌شوند."
+    return format_message("🔁 ارتقا یا تغییر پلن", body), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _confirm_view(
@@ -237,7 +237,7 @@ def _confirm_view(
     warn_lines = renew_confirm_warnings_from_invoice(choice.plan, choice.invoice)
     warn_block = "".join(f"\n⚠️ {html.escape(w)}" for w in warn_lines)
     body = (
-        f"بستهٔ جدید: <b>{html.escape(str(choice.plan.name or ''))}</b> ({choice.label})\n"
+        f"پلن جدید: <b>{html.escape(str(choice.plan.name or ''))}</b> ({choice.label})\n"
         f"ظرفیت: {_capacity(choice)}\n"
         f"مبلغ: <b>{_money(total)}</b>\n\n"
         + (RENEW_EXPLAIN if plan_has_time(choice.plan) else MOVE_UNTIMED_EXPLAIN)
@@ -256,17 +256,17 @@ def _confirm_view(
         body += f"\n\n{NEXT_EXPLAIN}"
         rows.append([_next_button(choice, generation)])
     rows.append([kb.back_button(None, LIST)])
-    return format_message(f"{RELATION_ICONS.get(choice.relation, '🔁')} {choice.label} بسته", body), InlineKeyboardMarkup(
+    return format_message(f"{RELATION_ICONS.get(choice.relation, '🔁')} {choice.label} پلن", body), InlineKeyboardMarkup(
         inline_keyboard=rows,
     )
 
 
 def _done_text(result: dict) -> str:
-    moved = f"بستهٔ جدید: <b>{html.escape(str(result.get('plan_name') or ''))}</b>\n" if result.get("changed") else ""
+    moved = f"پلن جدید: <b>{html.escape(str(result.get('plan_name') or ''))}</b>\n" if result.get("changed") else ""
     effect = renewal_effect(result)
     warnings = "".join(f"\n⚠️ {html.escape(str(w))}" for w in result.get("warnings") or [])
     return format_message(
-        "✅ بسته ارتقا یافت" if result.get("in_period") else "✅ تمدید انجام شد",
+        "✅ پلن ارتقا یافت" if result.get("in_period") else "✅ تمدید انجام شد",
         f"{moved}مبلغ: {_money(result.get('amount', 0))}\n{effect}"
         + _expiry_line("پایان اشتراک" if result.get("in_period") else "انقضای جدید", result.get("expires_at"))
         + warnings,
@@ -494,8 +494,8 @@ async def res_package_order(
     target = await session.get(ResellerPlan, plan_id)
     plan_label = html.escape(str(target.name if target is not None else plan_id))
     summary = format_message(
-        f"{'⬆️ ارتقای' if difference else '🔄 تمدید'} بسته نمایندگی — سفارش #{order.id}",
-        f"بسته: <b>{plan_label}</b>\nمبلغ: <b>{_money(int(order.amount))}</b>",
+        f"{'⬆️ ارتقای' if difference else '🔄 تمدید'} پلن نمایندگی — سفارش #{order.id}",
+        f"پلن: <b>{plan_label}</b>\nمبلغ: <b>{_money(int(order.amount))}</b>",
     )
     if callback.message:
         await present_order_pay(

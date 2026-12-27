@@ -56,7 +56,7 @@ _TICK_ISSUE_TEXT: dict[TickIssue, str] = {
     TickIssue.PANEL_UNAVAILABLE: "دریافت مصرف از پاسارگارد ناموفق بود",
     TickIssue.NO_TRAFFIC_FIELD: "پاسخ پاسارگارد فیلد مصرف ترافیک ندارد",
     TickIssue.RATE_ZERO: (
-        "نرخ هر گیگ این نماینده صفر است؛ یک پلن PAYG با نرخ مثبت به او بدهید "
+        "نرخ هر گیگ این نماینده صفر است؛ یک پلن مصرفی با نرخ مثبت به او بدهید "
         "(مصرف تا آن زمان نگه داشته می‌شود و بعد از اصلاح حساب می‌شود)"
     ),
 }
@@ -219,7 +219,7 @@ async def clear_tick_issue(
     await session.refresh(profile)
 
 
-WALLET_SHORT_TITLE = "⚠️ موجودی کیف پول برای هزینهٔ PAYG کافی نیست"
+WALLET_SHORT_TITLE = "⚠️ موجودی کیف پول برای هزینهٔ مصرف کافی نیست"
 WALLET_SHORT_RESELLER_NOTE = "فروش و تحویل سرویس تازه تا شارژ کیف پول انجام نمی‌شود."
 RESELLER_ICON = "🤝"
 RESELLER_LABEL = "نماینده"
@@ -250,7 +250,7 @@ async def announce_wallet_short(session: AsyncSession, profile: ResellerProfile)
         )
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     owner_card = NoticeCard(
-        "⚠️ موجودی نماینده PAYG کافی نیست",
+        "⚠️ موجودی نمایندهٔ مصرفی کافی نیست",
         [reseller_row(profile)],
         notes=["فروش و تحویل سرویس تازهٔ این نماینده تا شارژ کیف پول متوقف است."],
     )
@@ -270,12 +270,12 @@ class HeldUsage:
 def _usage_held_card(profile: ResellerProfile, held: HeldUsage) -> NoticeCard:
     notes = [
         "کیف پول این نماینده خالی است و مصرف او از خط اعتبار کم نمی‌شود.",
-        "با روشن کردن «ثبت مصرف از خط اعتبار» در تنظیمات «مدیریت PAYG»، این مبلغ هم از اعتبار کم می‌شود.",
+        "با روشن کردن «ثبت مصرف از خط اعتبار» در تنظیمات «پلن مصرفی»، این مبلغ هم از اعتبار کم می‌شود.",
     ]
     if held.owed >= held.available:
         notes.append("این مبلغ از اعتبار باقی‌مانده کمتر نیست؛ با روشن کردن آن، سرویس‌های این نماینده قطع می‌شوند.")
     return NoticeCard(
-        "⚠️ مصرف نماینده PAYG حساب نمی‌شود",
+        "⚠️ مصرف نمایندهٔ مصرفی حساب نمی‌شود",
         [
             reseller_row(profile),
             NoticeRow("🧾", "مصرف ثبت‌نشده", format_toman(held.owed)),
@@ -301,7 +301,7 @@ async def announce_usage_held(session: AsyncSession, profile: ResellerProfile, h
 
 def _tick_issue_card(profile: ResellerProfile, issue: TickIssue) -> NoticeCard:
     return NoticeCard(
-        "⚠️ مصرف نماینده PAYG حساب نمی‌شود", [reseller_row(profile)], notes=[f"{_TICK_ISSUE_TEXT[issue]}."]
+        "⚠️ مصرف نمایندهٔ مصرفی حساب نمی‌شود", [reseller_row(profile)], notes=[f"{_TICK_ISSUE_TEXT[issue]}."]
     )
 
 
@@ -327,13 +327,13 @@ def _reseller_card(low: LowBalance) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی کیف پول شما رو به اتمام است",
         _balance_rows(low),
-        notes=["مصرف PAYG از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."],
+        notes=["هزینهٔ مصرف از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."],
     )
 
 
 def _owner_card(profile: ResellerProfile, low: LowBalance) -> NoticeCard:
     return NoticeCard(
-        "⚠️ موجودی نماینده PAYG کم است",
+        "⚠️ موجودی نمایندهٔ مصرفی کم است",
         [reseller_row(profile), *_balance_rows(low)],
         notes=["در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."],
     )

@@ -22,7 +22,7 @@ WAY_NEXT_PERIOD = "next_period"
 WAY_RENEWAL = "renewal"
 NAME_LENGTH = 128
 
-SCHEDULE_GONE = "این تغییر بسته دیگر در انتظار نیست؛ صفحه را دوباره باز کنید"
+SCHEDULE_GONE = "این تغییر پلن دیگر در انتظار نیست؛ صفحه را دوباره باز کنید"
 
 
 @dataclass(frozen=True, slots=True)

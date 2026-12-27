@@ -46,7 +46,7 @@ from app.services.user_errors import domain_error_text
 logger = logging.getLogger(__name__)
 router = Router(name="sub-representative-volume")
 
-TAKEN_BACK = "✅ حجم فروخته‌نشده به بستهٔ نمایندهٔ بالادست برگشت."
+TAKEN_BACK = "✅ حجم فروخته‌نشده به پلن نمایندهٔ بالادست برگشت."
 
 
 async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
@@ -57,7 +57,7 @@ async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] |
 
 
 OWNER_SHARE_WIZARD = register_wizard(Wizard(
-    key="kidown", title="حجم و کاربر زیرنماینده", steps=share_steps("بستهٔ نمایندهٔ بالادست"),
+    key="kidown", title="حجم و کاربر زیرنماینده", steps=share_steps("پلن نمایندهٔ بالادست"),
     authorize=_owner, submit=change_child_share, load_intro=room_intro,
     back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_summary=price_summary,
 ))
@@ -98,7 +98,7 @@ async def _screen(session: AsyncSession, staff: dict[str, Any], action: str, pid
     if action == "ask":
         return name + card.earlier_note, _question_markup(CONFIRMATIONS["share"][1], "go", pid)
     if action == "askback":
-        question = "حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند."
+        question = "حجم و کاربری که این نماینده نفروخته و مصرف نکرده به پلن بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند."
         return name + question, _question_markup(CONFIRMATIONS["back"][1], "back", pid)
     return card_text(card) + note, volume_markup(card)
 

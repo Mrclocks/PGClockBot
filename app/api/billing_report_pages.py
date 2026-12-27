@@ -1,4 +1,4 @@
-"""Owner-only «مالی» › «نمایندگان PAYG» report and its CSV export."""
+"""Owner-only «مالی» › «نمایندگان مصرفی» report and its CSV export."""
 
 from __future__ import annotations
 

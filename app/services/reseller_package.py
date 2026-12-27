@@ -69,16 +69,16 @@ from app.services.unused_volume import renewal_note, unused_gb
 
 logger = logging.getLogger(__name__)
 
-NEEDS_SUPPORT = "تغییر به این بسته با هماهنگی پشتیبانی انجام می‌شود"
+NEEDS_SUPPORT = "تغییر به این پلن با هماهنگی پشتیبانی انجام می‌شود"
 STALE_PAGE = "این صفحه قدیمی است یا تمدید دیگری همین حالا انجام شد؛ صفحه را دوباره باز کنید"
 USAGE_UNREADABLE = "مصرف فعلی از پنل خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 PACKAGE_LIST_LIMIT = 30
 RENEW_EXPLAIN = (
-    "با تمدید، دسترسی باز می‌شود و مصرف خود ادمین (حجم بسته) صفر می‌شود. "
-    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حجم مانده و حفظ ظرفیت اضافه را تنظیمات بسته مشخص می‌کند."
+    "با تمدید، دسترسی باز می‌شود و مصرف خود ادمین (حجم پلن) صفر می‌شود. "
+    "مصرف مشتریان شما دست‌نخورده می‌ماند. انتقال زمان و حجم مانده و حفظ ظرفیت اضافه را تنظیمات پلن مشخص می‌کند."
 )
 MOVE_UNTIMED_EXPLAIN = (
-    "ظرفیت بستهٔ جدید همین حالا اعمال می‌شود. این بسته زمان ندارد، پس زمان و مصرف تغییری نمی‌کند."
+    "ظرفیت پلن جدید همین حالا اعمال می‌شود. این پلن زمان ندارد، پس زمان و مصرف تغییری نمی‌کند."
 )
 WALLET_PAY_HINT = "با پرداخت از کیف پول، مبلغ همین حالا کسر و تمدید اعمال می‌شود."
 EXTRAS_CLEARED_WARN = (
@@ -213,7 +213,7 @@ def _is_fixed_subscription(plan: ResellerPlan) -> bool:
 def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | None:
     """Why the owner may not move to ``target`` alone, or None when they may."""
     if not target.is_active or bool(target.is_system) or not _is_fixed_subscription(target):
-        return "این بسته برای تمدید در دسترس نیست"
+        return "این پلن برای تمدید در دسترس نیست"
     if current is None or not _is_fixed_subscription(current):
         return NEEDS_SUPPORT
     same_rules = (
@@ -228,9 +228,9 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
 def owner_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | None:
     """Why even the platform owner may not move a representative to ``target``."""
     if not target.is_active or bool(target.is_system) or not _is_fixed_subscription(target):
-        return "این بسته برای تمدید در دسترس نیست"
+        return "این پلن برای تمدید در دسترس نیست"
     if current is not None and str(current.billing_mode or "fixed").strip().lower() != "fixed":
-        return "نمایندهٔ مصرفی (PAYG) از این‌جا بسته نمی‌گیرد"
+        return "نمایندهٔ مصرفی از این‌جا پلن نمی‌گیرد"
     return None
 
 
@@ -250,10 +250,10 @@ def usage_blocker(
 ) -> str | None:
     users, gb = _limits(target, sub, added)
     if users and usage.users > users:
-        return f"الان {usage.users} کاربر دارید و این بسته {users} کاربر ظرفیت دارد"
+        return f"الان {usage.users} کاربر دارید و این پلن {users} کاربر ظرفیت دارد"
     if gb and usage.used_bytes > gb * GB:
         used_gb = -(-usage.used_bytes // GB)
-        return f"الان {used_gb} گیگ مصرف شده و این بسته {gb} گیگ حجم دارد"
+        return f"الان {used_gb} گیگ مصرف شده و این پلن {gb} گیگ حجم دارد"
     return None
 
 
@@ -346,7 +346,7 @@ async def package_overview(
     """
     await assert_buys_from_the_platform(session, profile)
     if is_payg(profile):
-        raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
+        raise ValueError("پلن مصرفی تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)
     sub = await get_subscription(session, uname)
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
@@ -441,9 +441,9 @@ def renewal_effect(result: dict) -> str:
     """One sentence on what a finished renewal did to the volume, for every screen that reports it."""
     if result.get("in_period"):
         shares = " سهم زیرنماینده‌ها همان است؛ می‌توانید از ظرفیت تازه به آن‌ها بدهید." if result.get("has_children") else ""
-        return f"ظرفیت بستهٔ جدید اعمال شد؛ تاریخ پایان و مصرف تغییری نکرد.{shares}"
+        return f"ظرفیت پلن جدید اعمال شد؛ تاریخ پایان و مصرف تغییری نکرد.{shares}"
     if not result.get("timed"):
-        return "ظرفیت بستهٔ جدید اعمال شد؛ زمان و مصرف تغییری نکرد."
+        return "ظرفیت پلن جدید اعمال شد؛ زمان و مصرف تغییری نکرد."
     if result.get("usage_reset"):
         return "مصرف ادمین صفر شد؛ مصرف کاربران شما دست‌نخورده ماند."
     return "مصرف ادمین صفر نشد؛ برای بررسی با پشتیبانی تماس بگیرید."
@@ -473,11 +473,11 @@ async def renew_package(
     # Expiry flips is_active off; renew must still work. Soft-deactivate while open is refused.
     await assert_shop_allows_renew(session, profile)
     if is_payg(profile):
-        raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
+        raise ValueError("پلن مصرفی تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname, profile_id = _pg_username(profile), int(profile.id)
     target = await session.get(ResellerPlan, int(plan_id))
     if target is None:
-        raise ValueError("بسته پیدا نشد")
+        raise ValueError("پلن پیدا نشد")
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
     sub = await get_or_create_subscription(session, uname)
     # renew_subscription claims this same generation atomically; a stale page fails here first.

@@ -55,7 +55,7 @@ BUTTON_LIMIT = 40
 
 # What a tap needs confirmed first: the question and the label of the «yes» button.
 CONFIRMATIONS = {
-    "back": ("حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ شما برگردد؟ سرویس مشتریانش تغییر نمی‌کند.",
+    "back": ("حجم و کاربری که این نماینده نفروخته و مصرف نکرده به پلن شما برگردد؟ سرویس مشتریانش تغییر نمی‌کند.",
              "↩️ پس گرفتن حجم"),
     "login": ("رمز فعلی این نماینده از کار می‌افتد و رمز تازه همین‌جا نشان داده می‌شود.", "🔑 ساخت رمز تازه"),
     # Its effect depends on the sub-representative (``ChildCard.turn_off_effect``).
@@ -83,7 +83,7 @@ def package_lines(package: desk.OwnPackage | None) -> list[str]:
         return []
     total, given = package.total, package.passed_on
     lines = [
-        f"کل بستهٔ شما: <b>{_amount(total)}</b>",
+        f"کل پلن شما: <b>{_amount(total)}</b>",
         f"داده‌شده: <b>{format_number(given.gb)} گیگ · {format_number(given.users)} کاربر</b>",
     ]
     if total.gb:

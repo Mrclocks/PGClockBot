@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_ds.html" import ico, ds_modal, ds_foot, ds_sec, item_row, item_table %}
-{% block title %}تغییر بسته{% endblock %}
+{% block title %}تغییر پلن{% endblock %}
 
 {# One choice of a window: its name, one line on what it does, and the price or balance in front. #}
 {% macro choice(value, icon_name, title, text, amount=none, show_when='') -%}
@@ -14,31 +14,31 @@
 
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('payments', 'تغییر بسته', back='/resellers?edit=' ~ user.id, back_label='نماینده', note=user.full_name or profile.pg_admin_username) }}
+{{ page_header('payments', 'تغییر پلن', back='/resellers?edit=' ~ user.id, back_label='نماینده', note=user.full_name or profile.pg_admin_username) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
-{% if not view.is_usage_known %}<div class="flash warn">مصرف از پاسارگارد خوانده نشد؛ بستهٔ کوچک‌تر هنگام ثبت بررسی می‌شود.</div>{% endif %}
+{% if not view.is_usage_known %}<div class="flash warn">مصرف از پاسارگارد خوانده نشد؛ پلن کوچک‌تر هنگام ثبت بررسی می‌شود.</div>{% endif %}
 {% if view.waiting %}<div class="flash info">نماینده برای دورهٔ بعد «{{ view.waiting.to_name }}» را انتخاب کرده است. هر تغییر از این‌جا آن را لغو می‌کند.</div>{% endif %}
 
 <div class="ds-page-stack">
-<section class="card" aria-label="بستهٔ فعلی">
+<section class="card" aria-label="پلن فعلی">
   <ul class="bc-lines">
-    <li><span class="bc-line-copy"><strong>بستهٔ فعلی</strong></span><span class="bc-line-value"><bdi>{{ view.current.name if view.current else 'بدون بسته' }}</bdi></span></li>
+    <li><span class="bc-line-copy"><strong>پلن فعلی</strong></span><span class="bc-line-value"><bdi>{{ view.current.name if view.current else 'بدون پلن' }}</bdi></span></li>
     <li><span class="bc-line-copy"><strong>پایان دوره</strong></span><span class="bc-line-value">{{ (view.expires_at | datetime) if view.expires_at else 'بدون پایان' }}</span></li>
     <li><span class="bc-line-copy"><strong>کیف پول نماینده</strong></span><span class="bc-line-value">{{ wallet | money }} تومان</span></li>
   </ul>
 </section>
 
 {% if view.choices %}
-{% call item_table(['بسته', 'ظرفیت', 'قیمت تمدید', 'وضعیت'], (view.choices | length | fa) ~ ' بستهٔ دیگر') %}
+{% call item_table(['پلن', 'ظرفیت', 'قیمت تمدید', 'وضعیت'], (view.choices | length | fa) ~ ' پلن دیگر') %}
 {% for one in view.choices %}
 {% set size = ((one.plan.included_gb | num) ~ ' گیگ' if one.plan.included_gb else 'حجم نامحدود') ~ ' · ' ~ ((one.plan.included_users | num) ~ ' کاربر' if one.plan.included_users else 'کاربر نامحدود') %}
 {% set price = (one.plan.renew_price or one.plan.price or 0) | money %}
-{{ item_row('' if one.blocked else 'modal-package-' ~ one.plan.id, one.plan.name, (one.blocked | fa) if one.blocked else size ~ ' · ' ~ one.label, price ~ ' تومان', open_label='تغییر به این بسته') }}
+{{ item_row('' if one.blocked else 'modal-package-' ~ one.plan.id, one.plan.name, (one.blocked | fa) if one.blocked else size ~ ' · ' ~ one.label, price ~ ' تومان', open_label='تغییر به این پلن') }}
 {% endfor %}
 {% endcall %}
 {% else %}
-<div class="card">{{ empty_state('بستهٔ دیگری نیست', 'payments', action_label='پلن‌های نمایندگی', action_href='/plans?tab=resellers') }}</div>
+<div class="card">{{ empty_state('پلن دیگری نیست', 'payments', action_label='پلن‌های نمایندگی', action_href='/plans?tab=resellers') }}</div>
 {% endif %}
 </div>
 
@@ -62,15 +62,15 @@
   {% call ds_sec('پرداخت') %}
   <div class="ds-types" role="radiogroup" aria-label="پرداخت" data-ds-choice data-ds-target="#package-pay-{{ pid }}">
     {% if has_telegram and one.ways | selectattr('may_be_invoiced') | list %}
-    {{ choice('invoice', 'send', 'ارسال صورت‌حساب', 'با دکمهٔ پرداخت به تلگرام نماینده می‌رود؛ بسته بعد از پرداخت عوض می‌شود.') }}
+    {{ choice('invoice', 'send', 'ارسال صورت‌حساب', 'با دکمهٔ پرداخت به تلگرام نماینده می‌رود؛ پلن بعد از پرداخت عوض می‌شود.') }}
     {% endif %}
     {{ choice('wallet', 'wallet', 'کسر از کیف پول', 'همین حالا کم می‌شود؛ موجودی ' ~ (wallet | money) ~ ' تومان.') }}
     {{ choice('free', 'gift', 'رایگان', 'همین حالا عوض می‌شود و پولی گرفته نمی‌شود.') }}
   </div>
   {% if not has_telegram %}<small class="muted">نماینده به تلگرام وصل نیست و صورت‌حساب نمی‌گیرد.</small>{% endif %}
   {% endcall %}
-  {% if one.changes_rights %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>دسترسی‌ها و نقش نماینده هم مطابق این بسته می‌شود.</span></div>{% endif %}
-  {{ ds_foot('تغییر بسته') }}
+  {% if one.changes_rights %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>دسترسی‌ها و نقش نماینده هم مطابق این پلن می‌شود.</span></div>{% endif %}
+  {{ ds_foot('تغییر پلن') }}
 </form>
 {% endcall %}
 {% endfor %}

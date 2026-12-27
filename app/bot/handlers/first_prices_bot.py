@@ -64,15 +64,15 @@ def first_prices_screen(plan: ResellerPlan, data: dict) -> tuple[str, InlineKeyb
     typed = data.get(PRICES_KEY) or {}
     rates = rates_from_plan(plan)
     app_id = int(data.get(APP_KEY) or 0)
-    lines = ["💱 <b>نرخ اختصاصی</b>", f"بسته: {html.escape(str(plan.name or ''))}", ""]
+    lines = ["💱 <b>نرخ اختصاصی</b>", f"پلن: {html.escape(str(plan.name or ''))}", ""]
     rows: list[list[InlineKeyboardButton]] = []
     for name in priced_fields(rates):
         usual = getattr(rates, name)
         usual_text = "ممنوع" if usual is None else format_toman(int(usual))
         own = typed.get(name)
         lines.append(
-            f"{PRICE_LABELS[name]}: <b>{format_toman(int(own))}</b> (بسته: {usual_text})" if own
-            else f"{PRICE_LABELS[name]}: قیمت بسته ({usual_text})"
+            f"{PRICE_LABELS[name]}: <b>{format_toman(int(own))}</b> (پلن: {usual_text})" if own
+            else f"{PRICE_LABELS[name]}: قیمت پلن ({usual_text})"
         )
         rows.append([InlineKeyboardButton(text=f"✏️ {PRICE_LABELS[name]}", callback_data=f"fprice:{CODE_OF[name]}")])
     if app_id:
@@ -144,7 +144,7 @@ async def ask_first_price(callback: CallbackQuery, state: FSMContext, session: A
     await callback.answer()
     await ask_text(
         callback, state,
-        prompt=f"💱 قیمت {PRICE_LABELS[name]}\n\nمبلغ را به تومان بفرستید، یا «قیمت بسته» را بزنید.",
+        prompt=f"💱 قیمت {PRICE_LABELS[name]}\n\nمبلغ را به تومان بفرستید، یا «قیمت پلن» را بزنید.",
         cancel_code="adm_res", return_to=SCREEN, fsm_state=FirstPriceStates.typing, edit=True, quick=(PACKAGE_ANSWER,),
     )
 

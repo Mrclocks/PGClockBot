@@ -101,8 +101,8 @@ async def notify_package_wallet_renew(
     changed: bool,
 ) -> int:
     """Owner report after a wallet renew / upgrade of the reseller's own package."""
-    title = "🔄 ارتقا بسته نمایندگی" if changed else "🔄 تمدید بسته نمایندگی"
-    details = [NoticeRow("💎", "بسته", str(plan_name), verbatim=True)] if plan_name else []
+    title = "🔄 ارتقای پلن نمایندگی" if changed else "🔄 تمدید پلن نمایندگی"
+    details = [NoticeRow("💎", "پلن", str(plan_name), verbatim=True)] if plan_name else []
     return await notify_owner_of_reseller_purchase(
         session,
         buyer=buyer,
@@ -115,7 +115,7 @@ async def notify_package_wallet_renew(
 async def warn_owner_about_package(session: AsyncSession, *, buyer: BotUser, warnings: list[str]) -> int:
     """A paid package change that left something for the owner to finish."""
     return await notify_owner_of_reseller_purchase(
-        session, buyer=buyer, title="⚠️ تغییر بستهٔ نماینده کامل نشد", amount=0,
+        session, buyer=buyer, title="⚠️ تغییر پلن نماینده کامل نشد", amount=0,
         detail_rows=[NoticeRow("⚠️", "مشکل", warning) for warning in warnings],
     )
 

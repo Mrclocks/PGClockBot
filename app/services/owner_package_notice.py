@@ -22,12 +22,12 @@ async def send_invoice(session: AsyncSession, profile: ResellerProfile, order: O
     markup = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="💳 پرداخت", callback_data=f"pay:back:{int(order.id)}"),
     ]])
-    card = NoticeCard("🧾 صورت‌حساب تغییر بسته", [
-        NoticeRow("📦", "بستهٔ جدید", plan_name),
+    card = NoticeCard("🧾 صورت‌حساب تغییر پلن", [
+        NoticeRow("📦", "پلن جدید", plan_name),
         NoticeRow("🔄", "نوع", title),
         NoticeRow("💰", "مبلغ", format_toman(int(order.amount))),
         NoticeRow("🔢", "سفارش", f"#{int(order.id)}"),
-    ], notes=["بسته بعد از پرداخت عوض می‌شود. با تمدید یا خرید ظرفیت پیش از پرداخت، این صورت‌حساب باطل می‌شود."])
+    ], notes=["پلن بعد از پرداخت عوض می‌شود. با تمدید یا خرید ظرفیت پیش از پرداخت، این صورت‌حساب باطل می‌شود."])
     try:
         return await notify_reseller(session, profile, card, markup=markup, from_platform=True)
     except Exception:  # noqa: BLE001 - the order exists either way; the owner is told it was not delivered
@@ -38,13 +38,13 @@ async def send_invoice(session: AsyncSession, profile: ResellerProfile, order: O
 
 async def tell_representative(session: AsyncSession, profile: ResellerProfile, result: dict) -> None:
     """The change is applied already, so a failed send is only logged."""
-    rows = [NoticeRow("📦", "بستهٔ جدید", str(result["plan_name"]))]
+    rows = [NoticeRow("📦", "پلن جدید", str(result["plan_name"]))]
     if result.get("amount"):
         rows.append(NoticeRow("💰", "از کیف پول", format_toman(int(result["amount"]))))
     if result.get("expires_at"):
         rows.append(NoticeRow("⏳", "پایان", format_expire_short(result["expires_at"])))
     try:
-        await notify_reseller(session, profile, NoticeCard("🔄 بستهٔ شما عوض شد", rows))
+        await notify_reseller(session, profile, NoticeCard("🔄 پلن شما عوض شد", rows))
     except Exception:  # noqa: BLE001 - Telegram or the shop's bot may be unreachable
         logger.warning("package change notice failed reseller=%s", profile.user_id, exc_info=True)
         await rollback_quiet(session)

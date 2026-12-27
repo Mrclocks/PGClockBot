@@ -121,7 +121,7 @@ def _register_next_period(app: FastAPI, *, get_db) -> None:
             await cancel_scheduled(session, profile=profile, change_id=body.change_id)
         except ValueError as exc:
             raise await _refused(session, exc) from None
-        return await _done(session, user, "بستهٔ دورهٔ بعد لغو شد")
+        return await _done(session, user, "پلن دورهٔ بعد لغو شد")
 
 
 def _register_usage(app: FastAPI, *, get_db) -> None:

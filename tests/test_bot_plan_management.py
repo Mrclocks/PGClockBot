@@ -98,7 +98,7 @@ class PlansHubTests(PlansChatCase):
         await self.sim.tap("پلن‌های نمایندگان")
         await self.sim.tap("افزودن پلن")
         self.assertEqual(
-            self.latest().buttons()[:4], ["اشتراک ثابت", "اشتراک PAYG", "بسته حجم", "بسته کاربر"]
+            self.latest().buttons()[:4], ["پلن ثابت", "پلن مصرفی", "بسته حجم", "بسته کاربر"]
         )
         self.assertNotIn("عمده", " ".join(self.latest().buttons()))
 
@@ -158,7 +158,7 @@ class ResellerPlanCreationTests(PlansChatCase):
             await self.sim.type(answer)
 
     async def test_a_payg_plan_is_saved_only_with_a_group_and_starts_with_the_safe_defaults(self) -> None:
-        await self.start_adding("اشتراک PAYG", "Pro", "۱۲۰۰", "500")
+        await self.start_adding("پلن مصرفی", "Pro", "۱۲۰۰", "500")
         await self.sim.tap("تأیید گروه")
         self.assertEqual(self.sim.telegram.alerts[-1], GROUP_REQUIRED)
         await self.sim.tap("gold")
@@ -177,7 +177,7 @@ class ResellerPlanCreationTests(PlansChatCase):
         self.assertEqual((plan.extra_gb_price, plan.extra_user_price), (0, 0))
 
     async def test_cancelling_the_wizard_creates_nothing_and_stops_reading_answers(self) -> None:
-        await self.start_adding("اشتراک PAYG", "Abandoned")
+        await self.start_adding("پلن مصرفی", "Abandoned")
         self.assertIn("انصراف", self.latest().buttons())
         await self.sim.tap("انصراف")
         await self.sim.type("1200")
@@ -187,12 +187,12 @@ class ResellerPlanCreationTests(PlansChatCase):
         self.assertNotIn("نرخ هر گیگ", self.latest().text)
 
     async def test_a_fixed_plan_also_asks_for_groups_after_its_price(self) -> None:
-        await self.start_adding("اشتراک ثابت", "Std", "900000")
+        await self.start_adding("پلن ثابت", "Std", "900000")
         self.assertIn(GROUP_REQUIRED, self.latest().text)
         self.assertIn("adm:resplan:add:toggrp:3", self.callbacks())
 
     async def test_tapping_a_group_toggles_it_instead_of_restarting_the_wizard(self) -> None:
-        await self.start_adding("اشتراک PAYG", "Pro", "0", "500")
+        await self.start_adding("پلن مصرفی", "Pro", "0", "500")
         await self.sim.tap("silver")
         self.assertIn("✅ #4 — silver", self.latest().buttons())
         self.assertIn("تأیید گروه (1)", " ".join(self.latest().buttons()))
@@ -238,7 +238,7 @@ class ResellerPlanEditTests(PlansChatCase):
         await self.open_plan("Metered")
         self.assertNotIn("adm:resplan:flag:buyextra:32", self.callbacks())
         await self.press("adm:resplan:flag:buyextra:32")
-        self.assertEqual(self.sim.telegram.alerts[-1], "خرید حجم/کاربر اضافه فقط برای اشتراک ثابت است")
+        self.assertEqual(self.sim.telegram.alerts[-1], "خرید حجم/کاربر اضافه فقط برای پلن ثابت است")
         self.assertFalse((await self.reseller_plan(32)).allow_buy_extra)
 
 

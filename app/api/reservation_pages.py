@@ -1,4 +1,4 @@
-"""«رزرو بسته»: one desk's service reservations, newest first, with a refund for an open one."""
+"""«رزرو پلن»: one desk's service reservations, newest first, with a refund for an open one."""
 
 from __future__ import annotations
 

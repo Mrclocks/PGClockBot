@@ -67,7 +67,7 @@ class UpgradeOffer:
             if self.is_scaled:
                 parts.append(f"مبلغ برای همهٔ {self.days_left} روز مانده است.")
         else:
-            parts = [f"مصرف بسته صفر می‌شود و زمان و حجم مانده منتقل نمی‌شود؛ {format_number(self.credit)} تومان بابت آن کم شده است."]
+            parts = [f"مصرف پلن صفر می‌شود و زمان و حجم مانده منتقل نمی‌شود؛ {format_number(self.credit)} تومان بابت آن کم شده است."]
         if self.entry:
             parts.append(f"{format_number(self.entry)} تومان آن تفاوت هزینهٔ ورود است.")
         if self.drops_extras:

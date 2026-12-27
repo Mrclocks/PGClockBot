@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="reply_nav")
 
 _RESELLER_HUB_BACK = "nv:res:home"
-PAYG_REVIEW_LINE = "🧾 هزینهٔ PAYG در انتظار بازبینی: {count}"
+PAYG_REVIEW_LINE = "🧾 هزینهٔ مصرف در انتظار بازبینی: {count}"
 PG_UNAVAILABLE_TEXT = "پاسارگارد در دسترس نیست؛ وضعیت اتصال را بررسی کنید."
 
 # Prompts whose answer is a free-form message: only labels of the visible main keyboard

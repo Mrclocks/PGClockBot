@@ -29,7 +29,7 @@
 
 {% if billing_card %}
 <div class="card home-conn-card">
-  {{ card_title('wallet', 'کیف پول (PAYG)') }}
+  {{ card_title('wallet', 'کیف پول') }}
   <p class="muted">هزینهٔ ترافیک از همین کیف پول کم می‌شود.</p>
   <p class="home-balance"><strong><span dir="ltr">{{ billing_card.balance | money }}</span> تومان</strong></p>
   {% if billing_card.suspended %}

@@ -17,7 +17,7 @@ from app.services.new_shop_children import package_fits_children
 from app.services.numbers import parse_int
 from app.services.payg_pricing import MAX_PRICE, PAYG_BASES, PaygPriceError, assert_billable_rates, rates_from_plan
 
-PAYG_REFUSED_FOR_PLAN = "این پکیج قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نماینده‌اش نمی‌تواند زیرنماینده داشته باشد"
+PAYG_REFUSED_FOR_PLAN = "این پلن قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نماینده‌اش نمی‌تواند زیرنماینده داشته باشد"
 
 
 class PlanFlag(StrEnum):
@@ -55,7 +55,7 @@ def is_payg_plan(plan: ResellerPlan) -> bool:
 async def _plan(session: AsyncSession, plan_id: int) -> ResellerPlan:
     plan = await session.get(ResellerPlan, int(plan_id))
     if plan is None:
-        raise ValueError("پکیج یافت نشد")
+        raise ValueError("پلن پیدا نشد")
     return plan
 
 
@@ -73,7 +73,7 @@ async def _save(session: AsyncSession, plan: ResellerPlan) -> ResellerPlan:
 
 def _payg_only(plan: ResellerPlan) -> None:
     if not is_payg_plan(plan):
-        raise ValueError("این گزینه فقط برای پکیج PAYG است")
+        raise ValueError("این گزینه فقط برای پلن مصرفی است")
 
 
 async def toggle_plan_flag(session: AsyncSession, plan_id: int, flag: PlanFlag) -> ResellerPlan:
@@ -93,7 +93,7 @@ async def set_plan_basis(session: AsyncSession, plan_id: int, basis: str) -> Res
     plan = await _plan(session, plan_id)
     _payg_only(plan)
     if basis not in PAYG_BASES:
-        raise ValueError("مبنای هزینهٔ PAYG نامعتبر است")
+        raise ValueError("مبنای هزینهٔ پلن مصرفی نامعتبر است")
     plan.payg_basis = basis
     return await _save(session, plan)
 

@@ -176,7 +176,7 @@ async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyb
             rows.append(
                 [
                     kb._ikb(
-                        f"PAYG — {payg_n} پلن",
+                        f"مصرفی — {payg_n} پلن",
                         callback_data="resapply:mode:payg",
                         style=kb._style(ui, "plan_res_payg", fallback="primary"),
                     )
@@ -833,7 +833,7 @@ async def res_billing(
         await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
         return
     if not is_payg(profile):
-        await callback.answer("این فروشگاه PAYG نیست", show_alert=True)
+        await callback.answer("این فروشگاه مصرفی نیست", show_alert=True)
         return
     await callback.answer()
     enabled = await is_billing_enabled(session)
@@ -845,7 +845,7 @@ async def res_billing(
     txs = await list_billing_transactions(session, int(owner_id), limit=5)
     currency = get_settings().currency
     lines = [
-        "💰 <b>کیف پول (PAYG)</b>",
+        "💰 <b>کیف پول</b>",
         "",
         f"موجودی: <b>{format_toman(int(bal), currency)}</b>",
         f"نرخ شما: {format_toman(rate, currency)} / گیگابایت",
@@ -1067,7 +1067,7 @@ async def _resapply_picker_copy(session: AsyncSession) -> tuple[str, str, bool]:
         "درخواست نمایندگی",
         "ابتدا <b>نوع پلن</b> را انتخاب کنید:\n"
         "• <b>ثابت</b> — اشتراک با قیمت ثابت\n"
-        "• <b>PAYG</b> — پرداخت بر اساس مصرف ترافیک",
+        "• <b>پلن مصرفی</b> — پرداخت بر اساس مصرف ترافیک",
         False,
     )
 

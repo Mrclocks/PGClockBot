@@ -365,7 +365,7 @@ def unit_offer(
     if not plan_allows_buy_extra(plan):
         raise ValueError(f"این پلن امکان خرید {noun} اضافه ندارد")
     if is_payg(profile):
-        raise ValueError(f"خرید {noun} اضافه برای پلن PAYG فعال نیست")
+        raise ValueError(f"خرید {noun} اضافه برای پلن مصرفی فعال نیست")
     if isinstance(amount, bool) or not isinstance(amount, int):
         raise ValueError(f"مقدار {noun} نامعتبر است")
     allowed = allowed_amounts if allowed_amounts is not None else (

@@ -106,7 +106,7 @@ def _payment_activity_reason(payment: Payment) -> str:
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{oid} ({method})"
     if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{oid} ({method})"
+        return f"تمدید پلن نمایندگی #{oid} ({method})"
     return f"خرید سفارش #{oid} ({method})"
 
 

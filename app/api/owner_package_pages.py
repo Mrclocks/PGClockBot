@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 NOT_FOUND = "نماینده یافت نشد"
 BAD_FORM = "فرم ناقص است؛ صفحه را دوباره باز کنید"
-FAILED = "تغییر بسته انجام نشد؛ اتصال پاسارگارد را بررسی و دوباره تلاش کنید"
+FAILED = "تغییر پلن انجام نشد؛ اتصال پاسارگارد را بررسی و دوباره تلاش کنید"
 # The columns behind these ids and amounts are 32-bit integers.
 MAX_INT = 2**31 - 1
 
@@ -70,7 +70,7 @@ async def package_door(session: AsyncSession, profile: ResellerProfile, staff: M
     if await parent_admin_of(session, profile.pg_admin_username) is not None:
         return None
     plan = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
-    return {"name": plan.name if plan is not None else "بدون بسته"}
+    return {"name": plan.name if plan is not None else "بدون پلن"}
 
 
 def register_owner_package_pages(app: FastAPI, *, render: Callable, require_admin: Callable, get_db: Callable) -> None:

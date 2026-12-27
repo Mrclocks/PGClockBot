@@ -297,7 +297,7 @@
       open && features.walletPay && s.addons_allowed && actionRow("addons", id, "افزایش حجم", { kind: "volume" }),
       open && features.walletPay && s.addons_allowed && actionRow("addons", id, "افزایش زمان", { kind: "duration" }),
       open && manage && s.auto_renew_allowed && actionRow("automation", id, "تمدید خودکار"),
-      open && manage && s.reservation_allowed && actionRow("reservation", id, "رزرو بسته"),
+      open && manage && s.reservation_allowed && actionRow("reservation", id, "رزرو پلن"),
       open && manage && s.link_reset_allowed && actionRow("link-reset", id, "تغییر لینک اشتراک"),
       open && manage && s.emergency_allowed && actionRow("emergency", id, "سرویس اضطراری"),
       ...serviceControlRows(s),
@@ -914,7 +914,7 @@
   function reservationHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const d = data || {};
-    if (!d.offered) return emptyHtml("timer", d.message || "رزرو بسته برای این سرویس فعال نیست.");
+    if (!d.offered) return emptyHtml("timer", d.message || "رزرو پلن برای این سرویس فعال نیست.");
     const r = d.reservation;
     if (r) {
       const warning = r.other_category ? `<p class="muted sm">${esc(d.other_category_warning || "")}</p>` : "";
@@ -1804,11 +1804,11 @@
 
   /** The package chosen for the next period with its way back, and the ones that can still be chosen. */
   function resellerNextHtml(d) {
-    const chosen = d.waiting ? listHtml("بستهٔ دورهٔ بعد", [rowHtml({
+    const chosen = d.waiting ? listHtml("پلن دورهٔ بعد", [rowHtml({
       title: d.waiting.name, sub: d.waiting.error || "با پایان این دوره شروع می‌شود · برای لغو بزنید",
       valueHtml: moneyHtml(d.waiting.amount), action: "res-next-cancel",
     })]) : "";
-    return chosen + ((d.next_packages || []).length ? listHtml("بستهٔ کوچک‌تر از دورهٔ بعد", d.next_packages.map((p) => rowHtml({
+    return chosen + ((d.next_packages || []).length ? listHtml("پلن کوچک‌تر از دورهٔ بعد", d.next_packages.map((p) => rowHtml({
       title: p.name, sub: `${p.gb ? `${num(p.gb)} گیگ` : "حجم نامحدود"} · ${p.users ? `${num(p.users)} کاربر` : "کاربر نامحدود"}`,
       valueHtml: moneyHtml(p.amount), action: "res-next", attrs: { plan: Number(p.plan_id) || 0 },
     }))) : "");

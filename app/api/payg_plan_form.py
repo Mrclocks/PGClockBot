@@ -52,7 +52,7 @@ def payg_settings_from_form(form: Mapping[str, Any], *, price_per_gb: int) -> Pa
         return None
     basis = str(form.get("payg_basis") or BASIS_TRAFFIC).strip().lower()
     if basis not in PAYG_BASES:
-        raise ValueError("مبنای هزینهٔ PAYG نامعتبر است")
+        raise ValueError("مبنای هزینهٔ پلن مصرفی نامعتبر است")
     settings = PaygPlanSettings(
         basis=basis,
         charge_upfront=bool(form.get("payg_charge_upfront")),
