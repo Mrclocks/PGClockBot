@@ -24,11 +24,10 @@ from app.services.billing import (
     is_payg,
     is_receiving_customers,
     require_billable_payg_plan,
-    rate_context_for_profile,
-    resolve_price_per_gb,
     shop_bills_usage,
     tick_reseller_usage,
     unbilled_usage_cost,
+    usage_price_per_gb,
 )
 from app.services.formatting import format_toman
 from app.services.payg_pricing import BASIS_USER, rates_from_plan
@@ -159,7 +158,7 @@ async def _assert_shop_billable(session: AsyncSession, profile: ResellerProfile)
         require_billable_payg_plan(plan)
         if rates_from_plan(plan).basis == BASIS_USER:
             return
-    rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+    rate = await usage_price_per_gb(session, profile)
     if rate <= 0:
         raise PaygRateError(
             "برای این نماینده نرخ هر گیگ تعریف نشده؛ پلن PAYG با نرخ مثبت را از "

@@ -64,6 +64,7 @@ from app.services.undelivered_orders import assert_outcome_known, deliver_or_rep
 from app.services.subscription_lookup import link_token
 from app.services.representative_desk import sub_representative_links
 from app.services.representative_rights import children_switch_state
+from app.services.shop_payg_prices import may_have_prices
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
@@ -2390,6 +2391,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         children=await children_switch_state(session, profile),
         pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
         child_principal_id=child.principal_id if child else None,
+        own_prices=profile is not None and may_have_prices(profile),
     )
     return text, markup
 

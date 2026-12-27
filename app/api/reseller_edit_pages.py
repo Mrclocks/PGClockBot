@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
+from app.api.shop_payg_price_pages import own_price_context
 from app.db.models import BotUser, ResellerProfile, Role
 from app.services.account_hold_guard import shop_hold_open
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
@@ -86,8 +87,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         from app.services.billing import (
             is_payg,
             list_billing_transactions,
-            rate_context_for_profile,
-            resolve_price_per_gb,
+            usage_price_per_gb,
         )
         from app.services.formatting import format_toman
 
@@ -125,7 +125,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             wallet_txs = await list_wallet_txs(
                 session, int(user_id), limit=15, shop_id=None
             )
-            billing_rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+            billing_rate = await usage_price_per_gb(session, profile)
             if profile.billing_suspended_at is not None:
                 from app.services.billing_suspend import min_topup_to_unsuspend
 
@@ -186,6 +186,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "is_payg": is_payg(profile),
             "billing_txs": billing_txs,
             "billing_rate": billing_rate,
+            "own_prices": await own_price_context(session, profile, staff),
             "wallet_balance": wallet_balance,
             "wallet_txs": wallet_txs,
             "pg_limits": pg_limits,

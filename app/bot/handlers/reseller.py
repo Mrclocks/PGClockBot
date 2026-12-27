@@ -815,8 +815,7 @@ async def res_billing(
         is_billing_enabled,
         is_payg,
         list_billing_transactions,
-        resolve_price_per_gb,
-        rate_context_for_profile,
+        usage_price_per_gb,
     )
 
     owner_id, profile = await _actor(
@@ -830,7 +829,7 @@ async def res_billing(
         return
     await callback.answer()
     enabled = await is_billing_enabled(session)
-    rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+    rate = await usage_price_per_gb(session, profile)
     from app.services.billing import ensure_payg_shop_wallet
 
     owner_user, bal = await ensure_payg_shop_wallet(session, profile)
@@ -841,7 +840,7 @@ async def res_billing(
         "💰 <b>کیف پول (PAYG)</b>",
         "",
         f"موجودی: <b>{format_toman(int(bal), currency)}</b>",
-        f"نرخ پلن: {format_toman(rate, currency)} / گیگابایت",
+        f"نرخ شما: {format_toman(rate, currency)} / گیگابایت",
         f"وضعیت سیستم: {'فعال' if enabled else 'غیرفعال'}",
         "",
         "مصرف ترافیک از همین کیف پول (همان موجودی منوی کیف پول) کسر می‌شود.",

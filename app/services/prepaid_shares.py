@@ -24,8 +24,7 @@ from app.services.billing import (
     WalletShortfall,
     is_payg,
     payg_spendable_for_charges,
-    rate_context_for_profile,
-    resolve_price_per_gb,
+    usage_price_per_gb,
 )
 from app.services.credit_statements import LadderStep, shop_restriction
 from app.services.formatting import format_number, format_toman
@@ -42,6 +41,7 @@ from app.services.payg_pricing import (
     rates_from_plan,
 )
 from app.services.representative_shares import Share, ShareError
+from app.services.shop_payg_prices import shop_prices
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +92,8 @@ async def price_for_children(session: AsyncSession, profile: ResellerProfile) ->
         if rates.basis != BASIS_TRAFFIC:
             return 0
         if rates.charge_upfront:
-            return rates.price_per_gb
-    return await resolve_price_per_gb(session, rate_context_for_profile(profile))
+            return (await shop_prices(session, int(profile.user_id))).over(rates).price_per_gb
+    return await usage_price_per_gb(session, profile)
 
 
 async def paid_gb_of(

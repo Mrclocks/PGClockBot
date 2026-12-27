@@ -2252,6 +2252,22 @@ class UsageRateMark(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ShopPaygPrice(Base):
+    """A representative's own PAYG prices; the newest row is in force (see ``shop_payg_prices``)."""
+
+    __tablename__ = "shop_payg_prices"
+    __table_args__ = (Index("ix_shop_payg_prices_shop_id", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    # NULL: the package's price.
+    price_per_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    unlimited_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    changed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ResellerBillingRate(Base):
     """Extensible price table. MVP UI uses global Setting; this enables per-reseller/plan/inbound/node later."""
 

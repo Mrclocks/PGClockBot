@@ -2073,6 +2073,7 @@ def admin_reseller_actions(
     children: bool | None = None,
     pg_access: bool = False,
     child_principal_id: int | None = None,
+    own_prices: bool = False,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
@@ -2080,6 +2081,7 @@ def admin_reseller_actions(
     ``children`` is the switch for creating sub-representatives; None hides it as well.
     ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
     ``child_principal_id`` marks a sub-representative and opens its volume screen.
+    ``own_prices`` opens the PAYG prices the owner may set for this shop alone.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2119,6 +2121,8 @@ def admin_reseller_actions(
             )
         ],
     ]
+    if own_prices:
+        rows.append([InlineKeyboardButton(text="💱 نرخ اختصاصی", callback_data=f"adm:resellers:rate:{user_id}")])
     if oversell is not None:
         rows.append(
             [
