@@ -37,6 +37,7 @@
   "billing_enabled": "0",
   "billing_low_balance": "10000",
   "billing_on_empty": "block_provision",
+  "billing_price_notice": "1",
   "billing_price_per_gb": "0",
   "billing_tick_minutes": "15",
   "billing_usage_on_credit": "0",

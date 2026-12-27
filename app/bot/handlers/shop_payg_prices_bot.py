@@ -23,7 +23,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
 from app.services.redact import user_safe_error
-from app.services.shop_payg_price_notice import notify_price_change
+from app.services.payg_rate_notices import notify_price_change
 from app.services.shop_payg_prices import (
     PRICE_LABELS,
     ShopPrices,

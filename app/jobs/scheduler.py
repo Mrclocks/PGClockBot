@@ -43,6 +43,7 @@ from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
+from app.jobs.payg_rate_notices import run_payg_rate_notices
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_bulk_changes import run_pg_bulk_changes
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -829,6 +830,8 @@ def start_background_scheduler() -> None:
     """Run financial and maintenance jobs as soon as the database is ready."""
     jobs = (
         ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
+        # Prices the owner or a parent representative changed; three small queries when nothing did.
+        ("payg_rate_notices", run_payg_rate_notices, {"minutes": 1}, 120),
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
         ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),

@@ -26,7 +26,7 @@ from app.services.payg_charges import quote_for_shop
 from app.services.payg_pricing import ChargeEvent, PaygPriceError, ServiceChange
 from app.services.prepaid_shares import price_for_children
 from app.services.representative_unification import attach_shop_package_to_principal
-from app.services.shop_payg_price_notice import notify_price_change
+from app.services.payg_rate_notices import notify_price_change
 from app.services.shop_payg_prices import FirstPrices, ShopPrices, price_history, set_shop_prices, shop_prices
 from tests.postgres_support import scoped_sync_engine
 from tests.test_payg_rate_changes import OTHER, ROOT, SHOP, UPFRONT, USAGE, RateChangeCase
