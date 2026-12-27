@@ -16,6 +16,8 @@ from app.jobs import scheduler as jobs
 
 OPERATIONS = {
     "billing_tick",
+    # Tells usage representatives when their price changed; opens its own bots.
+    "payg_rate_notices",
     # Closes last month's credit statements and applies the overdue ladder; needs no running bot.
     "credit_cycle",
     # Credits cashback whose hold has passed; needs no running bot.
