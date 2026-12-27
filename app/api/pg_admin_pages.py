@@ -29,6 +29,7 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
+from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
@@ -381,6 +382,12 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد غیرفعال است — ابتدا فعالش کنید')}",
                 status_code=303,
             )
+
+        if new_api_key and not clear_api_key:
+            try:
+                new_api_key = await verify_admin_api_key(new_api_key, pg_u)
+            except PgConnectionError as e:
+                return RedirectResponse(f"/pg/admins?err={_q(str(e))}", status_code=303)
 
         existing = await access_by_pg_username(session, pg_u)
         if existing:

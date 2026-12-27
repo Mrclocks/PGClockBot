@@ -39,6 +39,7 @@ from app.services.panel_brand import (
 from app.services.pg_connection_form import (
     PgConnectionError,
     check_web_port,
+    connection_changed,
     resolve_pg_credentials,
     verify_pg_login,
 )
@@ -659,8 +660,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     # Asked when the address changes; a clash the operator already accepted is not asked again.
                     check_web_port(int(web_port), pg_base, allow_same_port=form.get("allow_same_port"))
                 pg_user = pg_credentials.username
-                if not pg_user:
-                    # An API key without a username: the panel names the key's admin.
+                if not pg_user or connection_changed(pg_credentials, pg_base, current):
+                    # A login the panel refuses never replaces a working one; a key's admin is named by the panel.
                     pg_user = await verify_pg_login(pg_credentials, base_url=pg_base)
             except PgConnectionError as exc:
                 return _bot_err(str(exc), confirm=exc.confirm)
