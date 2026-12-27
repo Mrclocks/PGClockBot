@@ -16,9 +16,11 @@ from app.db.models import (
     Payment,
     PaymentMethod,
     PgAdminSubscription,
+    ResellerPlan,
     ResellerProfile,
 )
 from app.services.approval_rule import is_delayed_purchase
+from app.services.delivery import _deliver_package_order
 from app.services.orders import fulfill_paid_order, is_mutation_order_note
 from app.services.reseller_package import STALE_PAGE, renew_package
 from app.services.reseller_package_orders import (
@@ -115,6 +117,15 @@ class PackageOrderServiceTests(ResellerPackageBotTests):
         self.assertEqual(await self.wallet(), 1_000_000)
         self.assertEqual(int((await self.sub()).renew_generation or 0), 6)
         self.assertFalse((await self.order_row(order_id)).service_mutation_pending)
+
+    async def test_the_message_after_the_payment_names_the_plan_as_plain_text(self) -> None:
+        order = await self.create()
+        plan = await self.session.get(ResellerPlan, 1)
+        plan.name = "طلا <VIP>"
+        await self.session.commit()
+        bot_client = AsyncMock()
+        text = await _deliver_package_order(bot_client, 1, self.session, order, None)
+        self.assertIn("پلن: طلا &lt;VIP&gt;", text)
 
     async def test_upgrade_via_order_moves_the_profile_plan(self) -> None:
         order = await self.create(2, 5)

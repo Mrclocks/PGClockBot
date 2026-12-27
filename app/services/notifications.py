@@ -1023,7 +1023,7 @@ def _package_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
     from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(note)
-    rows = [NoticeRow("📦", "شناسه بسته", str(parsed[0]))] if parsed is not None else []
+    rows = [NoticeRow("📦", "شناسه پلن", str(parsed[0]))] if parsed is not None else []
     return "ارتقای پلن نمایندگی" if pays_difference(note) else "تمدید پلن نمایندگی", rows
 
 

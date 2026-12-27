@@ -80,7 +80,7 @@ NOT_FOUND = "پلن پیدا نشد"
 PAYG_HAS_NO_PACKAGE = "نمایندهٔ مصرفی پلن دوره‌ای ندارد"
 CHILDREN_KEEP_ROLE = "این پلن نقش یا گروه‌های دیگری در پاسارگارد دارد ؛ برای نماینده‌ای که زیرنماینده دارد ممکن نیست"
 ROLE_NOT_SET = "پلن عوض شد ولی نقش تازه در پاسارگارد ثبت نشد؛ از ویرایش نماینده «ذخیره» را بزنید"
-RIGHTS_NOTE = "دسترسی‌ها و نقش نماینده هم مطابق این بسته می‌شود."
+RIGHTS_NOTE = "دسترسی‌ها و نقش نماینده هم مطابق این پلن می‌شود."
 # Always open to a representative, like when it is made.
 CORE_PERMISSIONS = ("dashboard", "shop_settings")
 
