@@ -60,7 +60,7 @@ async def create_package_order(
     generation: int,
 ) -> Order:
     """A pending platform order to renew/upgrade into ``plan_id`` for the generation the page showed."""
-    from app.services.pg_admin_subscription import NO_TIME_RENEWAL, plan_has_time
+    from app.services.pg_admin_subscription import NO_TIME_RENEWAL, assert_move_fits_owner_budget, plan_has_time
 
     await assert_shop_allows_renew(session, profile)
     overview = await package_overview(session, profile)
@@ -71,6 +71,8 @@ async def create_package_order(
         raise ValueError("بسته پیدا نشد")
     if choice.blocked:
         raise ValueError(choice.blocked)
+    if choice.relation != RELATION_CURRENT and overview.sub is not None:
+        await assert_move_fits_owner_budget(session, overview.sub, choice.plan)
     if choice.relation == RELATION_CURRENT and not plan_has_time(choice.plan):
         raise ValueError(NO_TIME_RENEWAL)
     amount = int(choice.invoice.get("total") or 0)

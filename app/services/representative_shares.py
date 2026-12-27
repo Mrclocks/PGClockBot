@@ -114,6 +114,18 @@ async def shares_passed_on(session: AsyncSession, pg_username: str | None, *, ex
     return Share(gb=int(row[0]), users=int(row[1]))
 
 
+async def shares_without_limit(session: AsyncSession, pg_username: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Sub-representatives of this admin without a volume limit, and those without a user limit."""
+    sub = aliased(PgAdminSubscription)
+    query, child_name, parent_name = _family_rows("child", sub)
+    query = query.outerjoin(sub, sub.pg_username == child_name).where(parent_name == _name(pg_username))
+    totals = {str(name): total_of(row) for name, row in await session.execute(query.order_by(child_name))}
+    return (
+        tuple(name for name, total in totals.items() if not total.gb),
+        tuple(name for name, total in totals.items() if not total.users),
+    )
+
+
 async def shares_by_parent(session: AsyncSession, pg_usernames: list[str]) -> dict[str, Share]:
     """What each of these admins passed on to its sub-representatives (one query)."""
     sub = aliased(PgAdminSubscription)

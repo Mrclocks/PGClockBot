@@ -952,6 +952,7 @@ RENEW_UNKNOWN_WARNING = (
     "پاسخ پاسارگارد برای اعمال تمدید نرسید. تمدید ثبت شده؛ دوباره تمدید نکنید. "
     "اگر ظرفیت یا مصرف درست نشد با پشتیبانی تماس بگیرید."
 )
+SHARE_IS_NOT_A_PACKAGE = "این زیرنماینده بستهٔ جدا ندارد و از بستهٔ نمایندهٔ بالادستش استفاده می‌کند؛ سهمش را تغییر دهید"
 NO_TIME_RENEWAL = "این پلن زمان ندارد و تمدید معنی ندارد؛ برای افزایش حجم یا کاربر بسته بخرید یا پلن را ارتقا دهید"
 
 
@@ -1168,6 +1169,17 @@ async def _move_profile_to_plan(session: AsyncSession, pg_username: str, plan_id
     return int(previous) if previous else None
 
 
+async def assert_move_fits_owner_budget(session: AsyncSession, sub: PgAdminSubscription, plan: ResellerPlan) -> None:
+    """Refuse a larger package the owner's own PasarGuard limit cannot cover, like any other growth."""
+    if is_current_capacity_plan(plan):
+        return
+    before, after = total_of(sub), _total_after_renewal(sub, plan, moving=True, carried_gb=0)
+    await _assert_owner_capacity_budget(
+        session, target_pg_username=sub.pg_username, next_total_gb=after.gb, next_total_users=after.users,
+        previous_total_gb=before.gb, previous_total_users=before.users,
+    )
+
+
 async def _claim_renewal(session: AsyncSession, sub: PgAdminSubscription) -> None:
     """Atomically take the generation the buyer saw; a concurrent or repeated renewal loses."""
     claimed = await session.execute(
@@ -1220,6 +1232,10 @@ async def renew_subscription(
     if charge_wallet and payer is None:
         raise ValueError("پرداخت‌کننده مشخص نیست")
 
+    if await parent_admin_of(session, sub.pg_username) is not None:
+        raise ValueError(SHARE_IS_NOT_A_PACKAGE)
+    if moving:
+        await assert_move_fits_owner_budget(session, sub, plan)
     added = await read_hand_added(session, get_pg(), sub.pg_username)
     before, carried_gb = total_of(sub), await _carried_after_renewal(session, sub, plan)
     await _claim_renewal(session, sub)
