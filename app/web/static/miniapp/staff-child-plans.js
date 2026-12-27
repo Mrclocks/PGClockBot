@@ -24,7 +24,7 @@
     const groups = new Map();
     items.forEach((plan) => groups.set(plan.category, [...(groups.get(plan.category) || []), planRow(plan)]));
     const named = groups.size > 1 || !groups.has("");
-    return `<div class="svc-stack">${Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("")}${add}</div>`;
+    return Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("") + add;
   }
 
   function cardHtml(plan) {
