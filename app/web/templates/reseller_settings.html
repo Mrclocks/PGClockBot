@@ -1,25 +1,38 @@
-{# «تنظیمات نمایندگی»: the request button of the bot, the addresses a new representative is sent, and re-reading the
-   capacities from PasarGuard. #}
+{# «تنظیمات نمایندگی»: the list of its sections, or one of them (?section=…) with a way back to the list
+   (representative_settings.SECTIONS). Everything the owner sets for all representatives is here and nowhere else. #}
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header %}
 {% from "_ds.html" import ds_switch %}
+{% from "_settings_hub.html" import area_section_rows %}
 {% macro in_use(custom, current, default) -%}
 <small class="muted field-hint-stack url-in-use">
   <span>{% if custom %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %} <code dir="ltr">{{ current or '—' }}</code></span>
   {% if custom %}<span>پیش‌فرض: <code dir="ltr">{{ default or '— تنظیم نشده —' }}</code></span>{% endif %}
 </small>
 {%- endmacro %}
-{% block title %}تنظیمات نمایندگی{% endblock %}
+{% block title %}{{ section.label if section else 'تنظیمات نمایندگی' }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
+{% if not section %}
 {{ page_header('settings', 'تنظیمات نمایندگی', back='/resellers', back_label='نمایندگان') }}
+{{ area_section_rows(sections) }}
+{% else %}
+{{ page_header('settings', section.label, back='/resellers/settings', back_label='تنظیمات نمایندگی') }}
+{% if section.key == 'request' %}
+<form method="post" action="/resellers/settings/apply" class="settings-form settings-group" data-autosave>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="card">{{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', 'در منوی ربات اصلی', urls.show_apply) }}</div>
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button></div>
+</form>
+{% elif section.key == 'shops' %}
+<form method="post" action="/resellers/settings/miniapps" class="settings-form settings-group" data-autosave>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="card">{{ ds_switch(shops_switch, 'مینی‌اپ فروشگاه نمایندگان', 'نمایندهٔ دارای این دسترسی مینی‌اپ فروشگاهش را روشن می‌کند.', values.get(shops_switch, '0') in ['1', 'true', 'yes', 'on']) }}</div>
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button></div>
+</form>
 <form method="post" action="/resellers/panel-url" class="settings-form" id="reseller-urls-form" data-autosave>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-  <section class="settings-group">
-    <h2 class="hub-group-title">ربات</h2>
-    <div class="card">{{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', 'در منوی ربات اصلی', urls.show_apply) }}</div>
-  </section>
   <section class="settings-group">
     <h2 class="hub-group-title">نشانی‌هایی که برای نماینده فرستاده می‌شود</h2>
     <div class="card form-stack">
@@ -39,16 +52,9 @@
   </section>
   <div class="actions sticky-actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button></div>
 </form>
-<form method="post" action="/resellers/repair-capacity" class="settings-group"
-      data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
-      data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-  <h2 class="hub-group-title">ظرفیت نماینده‌ها</h2>
-  <div class="card form-stack">
-    <p class="muted">اگر ظرفیت نماینده‌ای صفر ثبت شده، دوباره از پاسارگارد خوانده می‌شود. در پاسارگارد چیزی عوض نمی‌شود.</p>
-    <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
-  </div>
-</form>
+{% endif %}
+{% if tab_groups %}{% include "_domain_settings_form.html" %}{% endif %}
+{% if section.key == 'request' %}
 <form method="post" action="/resellers/roles/safe" class="settings-group"
       data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
       data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
@@ -59,5 +65,18 @@
     <button class="btn btn-ghost btn-block" type="submit">{{ icon('shield-check', 'btn-ico') }}ساخت نقش امن نماینده</button>
   </div>
 </form>
+{% elif section.key == 'plans' %}
+<form method="post" action="/resellers/repair-capacity" class="settings-group"
+      data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
+      data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <h2 class="hub-group-title">ظرفیت نماینده‌ها</h2>
+  <div class="card form-stack">
+    <p class="muted">اگر ظرفیت نماینده‌ای صفر ثبت شده، دوباره از پاسارگارد خوانده می‌شود. در پاسارگارد چیزی عوض نمی‌شود.</p>
+    <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
+  </div>
+</form>
+{% endif %}
+{% endif %}
 </div>
 {% endblock %}

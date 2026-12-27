@@ -9,8 +9,6 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.miniapp_branding import ACCENT_SETTING, NOTICE_SETTING, save_mini_brand
-from app.services.miniapp_shop import PLATFORM_SWITCH, set_platform_shop_miniapps, switch_value
-from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 PLATFORM_BACK = "/settings?tab=miniapp"
@@ -49,9 +47,6 @@ def register_miniapp_brand_pages(app: FastAPI, *, require_admin, require_shop_se
         failed = await _save(session, form, shop_id=None, back=PLATFORM_BACK)
         if failed is not None:
             return failed
-        if await set_platform_shop_miniapps(session, enabled=switch_value(form, PLATFORM_SWITCH) == "1"):
-            # Shop bots' «Open» buttons appear or go away with the switch.
-            schedule_shop_menu_sync()
         return _saved(PLATFORM_BACK)
 
     @app.post("/shop-settings/miniapp-brand")

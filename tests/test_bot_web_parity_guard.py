@@ -116,7 +116,8 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
         "record_delete_button", "reviewed_receipt_cleanup",
     )},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
-    "miniapp_shops_enabled": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
+    "miniapp_shops_enabled": "وب: تنظیمات نمایندگی › فروشگاه و نشانی‌ها (فرم اختصاصی)",
+    "show_reseller_apply": "وب: تنظیمات نمایندگی › درخواست و ساخت (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     **{key: "وب: تنظیمات ربات › هویت ربات (فرم اختصاصی، مستقیم به تلگرام)" for key in (
         "bot_tg_name", "bot_tg_short_description", "bot_tg_description",

@@ -16,6 +16,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import bot_admin_settings_in_flow, is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner
 from app.bot.nav_input import UNLIMITED_ANSWER, delete_user_message, finish_text_step
+from app.bot.reply_keyboards import customer_menu_order
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
@@ -36,6 +37,7 @@ from app.services.button_icons import PREMIUM_ICON_HINT, split_label_and_icon
 from app.services.rich_text import pack_setting_from_message
 from app.services.setup_wizard import current_setup_values
 from app.services.users import (
+    RESELLER_CAPACITY_GROUP,
     get_all_settings,
     get_setting,
     normalize_force_join_channel_value,
@@ -44,6 +46,7 @@ from app.services.users import (
 )
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
+from app.services.representative_settings import APPLY_ITEM, APPLY_KEY, apply_is_shown, save_apply_switch
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, LEGACY_GROUP_SECTIONS
@@ -124,6 +127,7 @@ from app.services.settings_operation_fields import (
     CRYPTO_WALLET_FIELDS,
     LINK_GATEWAY_FIELDS,
     OPERATIONS_FIELDS,
+    RESELLER_CAPACITY_FIELDS,
     PG_LINK_HEALTH_FIELDS,
     PSP_FIELDS,
     RECEIPT_MATCH_FIELDS,
@@ -404,9 +408,6 @@ SECTIONS: dict[str, dict] = {
                 ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
                 ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -540,13 +541,23 @@ SECTIONS: dict[str, dict] = {
     },
     RESELLERS_SECTION: {
         "title": "تنظیمات نمایندگان",
-        "hint": "پرداخت اعتباری (PAYG)، نام نماینده و مینی‌اپ فروشگاه‌ها.",
+        "hint": "درخواست و ساخت، ظرفیت، پلن مصرفی و مینی‌اپ فروشگاه‌ها.",
         "subs": [
-            # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
+            # The groups of the web's «تنظیمات نمایندگی», in its order.
+            ("request", "درخواست نمایندگی", [(APPLY_KEY, "نمایش درخواست نمایندگی", "toggle")]),
+            ("resterms", "قوانین خرید نماینده", [
+                ("terms_buy_reseller_enabled", "قوانین خرید نماینده", "toggle"),
+                ("terms_buy_reseller_text", "متن قوانین", "textarea"),
+                ("terms_buy_reseller_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
+            ]),
+            ("shopname", "نام نماینده", [
+                ("shop_username_prefix", "پیشوند نام نماینده", "text"),
+                ("shop_username_suffix", "پسوند نام نماینده", "text"),
+            ]),
+            ("capacity", RESELLER_CAPACITY_GROUP, RESELLER_CAPACITY_FIELDS),
             ("payg", "مدیریت PAYG", [
                 ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
                 ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
-                ("billing_on_empty", "رفتار اتمام موجودی", "select"),
                 ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
                 *PAYG_NOTICE_BOT_FIELDS,
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
@@ -556,10 +567,6 @@ SECTIONS: dict[str, dict] = {
                 ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
                 ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
                 ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
-            ]),
-            ("shopname", "نام نماینده", [
-                ("shop_username_prefix", "پیشوند نام نماینده", "text"),
-                ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
             ("miniapp_shops", "مینی‌اپ فروشگاه نمایندگان", [
                 (MINIAPP_SHOPS_SWITCH, "مینی‌اپ فروشگاه نمایندگان", "toggle"),
@@ -766,7 +773,8 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
     if kind == PLAN_SCOPE_KIND:
         return plan_scope_button("adm:st", key, label, ui.get(key))
     if kind == "toggle":
-        mark = "✅" if on(ui.get(key)) else "⬜️"
+        shown = APPLY_ITEM in customer_menu_order(ui) if key == APPLY_KEY else on(ui.get(key))
+        mark = "✅" if shown else "⬜️"
         return InlineKeyboardButton(text=f"{mark} {label}", callback_data=f"adm:st:tog:{key}")
     if kind == "select":
         current = _select_label(key, ui.get(key))
@@ -1328,7 +1336,7 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
 
     Returns the reason when the switch may not be turned on (nothing is saved then).
     """
-    new_on = not on(await get_setting(session, key))
+    new_on = not (await apply_is_shown(session) if key == APPLY_KEY else on(await get_setting(session, key)))
     if new_on and key in GATEWAY_ENABLE_CHECKS:
         refusal = await GATEWAY_ENABLE_CHECKS[key](session, {key: "1"}, reseller_id=None)
         if refusal:
@@ -1337,6 +1345,9 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
         if await set_platform_shop_miniapps(session, enabled=new_on):
             # Shop bots' «Open» buttons appear or go away with the switch, as after the web save.
             schedule_shop_menu_sync()
+        return None
+    if key == APPLY_KEY:
+        await save_apply_switch(session, shown=new_on, catalog=kb.DEFAULT_MENU_ORDER, show_flags=kb.sync_show_flags_for_order)
         return None
     await set_setting(session, key, "1" if new_on else "0")
     if key == "trial_enabled":
