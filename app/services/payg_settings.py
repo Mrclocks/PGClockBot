@@ -5,7 +5,7 @@ from __future__ import annotations
 PRICE_NOTICE = "billing_price_notice"
 WARN_HOURS = "billing_warn_hours"
 
-PAYG_NOTICE_DEFAULTS: dict[str, str] = {PRICE_NOTICE: "1", WARN_HOURS: "24"}
+PAYG_NOTICE_DEFAULTS: dict[str, str] = {PRICE_NOTICE: "1", WARN_HOURS: "0"}
 
 WARN_HOURS_CHOICES: tuple[tuple[str, str], ...] = (
     ("0", "خاموش"), ("12", "۱۲ ساعت مانده"), ("24", "۲۴ ساعت مانده"), ("48", "۲ روز مانده"), ("72", "۳ روز مانده"),
