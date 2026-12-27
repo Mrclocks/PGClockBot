@@ -150,6 +150,31 @@ class UpdatePageScriptTests(unittest.TestCase):
                     self.assertEqual(len({height for height, _fits in heights.values()}), 1, heights)
                     self.assertTrue(all(fits for _height, fits in heights.values()), heights)
 
+    def test_the_running_clock_stands_in_the_middle_of_its_card(self) -> None:
+        # The note about an unread channel is told before the install, not beside its clock.
+        note = {"tone": "warn", "label": "بررسی مایگریشن کانال ناموفق", "message": "فهرست خوانده نشد"}
+        room = """() => { const card = document.getElementById('upd-hero').getBoundingClientRect();
+          const clock = document.getElementById('upd-ops').getBoundingClientRect();
+          return [clock.top - card.top, card.bottom - clock.bottom]; }"""
+        is_told = "() => document.getElementById('upd-migration-flash').checkVisibility()"
+        with _browser() as (playwright, tmp):
+            for width in (320, 390, 1280):
+                browser, page = self._open(playwright, tmp, available=True, preflight=note)
+                try:
+                    page.set_viewport_size({"width": width, "height": 800})
+                    told = page.evaluate(is_told)
+                    page.evaluate(STUB, {"ok": True, "state": "running", "percent": 5, "step_key": "fetch",
+                                         "status": {"state": "running", "percent": 5, "step_key": "fetch"}})
+                    page.click("#upd-start")
+                    page.wait_for_function("document.getElementById('upd-ops').checkVisibility()")
+                    above, below = page.evaluate(room)
+                    with self.subTest(width=width):
+                        self.assertAlmostEqual(above, below, delta=1)
+                        self.assertGreaterEqual(above, 20)
+                        self.assertEqual((told, page.evaluate(is_told)), (True, False))
+                finally:
+                    browser.close()
+
     def test_the_clock_never_turns_back_and_a_failure_stops_it(self) -> None:
         clock = """() => ({ now: document.getElementById('upd-fill').getAttribute('aria-valuenow'),
           stages: [...document.querySelectorAll('#upd-stages [data-state]')].map((row) => row.dataset.state).join(),

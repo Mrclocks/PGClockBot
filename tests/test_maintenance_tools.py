@@ -121,6 +121,25 @@ class ClearCachesTests(MaintenanceHarness):
         cleared.assert_called_once_with()
 
 
+class RepairOnUpdatePageTests(MaintenanceHarness):
+    async def page(self, status: dict) -> str:
+        context = {"update_info": {"update_available": False, "remote_version": "1.0.0", "checked": True}, "status": status,
+                   "local_version": "1.0.0", "changelog": {}}
+        with patch("app.services.panel_update.update_page_context", AsyncMock(return_value=context)):
+            response = await self.call(OWNER_SESSION, "GET", "/settings?tab=update")
+        self.assertEqual(response.status_code, 200)
+        return response.text
+
+    async def test_the_update_page_offers_the_same_repair_and_not_while_an_update_runs(self) -> None:
+        idle = await self.page({"state": "idle"})
+        self.assertIn(f'action="{maintenance.REPAIR_PATH}"', idle)
+        self.assertIn('data-confirm-phrase="تعمیر"', idle)
+        self.assertIn('id="modal-repair"', idle)
+        self.assertIn('href="/panel-settings" aria-label="بازگشت به تنظیمات"', idle)
+        self.assertIn('id="modal-repair"', await self.page({"state": "error", "message": "x"}), "a failed install can be repaired")
+        self.assertNotIn('id="modal-repair"', await self.page({"state": "running", "percent": 5, "step_key": "fetch"}))
+
+
 class ReconnectTests(MaintenanceHarness):
     async def test_every_active_shop_bot_is_restarted_once_in_the_background(self) -> None:
         await self.seed_shops()

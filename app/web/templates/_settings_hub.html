@@ -16,7 +16,7 @@
           <span class="hub-label">{{ row.label }}</span>
           {%- if row.description %}<span class="hub-desc">{{ row.description }}</span>{% endif %}
         </span>
-        {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}
+        {%- if row.value %}<span class="hub-value{% if row.is_new %} is-new{% endif %}">{{ row.value }}</span>{% endif %}
         <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
       </a>
       {%- endfor %}

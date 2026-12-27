@@ -15,7 +15,7 @@ from typing import Any
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
 from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
-from app.services.settings_hub import HubRow, HubSection
+from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, UPDATE_TAB, HubRow, HubSection, own_row
 from app.services.store_state import sells_to_resellers
 
 HOME = "home"
@@ -362,6 +362,13 @@ _PAYMENT_ROW = "payment_settings"
 _PAYMENT_ROW_OF = frozenset({"bot_settings", "shop_settings"})
 _PAYMENT_SETTINGS = HubRow("پرداخت و کارت بانکی", PAYMENT_SETTINGS_HREF, "کارت، درگاه، ارز دیجیتال و قانون‌های پرداخت", "card")
 
+_SECURITY_ROW = "security"
+# The owner's own pages, which no item of the sidebar registry leads to.
+_OWNER_ROWS = {
+    **{tab.key: own_row(tab) for tab in OWN_TABS},
+    _SECURITY_ROW: HubRow("رمز و امنیت", "/security", "نام کاربری، رمز و ورود دومرحله‌ای", "shield"),
+}
+
 # Group, then per item: the row's own label (``""`` keeps the item's) and one line on what is inside.
 _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     ("حساب من", (
@@ -377,12 +384,15 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     )),
     ("سرور و نگهداری", (
         ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها، کاربران و ساختار"),
-        ("system_settings", "", "بکاپ، آپدیت، دامنه، ظاهر پنل و دستیار"),
+        (UPDATE_TAB.key, "", ""),
+        ("system_settings", "", "بکاپ، دامنه، ظاهر پنل و امنیت"),
         ("tools", "", "پاکسازی، سلامت سیستم و نگهداری"),
     )),
     ("پنل من", (
+        (ASSISTANT_TAB.key, "", ""),
         ("staff_actions", "", "چه کسی چه کاری کرده است"),
         ("account", "", "نام کاربری، رمز و ورود دومرحله‌ای"),
+        (_SECURITY_ROW, "", ""),
     )),
 )
 _OTHER_GROUP = "بیشتر"
@@ -427,18 +437,18 @@ def settings_sections(
     shown: set[str] = {item.key for item in pg_items}
     if pg_items:
         members.setdefault("pg_overview", replace(pg_items[0], key="pg_overview"))
-    has_payment = _PAYMENT_ROW_OF & members.keys() and any(area.key == FINANCE for area in areas)
+    fixed = dict(_OWNER_ROWS) if is_owner else {}
+    if _PAYMENT_ROW_OF & members.keys() and any(area.key == FINANCE for area in areas):
+        fixed[_PAYMENT_ROW] = _PAYMENT_SETTINGS
     for label, specs in _SETTINGS_ROWS:
         rows = []
         for key, own_label, description in specs:
-            if key == _PAYMENT_ROW and has_payment:
-                rows.append(_PAYMENT_SETTINGS)
+            if key in fixed:
+                rows.append(fixed[key])
             item = members.get(key)
             if item is not None:
                 shown.add(key)
                 rows.append(HubRow(own_label or item.label, item.href, description, item.icon))
-        if label == "پنل من" and is_owner:
-            rows.append(HubRow("رمز و امنیت", "/security", "نام کاربری، رمز و ورود دومرحله‌ای", "shield"))
         if rows:
             sections.append(HubSection(label, tuple(rows)))
     rest = tuple(HubRow(item.label, item.href, "", item.icon) for key, item in members.items() if key not in shown)
@@ -448,8 +458,6 @@ def settings_sections(
 
 
 # --- the pages under each area in the sidebar ----------------------------------------------------------------
-
-_SECURITY_HREF = "/security"
 
 
 def _finance_area_pages(area: NavArea, staff: Mapping[str, Any], *, path: str, tab: str) -> tuple[BarItem, ...]:
@@ -477,14 +485,16 @@ def _store_area_pages(
     return tuple(BarItem(row.label, row.href, row.icon, row.href == shown) for section in hub for row in section.rows)
 
 
-def _settings_area_pages(areas: tuple[NavArea, ...], *, path: str, is_owner: bool) -> tuple[BarItem, ...]:
+def _settings_area_pages(areas: tuple[NavArea, ...], *, path: str, tab: str, is_owner: bool) -> tuple[BarItem, ...]:
     """The rows of the «تنظیمات» list. One row is lit: the most exact one for the open address."""
     rows = [row for section in settings_sections(areas, is_owner=is_owner) for row in section.rows]
     lit = {item.href for item in areas[-1].members if item.active}
     if any(item.active and item.key.startswith(_PG_PREFIX) for item in areas[-1].members) or path == PG_STRUCTURE_HREF:
         lit.update(row.href for row in rows if row.label == "پاسارگارد")
-    if path.startswith(_SECURITY_HREF) and any(row.href == _SECURITY_HREF for row in rows):
-        lit = {_SECURITY_HREF}
+    # These rows are inside the address of «تنظیمات سیستم», so they are lit in its place.
+    if is_owner:
+        address = f"{path}?tab={tab}"
+        lit = next(({row.href} for row in _OWNER_ROWS.values() if address.startswith(row.href)), lit)
     return tuple(BarItem(row.label, row.href, row.icon, row.href in lit) for row in rows)
 
 
@@ -513,5 +523,5 @@ def area_pages(
         elif area.key == PASARGUARD:
             pages[area.key] = pg_tabs(sections, path=path)
         elif area.key == SETTINGS:
-            pages[area.key] = _settings_area_pages(areas, path=path, is_owner=is_owner)
+            pages[area.key] = _settings_area_pages(areas, path=path, tab=tab, is_owner=is_owner)
     return {key: rows for key, rows in pages.items() if len(rows) > 1}
