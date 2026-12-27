@@ -44,7 +44,7 @@
   }
 
   function noServiceHtml(cta) {
-    return `<section class="group" aria-label="سرویس من">${R.emptyHtml("هنوز سرویسی ندارید.", cta)}</section>`;
+    return `<section class="group" aria-label="سرویس من">${R.emptyHtml("svc", "هنوز سرویسی ندارید.", cta)}</section>`;
   }
 
   /** The purse and the points as two figures side by side; a shop without points shows the purse alone. */

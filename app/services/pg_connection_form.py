@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
+from app.config import get_settings, normalize_pg_base_url
 from app.py_compat import TIMEOUT_ERRORS
 from app.services.numbers import to_fa_digits
 from app.services import pg_access
@@ -20,6 +22,13 @@ from app.services.setup_wizard import web_port_matches_pg_url
 AUTH_API_KEY = "api_key"
 AUTH_PASSWORD = "password"
 MIN_PG_API_KEY_LENGTH = 16
+SHORT_API_KEY = (
+    "کلید API پاسارگارد کوتاه است یا کامل نیست — پاسارگارد مقدار کامل را فقط هنگام ساخت کلید نشان می‌دهد؛ "
+    "اگر آن را ندارید یک کلید تازه بسازید."
+)
+KEY_WITHOUT_ACCESS = (
+    "این کلید API هیچ دسترسی ندارد. در پاسارگارد کلید تازه‌ای با «ارث‌بری دسترسی‌ها» بسازید و مقدار کامل آن را وارد کنید."
+)
 TRUE_WORDS = frozenset({"1", "on", "true", "yes"})
 
 
@@ -66,12 +75,18 @@ def pick_auth_method(raw: str | None, api_key_field: str | None) -> str:
     return AUTH_API_KEY if (api_key_field or "").strip() else AUTH_PASSWORD
 
 
+def checked_api_key(raw: str | None) -> str:
+    """A typed API key, cleaned; empty stays empty. PasarGuard's list shows keys shortened with ``***``."""
+    key = (raw or "").replace("\r", "").strip()
+    if key and (len(key) < MIN_PG_API_KEY_LENGTH or "*" in key):
+        raise PgConnectionError(SHORT_API_KEY)
+    return key
+
+
 def _api_key_credentials(username: str, password: str, api_key: str, saved: Mapping[str, str]) -> PgCredentials:
     if password:
         raise PgConnectionError("فقط یک روش اتصال: با کلید API، رمز پاسارگارد را خالی بگذارید.")
-    if api_key and len(api_key) < MIN_PG_API_KEY_LENGTH:
-        raise PgConnectionError("کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید.")
-    key = api_key or (saved.get("PG_API_KEY") or "").strip()
+    key = checked_api_key(api_key) or (saved.get("PG_API_KEY") or "").strip()
     if not key:
         raise PgConnectionError("کلید API پاسارگارد را وارد کنید.")
     # The saved password is dropped: one sign-in method is kept, never both.
@@ -117,6 +132,39 @@ def check_web_port(port: int, base_url: str, *, allow_same_port: object) -> None
     )
 
 
+def _key_opens_nothing(caps: Mapping[str, Any]) -> bool:
+    """A key made without inherited permissions signs in and is then refused everywhere.
+
+    An admin that reached its own limit may read the same way for a while; that is not the key's fault.
+    """
+    if caps.get("pg_is_owner") or caps.get("features") or not caps.get("role"):
+        return False
+    return not pg_access.admin_is_limited(caps.get("admin"))
+
+
+def connection_changed(credentials: PgCredentials, base_url: str, saved: Mapping[str, str]) -> bool:
+    """Whether saving these fields changes how the bot reaches or signs in to PasarGuard."""
+    kept = PgCredentials(*((saved.get(key) or "").strip() for key in ("PG_USERNAME", "PG_PASSWORD", "PG_API_KEY")))
+    return credentials != kept or base_url != normalize_pg_base_url((saved.get("PG_BASE_URL") or "").strip())
+
+
+async def verify_admin_api_key(raw: str | None, pg_username: str | None) -> str:
+    """Check a representative's or staff member's own key before it is stored; returns the cleaned key.
+
+    The key must belong to that very admin: everything done with it runs under the admin it names.
+    """
+    key = checked_api_key(raw)
+    if not key:
+        return ""
+    expected = (pg_username or "").strip()
+    if not expected:
+        raise PgConnectionError("اول ادمین پاسارگارد این حساب را مشخص کنید.")
+    owner = await verify_pg_login(PgCredentials(expected, "", key), base_url=get_settings().pg_base_url)
+    if owner.lower() != expected.lower():
+        raise PgConnectionError(f"این کلید API برای ادمین «{expected}» نیست؛ کلید همان ادمین را وارد کنید.")
+    return key
+
+
 async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
     """Sign in with the credentials before they are saved; the admin's username as the panel names it.
 
@@ -127,7 +175,8 @@ async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
             # Looked up on the module so the probe stays one replaceable seam.
             pg_access.resolve_platform_pg_capabilities(
                 username=credentials.username, password=credentials.password or None,
-                api_key=credentials.api_key or None, base_url=base_url, use_cache=False,
+                # Empty, never None: None would test the saved key instead of the given password.
+                api_key=credentials.api_key, base_url=base_url, use_cache=False,
             ),
             timeout=pg_access.PG_CHECK_TIMEOUT_SEC,
         )
@@ -143,6 +192,8 @@ async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
             f"ورود به پاسارگارد ناموفق بود: {detail}. علت محتمل: {cause}. "
             "راه حل: اعتبارنامه همان ادمین متصل در پاسارگارد را وارد کنید (لزوماً owner پاسارگارد نیست)."
         )
+    if credentials.api_key and _key_opens_nothing(caps):
+        raise PgConnectionError(KEY_WITHOUT_ACCESS)
     resolved = str(caps.get("username") or "").strip() or credentials.username
     if not resolved:
         raise PgConnectionError("نام کاربری ادمین از پاسارگارد خوانده نشد؛ آن را هم وارد کنید.")

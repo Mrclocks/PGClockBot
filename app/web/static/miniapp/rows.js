@@ -66,6 +66,8 @@
     filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
     sort: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
     shield: '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+    globe: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/>',
+    spark: '<path d="M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z"/><path d="M18.5 16v4.5M16.25 18.25h4.5"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
 
@@ -333,8 +335,26 @@
     return match ? [match[1], match[2]] : [String(text || ""), ""];
   }
 
+  const PART_TONES = ["blue", "green", "orange", "violet"];
+
+  /**
+   * A figure and what it is made of, the panel's ``share_card`` (DESIGN_SYSTEM.md §6-9): the number, one bar with the share of
+   * each part, and a row for each in the colour of its piece. ``parts``: { icon, title, sub, valueHtml, weight }.
+   */
+  function shareHtml(title, side, valueHtml, parts) {
+    const shown = (parts || []).map((part, i) => ({ ...part, tone: PART_TONES[i] || "gray", weight: Math.max(0, Number(part.weight) || 0) }));
+    if (!shown.length) return "";
+    const whole = shown.reduce((sum, part) => sum + part.weight, 0);
+    const pieces = shown.filter((part) => part.weight);
+    const words = pieces.map((part) => `${part.title} ${num(Math.round((100 * part.weight) / whole))}٪`).join("، ");
+    const bar = pieces.length ? `<span class="share-bar" role="img" aria-label="${esc(`سهم هر بخش: ${words}`)}">${pieces.map((part) => `<i class="is-${part.tone}" style="--w:${part.weight}"></i>`).join("")}</span>` : "";
+    return `<section class="card list-card share-card" aria-label="${esc(title)}">
+      <div class="share-top"><span class="sales-head"><span class="card-title">${esc(title)}</span>${side ? `<span class="muted sm">${esc(side)}</span>` : ""}</span><strong class="hero">${valueHtml}</strong>${bar}</div>
+      ${shown.map((part) => rowHtml({ tile: [part.icon, part.tone], title: part.title, sub: part.sub, valueHtml: part.valueHtml })).join("")}</section>`;
+  }
+
   root.PGMini.rows = Object.freeze({
     icon, factIcon, badge, tagsHtml, tagLineHtml, searchHtml, choicesHtml, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
-    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, switchRowHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, splitAmount,
+    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, switchRowHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, shareHtml, splitAmount,
   });
 })(typeof window === "object" ? window : globalThis);
