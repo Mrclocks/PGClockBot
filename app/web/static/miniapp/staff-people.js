@@ -218,7 +218,7 @@
 
   function planListHtml(data, serviceId) {
     return (data.plans || []).length ? R.planPickHtml(data.plans, planSizeText, "staff-move-pick", serviceId)
-      : R.emptyHtml("پلن دیگری برای این سرویس نیست.");
+      : R.emptyHtml("plans", "پلن دیگری برای این سرویس نیست.");
   }
 
   function planWaysHtml(plan, serviceId) {

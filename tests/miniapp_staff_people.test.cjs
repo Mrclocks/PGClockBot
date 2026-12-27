@@ -133,6 +133,12 @@ test("a wallet change whose answer was lost is sent again with the same key; a n
   assert.notEqual(posts(calls)[2][2].key, first.key);
 });
 
+test("a service or a representative with no other plan is told so", async () => {
+  const { env } = await boot();
+  assert.ok(env.mini.people.planListHtml({ plans: [] }, 9).includes("<p>پلن دیگری برای این سرویس نیست.</p>"));
+  assert.ok(env.mini.render.resellerPlansHtml([]).includes("<p>پلن دیگری برای تغییر نیست.</p>"));
+});
+
 test("a plan change shows the prices of the server, asks for the reason and sends the chosen payment", async () => {
   const ways = [{ way: "difference", title: "ارتقا", text: HOSTILE, amount: 300, payments: ["invoice", "wallet", "free"], lines: [], warnings: [] }];
   const plans = { wallet: 900, plans: [{ id: 2, name: HOSTILE, days: 30, gigabytes: 50, from_amount: 300, ways }] };
