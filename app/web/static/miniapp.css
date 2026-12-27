@@ -206,6 +206,18 @@
 }
 
 * { box-sizing: border-box; }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--space-2); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: color-mix(in srgb, var(--hint) 40%, transparent) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--hint) 40%, transparent) transparent; } }
+.sheet-panel { scrollbar-width: none; }
+.sheet-panel::-webkit-scrollbar { display: none; }
+
 html, body {
   margin: 0;
   min-height: 100%;
@@ -1035,7 +1047,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-head h2 { max-width: 100%; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .card { --box-bg: var(--sheet-box); }
 .sheet .card.inset { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
-.sheet-body { display: flex; flex-direction: column; gap: var(--space-2_5); padding-top: var(--space-2); }
+.sheet-panel { display: flex; flex-direction: column; gap: var(--space-2_5); padding-top: var(--space-2); }
 /* The one main button of a window is a step taller. */
 .sheet-body .btn.block { height: var(--ctl-lg); }
 
@@ -1060,7 +1072,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet.is-pop .sheet-head h2 {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
-.sheet.is-pop .sheet-body { gap: var(--space-1_5); padding-top: 0; }
+.sheet.is-pop .sheet-panel { gap: var(--space-1_5); padding-top: 0; }
 @keyframes pop-in { from { transform: translateY(12px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 .result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); text-align: center; }
 .result-eyebrow { color: var(--pop-tone); font-size: var(--fs-2); font-weight: 700; }

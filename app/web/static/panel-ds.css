@@ -51,7 +51,6 @@
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   gap: 0;
   padding: 0 var(--space-2) calc(var(--modal-save-footer-h, 0px) + var(--space-2));
-  scrollbar-gutter: auto;
 }
 /* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
    it ends 24 above the edge, so the last box does not sit on the bottom of the sheet. */

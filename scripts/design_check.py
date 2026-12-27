@@ -61,6 +61,9 @@ GLASS_HOMES = frozenset(
     f"app/web/static/{name}.css" for name in ("assistant-button", "miniapp", "panel-ds", "panel-nav-modes", "panel-rows", "toast")
 )
 
+# A box that asks for a bar of its own; the one rule for all of them is written inside ``@supports not selector(…)``.
+SCROLLBAR = re.compile(r"^(?!\s*@supports).*(?:scrollbar-width\s*:\s*(?!none)\w+|scrollbar-color\s*:)")
+
 # A Persian hint with a Latin word or a number in it, inside a left-to-right field, is drawn in the wrong order.
 MIXED_WORDS = re.compile(r"[\u0600-\u06ff].*[A-Za-z0-9@]|[A-Za-z0-9@].*[\u0600-\u06ff]")
 
@@ -70,7 +73,8 @@ SETTINGS_WINDOW = re.compile(r"\bds_modal\(\s*'[^']*\bsettings\b[^']*'")
 # Rules with no finding left anywhere: one finding in any tracked file fails the check.
 STRICT_RULES = frozenset({"modal-not-ds", "form-modal-cancel", "inline-style", "bom", "token-loop", "cell-direction", "raw-colour",
                           "raw-font-size", "raw-radius", "raw-gap", "raw-space", "list-row", "plain-upload", "raw-gradient",
-                          "raw-glass", "settings-window", "danger-in-fold", "sticky-hover", "mixed-placeholder"})
+                          "raw-glass", "settings-window", "danger-in-fold", "sticky-hover", "mixed-placeholder",
+                          "scrollbar"})
 
 RULE_HELP = {
     "modal-not-ds": "every .ui-modal also carries .ds (DESIGN_SYSTEM.md §3)",
@@ -94,6 +98,7 @@ RULE_HELP = {
     "sticky-hover": "a phone keeps :hover on what was tapped last; write it inside @media (hover: hover) and (pointer: fine) (§4)",
     "mixed-placeholder": "in a left-to-right field the hint is all Persian or all Latin; the rest goes in the label or the line under it (§9)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
+    "scrollbar": "the scrollbar is drawn once for everything; a box may only have none (scrollbar-width: none) (§4)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
 
@@ -240,6 +245,7 @@ def css_findings(source: str) -> list[Finding]:
             if not code.lstrip().startswith("@supports") and match.group(1).strip() != "none" and not match.group(1).strip().startswith("var(--")
         )
         findings.extend(Finding("raw-font-size", number, match.group(0)[:60]) for match in FONT_SIZE.finditer(code))
+        findings.extend(Finding("scrollbar", number, match.group(0)[:60]) for match in SCROLLBAR.finditer(code))
         findings.extend(Finding("important", number, code.strip()[:60]) for _ in IMPORTANT.finditer(code))
         findings.extend(Finding("layout-motion", number, match.group(0)[:60]) for match in LAYOUT_MOTION.finditer(code))
         findings.extend(
