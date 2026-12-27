@@ -1419,7 +1419,7 @@
       const data = await core.api(`/api/mini/service/${id}/plan-change`);
       if (seq !== state.sheetSeq) return;
       state.planChange = { serviceId: id, plans: data.plans || [] };
-      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("پرداخت با کیف پول غیرفعال است."));
+      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
     } catch (err) {
       setSheetBody(seq, R.errorHtml(err.message));
     }

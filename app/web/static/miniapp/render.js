@@ -759,7 +759,7 @@
 
   function planChangeListHtml(data, serviceId) {
     const plans = (data && data.plans) || [];
-    if (!plans.length) return emptyHtml("پلن بزرگ‌تری برای این سرویس نیست.");
+    if (!plans.length) return emptyHtml("plans", "پلن بزرگ‌تری برای این سرویس نیست.");
     const sid = Number(serviceId) || 0;
     return `<p class="muted sm">قیمت‌ها برای تغییر از همین حالا هستند.</p>
       <div class="plan-list">${plans.map((p) => `<button type="button" class="plan-option" data-action="plan-change-pick" data-id="${sid}" data-plan="${Number(p.id) || 0}">
