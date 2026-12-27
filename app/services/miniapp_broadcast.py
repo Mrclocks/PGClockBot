@@ -38,7 +38,7 @@ from app.services.staff_audit import actor_from_staff
 HISTORY_SHOWN = 30
 TEXT_SHOWN = 1000
 _TAG = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
-_TONES = {STATUS_FAILED: "danger", STATUS_CANCELLED: "warn"}
+_TONES = {STATUS_FAILED: "danger", STATUS_CANCELLED: "danger", **dict.fromkeys(ACTIVE_STATUSES, "warn")}
 
 
 def _words_of(row: BroadcastLog) -> str:

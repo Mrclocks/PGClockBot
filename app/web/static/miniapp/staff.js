@@ -11,7 +11,7 @@
   /* ---------- the web panel's pages ---------- */
 
   const PAGE_TILES = {
-    resellers: ["users", "orange"], plans: "plans", gift_codes: "gift", broadcast: "megaphone", nodes: "activity",
+    resellers: ["users", "orange"], plans: "plans", gift_codes: "gift", broadcast: "megaphone", nodes: "nodes",
     payment: "card", texts: "pencil", backup: "download",
   };
 
@@ -31,7 +31,7 @@
 
   /* ---------- home ---------- */
 
-  const WORK_TILES = { pending: "receipt", delivery: "alert", tickets: "chat" };
+  const WORK_TILES = { pending: "receipt", delivery: "failed", tickets: "ticket" };
   const WORK_SHOWN = 3;
 
   /** Where a waiting row leads: the screen that does the work here, else the panel's page when it has an address. */
@@ -59,16 +59,16 @@
     return listHtml("", workRowsHtml(ops), "منتظر شما") || R.emptyHtml(["check", "green"], "کاری منتظر شما نیست.");
   }
 
-  /** How many things wait for this person, for the bell. */
+  /** How many kinds of work wait for this person, for the bell: as many as the rows behind it. */
   function workCount(ops) {
-    return ((ops && ops.work) || []).reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    return ((ops && ops.work) || []).length;
   }
 
   function changeHtml(today) {
     const pct = today.change_pct == null ? NaN : Number(today.change_pct);
     if (!Number.isFinite(pct)) return "";
     if (pct === 0) return badge("برابر با دیروز");
-    return badge(`${pct > 0 ? "▲" : "▼"} ${num(Math.abs(pct))}٪ نسبت به دیروز`, pct > 0 ? "ok" : "warn");
+    return badge(`${pct > 0 ? "▲" : "▼"} ${num(Math.abs(pct))}٪ نسبت به دیروز`, pct > 0 ? "ok" : "danger");
   }
 
   /** Today's delivered sales over the last seven days; ``link`` makes the whole card the way to the report. */
@@ -122,15 +122,15 @@
   // Where each shortcut leads; one with a ``path`` is a page of the web panel.
   const SHORTCUTS = {
     receipts: { tile: "receipt", action: "finance-tab", attrs: { tab: "waiting" }, needs: "can_review" },
-    tickets: { tile: "chat", action: "customers-tab", attrs: { tab: "support" }, needs: "can_tickets" },
+    tickets: { tile: "ticket", action: "customers-tab", attrs: { tab: "support" }, needs: "can_tickets" },
     user: { tile: ["users", "blue"], action: "staff-customer-new" },
     reports: { tile: "chart", action: "finance-tab", attrs: { tab: "report" } },
-    orders: { tile: ["shop", "orange"], action: "finance-tab", attrs: { tab: "orders" } },
+    orders: { tile: "cart", action: "finance-tab", attrs: { tab: "orders" } },
     plan: { tile: "plans", action: "goto", attrs: { view: "plans" } },
     broadcast: { tile: "megaphone", action: "staff-broadcast-new" },
     gift_code: { tile: "gift", action: "staff-code-new" },
-    discount: { tile: "tag", action: "staff-discount-new" },
-    sale: { tile: "coins" }, pg_users: { tile: ["account", "cyan"] }, backup: { tile: "download" },
+    discount: { tile: "discounts", action: "staff-discount-new" },
+    sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, backup: { tile: "download" },
   };
 
   /** The tiles this person chose, in their order. */
@@ -159,10 +159,13 @@
     return listHtml("کارهای دیگر", workRowsHtml({ ...ops, work: others }));
   }
 
-  /** ``mine``: the reseller's own account rows; the platform admin buys nothing here and has none. */
-  function settingsHtml(ops, mine) {
+  /**
+   * ``mine``: the reseller's own account rows; the platform admin buys nothing here and has none. ``hereHtml``: the
+   * settings that are changed in the Mini App itself.
+   */
+  function settingsHtml(ops, mine, hereHtml) {
     const own = listHtml("حساب من", (mine || []).map((row) => rowHtml({ ...row, action: "goto" })));
-    return own + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml("gear", NO_PANEL);
+    return own + (hereHtml || "") + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml("gear", NO_PANEL);
   }
 
   root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, webPageHtml, settingsHtml });
