@@ -84,6 +84,16 @@
     return badge(`${pct > 0 ? "▲" : "▼"} ${num(Math.abs(pct))}٪ نسبت به ${before}`, pct > 0 ? "ok" : "warn");
   }
 
+  // The same drawings as in the panel's report; any other method is an online one.
+  const METHOD_ICONS = Object.freeze({ card: "card", wallet: "wallet", stars: "spark", staff_free: "gift", "—": "help" });
+
+  function methodsHtml(methods, period) {
+    const count = methods.reduce((sum, m) => sum + (Number(m.count) || 0), 0);
+    return rows.shareHtml("روش پرداخت", period, rows.figureHtml(num(count), "پرداخت"), methods.map((m) => ({
+      icon: METHOD_ICONS[m.method] || "globe", title: m.label, sub: `${num(m.count)} پرداخت · ${num(m.share_pct)}٪`, valueHtml: moneyHtml(m.amount), weight: m.amount,
+    })));
+  }
+
   function reportHtml(r) {
     const period = periodOf(r.period);
     const change = changeHtml(r.change_pct, period.before);
@@ -95,7 +105,7 @@
         { label: "سفارش", value: num(r.orders), sub: `${period.before}: ${num(r.previous_orders)}` },
         { label: "تمدید", value: num(r.renewals), sub: `${period.before}: ${num(r.previous_renewals)}` },
       ], "تعداد")
-      + listHtml("روش پرداخت", (r.methods || []).map((m) => rowHtml({ title: m.label, valueHtml: moneyHtml(m.amount), fact: true })));
+      + methodsHtml(r.methods || [], period.label);
   }
 
   function moreHtml(action, name, label, isBusy) {

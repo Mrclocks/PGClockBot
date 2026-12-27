@@ -438,7 +438,7 @@
   /** One card per choice; the mark and the accent outline say which is chosen. ``customOffers`` come after the plans. */
   function planOptionsHtml(plans, selectedId, customOffers) {
     const offers = customOffers || [];
-    if ((!plans || !plans.length) && !offers.length) return emptyHtml("پلنی برای خرید فعال نیست.");
+    if ((!plans || !plans.length) && !offers.length) return emptyHtml("plans", "پلنی برای خرید فعال نیست.");
     return `<div class="plan-cards" role="radiogroup" aria-label="پلن‌ها">${(plans || []).map((p) => {
       const id = Number(p.id) || 0;
       return planCardHtml({
@@ -655,7 +655,7 @@
   }
 
   function buyConfirmHtml(plan) {
-    if (!plan) return emptyHtml("پلن انتخاب نشده است.");
+    if (!plan) return emptyHtml("plans", "پلن انتخاب نشده است.");
     const pid = Number(plan.id) || 0;
     const confirmLabel = plan.is_trial ? "تأیید و دریافت سرویس تست" : "تأیید و پرداخت از کیف پول";
     return `${listHtml("", [
@@ -717,7 +717,7 @@
 
   function renewPlansHtml(plans, serviceId) {
     const list = (plans || []).filter((p) => !p.is_trial);
-    if (!list.length) return emptyHtml("پلنی برای تمدید فعال نیست.");
+    if (!list.length) return emptyHtml("refresh", "پلنی برای تمدید فعال نیست.");
     return `<p class="muted sm">پلن تمدید را انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       <div class="plan-list">${list.map((p) => renewPlanButton(p, serviceId)).join("")}</div>`;
   }
@@ -737,12 +737,12 @@
   /** The service's own plan first, then the shop's categories (and «سایر»), like the bot. */
   function renewChoicesHtml(data, serviceId) {
     const d = data || {};
-    if (d.unavailable) return emptyHtml(d.unavailable);
+    if (d.unavailable) return emptyHtml("refresh", d.unavailable);
     const suggested = renewSuggestionHtml(d.suggestion, serviceId);
     if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId);
     const categories = (d.categories || []).filter((c) => (c.plans || []).length);
     const other = d.other || [];
-    if (!d.current && !categories.length && !other.length) return emptyHtml("پلنی برای تمدید فعال نیست.");
+    if (!d.current && !categories.length && !other.length) return emptyHtml("refresh", "پلنی برای تمدید فعال نیست.");
     const buttons = categories.map((c) => renewCategoryButton(serviceId, String(Number(c.id) || 0), c.name, c.plans.length, c.description));
     if (other.length) buttons.push(renewCategoryButton(serviceId, OTHER_CATEGORY, "سایر", other.length));
     return `${suggested}<p class="muted sm">پلن فعلی را تمدید کنید یا از دسته‌ها پلن دیگری انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
@@ -798,7 +798,7 @@
   }
 
   function addonPacksHtml(packs, serviceId) {
-    if (!packs || !packs.length) return emptyHtml("بسته‌ای برای خرید فعال نیست.");
+    if (!packs || !packs.length) return emptyHtml("plus", "بسته‌ای برای خرید فعال نیست.");
     const sid = Number(serviceId) || 0;
     return `<p class="muted sm">بسته را انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       <div class="plan-list">${packs.map((p) => `<button type="button" class="plan-option" data-action="preview-addon" data-id="${sid}" data-pack="${Number(p.id) || 0}">
@@ -882,7 +882,7 @@
   function reservationHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const d = data || {};
-    if (!d.offered) return emptyHtml(d.message || "رزرو بسته برای این سرویس فعال نیست.");
+    if (!d.offered) return emptyHtml("timer", d.message || "رزرو بسته برای این سرویس فعال نیست.");
     const r = d.reservation;
     if (r) {
       const warning = r.other_category ? `<p class="muted sm">${esc(d.other_category_warning || "")}</p>` : "";
@@ -899,7 +899,7 @@
         <button type="button" class="btn ghost block" data-action="automation" data-id="${sid}">${icon("auto", 18)}تمدید خودکار</button>`;
     }
     const plans = Array.isArray(d.plans) ? d.plans : [];
-    if (!plans.length) return emptyHtml("پلنی برای رزرو این سرویس در دسترس نیست.");
+    if (!plans.length) return emptyHtml("timer", "پلنی برای رزرو این سرویس در دسترس نیست.");
     return `<p class="muted sm">${esc(RESERVATION_NOTE)}</p>
       ${listHtml("", plans.map((p) => rowHtml({
         title: p.name, sub: p.other_category ? "دستهٔ دیگر" : "", valueHtml: moneyHtml(p.price), action: "reservation-pick", attrs: { id: sid, plan: Number(p.id) || 0 },
@@ -940,7 +940,7 @@
   function linkResetHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const offer = data || {};
-    if (!offer.offered) return emptyHtml("تغییر لینک برای این سرویس فعال نیست.");
+    if (!offer.offered) return emptyHtml("link", "تغییر لینک برای این سرویس فعال نیست.");
     const left = Math.max(Number(offer.left) || 0, 0);
     const note = `<p class="sm" role="alert">${esc(LINK_RESET_NOTE)}</p>`;
     if (!left) return `${note}<p class="muted sm">سقف تغییر لینک این سرویس در ۳۰ روز گذشته پر شده است.</p>`;
@@ -955,7 +955,7 @@
   function emergencyHtml(data, serviceId) {
     const sid = Number(serviceId) || 0;
     const offer = data || {};
-    if (!offer.offered) return emptyHtml("سرویس اضطراری برای این سرویس فعال نیست.");
+    if (!offer.offered) return emptyHtml("alert", "سرویس اضطراری برای این سرویس فعال نیست.");
     const price = Number(offer.price) || 0;
     const cost = price > 0 ? `هزینه: ${esc(money(price))}، هنگام تأیید از کیف پول.` : "رایگان.";
     return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت می‌گیرید تا بتوانید تمدید کنید. ${cost}</p>
@@ -1009,7 +1009,7 @@
 
   /** The customer's orders, newest first; ``hasMore`` adds the button for the next older page. */
   function ordersHtml(items, hasMore) {
-    if (!items || !items.length) return emptyHtml("هنوز سفارشی ثبت نکرده‌اید.");
+    if (!items || !items.length) return emptyHtml("receipt", "هنوز سفارشی ثبت نکرده‌اید.");
     const rows = items.map((o) => {
       const title = [o.kind, o.plan_name].filter(Boolean).join(" ");
       const state = o.status === "delivered" ? "" : badge(o.status_text, ORDER_TONES[o.status] || "");
@@ -1036,7 +1036,7 @@
   function topupFormHtml(options) {
     const methods = (options && options.methods) || [];
     if (!methods.length) {
-      return emptyHtml(options && options.bot_only
+      return emptyHtml("wallet", options && options.bot_only
         ? "شارژ کیف پول فعلاً فقط از داخل ربات ممکن است."
         : "روش شارژی فعال نیست.");
     }
@@ -1073,6 +1073,34 @@
       ${factIcon(label)}<span class="row-text"><span class="row-title">${esc(label)}</span></span><span class="row-value"><bdi dir="ltr">${esc(value)}</bdi></span><span class="btn ghost sm copy-cap">${icon("copy", 16)}<span>کپی</span></span></button>`;
   }
 
+  // A longer code takes the smaller size of the ticket.
+  const LONG_CODE = 12;
+
+  function copyPillHtml() {
+    return `<span class="shape-copy copy-cap">${icon("copy", 16)}<span>کپی</span></span>`;
+  }
+
+  /** The card to pay to, drawn as a card: a touch anywhere on it copies the number (shapes.css). */
+  function bankCardHtml(number, holder) {
+    const value = String(number || "").trim();
+    if (!value) return "";
+    // An account number with letters in it stays as the shop wrote it.
+    const isCard = !/[^\d۰-۹٠-٩\s-]/.test(value);
+    const { bankOf, inFours } = root.PGBanks;
+    return `<button type="button" class="bank-card" data-action="copy-value" data-value="${esc(value)}" aria-label="کپی شمارهٔ کارت ${esc(value)}${holder ? `، به نام ${esc(holder)}` : ""}">
+      <span><bdi>${esc(isCard ? bankOf(value) : "شمارهٔ حساب")}</bdi>${copyPillHtml()}</span>
+      <span class="bank-card-number">${esc(isCard ? inFours(value) : value)}</span>
+      <span><bdi>${esc(holder || "")}</bdi></span></button>`;
+  }
+
+  /** A discount code as a ticket: the code on one side, what it gives on the other; a touch copies the code. */
+  function codeTicketHtml(code, percent) {
+    const gives = Number(percent) > 0 ? `<b>${esc(num(percent))}٪</b><small>تخفیف</small>` : icon("tag", 28);
+    return `<button type="button" class="ticket" data-action="copy-value" data-value="${esc(code)}" aria-label="کپی کد تخفیف ${esc(code)}">
+      <span class="ticket-main"><small>کد تخفیف</small><b${String(code).length > LONG_CODE ? ' class="is-long"' : ""}>${esc(code)}</b>${copyPillHtml()}</span>
+      <span class="ticket-side">${gives}</span></button>`;
+  }
+
   const RECEIPT_WANTS = { photo: "تصویر رسید", any: "تصویر رسید یا متن آن", both: "تصویر رسید و متن آن" };
 
   /** ``mode``: photo, any (a photo, a text or both) or both (the photo and the text). */
@@ -1093,7 +1121,7 @@
 
   /** What to pay and where, by payment method: rows of figures to copy, and what is said or pressed under them. */
   const TOPUP_FACTS = {
-    card: (t) => [copyRow("شمارهٔ کارت", t.card_number || ""), t.card_holder && rowHtml({ title: "به نام", value: t.card_holder, fact: true })],
+    card: () => [],
     gateway: (t) => [rowHtml({ title: "پرداخت از طریق", value: t.gateway_name || "درگاه", fact: true })],
     crypto: (t) => [
       t.crypto_amount && copyRow(`مقدار ${t.crypto_asset || ""}`.trim(), t.crypto_amount),
@@ -1121,9 +1149,9 @@
 
   function topupPayHtml(t) {
     const facts = TOPUP_FACTS[t.method] ? TOPUP_FACTS[t.method](t) : [];
-    return `${listHtml("", [
-      rowHtml({ title: "مبلغ", valueHtml: moneyHtml(t.atlas_total || t.amount), fact: true }),
-      t.atlas_card && copyRow("شمارهٔ کارت", t.atlas_card), ...facts,
+    const card = t.method === "card" ? bankCardHtml(t.card_number, t.card_holder) : bankCardHtml(t.atlas_card);
+    return `${card}${listHtml("", [
+      rowHtml({ title: "مبلغ", valueHtml: moneyHtml(t.atlas_total || t.amount), fact: true }), ...facts,
       rowHtml({ title: "شمارهٔ پرداخت", value: num(t.payment_id), fact: true }),
     ], "مشخصات پرداخت")}
       ${topupStepsHtml(t)}
@@ -1168,7 +1196,7 @@
     });
     return `${faqHtml(data && data.faq)}
       <section class="group" aria-label="پشتیبانی">${intro}</section>
-      ${rows.length ? listHtml("تیکت‌های من", rows) : groupHtml("تیکت‌های من", emptyHtml("هنوز تیکتی ندارید."))}
+      ${rows.length ? listHtml("تیکت‌های من", rows) : groupHtml("تیکت‌های من", emptyHtml("chat", "هنوز تیکتی ندارید."))}
       ${listHtml("راه‌های دیگر", [
         ...contacts.map((c, i) => rowHtml({ title: `گفتگو با ${c.title}`, action: "open-contact", attrs: { index: i } })),
         rowHtml({ title: "وضعیت سرورها", action: "goto", attrs: { view: "servers" } })])}`;
@@ -1180,7 +1208,7 @@
   function deskListHtml(items, hasMore, tab) {
     const seg = tabsHtml(DESK_TABS.map(([id, label]) => ({ id, label })), tab, "desk-tab", "فهرست تیکت‌ها");
     if (!items || !items.length) {
-      return seg + emptyHtml(tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.");
+      return seg + emptyHtml(tab === "answered" ? "chat" : ["check", "green"], tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.");
     }
     const rows = items.map((t) => rowHtml({
       title: t.subject, subHtml: `<bdi dir="auto">${esc(t.customer)}</bdi> · <bdi>#${esc(num(t.id))}</bdi>`,
@@ -1284,7 +1312,7 @@
   }
 
   function guideListHtml(guides, serviceId) {
-    if (!guides || !guides.length) return emptyHtml("هنوز آموزشی تعریف نشده است.");
+    if (!guides || !guides.length) return emptyHtml("book", "هنوز آموزشی تعریف نشده است.");
     const sid = Number(serviceId) || 0;
     return `<p class="lead">برنامهٔ دستگاه خود را انتخاب کنید.</p>
       ${listHtml("", guides.map((g) => rowHtml({
@@ -1531,7 +1559,7 @@
         <span class="result-eyebrow">${eyebrow}</span>
         <strong class="result-title">${esc(faDigits(title))}</strong>
         <span class="result-chips">${chips}</span></div>
-      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
+      ${res.discount_code ? rewardCodeHtml(res.discount_code, res.prize_type === "discount_percent" ? res.prize_value : 0) : ""}
       ${wheelGiftHtml(res, gift)}
       ${again}${close}`;
   }
@@ -1591,7 +1619,7 @@
   /** Which service the gift goes on; a confirmation follows the tap. */
   function giftServicePickerHtml(gift, services) {
     if (!services || !services.length) {
-      return emptyHtml(`سرویسی ندارید که این هدیه را بپذیرد (سرویس فعال با حجم و زمان محدود). تا ${core.formatDate(gift.expires_at) || "پایان مهلت"} فرصت دارید.`);
+      return emptyHtml("svc", `سرویسی ندارید که این هدیه را بپذیرد (سرویس فعال با حجم و زمان محدود). تا ${core.formatDate(gift.expires_at) || "پایان مهلت"} فرصت دارید.`);
     }
     return `<p class="muted sm"><bdi>${esc(faDigits(gift.label))}</bdi> به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
       <div class="plan-list">${services.map((s) => `<button type="button" class="plan-option" data-action="apply-gift" data-id="${Number(gift.id) || 0}" data-service="${Number(s.id) || 0}">
@@ -1603,7 +1631,7 @@
 
   /** Published server checks, as the shop's staff chose to show them; never a probe started from here. */
   function serversHtml(items, hasMore) {
-    if (!items || !items.length) return emptyHtml("وضعیت سرورها هنوز منتشر نشده است.");
+    if (!items || !items.length) return emptyHtml("activity", "وضعیت سرورها هنوز منتشر نشده است.");
     const rows = items.map((s) => rowHtml({
       title: s.name, dir: "auto", word: s.label || "نامعلوم", wordTone: SERVER_TONES[s.status],
       sub: (s.checked_at ? `آخرین بررسی ${core.formatDateTime(s.checked_at)}` : "هنوز بررسی نشده") + (s.stale ? " · ممکن است قدیمی باشد" : ""),
@@ -1625,12 +1653,12 @@
       + code + clubReferralHtml(club.referral) + clubHistoryHtml(history.items, history.hasMore);
   }
 
-  function rewardCodeHtml(code) {
-    return `${listHtml("", [copyRow("کد تخفیف", code)], "کد تخفیف")}<p class="foot">هنگام خرید سرویس، کد را در بخش «کد تخفیف» وارد کنید.</p>`;
+  function rewardCodeHtml(code, percent) {
+    return `${codeTicketHtml(code, percent)}<p class="foot">هنگام خرید سرویس، کد را در بخش «کد تخفیف» وارد کنید.</p>`;
   }
 
   function rewardServicePickerHtml(reward, services) {
-    if (!services || !services.length) return emptyHtml("برای این جایزه سرویس فعالی ندارید.");
+    if (!services || !services.length) return emptyHtml("svc", "برای این جایزه سرویس فعالی ندارید.");
     return `<p class="muted sm">${esc(rewardValueText(reward))} به کدام سرویس اضافه شود؟ هزینه: ${esc(pointsText(reward.cost))}</p>
       <div class="plan-list">${services.map((s) => `<button type="button" class="plan-option" data-action="redeem-reward-service" data-id="${Number(reward.id) || 0}" data-service="${Number(s.id) || 0}">
         <span class="plan-meta"><strong dir="ltr">${esc(s.name)}</strong></span>${icon("chevron", 16)}
@@ -1667,7 +1695,7 @@
 
   /** The reasons a reviewer can reject receipt ``id`` with; the customer reads the second line. */
   function rejectReasonsHtml(id, reasons) {
-    if (!reasons || !reasons.length) return emptyHtml("دلیلی برای رد تعریف نشده است.");
+    if (!reasons || !reasons.length) return emptyHtml("receipt", "دلیلی برای رد تعریف نشده است.");
     return `<p class="muted sm">دلیل را انتخاب کنید؛ خط دوم هر دلیل برای مشتری فرستاده می‌شود.</p>
       <div class="plan-list">${reasons.map((r) => `<button type="button" class="plan-option" data-action="review-reject-with" data-id="${Number(id) || 0}" data-ref="${esc(r.ref)}">
         <span class="plan-meta"><strong dir="auto">${esc(r.title)}</strong><span class="muted sm" dir="auto">${esc(r.customer_text)}</span></span>${icon("chevron", 16)}
@@ -1678,8 +1706,9 @@
     return `<div class="card list-card loading" aria-busy="true" aria-label="در حال بارگذاری">${'<div class="skeleton"><i></i><i></i></div>'.repeat(Number(rows) || 3)}</div>`;
   }
 
-  function emptyHtml(message, cta) {
-    return `<div class="empty">${icon("svc", 28)}<p>${esc(message)}</p>${cta ? `<button type="button" class="btn" data-action="goto" data-view="${esc(cta.view)}">${icon("next", 18)}${esc(cta.label)}</button>` : ""}</div>`;
+  /** ``tile``: the icon of what is missing, in the colour that section has everywhere, or [icon, colour]. */
+  function emptyHtml(tile, message, cta) {
+    return `<div class="empty">${tileHtml(tile)}<p>${esc(message)}</p>${cta ? `<button type="button" class="btn" data-action="goto" data-view="${esc(cta.view)}">${icon("next", 18)}${esc(cta.label)}</button>` : ""}</div>`;
   }
 
   /** ``opts.label`` renames the action button; ``opts.code`` is shown small for support. */

@@ -1,8 +1,10 @@
 /* Things drawn as what they are (DESIGN_SYSTEM.md §6-7): the bank card money is sent to, the ticket of a gift code, the paper of a
-   receipt and the medal of a club level. Loaded only by the pages that show one. */
+   receipt and the medal of a club level. Loaded only by the pages that show one,
+   and by the Mini App; the two number the large text sizes differently, so a shape keeps its own. */
 :root {
   --shape-ink: #fff; --shape-pane: rgb(255 255 255 / 0.2); --shape-line: rgb(255 255 255 / 0.45); --shape-cut: #000;
   --bank-h: 188px; --ticket-h: 164px; --ticket-side: 116px; --ticket-notch: 11px; --shape-max: 420px;
+  --shape-number: 22px; --shape-code: 28px; --shape-copy-h: 34px;
   --bank-a: #7b3ff2; --bank-b: #0a6fe0; --bank-c: #b92fc6; --bank-d: #2a35c9;
   --ticket-a: #c42bdc; --ticket-b: #4a3be0; --ticket-d: #7a2ad0;
   --shape-off-a: #5b6478; --shape-off-b: #4a5a78; --shape-off-d: #454b5e;
@@ -25,10 +27,15 @@
 .bank-card.is-off::before { background: radial-gradient(70% 70% at 10% 5%, var(--shape-off-a), transparent), radial-gradient(80% 70% at 95% 10%, var(--shape-off-b), transparent); }
 .bank-card > span { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3); font-weight: 600; line-height: 1.5; }
 .bank-card > span > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-card > .bank-card-number { justify-content: center; direction: ltr; font-size: var(--fs-5); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+.bank-card > .bank-card-number { justify-content: center; direction: ltr; font-size: var(--shape-number); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
 @media (max-width: 374px) { .bank-card > .bank-card-number { font-size: var(--fs-4); } }
 .bank-card-pill { flex: none; padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--shape-pane); font-size: var(--fs-2); }
 .bank-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* «کپی» on a card or a ticket whose touch copies what is written on it. */
+.shape-copy {
+  display: inline-flex; align-items: center; align-self: flex-start; gap: var(--space-0); box-sizing: border-box; height: var(--shape-copy-h); padding: 0 var(--space-1_5);
+  border-radius: var(--control-radius); background: var(--shape-pane); font-size: var(--fs-2); font-weight: 600; pointer-events: none;
+}
 
 /* ---- A ticket: what it is and its code, the notch line, what it gives ---- */
 .ticket {
@@ -42,11 +49,15 @@
 .ticket.is-off::before { background: radial-gradient(70% 80% at 90% 0, var(--shape-off-a), transparent), radial-gradient(80% 80% at 10% 100%, var(--shape-off-b), transparent); }
 .ticket small { font-size: var(--fs-2); font-weight: 600; line-height: 1.5; }
 .ticket-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2); }
-.ticket-main > b { direction: ltr; text-align: right; font-size: var(--fs-6); line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere; }
+.ticket-main > b { direction: ltr; text-align: right; font-size: var(--shape-code); line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere; }
 .ticket-main > b.is-long { font-size: var(--fs-4); }
+@media (max-width: 374px) { .ticket-main > b { font-size: var(--fs-4); } }
 .ticket-side { flex: none; box-sizing: border-box; width: var(--ticket-side); margin: var(--space-2) 0; padding: 0 var(--space-1); display: grid; place-content: center; border-inline-start: 2px dashed var(--shape-line); text-align: center; }
-.ticket-side > b { font-size: var(--fs-6); line-height: 1.3; }
+.ticket-side > b { font-size: var(--shape-code); line-height: 1.3; }
 .ticket-side > b.is-long { font-size: var(--fs-4); }
+
+button.ticket { padding: 0; border: 0; font: inherit; text-align: start; cursor: pointer; }
+button.ticket:focus-visible { outline: 2px solid var(--shape-ink); outline-offset: -6px; }
 
 /* ---- A receipt: paper torn along its foot ---- */
 .paper {
