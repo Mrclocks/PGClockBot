@@ -1,12 +1,10 @@
-/* The plans page shows one kind at a time (?tab=resellers, categories, packs; user plans without it). This tells the
+/* The plans page shows one kind at a time (?tab=resellers, packs; user plans without it). This tells the
    add-plan button what a new plan starts as, and takes a redirect to the kind it is about. */
 (function (root) {
   'use strict';
 
   var RESELLER_HASH_KINDS = {
     '#reseller-plans': 'fixed',
-    '#reseller-plans-fixed': 'fixed',
-    '#reseller-plans-payg': 'payg',
     '#reseller-plans-addons': 'addon_volume'
   };
 
@@ -41,7 +39,6 @@
   var panel = target && target.closest('[data-plans-panel]');
   if (!panel || !panel.hidden) return;
   var url = new URL(root.location.href);
-  url.searchParams.delete('categories');
   url.searchParams.set('tab', panel.getAttribute('data-plans-panel'));
   root.location.replace(url.pathname + url.search + url.hash);
 })(typeof window !== 'undefined' ? window : globalThis);

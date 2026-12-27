@@ -105,6 +105,7 @@ class BulkUiContractTests(unittest.TestCase):
             "reseller_applications.html": "/resellers/applications/bulk-action",
             "resellers.html": "/resellers/bulk-action",
             "plans.html": "/plans/bulk-action",
+            "_reseller_plan_board.html": "/resellers/plans/bulk-action",
             "broadcast.html": "/broadcast/history/bulk-action",
             "pg_users.html": "/pg/users/bulk-action",
             "pg_hosts.html": "/pg/hosts/bulk-action",
@@ -120,8 +121,6 @@ class BulkUiContractTests(unittest.TestCase):
             self.assertIn("data-bulk-ops", src, msg=name)
         tickets = (ROOT / "app/web/templates/tickets.html").read_text(encoding="utf-8")
         self.assertIn("/tickets/panel/bulk-action", tickets)
-        plans = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        self.assertIn("/resellers/plans/bulk-action", plans)
         gift_codes = (ROOT / "app/web/templates/gift_codes.html").read_text(encoding="utf-8")
         self.assertIn("/plans/gift-codes/bulk-action", gift_codes)
         self.assertIn("data-bulk-select", gift_codes)

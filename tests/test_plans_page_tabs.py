@@ -1,16 +1,18 @@
-"""The plans page shows user plans, reseller plans, categories and packs in tabs under the page header."""
+"""The plans page shows user plans, reseller plans and packs in tabs under the page header."""
 import re
 import unittest
 from types import SimpleNamespace as NS
 
 from app.api.app import templates
+from app.services.plan_category_board import build_plan_board
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 
 
-def render(*, admin: bool, tab: str | None = None, **params: str) -> str:
+def render(*, admin: bool, tab: str | None = None, plans_: list | None = None, board=None, **params: str) -> str:
     request = NS(url=NS(path="/plans"), query_params=({"tab": tab} if tab else {}) | params, state=NS(), cookies={}, headers={})
     return templates.env.get_template("plans.html").render(
-        request=request, staff={"role": "admin"}, is_platform_admin=admin, values={}, plans=[], reseller_plans=[],
+        request=request, staff={"role": "admin"}, is_platform_admin=admin, values={}, plans=[], reseller_plans=plans_ or [],
+        reseller_plan_board=board,
         csp_nonce="n", csrf_token="T", pg_limit_cards=[], service_addon_packs=[],
         trial_placement_labels=TRIAL_PLACEMENT_LABELS,
     )
@@ -56,21 +58,32 @@ class PlansPageTabsTests(unittest.TestCase):
             self.assertNotIn("hidden", panel_tag(html, "users"))
             self.assertNotIn('id="reseller-plans"', html)
 
-    def test_categories_and_packs_are_tabs_of_their_own(self):
+    def test_packs_are_a_tab_of_their_own(self):
         for admin in (True, False):
-            for tab in ("categories", "packs"):
-                html = render(admin=admin, tab=tab)
-                self.assertNotIn("hidden", panel_tag(html, tab))
-                self.assertIn("hidden", panel_tag(html, "users"))
-        html = render(admin=True)
-        users = html.index('data-plans-panel="users"')
-        self.assertGreater(html.index('id="plan-categories"'), html.index('data-plans-panel="categories"'))
-        self.assertGreater(html.index('id="user-service-addons"'), html.index('data-plans-panel="packs"'))
-        self.assertGreater(html.index('id="plan-categories"'), users)
+            html = render(admin=admin, tab="packs")
+            self.assertNotIn("hidden", panel_tag(html, "packs"))
+            self.assertIn("hidden", panel_tag(html, "users"))
 
-    def test_the_old_categories_address_opens_the_categories_tab(self):
-        html = render(admin=True, categories="1")
-        self.assertNotIn("hidden", panel_tag(html, "categories"))
+    def test_categories_have_no_tab_and_the_old_address_opens_the_user_plans(self):
+        html = render(admin=True, tab="categories")
+        self.assertIsNone(panel_tag(html, "categories"))
+        self.assertNotIn("hidden", panel_tag(html, "users"))
+
+    def test_each_list_adds_categories_of_its_own_kind(self):
+        openers = re.findall(r'data-category-new data-category-for="(\w+)"', render(admin=True))
+        self.assertEqual(openers, ["users", "resellers"])
+        self.assertEqual(re.findall(r'data-category-new data-category-for="(\w+)"', render(admin=False)), ["users"])
+
+    def test_packages_stand_under_their_category(self):
+        plan = NS(id=3, name="<b>x</b>", category_id=5, price=0, plan_kind="subscription", billing_mode="payg", is_system=False,
+                  is_active=True, price_per_gb=1500, included_gb=0, duration_days=0)
+        category = NS(id=5, name="طلایی", audience="resellers", is_active=True, sort_order=0, button_style=None, description=None)
+        html = render(admin=True, tab="resellers", plans_=[plan], board=build_plan_board([plan], [category], audience="resellers"))
+        board = html[html.index('id="reseller-category-board"'):]
+        self.assertLess(board.index('id="plan-cat-5"'), board.index("&lt;b&gt;x"))
+        self.assertIn('data-plan-audience="resellers" data-plan-kind="fixed" data-plan-category="5"', board)
+        self.assertIn("مصرفی", board)
+        self.assertNotIn("پلن دلخواه در این دسته", board[:board.index("</tbody>")])
 
     def test_the_tab_script_is_loaded_with_the_csp_nonce(self):
         self.assertIn('plans-tabs.js?v=', render(admin=True))

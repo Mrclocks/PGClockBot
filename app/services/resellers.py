@@ -939,6 +939,8 @@ async def make_reseller(
     return profile
 
 
+# Packs of extra volume or users that a representative adds to its package; any other kind is a package.
+PACK_PLAN_KINDS = frozenset({"addon_volume", "addon_users"})
 OPEN_APPLICATION_STATUSES = frozenset(
     {
         ResellerApplicationStatus.PENDING_PAYMENT.value,

@@ -99,6 +99,7 @@
     try {
       var body = new FormData();
       body.append('name', name);
+      body.append('audience', field.getAttribute('data-plan-category-field') || 'users');
       var style = field.querySelector('[data-plan-category-new-style]');
       body.append('button_style', style && style.value != null ? style.value : 'inherit');
       var res = await root.panelFetch(QUICK_URL, { method: 'POST', body: body });
@@ -134,17 +135,19 @@
     var startIn = event.target.closest('[data-plan-category]');
     if (startIn) {
       var id = startIn.getAttribute('data-plan-category');
-      var selectId = startIn.getAttribute('data-plan-kind') === 'custom' ? 'ucp-place' : 'user-plan-category';
+      var isForResellers = startIn.getAttribute('data-plan-audience') === 'resellers';
+      var selectId = startIn.getAttribute('data-plan-kind') === 'custom' ? 'ucp-place'
+        : isForResellers ? 'reseller-plan-category' : 'user-plan-category';
       root.setTimeout(function () {
         var select = doc.getElementById(selectId);
         if (select && Array.prototype.some.call(select.options, function (o) { return o.value === id; })) pick(select, id);
       }, 0);
       return;
     }
-    // Opened from the plans list, the category form returns there after saving; from the categories tab, to that tab.
-    var opener = event.target.closest('[data-modal-open="modal-plan-categories"]');
-    var back = doc.getElementById('plan-category-back');
-    if (opener && back) back.value = opener.getAttribute('data-category-back') === 'list' ? 'list' : '';
+    // The list the category window is opened from says whose plans the category is for.
+    var opener = event.target.closest('[data-category-for]');
+    var audience = doc.getElementById('plan-category-audience');
+    if (opener && audience) audience.value = opener.getAttribute('data-category-for');
     // «دستهٔ جدید» / «ساخت دسته»: the categories modal starts as an empty «add» form even after an edit.
     if (event.target.closest('[data-category-new]')) {
       root.setTimeout(function () {

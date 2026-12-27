@@ -110,7 +110,7 @@ class PlansPageTemplateOnlyTests(unittest.TestCase):
         })
         ctx = {
             "staff": OWNER_PRINCIPAL, "plans": [], "plan_categories": [], "plan_category_map": {},
-            "service_addon_packs": [], "category_linked_plans": {}, "values": {}, "reseller_plans": [],
+            "service_addon_packs": [], "values": {}, "reseller_plans": [],
             "templates": [{"id": 10, "name": "Monthly"}], "groups": [{"id": 1, "name": "<b>Main</b>"}],
             "gift_codes": [], "is_platform_admin": True, "trial_placement_labels": TRIAL_PLACEMENT_LABELS,
             "pg_template_only": template_only, "role_blocked_plans": blocked,

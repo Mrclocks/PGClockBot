@@ -20,7 +20,11 @@ from app.db.models import Plan
 from app.services.category_sales import CUSTOM_POSITIONS
 from app.services.category_sales_admin import category_sales_rows, tier_rows
 from app.services.custom_plan_places import custom_plan_board
-from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
+from app.services.plan_category_impact import (
+    category_delete_confirms,
+    reseller_category_delete_confirms,
+    uncategorized_plans_notice,
+)
 from app.services.plan_form_options import apply_plan_form_options, resolve_plan_form_options
 from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
@@ -114,6 +118,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         if is_platform_admin(staff):
             from app.services.resellers import (
                 FEATURE_PERMS,
+                PACK_PLAN_KINDS,
                 ensure_current_capacity_reseller_plan,
                 list_reseller_plans,
             )
@@ -153,7 +158,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         plan_category_tones: dict = {}
         plan_category_map: dict = {}
         reseller_plan_category_map: dict = {}
-        category_linked_plans: dict = {}
+        reseller_plan_board = None
+        reseller_category_tones: dict = {}
+        reseller_category_delete_texts: dict = {}
         category_delete_texts: dict = {}
         uncategorized_notice = None
         service_addon_packs: list = []
@@ -161,8 +168,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         sales_rows: dict = {}
         try:
             from app.services.plan_categories import (
+                AUDIENCE_RESELLERS,
                 category_map_for_plans,
-                category_plans_map,
                 list_categories,
             )
             from app.services.plan_category_board import build_plan_board, category_tones
@@ -180,13 +187,17 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 plan_category_map = await category_map_for_plans(
                     session, staff, sale_plans
                 )
+                if is_platform_admin(staff):
+                    packages = [p for p in reseller_plans if p.plan_kind not in PACK_PLAN_KINDS]
+                    reseller_plan_board = build_plan_board(
+                        packages, plan_categories, ui=values, audience=AUDIENCE_RESELLERS
+                    )
+                    reseller_category_tones = category_tones(plan_categories, values, audience=AUDIENCE_RESELLERS)
+                    reseller_category_delete_texts = await reseller_category_delete_confirms(session, plan_categories)
                 if reseller_plans:
                     reseller_plan_category_map = await category_map_for_plans(
                         session, staff, reseller_plans
                     )
-                category_linked_plans = await category_plans_map(
-                    session, staff, plan_categories
-                )
                 sales_rows = await category_sales_rows(session, [v.category for v in custom_board.by_category.values()])
                 service_addon_packs = await list_packs(session, staff)
                 if service_addon_packs:
@@ -237,7 +248,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "plan_category_tones": plan_category_tones,
                 "plan_category_map": plan_category_map,
                 "reseller_plan_category_map": reseller_plan_category_map,
-                "category_linked_plans": category_linked_plans,
+                "reseller_plan_board": reseller_plan_board,
+                "reseller_category_tones": reseller_category_tones,
+                "reseller_category_delete_texts": reseller_category_delete_texts,
                 "category_delete_texts": category_delete_texts,
                 "uncategorized_notice": uncategorized_notice,
                 "service_addon_packs": service_addon_packs,

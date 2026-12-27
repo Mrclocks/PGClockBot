@@ -657,10 +657,10 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .filter-menu-list small { margin-inline-start: auto; padding-inline-start: var(--space-1_5); color: var(--muted-fg); font-size: var(--fs-2); }
 
 /* Plans: a row's circle takes the colour of its category. */
-#plan-category-board > tr[data-tone="primary"] { --mark-tone: var(--info); }
-#plan-category-board > tr[data-tone="success"] { --mark-tone: var(--ok); }
-#plan-category-board > tr[data-tone="danger"] { --mark-tone: var(--destructive); }
-#plan-category-board > tr:is([data-tone="primary"], [data-tone="success"], [data-tone="danger"]) .table-bulk-check[data-mark]:not(:checked) {
+:is(#plan-category-board, #reseller-category-board) > tr[data-tone="primary"] { --mark-tone: var(--info); }
+:is(#plan-category-board, #reseller-category-board) > tr[data-tone="success"] { --mark-tone: var(--ok); }
+:is(#plan-category-board, #reseller-category-board) > tr[data-tone="danger"] { --mark-tone: var(--destructive); }
+:is(#plan-category-board, #reseller-category-board) > tr:is([data-tone="primary"], [data-tone="success"], [data-tone="danger"]) .table-bulk-check[data-mark]:not(:checked) {
   background: color-mix(in srgb, var(--mark-tone) 22%, transparent);
   color: color-mix(in srgb, var(--mark-tone) 70%, var(--foreground));
 }

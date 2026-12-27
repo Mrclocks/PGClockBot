@@ -20,6 +20,7 @@ from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT
 from app.services.representative_role import role_from_form
 from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
 from app.services.resellers import (
+    PACK_PLAN_KINDS,
     DEFAULT_FEATURE_PERMS,
     FEATURE_PERMS,
     parse_perms,
@@ -46,7 +47,7 @@ def _parse_plan_kind(form) -> str:
 
 
 def _is_addon_plan_kind(kind: str | None) -> bool:
-    return str(kind or "").strip().lower() in {"addon_volume", "addon_users"}
+    return str(kind or "").strip().lower() in PACK_PLAN_KINDS
 
 
 def _parse_renew_pricing_mode(form, *, allow_buy_extra: bool = False) -> str:
@@ -329,12 +330,18 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
             if x.strip()
         }
         snap = await load_staff_limit_snapshot(staff, session=session)
-        from app.services.button_styles import ITEM_BUTTON_STYLE_OPTIONS, PLAN_BUTTON_STYLE_OPTIONS
+        from app.services.button_styles import (
+            CATEGORY_BUTTON_STYLE_OPTIONS,
+            ITEM_BUTTON_STYLE_OPTIONS,
+            PLAN_BUTTON_STYLE_OPTIONS,
+        )
         from app.services.plan_categories import (
             AUDIENCE_RESELLERS,
             list_categories,
         )
+        from app.services.plan_category_board import category_tones
         from app.services.reseller_plan_extra_packs import KIND_GB, KIND_USERS, list_packs
+        from app.services.users import get_all_settings
 
         plan_categories = await list_categories(
             session, staff, audience=AUDIENCE_RESELLERS
@@ -368,6 +375,10 @@ def register_reseller_plan_pages(app: FastAPI, *, render, require_admin, get_db)
                 "plan_group_ids": plan_group_ids,
                 "plan_style_options": PLAN_BUTTON_STYLE_OPTIONS,
                 "plan_categories": plan_categories,
+                "reseller_category_tones": category_tones(
+                    plan_categories, await get_all_settings(session), audience=AUDIENCE_RESELLERS
+                ),
+                "category_style_options": CATEGORY_BUTTON_STYLE_OPTIONS,
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
             },

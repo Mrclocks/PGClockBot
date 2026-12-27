@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Plan, PlanCategory, UserService
+from app.db.models import Plan, PlanCategory, ResellerPlan, UserService
 from app.services.numbers import to_fa_digits
-from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
+from app.services.plan_categories import AUDIENCE_RESELLERS, AUDIENCE_USERS, normalize_audience
 from app.services.plan_category_board import PlanBoard
 
 
@@ -105,3 +105,15 @@ async def category_delete_confirms(
         )
         for c in own
     }
+
+
+async def reseller_category_delete_confirms(session: AsyncSession, categories: Sequence[PlanCategory]) -> dict[int, str]:
+    """Delete confirmation per category of the representatives' packages; renewals do not follow these."""
+    own = [c for c in categories if normalize_audience(c.audience) == AUDIENCE_RESELLERS]
+    if not own:
+        return {}
+    counts = dict((await session.execute(
+        select(ResellerPlan.category_id, func.count(ResellerPlan.id))
+        .where(ResellerPlan.category_id.in_([int(c.id) for c in own])).group_by(ResellerPlan.category_id)
+    )).all())
+    return {int(c.id): delete_confirm_text(c.name, plan_count=int(counts.get(int(c.id), 0)), service_count=0) for c in own}
