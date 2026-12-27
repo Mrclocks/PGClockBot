@@ -48,15 +48,15 @@
         {% if s.error %}<p class="muted svc-item-err">{{ s.error }}</p>{% endif %}
         {{ service_hold_state(hold) }}
         {% if s.usage %}{{ quota_bar(s.usage, 'حجم') }}{% endif %}
-        <ul class="payg-meta">
+        <ul class="bc-lines">
           <li>
-            <span class="payg-meta-label">مانده زمان</span>
-            <span class="payg-meta-value">{{ s.time_label | fa }}</span>
+            <span class="bc-line-copy"><strong>مانده زمان</strong></span>
+            <span class="bc-line-value">{{ s.time_label | fa }}</span>
           </li>
           {% for row in s.connection %}
           <li>
-            <span class="payg-meta-label">{{ row.label }}</span>
-            <span class="payg-meta-value"><bdi{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</bdi></span>
+            <span class="bc-line-copy"><strong>{{ row.label }}</strong></span>
+            <span class="bc-line-value"><bdi{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</bdi></span>
           </li>
           {% endfor %}
         </ul>
@@ -229,7 +229,7 @@
 <details class="edit-section ds-fold" id="user-import-service">
   <summary><span class="ds-fold-copy edit-section-head">
     <h3>افزودن سرویس قبلی</h3>
-    <p class="muted">سرویسی که از قبل در پنل هست به «سرویس‌های من» اضافه می‌شود.</p>
+    <p class="muted">سرویسی که از قبل در پنل ساخته شده</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
   <form method="post" action="/users/{{ user.id }}/import-service" class="form-stack"
@@ -469,7 +469,7 @@
 <details class="edit-section ds-fold">
   <summary><span class="ds-fold-copy edit-section-head">
     <h3>کاربر دمو</h3>
-    <p class="muted">خرید و پرداخت این کاربر در آمار و گزارش مالی حساب نمی‌شود.</p>
+    <p class="muted">خریدش در آمار و مالی حساب نمی‌شود.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
   <form method="post" action="/users/{{ user.id }}/demo" class="form-stack">

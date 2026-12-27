@@ -259,12 +259,12 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 
       <div id="pg-user-mode-custom" class="form-stack"{% if default_mode != 'custom' %} hidden{% endif %}>
         <div class="form-row">
-          <label class="form-field">حجم (گیگابایت)
-            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" />
+          <label class="form-field">حجم
+            <span class="ds-unit"><input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" /><span class="ds-unit-label">گیگ</span></span>
             <small class="muted">۰ یا خالی = نامحدود</small>
           </label>
-          <label class="form-field">مدت (روز)
-            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
+          <label class="form-field">مدت
+            <span class="ds-unit"><input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" /><span class="ds-unit-label">روز</span></span>
             <small class="muted">از الان محاسبه می‌شود — خالی = بدون انقضا</small>
           </label>
         </div>
@@ -339,13 +339,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <small class="muted">نام کاربری عوض نمی‌شود</small>
       </label>
       <div class="form-row">
-        <label class="form-field">حجم (گیگابایت)
-          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" />
+        <label class="form-field">حجم
+          <span class="ds-unit"><input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" /><span class="ds-unit-label">گیگ</span></span>
           <input type="hidden" name="data_limit_gb_was" id="pg-edit-gb-was" />
           <small class="muted">۰ یا خالی = نامحدود</small>
         </label>
-        <label class="form-field">مدت (روز)
-          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
+        <label class="form-field">مدت
+          <span class="ds-unit"><input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" /><span class="ds-unit-label">روز</span></span>
           <input type="hidden" name="duration_days_was" id="pg-edit-days-was" />
           <small class="muted" id="pg-edit-days-help">از الان حساب می‌شود. خالی یا ۰: بدون انقضا</small>
         </label>

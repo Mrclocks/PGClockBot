@@ -54,7 +54,7 @@
   <ul class="sub-packs">{% for choice in others %}{{ package_box(choice, wallet, ov.generation, csrf_token, starts=card.expires_at_iso, waiting=ov.waiting) }}{% endfor %}</ul>
 </section>
 {% endif %}
-<p class="muted">هزینه از کیف پول کم می‌شود. سرویس مشتری‌ها تغییر نمی‌کند.{% if ov.waiting %} هر تمدید یا ارتقای زودتر، پلن دورهٔ بعد را لغو می‌کند.{% endif %}</p>
+<p class="page-intro">هزینه از کیف پول کم می‌شود. سرویس مشتری‌ها تغییر نمی‌کند.{% if ov.waiting %} هر تمدید یا ارتقای زودتر، پلن دورهٔ بعد را لغو می‌کند.{% endif %}</p>
 {% endif %}
 </div>
 {% endblock %}

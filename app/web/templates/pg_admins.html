@@ -487,7 +487,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           </div>
         </div>
         <div class="ui-switch-list">
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='خاموش: فقط از وب‌پنل ربات', id='create-share-pg') }}
+          {{ switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', checked=false, help='خاموش: فقط از وب‌پنل ربات', id='create-share-pg') }}
           {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
         </div>
         {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
@@ -497,8 +497,8 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       <div class="form-stack">
       <div class="form-row">
         <div>
-          <label class="form-field">سقف حجم ادمین (گیگ)
-            <input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" />
+          <label class="form-field">سقف حجم ادمین
+            <span class="ds-unit"><input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" /><span class="ds-unit-label">گیگ</span></span>
             <small class="muted">محدودیت ترافیک کل کاربران این ادمین</small>
           </label>
         </div>

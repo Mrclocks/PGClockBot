@@ -7,12 +7,12 @@
 {% set here = area ~ '&' %}
 {% set open_settings = (open_finance_settings or '')|string %}
 {% set rows = [] %}
-{% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
-{% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
-{% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'page': true, 'label': 'واریزها', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
-{% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'page': true, 'label': 'اعتماد مشتریان', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
-{% if export_datasets %}{% set rows = rows + [{'key': 'export', 'label': 'خروجی اکسل', 'icon': 'download', 'href': here ~ 'settings=export'}] %}{% endif %}
-{% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'icon': 'trash', 'href': here ~ 'settings=cleanup'}] %}{% endif %}
+{% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'description': 'کارت، درگاه، ارز دیجیتال و قانون‌ها', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
+{% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'description': 'متن آماده برای مشتری', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
+{% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'page': true, 'label': 'واریزها', 'description': 'رسیدهایی که خودتان ثبت می‌کنید', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
+{% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'page': true, 'label': 'اعتماد مشتریان', 'description': 'امتیاز رسید و مشتری‌های کم‌اعتماد', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
+{% if export_datasets %}{% set rows = rows + [{'key': 'export', 'label': 'خروجی اکسل', 'description': 'فایل سفارش‌ها، پرداخت‌ها و مشتری‌ها', 'icon': 'download', 'href': here ~ 'settings=export'}] %}{% endif %}
+{% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'description': 'لغو و حذف سفارش‌های مانده', 'icon': 'trash', 'href': here ~ 'settings=cleanup'}] %}{% endif %}
 {% set shown = area_section(rows, open_settings) %}
 <div class="ds ds-settings">
 {% if shown and rows|length > 1 %}

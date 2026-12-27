@@ -55,4 +55,4 @@ done
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login" 2>/dev/null || { tail -20 "$WORK/server.log" >&2; fail "the panel did not start"; }
 
 PASSWORD="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import ui_fixture; print(ui_fixture.ADMIN_PASSWORD)')"
-node scripts/ui_audit.cjs --base "http://127.0.0.1:$PORT" --user uiadmin --pass "$PASSWORD" "$@"
+node scripts/ui_audit.cjs --base "http://127.0.0.1:$PORT" --user uiadmin --pass "$PASSWORD" --shops uishopfixed,uishoppayg "$@"

@@ -199,7 +199,7 @@
 /* First and last child carry no vertical margin, so a box's top and bottom space are equal. */
 .ds .ds-card > *, .ds .settings-card > *, .ds .edit-section > *, .ds .form-stack > *, .ds .settings-grid > * { margin-block: 0; }
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
-.ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--space-1_5); align-items: start; }
+.ds .ds-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--box-gap) var(--space-1_5); align-items: start; }
 /* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
 .ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
 /* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
@@ -425,6 +425,8 @@
 }
 .ds .ds-chips button[aria-checked="true"] { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-line); font-weight: 600; }
 
+/* The box that «دلخواه» or «جدید» opens is the next row of its card, not a part of the chips: 16 under them. */
+.ds [data-ds-other-field] + *:not(#ds-pair) { margin-block-start: var(--space-1); }
 .ds .ds-types { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .ds-types-2 { display: grid; grid-template-columns: 1fr 1fr; }
 .ds .ds-type {
@@ -440,6 +442,7 @@
 .ds .ds-type-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .ds-type-copy strong { font-size: var(--fs-3); font-weight: 600; }
+.ds .ds-type-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-1); }
 .ds .ds-type-copy small { font-size: var(--fs-2); color: var(--muted-fg); line-height: 1.5; }
 .ds .ds-radio { flex: 0 0 20px; height: 20px; border-radius: var(--control-radius); border: 2px solid var(--line); box-sizing: border-box; }
 .ds .ds-type[aria-checked="true"] { border-color: var(--sel-line); background: var(--sel-bg); }
@@ -622,9 +625,10 @@
   /* Two or three buttons in one line keep their whole label by giving up side padding. */
   .ds :is(.wallet-mode-btn, .svc-item-links > .btn) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
-  .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: 1fr; }
-  .ds .ds-chips { --ds-chip-cols: 3; }
+  .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: minmax(0, 1fr); }
 }
+/* Five chips in one line of a phone press «نامحدود» against its edges. */
+@media (max-width: 480px) { .ds .ds-chips { --ds-chip-cols: 3; } }
 
 /* ===================================================================== 14. Panel search
    One search with two places: the sidebar on a desktop (/ opens it) and the header on phones (.topbar-search). */
@@ -957,6 +961,12 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Buttons in a card's action row share the row and wrap to a second row before their text overflows. */
 .ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) > .btn { flex: 1 1 160px; min-width: 0; white-space: nowrap; }
+/* On a phone the buttons of any box fill its line: one takes all of it, two share it. */
+@media (max-width: 900px) {
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) { flex-wrap: wrap; }
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) > :is(.btn, form) { flex: 1 1 160px; min-width: 0; }
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) > form > .btn { width: 100%; }
+}
 /* Service stats (volume, time left): label above, value below, both from the reading edge, so the pills match. */
 .ds .svc-stat-pill { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: var(--space-0); padding: var(--space-1_5); }
 .ds .svc-stat-pill > .muted { font-size: var(--fs-2); line-height: 1.25; }
@@ -1182,7 +1192,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-line-value.deposit-value { flex: 0 1 auto; min-width: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
 .ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-1_5); }
 .ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
-.ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--space-1_5); }
 .ds .deposit-qr { display: block; width: 200px; max-width: 100%; margin: var(--space-1_5) auto 0; border-radius: var(--inner-radius); }
 #deposit-verdict:empty, [data-deposit-account]:empty { display: none; }
 #deposit-verdict[aria-busy="true"] { opacity: .6; }

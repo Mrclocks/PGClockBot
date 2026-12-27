@@ -288,6 +288,8 @@
   --fs-6: 28px; --fs-hero: 34px;
   --fs-row: 16px;
   --row-h: 60px;
+  /* The closed row of a folding section, with one line under its title or without. */
+  --fold-h: 70px;
   /* Air above and below what a row draws: 14 from the letters themselves. A Persian line keeps more empty room under
      its letters than over them, so a row of a list that ends in small grey text takes less padding there. */
   --row-air: 12px; --row-air-top: 12px; --row-air-end: 7px;
@@ -5060,7 +5062,6 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.svc-item .payg-meta { margin: 0; }
 .svc-item p.svc-item-id {
   margin: 0;
   font-size: var(--fs-2);
@@ -5169,60 +5170,7 @@ td.byte-size {
   line-height: 1.35;
   white-space: nowrap;
 }
-.payg-meta {
-  list-style: none;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  text-align: right;
-}
-.payg-meta li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-0) var(--space-1_5);
-  text-align: right;
-}
-.payg-meta-label {
-  font-size: var(--fs-2);
-  color: var(--muted-fg);
-}
-.payg-meta-value {
-  font-size: var(--fs-3);
-  font-weight: 600;
-  text-align: right;
-}
-.payg-help {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-2);
-  line-height: 1.45;
-}
-/* Reseller edit: usage/limits and wallet sections share the panel's stat-tile language. */
-.reseller-usage .pg-quota-banner { margin: 0 0 var(--space-2); }
-.reseller-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
-}
-.reseller-stat-grid > .stat { min-height: 76px; margin: 0; }
-.reseller-stat-grid > .stat strong { font-size: var(--fs-4); }
-.reseller-stat-grid > .stat strong span { color: inherit; font: inherit; }
-#reseller-wallet .reseller-stat-grid { grid-template-columns: minmax(0, 1fr); }
 .edit-section > .flash.err:has(.flash-copy) { margin: 0 0 var(--space-2); }
-@media (max-width: 560px) {
-  .reseller-stat-grid { grid-template-columns: minmax(0, 1fr); }
-  .reseller-stat-grid > .stat {
-    min-height: 0;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .reseller-stat-grid > .stat strong { width: auto; text-align: left; }
-}
 .wallet-tx-list {
   list-style: none;
   margin: 0;
@@ -8080,37 +8028,9 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   margin-top: var(--space-1);
   align-items: end;
 }
-.cleanup-run-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-@media (max-width: 640px) {
-  .cleanup-run-actions form,
-  .cleanup-run-actions .btn {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-}
 
-/* Nested reseller subscription extras — same vertical rhythm as .form-stack
-   so the packs “افزودن” row is not flush against نقش پاسارگارد below. */
-#reseller-subscription-extras,
-#edit-subscription-extras {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-}
-#reseller-subscription-extras > .ui-switch-section,
-#edit-subscription-extras > .ui-switch-section {
-  margin: 0;
-}
-#reseller-subscription-extras > .ui-switch-list,
-#edit-subscription-extras > .ui-switch-list {
-  margin: 0;
-}
+/* The folds of a subscription plan stand as far apart as the folds around them. */
+#reseller-subscription-extras { display: flex; flex-direction: column; gap: var(--sec-gap); }
 
 /* Reseller / user plan pack editors — one-line stairs, pay-dest add row. */
 .extra-packs-editor {
@@ -8405,6 +8325,9 @@ td.cell-wrap { white-space: normal; }
 .plan-cat-new-error { flex-basis: 100%; color: var(--destructive-fg); }
 @media (max-width: 480px) {
   .ds .ds-chips.plan-cat-chips { --ds-chip-cols: 2; }
+  /* No room for all three on one line: the name takes its own, the colour and «+» share the next. */
+  .plan-cat-new:has(.plan-cat-new-color) input { flex-basis: 100%; }
+  .plan-cat-new-color { flex: 1 1 0; width: auto; }
 }
 
 /* «کپی شد» is always the success green, whatever the copy control looks like at rest (a token, a link, a button). */

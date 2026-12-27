@@ -59,7 +59,7 @@
 {{ cost_chart('ساعت به ساعت', 'time', {24: report.charts[24]}, 24, '۲۴ ساعت قبل هزینه‌ای نداشت') }}
 {{ cost_chart('روز به روز', 'sales', {7: report.charts[7], 30: report.charts[30]}, 7, 'دورهٔ قبل هزینه‌ای نداشت') }}
 <div class="card card-flush">
-  <div class="card-flush-head"><h2>کاربران پرمصرف</h2><p class="muted">مصرف هر کاربر در دورهٔ فعلی خودش</p></div>
+  <h2>کاربران پرمصرف</h2><p class="muted">مصرف هر کاربر در دورهٔ فعلی خودش</p>
   {% if report.top_users is none %}<p class="ds-note" role="status">پاسارگارد جواب نداد؛ کمی بعد صفحه را تازه کنید.</p>{% else %}
   <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
     <thead><tr><th>کاربر</th><th>مصرف</th><th class="li-head" scope="col"><span class="li-count">{{ report.top_users | length | num }} کاربر</span></th></tr></thead>

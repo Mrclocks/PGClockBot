@@ -330,7 +330,9 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--cmp-h); }
 /* Words on the page itself: before a list, or as a footnote under a card. */
 .lead, .foot { padding-inline: var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); }
-.sheet :is(.lead, .foot) { padding-inline: 0; }
+/* Words outside a card stand on the line of the words inside it, in a window too. */
+:is(.sheet-body, .sheet-body .group) > p:not(.inline-error) { padding-inline: var(--space-2); }
+.sheet.is-pop :is(.lead, .foot), .sheet.is-pop .sheet-body > p { padding-inline: 0; }
 
 /* ---------- the one figure of a screen (the purse, points, today's sales) ---------- */
 .hero { font-size: var(--fs-hero); font-weight: 700; line-height: 44px; }
@@ -1015,7 +1017,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-head h2 { max-width: 100%; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .card { --box-bg: var(--sheet-box); }
 .sheet .card.inset { padding: var(--space-2); border-radius: var(--radius); background: var(--card); }
-.sheet-body { display: flex; flex-direction: column; gap: var(--space-2_5); }
+.sheet-body { display: flex; flex-direction: column; gap: var(--space-2_5); padding-top: var(--space-2); }
 /* The one main button of a window is a step taller. */
 .sheet-body .btn.block { height: var(--ctl-lg); }
 
@@ -1040,7 +1042,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet.is-pop .sheet-head h2 {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
-.sheet.is-pop .sheet-body { gap: var(--space-1_5); }
+.sheet.is-pop .sheet-body { gap: var(--space-1_5); padding-top: 0; }
 @keyframes pop-in { from { transform: translateY(12px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 .result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); text-align: center; }
 .result-eyebrow { color: var(--pop-tone); font-size: var(--fs-2); font-weight: 700; }

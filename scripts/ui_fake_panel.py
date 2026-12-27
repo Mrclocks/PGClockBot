@@ -20,6 +20,12 @@ ANSWERS = {
     ("POST", "/api/admin/token"): (200, {"access_token": "ui-regression-token", "token_type": "bearer"}),
     ("GET", "/api/admin"): (200, {"username": "ui-regression", "is_sudo": True, "is_disabled": False}),
 }
+# The two representatives of the sample data (ui_fixture.py): their own pages open only while their panel account does.
+SHOP_ADMINS = [
+    {"id": number, "username": name, "is_sudo": False, "is_disabled": False, "users_usage": 0, "total_users": 0}
+    for number, name in enumerate(("shop_payg", "shop_fixed"), start=2)
+]
+ANSWERS[("GET", "/api/admins")] = (200, SHOP_ADMINS)
 NOT_FOUND = (404, {"detail": "Not Found"})
 
 
