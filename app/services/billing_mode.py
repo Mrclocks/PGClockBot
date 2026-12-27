@@ -108,7 +108,7 @@ async def settle_usage_before_leaving(session: AsyncSession, profile: ResellerPr
     if not any(mark.rate_per_gb for mark in marks) and not await shop_bills_usage(session, profile):
         return
     if await is_receiving_customers(session, int(profile.user_id)):
-        raise BillingModeChangeError("کاربران یک زیرنمایندهٔ بسته‌شده در حال انتقال به این نماینده‌اند؛ کمی بعد دوباره تلاش کنید")
+        raise BillingModeChangeError("کاربران یک زیرمجموعهٔ بسته‌شده در حال انتقال به این نماینده‌اند؛ کمی بعد دوباره تلاش کنید")
     await session.commit()
     try:
         used = await read_admin_traffic_bytes(uname)

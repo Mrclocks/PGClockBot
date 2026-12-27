@@ -1,7 +1,7 @@
 {% from "_ds.html" import ds_sec, ds_foot %}
 {% from "_sub_representative_groups.html" import group_tags %}
 {% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
-{#- Body of «افزودن نماینده» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none. -#}
+{#- Body of «افزودن زیرمجموعه» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none. -#}
 <form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off" id="sub-rep-create-form"{{ prepaid_attrs(offer, 'کیف پول شما') }}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
@@ -27,5 +27,5 @@
     <small class="muted">فقط در این گروه‌ها سرویس می‌سازد.</small>
   {% endcall %}
   {% elif groups_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
-  {{ ds_foot('ساخت نماینده') }}
+  {{ ds_foot('ساخت زیرمجموعه') }}
 </form>

@@ -69,7 +69,7 @@ def assert_staff_can_manage_representatives(staff: Mapping[str, Any] | None) -> 
         raise RepresentativeUnifyError("احراز هویت نشده", code="unauthenticated")
     if staff_is_sub_representative(staff):
         raise RepresentativeUnifyError(
-            "زیرنماینده نمی‌تواند نماینده بسازد",
+            "زیرمجموعه نمی‌تواند زیرمجموعه بسازد",
             code="sub_representative_forbidden",
         )
     if not staff_can_manage_representatives(staff):

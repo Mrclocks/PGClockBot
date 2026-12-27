@@ -281,7 +281,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),
-    _ItemSpec("my_resellers", "نمایندگان من", "/resellers", "resellers",
+    _ItemSpec("my_resellers", "زیرمجموعه‌ها", "/resellers", "resellers",
               lambda v: not v.is_owner and v.can_add_representative, _resellers_page),
     _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers",
               lambda v: v.is_owner and v.can_manage_representatives, _resellers_page),

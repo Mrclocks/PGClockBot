@@ -29,7 +29,7 @@
 {% macro shop_hold_actions(shop_id, hold) -%}
 {{ account_hold_actions('/resellers/' ~ shop_id ~ '/account-hold', hold,
     disable_label='غیرفعال‌سازی کامل',
-    disable_message='نماینده، زیرنماینده‌ها و همهٔ کاربرانش خاموش شوند؟ ربات و پنلش هم بسته می‌شود.',
+    disable_message='نماینده، زیرمجموعه‌ها و همهٔ کاربرانش خاموش شوند؟ ربات و پنلش هم بسته می‌شود.',
     disable_title='غیرفعال‌سازی کامل نماینده',
     enable_message='نماینده دوباره فعال شود؟',
     enable_title='فعال‌سازی دوبارهٔ نماینده') }}

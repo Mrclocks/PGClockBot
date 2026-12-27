@@ -62,22 +62,22 @@ async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] |
 
 
 OWNER_SHARE_WIZARD = register_wizard(Wizard(
-    key="kidown", title="حجم و کاربر زیرنماینده", steps=share_steps("پلن نمایندهٔ بالادست"),
+    key="kidown", title="حجم و کاربر زیرمجموعه", steps=share_steps("پلن نمایندهٔ بالادست"),
     authorize=_owner, submit=change_child_share, load_intro=room_intro,
     back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_summary=price_summary,
 ))
 
 OWNER_GROUPS_WIZARD = register_wizard(Wizard(
-    key="kidogrp", title="گروه‌های زیرنماینده", steps=(GROUP_STEP,),
+    key="kidogrp", title="گروه‌های زیرمجموعه", steps=(GROUP_STEP,),
     authorize=_owner, submit=change_child_groups, back=lambda _staff: "adm:resellers:list:0",
 ))
 
 OWNER_END_WIZARD = register_wizard(Wizard(
-    key="kidoend", title="زمان زیرنماینده", steps=(END_STEP,),
+    key="kidoend", title="زمان زیرمجموعه", steps=(END_STEP,),
     authorize=_owner, submit=change_child_end, back=lambda _staff: "adm:resellers:list:0", labels=END_LABELS,
 ))
 OWNER_PERMISSIONS_WIZARD = register_wizard(Wizard(
-    key="kidoperm", title="دسترسی‌های زیرنماینده", steps=(PERMISSION_STEP,),
+    key="kidoperm", title="دسترسی‌های زیرمجموعه", steps=(PERMISSION_STEP,),
     authorize=_owner, submit=change_child_permissions, back=lambda _staff: "adm:resellers:list:0",
 ))
 # Actions that open a form; each form checks the sub-representative again when it is saved.

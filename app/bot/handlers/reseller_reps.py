@@ -46,7 +46,7 @@ ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گ�
 NO_PERMISSIONS = "نمایندهٔ بالادست دسترسی دیگری ندارد که بدهد"
 EXPECTED_AMOUNT = "_expected_amount"
 PRICE_UNKNOWN = "هزینهٔ این حجم الان از پاسارگارد حساب نشد؛ «ثبت» را نزنید و کمی بعد دوباره تلاش کنید."
-KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود نماینده بفرستید و بعد پاک کنید."
+KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود زیرمجموعه بفرستید و بعد پاک کنید."
 
 
 async def child_staff(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
@@ -75,7 +75,7 @@ async def telegram_text(session: AsyncSession, staff: Mapping[str, Any], princip
     minutes = format_number(int(LINK_TTL.total_seconds() // 60))
     return (
         f"🔗 لینک اتصال تلگرام (تا {minutes} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
-        "فقط برای خود نماینده بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
+        "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
     )
 
 
@@ -94,7 +94,7 @@ async def login_text(session: AsyncSession, staff: Mapping[str, Any], principal_
         try:
             lines += ["", await telegram_text(session, staff, principal_id)]
         except (OwnerLinkError, ValueError):
-            lines += ["", "لینک تلگرام را از کارت نماینده بگیرید."]
+            lines += ["", "لینک تلگرام را از کارت زیرمجموعه بگیرید."]
     return "\n".join(lines)
 
 
@@ -112,7 +112,7 @@ async def _create(session: AsyncSession, staff: Any, values: dict[str, Any]) -> 
         expected_amount=values.get(EXPECTED_AMOUNT),
     ))
     if not result.created:
-        return "این نماینده قبلاً ساخته شده است. برای دیدن رمز، از کارت او «رمز تازه» را بزنید."
+        return "این زیرمجموعه قبلاً ساخته شده است. برای دیدن رمز، از کارت او «رمز تازه» را بزنید."
     card = await login_text(session, staff, int(result.principal.id), result.pg_username, result.password)
     return f"{PENDING}\n\n{card}" if result.pending else card
 
@@ -176,7 +176,7 @@ async def change_child_permissions(session: AsyncSession, staff: Any, values: di
 
 
 def groups_saved_text(done: GroupsChanged) -> str:
-    text = f"گروه‌های این نماینده: {done.names}. سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند."
+    text = f"گروه‌های این زیرمجموعه: {done.names}. سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند."
     if done.broken_plans:
         text += (
             f" توجه: {format_number(done.broken_plans)} پلن فعال فروشگاهش به گروه دیگری وصل است و خرید تازه از آن "
@@ -260,7 +260,7 @@ END_STEP = Step(
 )
 END_LABELS = {"days": lambda value: f"{format_number(value)} روز" if value else "بدون پایان جدا"}
 GROUP_STEP = Step(
-    "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
+    "groups", "گروه‌ها", "این زیرمجموعه به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
     load_choices=group_choices, multi=True,
 )
 PERMISSION_STEP = Step(
@@ -320,7 +320,7 @@ async def start_add_representative(
     message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext,
     *, is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    """Shop hub entry «افزودن نماینده»."""
+    """Shop hub entry «افزودن زیرمجموعه»."""
     staff = await _creator(session, BotContext(db_user, is_reseller_bot, reseller_owner_id))
     if staff is None:
         await message.answer(NOT_IN_PACKAGE)

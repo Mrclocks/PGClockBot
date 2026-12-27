@@ -13,12 +13,12 @@
 {% macro col_sort(code, label, direction, order) -%}
 {{ server_sort(list_href({'sort': '' if sort == code else code}), sort == code, label, direction, order) }}
 {%- endmacro %}
-{% block title %}نمایندگان من{% endblock %}
+{% block title %}زیرمجموعه‌ها{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من') %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها') %}
   {%- if slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
-          data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده') }}</button>
+          data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن زیرمجموعه') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
@@ -29,11 +29,11 @@
 
 {% if package %}
 <div class="card">
-  <h2>{{ 'حجم نمایندگان شما' if is_prepaid else 'سهم نمایندگان از پلن شما' }}</h2>
+  <h2>{{ 'حجم زیرمجموعه‌های شما' if is_prepaid else 'سهم زیرمجموعه‌ها از پلن شما' }}</h2>
   <ul class="bc-lines">
     <li><span class="bc-line-copy"><strong>کل پلن شما</strong></span>
       <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
-    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'از کیف پول شما پرداخت شده' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
+    <li><span class="bc-line-copy"><strong>داده‌شده به زیرمجموعه‌ها</strong><small>{{ 'از کیف پول شما پرداخت شده' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
     {% if creation.limit %}
     <li><span class="bc-line-copy"><strong>تعداد زیرمجموعه</strong></span>
@@ -48,7 +48,7 @@
 {% endif %}
 
 <div class="card card-flush">
-  <h2>لیست نمایندگان</h2>
+  <h2 class="sr-only">زیرمجموعه‌ها</h2>
   <form method="get" action="/resellers" class="search-bar">
     {% if sort and sort != 'n' %}<input type="hidden" name="sort" value="{{ sort }}" />{% endif %}
     <label class="search-bar-field">
@@ -60,14 +60,14 @@
   <table class="table-compact table-list-sm li-tap" data-sortable>
     <thead>
       <tr>
-        <th {{ col_sort('a', 'نام', 'ascending', 2) }}>نماینده</th>
+        <th {{ col_sort('a', 'نام', 'ascending', 2) }}>نام</th>
         <th {{ col_sort('g', 'بیشترین حجم', 'descending', 1) }}>حجم</th>
         <th>فروخته‌شده</th>
         <th>کاربر</th>
         <th>وضعیت</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count">{{ (pager.total if pager else children | length) | num }} نماینده</span>
+          <span class="li-count">{{ (pager.total if pager else children | length) | num }} زیرمجموعه</span>
           <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
         </th>
         {#- The default order has no column of its own. #}
@@ -102,15 +102,15 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', undo_label=('پاک کردن جستجو' if q else none), undo_href=list_href({'q': ''}), colspan=6) }}
+      {{ empty_state('زیرمجموعه‌ای با این نام نیست' if q else 'هنوز زیرمجموعه‌ای نساخته‌اید', 'resellers', undo_label=('پاک کردن جستجو' if q else none), undo_href=list_href({'q': ''}), colspan=6) }}
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% if pager %}{{ list_pager(pager, 'نماینده', 'صفحه‌بندی نمایندگان', list_href({'page': pager.page - 1}), list_href({'page': pager.page + 1})) }}{% endif %}
+  {% if pager %}{{ list_pager(pager, 'زیرمجموعه', 'صفحه‌بندی زیرمجموعه‌ها', list_href({'page': pager.page - 1}), list_href({'page': pager.page + 1})) }}{% endif %}
 </div>
 
-{% if not creation.refusal %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن نماینده', tone='brand') }}{% endif %}
-{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت نماینده', tone='brand') }}
+{% if not creation.refusal %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن زیرمجموعه', tone='brand') }}{% endif %}
+{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرمجموعه', tone='brand') }}
 {{ ds_fragment_modal('modal-sub-rep-tag', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

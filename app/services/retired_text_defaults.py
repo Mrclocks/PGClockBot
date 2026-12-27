@@ -99,6 +99,10 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_res_funnel": ("📊 رفتار کاربر",),
     "btn_res_stats": ("📊 آمار",),
     "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
+    "screen_caption_r_plans": ("پلن تازه بسازید، یا برچسب دسته و بسته‌های حجم/زمان را مدیریت کنید.",),
+    "btn_adm_plans_categories": ("🏷 برچسب دسته",),
+    "btn_res_plan_categories": ("🏷 برچسب دسته",),
+    "screen_caption_r_reps": ("نمایندگان زیرمجموعه و قیمت فروش به آن‌ها.",),
     "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
     "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
     # One name per thing: a plan is what is bought, a usage plan is billed by use.

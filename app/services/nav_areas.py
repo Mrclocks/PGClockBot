@@ -89,7 +89,7 @@ _PG_PREFIX = "pg_"
 _PEOPLE_PAGES = ("users", "customers")
 
 # Tabs above the pages of the customers area: the page's own name, short enough for three in one strip.
-_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "نمایندگان"}
+_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "زیرمجموعه‌ها"}
 
 
 def _area(spec: _AreaSpec, items: tuple[NavItem, ...], *, path: str) -> NavArea:
@@ -398,7 +398,7 @@ _LONE_PAGE_NOTES = {
     "users": "مشتری‌ها و سرویس‌هایشان",
     "customers": "مشتری‌ها و سرویس‌هایشان",
     "resellers": "نماینده‌ها و پلنشان",
-    "my_resellers": "نماینده‌ها و پلنشان",
+    "my_resellers": "زیرمجموعه‌ها و سهمشان",
     "tickets": "پیام‌های مشتری‌ها",
     "pg_tickets": "پیام‌های مشتری‌ها",
     "outage_support": "گزارش‌های قطعی",

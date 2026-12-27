@@ -70,7 +70,7 @@ async def assert_not_a_shops_package_change(session: AsyncSession, sub: PgAdminS
 
 
 def _open_share(names: tuple[str, ...], what: str) -> str:
-    return f"زیرنمایندهٔ «{names[0]}» سقف {what} ندارد؛ اول برایش سقف بگذارید"
+    return f"زیرمجموعهٔ «{names[0]}» سقف {what} ندارد؛ اول برایش سقف بگذارید"
 
 
 def family_blocker(total: Share, need: FamilyNeed) -> str | None:
@@ -81,7 +81,7 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         users = need.own_users + need.passed_on.users
         if users > total.users:
             return to_fa_digits(
-                f"این نمایندگی با زیرنماینده‌هایش {users} کاربر دارد و این پلن {total.users} کاربر ظرفیت دارد"
+                f"این نمایندگی با زیرمجموعه‌هایش {users} کاربر دارد و این پلن {total.users} کاربر ظرفیت دارد"
             )
     if total.gb:
         if need.open_volume:
@@ -89,6 +89,6 @@ def family_blocker(total: Share, need: FamilyNeed) -> str | None:
         gb = -(-need.sold_bytes // int(GB)) + need.passed_on.gb
         if gb > total.gb:
             return to_fa_digits(
-                f"{gb} گیگ فروخته یا به زیرنماینده‌ها داده شده و این پلن {total.gb} گیگ حجم دارد"
+                f"{gb} گیگ فروخته یا به زیرمجموعه‌ها داده شده و این پلن {total.gb} گیگ حجم دارد"
             )
     return None

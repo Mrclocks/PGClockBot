@@ -297,11 +297,11 @@ class WiringTests(unittest.TestCase):
         # Each audience's plan list holds its own catalog; the plans hub only picks the audience.
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, aud)
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, aud)
-        self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 برچسب دسته")
+        self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 دسته‌ها")
         self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_ADDONS), "⏱ بسته حجم و زمان")
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, reseller_listing)
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, reseller_listing)
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 برچسب دسته")
+        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 دسته‌ها")
         self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_ADDONS), "⏱ بسته حجم/زمان")
 
         manage = Path("app/bot/handlers/plan_catalog_manage.py").read_text(

@@ -109,7 +109,7 @@ async def _panel(session: AsyncSession, staff: dict[str, Any], kind: str, target
 
 
 def _panel_text(kind: str, panel: HoldPanel) -> str:
-    noun = "این نماینده، زیرنماینده‌هایش، ادمین پاسارگارد و همهٔ کاربرانش" if kind == KIND_SHOP else "این حساب و همهٔ سرویس‌هایش"
+    noun = "این نماینده، زیرمجموعه‌هایش، ادمین پاسارگارد و همهٔ کاربرانش" if kind == KIND_SHOP else "این حساب و همهٔ سرویس‌هایش"
     hold = panel.hold
     if hold is None:
         return f"{noun} فعال است.\nبا غیرفعال‌سازی، همه خاموش می‌شوند و با فعال‌سازی دوباره فقط همان‌ها روشن می‌شوند."

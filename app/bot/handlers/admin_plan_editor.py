@@ -124,7 +124,7 @@ async def _plan_detail_text(p: Plan, *, category_name: str | None = None) -> str
         f"حجم: {gb}\n"
         f"سقف دستگاه: {plan_device_status(p)}\n"
         f"شروع زمان سرویس: {plan_start_status(p)}\n"
-        f"برچسب دسته: {cat}\n"
+        f"دسته‌ها: {cat}\n"
         f"مانده در تمدید: {carry_status_text(p)}\n"
         f"وضعیت: {'فعال' if p.is_active else 'خاموش'}\n"
         f"اتصال پاسارگارد: {link}"
@@ -169,7 +169,7 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
         [kb._ikb("✏️ پسوند نام", callback_data=f"adm:plan:edit:suffix:{pid}")],
         [
             kb._ikb(
-                "🏷 برچسب دسته",
+                "🏷 دسته‌ها",
                 callback_data=f"adm:plan:catpick:{pid}",
             )
         ],
@@ -1059,7 +1059,7 @@ async def _show_plan_category_picker(
     if target.message:
         await safe_edit_text(
             target.message,
-            "🏷 <b>برچسب دسته</b> (اختیاری)\n"
+            "🏷 <b>دسته‌ها</b> (اختیاری)\n"
             "نوع پلن ثابت می‌ماند — این فقط برچسب نمایش در فروشگاه است.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )

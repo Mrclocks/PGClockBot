@@ -60,17 +60,17 @@ from app.services.volume_allocation import committed_by_shop
 
 LIST_LIMIT = 200
 
-TURN_OFF_EFFECT = "فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
-TURN_OFF_EFFECT_EARLIER = "ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
+TURN_OFF_EFFECT = "فروش و ورود این زیرمجموعه بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
+TURN_OFF_EFFECT_EARLIER = "ورود این زیرمجموعه بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
 
 EARLIER_PAYG = (
-    "این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود."
+    "این زیرمجموعه از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود."
 )
 EARLIER_PREPAID = (
-    "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند. با ذخیرهٔ حجم بیشتر، فقط پول حجم اضافه گرفته می‌شود."
+    "این زیرمجموعه از قبل ساخته شده و مثل گذشته کار می‌کند. با ذخیرهٔ حجم بیشتر، فقط پول حجم اضافه گرفته می‌شود."
 )
 EARLIER_OUTSIDE = (
-    "این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از پلن بالادست کم نمی‌شود. "
+    "این زیرمجموعه از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از پلن بالادست کم نمی‌شود. "
     "با ذخیرهٔ حجم، از این پس سهمی از پلن بالادست می‌شود."
 )
 
@@ -358,7 +358,7 @@ async def room_for(
     """What the parent can pass on right now, with its live use; ``ShareError`` when the panel is silent."""
     parent = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(parent_shop_id)))
     if parent is None or not parent.pg_admin_username:
-        raise PrincipalLifecycleError("نماینده یافت نشد", code="not_found")
+        raise PrincipalLifecycleError("زیرمجموعه یافت نشد", code="not_found")
     await session.commit()  # Nothing stays open while the panel answers.
     use = await read_admin_use(session, get_pg(), str(parent.pg_admin_username))
     return await parent_room(session, parent, use, except_child=except_child)

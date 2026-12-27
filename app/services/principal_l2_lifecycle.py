@@ -124,7 +124,7 @@ async def load_management_actor(
 
         if not staff_can_manage_representatives(staff):
             raise PrincipalLifecycleError(
-                "قابلیت ساخت نماینده برای این حساب فعال نیست",
+                "قابلیت ساخت زیرمجموعه برای این حساب فعال نیست",
                 code="pg_capability_denied",
             )
         return actor

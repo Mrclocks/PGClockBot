@@ -2,7 +2,7 @@
 {% from "_ds.html" import ds_sec, ds_foot, ds_perm_groups %}
 {% from "_sub_representative_groups.html" import group_tags %}
 {% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
-{#- Body of «مدیریت نماینده» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
+{#- Body of «مدیریت زیرمجموعه» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
 {% set base = '/resellers/children/' ~ child.principal_id %}
 {% set badge, word = child.status %}
 {% macro action(path, label, icon_name, title, message, danger=false) -%}
@@ -73,12 +73,12 @@
   {% endif %}
   {% call ds_sec('کارهای دیگر') %}
     <div class="actions">
-      {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'سهم مصرف‌نشدهٔ این نماینده برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}
+      {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'سهم مصرف‌نشدهٔ این زیرمجموعه برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}
       {% if child.is_on %}
       {{ action('login', 'رمز تازه', 'key', 'ساخت رمز تازه', 'رمز تازه ساخته شود؟ رمز فعلی از کار می‌افتد.') }}
-      {{ action('disable', 'غیرفعال کردن', 'lock', 'غیرفعال کردن نماینده', child.turn_off_effect, danger=true) }}
+      {{ action('disable', 'غیرفعال کردن', 'lock', 'غیرفعال کردن زیرمجموعه', child.turn_off_effect, danger=true) }}
       {% else %}
-      {{ action('enable', 'فعال کردن', 'check', 'فعال کردن نماینده', 'فروش و ورود این نماینده دوباره باز شود؟') }}
+      {{ action('enable', 'فعال کردن', 'check', 'فعال کردن زیرمجموعه', 'فروش و ورود این زیرمجموعه دوباره باز شود؟') }}
       {% endif %}
     </div>
   {% endcall %}
