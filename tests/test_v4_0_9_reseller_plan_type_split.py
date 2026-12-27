@@ -45,7 +45,7 @@ class ListActiveFilterTests(unittest.TestCase):
             pg_group_ids="1,2",
         )
         body2 = format_reseller_plan_apply_detail(payg, currency="تومان")
-        self.assertIn("PAYG", body2)
+        self.assertIn("مصرفی", body2)
         self.assertIn("نرخ مصرف", body2)
         self.assertIn("گروه‌های پاسارگارد", body2)
         self.assertNotIn("کمیسیون", body2)
@@ -93,7 +93,7 @@ class WebSplitTests(unittest.TestCase):
         self.assertIn('id="reseller-plans-payg"', html)
         self.assertIn("پلن ثابت", html)
         self.assertNotIn("ثابت (کمیسیون)", html)
-        self.assertIn("PAYG", html)
+        self.assertIn("پلن مصرفی", html)
         self.assertIn("payg_reseller_plans", html)
         self.assertIn("fixed_reseller_plans", html)
 
