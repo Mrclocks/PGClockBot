@@ -24,7 +24,7 @@ from app.services.reseller_package import STALE_PAGE, renew_package
 from app.services.reseller_package_orders import (
     INVALID_ORDER,
     NOT_FOR_SHOP_BOT,
-    STALE_ORDER,
+    STALE_RETURNED,
     apply_package_order,
     create_package_order,
     format_note,
@@ -134,17 +134,18 @@ class PackageOrderServiceTests(ResellerPackageBotTests):
         self.assertEqual(again.status, "delivered")
         self.assertEqual(int((await self.sub()).renew_generation or 0), 6)
 
-    async def test_stale_order_after_wallet_renew_stays_paid(self) -> None:
+    async def test_stale_order_after_a_wallet_renewal_returns_its_money(self) -> None:
         order = await self.create(1, 5)
         order_id = int(order.id)
         owner = await self.session.get(BotUser, 3)
         profile = await self.session.get(ResellerProfile, 1)
         await renew_package(self.session, owner=owner, profile=profile, plan_id=1, generation=5)
         await self.pay(order_id)
-        with self.assertRaises(ValueError) as caught:
+        with patch("app.services.stuck_order_resolution.notify_payer", AsyncMock()), self.assertRaises(ValueError) as caught:
             await fulfill_paid_order(self.session, await self.order_row(order_id))
-        self.assertEqual(str(caught.exception), STALE_ORDER)
-        self.assertEqual((await self.order_row(order_id)).status, "paid")
+        self.assertEqual(str(caught.exception), STALE_RETURNED)
+        self.assertEqual((await self.order_row(order_id)).status, "cancelled")
+        self.assertEqual(await self.wallet(), 1_000_000, "the wallet renewal is paid with the returned money")
 
     async def test_shop_scoped_orders_are_never_applied(self) -> None:
         order = await self.create(1, 5)

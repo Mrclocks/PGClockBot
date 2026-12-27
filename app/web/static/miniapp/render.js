@@ -1730,6 +1730,17 @@
     })));
   }
 
+  /** Larger packages: one tappable row per way to move up, with its own price and what it does. */
+  function resellerUpgradesHtml(upgrades) {
+    return (upgrades || []).map((u) => listHtml(
+      `ارتقا به ${u.name} · ${u.gb ? `${num(u.gb)} گیگ` : "حجم نامحدود"} · ${u.users ? `${num(u.users)} کاربر` : "کاربر نامحدود"}`,
+      (u.ways || []).map((w) => rowHtml({
+        title: w.title, sub: w.text, valueHtml: moneyHtml(w.amount), action: "res-upgrade",
+        attrs: { plan: Number(u.plan_id) || 0, way: w.way },
+      })),
+    )).join("");
+  }
+
   /** The reseller's own package: capacity, time, wallet, renewal and the packs they can buy. */
   function resellerSubscriptionHtml(d) {
     const notice = d.unavailable ? `<p class="lead" role="status">${badge(d.unavailable, "warn")}</p>` : "";
@@ -1743,7 +1754,7 @@
       canRenew && rowHtml({ title: "مبلغ تمدید", valueHtml: moneyHtml(d.renew_total), fact: true }),
     ], "کیف پول");
     return resellerStatusCardHtml(d) + notice + `<div class="group">${buttons}${[note, d.renew_note].filter(Boolean).map((text) => `<p class="foot">${esc(text)}</p>`).join("")}</div>` + wallet
-      + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
+      + resellerUpgradesHtml(d.upgrades) + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
       + resellerUnitHtml("کاربر اضافه", "users", "کاربر", d.unit_users);
   }
 

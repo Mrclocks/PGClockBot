@@ -19,6 +19,7 @@ from app.db.models import BotUser, ResellerProfile
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import mini_scope
+from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.reseller_capacity import buy_extra_gb, buy_extra_users, load_reseller_plan
 from app.services.reseller_packs import buy_addon_pack
@@ -50,6 +51,12 @@ class ExtraBody(_Body):
 
 class RenewBody(_Body):
     pass
+
+
+class UpgradeBody(_Body):
+    plan_id: StrictInt = Field(gt=0, le=ID_MAX)
+    way: StrictStr = Field(pattern="^(difference|fresh)$")
+    amount: StrictInt = Field(gt=0, le=ID_MAX)
 
 
 async def _owner_context(session: AsyncSession, request: Request) -> tuple[BotUser, ResellerProfile]:
@@ -109,6 +116,19 @@ def register_miniapp_reseller(app: FastAPI, *, get_db) -> None:
         except ValueError as exc:
             raise await _refused(session, exc) from None
         return await _done(session, user, "ظرفیت اضافه شد")
+
+    @app.post("/api/mini/reseller/upgrade")
+    async def mini_reseller_upgrade(body: UpgradeBody, request: Request, session: AsyncSession = Depends(get_db)):
+        user, profile = await _owner_context(session, request)
+        try:
+            result = await upgrade_package(
+                session, owner=user, profile=profile, plan_id=body.plan_id, generation=body.generation, way=body.way,
+                agreed_amount=body.amount,
+            )
+        except ValueError as exc:
+            raise await _refused(session, exc) from None
+        warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
+        return await _done(session, user, f"{renewal_effect(result)}{warnings}")
 
     @app.post("/api/mini/reseller/renew")
     async def mini_reseller_renew(body: RenewBody, request: Request, session: AsyncSession = Depends(get_db)):

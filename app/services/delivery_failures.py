@@ -87,7 +87,8 @@ async def note_delivery_send_failure(
     payment: Payment | None = None,
 ) -> None:
     """After approve: record DeliveryFailure and stamp payment.review_note."""
-    if order is None:
+    if order is None or order.status == OrderStatus.CANCELLED.value:
+        # A cancelled order already gave its money back; there is nothing left to deliver.
         return
     try:
         await record_delivery_failure(

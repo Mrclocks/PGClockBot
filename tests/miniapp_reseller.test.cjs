@@ -101,6 +101,21 @@ test("a pack that is not on the screen is never sent", async () => {
   assert.equal(posts.length, 0);
 });
 
+test("an upgrade sends the way and the price of the loaded screen, and escapes the package name", async () => {
+  const posts = [];
+  const ways = [{ way: "difference", title: "ارتقا", text: "ظرفیت بیشتر می‌شود", amount: 150000 }];
+  const env = await boot("reseller", () => subscription({ upgrades: [{ plan_id: 5, name: HOSTILE, gb: 200, users: 20, ways }] }), posts);
+  env.mini.app.go("subscription");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="res-upgrade"') && html.includes("۱۵۰") && !html.includes("<img"));
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "fresh" }));
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 6, "data-way": "difference" }));
+  assert.equal(posts.length, 0, "only what the screen offers is sent");
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "difference" }));
+  assert.deepEqual(posts, [{ url: "/api/mini/reseller/upgrade", body: { plan_id: 5, way: "difference", amount: 150000, generation: 4 } }]);
+});
+
 test("a declined confirmation buys nothing", async () => {
   const posts = [];
   const routes = async (method, url, body) => {

@@ -24,7 +24,10 @@ from app.config import get_settings
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_toman
+from app.services.db_safe import rollback_quiet
 from app.services.new_shop_children import package_lets_children
+from app.services.package_offers import WAY_DIFFERENCE, WAY_FRESH
+from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.pg_admin_subscription import plan_has_time
 from app.services.reseller_access import load_reseller_capacity_actor
@@ -53,6 +56,9 @@ LIST = "res:pkg"
 VIEW = "res:pkg:v:"
 PAY = "res:pkg:ok:"
 ORDER = "res:pkg:o:"
+UPGRADE = "res:pkg:u:"
+DIFFERENCE_ORDER = "res:pkg:od:"
+_WAY_CODES = {"d": WAY_DIFFERENCE, "f": WAY_FRESH}
 RENEW_SCREEN = "res:renew"
 RELATION_ICONS = {RELATION_CURRENT: "🔄", RELATION_UPGRADE: "⬆️", RELATION_DOWNGRADE: "⬇️"}
 _ID_MAX = 2**31 - 1
@@ -117,6 +123,44 @@ def order_callback_for(plan_id: int, generation: int, *, is_reseller_bot: bool) 
     return None if is_reseller_bot else f"{ORDER}{int(plan_id)}:{int(generation)}"
 
 
+def _price_text(choice: PackageChoice) -> str:
+    if choice.offers:
+        return f"ارتقا با {_money(min(offer.amount for offer in choice.offers))}"
+    return _money(choice.invoice.get("total", 0))
+
+
+def _parse_upgrade(data: str) -> tuple[str, int, int, int] | None:
+    """(way, plan_id, generation, shown amount) of an upgrade button; None for anything malformed."""
+    code, _, rest = data.removeprefix(UPGRADE).partition(":")
+    ids, _, amount = rest.rpartition(":")
+    parsed = _parse_ids(ids, "")
+    if code not in _WAY_CODES or parsed is None or not amount.isdigit() or not 0 < int(amount) <= _ID_MAX:
+        return None
+    return _WAY_CODES[code], *parsed, int(amount)
+
+
+def _upgrade_view(
+    choice: PackageChoice, generation: int, *, is_reseller_bot: bool
+) -> tuple[str, InlineKeyboardMarkup]:
+    """The ways to move up in the middle of the period, each with its own price and button."""
+    lines = [f"بستهٔ جدید: <b>{html.escape(str(choice.plan.name or ''))}</b>", f"ظرفیت: {_capacity(choice)}"]
+    rows: list[list[InlineKeyboardButton]] = []
+    plan_id = int(choice.plan.id)
+    for code, way in _WAY_CODES.items():
+        for offer in (one for one in choice.offers if one.way == way):
+            lines.append(f"\n<b>{offer.title}</b> — {_money(offer.amount)}\n{offer.explanation}")
+            rows.append([InlineKeyboardButton(
+                text=f"✅ {'ارتقا' if way == WAY_DIFFERENCE else 'دورهٔ تازه'} از کیف پول — {_money(offer.amount)}",
+                callback_data=f"{UPGRADE}{code}:{plan_id}:{generation}:{offer.amount}",
+            )])
+            if way == WAY_DIFFERENCE and not is_reseller_bot:
+                rows.append([InlineKeyboardButton(
+                    text="💳 سایر روش‌های پرداخت", callback_data=f"{DIFFERENCE_ORDER}{plan_id}:{generation}",
+                )])
+    rows.append([kb.back_button(None, LIST)])
+    return format_message("⬆️ ارتقای بسته", "\n".join(lines)), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
     lines: list[str] = []
     rows: list[list[InlineKeyboardButton]] = []
@@ -124,7 +168,7 @@ def _list_view(overview: PackageOverview) -> tuple[str, InlineKeyboardMarkup]:
         if choice.relation == RELATION_CURRENT:
             continue
         name = html.escape(str(choice.plan.name or ""))
-        line = f"• <b>{name}</b> ({choice.label}) — {_capacity(choice)} — {_money(choice.invoice.get('total', 0))}"
+        line = f"• <b>{name}</b> ({choice.label}) — {_capacity(choice)} — {_price_text(choice)}"
         if choice.blocked:
             lines.append(f"{line}\n   ⛔️ {html.escape(choice.blocked)}")
             continue
@@ -180,9 +224,9 @@ def _done_text(result: dict) -> str:
     effect = renewal_effect(result)
     warnings = "".join(f"\n⚠️ {html.escape(str(w))}" for w in result.get("warnings") or [])
     return format_message(
-        "✅ تمدید انجام شد",
+        "✅ بسته ارتقا یافت" if result.get("in_period") else "✅ تمدید انجام شد",
         f"{moved}مبلغ: {_money(result.get('amount', 0))}\n{effect}"
-        + _expiry_line("انقضای جدید", result.get("expires_at"))
+        + _expiry_line("پایان اشتراک" if result.get("in_period") else "انقضای جدید", result.get("expires_at"))
         + warnings,
     )
 
@@ -241,6 +285,10 @@ async def res_package_view(
         await callback.answer(choice.blocked[:180], show_alert=True)
         return
     await callback.answer()
+    if callback.message and choice.offers:
+        text, markup = _upgrade_view(choice, overview.generation, is_reseller_bot=is_reseller_bot)
+        await safe_edit_text(callback.message, text, reply_markup=markup)
+        return
     if callback.message:
         text, markup = _confirm_view(
             choice,
@@ -281,6 +329,40 @@ async def res_package_pay(
         )
 
 
+@router.callback_query(F.data.startswith(UPGRADE))
+async def res_package_upgrade(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    actor = await _owner(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    parsed = _parse_upgrade(callback.data or "")
+    if actor is None or parsed is None:
+        await callback.answer(feedback.RESELLERS_ONLY if actor is None else feedback.INVALID, show_alert=True)
+        return
+    owner, profile = actor
+    way, plan_id, generation, amount = parsed
+    try:
+        result = await upgrade_package(
+            session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=way,
+            agreed_amount=amount,
+        )
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await callback.answer(user_safe_error(exc, limit=180), show_alert=True)
+        return
+    await callback.answer(feedback.RENEWED)
+    if callback.message:
+        await safe_edit_text(
+            callback.message,
+            _done_text(result),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, back_callback_for("res_renew"))]]),
+        )
+
+
+@router.callback_query(F.data.startswith(DIFFERENCE_ORDER))
 @router.callback_query(F.data.startswith(ORDER))
 async def res_package_order(
     callback: CallbackQuery,
@@ -297,7 +379,8 @@ async def res_package_order(
         await callback.answer(NOT_FOR_SHOP_BOT, show_alert=True)
         return
     actor = await _owner(session, db_user, is_reseller_bot=False, reseller_owner_id=None)
-    ids = _parse_ids(callback.data or "", ORDER)
+    difference = (callback.data or "").startswith(DIFFERENCE_ORDER)
+    ids = _parse_ids(callback.data or "", DIFFERENCE_ORDER if difference else ORDER)
     if actor is None:
         await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
         return
@@ -309,6 +392,7 @@ async def res_package_order(
     try:
         order = await create_package_order(
             session, owner=owner, profile=profile, plan_id=plan_id, generation=generation,
+            difference=difference,
         )
     except ValueError as exc:
         await callback.answer(user_safe_error(exc, limit=180), show_alert=True)
@@ -317,7 +401,7 @@ async def res_package_order(
     target = await session.get(ResellerPlan, plan_id)
     plan_label = html.escape(str(target.name if target is not None else plan_id))
     summary = format_message(
-        f"🔄 تمدید بسته نمایندگی — سفارش #{order.id}",
+        f"{'⬆️ ارتقای' if difference else '🔄 تمدید'} بسته نمایندگی — سفارش #{order.id}",
         f"بسته: <b>{plan_label}</b>\nمبلغ: <b>{_money(int(order.amount))}</b>",
     )
     if callback.message:

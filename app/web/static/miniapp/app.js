@@ -1253,6 +1253,17 @@
     });
   }
 
+  function upgradeResellerPackage(planId, way, trigger) {
+    const data = resubData();
+    const target = data && (data.upgrades || []).find((one) => one.plan_id === planId);
+    const offer = target && target.ways.find((one) => one.way === way);
+    if (!offer) return Promise.resolve();
+    return resellerPurchase("resupgrade", trigger, {
+      question: `${core.money(offer.amount)} از کیف پول کم و بستهٔ شما «${target.name}» شود؟ ${offer.text}`,
+      path: "/api/mini/reseller/upgrade", body: { plan_id: planId, way, amount: offer.amount }, done: "بسته ارتقا یافت",
+    });
+  }
+
   function renewResellerPackage(trigger) {
     const data = resubData();
     if (!data || data.renew_total === null || data.renew_total === undefined) return Promise.resolve();
@@ -2657,6 +2668,7 @@
     "random-service-name": () => fillRandomServiceName(),
     "res-pack-buy": (el) => buyResellerPack(intAttr(el, "data-pack"), el),
     "res-extra-buy": (el) => buyResellerExtra(el.getAttribute("data-kind"), intAttr(el, "data-amount"), el),
+    "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),

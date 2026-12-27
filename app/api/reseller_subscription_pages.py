@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.db_safe import rollback_quiet
+from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.reseller_capacity import (
     buy_extra_gb,
@@ -131,6 +132,27 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
         moved = f" — بستهٔ جدید: {result['plan_name']}" if result.get("changed") else ""
         warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
         return _back(ok=f"تمدید انجام شد{moved} — {renewal_effect(result)}{warnings}")
+
+    @app.post(f"{PAGE}/upgrade")
+    async def my_subscription_upgrade(
+        plan_id: int = Form(...),
+        generation: int = Form(...),
+        way: str = Form(...),
+        amount: int = Form(...),
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        owner, profile = await shop_owner_context(session, staff)
+        try:
+            result = await upgrade_package(
+                session, owner=owner, profile=profile, plan_id=_valid_id(plan_id),
+                generation=_valid_generation(int(generation)), way=way, agreed_amount=amount,
+            )
+        except ValueError as exc:
+            await rollback_quiet(session)
+            return _back(err=user_safe_error(exc, fallback="ارتقا ناموفق بود"))
+        warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
+        return _back(ok=f"بستهٔ شما «{result['plan_name']}» شد — {renewal_effect(result)}{warnings}")
 
     @app.post(f"{PAGE}/extra")
     async def my_subscription_extra(

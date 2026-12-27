@@ -40,7 +40,7 @@ from app.services.reseller_plan_extra_packs import (
     KIND_USERS,
     active_amounts_for_plan,
 )
-from app.services.reseller_package import AdminUsage, read_admin_usage, renewal_volume_note
+from app.services.reseller_package import AdminUsage, package_overview, read_admin_usage, renewal_volume_note
 from app.services.wallet import get_wallet_balance
 
 logger = logging.getLogger(__name__)
@@ -69,6 +69,23 @@ class UnitOffer:
 
 
 @dataclass(slots=True)
+class UpgradeWay:
+    way: str
+    title: str
+    text: str
+    amount: int
+
+
+@dataclass(slots=True)
+class UpgradeRow:
+    plan_id: int
+    name: str
+    gb: int
+    users: int
+    ways: list[UpgradeWay]
+
+
+@dataclass(slots=True)
 class SubscriptionOverview:
     wallet: int
     plan_name: str
@@ -90,6 +107,7 @@ class SubscriptionOverview:
     packs: list[PackRow] = field(default_factory=list)
     unit_gb: UnitOffer | None = None
     unit_users: UnitOffer | None = None
+    upgrades: list[UpgradeRow] = field(default_factory=list)
 
     def payload(self) -> dict:
         return asdict(self)
@@ -142,6 +160,24 @@ async def _renew_note(
     return await renewal_volume_note(session, sub, plan, usage) if plan_has_time(plan) else NO_TIME_RENEWAL
 
 
+async def _upgrades(session: AsyncSession, profile: ResellerProfile, usage: AdminUsage | None) -> list[UpgradeRow]:
+    """Larger packages the owner can move to now; none while the panel does not answer."""
+    if usage is None:
+        return []
+    try:
+        overview = await package_overview(session, profile, usage=usage)
+    except ValueError:
+        return []  # This shop buys no package itself; the rest of the screen stays.
+    return [
+        UpgradeRow(
+            int(choice.plan.id), str(choice.plan.name or ""), int(choice.plan.included_gb or 0),
+            int(choice.plan.included_users or 0),
+            [UpgradeWay(offer.way, offer.title, offer.explanation, offer.amount) for offer in choice.offers],
+        )
+        for choice in overview.choices if choice.offers and not choice.blocked
+    ]
+
+
 async def build_overview(session: AsyncSession, *, user: BotUser, profile: ResellerProfile) -> SubscriptionOverview:
     """The owner's subscription screen. ``profile`` must already be checked to belong to ``user``."""
     uname = (profile.pg_admin_username or "").strip()
@@ -175,6 +211,7 @@ async def build_overview(session: AsyncSession, *, user: BotUser, profile: Resel
         unavailable=unavailable,
     )
     if unavailable is None and plan is not None:
+        overview.upgrades = await _upgrades(session, profile, usage)
         overview.packs = [_pack_row(p) for p in await list_addon_plans(session, category_id=plan.category_id)]
         if plan_allows_buy_extra(plan):
             gb_amounts = sorted(await active_amounts_for_plan(session, int(plan.id), KIND_GB))
