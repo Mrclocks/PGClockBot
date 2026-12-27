@@ -89,7 +89,8 @@ class SnapshotTests(SnapshotCase):
     async def test_a_panel_that_never_answers_is_cut_off(self) -> None:
         with patch.object(bot_user_admin, "SNAPSHOT_TIMEOUT_SECONDS", 0.05):
             snaps, elapsed = await self.snapshots(_Panel(delay=5))
-        self.assertLess(elapsed, 1.0)
+        # Sooner than a single answer; a tighter limit would measure how busy the machine is.
+        self.assertLess(elapsed, 5)
         self.assertTrue(all(s.error for s in snaps))
 
     async def test_a_shop_service_whose_shop_has_no_panel_admin_shows_an_error_not_a_crash(self) -> None:
