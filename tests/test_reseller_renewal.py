@@ -28,6 +28,7 @@ class RenewalTestCase(ResellerPackageTestCase):
         self.session.add(plan(UNTIMED, "بدون زمان", users=20, gb=200, price=150_000, duration_days=0))
         await self.session.commit()
         self.pg.reset_admin_usage = AsyncMock(return_value={})
+        self.pg.get_admin_gate = AsyncMock(return_value=("ok", {"used_traffic": 5}))
         self.pg.reset_user_by_id = AsyncMock()
         self.pg.get_users = AsyncMock(return_value={"users": [{"id": 1}, {"id": 2}]})
 
