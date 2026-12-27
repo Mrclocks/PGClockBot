@@ -60,15 +60,17 @@
   --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0;
   --tile-red: #ff4245; --tile-cyan: #00b5dc; --tile-pink: #db34f2; --tile-gray: #8e8e93;
   /* The glass of the panel's phone header and bottom bar, with the same values (panel.css, --dock-glass-*). */
-  --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
+  --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.36), rgb(30 30 34 / 0.38));
   --glass-solid: #222226;
   --toast-glass: rgb(48 48 54 / 0.8);
-  --glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --glass-blur: blur(8px) saturate(2) brightness(0.85);
   --scrim-blur: blur(6px);
-  --glass-line: rgb(255 255 255 / 0.14);
-  --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05), 0 2px 12px rgb(0 0 0 / 0.4);
+  --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.4);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
-  --edge-fade: 86%;
+  --edge-fade: 45%;
+  /* The head of a window: its own colour with a little of what scrolls under it (panel.css, --sheet-head-*). */
+  --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 82%, transparent);
+  --sheet-head-blur: blur(14px) saturate(1.6);
   /* The sheet and the result popup are the same glass, thicker so their text reads over the page. */
   --pop-glass: color-mix(in srgb, var(--card) 86%, transparent);
   --pop-blur: blur(24px) saturate(1.8);
@@ -174,12 +176,11 @@
   --sheet-box: #f0f0f3;
   --tile-orange: #f08300; --tile-green: #2fb350; --tile-violet: #6155f5;
   --tile-red: #ff383c; --tile-cyan: #00a5cc; --tile-pink: #cb30e0;
-  --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
+  --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.2));
   --glass-solid: #fdfdfe;
   --toast-glass: rgb(253 253 254 / 0.8);
-  --glass-blur: blur(13px) saturate(1.9) brightness(1.03);
-  --glass-line: rgb(255 255 255 / 0.65);
-  --glass-shadow: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
+  --glass-blur: blur(8px) saturate(2) brightness(1.03);
+  --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.95), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 0 6px rgb(255 255 255 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
   --note-tint: 9%;
 }
@@ -252,14 +253,14 @@ svg { flex-shrink: 0; }
    The header row paints nothing; each shape is its own glass: the title's capsule (the way back too, on a screen below
    a tab), and round buttons beside it. */
 .head-title, .head-btn, .tabbar, .pay-bar {
-  border: 1px solid var(--glass-line); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  border: 0; background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --glass-blur: none; }
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --glass-blur: none; --sheet-head-blur: none; --sheet-head-glass: var(--sheet-bg); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); }
+  :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --sheet-head-glass: var(--sheet-bg); }
 }
 /* The page fades into its own colour before it reaches the header and the bar, so words under the glass never mix
    with the words on it. */
@@ -988,9 +989,16 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 .sheet-head {
   position: sticky; top: 0; z-index: 1; height: var(--sheet-head-h); flex-shrink: 0;
   display: grid; place-items: center; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--sheet-head-h);
-  background: var(--sheet-bg);
 }
-.sheet-head .icon-btn { position: absolute; left: var(--space-1_5); top: var(--space-1_5); background: var(--fill); }
+/* Its ground is a layer of its own: a blur on the head itself would keep the content from the button's glass. */
+.sheet-head::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; background: var(--sheet-head-glass); pointer-events: none;
+  -webkit-backdrop-filter: var(--sheet-head-blur); backdrop-filter: var(--sheet-head-blur);
+}
+.sheet-head .icon-btn {
+  position: absolute; left: var(--space-1_5); top: var(--space-1_5); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
 .sheet-head .icon-btn svg { width: 18px; height: 18px; }
 .sheet-head h2 { max-width: 100%; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .card { --box-bg: var(--sheet-box); }
@@ -1014,8 +1022,9 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 }
 .sheet.is-pop .sheet-head {
   position: absolute; top: 0; left: 0; z-index: 2; width: var(--sheet-head-h);
-  margin: 0; padding: 0; border: 0; background: none;
+  margin: 0; padding: 0; border: 0;
 }
+.sheet.is-pop .sheet-head::before { content: none; }
 .sheet.is-pop .sheet-head h2 {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
@@ -1072,7 +1081,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   position: fixed; left: calc(var(--safe-left) + var(--space-2)); right: calc(var(--safe-right) + var(--space-2));
   bottom: calc(var(--nav-h) + var(--nav-bottom) + var(--space-1_5)); z-index: 60;
   display: flex; align-items: center; gap: var(--space-1_5); box-sizing: border-box; width: fit-content; min-height: var(--dock-h); margin-inline: auto;
-  padding-block: var(--space-1); padding-inline: var(--space-1_5) var(--space-2_5); border: 1px solid var(--glass-line); border-radius: calc(var(--dock-h) / 2);
+  padding-block: var(--space-1); padding-inline: var(--space-1_5) var(--space-2_5); border-radius: calc(var(--dock-h) / 2);
   background: var(--toast-glass); color: var(--fg); box-shadow: var(--glass-shadow), var(--toast-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   font-size: var(--fs-row); font-weight: 600; line-height: 1.5; pointer-events: none;
