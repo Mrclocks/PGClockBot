@@ -14,6 +14,7 @@ from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
 from app.api.pg_route_support import panel_error_text
 from app.api.representative_list_page import owner_list_page
+from app.api.shop_payg_price_pages import first_prices_from_form
 from app.api.sub_representative_pages import children_page
 from app.db.models import ResellerApplicationStatus, ResellerPlan
 from app.services.new_shop_children import choice_from_form
@@ -26,6 +27,7 @@ from app.services.reseller_application_notify import (
     rejection_note,
     tell_applicant_rejected,
 )
+from app.services.shop_payg_prices import set_shop_prices
 from app.services.resellers import (
     approve_application,
     format_credentials_message,
@@ -123,6 +125,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 f"/resellers?err={_q('پلن «ظرفیت فعلی» فقط برای اعطای نماینده به ادمین از قبل موجود است')}",
                 status_code=303,
             )
+        try:
+            own_prices = first_prices_from_form(form, plan, staff)
+        except ValueError as exc:
+            return RedirectResponse(f"/resellers?err={_q(str(exc))}", status_code=303)
         perms = _feature_perms_from_form(form)
         share_pg = bool(form.get("share_pg_panel_url"))
         pg_role_raw = str(form.get("pg_role_id") or "").strip()
@@ -147,6 +153,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             )
         except Exception as e:
             return RedirectResponse(f"/resellers?err={_q(panel_error_text(e))}", status_code=303)
+        if own_prices is not None and not creds.get("already_provisioned"):
+            await set_shop_prices(
+                session, creds["profile"], own_prices, actor=str(staff.get("username") or "owner")
+            )
         await apply_create_form_oversell(
             session, int(user.id), form_value=form.get("allow_volume_oversell"),
             actor_is_owner=is_explicit_owner_staff(staff),

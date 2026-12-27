@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting, UsageRateMark
 from app.services.payg_pricing import PaygPriceError, assert_billable_rates, child_plan_id_of, rates_from_plan
 from app.services.shop_closing_errors import CLOSING_KEY
+from app.services.shop_payg_prices import shop_prices
 from app.services.shop_credit import shop_credit_limit, shop_standing_limit
 from app.services.billing_alerts import (
     PANEL_TICK_ISSUES,
@@ -247,6 +248,12 @@ async def resolve_price_per_gb(session: AsyncSession, ctx: RateContext | None = 
 
     raw = await get_setting(session, SETTING_PRICE_PER_GB, "0")
     return max(0, _as_int(raw, 0))
+
+
+async def usage_price_per_gb(session: AsyncSession, profile: ResellerProfile) -> int:
+    """What a gigabyte of this shop's traffic costs: its own price, else its package's."""
+    own = (await shop_prices(session, int(profile.user_id))).price_per_gb
+    return own or await resolve_price_per_gb(session, rate_context_for_profile(profile))
 
 
 async def sync_plan_billing_rate(session: AsyncSession, plan) -> None:
@@ -1199,7 +1206,7 @@ async def _rate_now(session: AsyncSession, profile: ResellerProfile, ctx: RateCo
     if not await shop_bills_usage(session, profile):
         # Traffic is paid when it is set on a user, so a later switch back never charges it again.
         return 0
-    rate = await resolve_price_per_gb(session, ctx or rate_context_for_profile(profile))
+    rate = await (resolve_price_per_gb(session, ctx) if ctx else usage_price_per_gb(session, profile))
     if rate <= 0:
         # Hold the watermark: usage stays unbilled and is charged once a rate exists.
         logger.warning(

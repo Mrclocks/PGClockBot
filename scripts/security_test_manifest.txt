@@ -1167,3 +1167,4 @@ tests/test_refused_sales.py
 tests/test_representative_list.py
 tests/test_miniapp_purchase_key.py
 tests/test_payg_rate_changes.py
+tests/test_shop_payg_prices.py

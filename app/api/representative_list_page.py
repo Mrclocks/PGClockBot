@@ -163,6 +163,7 @@ async def owner_list_page(
             "pg_roles": panel.roles,
             "reseller_plans": await _optional(session, lambda: list_active_reseller_plans(session), [], "plans"),
             "can_set_children_right": is_explicit_owner_staff(staff),
+            "can_set_own_price": is_explicit_owner_staff(staff),
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
             "open_edit": parse_record_id(request.query_params.get("edit")),
