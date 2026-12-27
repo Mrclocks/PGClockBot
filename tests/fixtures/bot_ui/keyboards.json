@@ -517,12 +517,12 @@
         {
           "callback_data": "nv:adm:ra:adm_plans_kind_res_fixed",
           "style": "primary",
-          "text": "اشتراک ثابت"
+          "text": "پلن ثابت"
         },
         {
           "callback_data": "nv:adm:ra:adm_plans_kind_res_payg",
           "style": "primary",
-          "text": "اشتراک PAYG"
+          "text": "پلن مصرفی"
         }
       ],
       [
@@ -772,7 +772,7 @@
         {
           "callback_data": "pcr:l:0",
           "style": "danger",
-          "text": "🧾 بازبینی PAYG (۲)"
+          "text": "🧾 بازبینی هزینه‌ها (۲)"
         }
       ],
       [
@@ -1686,12 +1686,12 @@
         {
           "callback_data": "adm:plans:kind:resellers:fixed",
           "style": "primary",
-          "text": "اشتراک ثابت"
+          "text": "پلن ثابت"
         },
         {
           "callback_data": "adm:plans:kind:resellers:payg",
           "style": "primary",
-          "text": "اشتراک PAYG"
+          "text": "پلن مصرفی"
         }
       ],
       [
