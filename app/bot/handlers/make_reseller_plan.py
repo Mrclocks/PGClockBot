@@ -19,7 +19,7 @@ from app.bot import keyboards as kb
 from app.services.users import get_all_settings
 from app.bot.auth import is_platform_admin, require_bot_owner_handler, require_platform_rep_mgmt
 from app.bot.tg_utils import safe_edit_text
-from app.db.models import BotUser
+from app.db.models import BotUser, ResellerPlan
 from app.services import bot_feedback_texts as feedback
 from app.services.chat_records import keep_sent
 from app.services.new_shop_children import package_fits_children, package_lets_children
@@ -31,6 +31,8 @@ from app.services.resellers import (
     list_active_reseller_plans,
     provision_reseller,
 )
+from app.services.reseller_plan_payg import is_payg_plan
+from app.services.shop_payg_prices import first_prices
 from app.services.shop_usernames import ShopUsernameAffixes, load_shop_username_affixes, naming_hint
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,9 @@ APPROVER_PERMS = "dashboard,orders,payments,tickets,stats"
 PLAN_BUTTON_LIMIT = 40
 AUTO_NAME_CALLBACK = "mkres:auto"
 CHILDREN_CALLBACK = "mkres:kids"
+# The own prices of the new representative (``first_prices_bot``), kept here until it is made.
+PRICES_CALLBACK = "mkres:rate"
+PRICES_KEY = "first_prices"
 
 
 class MakeResellerPlan(StatesGroup):
@@ -112,15 +117,34 @@ async def make_reseller_with_plan(
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
     children = package_lets_children(plan) if package_fits_children(plan) else None
-    await state.update_data(mkres_plan_id=plan_id, mkres_children=children)
+    await state.update_data(mkres_plan_id=plan_id, mkres_children=children, **{PRICES_KEY: {}})
     await state.set_state(MakeResellerPlan.naming)
     await callback.answer()
     if callback.message:
         await callback.message.answer(
             _naming_text(affixes),
             parse_mode="HTML",
-            reply_markup=_naming_keyboard(await get_all_settings(session), children),
+            reply_markup=_naming_keyboard(await get_all_settings(session), children, _may_set_prices(plan)),
         )
+
+
+def _may_set_prices(plan: ResellerPlan | None) -> bool:
+    return plan is not None and is_payg_plan(plan)
+
+
+async def show_naming(message: Message, state: FSMContext, session: AsyncSession) -> None:
+    """Back to the username step from a step beside it, with what was chosen so far."""
+    data = await state.get_data()
+    plan = await session.get(ResellerPlan, int(data.get("mkres_plan_id") or 0))
+    await state.set_state(MakeResellerPlan.naming)
+    await safe_edit_text(
+        message,
+        _naming_text(await load_shop_username_affixes(session)),
+        reply_markup=_naming_keyboard(
+            await get_all_settings(session), data.get("mkres_children"), _may_set_prices(plan)
+        ),
+        parse_mode="HTML",
+    )
 
 
 def _naming_text(affixes: ShopUsernameAffixes) -> str:
@@ -130,13 +154,18 @@ def _naming_text(affixes: ShopUsernameAffixes) -> str:
     )
 
 
-def _naming_keyboard(ui: dict[str, str], children: bool | None) -> InlineKeyboardMarkup:
-    """``children``: may the new shop create sub-representatives; None hides the switch where it has no effect."""
+def _naming_keyboard(ui: dict[str, str], children: bool | None, prices: bool = False) -> InlineKeyboardMarkup:
+    """``children``: may the new shop create sub-representatives; None hides the switch where it has no effect.
+
+    ``prices``: the package bills usage, so the new shop may start with its own prices.
+    """
     rows = [[InlineKeyboardButton(text="🎲 نام خودکار", callback_data=AUTO_NAME_CALLBACK)]]
     if children is not None:
         rows.append([InlineKeyboardButton(
             text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}", callback_data=CHILDREN_CALLBACK,
         )])
+    if prices:
+        rows.append([InlineKeyboardButton(text="💱 نرخ اختصاصی", callback_data=PRICES_CALLBACK)])
     rows.append([kb.back_button(ui, "adm:resellers")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -154,12 +183,7 @@ async def toggle_new_shop_children(
     await state.update_data(mkres_children=not current)
     await callback.answer("نمایندهٔ جدید می‌تواند زیرنماینده بسازد" if not current else "نمایندهٔ جدید زیرنماینده نمی‌سازد")
     if callback.message:
-        await safe_edit_text(
-            callback.message,
-            _naming_text(await load_shop_username_affixes(session)),
-            reply_markup=_naming_keyboard(await get_all_settings(session), not current),
-            parse_mode="HTML",
-        )
+        await show_naming(callback.message, state, session)
 
 
 @router.callback_query(MakeResellerPlan.naming, F.data == AUTO_NAME_CALLBACK)
@@ -220,6 +244,7 @@ async def _create_shop(
             panel_base_url=await get_reseller_panel_base_url(session),
             shop_username=shop_username,
             may_create_children=data.get("mkres_children"),
+            first_prices=first_prices(plan, data.get(PRICES_KEY) or {}, actor=f"tg:{db_user.telegram_id}"),
         )
     except Exception as exc:
         logger.warning("make reseller from bot failed user_id=%s", user.id, exc_info=True)

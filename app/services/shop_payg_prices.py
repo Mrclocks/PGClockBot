@@ -7,6 +7,7 @@ users or both, at creation or by usage); these rows only change how much it cost
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -17,6 +18,7 @@ from app.db.models import ResellerPlan, ResellerProfile, ShopPaygPrice
 from app.services.formatting import format_toman
 from app.services.numbers import parse_int
 from app.services.payg_pricing import BASIS_USER, MAX_PRICE, PaygRates, child_plan_id_of, rates_from_plan
+from app.services.reseller_plan_payg import is_payg_plan
 
 HISTORY_LIMIT = 10
 NEW_SHOP = "نمایندگی تازه"
@@ -146,6 +148,58 @@ async def set_shop_prices(session: AsyncSession, profile: ResellerProfile, price
     ))
     await session.commit()
     return True
+
+
+@dataclass(frozen=True, slots=True)
+class FirstPrices:
+    """The own prices a representative starts with, and who chose them."""
+
+    prices: ShopPrices
+    actor: str
+
+
+def first_prices(plan: ResellerPlan | None, typed: Mapping[str, object], *, actor: str) -> FirstPrices | None:
+    """Prices typed while someone becomes a representative; ``None`` when the package's prices apply.
+
+    ``typed`` is keyed by price name. A price the package does not bill is ignored, because the
+    forms hide its field and still send it. Raises ``ValueError`` (safe to show) for a bad price.
+    """
+    if plan is None or not is_payg_plan(plan):
+        return None
+    prices = ShopPrices(**{
+        name: checked_price(typed.get(name), PRICE_LABELS[name]) for name in priced_fields(rates_from_plan(plan))
+    })
+    return None if prices.is_empty else FirstPrices(prices, str(actor or "owner")[:128])
+
+
+def add_first_prices(session: AsyncSession, shop_id: int, first: FirstPrices) -> None:
+    """Record them in the transaction that makes the representative, so no use is billed before them."""
+    prices = first.prices
+    session.add(ShopPaygPrice(
+        shop_id=int(shop_id), price_per_gb=prices.price_per_gb, user_price=prices.user_price,
+        unlimited_price=prices.unlimited_price, changed_by=first.actor,
+    ))
+
+
+def plans_by_price(plans: Iterable[ResellerPlan]) -> dict[str, list[int]]:
+    """For each price, the packages that bill it: a form shows the field only for those."""
+    shown: dict[str, list[int]] = {name: [] for name in PRICE_LABELS}
+    for plan in plans:
+        if is_payg_plan(plan):
+            for name in priced_fields(rates_from_plan(plan)):
+                if int(plan.id) not in shown[name]:
+                    shown[name].append(int(plan.id))
+    return shown
+
+
+def rate_lines(plan: ResellerPlan, own: ShopPrices = PACKAGE_PRICES) -> list[str]:
+    """What a new representative of ``plan`` pays, one line per price."""
+    package = rates_from_plan(plan)
+    rates = own.over(package)
+    return [
+        f"{PRICE_LABELS[name]}: {format_toman(int(getattr(rates, name)))}"
+        for name in priced_fields(package) if getattr(rates, name) is not None
+    ]
 
 
 async def drop_own_prices(session: AsyncSession, shop_id: int) -> None:

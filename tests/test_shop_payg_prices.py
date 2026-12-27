@@ -27,7 +27,7 @@ from app.services.payg_pricing import ChargeEvent, PaygPriceError, ServiceChange
 from app.services.prepaid_shares import price_for_children
 from app.services.representative_unification import attach_shop_package_to_principal
 from app.services.shop_payg_price_notice import notify_price_change
-from app.services.shop_payg_prices import ShopPrices, price_history, set_shop_prices, shop_prices
+from app.services.shop_payg_prices import FirstPrices, ShopPrices, price_history, set_shop_prices, shop_prices
 from tests.postgres_support import scoped_sync_engine
 from tests.test_payg_rate_changes import OTHER, ROOT, SHOP, UPFRONT, USAGE, RateChangeCase
 
@@ -162,16 +162,20 @@ class OwnerFormTests(OwnPriceCase):
                 self.assertIn("err=", await self.post(staff, {"own_price_per_gb": "1"}))
         self.assertEqual(await self.current(), ShopPrices())
 
-    async def test_the_price_typed_while_making_one_must_fit_the_package(self) -> None:
+    async def test_only_what_the_package_bills_is_taken_while_making_one(self) -> None:
         payg = ResellerPlan(billing_mode="payg", price_per_gb=5, payg_basis="traffic")
-        form = {"own_price_per_gb": "700"}
-        self.assertEqual(first_prices_from_form(form, payg, OWNER), ShopPrices(700))
+        form = {"own_price_per_gb": "700", "own_user_price": "9"}
+        self.assertEqual(first_prices_from_form(form, payg, OWNER), FirstPrices(ShopPrices(700), "owner"))
         self.assertIsNone(first_prices_from_form({}, payg, OWNER))
         with self.assertRaisesRegex(ValueError, OWNER_ONLY):
             first_prices_from_form(form, payg, {"role": "admin"})
-        for plan in (ResellerPlan(billing_mode="fixed"), ResellerPlan(billing_mode="payg", payg_basis="user", payg_user_price=5)):
-            with self.assertRaises(ValueError):
-                first_prices_from_form(form, plan, OWNER)
+        with self.assertRaises(ValueError):
+            first_prices_from_form({"own_price_per_gb": "0"}, payg, OWNER)
+        # The forms hide a field the package does not bill, and still send it.
+        by_user = ResellerPlan(billing_mode="payg", payg_basis="user", payg_user_price=5)
+        self.assertEqual(first_prices_from_form(form, by_user, OWNER).prices, ShopPrices(user_price=9))
+        for plan in (None, ResellerPlan(billing_mode="fixed")):
+            self.assertIsNone(first_prices_from_form(form, plan, OWNER))
 
     async def test_the_representative_reads_the_prices_in_force(self) -> None:
         await self.own(price_per_gb=700)

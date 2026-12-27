@@ -13,16 +13,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan, ResellerProfile
-from app.services.payg_pricing import PaygPriceError, rates_from_plan
+from app.services.payg_pricing import PaygPriceError
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.reseller_plan_payg import is_payg_plan
 from app.services.shop_payg_price_notice import notify_price_change
 from app.services.shop_payg_prices import (
-    PAYG_ONLY,
     PRICE_LABELS,
+    FirstPrices,
     ShopPrices,
     assert_may_have_prices,
     checked_price,
+    first_prices,
     package_rates,
     price_history,
     priced_fields,
@@ -47,18 +47,15 @@ def prices_from_form(form: Mapping[str, Any], current: ShopPrices) -> ShopPrices
     return replace(current, **sent)
 
 
-def first_prices_from_form(form: Mapping[str, Any], plan: ResellerPlan, staff: Mapping[str, Any]) -> ShopPrices | None:
-    """The gigabyte price typed while making a representative; ``None`` when the package's price applies."""
-    price = checked_price(form.get("own_price_per_gb"), PRICE_LABELS["price_per_gb"])
-    if price is None:
-        return None
-    if not is_explicit_owner_staff(dict(staff)):
+def first_prices_from_form(
+    form: Mapping[str, Any], plan: ResellerPlan | None, staff: Mapping[str, Any]
+) -> FirstPrices | None:
+    """The prices typed where someone becomes a representative; ``None`` when the package's prices apply."""
+    typed = {name: form.get(f"own_{name}") for name in PRICE_LABELS}
+    first = first_prices(plan, typed, actor=str(staff.get("username") or "owner"))
+    if first is not None and not is_explicit_owner_staff(dict(staff)):
         raise ValueError(OWNER_ONLY)
-    if not is_payg_plan(plan):
-        raise ValueError(PAYG_ONLY)
-    if "price_per_gb" not in priced_fields(rates_from_plan(plan)):
-        raise ValueError("این بسته هزینهٔ هر گیگ را حساب نمی‌کند")
-    return ShopPrices(price_per_gb=price)
+    return first
 
 
 async def own_price_context(session: AsyncSession, profile: ResellerProfile, staff: Mapping[str, Any]) -> dict | None:

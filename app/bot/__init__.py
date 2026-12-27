@@ -131,6 +131,7 @@ def bot_routers() -> list[Router]:
         admin_points_adjust,
         admin_settings,
         admin_wallet_adjust,
+        first_prices_bot,
         make_reseller_plan,
         service_hold_gate,
         reseller_plan_extra_packs_admin,
@@ -473,6 +474,7 @@ def bot_routers() -> list[Router]:
         # Before admin.router so adjust callbacks and FSM win over the large admin module.
         admin_wallet_adjust.router,
         admin_points_adjust.router,
+        first_prices_bot.router,
         make_reseller_plan.router,
         admin.router,
         # Receipt texts of card transfers; the last-resort handler below answers any other text.
@@ -526,6 +528,7 @@ def create_dispatcher() -> Dispatcher:
         admin_wallet_adjust,
         button_colors,
         connection_status_admin,
+        first_prices_bot,
         make_reseller_plan,
         connection_status_admin_input,
         catalog_row_editor,
@@ -551,6 +554,7 @@ def create_dispatcher() -> Dispatcher:
     owner_gate = _RequireBotOwnerPrincipal()
     for r in (
         admin.router,
+        first_prices_bot.router,
         make_reseller_plan.router,
         admin_points_adjust.router,
         admin_backup.router,
