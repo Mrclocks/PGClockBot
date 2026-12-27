@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
+from sqlalchemy import delete
 
 from app.db import Base
 from app.db.models import ResellerBillingTransaction, ResellerProfile, Setting
@@ -72,6 +73,9 @@ class WarningTests(RunwayCase):
         await super().asyncSetUp()
         # 100,000 toman an hour, so the amounts below stay above every amount level.
         await self.used((30, 1), (1, 2_400_000))
+        async with self.Session() as session:
+            session.add(Setting(key="billing_warn_hours", value="24"))
+            await session.commit()
 
     async def test_each_level_warns_once_and_the_last_hours_warn_again(self) -> None:
         self.assertIsNone(await self.warn(3_000_000))
@@ -92,9 +96,9 @@ class WarningTests(RunwayCase):
         self.assertEqual(await self.warn(90_000), LowBalance(90_000, 100_000, "کمتر از یک ساعت"))
         self.assertIsNone(await self.warn(90_000))
 
-    async def test_the_owner_turns_it_off_and_the_amounts_still_warn(self) -> None:
+    async def test_it_is_off_until_the_owner_turns_it_on_and_the_amounts_still_warn(self) -> None:
         async with self.Session() as session:
-            session.add(Setting(key="billing_warn_hours", value="0"))
+            await session.execute(delete(Setting).where(Setting.key == "billing_warn_hours"))
             await session.commit()
             self.assertEqual(await warn_levels(session), ())
         self.assertIsNone(await self.warn(200_000))
