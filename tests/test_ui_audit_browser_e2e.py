@@ -19,6 +19,7 @@ body { font: 15px/1.6 sans-serif; background: #f2f2f7; color: #000; }
   border-radius: 999px; font: 600 15px/1 sans-serif; white-space: nowrap; background: #0071e3; color: #fff; }
 input { width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 999px; font: 16px sans-serif; background: #e5e5ea; }
 label { flex: 1 1 0; min-width: 0; }
+label > input { margin-top: 8px; }
 .ui-modal { position: fixed; inset: 0; display: none; }
 .ui-modal.open { display: block; background: #fff; }
 """
@@ -39,6 +40,7 @@ LAYOUT_DEFECTS = {
     "GAP": "main.style.gap = '16px'",
     "PAD": "one.style.paddingInline = '12px'",
     "OUTSIDE": "row.style.marginInline = '-24px'; row.style.width = '420px'",
+    "NAME": "for (const name of [first, second]) name.lastElementChild.style.marginTop = '-6px'",
     "PAIR": "second.firstElementChild.style.cssText = 'display:block;height:40px'",
     "INK": "save.insertAdjacentHTML('afterend', '<button style=\"height:46px\">بیشتر</button>')",
     "INSET": "second.lastElementChild.style.paddingInline = '4px'",

@@ -50,8 +50,8 @@ STORE_PAGES: tuple[WebPage, ...] = (
     WebPage("nodes", "مدیریت نودها", "/pg/nodes", ""),
 )
 SETTINGS_PAGES: tuple[WebPage, ...] = (
-    WebPage("payment", "درگاه و کارت بانکی", PAYMENT_SETTINGS_HREF, PAYMENT_SETTINGS_HREF, "shop_settings"),
-    WebPage("texts", "متن‌ها و منوی ربات", "/settings", "/shop-settings", "shop_settings"),
+    WebPage("payment", "پرداخت و کارت بانکی", PAYMENT_SETTINGS_HREF, PAYMENT_SETTINGS_HREF, "shop_settings"),
+    WebPage("texts", "تنظیمات ربات", "/settings", "/shop-settings", "shop_settings"),
     WebPage("resellers", "دسترسی نمایندگان", "/resellers", ""),
     WebPage("backup", "بکاپ و آپدیت", "/settings?tab=backup", ""),
 )

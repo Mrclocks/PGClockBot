@@ -389,9 +389,18 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   max-width: 100%;
 }
 
-* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-*::-webkit-scrollbar { width: 6px; height: 6px; }
-*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: var(--control-radius); }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--space-2); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: var(--scroll-thumb) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; } }
+/* The sidebar and every window have none: it would cut the glass of their head and take room from one side only. */
+:is(.side, .ui-modal-scroll, .asst-log, .page-head-actions, .page-head > .actions) { scrollbar-width: none; }
+:is(.side, .ui-modal-scroll, .asst-log, .page-head-actions, .page-head > .actions)::-webkit-scrollbar { display: none; }
 
 /* —— Shell: desktop = main + sidebar (physical right for RTL content) —— */
 .shell {
@@ -2248,7 +2257,6 @@ a.btn.btn-danger {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
   overscroll-behavior-x: contain;
 }
 .page-head > .btn,
@@ -4328,7 +4336,6 @@ form.settings-form > .actions.sticky-actions,
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
     overscroll-behavior-x: contain;
   }
   .page-head > .actions > .btn,
@@ -4778,34 +4785,11 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  /*
-    Reserve a track on BOTH inline edges. With dir=rtl, `stable` alone often
-    keeps the gutter on the left while overlay thumbs still paint on the
-    physical right — covering title/close/body. both-edges + a classic
-    webkit track keep the thumb off the copy in LTR and RTL.
-  */
-  scrollbar-gutter: stable both-edges;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
-  /* Stretch to panel edges so the scrollbar sits on the chrome edge,
-     still clipped by the panel's border-radius (fixes Android square overflow). */
+  /* Stretch to the panel's edges, still clipped by its border-radius. */
   margin: calc(-1 * var(--space-3));
-  /* Extra air on every side, matching the inline room for overlay scrollbars. */
+  /* The same air on every side. */
   padding: calc(var(--space-3) + var(--modal-scrollbar-room, 8px));
   box-sizing: border-box;
-}
-.ui-modal-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.ui-modal-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.ui-modal-scroll::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
-  border-radius: var(--control-radius);
-  border: 2px solid transparent;
-  background-clip: content-box;
 }
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   margin: 0;
@@ -4815,8 +4799,7 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   /* Parent panel clips the curve; this box only scrolls. */
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable both-edges;
-  /* Same air on all four sides: the inline inset (with the scrollbar room) is also used
+  /* Same air on all four sides: the inline inset is also used
      above the title/body and below the last block. */
   display: flex;
   flex-direction: column;
@@ -4832,10 +4815,7 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 .ui-modal-panel[data-scroll-shell="1"]:has(> .ui-modal-sticky-save) > .ui-modal-scroll {
   padding-bottom: calc(var(--modal-save-footer-h) + var(--space-2));
 }
-/* Modal scroll uses shared shell padding (+ --modal-scrollbar-room).
-   Extra 14px inset was removed so content width stays consistent while
-   scrollbar-gutter + room keep the thumb off the body. Sticky head bleeds
-   into that padding so the frosted bar stays edge-aligned. */
+/* The sticky head bleeds into the shell's padding, so the frosted bar stays edge-aligned. */
 .ui-modal-panel-lg { width: min(720px, 100%); }
 .ui-modal-panel-xl {
   width: min(720px, 100%);
@@ -5961,8 +5941,6 @@ html[data-theme="light"] {
   --chart-up: #2563eb;
   --wave-1: rgb(97 85 245 / 0.25); --wave-2: rgb(203 48 224 / 0.35); --wave-3: rgb(0 113 227 / 0.55);
 }
-html[data-theme="light"] * { scrollbar-color: var(--scroll-thumb) transparent; }
-html[data-theme="light"] *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
 
 /* Do NOT set background on .side here. Desktop already paints via
    `.side { background: var(--bg-card) }` (--bg-card is #fff in light).
@@ -6018,12 +5996,6 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] {
 }
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   background: transparent;
-}
-html[data-theme="light"] .ui-modal-scroll {
-  scrollbar-color: var(--scroll-thumb) transparent;
-}
-html[data-theme="light"] .ui-modal-scroll::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
 }
 
 html[data-theme="light"] .icon-btn,

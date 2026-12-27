@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -89,6 +90,22 @@ class AccessTests(StaffStoreCase):
         self.assertLessEqual({f"/api/mini/staff/{name}" for name in shop}, set(SHOP_ROUTES))
         for name in ("nodes", "resellers", "nodes/{node_id}/reconnect", "resellers/{reseller_id}"):
             self.assertNotIn(f"/api/mini/staff/{name}", SHOP_ROUTES)
+
+
+class CountTests(StaffStoreCase):
+    async def test_only_what_is_on_sale_is_counted(self) -> None:
+        before = (await self.get("store")).json()["counts"]
+        past = datetime.now(timezone.utc) - timedelta(days=1)
+        self.session.add_all([
+            Plan(name="On", price=1, duration_days=1, data_limit_gb=1, is_active=True, owner_reseller_id=OWNER),
+            Plan(name="Off", price=1, duration_days=1, data_limit_gb=1, is_active=False, owner_reseller_id=OWNER),
+            Plan(name="Try", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True, owner_reseller_id=OWNER),
+            ChargeCode(code="ON", amount=1, reseller_id=OWNER), ChargeCode(code="OFF", amount=1, is_active=False, reseller_id=OWNER),
+            ChargeCode(code="PAST", amount=1, expires_at=past, reseller_id=OWNER),
+        ])
+        await self.session.commit()
+        after = (await self.get("store")).json()["counts"]
+        self.assertEqual((after["plans"] - before["plans"], after["gifts"] - before["gifts"]), (1, 1))
 
 
 class PlanTests(StaffStoreCase):
@@ -192,6 +209,7 @@ class NodeTests(StaffStoreCase):
         with self._panel(get_nodes=AsyncMock(return_value=nodes), reconnect_node=reconnect):
             page = (await self.get("nodes")).json()
             self.assertEqual(([n["id"] for n in page["items"]], page["down"]), ([2, 1], 1))
+            self.assertEqual(page["items"][0]["state"], "خطا")
             self.assertTrue(await self.ok("nodes/2/reconnect"))
         reconnect.assert_awaited_once_with(2)
         self.assertEqual(await self.actions(), [("node_reconnect", None, 2)])
@@ -218,6 +236,16 @@ class ResellerTests(StaffStoreCase):
         await self.session.commit()
         self.caller = ADMIN
         self.assertEqual((await self.get(f"resellers/{OWNER}")).json()["state"], "غیرفعال")
+        row = next(item for item in (await self.get("resellers")).json()["items"] if item["id"] == OWNER)
+        self.assertEqual((row["tags"][0]["text"], row["tags"][0]["tone"]), ("غیرفعال", "danger"))
+
+    async def test_a_shop_is_found_by_its_owner(self) -> None:
+        self.caller = ADMIN
+        number = await self.session.scalar(select(BotUser.telegram_id).where(BotUser.id == OWNER))
+        found = (await self.get(f"resellers?q={number}")).json()
+        self.assertEqual(([item["id"] for item in found["items"]], found["total"], found["items"][0]["sub"]), ([OWNER], 1, str(number)))
+        self.assertEqual((await self.get("resellers?q=nobody")).json()["total"], 0)
+        self.assertEqual((await self.get("resellers?q=%25")).json()["total"], 0, "a wildcard is a letter, not every shop")
 
 
 class ShortcutTests(StaffStoreCase):

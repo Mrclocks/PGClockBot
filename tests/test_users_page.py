@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
 from app.db.models import BotUser, CustomerTrustEvent, Plan, ResellerProfile, UserService
-from app.services.customer_list import FILTER_KEYS, SORT_NAME, SORT_URGENT, WEB_DEFAULT_SORT, customer_counts
+from app.services.customer_list import FILTER_KEYS, SORT_NAME, SORT_URGENT, WEB_DEFAULT_SORT, WEB_SORT_OPTIONS, customer_counts
 from app.services.users_ops import build_users_ops_page, users_list_href
 from app.services.users_page import (
     PAGE_SIZE,
@@ -265,6 +266,11 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(html, r'data-sort-href="/users\?sort=w"\s+aria-sort="descending"')
         self.assertIn('href="/users?sort=w"', html)  # back to page one, same order
         self.assertIn("صفحه ۲ از ۲", html)
+
+    async def test_the_mini_app_offers_the_pages_orders_in_its_words_and_order(self) -> None:
+        shown = re.findall(r'data-list-sort-label="([^"]+)"[^>]*data-list-sort-order="(\d+)"', await self.open("/users"))
+        labels = [label for label, place in sorted(shown, key=lambda order: int(order[1]))]
+        self.assertEqual([option.label for option in WEB_SORT_OPTIONS], labels)
 
     async def test_the_row_shows_the_trust_score_of_this_shop_only(self) -> None:
         async with async_sessionmaker(self.harness.engine, expire_on_commit=False)() as session:

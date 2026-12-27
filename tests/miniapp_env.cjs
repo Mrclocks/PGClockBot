@@ -127,9 +127,10 @@ const STAFF_NAV = [
 ];
 
 /** The staff desk's payload: ``pending`` receipts and ``tickets`` wait, the web panel has one page for each area. */
-function staffDesk({ pending = 0, tickets = 0, label = "پرداخت‌ها" } = {}) {
+function staffDesk({ pending = 0, delivery = 0, tickets = 0, label = "پرداخت‌ها" } = {}) {
   const work = [
     { key: "pending", count: pending, title: "رسید در انتظار", detail: "تأیید یا رد پرداخت‌ها", path: "/finance?tab=waiting", tone: "warn" },
+    { key: "delivery", count: delivery, title: "تحویل ناموفق", detail: "", path: "/finance?tab=delivery", tone: "err" },
     { key: "tickets", count: tickets, title: "تیکت باز", detail: "پشتیبانی کاربران", path: "/tickets", tone: "info" },
   ].filter((row) => row.count > 0);
   const page = (id, path) => [{ id, label, path }];

@@ -4,7 +4,7 @@
 
   const core = root.PGMini.core;
   const { esc, num, money, faDigits } = core;
-  const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml,
+  const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, tagsHtml, choicesHtml, countLineHtml,
     headHtml, headButtonHtml, tabsHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml } = root.PGMini.rows;
 
   /** One choice out of a few, as chips on the page: a phone's own picker would leave the design. */
@@ -1231,6 +1231,8 @@
     }));
   }
 
+  // For staff an open ticket is work; an answered one is not.
+  const DESK_TONES = { open: "warn" };
   const TICKET_TONES = { open: "", answered: "ok", closed: "" };
 
   /** The shop's frequent questions as an accordion; answers are plain text from the server. */
@@ -1261,21 +1263,26 @@
         rowHtml({ title: "وضعیت سرورها", action: "goto", attrs: { view: "servers" } })])}`;
   }
 
-  const DESK_TABS = [["waiting", "منتظر پاسخ"], ["answered", "پاسخ‌داده"]];
+  const DESK_TABS = [["waiting", "منتظر پاسخ"], ["answered", "پاسخ‌داده‌شده"]];
 
-  /** The desk's tickets in one tab; the segmented control switches between waiting and answered. */
-  function deskListHtml(items, hasMore, tab) {
-    const seg = tabsHtml(DESK_TABS.map(([id, label]) => ({ id, label })), tab, "desk-tab", "فهرست تیکت‌ها");
+  /** One part of the desk's tickets, in the panel's row: who, about what, when and where it stands. */
+  function deskListHtml(items, hasMore, tab, total) {
+    const [, label] = DESK_TABS.find(([id]) => id === tab) || DESK_TABS[0];
+    const line = countLineHtml(total ? `${num(total)} تیکت` : "", toolHtml(label, "desk-filter", { iconName: "filter" }));
     if (!items || !items.length) {
-      return seg + emptyHtml(tab === "answered" ? "chat" : ["check", "green"], tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.");
+      return `<div class="group">${line}${emptyHtml(tab === "answered" ? "ticket" : ["check", "green"], tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.")}</div>`;
     }
     const rows = items.map((t) => rowHtml({
-      title: t.subject, subHtml: `<bdi dir="auto">${esc(t.customer)}</bdi> · <bdi>#${esc(num(t.id))}</bdi>`,
-      valueHtml: t.updated_at ? `<span class="row-when">${esc(core.formatDateTime(t.updated_at))}</span>` : "",
+      title: t.customer, dir: "auto", tagsHtml: tagsHtml(t.tags), sub: t.subject,
+      valueHtml: t.updated_at ? `<span class="row-when">${esc(core.formatDateTime(t.updated_at))}</span>` : "", word: t.status_fa, wordTone: DESK_TONES[t.status] || "",
       action: "open-desk-ticket", attrs: { id: Number(t.id) || 0 },
     }));
-    return `${seg}${listHtml("", rows, "تیکت‌ها")}
+    return `<div class="group">${line}${listHtml("", rows, "تیکت‌ها")}</div>
       ${hasMore ? '<button type="button" class="btn ghost block" data-action="desk-more">' + icon("more", 18) + 'تیکت‌های قدیمی‌تر</button>' : ""}`;
+  }
+
+  function deskFilterHtml(tab) {
+    return choicesHtml("", DESK_TABS.map(([id, label]) => ({ id, label })), tab, "desk-tab");
   }
 
   /** What the talk is about and where it stands; ``customer`` is for staff. */
@@ -1283,7 +1290,7 @@
     return listHtml("", [
       rowHtml({ title: "موضوع", valueHtml: `<bdi dir="auto">${esc(t.subject)}</bdi>`, fact: true }),
       customer && rowHtml({ title: "مشتری", valueHtml: `<bdi dir="auto">${esc(customer)}</bdi>`, fact: true }),
-      rowHtml({ title: "وضعیت", word: t.status_fa, wordTone: TICKET_TONES[t.status] || "", fact: true }),
+      rowHtml({ title: "وضعیت", word: t.status_fa, wordTone: (customer ? DESK_TONES : TICKET_TONES)[t.status] || "", fact: true }),
     ], "مشخصات تیکت");
   }
 
@@ -1883,7 +1890,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml, planPickHtml, planWaysHtml, planChangeListHtml, planChangeWaysHtml, resellerPlansHtml, resellerPlanWaysHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
+    guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskFilterHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml, usageReportHtml, usageCapHtml,
   });
 })(typeof window === "object" ? window : globalThis);

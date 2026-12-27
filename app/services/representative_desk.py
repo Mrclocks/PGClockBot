@@ -560,13 +560,15 @@ async def switch_child(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, on: bool
 ) -> str | None:
     """Turn a sub-representative on or off; returns what is still to come, if anything. Commits."""
-    family = await managed_family(session, staff, principal_id)
-    was_on = str((await session.get(OrgPrincipal, int(principal_id))).status) == STATUS_ACTIVE
+    child = await session.get(OrgPrincipal, int(principal_id))
+    was_on = child is not None and str(child.status) == STATUS_ACTIVE
+    # Both check that this staff manages the account. One without a shop of its own can be turned off too.
     await (enable_level2_principal if on else disable_level2_principal)(session, staff, principal_id)
+    shop_id = await session.scalar(select(ResellerProfile.user_id).where(ResellerProfile.id == child.reseller_profile_id))
     await session.commit()
     closed = on or await close_login(session, principal_id)
-    if on != was_on:
-        await tell_switched(session, family.child_shop_id, on=on)
+    if on != was_on and shop_id is not None:
+        await tell_switched(session, int(shop_id), on=on)
     return None if closed else LOGIN_CLOSED_LATER
 
 
