@@ -1837,7 +1837,7 @@
       + `<form class="code-form" data-form="res-cap">
       <label class="form-field"><span>مقدار دیگر (گیگ)</span>
         <input type="text" name="gb" maxlength="9" autocomplete="off" dir="ltr" inputmode="numeric" required></label>
-      <button type="submit" class="btn block">${icon("ok", 18)}ذخیره</button>
+      <button type="submit" class="btn block">${icon("check", 18)}ذخیره</button>
     </form>${cap.gb ? `<button type="button" class="btn ghost block" data-action="res-cap-off">برداشتن سقف</button>` : ""}`;
   }
 
