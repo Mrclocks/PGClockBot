@@ -34,6 +34,10 @@ class RandomDiscountCodeNamespaceTests(unittest.IsolatedAsyncioTestCase):
             Plan(id=1, name="پلن", price=1000, owner_reseller_id=2),
         ])
         await self.session.commit()
+        # The shop has no panel admin; whether it can deliver is tested elsewhere.
+        gate = patch("app.services.orders.assert_provision_create", AsyncMock())
+        gate.start()
+        self.addCleanup(gate.stop)
 
     async def asyncTearDown(self) -> None:
         await self.session.close()

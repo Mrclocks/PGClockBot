@@ -1160,12 +1160,24 @@ async def _assert_pack_volume_available(
     session: AsyncSession, shop_rid: int | None, pack: ServiceAddonPack
 ) -> None:
     """Refuse a volume pack the shop cannot apply within its ceiling; delivery holds it again."""
+    await _assert_volume_available(session, shop_rid, pack.amount)
+
+
+async def _assert_volume_available(session: AsyncSession, shop_rid: int | None, amount: float) -> None:
     try:
         await assert_volume_delta_allowed(
-            session, shop_id=shop_rid, delta_bytes=pack_volume_bytes(pack.amount), audience="customer",
+            session, shop_id=shop_rid, delta_bytes=pack_volume_bytes(amount), audience="customer",
         )
     except VolumeAllocationError as e:
         raise ValueError(e.user_message()) from e
+
+
+async def assert_pack_order_available(session: AsyncSession, order: Order) -> None:
+    """The volume a pack order froze still fits the shop's ceiling; asked again before the buyer pays."""
+    note = parse_addon_note(order.note)
+    if note is None or not order.reseller_id or note[2] != KIND_VOLUME or note[3] is None:
+        return
+    await _assert_volume_available(session, int(order.reseller_id), note[3])
 
 
 def _parse_addon_request_key(request_key: str | None) -> str | None:
@@ -1192,7 +1204,7 @@ async def create_addon_order(
     check_reactivation: bool = True,
 ) -> Order:
     """Create a pending addon order. Price is snapshotted from the pack."""
-    from app.services.orders import _shop_reseller_id
+    from app.services.orders import _shop_reseller_id, assert_service_change_open
 
     shop_rid = _shop_reseller_id()
     key = _parse_addon_request_key(request_key)
@@ -1216,6 +1228,7 @@ async def create_addon_order(
     )
     await assert_not_frozen(session, service.id)
     await assert_service_not_held(session, service.id)
+    await assert_service_change_open(session, shop_rid)
     await _assert_pack_affordable(session, shop_rid, service, pack)
 
     quote = await quote_product(session, pack, shop_id=shop_rid)

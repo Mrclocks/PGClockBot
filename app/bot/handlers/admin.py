@@ -57,7 +57,10 @@ from app.services.payment_voids import offers_void
 from app.services.db_safe import rollback_quiet
 from app.services.deposit_ledger import DepositError
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
+from app.services.delivery import send_delivery_to_user
+from app.services.delivery_failures import note_delivery_send_failure
 from app.services.redact import user_safe_error
+from app.services.undelivered_orders import assert_outcome_known, deliver_or_report
 from app.services.subscription_lookup import link_token
 from app.services.representative_desk import sub_representative_links
 from app.services.representative_rights import children_switch_state
@@ -479,6 +482,18 @@ async def adm_order_view(callback: CallbackQuery, session: AsyncSession, db_user
     if callback.message:
         await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
+async def _send_approved_delivery(session: AsyncSession, bot, payment: Payment, order: Order) -> None:
+    """Send the delivered service to its buyer; a failed send is listed for a resend."""
+    user = await session.get(BotUser, payment.user_id)
+    if user is None:
+        return
+    try:
+        await send_delivery_to_user(bot, user.telegram_id, session, payment, order)
+    except Exception as exc:
+        logger.warning("approved order send failed order=%s", order.id, exc_info=True)
+        await note_delivery_send_failure(session, order=order, payment=payment, error=str(exc))
+
+
 async def _approve_order_bot(
     session: AsyncSession, order: Order, bot, *, reviewer_tg: int = 0
 ) -> str:
@@ -489,58 +504,24 @@ async def _approve_order_bot(
     ).scalar_one_or_none()
     if order.status == OrderStatus.DELIVERED.value:
         return "قبلاً تحویل شده"
-    delivered = None
+    assert_outcome_known(pay)
+    order_id = int(order.id)
     if pay and pay.status == PaymentStatus.PENDING.value:
-        delivered = await approve_payment(session, pay, reviewer_tg=reviewer_tg, bot=bot)
-        try:
-            from app.services.delivery import send_delivery_to_user
-
-            user = await session.get(BotUser, pay.user_id)
-            if user:
-                await send_delivery_to_user(
-                    bot, user.telegram_id, session, pay, delivered or order
-                )
-        except Exception as send_exc:
-            try:
-                from app.services.delivery_failures import note_delivery_send_failure
-
-                await note_delivery_send_failure(
-                    session,
-                    order=delivered or order,
-                    payment=pay,
-                    error=str(send_exc),
-                )
-            except Exception:
-                logger.debug("_approve_order_bot: ignored failure", exc_info=True)
+        delivered = await deliver_or_report(
+            session, order_id,
+            lambda attempt: approve_payment(session, pay, reviewer_tg=reviewer_tg, bot=bot, attempt=attempt),
+            bot=bot,
+        )
         msg = "سفارش تأیید و تحویل شد"
-    elif order.status == OrderStatus.PAID.value or (
-        pay and pay.status == PaymentStatus.APPROVED.value and order.status != OrderStatus.DELIVERED.value
-    ):
-        delivered = await fulfill_paid_order(session, order)
-        if pay:
-            try:
-                from app.services.delivery import send_delivery_to_user
-
-                user = await session.get(BotUser, pay.user_id)
-                if user:
-                    await send_delivery_to_user(
-                        bot, user.telegram_id, session, pay, delivered
-                    )
-            except Exception as send_exc:
-                try:
-                    from app.services.delivery_failures import note_delivery_send_failure
-
-                    await note_delivery_send_failure(
-                        session,
-                        order=delivered or order,
-                        payment=pay,
-                        error=str(send_exc),
-                    )
-                except Exception:
-                    logger.debug("_approve_order_bot: ignored failure", exc_info=True)
+    elif order.status == OrderStatus.PAID.value or (pay and pay.status == PaymentStatus.APPROVED.value):
+        delivered = await deliver_or_report(
+            session, order_id, lambda attempt: fulfill_paid_order(session, order, attempt=attempt), bot=bot,
+        )
         msg = "سفارش تحویل شد"
     else:
         raise ValueError("این سفارش هنوز رسید پرداخت ندارد و قابل تأیید نیست")
+    if pay:
+        await _send_approved_delivery(session, bot, pay, delivered or order)
 
     try:
         from app.services.notifications import notify_new_subscription

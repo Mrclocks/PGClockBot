@@ -27,6 +27,7 @@ from app.services.delivery import build_delivery_content
 from app.services.delivery_recovery_policy import PENDING_PURCHASE_NOTE, PENDING_STAFF_NOTE
 from app.services.orders import CUSTOM_PLAN_UNCONFIGURED, approve_payment, create_custom_order
 from app.services.payment_settlement import settle_and_approve
+from app.services import service_renewals  # noqa: F401 - the order flow imports it late, and would do so under the patches below
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
 
@@ -63,7 +64,7 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
             delete_user_by_id=AsyncMock(),
         )
         self.stuck_notice = AsyncMock()
-        self.patches = [
+        patches = [
             patch("app.services.users.get_all_settings", AsyncMock(side_effect=lambda *a, **k: dict(self.settings))),
             patch("app.services.orders.require_purchase_contact", AsyncMock()),
             patch("app.services.orders.get_pg", return_value=self.pg),
@@ -76,12 +77,12 @@ class UndeliveredPaidOrderTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.notifications.notify_approved_delivery_stuck", self.stuck_notice),
             patch("app.bot.create_bot", return_value=SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))),
         ]
-        for p in self.patches:
+        for p in patches:
             p.start()
+            # A cleanup, not a teardown: a subclass that patches the same name undoes its own patch first.
+            self.addCleanup(p.stop)
 
     async def asyncTearDown(self) -> None:
-        for p in reversed(self.patches):
-            p.stop()
         reset_shop_reseller_id(self.shop_token)
         await self.session.close()
         await self.engine.dispose()

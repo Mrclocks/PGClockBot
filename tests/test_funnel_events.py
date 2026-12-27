@@ -1,16 +1,17 @@
 """Purchase-funnel steps recorded from the order flow: shop scope, idempotency and failure isolation."""
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, FunnelEvent, Order, OrderStatus, Payment, Plan
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.orders import attach_receipt, deliver_order
 from app.services.users import clear_settings_cache, set_setting
-from app.services.funnel_metrics import funnel_summary
+from app.services.funnel_metrics import funnel_summary, record_funnel_event
 from tests.test_miniapp_shop_purchase import SHOP, SHOP_PLAN
 from tests.test_miniapp_shop_purchase import ShopPurchaseTests as _ShopPurchaseTests
 from tests.postgres_support import scoped_async_engine
@@ -113,6 +114,32 @@ class FunnelEventTests(FunnelCase):
         for _ in range(3):
             await record_order_funnel(self.session, order, STEP_PAY_START, key="pay_start:order:12")
         self.assertEqual(await self.events(), [("pay_start", 12, None, 1)])
+
+    async def test_a_step_recorded_by_two_requests_at_once_breaks_neither(self):
+        sessions = async_sessionmaker(self.session.bind, expire_on_commit=False)
+        async with sessions() as first, sessions() as second:
+            mine, theirs = await first.get(Order, 12), await second.get(Order, 12)
+            await record_funnel_event(first, step=STEP_PAY_START, order_id=12, idempotency_key="pay_start:order:12")
+            waiting = asyncio.create_task(record_order_funnel(second, theirs, STEP_PAY_START, key="pay_start:order:12"))
+            await asyncio.sleep(0.1)
+            await first.commit()
+            await waiting
+            # Both go on with their order in the same session.
+            for session, order in ((first, mine), (second, theirs)):
+                order.note = "goes on"
+                await session.commit()
+                self.assertEqual(order.id, 12)
+        self.assertEqual(len(await self.events()), 1)
+
+    async def test_the_order_stays_readable_after_a_database_failure(self):
+        order = await self.session.get(Order, 12)
+
+        async def fail(session, **_values):
+            await session.execute(text("SELECT 1 / 0"))
+
+        with patch("app.services.funnel_events.record_funnel_event", fail):
+            await record_order_funnel(self.session, order, STEP_PAY_START, key="pay_start:order:12")
+        self.assertEqual((order.id, order.user_id), (12, 1))
 
 
 class MiniAppFunnelTests(_ShopPurchaseTests):

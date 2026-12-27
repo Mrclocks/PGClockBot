@@ -68,7 +68,7 @@ class StrEnumTests(unittest.TestCase):
 
 
 class NewerNamesTests(unittest.TestCase):
-    def test_no_module_imports_a_name_python_310_does_not_have(self) -> None:
+    def test_no_module_uses_a_name_python_310_does_not_have(self) -> None:
         # Servers on 3.10 stop at the first such import, and it hides the next one.
         newer = {"enum": {"StrEnum"}, "datetime": {"UTC"}, "asyncio": {"timeout", "TaskGroup"},
                  "hashlib": {"file_digest"}, "typing": {"Self", "Never", "assert_never", "LiteralString"}}
@@ -79,6 +79,10 @@ class NewerNamesTests(unittest.TestCase):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.ImportFrom) and node.module in newer:
                     found += [f"{path.name}: {a.name}" for a in node.names if a.name in newer[node.module]]
+                elif (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                        and node.attr in newer.get(node.value.id, ())):
+                    # ``asyncio.timeout(…)`` imports fine there and fails only when the line runs.
+                    found.append(f"{path.name}: {node.value.id}.{node.attr}")
         self.assertEqual(found, [])
 
 

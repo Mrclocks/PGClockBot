@@ -102,6 +102,9 @@ class ShopFixture(unittest.IsolatedAsyncioTestCase):
             patch("app.api.miniapp_pages.get_settings", return_value=settings),
             patch("app.services.miniapp_shop.get_settings", return_value=settings),
             patch("app.api.miniapp_pages._fetch_pg_info", AsyncMock(return_value={})),
+            # These shops have no panel admin; whether a shop can deliver is tested in test_sale_readiness.
+            patch("app.services.orders.assert_provision_create", AsyncMock()),
+            patch("app.services.orders.assert_provision_renew", AsyncMock()),
         ]
         for p in self.patches:
             p.start()

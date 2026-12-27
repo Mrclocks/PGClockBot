@@ -1656,6 +1656,8 @@ Environment=PGCLOCKBOT_SERVICE_USER=${service_user}
 TimeoutStartSec=180
 # A hung Python stop must not block Update for minutes.
 TimeoutStopSec=45
+# Every shop bot, panel request and database connection is an open file; the default 1024 runs out.
+LimitNOFILE=65536
 ExecStart=${SCRIPT_DIR}/.venv/bin/python run.py
 Restart=always
 RestartSec=5

@@ -31,15 +31,13 @@ from app.services.service_period import period_view
 from app.config import get_settings
 from app.db.models import BotUser, Order, Plan, ResellerProfile, UserService
 from app.api.miniapp_buy_extras import (
-    check_buy_extras,
+    check_purchase_open,
     checkout_options,
-    deliver_free,
-    is_staff_free_request,
-    service_name_field,
+    purchase,
+    purchase_already_made,
+    purchase_request,
 )
-from app.services.custom_service_name import name_order_at_checkout
 from app.services.db_safe import rollback_quiet
-from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.service_scope import customer_may_use_service
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, HoldMark, hold_marks, is_service_admin_held
 from app.services.purchase_notices import notify_purchase_outside_bot
@@ -957,7 +955,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
 
     @app.post("/api/mini/buy")
     async def mini_buy(request: Request, session: AsyncSession = Depends(get_db)):
-        from app.services.orders import create_order, get_catalog_plan, pay_with_wallet
+        from app.services.orders import get_catalog_plan
 
         user = await load_mini_user(session, request)
         user_id = int(user.id)  # read before a rollback expires ``user``
@@ -967,35 +965,21 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             body = await request.json()
         except Exception:
             raise HTTPException(400, "bad json") from None
-        try:
-            plan_id = int(body.get("plan_id"))
-        except (TypeError, ValueError):
-            raise HTTPException(400, "plan_id required") from None
-        staff_free = is_staff_free_request(body)
-        service_name = service_name_field(body)
-        await check_buy_extras(
-            session, user, mini_scope(request), staff_free=staff_free, service_name=service_name
-        )
-        ui = await _scope_ui(session, request)
-        if not staff_free and not on(ui.get("pay_wallet_enabled")):
-            raise HTTPException(403, "پرداخت با کیف پول غیرفعال است")
-        # This Mini App's catalog only: load_mini_user set the shop context, and
-        # get_catalog_plan refuses every plan another shop (or the platform) sells.
-        plan = await get_catalog_plan(session, plan_id)
-        if not plan or not plan.is_active:
-            raise HTTPException(400, "پلن یافت نشد")
-        await session.refresh(user)
-        if not staff_free and sale_price(plan) > await _scope_wallet(session, user, request):
-            raise HTTPException(400, "موجودی کیف پول کافی نیست")
-        try:
-            order = await create_order(session, user_id=user.id, plan_id=plan_id, expected_price=body.get("price"))
-            await record_order_funnel(session, order, STEP_PAY_START, key=f"pay_start:order:{order.id}")
-            await name_order_at_checkout(session, order, buyer_id=int(user.id), raw=service_name)
+        ask = purchase_request(body)
+        scope = mini_scope(request)
+        made = await purchase_already_made(session, ask, user_id=user_id, shop_id=scope.shop_id)
+        await check_purchase_open(session, user, scope, ask, made=made, ui=await _scope_ui(session, request))
+        if made is None:
+            # This Mini App's catalog only: load_mini_user set the shop context, and
+            # get_catalog_plan refuses every plan another shop (or the platform) sells.
+            plan = await get_catalog_plan(session, ask.plan_id)
+            if not plan or not plan.is_active:
+                raise HTTPException(400, "پلن یافت نشد")
             await session.refresh(user)
-            if staff_free:
-                order = await deliver_free(session, order, user)
-            else:
-                order = await pay_with_wallet(session, order, user)
+            if not ask.staff_free and sale_price(plan) > await _scope_wallet(session, user, request):
+                raise HTTPException(400, "موجودی کیف پول کافی نیست")
+        try:
+            order, is_repeat = await purchase(session, user, ask, shop_id=scope.shop_id, made=made)
             await session.refresh(user)
         except HTTPException:
             raise
@@ -1006,7 +990,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             ) from exc
         except Exception:
             await rollback_quiet(session)
-            log.exception("mini buy failed user=%s plan=%s", user_id, plan_id)
+            log.exception("mini buy failed user=%s plan=%s", user_id, ask.plan_id)
             raise HTTPException(500, "خرید ناموفق") from None
         response = _no_store(
             {
@@ -1014,10 +998,14 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
                 "order_id": order.id,
                 "wallet": await _scope_wallet(session, user, request),
                 "message": "خرید با موفقیت انجام شد",
+                # A repeat of a request that had already been delivered: nothing was bought or paid now.
+                "repeated": is_repeat,
             }
         )
-        if plan.is_trial:
-            await notify_trial_claimed_outside_bot(session, order=order, user=user)
+        if await session.scalar(select(Plan.is_trial).where(Plan.id == ask.plan_id)):
+            # Unlike the purchase notice this one is not claimed, so a repeat does not send it again.
+            if not is_repeat:
+                await notify_trial_claimed_outside_bot(session, order=order, user=user)
         else:
             await notify_purchase_outside_bot(session, order=order, user=user)
         return response

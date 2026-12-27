@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, TypeVar
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import delete, func, or_, select, text, update
+import httpx
+from sqlalchemy import Interval, delete, func, literal, or_, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -35,6 +36,7 @@ from app.services.pg_read_cache import uncached_reads
 from app.services.switched_off import is_switched_off
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 SETTING_SYNC_MINUTES = "volume_external_sync_minutes"
 DEFAULT_SYNC_MINUTES = 15
@@ -52,11 +54,19 @@ RECOUNT_GAP = timedelta(seconds=5)
 STORE_LOCK_TIMEOUT = "5s"
 CONCURRENCY = 3
 DUE_BATCH = 100
+# Shops whose customers are listed before one read of all admins gives their use.
+ADMIN_READ_CHUNK = 20
+# A shop that could not be counted waits 2, 4, 8, … minutes, so it never takes the place of the others.
+RETRY_CAP_MINUTES = 30
+_RETRY_DOUBLINGS = 5
 # Keeps IN lists well under the asyncpg bound-parameter limit.
 IN_CHUNK = 500
 # One entry per gated shop that ran out of room; shops are few.
 # Kept per event loop, because a lock that was once waited for belongs to its loop.
 _recount_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Lock]] = WeakKeyDictionary()
+
+
+NO_ADMIN = "no_pg_admin"
 
 
 class PanelListingIncomplete(Exception):
@@ -184,9 +194,14 @@ async def customers_left_bytes(session: AsyncSession, shop_id: int, customers: S
 
 
 async def due_shop_ids(session: AsyncSession, *, period_minutes: int, limit: int = DUE_BATCH) -> list[int]:
-    """Gated shops whose count is older than half a period, never-counted and oldest first."""
+    """Gated shops whose count is older than half a period, longest untouched first, never-tried ones before all.
+
+    One whose last try failed stands where that try puts it, and not before its waiting time is over.
+    """
     cutoff = _utcnow() - timedelta(minutes=period_minutes) / 2
     counted = ResellerProfile.committed_counted_at
+    failures, failed_at = ResellerProfile.volume_count_failures, ResellerProfile.volume_count_failed_at
+    wait = func.least(func.power(2, func.least(failures, _RETRY_DOUBLINGS)), RETRY_CAP_MINUTES)
     rows = await session.scalars(
         select(ResellerProfile.user_id)
         .where(
@@ -195,8 +210,12 @@ async def due_shop_ids(session: AsyncSession, *, period_minutes: int, limit: int
             func.lower(ResellerProfile.billing_mode) != BILLING_MODE_PAYG,
             ResellerProfile.pg_admin_username.is_not(None),
             or_(counted.is_(None), counted <= cutoff),
+            or_(
+                failures == 0, failed_at.is_(None),
+                failed_at <= func.clock_timestamp() - wait * literal(timedelta(minutes=1), Interval),
+            ),
         )
-        .order_by(counted.is_not(None), counted, ResellerProfile.user_id)
+        .order_by(func.greatest(counted, failed_at).asc().nulls_first(), ResellerProfile.user_id)
         .limit(int(limit))
     )
     return [int(x) for x in rows]
@@ -211,33 +230,47 @@ class _PanelReading:
     used_bytes: int
 
 
-async def _read_panel(
-    sessions: async_sessionmaker[AsyncSession], shop_id: int, *, seconds: float
-) -> _PanelReading | None:
-    """None when the shop has no panel admin."""
+@dataclass(frozen=True, slots=True)
+class _ShopAdmin:
+    """A shop's admin name, and the database's clock before anything of it was read."""
+
+    username: str
+    started_at: datetime
+
+
+async def _shop_admin(sessions: async_sessionmaker[AsyncSession], shop_id: int) -> _ShopAdmin | None:
+    """None when the shop has no panel admin. Its session is closed again before the panel is paged."""
     async with sessions() as session:
-        uname, started_at = (
+        row = (
             await session.execute(
                 select(ResellerProfile.pg_admin_username, func.clock_timestamp()).where(
                     ResellerProfile.user_id == int(shop_id)
                 )
             )
-        ).first() or (None, None)
-        if not (uname or "").strip():
-            return None
-    # The session is closed here: nothing is held while the panel is paged.
-    pg = pasarguard.get_pg()
-    with uncached_reads():
-        return await _read_admin(pg, uname.strip(), started_at, seconds=seconds)
+        ).first()
+    username = str(row[0] or "").strip() if row else ""
+    return _ShopAdmin(username, row[1]) if row and username else None
 
 
-async def _read_admin(pg: Any, uname: str, started_at: datetime, *, seconds: float) -> _PanelReading:
-    async with asyncio_timeout(seconds):
-        customers = await list_panel_users_for_admin(pg, uname)
-        admin = await pg.get_admin(uname)
+def _used_bytes(admin: Any) -> int:
     if not isinstance(admin, dict) or not admin:
         raise PanelListingIncomplete("the panel has no such admin")
-    return _PanelReading(started_at, customers, _positive_bytes(admin.get("used_traffic")))
+    return _positive_bytes(admin.get("used_traffic"))
+
+
+async def _read_panel(
+    sessions: async_sessionmaker[AsyncSession], shop_id: int, *, seconds: float
+) -> _PanelReading | None:
+    """None when the shop has no panel admin."""
+    admin = await _shop_admin(sessions, shop_id)
+    if admin is None:
+        return None
+    pg = pasarguard.get_pg()
+    with uncached_reads():
+        async with asyncio_timeout(seconds):
+            customers = await list_panel_users_for_admin(pg, admin.username)
+            used = _used_bytes(await pg.get_admin(admin.username))
+    return _PanelReading(admin.started_at, customers, used)
 
 
 async def _store(session: AsyncSession, shop_id: int, reading: _PanelReading) -> int:
@@ -249,7 +282,10 @@ async def _store(session: AsyncSession, shop_id: int, reading: _PanelReading) ->
         update(ResellerProfile)
         # Two counts may overlap; the one that began later is the truth.
         .where(ResellerProfile.user_id == int(shop_id), or_(counted.is_(None), counted < reading.started_at))
-        .values(committed_volume_bytes=committed, committed_counted_at=reading.started_at)
+        .values(
+            committed_volume_bytes=committed, committed_counted_at=reading.started_at,
+            volume_count_failures=0, volume_count_failed_at=None,
+        )
         .execution_options(synchronize_session=False)
     )
     # Granted before the listing began, so the listing already has them.
@@ -260,18 +296,7 @@ async def _store(session: AsyncSession, shop_id: int, reading: _PanelReading) ->
     return committed
 
 
-async def count_shop(
-    sessions: async_sessionmaker[AsyncSession], shop_id: int, *, seconds: float = SHOP_TIMEOUT_SECONDS
-) -> CountResult:
-    """Count one shop and store the result; on any failure the previous count stays."""
-    try:
-        reading = await _read_panel(sessions, shop_id, seconds=seconds)
-    except Exception as exc:
-        # Unreachable panel, refused login or a shifting list: the old count keeps counting.
-        logger.warning("volume count: panel read failed shop=%s", shop_id, exc_info=True)
-        return CountResult(shop_id=shop_id, committed_bytes=None, error=type(exc).__name__)
-    if reading is None:
-        return CountResult(shop_id=shop_id, committed_bytes=None, error="no_pg_admin")
+async def _save(sessions: async_sessionmaker[AsyncSession], shop_id: int, reading: _PanelReading) -> CountResult:
     async with sessions() as session:
         try:
             committed = await _store(session, shop_id, reading)
@@ -280,6 +305,25 @@ async def count_shop(
             await rollback_quiet(session)
             return CountResult(shop_id=shop_id, committed_bytes=None, error=type(exc).__name__)
     return CountResult(shop_id=shop_id, committed_bytes=committed)
+
+
+def _unread(shop_id: int, exc: Exception) -> CountResult:
+    # Unreachable panel, refused login or a shifting list: the old count keeps counting.
+    logger.warning("volume count: panel read failed shop=%s", shop_id, exc_info=exc)
+    return CountResult(shop_id=shop_id, committed_bytes=None, error=type(exc).__name__)
+
+
+async def count_shop(
+    sessions: async_sessionmaker[AsyncSession], shop_id: int, *, seconds: float = SHOP_TIMEOUT_SECONDS
+) -> CountResult:
+    """Count one shop and store the result; on any failure the previous count stays."""
+    try:
+        reading = await _read_panel(sessions, shop_id, seconds=seconds)
+    except Exception as exc:
+        return _unread(shop_id, exc)
+    if reading is None:
+        return CountResult(shop_id=shop_id, committed_bytes=None, error=NO_ADMIN)
+    return await _save(sessions, shop_id, reading)
 
 
 async def _counted_just_now(sessions: async_sessionmaker[AsyncSession], shop_id: int) -> bool:
@@ -322,15 +366,104 @@ async def forget_recent_count(session: AsyncSession, pg_usernames: Iterable[str]
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Listing:
+    """A shop whose customers are read; its admin's use still has to be read after them."""
+
+    shop_id: int
+    admin: _ShopAdmin
+    customers: list[PanelUserLimit]
+
+
+async def _list_customers(
+    sessions: async_sessionmaker[AsyncSession], pg: Any, shop_id: int
+) -> _Listing | CountResult:
+    try:
+        admin = await _shop_admin(sessions, shop_id)
+        if admin is None:
+            return CountResult(shop_id=shop_id, committed_bytes=None, error=NO_ADMIN)
+        async with asyncio_timeout(SHOP_TIMEOUT_SECONDS):
+            return _Listing(shop_id, admin, await list_panel_users_for_admin(pg, admin.username))
+    except Exception as exc:
+        return _unread(shop_id, exc)
+
+
+async def _admins_by_name(pg: Any) -> dict[str, dict[str, Any]]:
+    """Every admin with its use, in one read; empty when the panel refuses it, and each is asked for alone."""
+    try:
+        async with asyncio_timeout(SHOP_TIMEOUT_SECONDS):
+            admins = await pg.get_admins()
+    except (pasarguard.PasarGuardError, httpx.HTTPError, TimeoutError):
+        logger.warning("volume count: the admin list is unreadable", exc_info=True)
+        return {}
+    rows = admins if isinstance(admins, list) else []
+    return {
+        str(row.get("username") or "").strip(): row
+        for row in rows if isinstance(row, dict) and row.get("used_traffic") is not None
+    }
+
+
+async def _finish(
+    sessions: async_sessionmaker[AsyncSession], pg: Any, listing: _Listing, admins: dict[str, dict[str, Any]]
+) -> CountResult:
+    name = listing.admin.username
+    try:
+        async with asyncio_timeout(SHOP_TIMEOUT_SECONDS):
+            used = _used_bytes(admins.get(name) or await pg.get_admin(name))
+    except Exception as exc:
+        return _unread(listing.shop_id, exc)
+    return await _save(sessions, listing.shop_id, _PanelReading(listing.admin.started_at, listing.customers, used))
+
+
+async def _count_chunk(
+    sessions: async_sessionmaker[AsyncSession], shop_ids: Sequence[int], gate: asyncio.Semaphore
+) -> list[CountResult]:
+    """Count these shops with one read of the admins, made after every customer list (see the module's reason)."""
+    pg = pasarguard.get_pg()
+
+    async def gated(work: Awaitable[T]) -> T:
+        async with gate:
+            return await work
+
+    with uncached_reads():
+        found = await asyncio.gather(*(gated(_list_customers(sessions, pg, shop_id)) for shop_id in shop_ids))
+        listings = [one for one in found if isinstance(one, _Listing)]
+        admins = await _admins_by_name(pg) if len(listings) > 1 else {}
+        counted = await asyncio.gather(*(gated(_finish(sessions, pg, one, admins)) for one in listings))
+    return [one for one in found if isinstance(one, CountResult)] + list(counted)
+
+
+async def _note_failures(sessions: async_sessionmaker[AsyncSession], results: Sequence[CountResult]) -> None:
+    failed = [result.shop_id for result in results if result.error is not None]
+    if not failed:
+        return
+    async with sessions() as session:
+        await session.execute(
+            update(ResellerProfile).where(ResellerProfile.user_id.in_(failed))
+            .values(
+                volume_count_failures=func.least(ResellerProfile.volume_count_failures, _RETRY_DOUBLINGS) + 1,
+                volume_count_failed_at=func.clock_timestamp(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await session.commit()
+
+
 async def run_volume_count(sessions: async_sessionmaker[AsyncSession]) -> list[CountResult]:
-    """Count the due shops, a few at a time; one failing shop never stops the others."""
+    """Count the due shops, a few at a time; one failing shop never stops the others.
+
+    When not one shop of a chunk could be read the panel is most likely away, so the rest is left for the
+    next run, which starts with the shops this one did not reach.
+    """
     async with sessions() as session:
         period = await get_count_minutes(session)
         shop_ids = await due_shop_ids(session, period_minutes=period)
     gate = asyncio.Semaphore(CONCURRENCY)
-
-    async def one(shop_id: int) -> CountResult:
-        async with gate:
-            return await count_shop(sessions, shop_id)
-
-    return list(await asyncio.gather(*(one(sid) for sid in shop_ids)))
+    results: list[CountResult] = []
+    for start in range(0, len(shop_ids), ADMIN_READ_CHUNK):
+        chunk = await _count_chunk(sessions, shop_ids[start:start + ADMIN_READ_CHUNK], gate)
+        await _note_failures(sessions, chunk)
+        results += chunk
+        if len(chunk) == ADMIN_READ_CHUNK and all(result.error is not None for result in chunk):
+            break
+    return results

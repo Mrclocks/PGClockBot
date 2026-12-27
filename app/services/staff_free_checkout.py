@@ -19,6 +19,7 @@ from app.services.payment_decision_audit import record_free_checkout
 from app.services.bot_principal_identity import resolve_bot_org_principal
 from app.services.org_principals import is_owner_principal
 from app.services.orders import (
+    OrderAlreadyClaimed,
     DeliveryAttempt,
     deliver_order,
     is_mutation_order_note,
@@ -110,7 +111,7 @@ async def claim_staff_free_order(session: AsyncSession, order: Order, *, actor_i
             .execution_options(synchronize_session=False)
         )
     if claim.rowcount != 1:
-        raise ValueError("این سفارش دیگر قابل دریافت نیست")
+        raise OrderAlreadyClaimed("این سفارش دیگر قابل دریافت نیست")
     # An earlier card/gateway attempt must not be approvable once the order is taken free.
     await session.execute(
         update(Payment)

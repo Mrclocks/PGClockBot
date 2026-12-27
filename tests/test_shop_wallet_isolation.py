@@ -163,9 +163,12 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             await session.refresh(order)
 
+            # The shop has no panel admin; whether a shop can deliver is tested in test_sale_readiness.
             with patch(
                 "app.services.orders._resume_paid_wallet_order",
                 new=AsyncMock(side_effect=lambda s, o, u, **_kw: o),
+            ), patch("app.services.orders.assert_provision_create", AsyncMock()), patch(
+                "app.services.orders.panel_is_silent", AsyncMock(return_value=False)
             ):
                 await pay_with_wallet(session, order, buyer)
 

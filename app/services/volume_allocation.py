@@ -26,7 +26,7 @@ panel outcome is unknown is left to expire, so a timeout never frees volume the 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
@@ -611,7 +611,7 @@ async def build_allocation_snapshot(
     )
 
 
-# Gated shops are few (one per reseller); this bounds one batch of the dashboard and the alerts.
+# Shops read at a time by the dashboard, the alerts and the bulk volume change; every shop is covered.
 GATED_SHOPS_BATCH = 1000
 
 
@@ -656,27 +656,39 @@ async def _recorded_ceilings(session: AsyncSession, plan_by_uname: Mapping[str, 
 
 
 async def gated_allocations(
-    session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH, admins: Iterable[Mapping[str, Any]] = ()
+    session: AsyncSession, *, batch: int = GATED_SHOPS_BATCH, admins: Iterable[Mapping[str, Any]] = ()
 ) -> list[tuple[int, int, int]]:
-    """``(shop_id, committed_bytes, ceiling_bytes)`` of every counted, gated shop with a ceiling, in 8 queries.
+    """``(shop_id, committed_bytes, ceiling_bytes)`` of every counted, gated shop with a ceiling, 8 queries a batch.
 
     ``admins`` are the panel's admins as the caller read them; without them the recorded limits count.
     """
-    profiles = (
+    by_name = list(admins)
+    found: list[tuple[int, int, int]] = []
+    last = 0
+    while profiles := (
         await session.execute(
             select(ResellerProfile.user_id, ResellerProfile.pg_admin_username, ResellerProfile.plan_id)
             .where(
+                ResellerProfile.user_id > last,
                 ResellerProfile.is_active.is_(True),
                 ResellerProfile.allow_volume_oversell.is_(False),
                 func.lower(ResellerProfile.billing_mode) != BILLING_MODE_PAYG,
                 ResellerProfile.pg_admin_username.is_not(None),
             )
             .order_by(ResellerProfile.user_id)
-            .limit(int(limit))
+            .limit(int(batch))
         )
-    ).all()
-    if not profiles:
-        return []
+    ).all():
+        last = int(profiles[-1][0])
+        found += await _allocations_of(session, profiles, by_name)
+        if len(profiles) < batch:
+            break
+    return found
+
+
+async def _allocations_of(
+    session: AsyncSession, profiles: Sequence[Any], admins: Iterable[Mapping[str, Any]]
+) -> list[tuple[int, int, int]]:
     name_of = {int(shop_id): str(uname).strip() for shop_id, uname, _ in profiles}
     recorded = await _recorded_ceilings(session, {str(uname).strip(): int(plan or 0) for _, uname, plan in profiles})
     live = await _live_ceilings(session, list(recorded), admins)
@@ -688,11 +700,10 @@ async def gated_allocations(
 
 
 async def list_oversold_shop_ids(
-    session: AsyncSession, *, limit: int = GATED_SHOPS_BATCH, admins: Iterable[Mapping[str, Any]] = ()
+    session: AsyncSession, *, admins: Iterable[Mapping[str, Any]] = ()
 ) -> list[int]:
     """Gated shops that committed more than their limit (Owner dashboard)."""
-    rows = await gated_allocations(session, limit=limit, admins=admins)
-    return [sid for sid, allocated, ceiling in rows if allocated > ceiling]
+    return [sid for sid, allocated, ceiling in await gated_allocations(session, admins=admins) if allocated > ceiling]
 
 
 def is_hard_panel_rejection(exc: BaseException) -> bool:

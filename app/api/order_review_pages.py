@@ -31,6 +31,7 @@ from app.services.redact import operator_error
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import actor_from_staff
 from app.services.support_button import support_markup
+from app.services.undelivered_orders import assert_outcome_known, deliver_or_report
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,17 @@ def _payments_page(back: object) -> str:
 def deposit_review_path(payment_id: int) -> str:
     """Where a refused approval leads: the page that says where the deposit was used and what can be done."""
     return f"/deposits/payment/{payment_id}?refused=1"
+
+
+async def _approve_payment(session: AsyncSession, staff: dict, payment: Payment) -> Order | None:
+    """Approve a receipt the caller already authorized; an undelivered order is recorded and reported."""
+    return await deliver_or_report(
+        session,
+        int(payment.order_id) if payment.order_id else None,
+        lambda attempt: approve_payment(
+            session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None), attempt=attempt
+        ),
+    )
 
 
 async def _reject_with_reason(
@@ -136,7 +148,9 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
             .limit(1)
         )
         payment = result.scalar_one_or_none()
+        payment_id = int(payment.id) if payment else 0
         try:
+            assert_outcome_known(payment)
             if payment and payment.status == PaymentStatus.PENDING.value:
                 # Approving a pending receipt requires payments perm (not only orders)
                 if staff.get("role") != "admin":
@@ -146,18 +160,22 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                 "/finance?tab=orders",
                             err="تأیید رسید نیاز به دسترسی «پرداخت‌ها» دارد",
                         )
-                delivered = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+                delivered = await _approve_payment(session, staff, payment)
                 await _notify_order_user(session, payment, delivered or order)
             elif order.status == OrderStatus.PAID.value:
                 had_service = bool(order.service_id)
                 was_mutation = is_mutation_order_note(note)
-                delivered = await fulfill_paid_order(session, order)
+                delivered = await deliver_or_report(
+                    session, order_id, lambda attempt: fulfill_paid_order(session, order, attempt=attempt)
+                )
                 if payment and (was_mutation or not had_service):
                     await _notify_order_user(session, payment, delivered)
             elif payment and payment.status == PaymentStatus.APPROVED.value and order.status != OrderStatus.DELIVERED.value:
                 had_service = bool(order.service_id)
                 was_mutation = is_mutation_order_note(note)
-                delivered = await fulfill_paid_order(session, order)
+                delivered = await deliver_or_report(
+                    session, order_id, lambda attempt: fulfill_paid_order(session, order, attempt=attempt)
+                )
                 if was_mutation or not had_service:
                     await _notify_order_user(session, payment, delivered)
             elif order.status in {
@@ -165,14 +183,17 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                 OrderStatus.AWAITING_RECEIPT.value,
             }:
                 # Pending without receipt: staff can still approve → deliver once
-                delivered, payment = await manual_fulfill_unpaid_order(
-                    session, order, note="web manual approve"
+                delivered, payment = await deliver_or_report(
+                    session, order_id,
+                    lambda attempt: manual_fulfill_unpaid_order(
+                        session, order, note="web manual approve", attempt=attempt
+                    ),
                 )
                 await _notify_order_user(session, payment, delivered)
             else:
                 return redirect_msg("/finance?tab=orders", err="این سفارش هنوز قابل تأیید نیست (رسید لازم است)")
         except DepositError:
-            return RedirectResponse(deposit_review_path(int(payment.id)), status_code=303)
+            return RedirectResponse(deposit_review_path(payment_id), status_code=303)
         except Exception as e:
             return redirect_msg("/finance?tab=orders", err=operator_error(e))
         return redirect_msg("/finance?tab=orders", ok="سفارش تأیید و تحویل شد")
@@ -311,7 +332,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
         if payment.status != PaymentStatus.PENDING.value:
             return redirect_msg(_payments_page(back), err="این پرداخت قابل تأیید نیست")
         try:
-            order = await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+            order = await _approve_payment(session, staff, payment)
         except DepositError:
             return RedirectResponse(deposit_review_path(payment_id), status_code=303)
         except Exception as e:

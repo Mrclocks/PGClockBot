@@ -23,6 +23,7 @@ from app.services.bot_links import bot_deep_link
 from app.services.bot_setting_values import parse_bounded_int
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
+from app.services.list_query import normalize_search_q
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
 from app.services.pg_panel_access import pg_login_open
@@ -38,6 +39,7 @@ from app.services.representative_groups import GroupAccess
 from app.services.representative_rights import staff_may_create_children
 from app.services.representative_shares import ShareError
 from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
+from app.services.users_page import parse_page
 
 logger = logging.getLogger(__name__)
 
@@ -114,19 +116,22 @@ async def _group_access(work: Awaitable[GroupAccess]) -> tuple[GroupAccess | Non
 
 async def children_page(request: Request, session: AsyncSession, staff: dict[str, Any], *, render: Callable) -> Response:
     """The list for a level-1 representative (``GET /resellers``)."""
-    children = await desk.list_children(session, staff)
-    query = str(request.query_params.get("q") or "").strip()[:64]
-    wanted = query.lower()
-    shown = [c for c in children if wanted in f"{c.username} {c.name}".lower()] if wanted else children
+    params = request.query_params
+    query = normalize_search_q(params.get("q"))
+    listing = await desk.children_page(
+        session, staff, search=query, sort=str(params.get("sort") or ""), page=parse_page(params.get("page"))
+    )
     return render(request, "sub_representatives.html", {
         "staff": staff,
-        "children": shown,
+        "children": listing.cards,
+        "pager": listing.pager,
+        "sort": listing.sort,
         "q": query,
         "package": await desk.own_package_of(session, staff),
         "may_create": staff_may_create_children(staff),
         "is_prepaid": await desk.offer_for_new(session, staff) is not None,
         "can_hold_shops": may_hold_shops(staff),
-        "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in shown]),
+        "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in listing.cards]),
         "flash_ok": request.query_params.get("ok"),
         "flash_err": request.query_params.get("err"),
     })

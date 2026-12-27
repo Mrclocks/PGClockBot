@@ -13,6 +13,8 @@
   // Links saved before the redesign keep working.
   const LEGACY_VIEWS = new Map([["wallet", "account"], ["ops", "store"], ["review", "finance"], ["desk", "customers"]]);
   const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
+  const BUY_UNKNOWN_OUTCOME = "نتیجهٔ خرید مشخص نشد؛ سرویس‌ها را ببینید. اگر انجام نشده بود دوباره بخرید؛ همان خرید دو بار انجام نمی‌شود.";
+  const ALREADY_BOUGHT = "خرید قبلی شما انجام شده بود و مبلغی کم نشد. برای یک سرویس دیگر دوباره بخرید.";
   const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «تأیید» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
   const ADDON_UNKNOWN_OUTCOME = "نتیجهٔ افزایش مشخص نشد. دوباره «تأیید» را بزنید؛ این خرید فقط یک بار انجام می‌شود.";
 
@@ -21,6 +23,8 @@
     me: null,
     // Typed service name, kept across checkout re-renders until a purchase finishes.
     serviceName: "",
+    // The request key of each purchase whose result is not known yet, by payment way and plan.
+    openPurchases: new Map(),
     view: "home",
     serviceId: null,
     ticketId: null,
@@ -2072,6 +2076,31 @@
     openSheet("buy-confirm", title, R.buyConfirmHtml(plan), { planId });
   }
 
+  // Refusals that say nothing about an earlier try: signed out, no access now, too many requests.
+  const PURCHASE_STILL_OPEN = new Set([401, 403, 409, 429]);
+
+  /**
+   * Send one purchase. Until its result is known its plan keeps the key, so buying that plan again asks for
+   * the same purchase and the server does it once. A clear answer ends it: the next one is a new purchase.
+   */
+  async function sendPurchase(body, doneText) {
+    const slot = `${body.mode || "wallet"}:${body.plan_id}`;
+    const key = state.openPurchases.get(slot) || core.newRequestKey();
+    state.openPurchases.set(slot, key);
+    try {
+      const res = await core.api("/api/mini/buy", { method: "POST", body: { ...body, request_key: key } });
+      state.openPurchases.delete(slot);
+      state.serviceName = "";
+      await afterPurchase(res.repeated ? ALREADY_BOUGHT : doneText || res.message || "خرید انجام شد", { view: "services" });
+    } catch (err) {
+      const isLost = err.status === 0;
+      const isRunning = err.status === 409;
+      if (!isLost && !PURCHASE_STILL_OPEN.has(err.status) && err.status < 500) state.openPurchases.delete(slot);
+      core.toast(isLost ? BUY_UNKNOWN_OUTCOME : err.message, "err");
+      if (isLost || isRunning) await showFreshState({ view: "services" });
+    }
+  }
+
   async function confirmBuy(planId, trigger) {
     const plan = selectedPlan();
     const sheet = state.sheet;
@@ -2081,15 +2110,8 @@
     const serviceName = serviceNameForPurchase();
     if (serviceName === null) return;
     await guarded("buy", trigger, async () => {
-      try {
-        const body = { plan_id: planId, price: plan.price, service_name: serviceName };
-        const res = await core.api("/api/mini/buy", { method: "POST", body });
-        state.serviceName = "";
-        await afterPurchase(res.message || "خرید انجام شد", { view: "services" });
-      } catch (err) {
-        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
-        if (err.status === 0) await showFreshState({ view: "services" });
-      }
+      const body = { plan_id: planId, price: plan.price, service_name: serviceName };
+      await sendPurchase(body);
     });
   }
 
@@ -2102,15 +2124,8 @@
     await guarded("buy-free", trigger, async () => {
       const ok = await core.confirmAction(`دریافت رایگان «${plan.name}» برای خودتان؟`);
       if (!ok) return;
-      try {
-        const body = { plan_id: planId, price: plan.price, mode: "staff_free", service_name: serviceName };
-        await core.api("/api/mini/buy", { method: "POST", body });
-        state.serviceName = "";
-        await afterPurchase("سرویس تحویل شد", { view: "services" });
-      } catch (err) {
-        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
-        if (err.status === 0) await showFreshState({ view: "services" });
-      }
+      const body = { plan_id: planId, price: plan.price, mode: "staff_free", service_name: serviceName };
+      await sendPurchase(body, "سرویس تحویل شد");
     });
   }
 

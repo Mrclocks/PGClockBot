@@ -25,6 +25,8 @@ from app.services.db_safe import rollback_quiet
 from app.services.panel_identity import still_on_panel
 from app.services.pg_quota import (
     PgQuotaError,
+    PgQuotaUnreadable,
+    PgUserBoundError,
     assert_can_create_user,
     assert_can_modify_user,
     assert_can_mutate_owned_users,
@@ -62,7 +64,23 @@ class ProvisionError(Exception):
         super().__init__(message)
 
 
+class ProvisionUnreadable(ProvisionError):
+    """The panel did not answer, so the quota is unknown; the operation itself was not refused."""
+
+
+class ProvisionBoundError(ProvisionError):
+    """The chosen volume or period is outside the role's bounds for one user; a buyer may read it."""
+
+
+class ShopCannotDeliver(ValueError):
+    """The shop's own panel account refuses the delivery; the message is for its staff, not the buyer."""
+
+
 def _wrap(exc: Exception) -> ProvisionError:
+    if isinstance(exc, PgQuotaUnreadable):
+        return ProvisionUnreadable(exc.message)
+    if isinstance(exc, PgUserBoundError):
+        return ProvisionBoundError(exc.message)
     if isinstance(exc, VolumeAllocationError):
         return ProvisionError(exc.user_message())
     if isinstance(exc, (PgQuotaError, BillingError, ProvisionError)):

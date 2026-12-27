@@ -349,6 +349,11 @@ class Order(Base):
     __table_args__ = (
         Index("uq_orders_renewal_request_key", "renewal_request_key", unique=True),
         Index("uq_orders_addon_request_key", "addon_request_key", unique=True),
+        # A buyer's repeated tap or retry finds the order it already made, never another buyer's.
+        Index(
+            "uq_orders_purchase_request_key", "user_id", "purchase_request_key", unique=True,
+            postgresql_where=text("purchase_request_key IS NOT NULL"),
+        ),
         Index("ix_orders_created_at", "created_at"),
         Index(
             "uq_orders_service_quota_mutation", "service_id", unique=True,
@@ -395,6 +400,8 @@ class Order(Base):
     renewal_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Mini App addon preview idempotency — same role as renewal_request_key for packs.
     addon_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Mini App purchase idempotency: one new-service order per buyer and key.
+    purchase_request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Serialize quota changes and retain exclusion while a renewal needs review.
     service_mutation_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # When staff were told about a sale made outside the bot; claimed once, so a retry or
@@ -444,6 +451,11 @@ class Payment(Base):
             postgresql_where=text("status = 'pending' AND receipt_at IS NOT NULL"),
         ),
         Index("ix_payments_wallet_shop_amount", "wallet_shop_id", "amount", "created_at"),
+        # Receipts of one amount waiting for a decision, newest first: the match suggestions beside a receipt.
+        Index(
+            "ix_payments_pending_amount", "amount", text("created_at DESC"),
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -1789,6 +1801,9 @@ class ResellerProfile(Base):
     # counted yet (``volume_count``).
     committed_volume_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     committed_counted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Counts that failed in a row and when the last one did; the job tries such a shop less and less often.
+    volume_count_failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    volume_count_failed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Not used any more; kept for one release so the previous version still starts.
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")

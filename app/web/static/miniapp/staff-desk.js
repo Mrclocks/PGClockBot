@@ -493,17 +493,10 @@
 
     /* ---------- changes ---------- */
 
-    /** A random key of a change, so the server counts it once however often it arrives. */
-    function newKey() {
-      const bytes = new Uint8Array(16);
-      root.crypto.getRandomValues(bytes);
-      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    }
-
     function keyFor(path, body) {
       const content = JSON.stringify(body);
       const waiting = unanswered.get(path);
-      return waiting && waiting.content === content ? waiting : { content, key: newKey() };
+      return waiting && waiting.content === content ? waiting : { content, key: core.newRequestKey() };
     }
 
     /** The lists that show what was changed are read again; the bell and the tabs count anew. */
