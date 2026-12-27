@@ -348,10 +348,12 @@ class RunnerTests(ApprovalTestCase):
             await self._receipt(session, shop=self.shop_a.id)
             good = await self._receipt(session, shop=self.shop_b.id)
             await session.commit()
+            # The failing shop rolls the session back, which expires every loaded row; shops come in no fixed order.
+            good_id, failing_shop = int(good.id), int(self.shop_a.id)
             _bot, _opened, _closed, open_bot = self._bots()
 
             async def settings_for(shop_id):
-                if shop_id == self.shop_a.id:
+                if shop_id == failing_shop:
                     raise RuntimeError("settings unreadable")
                 return {"auto_approve_payments": "1", "auto_approve_after_minutes": "5", "auto_approve_after_returning_only": "0"}
 
@@ -359,7 +361,7 @@ class RunnerTests(ApprovalTestCase):
             with patch.object(sa_mod, "auto_approve_receipt", approve):
                 total = await approve_due_receipts(session, settings_for=settings_for, open_bot=open_bot, now=NOW)
             self.assertEqual(total, 1)
-            self.assertEqual((await session.get(Payment, good.id, populate_existing=True)).status, "approved")
+            self.assertEqual((await session.get(Payment, good_id, populate_existing=True)).status, "approved")
 
 
 class InstantPathStaysTests(ApprovalTestCase):

@@ -85,7 +85,8 @@ class SchedulerListenerTests(unittest.IsolatedAsyncioTestCase):
             sched.start()
             sched.add_job(slow, "interval", seconds=1, id="slow", max_instances=1,
                           next_run_time=datetime.now(timezone.utc))
-            sched.add_job(broken, "date", id="broken", run_date=datetime.now(timezone.utc))
+            # A busy machine may start it more than the default one second late, which would skip the run.
+            sched.add_job(broken, "date", id="broken", run_date=datetime.now(timezone.utc), misfire_grace_time=None)
             await asyncio.sleep(2.3)  # "slow" is due again while its first run still waits
             release.set()
             await asyncio.sleep(0.2)
