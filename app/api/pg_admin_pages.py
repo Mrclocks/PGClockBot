@@ -29,6 +29,7 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
+from app.services.package_fit import assert_not_a_shops_package_change
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
@@ -489,6 +490,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             )
         try:
             sub = await get_or_create_subscription(session, pg_u)
+            await assert_not_a_shops_package_change(session, sub, plan)
             result = await renew_subscription(
                 session,
                 sub=sub,

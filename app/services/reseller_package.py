@@ -14,7 +14,7 @@ so a repeated tap or form submission renews once.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timezone
 
 from sqlalchemy import select
@@ -26,10 +26,12 @@ from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
 from app.services.new_shop_children import package_lets_children
+from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
 from app.services.pg_admin_subscription import (
     NO_TIME_RENEWAL,
     PLAN_KIND_SUBSCRIPTION,
     STATUS_ACTIVE,
+    assert_move_fits_owner_budget,
     compute_renew_invoice,
     get_or_create_subscription,
     get_subscription,
@@ -232,6 +234,24 @@ def usage_blocker(
     return None
 
 
+async def _family_need(
+    session: AsyncSession, profile: ResellerProfile, usage: AdminUsage, *, count_now: bool = False
+) -> FamilyNeed:
+    return await read_family_need(
+        session, profile, own_users=usage.users, used_bytes=usage.used_bytes, count_now=count_now
+    )
+
+
+def _family_blocker(
+    target: ResellerPlan, sub: PgAdminSubscription | None, usage: AdminUsage, added: HandAdded, need: FamilyNeed
+) -> str | None:
+    users, gb = _limits(target, sub, added)
+    if not plan_has_time(target):
+        # Nothing is emptied on such a move, so this period's usage still counts.
+        need = replace(need, sold_bytes=need.sold_bytes + usage.used_bytes)
+    return family_blocker(Share(gb=gb, users=users), need)
+
+
 async def read_admin_usage(pg_username: str) -> AdminUsage | None:
     """Live users and used traffic of the shop's panel admin; None when unreadable."""
     # Deferred: the panel client pulls in the HTTP stack, not needed to list packages offline.
@@ -300,6 +320,7 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
     current = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
     usage = await read_admin_usage(uname)
     added = await hand_added_in(session, uname, usage.limits) if usage is not None else NONE_ADDED
+    need = await _family_need(session, profile, usage) if usage is not None else FamilyNeed()
     left_gb = await _left_gb(session, sub, usage)
     choices: list[PackageChoice] = []
     plans = await _subscription_plans(session)
@@ -313,6 +334,8 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
         # Post-renew capacity (extras dropped when the target plan does not keep them).
         if blocked is None and usage is not None:
             blocked = ADMIN_OFF if _is_off_by_hand(sub, usage) else usage_blocker(plan, sub, usage, added)
+            if blocked is None and relation in (RELATION_DOWNGRADE, RELATION_OTHER):
+                blocked = _family_blocker(plan, sub, usage, added, need)
         invoice = compute_renew_invoice(plan, sub, moving=_is_other_package(current, plan))
         invoice["volume_note"] = renewal_note(plan, timed=plan_has_time(plan), left_gb=left_gb)
         choices.append(PackageChoice(plan=plan, relation=relation, invoice=invoice, blocked=blocked))
@@ -324,8 +347,10 @@ async def package_overview(session: AsyncSession, profile: ResellerProfile) -> P
 
 
 async def _assert_target_allowed(
-    session: AsyncSession, *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription, uname: str,
+    session: AsyncSession, *, current: ResellerPlan | None, target: ResellerPlan, sub: PgAdminSubscription,
+    profile: ResellerProfile,
 ) -> None:
+    uname = _pg_username(profile)
     relation = package_relation(current, target)
     if relation == RELATION_CURRENT:
         if not is_subscription_plan(target):
@@ -334,6 +359,8 @@ async def _assert_target_allowed(
         blocked = switch_blocker(current, target)
         if blocked:
             raise ValueError(blocked)
+        # Refused here, before an order is made or money moves; the renewal checks it again.
+        await assert_move_fits_owner_budget(session, sub, target)
     clears_extras = (
         not plan_keeps_extra(target, EXTRA_GB) and int(sub.extra_gb_purchased or 0) > 0
     ) or (not plan_keeps_extra(target, EXTRA_USERS) and int(sub.extra_users_purchased or 0) > 0)
@@ -346,7 +373,11 @@ async def _assert_target_allowed(
         if may_shrink:
             raise ValueError(USAGE_UNREADABLE)
         return
-    blocked = usage_blocker(target, sub, usage, await hand_added_in(session, uname, usage.limits))
+    added = await hand_added_in(session, uname, usage.limits)
+    blocked = usage_blocker(target, sub, usage, added)
+    if not blocked and relation != RELATION_CURRENT:
+        need = await _family_need(session, profile, usage, count_now=True)
+        blocked = _family_blocker(target, sub, usage, added, need)
     if blocked:
         raise ValueError(blocked)
 
@@ -391,7 +422,7 @@ async def renew_package(
         raise ValueError(STALE_PAGE)
     if charge_wallet and _is_off_by_hand(sub, await read_admin_usage(uname)):
         raise ValueError(ADMIN_OFF)
-    await _assert_target_allowed(session, current=current, target=target, sub=sub, uname=uname)
+    await _assert_target_allowed(session, current=current, target=target, sub=sub, profile=profile)
     changed = _is_other_package(current, target)
     result = await renew_subscription(
         session,
