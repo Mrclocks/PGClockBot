@@ -9,11 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.package_relations import RELATION_CURRENT, RELATION_OTHER, package_relation
+from app.services.shop_ended import STATUS_REVOKED
 
 SCHEDULED, DONE, CANCELLED, FAILED = "scheduled", "done", "cancelled", "failed"
 WAY_DIFFERENCE, WAY_FRESH = "difference", "fresh"
@@ -52,6 +53,18 @@ async def open_change(session: AsyncSession, sub: PgAdminSubscription | None) ->
     return await session.scalar(
         select(PackageChange).where(PackageChange.subscription_id == int(sub.id), PackageChange.status == SCHEDULED)
     )
+
+
+async def waiting_for(session: AsyncSession, plan_id: int) -> int:
+    """How many representatives have chosen this package for their next period."""
+    return int(await session.scalar(
+        select(func.count(PackageChange.id))
+        .join(PgAdminSubscription, PgAdminSubscription.id == PackageChange.subscription_id)
+        .where(
+            PackageChange.to_plan_id == int(plan_id), PackageChange.status == SCHEDULED,
+            PgAdminSubscription.access_status != STATUS_REVOKED,
+        )
+    ) or 0)
 
 
 async def move_state(session: AsyncSession, change_id: int, *, expected: str, status: str, **values) -> bool:

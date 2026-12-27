@@ -8,11 +8,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import sqlalchemy as sa
+from fastapi import FastAPI
 from sqlalchemy import select, text
 
+from app.api.miniapp_reseller import register_miniapp_reseller
 from app.db.models import BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
 from app.services.billing import GB
+from app.services.miniapp_shop import MiniScope
 from app.services.package_change_report import package_change_report
 from app.services.package_changes import CANCELLED, DONE, FAILED, SCHEDULE_GONE, SCHEDULED, WAY_NEXT_PERIOD
 from app.services.package_schedule import (
@@ -24,9 +28,10 @@ from app.services.package_schedule import (
 )
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_admin_subscription import PRICE_ABOVE_AGREED, RENEW_REFUSED, get_subscription
+from app.services.plans_catalog import PlanDeleteBlocked, delete_reseller_plan
 from app.services.representative_shares import Share
 from app.services.reseller_package import STALE_PAGE, package_overview
-from app.services.subscription_notices import notify_subscription_ending
+from app.services.subscription_notices import NEXT_PACKAGE_OFF, notify_subscription_ending
 from tests.postgres_support import scoped_sync_engine
 from tests.test_package_fit import BIG, CURRENT, SMALL
 from tests.test_package_upgrade import UpgradeCase
@@ -286,6 +291,91 @@ class NoticeTests(ScheduleCase):
         note = self.notice.await_args_list[0].args[2].notes[0]
         self.assertIn("p۲", note)
         self.assertIn("۶۰", note)
+
+
+    async def test_the_warning_does_not_promise_a_package_that_is_off(self) -> None:
+        await self.choose()
+        await self.edit(ResellerPlan, SMALL, is_active=False)
+        with patch("app.services.subscription_notices.notify_shop_owner", AsyncMock()):
+            async with self.Session() as session:
+                await notify_subscription_ending(session, await get_subscription(session, "rep"))
+        self.assertEqual(self.notice.await_args_list[0].args[2].notes, [NEXT_PACKAGE_OFF.format(name="p2")])
+
+
+class DeletedPackageTests(ScheduleCase):
+    async def delete(self) -> None:
+        async with self.Session() as session:
+            await delete_reseller_plan(session, await session.get(ResellerPlan, SMALL))
+            await session.commit()
+
+    async def test_a_package_somebody_waits_for_is_not_deleted(self) -> None:
+        change_id = await self.choose()
+        with self.assertRaisesRegex(PlanDeleteBlocked, "دورهٔ بعد"):
+            await self.delete()
+        async with self.Session() as session:
+            await cancel_scheduled(
+                session, profile=await session.get(ResellerProfile, self.parent.profile_id), change_id=change_id
+            )
+        await self.delete()
+        self.assertIsNone((await self.change(change_id)).to_plan_id)
+
+    async def test_the_choice_of_a_revoked_representative_does_not_hold_it(self) -> None:
+        change_id = await self.choose()
+        async with self.Session() as session:
+            (await get_subscription(session, "rep")).access_status = "revoked"
+            await session.commit()
+        await self.delete()
+        self.assertIsNone((await self.change(change_id)).to_plan_id)
+
+
+class MiniAppTests(ScheduleCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.caller = self.parent.shop_id
+        app = FastAPI()
+
+        async def db():
+            async with self.Session() as session:
+                yield session
+
+        async def load_user(session, _request):
+            return await session.get(BotUser, self.caller)
+
+        register_miniapp_reseller(app, get_db=db)
+        for mock in (
+            patch("app.api.miniapp_reseller.load_mini_user", load_user),
+            patch("app.api.miniapp_reseller.mini_scope", lambda _request: MiniScope()),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.addAsyncCleanup(self.client.aclose)
+
+    async def post(self, path: str, **body: object) -> int:
+        return (await self.client.post(f"/api/mini/reseller/next{path}", json={"generation": 0, **body})).status_code
+
+    async def waiting(self) -> dict | None:
+        return (await self.client.get("/api/mini/reseller/subscription")).json()["waiting"]
+
+    async def test_the_choice_is_made_shown_and_taken_back_without_paying(self) -> None:
+        self.assertEqual(await self.post("", plan_id=SMALL, amount=100), 200)
+        waiting = await self.waiting()
+        self.assertEqual((waiting["name"], waiting["amount"]), ("p2", 100))
+        self.assertEqual(await self.post("/cancel", change_id=waiting["id"]), 200)
+        self.assertEqual(await self.post("/cancel", change_id=waiting["id"]), 400)
+        self.assertIsNone(await self.waiting())
+        self.assertEqual(await self.wallet(), 1000)
+
+    async def test_others_and_bad_input_are_refused(self) -> None:
+        change_id = await self.choose()
+        for body in ({"plan_id": SMALL, "amount": True}, {"plan_id": 0, "amount": 1}, {"plan_id": SMALL, "amount": 1, "shop_id": 9}):
+            with self.subTest(body=body):
+                self.assertEqual(await self.post("", **body), 422)
+        self.assertEqual(await self.post("", plan_id=SMALL, amount=99), 400)
+        self.caller = self.child.shop_id
+        self.assertIn(await self.post("/cancel", change_id=change_id), (400, 403))
+        self.assertIn(await self.post("", plan_id=SMALL, amount=100), (400, 403))
+        self.assertEqual((await self.change(change_id)).status, SCHEDULED)
 
 
 class MigrationTests(unittest.TestCase):

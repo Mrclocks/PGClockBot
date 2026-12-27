@@ -32,6 +32,7 @@ CHILD_SHOPS_LIMIT = 200
 WARNING_TITLE = "⏰ اشتراک نمایندگی شما رو به پایان است"
 WARNING_NOTE = "با رسیدن این تاریخ، سرویس مشتریان شما قطع و پنل شما بسته می‌شود؛ پیش از آن تمدید کنید."
 NEXT_PACKAGE_RETRY = "تا یک روز، هر ساعت دوباره امتحان می‌شود. برای باز شدن فوری، خودتان تمدید کنید."
+NEXT_PACKAGE_OFF = "بستهٔ «{name}» که برای دورهٔ بعد انتخاب کرده بودید دیگر فروخته نمی‌شود؛ پیش از این تاریخ تمدید کنید یا بستهٔ دیگری انتخاب کنید."
 EXPIRED_TITLE = "⛔ اشتراک نمایندگی شما تمام شد"
 EXPIRED_NOTE = "سرویس مشتریان و پنل شما بسته شد. با تمدید، همه‌چیز خودکار برمی‌گردد."
 
@@ -96,7 +97,9 @@ async def _next_package_note(session: AsyncSession, sub: PgAdminSubscription, pr
         return None
     owner = await session.get(BotUser, int(profile.user_id))
     target = await session.get(ResellerPlan, int(change.to_plan_id)) if change.to_plan_id else None
-    amount = int(compute_renew_invoice(target, sub, moving=True)["total"]) if target is not None else int(change.amount)
+    if target is None or not target.is_active:
+        return NEXT_PACKAGE_OFF.format(name=change.to_name)
+    amount = int(compute_renew_invoice(target, sub, moving=True)["total"])
     short = amount - int(owner.wallet_balance or 0) if owner is not None else 0
     text = f"با رسیدن این تاریخ، بستهٔ «{change.to_name}» با {_money(amount)} از کیف پول شروع می‌شود."
     if short > 0:
