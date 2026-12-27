@@ -35,7 +35,7 @@ from app.services.pg_role_safety import role_risks
 from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, settle_creation
 from app.services.representative_group_roles import GroupError, child_role_id
 from app.services.representative_limits import limits_payload, push_family_limits
-from app.services.representative_rights import may_create_children
+from app.services.representative_rights import NOT_IN_PACKAGE, creation_state
 from app.services.representative_role import safe_copy_of
 from app.services.representative_share_changes import (
     AdminUse,
@@ -57,7 +57,6 @@ STATUS_COMPLETED = "completed"
 RETRY_AFTER = timedelta(minutes=2)
 RETRY_BATCH = 20
 
-SWITCH_OFF = "اجازهٔ ساخت زیرمجموعه برای شما فعال نیست؛ از ادمین اصلی بخواهید آن را روشن کند"
 PANEL_DOWN = "پاسارگارد پاسخ نداد؛ چیزی ساخته نشد. کمی بعد دوباره تلاش کنید"
 PANEL_REFUSED = "پاسارگارد ساخت این نماینده را نپذیرفت و چیزی ساخته نشد"
 NAME_TAKEN = "این نام کاربری از قبل وجود دارد؛ نام دیگری انتخاب کنید"
@@ -151,10 +150,18 @@ async def look_at_panel(session: AsyncSession, pg: Any, new: NewChild) -> PanelV
     return PanelView(use, role_id)
 
 
+async def assert_may_add_child(session: AsyncSession, parent_principal_id: int) -> None:
+    refusal = (await creation_state(session, parent_principal_id)).refusal
+    if refusal is not None:
+        raise ChildProvisionError(refusal, code="not_allowed")
+
+
 async def _assert_fits(session: AsyncSession, new: NewChild, use: AdminUse) -> None:
     parent = await lock_reseller_profile(session, new.parent_shop_id)
-    if parent is None or not await may_create_children(session, parent):
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+    if parent is None:
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
+    # Counted under the parent's lock, so two creations at once cannot both take the last place.
+    await assert_may_add_child(session, new.parent_principal_id)
     try:
         assert_fits_room(new.share, await parent_room(session, parent, use))
     except ShareError as exc:
@@ -195,7 +202,7 @@ async def _pay(session: AsyncSession, new: NewChild) -> None:
     """A PAYG parent (locked by ``_assert_fits``) pays for the volume in the same transaction."""
     parent = await lock_reseller_profile(session, new.parent_shop_id)
     if parent is None:
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
     try:
         await buy_share(
             session, parent, new.username, gb=new.share.gb, paid_gb=0,

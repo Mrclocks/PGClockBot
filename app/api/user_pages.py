@@ -386,7 +386,6 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             **(await shop_block_form_context(session, staff, user)),
             **(await customer_hold_form_context(session, staff, user)),
             "plans": plans,
-            "can_set_children_right": is_explicit_owner_staff(staff),
             "reseller_plans": reseller_plans,
             "own_price_plans": plans_by_price(reseller_plans),
             "format_toman": format_toman,

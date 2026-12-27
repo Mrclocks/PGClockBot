@@ -17,7 +17,6 @@ from app.api.representative_list_page import owner_list_page
 from app.api.shop_payg_price_pages import first_prices_from_form
 from app.api.sub_representative_pages import children_page
 from app.db.models import ResellerApplicationStatus, ResellerPlan
-from app.services.new_shop_children import choice_from_form
 from app.services.person_tags import tags_of
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.reseller_app_notices import decided_outcome, remove_review_cards
@@ -149,7 +148,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 pg_role_id=pg_role_id,
                 panel_base_url=panel_url,
                 shop_username=str(form.get("shop_username") or ""),
-                may_create_children=choice_from_form(form, staff),
                 first_prices=own_prices,
             )
         except Exception as e:

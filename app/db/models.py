@@ -1798,8 +1798,8 @@ class ResellerProfile(Base):
     allow_volume_oversell: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("true")
     )
-    # The owner lets this level-1 shop create its own sub-representatives. NULL: made before the switch
-    # existed and not decided yet (``representative_creation_rights``); it counts as off.
+    # This level-1 shop could create sub-representatives before its package alone decided it, and keeps that until
+    # the package changes. NULL: not decided yet (``representative_creation_rights``); it counts as off.
     can_create_children: Mapped[Optional[bool]] = mapped_column(
         Boolean, nullable=True, default=False, server_default=text("false")
     )
@@ -2377,8 +2377,9 @@ class ResellerPlan(Base):
     pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # New representatives of this package reach only those groups; off for packages made before this switch.
     limit_to_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # New representatives of this package may create sub-representatives; the ones it already made keep their own switch.
+    # Representatives of this package may create sub-representatives, at most ``max_children`` of them (0: any number).
     can_create_children: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    max_children: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     # subscription | current_capacity | addon_volume | addon_users
     plan_kind: Mapped[str] = mapped_column(String(32), default="subscription")
     # Subscription period in days; 0 = no time limit (also skip for PAYG)

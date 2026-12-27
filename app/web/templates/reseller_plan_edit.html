@@ -131,7 +131,7 @@
 
   {% call ds_sec('اتصال پاسارگارد', sid='edit-subscription-extras', fold='گروه‌ها، نقش، ورود به پنل', attrs='data-edit-subscription-only') %}
       {{ reseller_plan_pg_fields('edit', groups, pg_roles, hint=role_capacity_hint, hint_payg=role_capacity_hint_payg,
-                                 children_right=can_set_children_right, plan=plan, group_ids=plan_group_ids, is_system=is_system_plan) }}
+                                 plan=plan, group_ids=plan_group_ids, is_system=is_system_plan) }}
   {% endcall %}
 
   {% call ds_sec('دسترسی‌های نماینده', sid='edit-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true, attrs='data-edit-subscription-only') %}

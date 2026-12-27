@@ -42,7 +42,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_shares import Share
-from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
+from app.services.representative_rights import CreationState, staff_may_manage_children
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 
@@ -52,7 +52,6 @@ router = Router(name="sub_representatives_bot")
 NO_ACCESS = "مدیریت زیرمجموعه برای این حساب فعال نیست"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
 EMPTY = "هنوز زیرمجموعه‌ای نساخته‌اید."
-SWITCH_IS_OFF = "اجازهٔ ساخت زیرمجموعهٔ تازه روشن نیست؛ از مالک بخواهید آن را روشن کند."
 APPLYING = " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود."
 BUTTON_LIMIT = 40
 
@@ -95,7 +94,9 @@ def package_lines(package: desk.OwnPackage | None) -> list[str]:
     return [*lines, ""]
 
 
-def list_text(children: list[desk.ChildCard], *, may_create: bool, package: desk.OwnPackage | None = None) -> str:
+def list_text(
+    children: list[desk.ChildCard], *, creation: CreationState, package: desk.OwnPackage | None = None
+) -> str:
     lines = ["👥 <b>زیرمجموعه‌های من</b>", "", *package_lines(package)]
     lines += [
         f"• <code>{html.escape(c.username)}</code> — {_volume(c)}، فروخته {format_number(c.sold_gb)} — {c.status[1]}"
@@ -103,8 +104,10 @@ def list_text(children: list[desk.ChildCard], *, may_create: bool, package: desk
     ] or [EMPTY]
     if len(children) > BUTTON_LIMIT:
         lines.append(f"و {format_number(len(children) - BUTTON_LIMIT)} نفر دیگر در وب‌پنل")
-    if not may_create:
-        lines += ["", SWITCH_IS_OFF]
+    if creation.refusal:
+        lines += ["", creation.refusal]
+    elif creation.limit:
+        lines += ["", f"تعداد: {format_number(creation.made)} از {format_number(creation.limit)}"]
     return "\n".join(lines)
 
 
@@ -157,9 +160,9 @@ def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboa
 
 async def _show_list(message: Message, session: AsyncSession, state: FSMContext | None, staff: dict[str, Any]) -> None:
     children = await desk.list_children(session, staff)
-    may_create = staff_may_create_children(staff)
-    markup = list_markup(children, await get_all_settings(session), may_create=may_create)
-    text = list_text(children, may_create=may_create, package=await desk.own_package_of(session, staff))
+    creation = await desk.own_creation_state(session, staff)
+    markup = list_markup(children, await get_all_settings(session), may_create=creation.refusal is None)
+    text = list_text(children, creation=creation, package=await desk.own_package_of(session, staff))
     await present_nav_panel(message, text=text, inline=markup, state=state)
 
 

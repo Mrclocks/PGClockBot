@@ -10,10 +10,10 @@ from app.bot.handlers.admin_resplan_payg import screen_keyboard, screen_text
 from app.db.models import Base, ResellerPlan
 from app.services.reseller_plan_payg import (
     PlanFlag,
-    PlanPrice,
-    parse_plan_price,
+    PlanNumber,
+    parse_plan_number,
     set_plan_basis,
-    set_plan_price,
+    set_plan_number,
     toggle_plan_flag,
 )
 from tests.postgres_support import scoped_async_engine
@@ -40,7 +40,7 @@ class PlanEditTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await set_plan_basis(session, 1, "user")
             self.assertEqual((await session.get(ResellerPlan, 1)).payg_basis, "traffic")  # refused change undone
-            await set_plan_price(session, 1, PlanPrice.USER, 5_000)
+            await set_plan_number(session, 1, PlanNumber.USER, 5_000)
             plan = await set_plan_basis(session, 1, "user")
         self.assertEqual((plan.payg_basis, plan.payg_user_price), ("user", 5_000))
 
@@ -59,15 +59,15 @@ class PlanEditTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unlimited_price_can_be_forbidden_again(self) -> None:
         async with self.Session() as session:
-            await set_plan_price(session, 1, PlanPrice.UNLIMITED, 90_000)
-            plan = await set_plan_price(session, 1, PlanPrice.UNLIMITED, parse_plan_price("-", PlanPrice.UNLIMITED))
+            await set_plan_number(session, 1, PlanNumber.UNLIMITED, 90_000)
+            plan = await set_plan_number(session, 1, PlanNumber.UNLIMITED, parse_plan_number("-", PlanNumber.UNLIMITED))
         self.assertIsNone(plan.payg_unlimited_price)
 
     def test_typed_prices_are_validated(self) -> None:
-        self.assertEqual(parse_plan_price("۱۲۰۰۰", PlanPrice.USER), 12_000)
+        self.assertEqual(parse_plan_number("۱۲۰۰۰", PlanNumber.USER), 12_000)
         for bad in ("-", "abc", "-5", "99999999999"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                parse_plan_price(bad, PlanPrice.USER)
+                parse_plan_number(bad, PlanNumber.USER)
 
     async def test_screen_escapes_the_name_and_offers_payg_options_only_on_payg(self) -> None:
         async with self.Session() as session:

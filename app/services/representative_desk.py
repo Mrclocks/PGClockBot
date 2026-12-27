@@ -42,6 +42,7 @@ from app.services.representative_creation import STATUS_PENDING
 from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
 from app.services.representative_parent_state import ChildState, child_state, children_query
 from app.services.representative_permissions import PermissionAccess, permission_access, set_child_permissions
+from app.services.representative_rights import CreationState, creation_state
 from app.services.representative_share_changes import (
     Family,
     Room,
@@ -325,6 +326,11 @@ async def own_package_of(session: AsyncSession, staff: Mapping[str, Any]) -> Own
     """The signed-in representative's package and what it passed on; None without a PasarGuard admin."""
     profile = await _staff_profile(session, staff)
     return await own_package(session, str(profile.pg_admin_username)) if profile and profile.pg_admin_username else None
+
+
+async def own_creation_state(session: AsyncSession, staff: Mapping[str, Any]) -> CreationState:
+    """Whether the signed-in representative may make another sub-representative, and how many its package allows."""
+    return await creation_state(session, int(staff.get("org_principal_id") or 0))
 
 
 async def own_room(session: AsyncSession, staff: Mapping[str, Any]) -> Room:

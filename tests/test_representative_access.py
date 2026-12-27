@@ -15,7 +15,6 @@ from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_access import close_logins_below, settle_logins
 from app.services.representative_rights import (
     attach_family_rights,
-    set_may_create_children,
     staff_may_create_children,
     staff_may_manage_children,
 )
@@ -121,21 +120,11 @@ class RightsTests(DeskCase):
 
     async def test_without_the_switch_existing_children_stay_manageable(self) -> None:
         async with self.Session() as session:
-            await set_may_create_children(session, self.parent.profile_id, allow=False, actor_is_owner=True)
+            (await session.get(ResellerProfile, self.parent.profile_id)).can_create_children = False
+            await session.commit()
         staff = await self.staff(self.parent)
         self.assertFalse(staff_may_create_children(staff))
         self.assertTrue(staff_may_manage_children(staff))
-
-    async def test_only_the_owner_sets_the_switch_and_only_on_level_one(self) -> None:
-        async with self.Session() as session:
-            with self.assertRaises(ValueError):
-                await set_may_create_children(session, self.parent.profile_id, allow=False, actor_is_owner=False)
-            with self.assertRaises(ValueError):
-                await set_may_create_children(session, self.child.profile_id, allow=True, actor_is_owner=True)
-            (await session.get(ResellerProfile, self.stranger.profile_id)).billing_mode = "payg"
-            await session.commit()
-            with self.assertRaises(ValueError):
-                await set_may_create_children(session, self.stranger.profile_id, allow=True, actor_is_owner=True)
 
 
 class LoginTests(DeskCase):

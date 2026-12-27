@@ -2,8 +2,8 @@
    One block for the create window and the edit page, so both ask the same things in the same order. ``pre`` starts the
    element ids; without ``plan`` the switches stand at their suggested state. ``is_system`` is the plan of an existing
    PasarGuard admin, whose groups and role stay what they are. #}
-{% from "_ds.html" import ds_switch, ico %}
-{% macro reseller_plan_pg_fields(pre, groups, pg_roles, hint='', hint_payg='', children_right=false, plan=none, group_ids=(), is_system=false) -%}
+{% from "_ds.html" import ds_switch, ds_unlimited, ico %}
+{% macro reseller_plan_pg_fields(pre, groups, pg_roles, hint='', hint_payg='', plan=none, group_ids=(), is_system=false) -%}
 <div class="form-field" id="{{ pre }}-groups"{% if is_system %} hidden{% endif %}>
   <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
   <div class="ds-tags" data-ds-require-one data-ds-label="گروه‌های پاسارگارد">
@@ -33,12 +33,15 @@
 <input type="hidden" name="group_limit_shown" value="1" />
 <input type="hidden" name="pg_login_shown" value="1" />
 {% endif %}
-{% if children_right %}<input type="hidden" name="children_right_shown" value="1" />{% endif %}
+<input type="hidden" name="children_right_shown" value="1" />
 <div class="ds-rows" id="{{ pre }}-provision-switches">
   {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'نماینده‌های تازه؛ خاموش: همهٔ گروه‌ها', plan.limit_to_groups if plan else true, id=pre ~ '-group-limit', hidden=is_system) }}
   {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: از نماینده پنهان می‌شوند', plan.allow_pg_panel_access if plan else true) }}
   {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', plan.pg_login_allowed if plan else false) }}
   {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', 'وقتی ورود به پاسارگارد روشن است', plan.share_pg_panel_url if plan else false) }}
-  {% if children_right %}{{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'نماینده‌های تازه؛ حجم از پلن خودشان', plan.can_create_children if plan else false) }}{% endif %}
+  {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرمجموعه', 'حجمشان از پلن خود نماینده کم می‌شود', plan.can_create_children if plan else false, id=pre ~ '-children') }}
+</div>
+<div data-ds-show-when="#{{ pre }}-children:1"{% if not plan or not plan.can_create_children %} hidden{% endif %}>
+  {{ ds_unlimited('حداکثر تعداد زیرمجموعه', 'max_children', pre ~ '-max-children', 'نفر', plan.max_children if plan else 0) }}
 </div>
 {%- endmacro %}

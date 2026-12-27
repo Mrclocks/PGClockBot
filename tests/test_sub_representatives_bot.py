@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.fsm.context import FSMContext
@@ -12,9 +11,10 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from sqlalchemy import select
 
 from app.bot import form_wizard
-from app.bot.handlers import reseller_children_switch, reseller_reps, sub_representatives_bot as screens
+from app.bot.handlers import reseller_reps, sub_representatives_bot as screens
 from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.representative_desk import ChildCard
+from app.services.representative_rights import CreationState
 from app.services.representative_shares import Share
 from app.services.representative_unification import shop_bot_can_manage_representatives
 from tests.fake_family_panel import FakeFamilyPanel
@@ -137,7 +137,7 @@ class CardTests(BotCase):
 
     def test_hostile_text_is_escaped(self) -> None:
         card = ChildCard(1, 2, "<b>x", "n", Share(gb=5), 1, True, False, False, False, False, "<i>")
-        for text in (screens.card_text(card), screens.list_text([card], may_create=True)):
+        for text in (screens.card_text(card), screens.list_text([card], creation=CreationState(1, 0, None))):
             self.assertNotIn("<b>x", text)
         self.assertNotIn("<i>", screens.card_text(card))
 
@@ -224,33 +224,3 @@ class FormTests(BotCase):
             context = form_wizard.BotContext(user, True, self.parent.shop_id)
             self.assertIsNone(await reseller_reps.CREATE_WIZARD.authorize(session, context))
             self.assertIsNotNone(await reseller_reps.SHARE_WIZARD.authorize(session, context))
-
-
-class OwnerSwitchTests(BotCase):
-    async def press(self, member: Member, owner: bool) -> MagicMock:
-        callback = MagicMock(data=f"adm:resellers:kids:{member.shop_id}", answer=AsyncMock(), message=MagicMock())
-        admin = "app.bot.auth"
-        async with self.Session() as session:
-            with (
-                patch.object(reseller_children_switch, "_render_reseller_card", AsyncMock()),
-                patch(f"{admin}.require_bot_owner", AsyncMock(return_value=owner)),
-                patch(f"{admin}.platform_can_manage_representatives", AsyncMock(return_value=owner)),
-            ):
-                await reseller_children_switch.toggle_children_switch(
-                    callback, session=session, db_user=SimpleNamespace(id=1, telegram_id=5, role="user")
-                )
-        return callback
-
-    async def allowed(self, member: Member) -> bool:
-        async with self.Session() as session:
-            return bool((await session.get(ResellerProfile, member.profile_id)).can_create_children)
-
-    async def test_the_owner_flips_it_only_for_level_one(self) -> None:
-        await self.press(self.parent, True)
-        self.assertFalse(await self.allowed(self.parent))
-        await self.press(self.child, True)
-        self.assertFalse(await self.allowed(self.child))
-
-    async def test_nobody_else_can(self) -> None:
-        await self.press(self.parent, False)
-        self.assertTrue(await self.allowed(self.parent))

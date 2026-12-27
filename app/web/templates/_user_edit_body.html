@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import num_stepper, children_right_field %}
+{% from "macros.html" import num_stepper %}
 {% from "_own_price_fields.html" import own_price_fields %}
 {% from "_ds.html" import ds_switch %}
 {% from "_card_rows.html" import card_actions, card_fact, card_group %}
@@ -455,7 +455,6 @@
       <small class="muted">نقش، سقف‌ها و دسترسی‌ها از این پلن می‌آید.</small>
     </label>
     {% if own_price_plans %}<div class="form-stack" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>{{ own_price_fields(own_price_plans, select='user-' ~ user.id ~ '-package') }}</div>{% endif %}
-    {% if can_set_children_right %}{{ children_right_field(show_when='#user-' ~ user.id ~ '-role:reseller') }}{% endif %}
     {% endif %}
     <div class="actions">
       <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>

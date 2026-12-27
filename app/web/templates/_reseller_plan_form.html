@@ -94,7 +94,7 @@
     {% endcall %}
 
     {% call ds_sec('اتصال پاسارگارد', sid='rp-sec-pg', fold='گروه‌ها، نقش، ورود به پنل') %}
-      {{ reseller_plan_pg_fields('reseller', groups, pg_roles, hint=role_capacity_hint, hint_payg=role_capacity_hint_payg, children_right=can_set_children_right) }}
+      {{ reseller_plan_pg_fields('reseller', groups, pg_roles, hint=role_capacity_hint, hint_payg=role_capacity_hint_payg) }}
     {% endcall %}
 
     {% call ds_sec('دسترسی‌های نماینده', sid='reseller-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true) %}

@@ -25,7 +25,7 @@ from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_toman
 from app.services.db_safe import rollback_quiet
-from app.services.new_shop_children import package_lets_children
+from app.services.package_children import package_children_limit, package_lets_children
 from app.services.package_offers import WAY_DIFFERENCE, WAY_FRESH
 from app.services.package_schedule import NEXT_EXPLAIN, cancel_scheduled, schedule_package
 from app.services.package_upgrade import upgrade_package
@@ -89,7 +89,8 @@ def _capacity(choice: PackageChoice) -> str:
     users = f"{int(plan.included_users)} کاربر" if plan.included_users else "کاربر نامحدود"
     gb = f"{int(plan.included_gb)} گیگ" if plan.included_gb else "حجم نامحدود"
     days = f"{int(plan.duration_days)} روز" if plan.duration_days else "بدون انقضا"
-    children = " · ساخت زیرنماینده" if package_lets_children(plan) else ""
+    limit = package_children_limit(plan)
+    children = (f" · تا {limit} زیرمجموعه" if limit else " · ساخت زیرمجموعه") if package_lets_children(plan) else ""
     return f"{users} · {gb} · {days}{children}"
 
 

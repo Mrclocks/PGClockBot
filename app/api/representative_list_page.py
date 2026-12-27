@@ -27,6 +27,7 @@ from app.services.pg_overview import admin_usage_snapshot
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_desk import sub_representative_links
 from app.services.representative_list import AdminFigures, parse_filter, representative_page
+from app.services.representative_rights import keepers
 from app.services.representative_warnings import risky_roles, uncapped_children
 from app.services.resellers import FEATURE_PERMS, count_waiting_applications, list_active_reseller_plans
 from app.services.shop_identity import list_shop_identity_issues
@@ -154,6 +155,7 @@ async def owner_list_page(
             "oversold_named": await _names(session, oversold[:OVERSOLD_NAMED]),
             "roles_at_risk": roles_at_risk,
             "uncapped_children": await uncapped_children(session),
+            "children_right_keepers": await keepers(session),
             "child_links": child_links,
             "person_tags": await representative_tags(
                 session, staff, listing.rows, held=shop_holds,
@@ -164,7 +166,6 @@ async def owner_list_page(
             "feature_perms": FEATURE_PERMS,
             "pg_roles": panel.roles,
             "reseller_plans": plans,
-            "can_set_children_right": is_explicit_owner_staff(staff),
             "own_price_plans": plans_by_price(plans) if is_explicit_owner_staff(staff) else {},
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),

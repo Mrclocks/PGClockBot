@@ -105,7 +105,7 @@
   <div class="sub-pack-head"><strong dir="auto">{{ plan.name }}</strong><span class="badge {{ {'upgrade': 'ok', 'downgrade': 'warn'}.get(choice.relation, 'info') }}">{{ choice.label }}</span></div>
   <p class="sub-pack-price"><strong>{{ choice.invoice.total | money }}</strong> <span>تومان · {{ (plan.duration_days | num) ~ ' روز' if plan.duration_days else 'بدون انقضا' }}</span></p>
   {{ capacity_lines(plan.included_gb, plan.included_users) }}
-  {% if choice.lets_children %}<p class="muted sub-pack-note">اجازهٔ ساخت زیرنماینده دارد</p>{% endif %}
+  {% if choice.lets_children %}<p class="muted sub-pack-note">{% if choice.children_limit %}تا {{ choice.children_limit | num }} زیرمجموعه می‌سازد{% else %}اجازهٔ ساخت زیرمجموعه دارد{% endif %}</p>{% endif %}
   <div class="sub-pack-foot">{% for offer in choice.offers if not choice.blocked %}{{ upgrade_action(choice, offer, wallet, generation, csrf_token) }}{% else %}{{ renew_action(choice, wallet, generation, csrf_token) }}{% endfor %}
   {% if waiting and waiting.to_plan_id == plan.id %}<p class="muted sub-pack-note">برای دورهٔ بعد انتخاب شده است</p>{% elif choice.may_wait %}{{ next_period_action(choice, starts, csrf_token, generation) }}{% endif %}</div>
 </li>
