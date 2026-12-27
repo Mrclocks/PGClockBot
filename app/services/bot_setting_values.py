@@ -14,6 +14,7 @@ from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
 from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KEEP_KEY as BACKUP_KEEP_KEY
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.representative_plan_fields import END_WARN_CHOICES, END_WARN_KEY
 from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
 from app.services.settings_operation_fields import PSP_LINK_MODE_CHOICES, PSP_LINK_MODE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
@@ -101,6 +102,7 @@ RECEIPT_DUP_POLICY_KEY = "receipt_dup_policy"
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     # The web offers one value only; the bot shows it and explains instead of cycling.
     WARN_HOURS: WARN_HOURS_CHOICES,
+    END_WARN_KEY: END_WARN_CHOICES,
     # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
     RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),
     RECEIPT_MODE_KEY: RECEIPT_MODE_CHOICES,

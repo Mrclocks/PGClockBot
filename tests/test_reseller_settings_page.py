@@ -16,7 +16,7 @@ from tests.test_update_owner_only import OWNER_SESSION
 PATH = "/resellers/settings"
 FIELDS = {
     "request": ("show_reseller_apply", "s_terms_buy_reseller_text", "s_shop_username_prefix"),
-    "plans": ("s_capacity_warn_pct",),
+    "plans": ("s_reseller_plan_change", "s_reseller_next_plan", "s_reseller_end_warn_days", "s_capacity_warn_pct"),
     "payg": ("s_billing_enabled", "s_billing_warn_hours", "s_credit_due_days"),
     "shops": ("miniapp_shops_enabled", "reseller_panel_base_url", "reseller_pg_panel_base_url"),
 }

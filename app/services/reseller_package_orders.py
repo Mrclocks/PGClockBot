@@ -25,6 +25,7 @@ from app.services.owner_package_change import WAY_RENEW, change_package
 from app.services.owner_package_notice import report_problems
 from app.services.package_offers import WAY_DIFFERENCE, period_is_running
 from app.services.package_upgrade import UPGRADE_CLOSED, upgrade_package
+from app.services.representative_plan_settings import CHANGE_OFF, plan_rules
 from app.services.reseller_shop_gates import assert_shop_allows_renew
 from app.services.reseller_package import (
     RELATION_CURRENT,
@@ -100,6 +101,8 @@ async def create_package_order(
         raise ValueError(STALE_PAGE)
     choice = next((c for c in overview.choices if int(c.plan.id) == int(plan_id)), None)
     if choice is None:
+        if not (await plan_rules(session)).may_change:
+            raise ValueError(CHANGE_OFF)
         raise ValueError("پلن پیدا نشد")
     if choice.blocked:
         raise ValueError(choice.blocked)

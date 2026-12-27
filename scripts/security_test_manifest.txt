@@ -1181,3 +1181,4 @@ tests/test_payg_usage_report.py
 tests/test_payg_usage_cap.py
 tests/test_payg_forgive.py
 tests/test_reseller_apply_switch.py
+tests/test_representative_plan_settings.py

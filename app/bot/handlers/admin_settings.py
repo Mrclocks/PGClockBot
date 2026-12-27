@@ -37,7 +37,6 @@ from app.services.button_icons import PREMIUM_ICON_HINT, split_label_and_icon
 from app.services.rich_text import pack_setting_from_message
 from app.services.setup_wizard import current_setup_values
 from app.services.users import (
-    RESELLER_CAPACITY_GROUP,
     get_all_settings,
     get_setting,
     normalize_force_join_channel_value,
@@ -109,6 +108,7 @@ from app.services.service_link_reset_settings import (
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
 from app.services.payg_settings import BOT_FIELDS as PAYG_NOTICE_BOT_FIELDS
+from app.services.representative_plan_fields import BOT_FIELDS as REPRESENTATIVE_PLAN_BOT_FIELDS
 from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
@@ -541,7 +541,7 @@ SECTIONS: dict[str, dict] = {
     },
     RESELLERS_SECTION: {
         "title": "تنظیمات نمایندگان",
-        "hint": "درخواست و ساخت، ظرفیت، پلن مصرفی و مینی‌اپ فروشگاه‌ها.",
+        "hint": "درخواست و ساخت، پلن و تمدید، پلن مصرفی و مینی‌اپ فروشگاه‌ها.",
         "subs": [
             # The groups of the web's «تنظیمات نمایندگی», in its order.
             ("request", "درخواست نمایندگی", [(APPLY_KEY, "نمایش درخواست نمایندگی", "toggle")]),
@@ -554,7 +554,7 @@ SECTIONS: dict[str, dict] = {
                 ("shop_username_prefix", "پیشوند نام نماینده", "text"),
                 ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
-            ("capacity", RESELLER_CAPACITY_GROUP, RESELLER_CAPACITY_FIELDS),
+            ("capacity", "پلن و تمدید", [*REPRESENTATIVE_PLAN_BOT_FIELDS, *RESELLER_CAPACITY_FIELDS]),
             ("payg", "پلن مصرفی", [
                 ("billing_enabled", "فعال‌سازی پلن مصرفی", "toggle"),
                 ("billing_low_balance", "حداقل موجودی (تومان)", "number"),

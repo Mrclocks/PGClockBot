@@ -59,6 +59,11 @@ from app.services.service_transfer_settings import (
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
 from app.services.payg_settings import PAYG_NOTICE_DEFAULTS, WEB_FIELDS as PAYG_NOTICE_FIELDS
+from app.services.representative_plan_fields import (
+    GROUP_TITLE as REPRESENTATIVE_PLAN_GROUP,
+    REPRESENTATIVE_PLAN_DEFAULTS,
+    WEB_FIELDS as REPRESENTATIVE_PLAN_FIELDS,
+)
 from app.services.plan_change_settings import PLAN_CHANGE_DEFAULTS, WEB_FIELDS as PLAN_CHANGE_FIELDS
 from app.services.renewal_category_settings import (
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
@@ -1392,6 +1397,7 @@ DEFAULT_SETTINGS = {
     "billing_on_empty": "block_provision",
     "billing_usage_on_credit": "0",
     **PAYG_NOTICE_DEFAULTS,
+    **REPRESENTATIVE_PLAN_DEFAULTS,
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1580,7 +1586,7 @@ RESELLER_TERMS_GROUP = "قوانین خرید پلن نماینده"
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
     {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
-     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, RESELLER_CAPACITY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, REPRESENTATIVE_PLAN_GROUP, RESELLER_CAPACITY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1960,6 +1966,7 @@ SETTING_GROUPS = {
             "برای آمار صفحهٔ «رفتار کاربر».",
         ),
     ],
+    REPRESENTATIVE_PLAN_GROUP: REPRESENTATIVE_PLAN_FIELDS,
     RESELLER_CAPACITY_GROUP: [
         ("capacity_warn_pct", "هشدار پر شدن ظرفیت (٪)", "number", "وقتی حجم یا تعداد کاربر نماینده به این درصد برسد"),
     ],
@@ -2514,7 +2521,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر"],
     # The sections of «تنظیمات نمایندگی» (representative_settings.SECTIONS).
     "reseller_request": [RESELLER_TERMS_GROUP, SHOP_USERNAME_GROUP],
-    "reseller_plans": [RESELLER_CAPACITY_GROUP],
+    "reseller_plans": [REPRESENTATIVE_PLAN_GROUP, RESELLER_CAPACITY_GROUP],
     "billing": ["پلن مصرفی"],
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
