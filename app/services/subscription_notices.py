@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 from collections.abc import Sequence
 
@@ -97,11 +98,12 @@ async def _next_package_note(session: AsyncSession, sub: PgAdminSubscription, pr
         return None
     owner = await session.get(BotUser, int(profile.user_id))
     target = await session.get(ResellerPlan, int(change.to_plan_id)) if change.to_plan_id else None
+    name = html.escape(change.to_name, quote=False)
     if target is None or not target.is_active:
-        return NEXT_PACKAGE_OFF.format(name=change.to_name)
+        return NEXT_PACKAGE_OFF.format(name=name)
     amount = int(compute_renew_invoice(target, sub, moving=True)["total"])
     short = amount - int(owner.wallet_balance or 0) if owner is not None else 0
-    text = f"با رسیدن این تاریخ، بستهٔ «{change.to_name}» با {_money(amount)} از کیف پول شروع می‌شود."
+    text = f"با رسیدن این تاریخ، بستهٔ «{name}» با {_money(amount)} از کیف پول شروع می‌شود."
     if short > 0:
         text += f" کیف پول شما {_money(short)} کم دارد؛ پیش از آن شارژ کنید، وگرنه سرویس مشتریان قطع می‌شود."
     return to_fa_digits(text)

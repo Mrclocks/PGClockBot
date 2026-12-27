@@ -302,6 +302,19 @@ class NoticeTests(ScheduleCase):
         self.assertEqual(self.notice.await_args_list[0].args[2].notes, [NEXT_PACKAGE_OFF.format(name="p2")])
 
 
+    async def test_a_package_name_is_text_in_the_warning(self) -> None:
+        await self.edit(ResellerPlan, SMALL, name="<b>A&B's")
+        await self.choose()
+        for is_active in (True, False):
+            await self.edit(ResellerPlan, SMALL, is_active=is_active)
+            self.notice.reset_mock()
+            with patch("app.services.subscription_notices.notify_shop_owner", AsyncMock()):
+                async with self.Session() as session:
+                    await notify_subscription_ending(session, await get_subscription(session, "rep"))
+            with self.subTest(is_active=is_active):
+                self.assertIn("«&lt;b&gt;A&amp;B's»", self.notice.await_args_list[0].args[2].notes[0])
+
+
 class DeletedPackageTests(ScheduleCase):
     async def delete(self) -> None:
         async with self.Session() as session:
