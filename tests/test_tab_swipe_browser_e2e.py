@@ -136,6 +136,31 @@ class TabSwipeTests(RoutesHarness):
         held, after, opened = await self.drive(end, "/users")
         self.assertEqual((held["moved"], held["next"], after, opened), (-36, "", 0, []))
 
+    async def test_a_short_page_is_dragged_by_its_footer_and_its_empty_space_but_not_by_its_header(self) -> None:
+        # Only the strip and one low card are left above the footer.
+        shorten = """() => { const page = document.querySelector('.main-body'), strip = page.querySelector('.section-tabs');
+          page.replaceChildren(page.querySelector('.page-head'), strip); scrollTo(0, 0);
+          page.insertAdjacentHTML('beforeend', '<div class="card" style="height:60px"></div>'); }"""
+        find = """(selector) => { for (let y = 60; y < innerHeight; y += 4) { const node = document.elementFromPoint(100, y);
+          if (node && (selector === '#main' ? node.id === 'main' && y > 250 : node.closest(selector))) return y; } return 0; }"""
+
+        def steps(page: Page) -> dict:
+            page.evaluate(shorten)
+            opened = {}
+            for place in (".site-footer", "#main"):
+                y = page.evaluate(find, place)
+                self.assertGreater(y, 0, place)
+                page.evaluate("() => { window.opened = []; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }")
+                _drag(page, (100, y), (190, 0))
+                opened[place] = page.evaluate("window.opened")
+            page.evaluate("() => { window.opened = []; }")
+            title = page.locator(".page-head-main").bounding_box()
+            _drag(page, (100, int(title["y"] + title["height"] / 2)), (190, 0))
+            return {**opened, "header": page.evaluate("window.opened")}
+
+        beside = ["/finance?tab=payments"]
+        self.assertEqual(await self.drive(steps), {".site-footer": beside, "#main": beside, "header": []})
+
     async def test_a_computer_keeps_its_page(self) -> None:
         def steps(page: Page) -> list[str]:
             _drag(page, (400, 400), (600, 0))
