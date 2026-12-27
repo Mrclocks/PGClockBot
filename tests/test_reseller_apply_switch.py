@@ -28,12 +28,12 @@ class SettingsHarness(RoutesHarness):
         }
         return await self.client.request(method, path, headers=headers, data=data)
 
-
-class ApplySwitchTests(SettingsHarness):
     async def stored(self, key: str) -> str | None:
         async with self.Session() as session:
             return await session.scalar(select(Setting.value).where(Setting.key == key))
 
+
+class ApplySwitchTests(SettingsHarness):
     async def offered(self) -> bool:
         async with self.Session() as session:
             return "reseller_apply" in customer_menu_order(await get_all_settings(session))
