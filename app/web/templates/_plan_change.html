@@ -1,11 +1,13 @@
 {# The window that moves one representative or one customer's service to another plan: when, then how it is paid. #}
 {% from "_ds.html" import ico, ds_modal, ds_foot, ds_sec %}
 
+{% macro price_text(amount) %}{{ (amount | money) ~ '\u00a0تومان' if amount else 'بدون هزینه' }}{% endmacro %}
+
 {# One choice of the window: its name, one line on what it does, and the price or balance in front. #}
 {% macro choice(value, icon_name, title, text, amount=none) -%}
 <button type="button" class="ds-type" role="radio" data-value="{{ value }}">
   <span class="ds-type-ico" aria-hidden="true">{{ ico(icon_name) }}</span>
-  <span class="ds-type-copy"><strong>{{ title }}{% if amount is not none %} · {{ (amount | money) ~ '\u00a0تومان' if amount else 'بدون هزینه' }}{% endif %}</strong><small>{{ text }}</small></span>
+  <span class="ds-type-copy"><strong class="ds-type-line"><span>{{ title }}</span>{% if amount is not none %}<span>{{ price_text(amount) }}</span>{% endif %}</strong><small>{{ text }}</small></span>
   <span class="ds-radio" aria-hidden="true"></span>
 </button>
 {%- endmacro %}
@@ -23,9 +25,14 @@
   <input type="hidden" name="payment" id="package-pay-{{ pid }}" value="{{ first_payment }}">
   {% for way in ways %}<input type="hidden" name="amount_{{ way.way }}" value="{{ way.amount }}">{% endfor %}
   {% call ds_sec('زمان تغییر') %}
+  {% if ways | length == 1 %}
+  {# One way is not a choice: it is said, not asked. #}
+  <ul class="bc-lines"><li><span class="bc-line-copy"><strong>{{ ways[0].title }}</strong><small>{{ ways[0].explanation }}</small></span><span class="bc-line-value">{{ price_text(ways[0].amount) }}</span></li></ul>
+  {% else %}
   <div class="ds-types" role="radiogroup" aria-label="زمان تغییر" data-ds-choice data-ds-target="#package-way-{{ pid }}">
     {% for way in ways %}{{ choice(way.way, {'difference': 'pulse', 'fresh': 'plus', 'renew': 'refresh'}[way.way], way.title, way.explanation, way.amount) }}{% endfor %}
   </div>
+  {% endif %}
   {% endcall %}
   {% call ds_sec('پرداخت') %}
   <div class="ds-types" role="radiogroup" aria-label="پرداخت" data-ds-choice data-ds-target="#package-pay-{{ pid }}">
@@ -35,10 +42,12 @@
   </div>
   {% endcall %}
   {% if asks_reason %}
+  {% call ds_sec('') %}
   <label class="form-field">علت تغییر
     <input type="text" name="reason" required minlength="3" maxlength="300" autocomplete="off">
     <small class="muted">برای {{ who }} هم فرستاده می‌شود.</small>
   </label>
+  {% endcall %}
   {% endif %}
   {{ notes }}
   {{ ds_foot('تغییر پلن') }}

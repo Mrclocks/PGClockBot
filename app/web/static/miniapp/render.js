@@ -779,7 +779,7 @@
         ${previewWarningsHtml(way.warnings)}
         ${previewLinesHtml(way.lines)}
         <button type="button" class="btn block${index ? " ghost" : ""}" data-action="${confirm}" data-id="${sid}" data-plan="${pid}" data-way="${esc(way.way)}">${icon("check", 18)}<span>${payHtml(way)}</span></button>`));
-    return `<p><strong>${esc(plan.name)}</strong></p>${plan.note ? `<p class="muted sm">${esc(plan.note)}</p>` : ""}
+    return `<p><strong>${esc(plan.name)}</strong>${plan.note ? `<br><span class="muted sm">${esc(plan.note)}</span>` : ""}</p>
       ${body.join("")}
       <button type="button" class="btn ghost block" data-action="${back}" data-id="${sid}">${icon("back", 18)}پلن‌های دیگر</button>`;
   }

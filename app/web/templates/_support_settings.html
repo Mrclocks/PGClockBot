@@ -4,11 +4,11 @@
 {% from "macros.html" import page_header, act_label %}
 {% from "_settings_hub.html" import area_section_rows, area_section, area_section_title %}
 {% set rows = [
-  {'key': 'contacts', 'label': 'پشتیبان‌های تلگرام', 'icon': 'users', 'href': '/tickets?supports=1&stab=contacts'},
-  {'key': 'text', 'label': 'متن پشتیبانی', 'icon': 'message', 'href': '/tickets?supports=1&stab=text'},
-  {'key': 'canned', 'label': 'پاسخ‌های آماده', 'icon': 'bolt', 'href': '/tickets?supports=1&stab=canned'},
-  {'key': 'categories', 'label': 'دسته‌های تیکت', 'icon': 'tag', 'href': '/tickets?supports=1&stab=categories'},
-  {'key': 'rules', 'label': 'قوانین تیکت', 'icon': 'limits', 'href': '/tickets?supports=1&stab=rules'},
+  {'key': 'contacts', 'label': 'پشتیبان‌های تلگرام', 'description': 'حساب‌هایی که مشتری پیام می‌دهد', 'icon': 'users', 'href': '/tickets?supports=1&stab=contacts'},
+  {'key': 'text', 'label': 'متن پشتیبانی', 'description': 'پیامی که مشتری در ربات می‌بیند', 'icon': 'message', 'href': '/tickets?supports=1&stab=text'},
+  {'key': 'canned', 'label': 'پاسخ‌های آماده', 'description': 'جواب‌های پرتکرار با یک لمس', 'icon': 'bolt', 'href': '/tickets?supports=1&stab=canned'},
+  {'key': 'categories', 'label': 'دسته‌های تیکت', 'description': 'موضوع‌هایی که مشتری انتخاب می‌کند', 'icon': 'tag', 'href': '/tickets?supports=1&stab=categories'},
+  {'key': 'rules', 'label': 'قوانین تیکت', 'description': 'محدودیت ثبت و بستن خودکار', 'icon': 'limits', 'href': '/tickets?supports=1&stab=rules'},
 ] %}
 {% set shown = area_section(rows, request.query_params.get('stab', '') if request is defined else '') %}
 <div class="ds ds-settings">

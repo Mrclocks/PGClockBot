@@ -386,6 +386,28 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     )),
 )
 _OTHER_GROUP = "بیشتر"
+# One line for the areas the phone's bar has no place for; an area that is only one page says what that page is.
+_AREA_NOTES = {
+    HOME: "آمار امروز و کارهای منتظر",
+    CUSTOMERS: "کاربران، نماینده‌ها و پشتیبانی",
+    FINANCE: "گزارش، سفارش و پرداخت",
+    STORE: "پلن‌ها، تخفیف و بازاریابی",
+    PASARGUARD: "وضعیت سرور، نودها و کاربران",
+}
+_LONE_PAGE_NOTES = {
+    "users": "مشتری‌ها و سرویس‌هایشان",
+    "customers": "مشتری‌ها و سرویس‌هایشان",
+    "resellers": "نماینده‌ها و پلنشان",
+    "my_resellers": "نماینده‌ها و پلنشان",
+    "tickets": "پیام‌های مشتری‌ها",
+    "pg_tickets": "پیام‌های مشتری‌ها",
+    "outage_support": "گزارش‌های قطعی",
+}
+
+
+def _area_note(area: NavArea) -> str:
+    lone = area.members[0].key if len(area.members) == 1 else ""
+    return _LONE_PAGE_NOTES.get(lone) or _AREA_NOTES[area.key]
 
 
 def settings_sections(
@@ -398,7 +420,7 @@ def settings_sections(
         missing = hidden_areas(areas, bar)
         if missing:
             sections.append(HubSection("بخش‌های پنل", tuple(
-                HubRow(area.label, area.href, "", area.icon) for area in missing
+                HubRow(area.label, area.href, _area_note(area), area.icon) for area in missing
             )))
     # One row opens PasarGuard; its other pages open from the strip above every PasarGuard page.
     pg_items = [item for key, item in members.items() if key.startswith(_PG_PREFIX)]

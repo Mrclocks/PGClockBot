@@ -33,7 +33,7 @@
     {% endif %}
     <form method="post" action="{{ page_path }}/{{ channel.id }}/recheck">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}{{ 'تأیید کانال' if channel.status == 'pending' else 'بررسی دسترسی ربات' }}</button>
+      <div class="actions"><button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}{{ 'تأیید کانال' if channel.status == 'pending' else 'بررسی دسترسی ربات' }}</button></div>
     </form>
   {% endcall %}
 

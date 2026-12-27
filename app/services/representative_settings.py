@@ -30,6 +30,7 @@ class SettingsSection:
     key: str
     label: str
     icon: str
+    description: str
     tab: str = ""
 
     @property
@@ -38,10 +39,10 @@ class SettingsSection:
 
 
 SECTIONS: tuple[SettingsSection, ...] = (
-    SettingsSection("request", "درخواست و ساخت", "applications", "reseller_request"),
-    SettingsSection("plans", "پلن و تمدید", "plans", "reseller_plans"),
-    SettingsSection("payg", "پلن مصرفی", "payg", "billing"),
-    SettingsSection("shops", "فروشگاه و نشانی‌ها", "shop"),
+    SettingsSection("request", "درخواست و ساخت", "applications", "دکمه و قوانین درخواست، نام کاربری و نقش", "reseller_request"),
+    SettingsSection("plans", "پلن و تمدید", "plans", "تغییر پلن وسط دوره، دورهٔ بعد و هشدار ظرفیت", "reseller_plans"),
+    SettingsSection("payg", "پلن مصرفی", "payg", "فعال‌سازی، هشدار، سقف مصرف و اعتبار", "billing"),
+    SettingsSection("shops", "فروشگاه و نشانی‌ها", "shop", "مینی‌اپ و نشانی پنل‌ها"),
 )
 
 

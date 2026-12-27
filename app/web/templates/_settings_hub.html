@@ -98,14 +98,14 @@
 {%- endmacro %}
 
 {# The settings of one area as list → section, both pages at the area's own address (DESIGN_SYSTEM.md, «صفحه، مودال،
-   پیام»). ``rows`` holds only the sections the role may open, as dicts with key, label, icon and href; a row
+   پیام»). ``rows`` holds only the sections the role may open, as dicts with key, label, description, icon and href; a row
    with ``page`` set is a page of its own, never shown inside the area. #}
 {% macro area_section_rows(rows) -%}
 <div class="settings-hub"><div class="hub-list">
   {%- for row in rows %}
   <a class="hub-row" href="{{ row.href }}">
     {{ icon_tile(row.icon, class_name='hub-ico') }}
-    <span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    <span class="hub-text"><span class="hub-label">{{ row.label }}</span><span class="hub-desc">{{ row.description }}</span></span>
     <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
   </a>
   {%- endfor %}

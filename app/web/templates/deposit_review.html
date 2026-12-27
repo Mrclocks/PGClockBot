@@ -44,7 +44,7 @@
       <label class="form-field">۴ رقم آخر کارت شما <input name="card_last4" data-latin value="{{ v.card_last4 }}" inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" /></label>
     </div>
     {% if is_used and can_override %}{{ reuse_field() }}{% endif %}
-    <div class="deposit-actions">
+    <div class="actions">
       {% if not is_used or can_override %}
       <button type="submit" class="btn" name="do" value="approve">{{ btn_icon('check', 'btn-ico') }}تأیید پرداخت</button>
       {% endif %}

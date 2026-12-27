@@ -63,7 +63,7 @@
           data-confirm="دستیار خاموش می‌شود و مدل‌ها، کلیدها، گفتگوها و آمار مصرف برای همیشه پاک می‌شوند."
           data-confirm-title="پاک‌کردن همه" data-confirm-label="پاک کن">
       {{ csrf() }}
-      <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}پاک‌کردن همه</button>
+      <div class="actions"><button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'btn-ico') }}پاک‌کردن همه</button></div>
     </form>
   {% endcall %}
 </div>
