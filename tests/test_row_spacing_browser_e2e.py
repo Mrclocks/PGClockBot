@@ -100,8 +100,9 @@ class RowSpacingTests(unittest.TestCase):
         body = PAGE.split("<body>", 1)[0] + """<body>
           <div class="ui-modal ds open" id="short"><div class="ui-modal-panel"><p>یک ردیف</p></div></div>
           <div class="ui-modal ds ds-dialog open" id="question"><div class="ui-modal-panel"><p>حذف شود؟</p></div></div></body></html>"""
+        # The layout height: the box still slides in, and its drawn one is off by a hair on the way.
         heights = self.open(body, 390).evaluate(
-            "() => ['short', 'question'].map((id) => document.querySelector(`#${id} .ui-modal-panel`).getBoundingClientRect().height)")
+            "() => ['short', 'question'].map((id) => document.querySelector(`#${id} .ui-modal-panel`).offsetHeight)")
         self.assertGreaterEqual(heights[0], 280)
         self.assertLess(heights[1], 280)
 
