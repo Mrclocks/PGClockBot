@@ -1571,11 +1571,13 @@ MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+# Only the main bot takes requests to become a representative, so only its owner has rules for them.
+RESELLER_TERMS_GROUP = "قوانین خرید پلن نماینده"
 # Only the Owner decides whether shops may give free emergency traffic on the one panel.
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
     {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
-     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -2412,7 +2414,7 @@ SETTING_GROUPS = {
             "اگر متن قوانین عوض شود دوباره موافقت بگیر",
         ),
     ],
-    "قوانین خرید پلن نماینده": [
+    RESELLER_TERMS_GROUP: [
         ("terms_buy_reseller_enabled", "فعال", "toggle", "قبل از ثبت درخواست/خرید نمایندگی"),
         (
             "terms_buy_reseller_text",
@@ -2506,7 +2508,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "کانال اجباری",
         "قوانین ورود به ربات",
         "قوانین خرید پلن کاربر",
-        "قوانین خرید پلن نماینده",
+        RESELLER_TERMS_GROUP,
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
@@ -2517,7 +2519,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
-    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
+    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", RESELLER_TERMS_GROUP],
     "billing": ["مدیریت PAYG"],
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],

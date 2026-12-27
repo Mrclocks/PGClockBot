@@ -722,6 +722,7 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
         "admin",
         "reseller_apply",
         "reseller_creds",
+        "terms_buy_reseller",
         "plan_res_fixed",
         "plan_res_payg",
         "plan_res_addon_vol",
