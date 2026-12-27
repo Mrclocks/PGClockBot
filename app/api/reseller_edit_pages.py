@@ -21,6 +21,7 @@ from app.services.miniapp_shop import (
 )
 from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
+from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.person_tags import representative_tags
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
@@ -326,6 +327,16 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         ).scalar_one_or_none()
         if not user or not profile:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
+        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {"1", "on", "true", "yes"}
+        new_api_key = ""
+        if not clear_api_key:
+            target_admin = str(form.get("pg_admin_username") or "").strip() or profile.pg_admin_username
+            # The panel is asked before anything of the form is applied, outside a transaction.
+            await session.commit()
+            try:
+                new_api_key = await verify_admin_api_key(str(form.get("pg_api_key") or ""), target_admin)
+            except PgConnectionError as e:
+                return _redirect_reseller_edit(user_id, err=str(e))
         perms = _feature_perms_from_form(form)
         miniapp_before = _shop_miniapp_may_open(profile)
         was_active = bool(profile.is_active)
@@ -396,13 +407,6 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 return _redirect_reseller_edit(user_id, err=str(e))
             if profile.web_username and not profile.setup_completed_at:
                 profile.setup_completed_at = datetime.now(timezone.utc)
-        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {
-            "1",
-            "on",
-            "true",
-            "yes",
-        }
-        new_api_key = str(form.get("pg_api_key") or "").strip()
         if clear_api_key or new_api_key:
             from app.services.resellers import apply_reseller_pg_api_key
 

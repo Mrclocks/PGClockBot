@@ -287,6 +287,12 @@ def full_pg_owner_features() -> list[str]:
 PG_KEY_ADMIN_UNREADABLE_MSG = "حساب این کلید API از پاسارگارد خوانده نشد؛ نام کاربری ادمین را هم وارد کنید"
 
 
+PG_KEY_WRONG_ADDRESS_MSG = (
+    "این آدرس API پاسارگارد نیست یا نسخهٔ پاسارگارد کلید API ندارد؛ آدرس را بدون مسیر داشبورد وارد کنید "
+    "(مثل https://panel.example.com:8443)"
+)
+
+
 class _CredentialsRejected(Exception):
     """The panel answered that the probed credentials cannot be used."""
 
@@ -349,9 +355,15 @@ async def _read_probe_admin(client: Any, uname: str, *, uses_api_key: bool) -> d
         reason = _rejected_credentials_reason(exc, uses_api_key=uses_api_key)
         if reason:
             raise _CredentialsRejected(reason) from exc
+        if uses_api_key and isinstance(exc, PasarGuardError) and exc.status_code in (404, 405):
+            # Every PasarGuard with API keys answers this path, so nothing here has checked the key.
+            raise _CredentialsRejected(PG_KEY_WRONG_ADDRESS_MSG) from exc
         current = None
     if isinstance(current, dict) and current:
         return current
+    if uses_api_key and isinstance(current, str):
+        # A web page instead of JSON: this address is the dashboard, not the API.
+        raise _CredentialsRejected(PG_KEY_WRONG_ADDRESS_MSG)
     if not uname:
         # An API key alone names its admin only through GET /api/admin; there is no name to look up.
         raise _CredentialsRejected(PG_KEY_ADMIN_UNREADABLE_MSG)
@@ -413,7 +425,7 @@ async def resolve_platform_pg_capabilities(
     Auth: API key (X-Api-Key) preferred over password when either is provided.
     """
     from app.config import get_settings
-    from app.services.pasarguard import PasarGuardClient, PasarGuardError, new_panel_http_client
+    from app.services.pasarguard import PasarGuardClient, PasarGuardError
 
     settings = get_settings()
     env_username = getattr(settings, "pg_username", None)
@@ -471,17 +483,11 @@ async def resolve_platform_pg_capabilities(
             )
             if base_url:
                 try:
-                    client.base_url = assert_safe_pg_base_url(str(base_url).rstrip("/"), resolve_dns=False)
+                    # Before any request: the saved address must not see the new credentials.
+                    await client.use_base(assert_safe_pg_base_url(str(base_url), resolve_dns=False))
                 except UnsafePgUrlError as exc:
                     empty["error"] = str(exc)
                     return empty
-                # Rebind the temporary client to the probed base before any request.
-                old = client._client
-                client._client = new_panel_http_client(client.base_url)
-                try:
-                    await old.aclose()
-                except Exception:
-                    logger.debug("resolve_platform_pg_capabilities: ignored failure", exc_info=True)
         else:
             from app.services.pasarguard import get_pg
 
@@ -501,10 +507,10 @@ async def resolve_platform_pg_capabilities(
             except (TypeError, ValueError):
                 role_id = None
         if role_id is None:
-            for key in ("role_id", "admin_role_id"):
-                if admin.get(key) is not None:
+            for field in ("role_id", "admin_role_id"):
+                if admin.get(field) is not None:
                     try:
-                        role_id = int(admin[key])
+                        role_id = int(admin[field])
                         break
                     except (TypeError, ValueError):
                         pass
@@ -593,7 +599,8 @@ async def check_pg_credentials(
             resolve_platform_pg_capabilities(
                 username=username,
                 password=password or None,
-                api_key=api_key or None,
+                # Empty, never None: None would test the saved key instead of the given password.
+                api_key=api_key or "",
                 base_url=base_url,
                 use_cache=False,
             ),
