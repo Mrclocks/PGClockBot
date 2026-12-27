@@ -66,7 +66,7 @@ class NotifyHelperTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(
             [c.kwargs["title"] for c in notify.await_args_list],
-            ["➕ خرید ظرفیت نمایندگی", "🔄 تمدید بسته نمایندگی", "🔄 ارتقا بسته نمایندگی"],
+            ["➕ خرید ظرفیت نمایندگی", "🔄 تمدید پلن نمایندگی", "🔄 ارتقای پلن نمایندگی"],
         )
 
 
