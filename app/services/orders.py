@@ -121,6 +121,7 @@ from app.services.volume_allocation import (
     is_hard_panel_rejection,
     shop_is_gated,
 )
+from app.services.refused_sales import note_refused_sale
 from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
@@ -1172,7 +1173,9 @@ async def _assert_shop_writable(session: AsyncSession, shop_id: int) -> None:
     )
 
 
-async def _assert_sale_open(shop_id: int, gate: Awaitable[None], *, explain_bounds: bool = False) -> None:
+async def _assert_sale_open(
+    session: AsyncSession, shop_id: int, gate: Awaitable[None], *, explain_bounds: bool = False
+) -> None:
     """Refuse a sale whose delivery the panel would refuse now, in words meant for the buyer.
 
     A silent panel says nothing about the shop, so it stops no sale: the delivery checks again and is
@@ -1187,6 +1190,8 @@ async def _assert_sale_open(shop_id: int, gate: Awaitable[None], *, explain_boun
         logger.warning("sale refused shop=%s: %s", shop_id, exc.message)
         if explain_bounds and isinstance(exc, ProvisionBoundError):
             raise ValueError(exc.message) from exc
+        if exc.refusal is not None:
+            await note_refused_sale(session, shop_id, exc.refusal)
         raise ValueError(CUSTOMER_UNAVAILABLE_MSG) from exc
 
 
@@ -1201,14 +1206,14 @@ async def assert_plan_deliverable(
         return
     await _assert_plan_volume_available(session, shop_rid, plan, quantity=quantity)
     await _assert_shop_can_afford_plan(session, shop_rid, plan, quantity=quantity)
-    await _assert_sale_open(int(shop_rid), _assert_plan_provision(session, int(shop_rid), plan, quantity=quantity),
-                            explain_bounds=explain_bounds)
+    gate = _assert_plan_provision(session, int(shop_rid), plan, quantity=quantity)
+    await _assert_sale_open(session, int(shop_rid), gate, explain_bounds=explain_bounds)
 
 
 async def assert_service_change_open(session: AsyncSession, shop_rid: int | None) -> None:
     """Refuse a renewal or a pack while the shop's panel admin may not change its users."""
     if shop_rid is not None:
-        await _assert_sale_open(int(shop_rid), _assert_shop_writable(session, int(shop_rid)))
+        await _assert_sale_open(session, int(shop_rid), _assert_shop_writable(session, int(shop_rid)))
 
 
 async def _assert_renewal_volume_available(

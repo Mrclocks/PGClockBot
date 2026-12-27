@@ -27,6 +27,7 @@ from app.services.pg_quota import (
     PgQuotaError,
     PgQuotaUnreadable,
     PgUserBoundError,
+    QuotaRefusal,
     assert_can_create_user,
     assert_can_modify_user,
     assert_can_mutate_owned_users,
@@ -57,10 +58,14 @@ USER_UNREADABLE = "حجم و مصرف این کاربر از پاسارگارد 
 
 
 class ProvisionError(Exception):
-    """Unified provision failure (quota or billing)."""
+    """Unified provision failure (quota or billing).
 
-    def __init__(self, message: str):
+    ``refusal`` is set when the shop's panel account refused; billing and volume limits alert their staff themselves.
+    """
+
+    def __init__(self, message: str, *, refusal: QuotaRefusal | None = None):
         self.message = message
+        self.refusal = refusal
         super().__init__(message)
 
 
@@ -80,11 +85,11 @@ def _wrap(exc: Exception) -> ProvisionError:
     if isinstance(exc, PgQuotaUnreadable):
         return ProvisionUnreadable(exc.message)
     if isinstance(exc, PgUserBoundError):
-        return ProvisionBoundError(exc.message)
+        return ProvisionBoundError(exc.message, refusal=exc.refusal)
     if isinstance(exc, VolumeAllocationError):
         return ProvisionError(exc.user_message())
     if isinstance(exc, (PgQuotaError, BillingError, ProvisionError)):
-        return ProvisionError(getattr(exc, "message", str(exc)))
+        return ProvisionError(getattr(exc, "message", str(exc)), refusal=getattr(exc, "refusal", None))
     return ProvisionError(str(exc))
 
 
