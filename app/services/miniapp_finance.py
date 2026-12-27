@@ -205,7 +205,7 @@ async def sales_report(session: AsyncSession, who: MiniStaff, period: str) -> di
         "methods": [
             {
                 "label": METHOD_LABELS.get(row["method"]) or payment_method_fa(row["method"], fallback=UNKNOWN_METHOD),
-                "amount": row["amount"], "count": row["count"],
+                "method": row["method"], "amount": row["amount"], "count": row["count"], "share_pct": row["share_pct"],
             }
             for row in methods
         ],

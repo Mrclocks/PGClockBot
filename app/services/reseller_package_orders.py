@@ -7,7 +7,8 @@ methods. Applying claims the paid order, renews without a second wallet debit, a
 profile plan when the target differs. An order whose page is
 out of date (another renewal or purchase happened, or the period ended) is refused before it takes
 money; one that was paid elsewhere meanwhile gives the money to the wallet. A panel refusal undoes
-the subscription change and returns the order to paid.
+the subscription change and returns the order to paid. The order notes that it is applied in the
+transaction that applies it (``paid_order_mark``), so a retry after a crash only closes it.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from app.services.owner_package_change import WAY_RENEW, change_package
 from app.services.owner_package_notice import report_problems
 from app.services.package_offers import WAY_DIFFERENCE, period_is_running
 from app.services.package_upgrade import UPGRADE_CLOSED, upgrade_package
+from app.services.representative_shares import mark_limits_changed
 from app.services.reseller_shop_gates import assert_shop_allows_renew
 from app.services.reseller_package import (
     RELATION_CURRENT,
@@ -45,6 +47,7 @@ INVALID_ORDER = "سفارش تمدید بسته نامعتبر است"
 NOT_FOR_SHOP_BOT = "پرداخت با روش‌های دیگر فقط در ربات اصلی ممکن است؛ از کیف پول استفاده کنید"
 STALE_ORDER = "بعد از ساخت این سفارش، بسته تغییر کرده است و دیگر قابل اعمال نیست؛ سفارش تازه بسازید"
 STALE_RETURNED = "بعد از ساخت این سفارش، بسته تغییر کرده بود؛ مبلغ به کیف پول برگشت"
+STOPPED_MIDWAY = "پرداخت و بسته ثبت شد ولی کار وسط راه قطع شد؛ حجم، تعداد کاربر، نقش و دسترسی‌های این نماینده را بررسی کنید."
 
 
 class StalePackageOrder(ValueError):
@@ -200,20 +203,50 @@ async def _apply(session: AsyncSession, order: Order) -> None:
         result = await change_package(
             session, user=owner, profile=profile, plan_id=plan_id, generation=generation,
             way=WAY_DIFFERENCE if pays_difference(order.note) else WAY_RENEW, charge_wallet=False,
-            collected=int(order.amount or 0),
+            collected=int(order.amount or 0), order_id=int(order.id),
         )
         await report_problems(session, owner, result["warnings"])
         return
     if pays_difference(order.note):
         await upgrade_package(
             session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, way=WAY_DIFFERENCE,
-            collected=int(order.amount or 0),
+            collected=int(order.amount or 0), order_id=int(order.id),
         )
         return
     await renew_package(
         session, owner=owner, profile=profile, plan_id=plan_id, generation=generation, charge_wallet=False,
-        collected=int(order.amount or 0),
+        collected=int(order.amount or 0), order_id=int(order.id),
     )
+
+
+async def _finish_stopped(session: AsyncSession, order: Order) -> None:
+    """The change is saved but its later steps may be missing: write the limits again and tell the platform owner."""
+    from app.services.resellers import get_reseller_profile
+
+    order_id = int(order.id)
+    logger.warning("package order %s was applied by an attempt that stopped; closing it", order_id)
+    try:
+        profile = await get_reseller_profile(session, int(order.user_id))
+        user = await session.get(BotUser, int(order.user_id))
+        if profile is None or user is None:
+            return
+        await mark_limits_changed(session, profile.pg_admin_username)
+        await session.commit()
+        await report_problems(session, user, [STOPPED_MIDWAY])
+    except Exception:
+        # The money is settled and the change is saved: a notice that fails must not leave the order open.
+        logger.warning("what follows package order %s was not finished", order_id, exc_info=True)
+        await rollback_quiet(session)
+        await session.refresh(order)
+
+
+async def _close(session: AsyncSession, order: Order) -> Order:
+    await _set_state(
+        session, int(order.id), expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False,
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order
 
 
 async def apply_package_order(session: AsyncSession, order: Order) -> Order:
@@ -233,11 +266,21 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             return order
         raise ValueError("سفارش تمدید بسته قابل پردازش نیست")
     await session.commit()
+    await session.refresh(order)
 
     try:
-        await _apply(session, order)
+        if order.delivered_at is None:
+            await _apply(session, order)
+        else:
+            # An earlier attempt stopped after the change: applying it again or a refund would both be wrong.
+            await _finish_stopped(session, order)
     except Exception as exc:
         await rollback_quiet(session)
+        await session.refresh(order)
+        if order.delivered_at is not None:
+            logger.exception("package order %s is applied but a later step failed", order_id)
+            await _finish_stopped(session, order)
+            return await _close(session, order)
         await _set_state(
             session,
             order_id,
@@ -251,13 +294,4 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
             raise ValueError(STALE_RETURNED) from exc
         raise
 
-    await _set_state(
-        session,
-        order_id,
-        expected=OrderStatus.DELIVERING.value,
-        status=OrderStatus.DELIVERED.value,
-        pending=False,
-    )
-    await session.commit()
-    await session.refresh(order)
-    return order
+    return await _close(session, order)
