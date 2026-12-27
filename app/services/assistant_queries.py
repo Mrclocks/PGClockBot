@@ -38,10 +38,10 @@ ROWS_MAX = 8
 RECENT_ORDERS = 5
 CUSTOMER_NOT_FOUND = "مشتری با این شناسه در این فروشگاه نیست."
 PAYMENT_STATUS_FA: dict[str, str] = {
-    PaymentStatus.PENDING.value: "در انتظار بررسی",
+    PaymentStatus.PENDING.value: "منتظر تأیید",
     PaymentStatus.APPROVED.value: "تأییدشده",
     PaymentStatus.REJECTED.value: "ردشده",
-    PaymentStatus.VOIDED.value: "باطل‌شده",
+    PaymentStatus.VOIDED.value: "ابطال‌شده",
 }
 SERVICE_STATE_FA: dict[str, str] = {
     "expired": "تمام‌شده", "limited": "حجم تمام", "disabled": "غیرفعال", "on_hold": "منتظر اتصال اول",

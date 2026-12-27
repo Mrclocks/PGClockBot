@@ -30,6 +30,7 @@ from app.services.connection_guides import prune_guide_media, serialize_submitte
 from app.services.crypto_rate_rules import normalize_rules_form
 from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
+from app.services.maintenance import REPAIR_PATH, REPAIR_STATUS_PATH, repair_group
 from app.services.miniapp_main_app import platform_main_app_guide
 from app.services.mobile_bar import load_bar_form
 from app.services.numbers import to_fa_digits
@@ -343,6 +344,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             if request.query_params.get("ok"):
                 clear_idle_status()
             ctx.update(await update_page_context(force_check=True))
+            ctx |= {"repair_groups": (await repair_group(),), "repair_path": REPAIR_PATH, "repair_status_path": REPAIR_STATUS_PATH}
         elif tab == "pwa":
             from app.services.pwa import load_pwa_settings
 

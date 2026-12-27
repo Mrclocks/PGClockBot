@@ -5,14 +5,14 @@
 .ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
 /* On a phone what is new comes before the channel; on a desktop it is the second column. */
 .ds.upd > div { display: contents; }
-.upd-channel-box { order: 1; }
+:is(.upd-channel-box, .upd-repair) { order: 1; }
 @media (min-width: 1100px) { .ds.upd > div { display: grid; gap: var(--section-gap); min-width: 0; } .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds.upd .flash { margin: 0; }
 
 .upd-num { font-size: var(--upd-num); font-weight: 700; line-height: 1.35; letter-spacing: -.03em; }
 
 /* What shows when: the clock and its stages only while an update runs, the rest only when it does not. */
-.ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) .upd-busy-hide,
+.ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) :is(.upd-busy-hide, #upd-migration-flash),
 .ds.upd[data-show-ops="0"] .upd-busy-only,
 .ds.upd:has(.upd-hero[data-tone="err"]) .upd-busy-only { display: none; }
 

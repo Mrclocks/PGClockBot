@@ -51,7 +51,7 @@
 
     /** Show the end of the chat, but never past the question: a long answer is read from its first line. */
     function showAnswerTo(question) {
-      const above = question.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      const above = question.getBoundingClientRect().top - win.querySelector(".asst-head").getBoundingClientRect().bottom;
       log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, log.scrollTop + above - EDGE_ROOM);
     }
 

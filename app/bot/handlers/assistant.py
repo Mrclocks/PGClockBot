@@ -59,7 +59,7 @@ PROMPT = (
     "هیچ تغییری بدون دکمهٔ «تأیید» شما انجام نمی‌شود.\n"
     "شماره تلفن، کارت و لینک اشتراک برای هوش مصنوعی فرستاده نمی‌شود."
 )
-SETUP_HINT = "مدل را در وب‌پنل وصل کنید: تنظیمات سیستم ← دستیار هوشمند."
+SETUP_HINT = "مدل را در وب‌پنل وصل کنید: تنظیمات ← دستیار هوشمند."
 CARD_ICONS: dict[CardKind, str] = {
     CardKind.CUSTOMER: "👤", CardKind.RESELLER: "🤝", CardKind.SERVICE: "📦", CardKind.ORDER: "🧾",
     CardKind.PAYMENT: "💳", CardKind.TICKET: "🎫", CardKind.REPORT: "📈", CardKind.PLACE: "📂",

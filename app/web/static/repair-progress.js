@@ -1,4 +1,4 @@
-/* «تعمیر نصب» on «نگهداری سرور»: after the confirm dialog the repair starts without leaving the page and a
+/* «تعمیر نصب» on «نگهداری سرور» and the update page: after the confirm dialog the repair starts without leaving the page and a
    progress dialog follows it (check, backup, the panel's own update, restart). The panel stops answering while it
    restarts; an answer from a new boot id means the repair finished. A page opened while a repair runs shows the
    same dialog. */
@@ -42,8 +42,14 @@
     };
   }
 
+  /* The page's own address again, with only its tab and the good news. */
+  function afterDone(search) {
+    var tab = new URLSearchParams(search).get('tab');
+    return '?' + new URLSearchParams(tab ? { tab: tab, ok: DONE_LABEL } : { ok: DONE_LABEL }).toString();
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { nextView: nextView, faPercent: faPercent, boundedPercent: boundedPercent };
+    module.exports = { nextView: nextView, afterDone: afterDone, faPercent: faPercent, boundedPercent: boundedPercent };
     return;
   }
 
@@ -79,7 +85,7 @@
     if (view.state !== 'done') return;
     window.setTimeout(function () {
       var url = new URL(window.location.href);
-      url.search = '?ok=' + encodeURIComponent(DONE_LABEL);
+      url.search = afterDone(url.search);
       window.location.replace(url.toString());
     }, POLL_MS);
   }
