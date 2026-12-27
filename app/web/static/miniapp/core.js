@@ -410,9 +410,9 @@
   /** Flash «کپی شد» on the button, then restore its own label. */
   function markCopied(btn) {
     if (!btn) return;
-    // In a row only its capsule changes; a row without one is answered by the message.
-    if (/\blist-row\b/.test(String(btn.className || ""))) {
-      const capsule = btn.querySelector && btn.querySelector(".copy-cap > span");
+    // Where a whole row, card or ticket copies, only its capsule changes; one without a capsule is answered by the message.
+    const capsule = btn.querySelector && btn.querySelector(".copy-cap > span");
+    if (capsule || /\blist-row\b/.test(String(btn.className || ""))) {
       if (capsule) markCopied(capsule);
       else toast("کپی شد");
       return;

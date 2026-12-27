@@ -64,6 +64,9 @@ from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
+from app.services.payg_cap_state import suspension_text
+from app.services.payg_forgive import KIND_FORGIVEN
+from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
@@ -802,6 +805,11 @@ async def res_stats(
         await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"), rich_message=rich)
 
 
+def billing_keyboard() -> InlineKeyboardMarkup:
+    report = InlineKeyboardButton(text="📊 گزارش مصرف", callback_data="res:usage")
+    return InlineKeyboardMarkup(inline_keyboard=[[report], *_group_back("res_billing").inline_keyboard])
+
+
 @router.callback_query(F.data == "res:billing")
 async def res_billing(
     callback: CallbackQuery,
@@ -815,8 +823,7 @@ async def res_billing(
         is_billing_enabled,
         is_payg,
         list_billing_transactions,
-        resolve_price_per_gb,
-        rate_context_for_profile,
+        usage_price_per_gb,
     )
 
     owner_id, profile = await _actor(
@@ -830,7 +837,7 @@ async def res_billing(
         return
     await callback.answer()
     enabled = await is_billing_enabled(session)
-    rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+    rate = await usage_price_per_gb(session, profile)
     from app.services.billing import ensure_payg_shop_wallet
 
     owner_user, bal = await ensure_payg_shop_wallet(session, profile)
@@ -841,14 +848,14 @@ async def res_billing(
         "💰 <b>کیف پول (PAYG)</b>",
         "",
         f"موجودی: <b>{format_toman(int(bal), currency)}</b>",
-        f"نرخ پلن: {format_toman(rate, currency)} / گیگابایت",
+        f"نرخ شما: {format_toman(rate, currency)} / گیگابایت",
         f"وضعیت سیستم: {'فعال' if enabled else 'غیرفعال'}",
         "",
         "مصرف ترافیک از همین کیف پول (همان موجودی منوی کیف پول) کسر می‌شود.",
         "برای افزایش موجودی از منوی «کیف پول» اقدام کنید یا با ادمین هماهنگ کنید.",
     ]
     if profile.billing_suspended_at is not None:
-        lines.insert(3, "⚠️ <b>حساب به‌خاطر موجودی صفر مسدود است</b>")
+        lines.insert(3, f"⚠️ <b>{suspension_text(profile)}</b>")
     try:
         from app.bot.handlers.shop_credit_bot import credit_summary_lines
         from app.services.shop_credit import credit_overview
@@ -865,11 +872,11 @@ async def res_billing(
         for tx in txs:
             sign = "+" if tx.amount >= 0 else ""
             lines.append(
-                f"• {tx.kind}: {sign}{format_toman(tx.amount, currency)}"
+                f"• {'بخشیده‌شده' if tx.kind == KIND_FORGIVEN else tx.kind}: {sign}{format_toman(tx.amount, currency)}"
             )
     if callback.message:
         await safe_edit_text(
-            callback.message, "\n".join(lines), reply_markup=_group_back("res_billing")
+            callback.message, "\n".join(lines), reply_markup=billing_keyboard()
         )
 
 
@@ -1369,7 +1376,9 @@ async def submit_reseller_application(
         )
         await send_review_card(
             session, callback.bot, card, app_id=int(app.id),
-            markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id)),
+            markup=notice_markup(kb.reseller_app_review(
+                app.id, user_id=db_user.id, own_prices=is_payg_plan(plan)
+            )),
         )
         return True
 

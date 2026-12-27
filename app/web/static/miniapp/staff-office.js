@@ -44,6 +44,7 @@
         r.ends_at && rowHtml({ title: "پایان", value: core.formatMoment(r.ends_at), fact: true }),
         r.pg_username && R.copyFactHtml("ادمین پاسارگارد", r.pg_username),
         r.bot && R.copyFactHtml("ربات", "@" + r.bot),
+        r.is_payg && rowHtml({ title: "گزارش مصرف", tile: "chart", action: "staff-reseller-usage", attrs: { id: Number(r.id) || 0 } }),
       ], "مشخصات نماینده")
       + `<div class="btn-row">${P.buttonHtml("staff-customer", r.id, "account", "کیف پول، پیام و دسترسی", "ghost")}</div>`;
   }

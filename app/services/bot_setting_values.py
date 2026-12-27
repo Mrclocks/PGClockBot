@@ -43,6 +43,7 @@ from app.services.service_transfer_settings import TRANSFER_BOUNDS
 from app.services.service_reservation_settings import RESERVATION_BOUNDS
 from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
+from app.services.payg_settings import WARN_HOURS, WARN_HOURS_CHOICES
 from app.services.ticket_rules import TICKET_RULE_BOUNDS
 from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
@@ -100,6 +101,7 @@ RECEIPT_DUP_POLICY_KEY = "receipt_dup_policy"
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     # The web offers one value only; the bot shows it and explains instead of cycling.
     "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
+    WARN_HOURS: WARN_HOURS_CHOICES,
     # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
     RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),
     RECEIPT_MODE_KEY: RECEIPT_MODE_CHOICES,

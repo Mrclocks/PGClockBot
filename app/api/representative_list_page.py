@@ -30,6 +30,7 @@ from app.services.representative_list import AdminFigures, parse_filter, represe
 from app.services.representative_warnings import risky_roles, uncapped_children
 from app.services.resellers import FEATURE_PERMS, count_waiting_applications, list_active_reseller_plans
 from app.services.shop_identity import list_shop_identity_issues
+from app.services.shop_payg_prices import plans_by_price
 from app.services.volume_allocation import list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
@@ -138,6 +139,7 @@ async def owner_list_page(
     child_links = await sub_representative_links(session, shop_ids)
     shop_holds = await shop_hold_rows(session, staff, shop_ids)
     usage = {int(profile.user_id): panel.usage_of(profile) for _user, profile in listing.rows}
+    plans = await _optional(session, lambda: list_active_reseller_plans(session), [], "plans")
     return render(
         request,
         "resellers.html",
@@ -161,8 +163,9 @@ async def owner_list_page(
             "waiting_applications": await count_waiting_applications(session),
             "feature_perms": FEATURE_PERMS,
             "pg_roles": panel.roles,
-            "reseller_plans": await _optional(session, lambda: list_active_reseller_plans(session), [], "plans"),
+            "reseller_plans": plans,
             "can_set_children_right": is_explicit_owner_staff(staff),
+            "own_price_plans": plans_by_price(plans) if is_explicit_owner_staff(staff) else {},
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
             "open_edit": parse_record_id(request.query_params.get("edit")),

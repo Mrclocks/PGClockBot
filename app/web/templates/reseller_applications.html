@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import person_tag, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state %}
+{% from "_ds.html" import ds_modal, ds_sec, ds_foot %}
+{% from "_own_price_fields.html" import own_price_fields %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% block title %}درخواست‌های نمایندگی{% endblock %}
+{# A request for a usage package is approved in a window, where the owner may set the applicant's own prices. #}
+{% macro has_rates(a) %}{% if a.status == 'awaiting_approval' and a.plan and (own_price_plans or {}).values() | sum(start=[]) | select('equalto', a.plan.id) | list %}1{% endif %}{% endmacro %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('applications', 'درخواست‌های نمایندگی', back='/resellers', back_label='نمایندگان') }}
@@ -38,7 +42,11 @@
         <td class="col-actions">
           {% if a.status == 'awaiting_approval' %}
           {% call row_actions() %}
+          {% if has_rates(a) | trim %}
+          <button type="button" class="btn btn-sm" data-modal-open="modal-approve-{{ a.id }}">{{ btn_icon('check', 'btn-ico') }}تأیید</button>
+          {% else %}
           <form method="post" action="/resellers/applications/{{ a.id }}/approve" data-confirm="این درخواست نمایندگی تأیید شود؟" data-confirm-title="تأیید درخواست" data-confirm-label="تأیید"><button class="btn btn-sm" type="submit">{{ btn_icon('check', 'btn-ico') }}تأیید</button></form>
+          {% endif %}
           <form method="post" action="/resellers/applications/{{ a.id }}/reject" data-confirm="این درخواست رد شود؟ اگر هزینه‌ای پرداخت شده باشد به کیف پول متقاضی برمی‌گردد." data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('close', 'btn-ico') }}رد</button></form>
           {% endcall %}
           {% elif a.status == 'pending_payment' %}
@@ -57,6 +65,15 @@
   </table>
   </div>
 </div>
+{% for a in apps if has_rates(a) | trim %}
+{% call ds_modal('modal-approve-' ~ a.id, 'check', 'تأیید درخواست ' ~ (a.id | fa)) %}
+<form method="post" action="/resellers/applications/{{ a.id }}/approve" class="form-stack ds-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_sec(a.plan.name, extra_class='ds-lines') %}{{ own_price_fields(own_price_plans, plan_id=a.plan.id) }}{% endcall %}
+  {{ ds_foot('تأیید درخواست') }}
+</form>
+{% endcall %}
+{% endfor %}
 </div>
 {{ user_card_modals(return_page='applications') }}
 {% endblock %}

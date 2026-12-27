@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import reseller as reseller_handlers
 from app.bot.handlers import reseller_package as handlers
-from app.db.models import Base, BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
+from app.db.models import Base, BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile, WalletTransaction
 from app.services import bot_feedback_texts as feedback
 from app.services.billing import GB
 from app.services.reseller_package import STALE_PAGE
@@ -148,6 +149,39 @@ class ResellerPackageBotTests(unittest.IsolatedAsyncioTestCase):
                 callback = await self.tap(handler, data, user_id=5)
                 self.assertEqual(self.last_alert(callback), feedback.RESELLERS_ONLY)
         self.assertEqual(await self.wallet(), 1_000_000)
+
+    async def test_a_package_that_does_not_fit_now_can_wait_for_the_next_period(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(update(PgAdminSubscription).values(expires_at=datetime.now(timezone.utc) + timedelta(days=9)))
+        self.pg.get_admin.return_value = {"total_users": 1, "used_traffic": 60 * GB}
+        user = await self.session.get(BotUser, 3)
+        await handlers.res_package_view(self.callback("res:pkg:v:3:5"), self.session, user)
+        text, shown = self.edit.await_args.args[1], buttons(self.edit.await_args.kwargs["reply_markup"])
+        self.assertIn("مصرف شده", text)
+        self.assertNotIn("res:pkg:ok:3:5", shown)
+        self.assertIn("res:pkg:n:3:5:20000", shown)
+        self.assertTrue(all(len(data.encode()) <= 64 for data in shown))
+        await handlers.res_package_next(self.callback("res:pkg:n:3:5:20000"), self.session, user)
+        change = await self.session.scalar(select(PackageChange))
+        shown = buttons(self.edit.await_args.kwargs["reply_markup"])
+        self.assertIn("دورهٔ بعد", self.edit.await_args.args[1])
+        self.assertIn(f"res:pkg:nx:{change.id}", shown)
+        self.assertEqual((change.status, user.wallet_balance), ("scheduled", 1_000_000))
+        stranger = self.callback(f"res:pkg:nx:{change.id}")
+        await handlers.res_package_next_cancel(stranger, self.session, await self.session.get(BotUser, 5))
+        await self.session.refresh(change)
+        self.assertEqual(change.status, "scheduled")
+        await handlers.res_package_next_cancel(self.callback(f"res:pkg:nx:{change.id}"), self.session, user)
+        await self.session.refresh(change)
+        self.assertEqual(change.status, "cancelled")
+
+    async def test_forged_next_period_buttons_choose_nothing(self) -> None:
+        user = await self.session.get(BotUser, 3)
+        for data in ("res:pkg:n:3:5", "res:pkg:n:3:5:-1", "res:pkg:n:x:5:1", "res:pkg:n:3:5:99999999999"):
+            callback = self.callback(data)
+            await handlers.res_package_next(callback, self.session, user)
+            callback.answer.assert_awaited_with(feedback.INVALID, show_alert=True)
+        self.assertIsNone(await self.session.scalar(select(PackageChange)))
 
 
 if __name__ == "__main__":

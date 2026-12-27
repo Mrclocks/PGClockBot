@@ -24,6 +24,7 @@ from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
+from app.services.plan_change_notes import CHANGE_LABEL, renewal_label
 from app.services.service_link_repair import ensure_saved_link
 from app.services.service_period import period_view
 from app.services.qrcode_gen import make_shop_qr
@@ -88,7 +89,7 @@ def _plan_type_label(order) -> str:
     if note.startswith("res_pkg:"):
         return "تمدید بسته نمایندگی"
     if note.startswith("renew:"):
-        return "تمدید"
+        return renewal_label(note, renewal="تمدید")
     if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
         return "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
@@ -559,7 +560,7 @@ async def _deliver_capacity_order(bot: Bot, chat_id: int, order, reply_kb: Any) 
 
 async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, order, reply_kb: Any) -> str:
     from app.db.models import ResellerPlan
-    from app.services.reseller_package_orders import parse_note
+    from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(order.note)
     plan_name = "—"
@@ -568,7 +569,7 @@ async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, 
         if plan is not None:
             plan_name = str(plan.name or plan.id)
     text = format_message(
-        "✅ تمدید بسته انجام شد",
+        "✅ بسته ارتقا یافت" if pays_difference(order.note) else "✅ تمدید بسته انجام شد",
         "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
@@ -703,7 +704,7 @@ class RichDeliveryOutcome(Enum):
 
 
 # Kinds worth showing next to the plan name; the generic «ثابت» says nothing to a buyer.
-_CARD_PLAN_KINDS = frozenset({"تمدید", "تست", "دلخواه"})
+_CARD_PLAN_KINDS = frozenset({"تمدید", CHANGE_LABEL, "تست", "دلخواه"})
 
 
 def _purchase_success_plain(ui: dict[str, str], order) -> str:

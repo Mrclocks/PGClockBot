@@ -1600,6 +1600,14 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
                 )
             ]
         )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=("✅ " if plan.charge_entry_on_upgrade else "⬜️ ") + "تفاوت هزینهٔ ورود در ارتقا",
+                    callback_data=f"adm:resplan:flag:{ENTRY_DIFFERENCE_FLAG}:{pid}",
+                )
+            ]
+        )
         for code, kind, label in (("keepgb", EXTRA_GB, "حجم"), ("keepusers", EXTRA_USERS, "کاربر")):
             rows.append(
                 [
@@ -1696,6 +1704,13 @@ async def resplan_toggle(callback: CallbackQuery, session: AsyncSession, db_user
         )
 
 CARRY_VOLUME_FLAG = "carryvolume"
+ENTRY_DIFFERENCE_FLAG = "entrydiff"
+# Toggle code in callback data -> its switch on the package, and why a PAYG package has none.
+PERIOD_FLAGS = {
+    "carryperiod": ("carry_remaining_period", "انتقال زمان فقط برای اشتراک ثابت است"),
+    CARRY_VOLUME_FLAG: ("carry_unused_volume", "انتقال حجم فقط برای اشتراک ثابت است"),
+    ENTRY_DIFFERENCE_FLAG: ("charge_entry_on_upgrade", "ارتقا فقط برای اشتراک ثابت است"),
+}
 # Toggle code in callback data -> extra kind whose «keep on renew» switch it flips.
 KEEP_EXTRA_FLAGS = {"keepgb": "gb", "keepusers": "users"}
 
@@ -1732,16 +1747,12 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
         else:
             plan.extra_gb_price = 0
             plan.extra_user_price = 0
-    elif flag == "carryperiod":
+    elif flag in PERIOD_FLAGS:
+        column, refusal = PERIOD_FLAGS[flag]
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("انتقال زمان فقط برای اشتراک ثابت است", show_alert=True)
+            await callback.answer(refusal, show_alert=True)
             return
-        plan.carry_remaining_period = not bool(getattr(plan, "carry_remaining_period", True))
-    elif flag == CARRY_VOLUME_FLAG:
-        if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("انتقال حجم فقط برای اشتراک ثابت است", show_alert=True)
-            return
-        plan.carry_unused_volume = not plan_carries_unused(plan)
+        setattr(plan, column, not getattr(plan, column))
     elif flag in KEEP_EXTRA_FLAGS:
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
             await callback.answer("حفظ اضافه فقط برای اشتراک ثابت است", show_alert=True)

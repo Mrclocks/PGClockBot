@@ -305,25 +305,36 @@ def _tick_issue_card(profile: ResellerProfile, issue: TickIssue) -> NoticeCard:
     )
 
 
-def _balance_rows(level: int, balance: int) -> list[NoticeRow]:
-    return [
-        NoticeRow("💰", "موجودی فعلی", format_toman(balance)),
-        NoticeRow("📉", "حد هشدار", f"کمتر از {format_toman(level)}"),
-    ]
+@dataclass(frozen=True, slots=True)
+class LowBalance:
+    """What a low balance warning says: the amount level reached and the time left, whichever is known."""
+
+    balance: int
+    level: int | None = None
+    time_left: str | None = None
 
 
-def _reseller_card(level: int, balance: int) -> NoticeCard:
+def _balance_rows(low: LowBalance) -> list[NoticeRow]:
+    rows = [NoticeRow("💰", "موجودی فعلی", format_toman(low.balance))]
+    if low.time_left is not None:
+        rows.append(NoticeRow("⏳", "با مصرف فعلی می‌ماند", low.time_left))
+    if low.level is not None:
+        rows.append(NoticeRow("📉", "حد هشدار", f"کمتر از {format_toman(low.level)}"))
+    return rows
+
+
+def _reseller_card(low: LowBalance) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی کیف پول شما رو به اتمام است",
-        _balance_rows(level, balance),
+        _balance_rows(low),
         notes=["مصرف PAYG از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."],
     )
 
 
-def _owner_card(profile: ResellerProfile, level: int, balance: int) -> NoticeCard:
+def _owner_card(profile: ResellerProfile, low: LowBalance) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی نماینده PAYG کم است",
-        [reseller_row(profile), *_balance_rows(level, balance)],
+        [reseller_row(profile), *_balance_rows(low)],
         notes=["در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."],
     )
 
@@ -346,22 +357,33 @@ async def notify_shop_owner(session: AsyncSession, profile: ResellerProfile, car
     )
 
 
-async def notify_low_balance(
-    session: AsyncSession,
-    profile: ResellerProfile,
-    level: int,
-    balance: int,
-) -> None:
+async def notify_reseller(
+    session: AsyncSession, profile: ResellerProfile, card: NoticeCard, *, markup: InlineKeyboardMarkup | None = None,
+    from_platform: bool = False,
+) -> bool:
+    """Send ``card`` to the representative itself, with the way to its billing screen or with ``markup``.
+
+    ``from_platform`` uses the platform's bot, for buttons only that bot answers. Returns whether it arrived.
+    """
+    reseller = await session.get(BotUser, int(profile.user_id))
+    chat_id = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
+    if chat_id is None:
+        return False
+    shop_id = None if from_platform else int(profile.user_id)
+    return await _send_card(session, shop_id, [chat_id], card, markup=markup or _billing_markup()) > 0
+
+
+async def notify_low_balance(session: AsyncSession, profile: ResellerProfile, low: LowBalance) -> None:
     """Send the warning to the reseller and to the admin who owns the reseller."""
     reseller = await session.get(BotUser, int(profile.user_id))
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     if reseller_tid is not None:
         await _send_card(
-            session, int(profile.user_id), [reseller_tid], _reseller_card(level, balance), markup=_billing_markup()
+            session, int(profile.user_id), [reseller_tid], _reseller_card(low), markup=_billing_markup()
         )
     await _send_card(
-        session, owner_shop_id, owner_chat_ids, _owner_card(profile, level, balance),
+        session, owner_shop_id, owner_chat_ids, _owner_card(profile, low),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
 
@@ -382,8 +404,8 @@ async def _send_card(
     card: NoticeCard,
     *,
     markup: InlineKeyboardMarkup | None = None,
-) -> None:
-    await _send(session, shop_user_id, chat_ids, card.text(), markup=markup, rich=card.rich())
+) -> int:
+    return await _send(session, shop_user_id, chat_ids, card.text(), markup=markup, rich=card.rich())
 
 
 async def _send(
@@ -394,10 +416,10 @@ async def _send(
     *,
     markup: InlineKeyboardMarkup | None = None,
     rich: InputRichMessage | None = None,
-) -> None:
+) -> int:
     """Send through the shop's bot (the platform bot for the platform); ``rich`` first, ``text`` where refused."""
     if not chat_ids:
-        return
+        return 0
     from app.bot import create_bot
     from app.services.notifications import _send_to_chats
     from app.services.reseller_bots import open_notify_bot_for_reseller
@@ -408,7 +430,7 @@ async def _send(
     if bot is None:
         bot, owned = create_bot(), True
     try:
-        await _send_to_chats(bot, chat_ids, text, markup=markup, rich=rich)
+        return await _send_to_chats(bot, chat_ids, text, markup=markup, rich=rich)
     finally:
         if owned:
             await bot.session.close()

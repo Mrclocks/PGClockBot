@@ -115,6 +115,7 @@ def sample_rows() -> list[object]:
 def list_rows() -> list[object]:
     """One or two rows for every other list, so that no list is only ever checked empty."""
     from app.db.models import (
+        BotUser,
         BroadcastLog,
         CashbackRule,
         ChannelPost,
@@ -129,7 +130,9 @@ def list_rows() -> list[object]:
         PointsTransaction,
         RandomDiscount,
         ResellerApplication,
+        ResellerBillingTransaction,
         ResellerPlan,
+        ResellerProfile,
         RewardGrant,
         ServiceHold,
         ShopChannel,
@@ -141,7 +144,16 @@ def list_rows() -> list[object]:
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows: list[object] = [
         ResellerPlan(id=90, name="نمایندگی برنزی", price=2_000_000, is_active=True),
+        ResellerPlan(id=91, name="نمایندگی مصرفی", billing_mode="payg", price_per_gb=1000, is_active=True),
+        BotUser(id=3, telegram_id=700000003, username="shop_payg", full_name="فروشگاه مصرفی", role="reseller",
+                wallet_balance=180_000, referral_code="UISHOP02", created_at=at(-45)),
+        ResellerProfile(id=2, user_id=3, plan_id=91, is_active=True, billing_mode="payg", pg_admin_username="shop_payg",
+                        allow_pg_panel_access=False, allow_volume_oversell=False),
+        *(ResellerBillingTransaction(reseller_user_id=3, kind="usage", amount=-4_000 * n, bytes_delta=4 * n * 1024**3,
+                                     rate_per_gb=1000, balance_after=180_000, idempotency_key=f"ui-fixture-usage-{n}",
+                                     created_at=at(-1, n)) for n in range(1, 9)),
         ResellerApplication(id=1, user_id=15, plan_id=90, status="awaiting_approval", created_at=at(-2)),
+        ResellerApplication(id=3, user_id=18, plan_id=91, status="awaiting_approval", created_at=at(-1)),
         ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
         Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
              sort_order=9, **plan_flags),

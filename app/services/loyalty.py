@@ -37,6 +37,7 @@ from app.services.formatting import customer_name
 from app.services.gift_plans import not_gift_order
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
 from app.services.service_scope import customer_may_use_service
+from app.services.plan_change_notes import is_plan_change
 from app.services.prize_gifts import (
     PRIZE_KINDS,
     PRIZE_SERVICE,
@@ -876,7 +877,7 @@ async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> b
 async def on_order_delivered(session: AsyncSession, order: Order) -> None:
     """Award purchase / referral points after successful delivery. Idempotent."""
     note = (order.note or "").strip()
-    if note.startswith(("reseller_app:", "res_cap:", "res_pkg:")):
+    if note.startswith(("reseller_app:", "res_cap:", "res_pkg:")) or is_plan_change(note):
         return
     # Prefer already-loaded relationships; never trigger async lazy-load (xd2s).
     user = order.__dict__.get("user")

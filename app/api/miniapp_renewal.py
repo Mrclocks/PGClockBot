@@ -18,6 +18,7 @@ from app.services.miniapp_shop import mini_scope
 from app.services.renewal_category import renewal_unavailable_text
 from app.services.renewal_suggestion import PlanSuggestion, renewal_suggestion
 from app.services.service_live_info import fetch_live_service_info
+from app.services.service_plan_change import may_change_plan
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
 from app.services.users import on
 
@@ -32,13 +33,17 @@ def _suggestion_row(choices: RenewalChoices, suggestion: PlanSuggestion | None) 
     return {"reason": suggestion.reason, "plan": _plan_row(choices, suggestion.plan)} if suggestion else None
 
 
-def renewal_options_payload(choices: RenewalChoices, *, ui: dict, suggestion: PlanSuggestion | None = None) -> dict:
+def renewal_options_payload(
+    choices: RenewalChoices, *, ui: dict, suggestion: PlanSuggestion | None = None, plan_change: bool = False
+) -> dict:
     """Grouped when the shop has categories (current plan, categories, «سایر»); otherwise one list."""
     grouped = bool(choices.categories)
     return {
         "wallet_pay_enabled": on(ui.get("pay_wallet_enabled")),
         "unavailable": "" if choices.options else renewal_unavailable_text(ui),
         "grouped": grouped,
+        # The service can move to a dearer plan without waiting for its period to end.
+        "plan_change": plan_change,
         "suggestion": _suggestion_row(choices, suggestion),
         "current": _plan_row(choices, choices.current) if choices.current else None,
         "categories": [
@@ -62,4 +67,5 @@ def register_miniapp_renewal(app: FastAPI, *, get_db) -> None:
         choices = await load_renewal_choices(session, svc, shop_id=shop_id)
         ui = await _scope_ui(session, request)
         suggestion = await renewal_suggestion(session, svc, choices, ui, read_info=fetch_live_service_info)
-        return _no_store(renewal_options_payload(choices, ui=ui, suggestion=suggestion))
+        plan_change = await may_change_plan(session, svc, ui)
+        return _no_store(renewal_options_payload(choices, ui=ui, suggestion=suggestion, plan_change=plan_change))

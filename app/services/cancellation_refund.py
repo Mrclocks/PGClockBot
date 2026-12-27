@@ -1,14 +1,16 @@
 """How much of a service's payment a cancellation gives back.
 
 The base is what the customer paid for the service's current period: the last delivered purchase
-or renewal, plus the add-on packs delivered after it. Only orders the service's current owner paid
-count. In «remaining» mode the base is scaled by the smaller of the time share and the volume share
+or renewal, plus the add-on packs and plan changes delivered after it. A plan change that opened a
+new period also counts the credit it took over from the one before. Only orders the service's current
+owner paid count. In «remaining» mode the base is scaled by the smaller of the time share and the volume share
 still left on the panel, so a customer who used most of either cannot reclaim the rest. The fee is
 taken last. All arithmetic stays in whole currency units; a fraction is always rounded down.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -20,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, UserService
 from app.services.formatting import parse_expire
+from app.services.plan_change_notes import WAY_DIFFERENCE, WAY_FRESH, change_way
 from app.services.service_cancellation_settings import REFUND_FULL, REFUND_NONE, CancellationPolicy
 from app.services.service_period import period_usage
 
@@ -57,41 +60,108 @@ def _utc(moment: datetime | None) -> datetime | None:
     return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
 
 
-async def _period_orders(session: AsyncSession, service: UserService) -> list[Any]:
-    """The owner's delivered orders of the current period, newest first: add-on packs, then the
-    purchase or renewal that opened the period (the first row with a plan)."""
+@dataclass(frozen=True, slots=True)
+class PeriodPlan:
+    """What the current period is, by its orders; every plan change must start from exactly this."""
+
+    plan_id: int
+    # The newest order that opened the period or changed its plan.
+    order_id: int
+    # Its plan's price when it was sold, before discount codes.
+    list_price: int
+    # The volume frozen on the order, when it froze one.
+    volume_bytes: int | None
+
+
+def _opens_period(row: Any) -> bool:
+    """A purchase or a renewal opens a period; a pack (no plan) or a change inside it only adds to it."""
+    return row.plan_id is not None and change_way(row.note) != WAY_DIFFERENCE
+
+
+def _terms(row: Any) -> dict[str, Any]:
+    try:
+        terms = json.loads(row.renewal_snapshot) if row.renewal_snapshot else {}
+    except ValueError:
+        return {}
+    return terms if isinstance(terms, dict) else {}
+
+
+def _credit(row: Any) -> int:
+    """What a new period took over from the one before, already paid by the same owner."""
+    credit = _terms(row).get("credit") if change_way(row.note) == WAY_FRESH else None
+    return max(credit, 0) if type(credit) is int else 0
+
+
+def _paid(row: Any) -> int:
+    return max(int(row.amount or 0), 0) // max(int(row.quantity or 1), 1) + _credit(row)
+
+
+def _listed(row: Any) -> int:
+    discount = max(int(row.discount_amount or 0), 0) // max(int(row.quantity or 1), 1)
+    return _paid(row) + discount
+
+
+async def _service_orders(session: AsyncSession, service: UserService) -> list[Any]:
+    """The owner's delivered orders of the service, newest first."""
     purchase_id = _purchase_order_id(service)
     linked = Order.service_id == int(service.id)
     if purchase_id is not None:
         linked = or_(linked, Order.id == purchase_id)
     rows = (await session.execute(
-        select(Order.id, Order.plan_id, Order.amount, Order.quantity, Order.delivered_at, Order.created_at)
+        select(
+            Order.id, Order.plan_id, Order.amount, Order.discount_amount, Order.quantity, Order.delivered_at,
+            Order.created_at, Order.note, Order.renewal_snapshot,
+        )
         .where(linked, Order.user_id == int(service.bot_user_id), Order.status == OrderStatus.DELIVERED.value)
         .order_by(Order.id.desc())
         .limit(PERIOD_ORDER_LIMIT)
     )).all()
-    for index, row in enumerate(rows):
-        if row.plan_id is not None:
-            return list(rows[: index + 1])
     return list(rows)
+
+
+async def _period_orders(session: AsyncSession, service: UserService) -> list[Any]:
+    """The orders of the current period, newest first: packs and plan changes, then its opener."""
+    rows = await _service_orders(session, service)
+    for index, row in enumerate(rows):
+        if _opens_period(row):
+            return rows[: index + 1]
+    return rows
+
+
+async def period_plan(session: AsyncSession, service: UserService) -> PeriodPlan | None:
+    """The plan the current period was paid for; None when its opening order is not known."""
+    rows = [row for row in await _period_orders(session, service) if row.plan_id is not None]
+    if not rows or not _opens_period(rows[-1]):
+        return None
+    volume = _terms(rows[0]).get("volume_bytes")
+    return PeriodPlan(
+        plan_id=int(rows[0].plan_id), order_id=int(rows[0].id), list_price=sum(_listed(row) for row in rows),
+        volume_bytes=volume if type(volume) is int else None,
+    )
 
 
 async def period_payment(session: AsyncSession, service: UserService) -> PeriodPayment:
     """What the owner paid for the current period.
 
-    A purchase or a renewal carries a plan and opens a period; an add-on pack has no plan and adds
-    to the period it was bought in. A purchase of several services is shared between them.
+    A purchase or a renewal opens a period; an add-on pack or a plan change adds to the period it was
+    bought in. A purchase of several services is shared between them.
     """
     rows = await _period_orders(session, service)
-    total = sum(max(int(row.amount or 0), 0) // max(int(row.quantity or 1), 1) for row in rows)
-    opener = rows[-1] if rows and rows[-1].plan_id is not None else None
+    total = sum(_paid(row) for row in rows)
+    opener = rows[-1] if rows and _opens_period(rows[-1]) else None
     started_at = _utc(opener.delivered_at or opener.created_at) if opener is not None else None
     return PeriodPayment(total, started_at)
 
 
 async def period_order_ids(session: AsyncSession, service: UserService) -> list[int]:
-    """Ids of the orders a cancellation refund pays back: the current period's, never older ones."""
-    return [int(row.id) for row in await _period_orders(session, service)]
+    """Ids of the orders a cancellation refund pays back: the current period's, and the earlier ones
+    whose money a plan change took over into it. Never older ones."""
+    ids: list[int] = []
+    for row in await _service_orders(session, service):
+        ids.append(int(row.id))
+        if _opens_period(row) and not _credit(row):
+            break
+    return ids
 
 
 def _time_share(info: Mapping[str, Any], started_at: datetime | None, now: datetime) -> Fraction:

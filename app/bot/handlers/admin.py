@@ -64,6 +64,9 @@ from app.services.undelivered_orders import assert_outcome_known, deliver_or_rep
 from app.services.subscription_lookup import link_token
 from app.services.representative_desk import sub_representative_links
 from app.services.representative_rights import children_switch_state
+from app.services.owner_package_change import may_have_package
+from app.services.shop_payg_prices import FirstPrices, may_have_prices
+from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
@@ -74,6 +77,7 @@ from app.services.user_services_rich import service_snapshot_rich
 from app.services.users_quick import quick_renew_target, quick_renew_user
 from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
+from app.services.payg_cap_state import is_cut_by_cap
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
@@ -2364,7 +2368,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
     suspended = ""
     if profile and profile.billing_suspended_at:
-        suspended = "\nوضعیت PAYG: <b>مسدود</b>"
+        suspended = f"\nوضعیت PAYG: <b>مسدود</b> ({'سقف مصرف خودش' if is_cut_by_cap(profile) else 'موجودی صفر'})"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (
@@ -2390,6 +2394,9 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         children=await children_switch_state(session, profile),
         pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
         child_principal_id=child.principal_id if child else None,
+        own_prices=profile is not None and may_have_prices(profile),
+        is_payg=profile is not None and is_payg(profile),
+        has_package=child is None and may_have_package(profile),
     )
     return text, markup
 
@@ -2994,7 +3001,9 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
             callback.message,
             text,
             reply_markup=with_inline_back(
-                kb.reseller_app_review(app.id, allow_approve=not pending_pay), None, RESELLER_APPS_LIST
+                kb.reseller_app_review(
+                    app.id, allow_approve=not pending_pay, own_prices=plan is not None and is_payg_plan(plan)
+                ), None, RESELLER_APPS_LIST
             ),
         )
 
@@ -3017,13 +3026,21 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
+    await approve_resapp(callback, session, db_user, int(callback.data.split(":")[-1]))
+
+
+async def approve_resapp(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, app_id: int,
+    *, first_prices: FirstPrices | None = None,
+) -> None:
+    """Approve a request, tell the applicant and close its cards; the caller checked who may."""
     from app.services.resellers import (
         approve_application,
         get_application,
         get_reseller_panel_base_url,
     )
 
-    app = await get_application(session, int(callback.data.split(":")[-1]))
+    app = await get_application(session, app_id)
     if not app:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
@@ -3033,6 +3050,7 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
             app,
             reviewer_tg=db_user.telegram_id,
             panel_base_url=await get_reseller_panel_base_url(session),
+            first_prices=first_prices,
         )
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)

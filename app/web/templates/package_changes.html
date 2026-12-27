@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, empty_state %}
+{% from "_home_widgets.html" import period_tabs %}
+{% block title %}تغییر بستهٔ نمایندگان{% endblock %}
+
+{# One list of changes; on phones line two says from which package to which, and when. #}
+{% macro change_list(title, rows, empty) -%}
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>{{ title }}</h2></div>
+  <div class="table-wrap"><table class="table-compact table-list-sm li-tap">
+    <thead><tr>
+      <th>نماینده</th><th>بسته</th><th>مبلغ</th><th class="col-status">نوع</th>
+      <th class="col-actions"><span class="sr-only">اقدام</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} مورد</span></th>
+    </tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td class="li-title"><bdi>{{ r.shop_name }}</bdi></td>
+      <td class="li-sub"><span>{{ r.from_name or 'بدون بسته' }} ← {{ r.to_name }}</span>{% if r.at %}<span>{{ r.at | datetime }}</span>{% endif %}</td>
+      <td class="cell-tight li-value">{{ (r.amount | money) if r.amount else 'رایگان' }}</td>
+      <td class="cell-tight li-badge">{% if r.error %}<span class="badge danger">شروع نشد</span>{% else %}<span class="badge {{ 'warn' if r.direction == 'downgrade' else 'neutral' }}">{{ r.label }}</span>{% endif %}</td>
+      <td class="col-actions">{% if r.shop_id %}
+        <a class="btn btn-sm btn-ghost li-hide" href="/resellers?edit={{ r.shop_id }}">{{ icon('user', 'btn-ico') }}کارت نماینده</a>
+        <a class="li-only li-open" href="/resellers?edit={{ r.shop_id }}" aria-label="کارت نماینده {{ r.shop_name }}">{{ icon('chev', 'ico') }}</a>
+      {% endif %}</td>
+    </tr>{% else %}{{ empty_state(empty, 'payments', colspan=5) }}{% endfor %}</tbody>
+  </table></div>
+</div>
+{%- endmacro %}
+
+{% block content %}
+{{ page_header('payments', 'تغییر بستهٔ نمایندگان', back='/finance?tab=reports', back_label='گزارش مالی') }}
+{{ period_tabs('/finance/packages?', report.period, {'day': 'امروز', 'week': '۷ روز', 'month': '۳۰ روز'}) }}
+<div class="kpi-strip">
+  <div class="kpi"><small>دریافتی</small><strong><span dir="ltr">{{ report.paid | money }}</span> <i>تومان</i></strong></div>
+  <div class="kpi"><small>ارتقا</small><strong>{{ report.upgrades | num }}</strong></div>
+  <div class="kpi"><small>تنزل</small><strong>{{ report.downgrades | num }}</strong></div>
+  <div class="kpi"><small>همهٔ تغییرها</small><strong>{{ report.total | num }}</strong></div>
+</div>
+{% if report.waiting %}{{ change_list('برای دورهٔ بعد', report.waiting, '') }}{% endif %}
+{{ change_list('انجام‌شده', report.done, 'در این بازه بسته‌ای عوض نشده است.') }}
+{% endblock %}

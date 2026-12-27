@@ -73,7 +73,7 @@ VIEW_FAMILIES: tuple[str, ...] = (
     # The reservation screen shows the open reservation or the plans; paying needs a confirm.
     "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.
-    "svc:renew:", "svc:addon:",
+    "svc:renew:", "svc:addon:", "svc:pc:", "svc:pcp:",
     # The gift's service picker and its confirmation change nothing until «تأیید و اعمال».
     "rg:u:", "rg:c:",
 )

@@ -841,7 +841,7 @@ async def setup_pg_access_audit() -> dict[str, Any]:
         caps = await resolve_platform_pg_capabilities(
             username=uname,
             password=pwd or None,
-            api_key=api_key or None,
+            api_key=api_key,
             base_url=base,
             use_cache=False,
         )

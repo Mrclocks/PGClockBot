@@ -371,6 +371,12 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
         raise ValueError("پلن تست برای تمدید مجاز نیست")
     if plan.owner_reseller_id != shop_id:
         raise ValueError("این پلن در این فروشگاه موجود نیست")
+    await assert_service_may_renew(session, user_id=user_id, service=service, shop_id=shop_id)
+    return await selection_terms(session, service=service, plan=plan, shop_id=shop_id)
+
+
+async def assert_service_may_renew(session: AsyncSession, *, user_id: int, service: Any, shop_id: int | None) -> None:
+    """Refuse a renewal, or a plan change, of a service that is not this customer's or may not change now."""
     if service.bot_user_id != user_id:
         raise ValueError("سرویس متعلق به شما نیست")
     if not service.pg_user_id or (service.remark or "").strip() == "linked":
@@ -382,7 +388,6 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
     await assert_service_quota_available(session, service.id)
-    return await selection_terms(session, service=service, plan=plan, shop_id=shop_id)
 
 
 async def preview_renewal(session, *, user_id, service, plan) -> dict:

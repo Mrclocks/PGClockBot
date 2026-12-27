@@ -15,6 +15,7 @@
   const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
   const BUY_UNKNOWN_OUTCOME = "نتیجهٔ خرید مشخص نشد؛ سرویس‌ها را ببینید. اگر انجام نشده بود دوباره بخرید؛ همان خرید دو بار انجام نمی‌شود.";
   const ALREADY_BOUGHT = "خرید قبلی شما انجام شده بود و مبلغی کم نشد. برای یک سرویس دیگر دوباره بخرید.";
+  const PLAN_CHANGE_UNKNOWN_OUTCOME = "نتیجهٔ تغییر پلن مشخص نشد. دوباره پرداخت را بزنید؛ این تغییر فقط یک بار انجام می‌شود.";
   const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «تأیید» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
   const ADDON_UNKNOWN_OUTCOME = "نتیجهٔ افزایش مشخص نشد. دوباره «تأیید» را بزنید؛ این خرید فقط یک بار انجام می‌شود.";
 
@@ -658,8 +659,8 @@
       ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 18)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
-        ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
-        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
+        ? R.emptyHtml(["search", "gray"], "سرویسی با این نام پیدا نشد.")
+        : R.emptyHtml("svc", "هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${R.icon("more", 18)}${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
@@ -739,7 +740,7 @@
     const head = viewHead("خرید سرویس");
     if (body) return head + body;
     if (!r.data.wallet_pay_enabled) {
-      return head + R.emptyHtml("پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
+      return head + R.emptyHtml("wallet", "پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
     }
     const plans = r.data.plans || [];
     const offers = r.data.custom_plans || [];
@@ -978,7 +979,7 @@
     const topups = can("topup") ? resource("topup") : null;
     return viewHead("حساب") + H.accountHtml({
       user: state.me.user, customer: customer(), features: features(), can,
-      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("هنوز تراکنشی ندارید.")),
+      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("coins", "هنوز تراکنشی ندارید.")),
       ordersCount: body ? null : r.data.orders_count,
       topupsHtml: topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "",
       cashbackHtml: cashbackHtml(), addHome: core.canAddToHomeScreen(),
@@ -1167,7 +1168,7 @@
     const body = settled(r, 4, "retry");
     if (body) return viewHead("گردونه شانس") + body;
     const card = R.wheelCardHtml(r.data, { titled: false });
-    return viewHead("گردونه شانس") + (card || R.emptyHtml("گردونه شانس الان فعال نیست."));
+    return viewHead("گردونه شانس") + (card || R.emptyHtml("wheel", "گردونه شانس الان فعال نیست."));
   }
 
   function ticketViewHtml() {
@@ -1251,6 +1252,67 @@
       question: `خرید ${core.num(amount)} ${unit} به مبلغ ${core.money(offer.unit_price * amount)} از کیف پول؟`,
       path: "/api/mini/reseller/extra", body: { kind, amount }, done: "ظرفیت اضافه شد",
     });
+  }
+
+  function upgradeResellerPackage(planId, way, trigger) {
+    const data = resubData();
+    const target = data && (data.upgrades || []).find((one) => one.plan_id === planId);
+    const offer = target && target.ways.find((one) => one.way === way);
+    if (!offer) return Promise.resolve();
+    return resellerPurchase("resupgrade", trigger, {
+      question: `${core.money(offer.amount)} از کیف پول کم و بستهٔ شما «${target.name}» شود؟ ${offer.text}`,
+      path: "/api/mini/reseller/upgrade", body: { plan_id: planId, way, amount: offer.amount }, done: "بسته ارتقا یافت",
+    });
+  }
+
+  function chooseNextPackage(planId, trigger) {
+    const data = resubData();
+    const target = data && (data.next_packages || []).find((one) => one.plan_id === planId);
+    if (!target) return Promise.resolve();
+    return resellerPurchase("resnext", trigger, {
+      question: `در پایان همین دوره بستهٔ شما «${target.name}» شود و ${core.money(target.amount)} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.`,
+      path: "/api/mini/reseller/next", body: { plan_id: planId, amount: target.amount }, done: "بستهٔ دورهٔ بعد انتخاب شد",
+    });
+  }
+
+  function cancelNextPackage(trigger) {
+    const data = resubData();
+    if (!data || !data.waiting) return Promise.resolve();
+    return resellerPurchase("resnext", trigger, {
+      question: `بستهٔ دورهٔ بعد («${data.waiting.name}») لغو شود؟ در پایان دوره خودکار تمدید نمی‌شود.`,
+      path: "/api/mini/reseller/next/cancel", body: { change_id: data.waiting.id }, done: "بستهٔ دورهٔ بعد لغو شد",
+    });
+  }
+
+  let usage = null;
+
+  function showUsageCap() {
+    if (usage && usage.cap) openSheet("res-cap", "سقف مصرف", R.usageCapHtml(usage.cap), { reopen: showUsageCap, back: showResellerUsage });
+  }
+
+  /** ``gb`` null removes the cap; the report opens again with the new state. */
+  async function saveUsageCap(gb, trigger) {
+    if (gb !== null && !gb) return core.toast("سقف را با عدد گیگ بنویسید", "err");
+    if (gb === null && !(await core.confirmAction("سقف مصرف برداشته شود؟"))) return undefined;
+    return guarded("res-cap", trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/reseller/usage-cap", { method: "POST", body: { gb } });
+        core.toast(res.message);
+        await showResellerUsage();
+      } catch (err) {
+        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  async function showResellerUsage() {
+    const seq = openSheet("res-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: showResellerUsage });
+    try {
+      usage = await core.api("/api/mini/reseller/usage");
+      setSheetBody(seq, R.usageReportHtml(usage, true));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message, "res-usage"));
+    }
   }
 
   function renewResellerPackage(trigger) {
@@ -1350,7 +1412,7 @@
     state.renewChoices = { serviceId: id, data };
     setSheetBody(seq, data.wallet_pay_enabled
       ? R.renewChoicesHtml(data, id)
-      : R.emptyHtml("پرداخت با کیف پول غیرفعال است."));
+      : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
   }
 
   /** A category of the open renewal sheet, from the choices already loaded for that service. */
@@ -1395,6 +1457,49 @@
         // Keep the preview: a retry re-sends its request key, which the server
         // applies at most once, so a lost response can never renew twice.
         core.toast(err.status === 0 ? RENEW_UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  /** Dearer plans the service can move to now; opened again after every change of mind, so prices stay fresh. */
+  async function showPlanChange(id) {
+    const seq = openSheet("plan-change", "تغییر پلن", R.loadingHtml(2), { serviceId: id });
+    state.planChange = null;
+    try {
+      const data = await core.api(`/api/mini/service/${id}/plan-change`);
+      if (seq !== state.sheetSeq) return;
+      state.planChange = { serviceId: id, plans: data.plans || [] };
+      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  function plannedChange(id, planId) {
+    const kept = state.planChange;
+    return kept && kept.serviceId === id ? kept.plans.find((p) => p.id === planId) || null : null;
+  }
+
+  function pickPlanChange(id, planId) {
+    const plan = plannedChange(id, planId);
+    if (plan) setSheetBody(state.sheetSeq, R.planChangeWaysHtml(plan, id));
+    else showPlanChange(id);
+  }
+
+  async function confirmPlanChange(id, planId, way, trigger) {
+    const plan = plannedChange(id, planId);
+    const offer = plan && plan.offers.find((o) => o.way === way);
+    if (!offer || !commerce()) return;
+    await guarded("plan-change:" + id, trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/plan-change", {
+          method: "POST",
+          body: { service_id: id, plan_id: planId, way, amount: offer.amount, request_key: offer.request_key },
+        });
+        await afterPurchase(res.message || "پلن سرویس تغییر کرد", { serviceId: id });
+      } catch (err) {
+        // The offer keeps its key, so a repeat after a lost answer finds the same order.
+        core.toast(err.status === 0 ? PLAN_CHANGE_UNKNOWN_OUTCOME : err.message, "err");
       }
     });
   }
@@ -2405,7 +2510,7 @@
       if (res) {
         core.haptic("success");
         core.toast(res.message || "جایزه دریافت شد");
-        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code));
+        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code, reward.type === "discount_percent" ? reward.value : 0));
       }
       if (!res || reward.type === "wallet_credit" || reward.needs_service) await refreshAfterChange();
       if (state.view === "club") renderView();
@@ -2641,6 +2746,9 @@
     "renew-category": (el) => showRenewCategory(intAttr(el, "data-id"), el.getAttribute("data-cat")),
     "renew-groups": (el) => showRenewGroups(intAttr(el, "data-id")),
     "preview-renew": (el) => previewRenew(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "plan-change": (el) => showPlanChange(intAttr(el, "data-id")),
+    "plan-change-pick": (el) => pickPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "confirm-plan-change": (el) => confirmPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "confirm-renew": (el) => confirmRenew(intAttr(el, "data-id"), intAttr(el, "data-plan"), el),
     addons: (el) => showAddons(intAttr(el, "data-id"), el.getAttribute("data-kind")),
     "preview-addon": (el) => previewAddon(intAttr(el, "data-id"), intAttr(el, "data-pack")),
@@ -2657,6 +2765,13 @@
     "random-service-name": () => fillRandomServiceName(),
     "res-pack-buy": (el) => buyResellerPack(intAttr(el, "data-pack"), el),
     "res-extra-buy": (el) => buyResellerExtra(el.getAttribute("data-kind"), intAttr(el, "data-amount"), el),
+    "res-next": (el) => chooseNextPackage(intAttr(el, "data-plan"), el),
+    "res-next-cancel": (el) => cancelNextPackage(el),
+    "res-upgrade": (el) => upgradeResellerPackage(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
+    "res-usage": () => showResellerUsage(),
+    "res-cap": () => showUsageCap(),
+    "res-cap-set": (el) => saveUsageCap(intAttr(el, "data-gb"), el),
+    "res-cap-off": (el) => saveUsageCap(null, el),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
@@ -2796,7 +2911,9 @@
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService,
+    "res-cap": (form) => saveUsageCap(core.parseAmount(textField(form, "gb")), form.querySelector("button[type=submit]")),
+    automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
     "custom-plan": submitCustomPlan, ...desk.forms };
 

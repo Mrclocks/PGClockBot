@@ -61,6 +61,7 @@ from app.services.service_panel_presence import (
 from app.services.support_button import SUPPORT_HOME_CALLBACK, support_button
 from app.services.service_list_status import is_service_ended, load_service_list
 from app.services.service_preferences import service_label
+from app.services.service_plan_change import may_change_plan
 from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
@@ -889,7 +890,10 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         await safe_edit_text(
             callback.message,
             with_descriptions(html.escape(hint), described),
-            reply_markup=renewal_keyboard(svc_id, choices, ui, categories, suggested=suggestion.plan if suggestion else None),
+            reply_markup=renewal_keyboard(
+                svc_id, choices, ui, categories, suggested=suggestion.plan if suggestion else None,
+                plan_change=await may_change_plan(session, svc, ui),
+            ),
         )
 
 

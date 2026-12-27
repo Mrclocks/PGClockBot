@@ -23,6 +23,7 @@ from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
 from app.services.notice_links import notice_markup
 from app.services.notify_bot import ROUTABLE_KEYS, NoticeButtons, deliver_platform_notice
 from app.services.payment_method_labels import payment_method_fa
+from app.services.plan_change_notes import renewal_label
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
     format_bytes,
@@ -865,7 +866,7 @@ async def notify_new_subscription(
     if addon_details:
         title = f"➕ {addon_details}"
     elif note.startswith("renew:"):
-        title = "🔄 تمدید اشتراک"
+        title = f"🔄 {renewal_label(note, renewal='تمدید اشتراک')}"
     else:
         title = "🆕 اشتراک جدید"
     card = NoticeCard(title, rows)
@@ -1019,11 +1020,11 @@ def _capacity_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
 
 def _package_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
     """Kind and rows for a reseller package renew/upgrade order."""
-    from app.services.reseller_package_orders import parse_note
+    from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(note)
     rows = [NoticeRow("📦", "شناسه بسته", str(parsed[0]))] if parsed is not None else []
-    return "تمدید بسته نمایندگی", rows
+    return "ارتقای بسته نمایندگی" if pays_difference(note) else "تمدید بسته نمایندگی", rows
 
 
 async def _addon_order_detail_rows(
@@ -1136,7 +1137,7 @@ def _plan_purchase_rows(
     note = (order.note or "").strip()
     rows: list[NoticeRow] = []
     if note.startswith("renew:"):
-        kind = "تمدید اشتراک"
+        kind = renewal_label(note, renewal="تمدید اشتراک")
         if renewed_service:
             rows.append(_service_row(renewed_service))
     elif qty > 1 or note.startswith("wholesale:"):

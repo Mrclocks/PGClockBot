@@ -68,6 +68,8 @@ SHOP_ROUTES: frozenset[str] = frozenset({
     "/api/mini/buy",
     "/api/mini/service/{service_id}/renewal-preview",
     "/api/mini/renew",
+    "/api/mini/service/{service_id}/plan-change",
+    "/api/mini/plan-change",
     "/api/mini/service/{service_id}/addons",
     "/api/mini/service/{service_id}/addon-preview",
     "/api/mini/addon",

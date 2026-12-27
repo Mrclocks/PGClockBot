@@ -18,24 +18,24 @@
   const LISTS = {
     customers: {
       view: "customers", url: BASE + "customers", next: (list) => ({ page: list.page + 1 }), rows: P.customerRowsHtml,
-      search: "نام، آیدی، شماره…", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
+      search: "نام، آیدی، شماره…", icon: "users", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
     },
     resellers: {
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
-      empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
+      icon: "store", empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, empty: "هنوز زیرنماینده‌ای ندارید." },
+    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "store", empty: "هنوز زیرنماینده‌ای ندارید." },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
-      search: "نام یا مبلغ", empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
+      search: "نام یا مبلغ", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
     },
     orders: {
       view: "finance", url: BASE + "orders", next: (list) => ({ before: lastId(list) }), rows: M.orderRowsHtml,
-      search: "نام یا شماره", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
+      search: "نام یا شماره", icon: "shop", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
     },
     payments: {
       view: "finance", url: BASE + "payments", next: (list) => ({ before: lastId(list) }), rows: M.paymentRowsHtml,
-      search: "نام یا شماره", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
+      search: "نام یا شماره", icon: "card", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
     },
   };
 
@@ -115,7 +115,7 @@
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
       const line = SORTED[name] ? P.countLineHtml(`${num(list.total)} ${SORTED[name]}`, pickLabel(list, "sorts", "sort"))
         : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`) : "";
-      if (!list.items.length) return R.emptyHtml(filtered ? spec.none : spec.empty);
+      if (!list.items.length) return R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
       return `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
     }
@@ -181,7 +181,7 @@
     function customersHtml(ops, supportHtml) {
       const tabs = peopleTabs(ops);
       desk.peopleTab = openTab(tabs, desk.peopleTab);
-      if (!tabs.length) return R.emptyHtml("این بخش برای شما باز نیست.");
+      if (!tabs.length) return R.emptyHtml("lock", "این بخش برای شما باز نیست.");
       return tabsHtml(tabs, desk.peopleTab, "customers-tab", "بخش‌های مشتری‌ها") + (desk.peopleTab === "support" ? supportHtml() : listHtml(PEOPLE_LISTS[desk.peopleTab]));
     }
 
@@ -198,7 +198,7 @@
     function financeHtml(ops, othersHtml) {
       const tabs = moneyTabs(ops);
       desk.moneyTab = openTab(tabs, desk.moneyTab);
-      if (!tabs.length) return R.emptyHtml("این بخش برای شما باز نیست.");
+      if (!tabs.length) return R.emptyHtml("lock", "این بخش برای شما باز نیست.");
       const strip = tabsHtml(tabs, desk.moneyTab, "finance-tab", "بخش‌های مالی");
       if (desk.moneyTab === "report") return strip + reportHtml();
       return strip + listHtml(desk.moneyTab) + (desk.moneyTab === "waiting" ? othersHtml : "");
@@ -327,6 +327,37 @@
       });
     }
 
+    async function openResellerUsage(id, back) {
+      if (!id) return;
+      const seq = openWindow("staff-reseller-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: () => openResellerUsage(id, back), back });
+      try {
+        const report = await core.api(BASE + "resellers/" + id + "/usage");
+        desk.usage = { id, back, report };
+        host.setSheetBody(seq, R.usageReportHtml(report));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
+    /** One change on the report that is open; the report is read again afterwards. */
+    async function changeUsage({ question, path, body, done, trigger }) {
+      const { id, back } = desk.usage;
+      if (!(await core.confirmAction(question))) return;
+      await send({ path: `resellers/${id}/${path}`, body, keyed: false, trigger, done, leave: () => openResellerUsage(id, back) });
+    }
+
+    function forgiveUsage(trigger) {
+      const owed = desk.usage && desk.usage.report.unbilled;
+      if (!owed) return undefined;
+      return changeUsage({ question: `${owed.text} بخشیده شود؟ این کار برگشت ندارد.`, path: "forgive",
+        body: { start: owed.start, end: owed.end }, done: "بخشیده شد", trigger });
+    }
+
+    function removeCap(trigger) {
+      if (!desk.usage) return undefined;
+      return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
+    }
+
     function openChild(id) {
       const child = listOf("children").items.find((item) => Number(item.id) === id);
       if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
@@ -339,7 +370,7 @@
       try {
         const data = await core.api(BASE + "orders" + queryText({ customer: id }));
         desk.theirOrders = data.items || [];
-        host.setSheetBody(seq, data.items.length ? M.orderRowsHtml(data.items) : R.emptyHtml("سفارشی پیدا نشد."));
+        host.setSheetBody(seq, data.items.length ? M.orderRowsHtml(data.items) : R.emptyHtml("receipt", "سفارشی پیدا نشد."));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }
@@ -370,7 +401,7 @@
       if (found.status === "error") return R.errorHtml(found.error);
       const html = (found.customers.length ? rows.groupHtml("کاربران", P.customerRowsHtml(found.customers)) : "")
         + (found.orders.length ? rows.groupHtml("سفارش‌ها", M.orderRowsHtml(found.orders)) : "");
-      return html || R.emptyHtml("چیزی پیدا نشد.");
+      return html || R.emptyHtml(["search", "gray"], "چیزی پیدا نشد.");
     }
 
     function openSearch() {
@@ -640,7 +671,7 @@
       try {
         const data = await core.api(BASE + "assignable-plans");
         desk.form = { id, back, plans: data.items || [] };
-        host.setSheetBody(seq, desk.form.plans.length ? P.assignHtml(desk.form.plans) : R.emptyHtml("پلن فعالی برای ساخت سرویس نیست."));
+        host.setSheetBody(seq, desk.form.plans.length ? P.assignHtml(desk.form.plans) : R.emptyHtml("plans", "پلن فعالی برای ساخت سرویس نیست."));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }
@@ -778,6 +809,9 @@
       "review-reject": (el) => pickRejectReason(idOf(el), opener()),
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
       "staff-reseller": (el) => openReseller(idOf(el), opener()),
+      "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
+      "staff-forgive": (el) => forgiveUsage(el),
+      "staff-cap-off": (el) => removeCap(el),
       "staff-child": (el) => openChild(idOf(el)),
       ...store.actions,
     };

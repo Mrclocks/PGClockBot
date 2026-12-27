@@ -31,6 +31,7 @@ from app.services.cancellation_refund import period_order_ids
 from app.services.db_safe import rollback_and_reload, rollback_quiet
 from app.services.formatting import format_toman
 from app.services.gift_plans import not_gift_order
+from app.services.plan_change_notes import is_plan_change
 from app.services.users import get_setting
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 from app.services.wallet_notices import send_wallet_notices
@@ -204,7 +205,8 @@ async def purchase_for_order(session: AsyncSession, order: Order, *, at: datetim
 async def quote_cashback(session: AsyncSession, order: Order, *, at: datetime) -> tuple[int | None, int]:
     """The cashback this order earns now (rule id, amount); (None, 0) when none."""
     shop_id = order.reseller_id
-    if int(order.amount or 0) <= 0 or not await cashback_enabled(session, shop_id):
+    # A fixed cashback could pay a whole price difference back, so a plan change earns none.
+    if int(order.amount or 0) <= 0 or is_plan_change(order.note) or not await cashback_enabled(session, shop_id):
         return None, 0
     purchase = await purchase_for_order(session, order, at=at)
     amounts: list[tuple[CashbackRule, int]] = []

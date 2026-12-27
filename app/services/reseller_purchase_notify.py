@@ -112,6 +112,14 @@ async def notify_package_wallet_renew(
     )
 
 
+async def warn_owner_about_package(session: AsyncSession, *, buyer: BotUser, warnings: list[str]) -> int:
+    """A paid package change that left something for the owner to finish."""
+    return await notify_owner_of_reseller_purchase(
+        session, buyer=buyer, title="⚠️ تغییر بستهٔ نماینده کامل نشد", amount=0,
+        detail_rows=[NoticeRow("⚠️", "مشکل", warning) for warning in warnings],
+    )
+
+
 async def pack_name_for_offer_reason(session: AsyncSession, reason: str) -> str | None:
     """``reseller_addon:{pack_id}:…`` → pack display name; other reasons → None."""
     text = (reason or "").strip()

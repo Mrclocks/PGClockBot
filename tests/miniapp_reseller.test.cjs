@@ -26,11 +26,12 @@ function subscription(extra) {
   };
 }
 
-function boot(persona, subs, posts) {
+function boot(persona, subs, posts, usage) {
   const routes = async (method, url, body) => {
     if (url === "/api/mini/me") return { status: 200, body: me(persona) };
     if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: [], next_before_id: null } };
     if (url === "/api/mini/reseller/subscription") return { status: 200, body: subs() };
+    if (url === "/api/mini/reseller/usage" && usage) return { status: 200, body: usage };
     if (url === "/api/mini/ops") return { status: 200, body: { stats: {}, today: null, shop: { active: true }, ...staffDesk() } };
     if (method === "POST" && url.startsWith("/api/mini/reseller/")) {
       posts.push({ url, body });
@@ -101,6 +102,41 @@ test("a pack that is not on the screen is never sent", async () => {
   assert.equal(posts.length, 0);
 });
 
+test("an upgrade sends the way and the price of the loaded screen, and escapes the package name", async () => {
+  const posts = [];
+  const ways = [{ way: "difference", title: "ارتقا", text: "ظرفیت بیشتر می‌شود", amount: 150000 }];
+  const env = await boot("reseller", () => subscription({ upgrades: [{ plan_id: 5, name: HOSTILE, gb: 200, users: 20, ways }] }), posts);
+  env.mini.app.go("subscription");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="res-upgrade"') && html.includes("۱۵۰") && !html.includes("<img"));
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "fresh" }));
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 6, "data-way": "difference" }));
+  assert.equal(posts.length, 0, "only what the screen offers is sent");
+  await env.mini.app.ACTIONS["res-upgrade"](trigger({ "data-plan": 5, "data-way": "difference" }));
+  assert.deepEqual(posts, [{ url: "/api/mini/reseller/upgrade", body: { plan_id: 5, way: "difference", amount: 150000, generation: 4 } }]);
+});
+
+test("a smaller package is chosen for the next period, shown escaped, and cancelled by its id", async () => {
+  const posts = [];
+  const next_packages = [{ plan_id: 3, name: HOSTILE, gb: 50, users: 0, amount: 40000 }];
+  const waiting = { id: 8, name: HOSTILE, amount: 40000, error: "" };
+  const env = await boot("reseller", () => subscription({ next_packages, waiting }), posts);
+  env.mini.app.go("subscription");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="res-next"') && html.includes('data-action="res-next-cancel"') && !html.includes("<img"));
+  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 4 }));
+  assert.equal(posts.length, 0, "only what the screen offers is sent");
+  await env.mini.app.ACTIONS["res-next"](trigger({ "data-plan": 3 }));
+  await settle();
+  await env.mini.app.ACTIONS["res-next-cancel"](trigger({}));
+  assert.deepEqual(posts, [
+    { url: "/api/mini/reseller/next", body: { plan_id: 3, amount: 40000, generation: 4 } },
+    { url: "/api/mini/reseller/next/cancel", body: { change_id: 8, generation: 4 } },
+  ]);
+});
+
 test("a declined confirmation buys nothing", async () => {
   const posts = [];
   const routes = async (method, url, body) => {
@@ -141,6 +177,45 @@ test("a customer cannot open the subscription screen", async () => {
   await settle();
   assert.ok(!env.element("root").innerHTML.includes("res-pack-buy"));
   assert.ok(!env.calls.some((c) => c.url === "/api/mini/reseller/subscription"), "no request is made");
+});
+
+const USAGE = {
+  balance: 180000, time_left: "حدود ۲۳ ساعت", bills_usage: true,
+  totals: [{ label: "۲۴ ساعت اخیر", amount: 5000, traffic: "۵ گیگ" }],
+  hours: [{ label: "۱۲:۰۰", amount: 5000, traffic: "۵ گیگ" }], top_users: [{ username: HOSTILE, used: "۳ گیگ" }],
+};
+
+test("a usage package opens its report, escaped; a fixed one has no such row", async () => {
+  const env = await boot("reseller", () => subscription(), [], USAGE);
+  env.mini.app.go("subscription");
+  await settle();
+  assert.ok(!env.element("root").innerHTML.includes("res-usage"));
+  const payg = await boot("reseller", () => subscription({ is_payg: true }), [], USAGE);
+  payg.mini.app.go("subscription");
+  await settle();
+  assert.ok(payg.element("root").innerHTML.includes('data-action="res-usage"'));
+  await payg.mini.app.ACTIONS["res-usage"]();
+  await settle();
+  const html = payg.element("sheet-body").innerHTML;
+  assert.ok(html.includes("ساعت به ساعت") && html.includes("حدود ۲۳ ساعت") && !html.includes("<img"));
+  const down = payg.mini.render.usageReportHtml({ ...USAGE, top_users: null, hours: [] });
+  assert.ok(down.includes("پاسارگارد جواب نداد") && down.includes("هزینه‌ای کم نشده"));
+});
+
+test("the usage cap is one tap or a typed number, sent once", async () => {
+  const posts = [];
+  const cap = { gb: 50, text: "۱ گیگ از ۵۰ گیگ", is_cut: false, choices: [50, 100] };
+  const env = await boot("reseller", () => subscription({ is_payg: true }), posts, { ...USAGE, cap });
+  const { ACTIONS } = env.mini.app;
+  await ACTIONS["res-usage"]();
+  assert.ok(env.element("sheet-body").innerHTML.includes('data-action="res-cap"'));
+  ACTIONS["res-cap"]();
+  assert.ok(env.element("sheet-body").innerHTML.includes("res-cap-off"));
+  const { icon } = env.mini.rows;
+  assert.ok(env.element("sheet-body").innerHTML.includes(`${icon("check", 18)}ذخیره`) && icon("check", 18) !== icon("home", 18));
+  await ACTIONS["res-cap-set"](trigger({ "data-gb": "100" }));
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ url: "/api/mini/reseller/usage-cap", body: { gb: 100 } }]);
+  assert.ok(!env.mini.render.usageReportHtml({ ...USAGE, cap }).includes("res-cap"), "the owner only reads it");
 });
 
 test("a reseller finds the package on the home screen, and leaves it back to home", async () => {
