@@ -34,7 +34,7 @@
 {% for one in view.plans %}
 {% call plan_window(one.plan, one.ways, '/users/' ~ user.id ~ '/services/' ~ service.id ~ '/plan', csrf_token, {'request_key': request_key},
   one.ways | map(attribute='payments') | sum(start=()), one.ways[0].payments[0], view.wallet, 'مشتری', asks_reason=true) %}
-  {% for warning in one.ways[0].warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>{{ warning | fa }}</span></div>{% endfor %}
+  {% for way in one.ways %}{% for warning in way.warnings %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>{{ way.title }}: {{ warning | fa }}</span></div>{% endfor %}{% endfor %}
 {% endcall %}
 {% endfor %}
 </div>
