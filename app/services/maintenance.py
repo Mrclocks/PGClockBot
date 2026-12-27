@@ -251,6 +251,11 @@ def _lite_line(enabled: bool) -> HealthItem:
                       action=LITE_ON_PATH, confirm=LITE_ON_CONFIRM, confirm_title="روشن کردن حالت سبک")
 
 
+async def repair_group() -> HealthGroup:
+    """«تعمیر نصب» alone, for the update page: the same row, window and rules as on «نگهداری سرور»."""
+    return HealthGroup("تعمیر نصب", (_repair_line(blocked=bool(await restart_blocker())),))
+
+
 async def maintenance_group(session: AsyncSession) -> HealthGroup:
     """The tools of the page, each with what it acts on now."""
     manager = get_reseller_bot_manager()

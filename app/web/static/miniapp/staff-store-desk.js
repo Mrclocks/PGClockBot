@@ -11,12 +11,15 @@
   // The answers a shop's page keeps; ``add`` is the «+» of its header, ``web`` its part of the web panel.
   const PAGES = {
     plans: { title: "پلن‌ها", url: "plans", html: (page) => S.plansHtml(page.items), icon: "plans", empty: "هنوز پلنی ندارید." },
-    discounts: { title: "تخفیف‌ها", url: "discounts", html: (page) => S.discountsHtml(page.items), icon: "tag", empty: "هنوز تخفیفی نساخته‌اید.", add: ["تخفیف جدید", "staff-discount-new"] },
+    discounts: { title: "تخفیف‌ها", url: "discounts", html: (page) => S.discountsHtml(page.items), icon: "discounts", empty: "هنوز تخفیفی نساخته‌اید.", add: ["تخفیف جدید", "staff-discount-new"] },
     gifts: { title: "کد هدیه", url: "gift-codes", html: (page) => S.codesHtml(page.items), icon: "gift", empty: "هنوز کدی نساخته‌اید.", add: ["کد جدید", "staff-code-new"], web: "gift_codes" },
     broadcasts: { title: "پیام گروهی", url: "broadcasts", html: (page) => S.broadcastsHtml(page.items), icon: "megaphone", empty: "هنوز پیام گروهی نفرستاده‌اید.", add: ["پیام جدید", "staff-broadcast-new"], web: "broadcast" },
-    nodes: { title: "وضعیت اتصال", url: "nodes", html: (page) => S.nodesHtml(page), icon: "activity", empty: "نودی پیدا نشد." },
+    nodes: { title: "نودها", url: "nodes", html: (page) => S.nodesHtml(page), icon: "nodes", empty: "نودی پیدا نشد." },
     store: { title: "فروشگاه", url: "store" },
   };
+
+  // The areas that show a part of an answer beside its own page.
+  const SHOWN_IN = { store: ["store", "settings"], nodes: ["nodes", "settings"] };
 
   /** ``kit``: { host, send, openForm, form, openWindow, finish, opener, changed, webPageHtml } of the desk. */
   function createStoreDesk(kit) {
@@ -47,7 +50,7 @@
       }
       if (page.seq !== seq) return;
       Object.assign(page, next);
-      if (host.state.view === name || (name === "nodes" && host.state.view === "store")) host.render();
+      if ((SHOWN_IN[name] || [name]).includes(host.state.view)) host.render();
     }
 
     /** The page's answer, read when it is missing: null while it is on its way for the first time or failed. */
@@ -67,7 +70,14 @@
     function storeHtml() {
       const data = ensure("store");
       if (!data) return pageOf("store").status === "error" ? R.errorHtml(pageOf("store").error, "staff-list-retry") : R.loadingHtml(3);
-      return S.storeHtml(data, data.nodes ? ensure("nodes") : null);
+      return S.storeHtml(data);
+    }
+
+    /** The settings that are changed here; the rows of the web panel stand without them when they cannot be read. */
+    function settingsHtml() {
+      const data = ensure("store");
+      if (!data) return pageOf("store").status === "error" ? R.errorHtml(pageOf("store").error, "staff-list-retry") : R.loadingHtml(3);
+      return S.settingsHtml(data, data.nodes ? ensure("nodes") : null);
     }
 
     function addButtonHtml(name) {
@@ -390,7 +400,7 @@
       "staff-plan": submitPlan, "staff-code": submitCode, "staff-discount": submitDiscount, "staff-broadcast": submitBroadcast, "staff-shortcuts": submitShortcuts,
     };
 
-    return Object.freeze({ actions, forms, storeHtml, pageHtml, addButtonHtml, forget });
+    return Object.freeze({ actions, forms, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });
   }
 
   /** The screens below «فروشگاه», with their titles. */

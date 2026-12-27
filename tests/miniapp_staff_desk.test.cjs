@@ -86,19 +86,32 @@ test("the dashboard shows today against yesterday and opens tickets in the app o
   assert.ok(html.includes('data-path="/tickets"') && !html.includes("نسبت به دیروز"));
 });
 
-test("a shop owner sees today in the report", async () => {
-  const report = (body, url) => ({ status: 200, body: { period: url.split("period=")[1], total: 0, change_pct: -100, orders: 0, previous_orders: 2, renewals: 0,
-    previous_renewals: 0, days: [], methods: [{ label: HOSTILE, amount: 5 }] } });
+test("the report shows the panel's period, four figures and change", async () => {
+  const report = (body, url) => ({ status: 200, body: { period: url.split("period=")[1], change_pct: -34, revenue: 15110000, delivered: 25, orders: 42,
+    avg_order: 604400, new_users: 12, days: [], methods: [{ label: HOSTILE, amount: 5 }] } });
   const { env } = await boot({ persona: "reseller", overrides: [[/GET .*\/staff\/report/, report]] });
   await open(env, "finance");
   env.mini.app.ACTIONS["finance-tab"](trigger({ "data-tab": "report" }));
   await settle();
-  assert.ok(env.element("root").innerHTML.includes("▼ ۱۰۰٪ نسبت به هفتهٔ قبل"));
-  env.mini.app.ACTIONS["staff-period"]();
-  env.mini.app.ACTIONS["staff-period-pick"](trigger({ "data-id": "day" }));
+  let html = env.element("root").innerHTML;
+  assert.match(html, /is-danger">▼ ۳۴٪ نسبت به هفتهٔ قبل/);
+  assert.match(html, /data-tab="week" aria-pressed="true">۷ روز/);
+  for (const words of ["درآمد", "فروش تحویل‌شده", "از ۴۲ سفارش ثبت‌شده", "میانگین هر فروش", "کاربر جدید"]) assert.ok(html.includes(words), words);
+  env.mini.app.ACTIONS["staff-period"](trigger({ "data-tab": "month" }));
   await settle();
-  const html = env.element("root").innerHTML;
-  assert.ok(html.includes("▼ ۱۰۰٪ نسبت به دیروز") && !html.includes("<img src=x"));
+  html = env.element("root").innerHTML;
+  assert.match(html, /data-tab="month" aria-pressed="true"/);
+  assert.ok(html.includes("نسبت به ماه قبل") && html.includes("۳۰ روز اخیر") && !html.includes("<img src=x"));
+});
+
+test("the areas have the panel's tabs in its order, and «منتظر» counts all the waiting money work", async () => {
+  const desk = staffDesk({ pending: 29, delivery: 17, tickets: 5 });
+  const body = { stats: {}, can_review: true, can_tickets: true, ...desk, rights: { ...desk.rights, resellers: true }, today: null, shop: null };
+  const { env } = await boot({ overrides: [[/GET \/api\/mini\/ops/, () => ({ status: 200, body })]] });
+  const tabs = (html) => Array.from(html.matchAll(/data-tab="(\w+)" aria-pressed="\w+">([^<]*)(?:<span class="count" aria-hidden="true">([^<]*))?/g), ([, id, label, count]) => [id, label, count || ""]);
+  assert.deepEqual(tabs(await open(env, "customers")), [["users", "کاربران", ""], ["resellers", "نمایندگان", ""], ["support", "پشتیبانی", "۵"]]);
+  assert.deepEqual(tabs(await open(env, "finance"))[0], ["waiting", "منتظر", "۴۶"]);
+  assert.ok((await open(env, "home")).includes('class="head-count" aria-hidden="true">۳<'), "the bell counts its rows");
 });
 
 test("the desk list escapes text, pages with its cursor and switches tabs", async () => {
@@ -107,15 +120,17 @@ test("the desk list escapes text, pages with its cursor and switches tabs", asyn
   await settle();
   let html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
-  assert.match(html, /data-tab="waiting" aria-pressed="true"/);
+  assert.ok(html.includes("منتظر پاسخ") && html.includes('data-action="desk-filter"'));
   env.mini.app.ACTIONS["desk-more"]();
   env.mini.app.ACTIONS["desk-more"]();
   await settle();
   assert.ok(env.element("root").innerHTML.includes("قدیمی"));
+  env.mini.app.ACTIONS["desk-filter"]();
+  assert.match(env.element("sheet-body").innerHTML, /data-id="waiting" aria-pressed="true"/);
   env.mini.app.ACTIONS["desk-tab"]({ getAttribute: () => "answered" });
   await settle();
   html = env.element("root").innerHTML;
-  assert.ok(html.includes("تیکت پاسخ‌داده‌ای باز نیست") && /data-tab="answered" aria-pressed="true"/.test(html));
+  assert.ok(html.includes("تیکت پاسخ‌داده‌ای باز نیست") && html.includes("پاسخ‌داده‌شده"));
   env.mini.app.ACTIONS["desk-tab"]({ getAttribute: () => "<script>" });
   assert.deepEqual(deskReads(s), ["/api/mini/desk/tickets?tab=waiting", "/api/mini/desk/tickets?tab=waiting&before=10",
     "/api/mini/desk/tickets?tab=answered"]);

@@ -49,6 +49,29 @@ class BrandTintTests(unittest.TestCase):
                 with self.subTest(theme=theme, token=token):
                     self.assertNotEqual(before, after, f"{token} stays the default orange under a shop colour")
 
+    def test_the_words_have_the_panels_inks(self) -> None:
+        pairs = {"--ok": "--ok-text", "--warn": "--warn-fg", "--danger": "--destructive-fg", "--link": "--brand-fg", "--muted-fg": "--muted-fg"}
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:  # optional dependency in some environments
+            raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+            browser = _launch(playwright)
+            try:
+                page = browser.new_page()
+                for theme in ("dark", "light"):
+                    inks = []
+                    for sheet, tokens in ((SHEET, pairs), (SHEET.with_name("panel.css"), pairs.values())):
+                        probes = "".join(PROBE.format(index=i, token=token) for i, token in enumerate(tokens))
+                        page_file = Path(tmp) / f"{theme}-{sheet.stem}.html"
+                        page_file.write_text(PAGE.format(theme=theme, style="", sheet=sheet.as_uri(), probes=probes), encoding="utf-8")
+                        page.goto(page_file.as_uri())
+                        inks.append(dict(zip(pairs, page.evaluate(READ), strict=True)))
+                    with self.subTest(theme=theme):
+                        self.assertEqual(inks[0], inks[1])
+            finally:
+                browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -96,7 +96,7 @@ def _is_child() -> ColumnElement[bool]:
     )
 
 
-def _search_clause(raw: str) -> ColumnElement[bool] | None:
+def reseller_search_clause(raw: str) -> ColumnElement[bool] | None:
     person = bot_user_search_clause(raw)
     if person is None:
         return None
@@ -107,7 +107,7 @@ def _search_clause(raw: str) -> ColumnElement[bool] | None:
 
 def _conditions(wanted: ListFilter, oversold: Collection[int]) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
-    if (search := _search_clause(wanted.search)) is not None:
+    if (search := reseller_search_clause(wanted.search)) is not None:
         conditions.append(search)
     if wanted.color:
         conditions.append(color_filter_clause(None, wanted.color))
