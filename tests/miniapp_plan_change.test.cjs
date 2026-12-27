@@ -68,6 +68,15 @@ test("the shown amount and key are sent, and a way that was not offered buys not
   assert.deepEqual(posts, [{ service_id: 7, plan_id: 2, way: "fresh", amount: 371, request_key: "b".repeat(32) }]);
 });
 
+test("a window with nothing to choose says why", async () => {
+  const none = await boot({ change: { ...CHANGE, plans: [] } });
+  await none.act("plan-change");
+  assert.ok(none.sheet().includes("<p>پلن بزرگ‌تری برای این سرویس نیست.</p>"));
+  const off = await boot({ change: { ...CHANGE, wallet_pay_enabled: false } });
+  await off.act("plan-change");
+  assert.ok(off.sheet().includes("<p>پرداخت با کیف پول غیرفعال است.</p>"));
+});
+
 test("a repeat after a refusal keeps the same key", async () => {
   const { act, posts } = await boot({ buy: { status: 500, body: { detail: "x" } } });
   await act("plan-change");

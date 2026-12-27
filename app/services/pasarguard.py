@@ -53,6 +53,7 @@ async def _mutation_request(
 # Read/write keep the old 30 s ceiling so slow panel writes do not turn into
 # unknown outcomes; a dead link now fails at connect instead of after 30 s.
 PG_HTTP_TIMEOUT = httpx.Timeout(30.0, connect=10.0, pool=10.0)
+PG_CREDENTIALS_REFUSED_DETAIL = "could not validate credentials"
 PG_PROBE_TIMEOUT = httpx.Timeout(15.0, connect=10.0)
 # PasarGuard's uvicorn drops idle keep-alive sockets after 5 s; expiring ours
 # first avoids "server disconnected" on the next request.
@@ -83,6 +84,25 @@ def _remember_api_base(configured: str, api_base: str) -> None:
     if len(_discovered_api_bases) >= MAX_VALIDATED_TARGETS:
         _discovered_api_bases.clear()
     _discovered_api_bases[configured] = api_base
+
+
+def _json_object(response: httpx.Response) -> dict[str, Any]:
+    try:
+        body = response.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _names_an_admin(response: httpx.Response) -> bool:
+    """``GET /api/admin`` answered with the signed-in admin's record, which only the API does."""
+    return response.status_code == 200 and bool(str(_json_object(response).get("username") or "").strip())
+
+
+def _refuses_the_key(response: httpx.Response) -> bool:
+    """PasarGuard's own wording; a bare 401 is what any guarded service answers."""
+    detail = str(_json_object(response).get("detail") or "").strip().lower()
+    return response.status_code == 401 and detail == PG_CREDENTIALS_REFUSED_DETAIL
 
 
 def new_panel_http_client(base_url: str, *, timeout: httpx.Timeout = PG_HTTP_TIMEOUT) -> httpx.AsyncClient:
@@ -526,6 +546,8 @@ class PasarGuardClient:
                 # Keep empty so ensure_token fails closed instead of dialing SSRF targets
                 logger.error("Refusing unsafe PasarGuard base URL")
                 self.base_url = ""
+        # The address the API root is looked for under; ``use_base`` replaces it for a check before saving.
+        self._configured_base = self.settings.pg_base_url or self.base_url
         # Optional per-admin credentials (reseller shop) — never fall back to owner silently
         self._login_username = (username or "").strip() or None
         self._login_password = (password or "").replace("\r", "").strip() or None
@@ -610,6 +632,17 @@ class PasarGuardClient:
             _validated_targets[self.base_url] = known
         self._validated_base, self._validated_until = known
 
+    async def use_base(self, base: str) -> None:
+        """Point a client that sent nothing yet at an address that is not saved, so no secret reaches the saved one."""
+        self.base_url = self._configured_base = assert_safe_pg_base_url(base.rstrip("/"), resolve_dns=False)
+        self._api_base_resolved = False
+        old, self._client = self._client, new_panel_http_client(self.base_url)
+        await old.aclose()
+
+    def _base_candidates(self) -> list[str]:
+        configured = getattr(self, "_configured_base", None) or self.settings.pg_base_url or self.base_url
+        return pg_api_base_candidates(configured)
+
     async def _rebind_base(self, base: str) -> None:
         base = (base or "").rstrip("/")
         if not base or base == self.base_url:
@@ -634,12 +667,12 @@ class PasarGuardClient:
         await self._ensure_safe_target()
         if getattr(self, "_api_base_resolved", False):
             return
-        configured = self.settings.pg_base_url or self.base_url
-        candidates = pg_api_base_candidates(configured)
+        candidates = self._base_candidates()
         if len(candidates) <= 1:
             self._api_base_resolved = True
             return
         # Another client already found the API root: skip downloading openapi.json again.
+        configured = candidates[0]
         known = _discovered_api_bases.get(configured)
         if known in candidates:
             await self._rebind_base(known)
@@ -660,6 +693,33 @@ class PasarGuardClient:
             except Exception:
                 logger.debug("panel API base probe failed base=%s", base, exc_info=True)
                 continue
+        if getattr(self, "_api_key", None):
+            await self._find_api_base_with_key(configured, candidates)
+
+    async def _find_api_base_with_key(self, configured: str, candidates: list[str]) -> None:
+        """Find the API root by asking whose key this is: PasarGuard hides openapi.json by default.
+
+        Every candidate shares the configured origin, which gets the key anyway. Only the admin's own
+        record, or PasarGuard's refusal of the key, counts as an answer from the API.
+        """
+        for base in candidates:
+            try:
+                async with new_panel_http_client(base, timeout=PG_PROBE_TIMEOUT) as probe:
+                    answer = await panel_read_request(
+                        probe, "GET", "/api/admin", headers={"X-Api-Key": str(self._api_key)}
+                    )
+            except (httpx.HTTPError, TimeoutError, PasarGuardError):
+                logger.debug("panel API key probe failed base=%s", base, exc_info=True)
+                continue
+            if _names_an_admin(answer):
+                await self._rebind_base(base)
+                self._api_base_resolved = True
+                _remember_api_base(configured, base)
+                return
+            if _refuses_the_key(answer):
+                # Not remembered: the request that follows reports the refusal instead of a 404.
+                await self._rebind_base(base)
+                return
 
     async def ensure_token(self) -> str:
         if self._api_key:
@@ -714,7 +774,7 @@ class PasarGuardClient:
             {"grant_type": "password", "username": username, "password": password},
             {"username": username, "password": password},
         ]
-        candidates = pg_api_base_candidates(self.settings.pg_base_url or self.base_url)
+        candidates = self._base_candidates()
         # Prefer already-resolved base first
         if self.base_url:
             candidates = [self.base_url] + [c for c in candidates if c != self.base_url]

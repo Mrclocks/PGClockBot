@@ -43,7 +43,7 @@
       store.nodes && pageRow("وضعیت اتصال", "activity", "nodes", nodesWords(nodes)),
     ]) + switchesHtml("کلیدهای سریع", switches.filter((s) => s.group !== "payment"))
       + switchesHtml("روش‌های پرداخت", switches.filter((s) => s.group === "payment"));
-    return html || R.emptyHtml("بخشی از فروشگاه برای شما باز نیست.");
+    return html || R.emptyHtml("lock", "بخشی از فروشگاه برای شما باز نیست.");
   }
 
   /* ---------- plans ---------- */

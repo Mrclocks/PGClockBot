@@ -659,8 +659,8 @@
       ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 18)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
-        ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
-        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
+        ? R.emptyHtml(["search", "gray"], "سرویسی با این نام پیدا نشد.")
+        : R.emptyHtml("svc", "هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${R.icon("more", 18)}${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
@@ -740,7 +740,7 @@
     const head = viewHead("خرید سرویس");
     if (body) return head + body;
     if (!r.data.wallet_pay_enabled) {
-      return head + R.emptyHtml("پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
+      return head + R.emptyHtml("wallet", "پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
     }
     const plans = r.data.plans || [];
     const offers = r.data.custom_plans || [];
@@ -979,7 +979,7 @@
     const topups = can("topup") ? resource("topup") : null;
     return viewHead("حساب") + H.accountHtml({
       user: state.me.user, customer: customer(), features: features(), can,
-      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("هنوز تراکنشی ندارید.")),
+      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("coins", "هنوز تراکنشی ندارید.")),
       ordersCount: body ? null : r.data.orders_count,
       topupsHtml: topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "",
       cashbackHtml: cashbackHtml(), addHome: core.canAddToHomeScreen(),
@@ -1168,7 +1168,7 @@
     const body = settled(r, 4, "retry");
     if (body) return viewHead("گردونه شانس") + body;
     const card = R.wheelCardHtml(r.data, { titled: false });
-    return viewHead("گردونه شانس") + (card || R.emptyHtml("گردونه شانس الان فعال نیست."));
+    return viewHead("گردونه شانس") + (card || R.emptyHtml("wheel", "گردونه شانس الان فعال نیست."));
   }
 
   function ticketViewHtml() {
@@ -1381,7 +1381,7 @@
     state.renewChoices = { serviceId: id, data };
     setSheetBody(seq, data.wallet_pay_enabled
       ? R.renewChoicesHtml(data, id)
-      : R.emptyHtml("پرداخت با کیف پول غیرفعال است."));
+      : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
   }
 
   /** A category of the open renewal sheet, from the choices already loaded for that service. */
@@ -1438,7 +1438,7 @@
       const data = await core.api(`/api/mini/service/${id}/plan-change`);
       if (seq !== state.sheetSeq) return;
       state.planChange = { serviceId: id, plans: data.plans || [] };
-      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("پرداخت با کیف پول غیرفعال است."));
+      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
     } catch (err) {
       setSheetBody(seq, R.errorHtml(err.message));
     }
@@ -2479,7 +2479,7 @@
       if (res) {
         core.haptic("success");
         core.toast(res.message || "جایزه دریافت شد");
-        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code));
+        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code, reward.type === "discount_percent" ? reward.value : 0));
       }
       if (!res || reward.type === "wallet_credit" || reward.needs_service) await refreshAfterChange();
       if (state.view === "club") renderView();

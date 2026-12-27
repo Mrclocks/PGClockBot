@@ -56,7 +56,7 @@
 
   /** Every kind of waiting work, for the window behind the bell. */
   function allWorkHtml(ops) {
-    return listHtml("", workRowsHtml(ops), "منتظر شما") || R.emptyHtml("کاری منتظر شما نیست.");
+    return listHtml("", workRowsHtml(ops), "منتظر شما") || R.emptyHtml(["check", "green"], "کاری منتظر شما نیست.");
   }
 
   /** How many things wait for this person, for the bell. */
@@ -144,7 +144,7 @@
 
   function shortcutsGroupHtml(ops) {
     if (!ops.shortcuts) return "";
-    return rows.groupHtml("میان‌بر", shortcutsHtml(shortcuts(ops), "میان‌بر") || R.emptyHtml("میان‌بری انتخاب نشده است."), "", toolHtml("ویرایش", "staff-shortcuts", { iconName: "pencil" }));
+    return rows.groupHtml("میان‌بر", shortcutsHtml(shortcuts(ops), "میان‌بر") || R.emptyHtml("shortcut", "میان‌بری انتخاب نشده است."), "", toolHtml("ویرایش", "staff-shortcuts", { iconName: "pencil" }));
   }
 
   function homeHtml({ ops, capacity }) {
@@ -162,7 +162,7 @@
   /** ``mine``: the reseller's own account rows; the platform admin buys nothing here and has none. */
   function settingsHtml(ops, mine) {
     const own = listHtml("حساب من", (mine || []).map((row) => rowHtml({ ...row, action: "goto" })));
-    return own + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml(NO_PANEL);
+    return own + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml("gear", NO_PANEL);
   }
 
   root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, webPageHtml, settingsHtml });
