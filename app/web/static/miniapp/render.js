@@ -739,7 +739,7 @@
     const d = data || {};
     if (d.unavailable) return emptyHtml(d.unavailable);
     const suggested = renewSuggestionHtml(d.suggestion, serviceId);
-    if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId);
+    if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId) + planChangeEntryHtml(d, serviceId);
     const categories = (d.categories || []).filter((c) => (c.plans || []).length);
     const other = d.other || [];
     if (!d.current && !categories.length && !other.length) return emptyHtml("پلنی برای تمدید فعال نیست.");
@@ -747,7 +747,39 @@
     if (other.length) buttons.push(renewCategoryButton(serviceId, OTHER_CATEGORY, "سایر", other.length));
     return `${suggested}<p class="muted sm">پلن فعلی را تمدید کنید یا از دسته‌ها پلن دیگری انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       ${d.current ? `<div class="plan-list">${renewPlanButton(d.current, serviceId)}</div>` : ""}
-      <div class="plan-list">${buttons.join("")}</div>`;
+      <div class="plan-list">${buttons.join("")}</div>${planChangeEntryHtml(d, serviceId)}`;
+  }
+
+  /** The way to a dearer plan before the period ends; only when the server says this service may. */
+  function planChangeEntryHtml(d, serviceId) {
+    return d.plan_change
+      ? `<button type="button" class="btn ghost block" data-action="plan-change" data-id="${Number(serviceId) || 0}">${icon("swap", 18)}تغییر پلن همین حالا</button>`
+      : "";
+  }
+
+  function planChangeListHtml(data, serviceId) {
+    const plans = (data && data.plans) || [];
+    if (!plans.length) return emptyHtml("پلن بزرگ‌تری برای این سرویس نیست.");
+    const sid = Number(serviceId) || 0;
+    return `<p class="muted sm">قیمت‌ها برای تغییر از همین حالا هستند.</p>
+      <div class="plan-list">${plans.map((p) => `<button type="button" class="plan-option" data-action="plan-change-pick" data-id="${sid}" data-plan="${Number(p.id) || 0}">
+        <span class="plan-meta"><span class="plan-name"><strong>${esc(p.name)}</strong></span><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-price">${priceHtml({ price: p.from_amount })}</span>${icon("chevron", 16)}
+      </button>`).join("")}</div>`;
+  }
+
+  /** The ways to one plan, each with its result, its price and its own pay button. */
+  function planChangeWaysHtml(plan, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const pid = Number(plan.id) || 0;
+    const offers = plan.offers || [];
+    const ways = offers.map((offer, index) => groupHtml(offer.title, `<p class="sm">${esc(faDigits(offer.explanation))}</p>
+        ${previewWarningsHtml(offer.warnings)}
+        ${previewLinesHtml(offer.lines)}
+        <button type="button" class="btn block${index ? " ghost" : ""}" data-action="confirm-plan-change" data-id="${sid}" data-plan="${pid}" data-way="${esc(offer.way)}">${icon("check", 18)}<span>پرداخت ${moneyHtml(offer.amount)} از کیف پول</span></button>`));
+    return `<p><strong>${esc(plan.name)}</strong></p>${plan.note ? `<p class="muted sm">${esc(plan.note)}</p>` : ""}
+      ${ways.join("")}
+      <button type="button" class="btn ghost block" data-action="plan-change" data-id="${sid}">${icon("back", 18)}پلن‌های دیگر</button>`;
   }
 
   /** One category's plans; «سایر» is the plans without a category. Null when the key is unknown. */
@@ -1762,7 +1794,7 @@
     icon, badge, rowHtml, listHtml, groupHtml, moneyHtml, whoHtml, serviceState, timeLeft, serviceName, serviceRowHtml, serviceCardHtml,
     noteHtml, headHtml, headButtonHtml, tabsHtml, brandHeaderHtml, noticeBannerHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, planGroup, planTabs, planOptionsHtml, checkoutHtml, discountFormHtml, buyConfirmHtml, discountedCheckoutHtml,
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
-    validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml,
+    validServiceName, randomServiceName, giftFormHtml, renewChoicesHtml, renewCategoryHtml, planChangeListHtml, planChangeWaysHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewKindText, reviewSheetHtml, copyFactHtml, serviceRingsHtml, serviceStateHtml, noteHtml, dangerButtonHtml, rejectReasonsHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,

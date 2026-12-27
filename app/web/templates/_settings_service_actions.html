@@ -29,6 +29,10 @@
     <p class="ds-desc">سرویس از نو شروع می‌شود و حجم و زمان مانده منتقل نمی‌شود.</p>
   {% endcall %}
 
+  {% call ds_toggle_sec('تغییر پلن وسط دوره', 'مشتری پیش از پایان دوره به پلن گران‌تر می‌رود.', 's_plan_change_enabled', 'pc-enabled', is_on('plan_change_enabled'), sid='plan-change') %}
+    <p class="ds-desc">فقط تفاوت دو پلن گرفته می‌شود؛ یا دورهٔ تازه با کم شدن ارزش ماندهٔ سرویس.</p>
+  {% endcall %}
+
   {% call ds_toggle_sec('پیشنهاد پلن هنگام تمدید', 'هنگام تمدید، پلن مناسب مصرف مشتری پیشنهاد می‌شود.', 's_renewal_suggestion_enabled', 'rs-enabled', is_on('renewal_suggestion_enabled'), sid='renewal-suggestion') %}
     <p class="ds-desc">از روی مصرف، ارزان‌ترین پلن مناسب پیشنهاد می‌شود.</p>
   {% endcall %}
