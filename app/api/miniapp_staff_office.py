@@ -36,12 +36,12 @@ class ShortcutsBody(BaseModel):
 def register_miniapp_staff_office(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/staff/resellers")
     async def staff_resellers(
-        request: Request, sort: str = Query("", max_length=4), page: int = Query(1, ge=1, le=PAGE_MAX),
-        session: AsyncSession = Depends(get_db),
+        request: Request, q: str = Query("", max_length=128), sort: str = Query("", max_length=4),
+        page: int = Query(1, ge=1, le=PAGE_MAX), session: AsyncSession = Depends(get_db),
     ):
         who = await staff_member(session, request)
         async with staff_errors(session, "resellers"):
-            return _no_store(await resellers_page(session, who, sort=sort, page=page))
+            return _no_store(await resellers_page(session, who, sort=sort, page=page, search=q))
 
     @app.get("/api/mini/staff/resellers/{reseller_id}")
     async def staff_reseller(reseller_id: int, request: Request, session: AsyncSession = Depends(get_db)):

@@ -73,7 +73,7 @@ const test = (name, fn) => tests.push([name, fn]);
 test("everything written by people is escaped on every page and in every window", async () => {
   const { act, open, sheet } = await boot();
   for (const [view, windows] of Object.entries({
-    store: [], plans: [["staff-plan", 3], ["staff-plan-edit", 3]], gifts: [["staff-code", 5]], discounts: [["staff-discount", 6]],
+    settings: [], plans: [["staff-plan", 3], ["staff-plan-edit", 3]], gifts: [["staff-code", 5]], discounts: [["staff-discount", 6]],
     broadcasts: [["staff-broadcast", 7]], nodes: [],
   })) {
     assert.ok(isSafe(await open(view)), view);
@@ -117,21 +117,43 @@ test("the owner forgives the amount shown and removes a cap, each only after a y
   }
 });
 
-test("a node in trouble is written beside its row, and a silent panel does not hide the shop", async () => {
-  assert.ok((await (await boot()).open("store")).includes("۱ نود قطع"));
+test("a node in trouble is written beside its row, and a silent panel does not hide the settings", async () => {
+  assert.ok((await (await boot()).open("settings")).includes("۱ نود خطا"));
   const { open } = await boot({ pages: { nodes: null } });
-  const html = await open("store");
-  assert.ok(html.includes('data-view="nodes"') && !html.includes("نود قطع") && html.includes('data-code="mt"'));
+  const html = await open("settings");
+  assert.ok(html.includes('data-view="nodes"') && !html.includes("نود خطا") && html.includes('data-code="mt"'));
   assert.ok((await open("nodes")).includes("پاسخ نداد"));
+});
+
+test("the shop and the settings stand as in the panel: its groups, its words and the switches among the settings", async () => {
+  const { open } = await boot();
+  const store = await open("store");
+  const places = ["چیزی که می‌فروشید", "پلن‌ها", "پیام و تخفیف", "پیام گروهی", "تخفیف‌ها", "کد هدیه"].map((words) => store.indexOf(words));
+  assert.deepEqual(places, [...places].sort((a, b) => a - b));
+  assert.ok(places[0] >= 0 && store.includes("روشن") && !store.includes('data-action="staff-switch"') && !store.includes('data-view="nodes"'));
+  assert.ok((await open("settings")).includes('data-action="staff-switch"'));
+});
+
+test("a message says how many got it, and why it is not simply done", async () => {
+  const at = (extra) => ({ id: 1, text: "سلام", audience: "همه", status: "انجام شد", tone: "", active: false, total: 40, sent: 38, failed: 0, ...extra });
+  const later = new Date(Date.now() + 3600e3).toISOString();
+  const { open } = await boot({ pages: { broadcasts: { closed: "", segments: [], items: [
+    at({ failed: 2 }), at({ active: true, tone: "warn", status: "در صف ارسال" }), at({ active: true, tone: "warn", status: "در صف ارسال", send_after: later }), at({})] } } });
+  const html = await open("broadcasts");
+  assert.ok(html.includes("۴ پیام") && html.includes("۳۸/۴۰"));
+  assert.match(html, /badge is-danger">۲ ناموفق/);
+  assert.match(html, /badge is-warn">در صف ارسال/);
+  assert.match(html, /badge is-warn">زمان‌بندی‌شده/);
+  assert.ok(!html.includes("انجام شد"), "the usual end is not written");
 });
 
 test("a switch that closes something asks first, and says the value it wants", async () => {
   const refused = await boot({ confirm: false });
-  await refused.open("store");
+  await refused.open("settings");
   await refused.act("staff-switch", { "data-code": "mt" });
   assert.deepEqual([refused.asked, refused.posts()], [["بسته شود؟"], []]);
   const { open, act, asked, posts } = await boot();
-  await open("store");
+  await open("settings");
   await act("staff-switch", { "data-code": "tr" });
   assert.equal(asked.length, 0);
   assert.deepEqual(posts().map(([, url, body]) => [url, body.on]), [["/api/mini/staff/store/switches/tr", false]]);

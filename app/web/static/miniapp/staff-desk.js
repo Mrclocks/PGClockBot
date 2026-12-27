@@ -18,31 +18,32 @@
   const LISTS = {
     customers: {
       view: "customers", url: BASE + "customers", next: (list) => ({ page: list.page + 1 }), rows: P.customerRowsHtml,
-      search: "نام، آیدی، شماره…", icon: "users", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
+      search: "نام، آیدی، شماره یا لینک…", icon: "users", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
     },
     resellers: {
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
-      icon: "store", empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
+      search: "نام یا ربات", icon: "users", empty: "هنوز نماینده‌ای ندارید.", none: "نماینده‌ای پیدا نشد.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "store", empty: "هنوز زیرمجموعه‌ای ندارید." },
+    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید." },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
-      search: "نام یا مبلغ", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
+      search: "نام یا شماره", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
     },
     orders: {
       view: "finance", url: BASE + "orders", next: (list) => ({ before: lastId(list) }), rows: M.orderRowsHtml,
-      search: "نام یا شماره", icon: "shop", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
+      search: "نام، پلن یا شماره", icon: "cart", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
     },
     payments: {
       view: "finance", url: BASE + "payments", next: (list) => ({ before: lastId(list) }), rows: M.paymentRowsHtml,
-      search: "نام یا شماره", icon: "card", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
+      search: "نام، مبلغ یا شماره", icon: "card", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
     },
   };
 
   // The tabs of «مشتری‌ها» that show one of the lists.
   const PEOPLE_LISTS = { users: "customers", resellers: "resellers", children: "children" };
-  // Lists with an order to choose, and how their count reads.
-  const SORTED = { customers: "کاربر", resellers: "نماینده" };
+  // Lists with an order to choose, and how the count over each list reads.
+  const SORTED = new Set(["customers", "resellers"]);
+  const COUNTED = { customers: "کاربر", resellers: "نماینده", waiting: "رسید", orders: "سفارش", payments: "پرداخت" };
 
   function lastId(list) {
     const last = list.items[list.items.length - 1];
@@ -92,7 +93,9 @@
       try {
         const data = await core.api(spec.url + queryText({ q, ...list.picks, ...(more ? spec.next(list) : {}) }));
         next = {
-          status: "ready", data, page: Number(data.page) || 1, total: Number(data.total) || 0, has_more: !!data.has_more,
+          status: "ready", data, page: Number(data.page) || 1, has_more: !!data.has_more,
+          // A later page of a long list does not count it again.
+          total: more && data.total == null ? list.total : Number(data.total) || 0,
           items: more ? list.items.concat(data.items || []) : data.items || [],
         };
       } catch (err) {
@@ -113,8 +116,9 @@
       if (list.status === "error") return R.errorHtml(list.error, "staff-list-retry");
       if (!list.data) return R.loadingHtml(3);
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
-      const line = SORTED[name] ? P.countLineHtml(`${num(list.total)} ${SORTED[name]}`, pickLabel(list, "sorts", "sort"))
-        : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`) : "";
+      const order = SORTED.has(name) ? pickLabel(list, "sorts", "sort") : "";
+      const line = COUNTED[name]
+        ? rows.countLineHtml(`${num(list.total)} ${COUNTED[name]}`, order && rows.toolHtml(order, "staff-sort", { iconName: "sort" })) : "";
       if (!list.items.length) return R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
       return `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
@@ -154,18 +158,24 @@
       return (ops && ops.rights) || {};
     }
 
+    /** The panel's tabs, in its order. */
     function peopleTabs(ops) {
       return [
         rights().customers && { id: "users", label: "کاربران" },
-        ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
         rights().resellers && { id: "resellers", label: "نمایندگان" },
         ops.has_children && { id: "children", label: "زیرمجموعه‌ها" },
+        ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
       ].filter(Boolean);
     }
 
     function workOf(ops, key) {
       const row = (ops.work || []).find((item) => item.key === key);
       return row ? Number(row.count) || 0 : 0;
+    }
+
+    /** Everything that waits in «مالی», as the panel counts it: the receipts and what is done in the web panel. */
+    function moneyWork(ops) {
+      return (ops.work || []).reduce((sum, row) => sum + (row.key === "tickets" ? 0 : Number(row.count) || 0), 0);
     }
 
     /** The open tab when this person has it, else their first one. */
@@ -187,7 +197,7 @@
 
     function moneyTabs(ops) {
       return [
-        ops.can_review && { id: "waiting", label: "منتظر", count: workOf(ops, "pending") },
+        ops.can_review && { id: "waiting", label: "منتظر", count: moneyWork(ops) },
         rights().orders && { id: "orders", label: "سفارش‌ها" },
         rights().payments && { id: "payments", label: "پرداخت‌ها" },
         rights().report && { id: "report", label: "گزارش" },
@@ -221,8 +231,9 @@
     function reportHtml() {
       if (!desk.report) loadReport();
       const report = desk.report;
-      if (report.status === "error") return R.errorHtml(report.error, "staff-list-retry");
-      return report.data ? M.reportHtml(report.data) : R.loadingHtml(3);
+      const periods = rows.tabsHtml(M.PERIODS, desk.period, "staff-period", "بازهٔ زمانی");
+      if (report.status === "error") return periods + R.errorHtml(report.error, "staff-list-retry");
+      return periods + (report.data ? M.reportHtml(report.data) : R.loadingHtml(3));
     }
 
     async function loadReport() {
@@ -236,15 +247,11 @@
       if (desk.report === report && host.state.view === "finance" && desk.moneyTab === "report") host.render();
     }
 
-    function openPeriods() {
-      openWindow("staff-period", "بازهٔ گزارش", rows.choicesHtml("", M.PERIODS, desk.period, "staff-period-pick"), { reopen: openPeriods });
-    }
-
     function pickPeriod(id) {
       if (!M.PERIODS.some((p) => p.id === id)) return;
       desk.period = id;
-      host.closeSheet();
       loadReport();
+      host.render();
     }
 
     /* ---------- the filter and the order of the customers ---------- */
@@ -260,7 +267,7 @@
     function openSort() {
       const name = currentList();
       const { data } = listOf(name);
-      if (data && SORTED[name]) openWindow("staff-sort", name === "resellers" ? "ترتیب نمایندگان" : "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
+      if (data && SORTED.has(name)) openWindow("staff-sort", name === "resellers" ? "ترتیب نمایندگان" : "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
     }
 
     function pick(changes, name = "customers") {
@@ -821,8 +828,7 @@
       "staff-color-pick": (el) => pick({ only: "", color: pickOf(el) }),
       "staff-sort": () => openSort(),
       "staff-sort-pick": (el) => pick({ sort: pickOf(el) }, currentList()),
-      "staff-period": () => openPeriods(),
-      "staff-period-pick": (el) => pickPeriod(pickOf(el)),
+      "staff-period": (el) => pickPeriod(el.getAttribute("data-tab")),
       "staff-customer": (el) => openCustomer(idOf(el), opener()),
       "staff-customer-new": () => openNewCustomer(),
       "staff-orders-of": (el) => openOrdersOf(idOf(el), opener()),
@@ -901,7 +907,7 @@
     }
 
     return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
-      storeHtml: store.storeHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
+      storeHtml: store.storeHtml, settingsHtml: store.settingsHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
   }
 
   root.PGMini.createStaffDesk = createDesk;

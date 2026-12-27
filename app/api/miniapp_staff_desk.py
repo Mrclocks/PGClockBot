@@ -16,6 +16,7 @@ from app.api.miniapp_pages import _no_store
 from app.db.models import BotUser
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user
+from app.services.miniapp_customers import tag_customers
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.redact import user_safe_error
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
@@ -96,7 +97,9 @@ def register_miniapp_staff_desk(app: FastAPI, *, get_db) -> None:
     ):
         desk = await _desk(session, request)
         try:
-            return _no_store(await desk_tickets(session, desk, tab=tab, before_id=before))
+            page = await desk_tickets(session, desk, tab=tab, before_id=before)
+            await tag_customers(session, desk.user, mini_scope(request), page["items"])
+            return _no_store(page)
         except DeskError as exc:
             raise _desk_http_error(exc) from None
 

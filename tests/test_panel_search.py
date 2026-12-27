@@ -30,6 +30,11 @@ class PanelSearchScopeTests(unittest.TestCase):
     def test_owner_finds_card_to_card_settings_in_bot_settings(self) -> None:
         self.assertTrue(any(h.startswith("/settings?tab=") for h in hrefs(OWNER, "کارت")))
 
+    def test_the_assistant_is_found_under_settings(self) -> None:
+        hit = next(h for h in panel_search(OWNER, "دستیار هوشمند") if h.href == "/settings/assistant")
+        self.assertEqual(hit.where, "تنظیمات")
+        self.assertNotIn("/settings/assistant", hrefs(RESELLER, "دستیار هوشمند"))
+
     def test_payment_settings_open_their_page_in_the_finance_area(self) -> None:
         self.assertIn("/finance?tab=orders&settings=payment", hrefs(OWNER, "تأیید خودکار کارت"))
 

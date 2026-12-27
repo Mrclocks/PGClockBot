@@ -17,7 +17,7 @@
 
   function resellerRowsHtml(items) {
     return listHtml("", items.map((r) => rowHtml({
-      title: r.name, dir: "auto", tagsHtml: tagsHtml(r.tags), sub: r.plan, ...resellerNumber(r), word: r.state, wordTone: "danger",
+      title: r.name, dir: "auto", tagsHtml: tagsHtml(r.tags), sub: r.sub, ...resellerNumber(r),
       action: "staff-reseller", attrs: { id: Number(r.id) || 0 },
     })), "نمایندگان");
   }
