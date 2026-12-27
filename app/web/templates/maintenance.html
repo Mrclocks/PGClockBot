@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, act_label %}
 {% from "_settings_hub.html" import status_hub %}
-{% from "_ds.html" import ds_modal_head, ico, restart_progress, run_card %}
+{% from "_ds.html" import restart_progress %}
 {% from "_dial.html" import dial_css %}
 {% block title %}نگهداری سرور{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
@@ -18,17 +18,5 @@
 {%- endif %}
 {{ status_hub(groups) }}
 </div>
-{# «تعمیر نصب» after its confirm dialog: a small ring that follows it (run_card, repair-progress.js). #}
-<div class="ui-modal ds ds-dialog" id="modal-repair" hidden data-repair-action="{{ repair_path }}" data-repair-status="{{ repair_status_path }}">
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="repair-title">
-    {{ ds_modal_head('download', 'تعمیر نصب', 'repair-title') }}
-    <div class="ds-body">
-      {% set version_line %}نسخهٔ <bdi dir="ltr">v{{ app_version }}</bdi> دوباره نصب می‌شود{% endset %}
-      {{ run_card('repair', 'شروع تعمیر نصب…', meta=version_line) }}
-      <p class="ds-note" data-repair-note>{{ ico('info') }}<span>صفحه را نبندید؛ چند دقیقه طول می‌کشد.</span></p>
-    </div>
-  </div>
-</div>
-<script src="/static/repair-progress.js?v={{ asset_v('repair-progress.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% include "_repair_window.html" %}
 {% endblock %}

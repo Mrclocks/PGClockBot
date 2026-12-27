@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import empty_state %}
+{% from "macros.html" import empty_state, page_header %}
 {% from "_ds.html" import ds_sec, ds_toggle_sec %}
-{% from "_settings_hub.html" import settings_area_header %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% from "_share_card.html" import share_card %}
 {% block title %}دستیار هوشمند{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ settings_area_header(system_settings_groups('assistant'), 'assistant', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral') }}
+{{ page_header('spark', 'دستیار هوشمند', 'neutral', back='/panel-settings', back_label='تنظیمات') }}
 <div class="form-stack ds-page-form">
   <form method="post" action="/settings/assistant/switch">
     {{ csrf() }}
