@@ -22,6 +22,7 @@ from app.services.billing import (
     maybe_warn_low_balance,
 )
 from app.services.billing_alerts import (
+    LowBalance,
     claim_low_balance_warning,
     notify_low_balance,
     warn_band,
@@ -147,7 +148,7 @@ class PaygAlertsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             with patch(
                 "app.services.billing.payg_available_balance", AsyncMock(return_value=60_000)
             ):
-                self.assertEqual(await maybe_warn_low_balance(session, profile), (100_000, 60_000))
+                self.assertEqual(await maybe_warn_low_balance(session, profile), LowBalance(60_000, 100_000))
                 self.assertIsNone(await maybe_warn_low_balance(session, profile))
 
     async def test_platform_reseller_warns_reseller_and_platform_admins(self) -> None:
@@ -210,7 +211,7 @@ class PaygAlertsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             patch.object(billing_alerts, "_send", fake_send),
             patch.object(billing_alerts, "get_settings", return_value=settings),
         ):
-            await notify_low_balance(session, profile, 50_000, 40_000)
+            await notify_low_balance(session, profile, LowBalance(40_000, 50_000))
         return sent
 
 

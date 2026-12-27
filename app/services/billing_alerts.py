@@ -305,25 +305,36 @@ def _tick_issue_card(profile: ResellerProfile, issue: TickIssue) -> NoticeCard:
     )
 
 
-def _balance_rows(level: int, balance: int) -> list[NoticeRow]:
-    return [
-        NoticeRow("💰", "موجودی فعلی", format_toman(balance)),
-        NoticeRow("📉", "حد هشدار", f"کمتر از {format_toman(level)}"),
-    ]
+@dataclass(frozen=True, slots=True)
+class LowBalance:
+    """What a low balance warning says: the amount level reached and the time left, whichever is known."""
+
+    balance: int
+    level: int | None = None
+    time_left: str | None = None
 
 
-def _reseller_card(level: int, balance: int) -> NoticeCard:
+def _balance_rows(low: LowBalance) -> list[NoticeRow]:
+    rows = [NoticeRow("💰", "موجودی فعلی", format_toman(low.balance))]
+    if low.time_left is not None:
+        rows.append(NoticeRow("⏳", "با مصرف فعلی می‌ماند", low.time_left))
+    if low.level is not None:
+        rows.append(NoticeRow("📉", "حد هشدار", f"کمتر از {format_toman(low.level)}"))
+    return rows
+
+
+def _reseller_card(low: LowBalance) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی کیف پول شما رو به اتمام است",
-        _balance_rows(level, balance),
+        _balance_rows(low),
         notes=["مصرف PAYG از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."],
     )
 
 
-def _owner_card(profile: ResellerProfile, level: int, balance: int) -> NoticeCard:
+def _owner_card(profile: ResellerProfile, low: LowBalance) -> NoticeCard:
     return NoticeCard(
         "⚠️ موجودی نماینده PAYG کم است",
-        [reseller_row(profile), *_balance_rows(level, balance)],
+        [reseller_row(profile), *_balance_rows(low)],
         notes=["در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."],
     )
 
@@ -362,22 +373,17 @@ async def notify_reseller(
     return await _send_card(session, shop_id, [chat_id], card, markup=markup or _billing_markup()) > 0
 
 
-async def notify_low_balance(
-    session: AsyncSession,
-    profile: ResellerProfile,
-    level: int,
-    balance: int,
-) -> None:
+async def notify_low_balance(session: AsyncSession, profile: ResellerProfile, low: LowBalance) -> None:
     """Send the warning to the reseller and to the admin who owns the reseller."""
     reseller = await session.get(BotUser, int(profile.user_id))
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     if reseller_tid is not None:
         await _send_card(
-            session, int(profile.user_id), [reseller_tid], _reseller_card(level, balance), markup=_billing_markup()
+            session, int(profile.user_id), [reseller_tid], _reseller_card(low), markup=_billing_markup()
         )
     await _send_card(
-        session, owner_shop_id, owner_chat_ids, _owner_card(profile, level, balance),
+        session, owner_shop_id, owner_chat_ids, _owner_card(profile, low),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
 

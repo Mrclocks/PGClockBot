@@ -16,12 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerBillingRate, ResellerBillingTransaction, ResellerPlan, ResellerProfile, Setting, UsageRateMark
 from app.services.payg_pricing import PaygPriceError, assert_billable_rates, child_plan_id_of, rates_from_plan
+from app.services.payg_runway import claim_runway_warning, runway_of, warn_levels
 from app.services.shop_closing_errors import CLOSING_KEY
 from app.services.shop_payg_prices import shop_prices
 from app.services.shop_credit import shop_credit_limit, shop_standing_limit
 from app.services.billing_alerts import (
     PANEL_TICK_ISSUES,
     HeldUsage,
+    LowBalance,
     TickIssue,
     announce_usage_held,
     claim_low_balance_warning,
@@ -1294,16 +1296,20 @@ async def _report_usage_held(
         await rollback_quiet(session)
 
 
-async def maybe_warn_low_balance(
-    session: AsyncSession,
-    profile: ResellerProfile,
-) -> tuple[int, int] | None:
-    """Return ``(level, balance)`` once per warning level the balance falls to."""
+async def maybe_warn_low_balance(session: AsyncSession, profile: ResellerProfile) -> LowBalance | None:
+    """What to warn about now, once per amount and once per time left the balance falls to.
+
+    One notice covers both, so a shop that crosses an amount and a time in the same tick reads one message.
+    """
     if not is_payg(profile):
         return None
     balance = await payg_available_balance(session, profile)
     level = await claim_low_balance_warning(session, profile, balance)
-    return None if level is None else (level, balance)
+    runway = await runway_of(session, int(profile.user_id), balance) if await shop_bills_usage(session, profile) else None
+    is_running_out = await claim_runway_warning(session, profile, runway, await warn_levels(session))
+    if level is None and not is_running_out:
+        return None
+    return LowBalance(balance, level, runway.text if runway is not None else None)
 
 
 async def _report_tick_issue_safely(
@@ -1427,7 +1433,7 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
                 warning = await maybe_warn_low_balance(session, profile)
                 if warning is not None:
                     try:
-                        await notify_low_balance(session, profile, *warning)
+                        await notify_low_balance(session, profile, warning)
                     except Exception:
                         logger.warning(
                             "low balance notify failed reseller=%s", profile.user_id, exc_info=True

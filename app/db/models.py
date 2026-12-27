@@ -1766,6 +1766,8 @@ class ResellerProfile(Base):
     )
     # Deepest low-balance level already announced (toman); NULL while above every level.
     billing_low_warned_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Fewest hours of balance left already announced (``payg_runway``); NULL while it lasts longer.
+    billing_warned_hours: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Last billing problem announced to the owner (see billing_alerts.TickIssue); NULL when healthy.
     billing_tick_issue: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     # PAYG empty-balance suspension (admin + users cut until topup)
@@ -1820,6 +1822,7 @@ class ResellerBillingTransaction(Base):
     __tablename__ = "reseller_billing_transactions"
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_reseller_billing_idempotency"),
+        Index("ix_reseller_billing_tx_shop_time", "reseller_user_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
