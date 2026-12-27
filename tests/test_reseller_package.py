@@ -109,7 +109,7 @@ class PackageOfferTests(ResellerPackageTestCase):
         self.assertEqual(by_id[SILVER].invoice["total"], 200_000)
         self.assertEqual(by_id[GOLD_PERMS].blocked, NEEDS_SUPPORT, "different permissions need the admin")
         self.assertEqual(by_id[OTHER_ROLE].blocked, NEEDS_SUPPORT, "a different panel role needs the admin")
-        self.assertIsNotNone(by_id[PAYG].blocked)
+        self.assertNotIn(PAYG, by_id, "a plan paid by usage has no period to buy")
         self.assertEqual(by_id[TINY].relation, RELATION_DOWNGRADE)
         self.assertIn("8 کاربر", by_id[TINY].blocked, "8 users do not fit a 5-user package")
 
