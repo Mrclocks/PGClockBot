@@ -1,16 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, empty_state %}
-{% from "_ds.html" import ico, ds_modal, ds_foot, ds_sec, item_row, item_table %}
+{% from "_ds.html" import ico, item_row, item_table %}
+{% from "_plan_change.html" import plan_window %}
 {% block title %}تغییر پلن{% endblock %}
-
-{# One choice of a window: its name, one line on what it does, and the price or balance in front. #}
-{% macro choice(value, icon_name, title, text, amount=none, show_when='') -%}
-<button type="button" class="ds-type" role="radio" data-value="{{ value }}"{% if show_when %} data-ds-show-when="{{ show_when }}"{% endif %}>
-  <span class="ds-type-ico" aria-hidden="true">{{ ico(icon_name) }}</span>
-  <span class="ds-type-copy"><strong>{{ title }}{% if amount is not none %} · {{ (amount | money) ~ '\u00a0تومان' if amount else 'بدون هزینه' }}{% endif %}</strong><small>{{ text }}</small></span>
-  <span class="ds-radio" aria-hidden="true"></span>
-</button>
-{%- endmacro %}
 
 {% block content %}
 <div class="ds ds-settings">
@@ -43,35 +35,13 @@
 </div>
 
 {% for one in view.choices if not one.blocked %}
-{% set pid = one.plan.id %}
 {% set first = one.ways[0] %}
-{% set first_payment = 'free' if not first.amount else ('invoice' if has_telegram and first.may_be_invoiced else 'wallet') %}
-{% call ds_modal('modal-package-' ~ pid, 'payments', one.plan.name) %}
-<form method="post" action="/resellers/{{ user.id }}/package" class="form-stack ds-body">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="plan_id" value="{{ pid }}">
-  <input type="hidden" name="generation" value="{{ view.generation }}">
-  <input type="hidden" name="way" id="package-way-{{ pid }}" value="{{ first.way }}">
-  <input type="hidden" name="payment" id="package-pay-{{ pid }}" value="{{ first_payment }}">
-  {% for way in one.ways %}<input type="hidden" name="amount_{{ way.way }}" value="{{ way.amount }}">{% endfor %}
-  {% call ds_sec('زمان تغییر') %}
-  <div class="ds-types" role="radiogroup" aria-label="زمان تغییر" data-ds-choice data-ds-target="#package-way-{{ pid }}">
-    {% for way in one.ways %}{{ choice(way.way, {'difference': 'pulse', 'fresh': 'plus', 'renew': 'refresh'}[way.way], way.title, way.explanation, way.amount) }}{% endfor %}
-  </div>
-  {% endcall %}
-  {% call ds_sec('پرداخت') %}
-  <div class="ds-types" role="radiogroup" aria-label="پرداخت" data-ds-choice data-ds-target="#package-pay-{{ pid }}">
-    {% if has_telegram and one.ways | selectattr('may_be_invoiced') | list %}
-    {{ choice('invoice', 'send', 'ارسال صورت‌حساب', 'با دکمهٔ پرداخت به تلگرام نماینده می‌رود؛ پلن بعد از پرداخت عوض می‌شود.') }}
-    {% endif %}
-    {{ choice('wallet', 'wallet', 'کسر از کیف پول', 'همین حالا کم می‌شود؛ موجودی ' ~ (wallet | money) ~ ' تومان.') }}
-    {{ choice('free', 'gift', 'رایگان', 'همین حالا عوض می‌شود و پولی گرفته نمی‌شود.') }}
-  </div>
+{% set has_invoice = has_telegram and one.ways | selectattr('may_be_invoiced') | list %}
+{% call plan_window(one.plan, one.ways, '/resellers/' ~ user.id ~ '/package', csrf_token, {'generation': view.generation},
+  ['invoice', 'wallet'] if has_invoice else ['wallet'],
+  'free' if not first.amount else ('invoice' if has_telegram and first.may_be_invoiced else 'wallet'), wallet, 'نماینده') %}
   {% if not has_telegram %}<small class="muted">نماینده به تلگرام وصل نیست و صورت‌حساب نمی‌گیرد.</small>{% endif %}
-  {% endcall %}
   {% if one.changes_rights %}<div class="ds-note" data-tone="warn" role="note">{{ ico('shield-alert') }}<span>دسترسی‌ها و نقش نماینده هم مطابق این پلن می‌شود.</span></div>{% endif %}
-  {{ ds_foot('تغییر پلن') }}
-</form>
 {% endcall %}
 {% endfor %}
 </div>

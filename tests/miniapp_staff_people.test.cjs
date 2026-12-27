@@ -14,7 +14,7 @@ const card = (over) => ({
 });
 const service = {
   id: 9, username: "svc_9", plan_name: HOSTILE, plan_days: 30, status: "active", customer: { id: 5, name: HOSTILE }, hold: null,
-  subscription_url: "javascript:alert(1)", rights: { renew: true, change: true, hold: true, release: false },
+  subscription_url: "javascript:alert(1)", rights: { renew: true, change: true, plan: true, hold: true, release: false },
 };
 const payment = { id: 20, name: HOSTILE, customer_id: 5, tags: [], amount: 500, subject: HOSTILE, status: "تأییدشده", tone: "", method: "کارت", can_void: true, is_topup: false, note: HOSTILE };
 const people = (items, over) => ({
@@ -131,6 +131,39 @@ test("a wallet change whose answer was lost is sent again with the same key; a n
   type(env, "reason", "هدیه");
   await submit(env, "staff-purse");
   assert.notEqual(posts(calls)[2][2].key, first.key);
+});
+
+test("a service or a representative with no other plan is told so", async () => {
+  const { env } = await boot();
+  assert.ok(env.mini.people.planListHtml({ plans: [] }, 9).includes("<p>پلن دیگری برای این سرویس نیست.</p>"));
+  assert.ok(env.mini.render.resellerPlansHtml([]).includes("<p>پلن دیگری برای تغییر نیست.</p>"));
+});
+
+test("a plan change shows the prices of the server, asks for the reason and sends the chosen payment", async () => {
+  const ways = [{ way: "difference", title: "ارتقا", text: HOSTILE, amount: 300, payments: ["invoice", "wallet", "free"], lines: [], warnings: [] }];
+  const plans = { wallet: 900, plans: [{ id: 2, name: HOSTILE, days: 30, gigabytes: 50, from_amount: 300, ways }] };
+  const { env, calls, act } = await boot({ overrides: [
+    [/GET .*\/services\/9\/plans/, () => ({ status: 200, body: plans })],
+    [/POST .*\/services\/9\/plan$/, () => ({ status: 200, body: { changed: true, message: "شد" } })],
+  ] });
+  const html = () => env.element("sheet-body").innerHTML;
+  await act("staff-service", { "data-id": 9 });
+  assert.ok(html().includes('data-action="staff-moves"'));
+  await act("staff-moves", { "data-id": 9 });
+  assert.ok(isSafe(html()) && html().includes('data-action="staff-move-pick"'));
+  await act("staff-move-pick", { "data-id": 9, "data-plan": 2 });
+  assert.ok(isSafe(html()) && html().includes('data-action="staff-move-way"'));
+  await act("staff-move-way", { "data-id": 9, "data-plan": 2, "data-way": "difference" });
+  assert.ok(isSafe(html()) && html().includes("ارسال صورت‌حساب"));
+  env.mini.app.ACTIONS["staff-mode"](trigger({ "data-tab": "wallet", "data-mode": "wallet" }));
+  await submit(env, "staff-move");
+  assert.equal(posts(calls).length, 0, "nothing is sent without a reason");
+  type(env, "reason", "درخواست");
+  await submit(env, "staff-move");
+  const { key, ...body } = posts(calls)[0][2];
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.deepEqual(body, { plan_id: 2, way: "difference", payment: "wallet", amount: 300, reason: "درخواست" });
+  assert.equal(env.mini.app.state.sheet.kind, "staff-service");
 });
 
 test("when the panel never answered the server, its words are shown and the service is read again before a repeat", async () => {

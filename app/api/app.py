@@ -1548,6 +1548,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_delivery_failure_pages(app, require_orders=require_perm("orders"), get_db=get_db)
     from app.api.user_link_search_pages import register_user_link_search_pages
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
+    from app.api.customer_plan_pages import register_customer_plan_pages
+    register_customer_plan_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_owner_link_pages import register_reseller_owner_link_pages

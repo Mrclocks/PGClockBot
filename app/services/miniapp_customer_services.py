@@ -33,6 +33,7 @@ from app.services.service_hold_access import may_hold_services
 from app.services.service_holds import hold_service, release_service, staff_hold_rows
 from app.services.staff_action_claims import ClaimedAction, run_once
 from app.services.staff_audit import actor_from_staff
+from app.services.staff_plan_change import PlanChoice, StaffChangeView, change_customer_plan, staff_change_view
 from app.services.users_quick import can_quick_renew, quick_renew_user
 
 SERVICE_NOT_FOUND = "سرویس پیدا نشد"
@@ -91,6 +92,7 @@ async def service_view(session: AsyncSession, who: MiniStaff, service_id: int) -
         "rights": {
             "renew": may_update and is_live and hold is None and can_quick_renew(service),
             "change": may_update and is_live and hold is None,
+            "plan": may_update and is_live and hold is None and (service.remark or "").strip() != "linked",
             "hold": may_hold and is_live and hold is None,
             "release": bool(hold and hold.releasable),
         },
@@ -160,6 +162,22 @@ async def change_service(
     if done:
         await notify_customers(session, [target], action="service_extend", reason=why)
     return done
+
+
+async def service_plans(session: AsyncSession, who: MiniStaff, service_id: int) -> StaffChangeView:
+    """The plans this service can move to, with the ways and the payments this staff member may choose."""
+    staff = await panel_staff(session, who)
+    service, customer = await shop_service(session, who, staff, service_id)
+    return await staff_change_view(session, staff, customer=customer, service=service, shop_id=who.shop_id)
+
+
+async def change_plan(session: AsyncSession, who: MiniStaff, service_id: int, choice: PlanChoice, *, reason: str) -> str:
+    """Move the service to another plan; returns what was done, the same sentence as the web panel's."""
+    staff = await panel_staff(session, who)
+    service, customer = await shop_service(session, who, staff, service_id)
+    return await change_customer_plan(
+        session, staff, customer=customer, service=service, shop_id=who.shop_id, choice=choice, reason=reason,
+    )
 
 
 async def switch_service(session: AsyncSession, who: MiniStaff, service_id: int, *, on: bool, reason: str) -> None:

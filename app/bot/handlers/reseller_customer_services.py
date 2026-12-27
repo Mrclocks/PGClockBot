@@ -156,6 +156,7 @@ def _service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
             text="🔄 تمدید مدیریتی",
             callback_data=f"{PREFIX}:svcrenew:{ids}",
         ),
+        InlineKeyboardButton(text="🔀 تغییر پلن", callback_data=f"spc:s:l:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"{PREFIX}:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"{PREFIX}:svcdelask:{ids}"),
     ]

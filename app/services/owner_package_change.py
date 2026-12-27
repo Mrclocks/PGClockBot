@@ -22,7 +22,7 @@ from app.services.formatting import format_number
 from app.services.hand_added import NONE_ADDED, HandAdded, hand_added_in, with_added
 from app.services.numbers import to_fa_digits
 from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
-from app.services.package_changes import open_change
+from app.services.package_changes import WAY_RENEW, open_change
 from app.services.package_offers import (
     WAY_DIFFERENCE,
     WAY_FRESH,
@@ -72,7 +72,6 @@ from app.services.switched_off import ADMIN_OFF
 
 logger = logging.getLogger(__name__)
 
-WAY_RENEW = "renew"
 OWNER_WAYS = (WAY_DIFFERENCE, WAY_FRESH, WAY_RENEW)
 
 OWNER_ONLY = "پلن نماینده را فقط مالک عوض می‌کند"

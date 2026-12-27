@@ -64,6 +64,11 @@ class RenewBody(_Body):
     pass
 
 
+class MoveBody(_Body):
+    plan_id: StrictInt = Field(gt=0, le=ID_MAX)
+    amount: StrictInt = Field(ge=0, le=ID_MAX)
+
+
 class UpgradeBody(_Body):
     plan_id: StrictInt = Field(gt=0, le=ID_MAX)
     way: StrictStr = Field(pattern="^(difference|fresh)$")
@@ -124,6 +129,22 @@ def _register_next_period(app: FastAPI, *, get_db) -> None:
         return await _done(session, user, "پلن دورهٔ بعد لغو شد")
 
 
+def _register_move(app: FastAPI, *, get_db) -> None:
+    @app.post("/api/mini/reseller/move")
+    async def mini_reseller_move(body: MoveBody, request: Request, session: AsyncSession = Depends(get_db)):
+        """Another plan from now on: its period starts today, or only its capacity when it has no time."""
+        user, profile = await _owner_context(session, request)
+        try:
+            result = await renew_package(
+                session, owner=user, profile=profile, plan_id=body.plan_id, generation=body.generation,
+                agreed_amount=body.amount,
+            )
+        except ValueError as exc:
+            raise await _refused(session, exc) from None
+        warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
+        return await _done(session, user, f"پلن شما «{result['plan_name']}» شد. {renewal_effect(result)}{warnings}")
+
+
 def _register_usage(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/reseller/usage")
     async def mini_reseller_usage(request: Request, session: AsyncSession = Depends(get_db)):
@@ -147,6 +168,7 @@ def _register_usage(app: FastAPI, *, get_db) -> None:
 
 def register_miniapp_reseller(app: FastAPI, *, get_db) -> None:
     _register_next_period(app, get_db=get_db)
+    _register_move(app, get_db=get_db)
     _register_usage(app, get_db=get_db)
 
     @app.get("/api/mini/reseller/subscription")

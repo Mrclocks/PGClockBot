@@ -3224,11 +3224,12 @@ async def renew_service_with_plan(
     request_key: str | None = None,
     expected_price: int | None = None,
     expected_terms: dict | None = None,
+    free: bool = False,
 ) -> Order:
     """Create a pending renewal order. Caller shows pay_methods (or uses pay_with_wallet).
 
     ``expected_terms`` are the terms the buyer's preview showed: an order is frozen only on those,
-    so a plan, category or template change since the preview asks for a new one.
+    so a plan, category or template change since the preview asks for a new one. ``free`` is a renewal staff give away.
     """
     from app.services.service_renewals import PREVIEW_STALE, validate_renewal_selection
 
@@ -3254,7 +3255,7 @@ async def renew_service_with_plan(
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
-        amount=quote.price,
+        amount=0 if free else quote.price,
         status=OrderStatus.PENDING.value,
         note=f"renew:{service.id}",
         service_id=service.id,
@@ -3276,7 +3277,8 @@ async def renew_service_with_plan(
             if (existing.user_id, existing.service_id, existing.plan_id, existing.reseller_id) != (user_id, service.id, plan.id, shop_rid):
                 raise ValueError("درخواست تمدید نامعتبر است") from None
             return existing
-    await apply_automatic_discounts(session, order)
+    if not free:
+        await apply_automatic_discounts(session, order)
     if commit:
         await session.commit()
         await session.refresh(order)
