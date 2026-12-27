@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from app.bot.handlers import first_prices_bot as screen
 from app.bot.handlers import make_reseller_plan as flow
 from app.bot.keyboards import reseller_app_review
-from app.db.models import BotUser, ResellerApplication, ResellerPlan, Role
+from app.db.models import BotUser, ResellerApplication, ResellerPlan, ResellerProfile, Role, ShopPaygPrice
 from app.services.resellers import approve_application, format_credentials_message
 from app.services.shop_payg_prices import FirstPrices, ShopPrices, plans_by_price, price_history, shop_prices
 from tests.test_reseller_approve_idempotent import ApproveIdempotentTests
@@ -69,6 +69,16 @@ class ApprovalTests(_RequestCase):
         creds = await self.approve(None)
         self.assertTrue((await self.prices()).is_empty)
         self.assertIn("هر گیگ: 1٬000", format_credentials_message(creds).replace("\u200f", ""))
+
+
+    async def test_a_shop_that_opens_again_reads_the_own_price_it_kept(self) -> None:
+        async with self.Session() as session:
+            session.add(ResellerProfile(user_id=APPLICANT, is_active=False))
+            session.add(ShopPaygPrice(shop_id=APPLICANT, price_per_gb=700, changed_by="owner"))
+            await session.commit()
+        creds = await self.approve(None)
+        self.assertEqual(await self.prices(), ShopPrices(700))
+        self.assertIn("هر گیگ: 700", format_credentials_message(creds).replace("\u200f", ""))
 
 
 class WebApprovalTests(_RequestCase):
