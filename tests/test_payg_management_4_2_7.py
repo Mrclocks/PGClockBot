@@ -145,7 +145,7 @@ class SettingsPaygUiTests(unittest.TestCase):
         from app.services.users import SETTINGS_DOMAIN_REDIRECTS
 
         self.assertIn("billing", SETTINGS_DOMAIN_REDIRECTS)
-        self.assertIn("/finance", SETTINGS_DOMAIN_REDIRECTS["billing"])
+        self.assertIn("/resellers/settings", SETTINGS_DOMAIN_REDIRECTS["billing"])
 
 
 class VpnLabelRemovalTests(unittest.TestCase):
