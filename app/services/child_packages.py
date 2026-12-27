@@ -94,6 +94,14 @@ class PackageList:
     holders: dict[int, int] = field(default_factory=dict)
 
 
+def values_of(package: ChildPackage) -> PackageValues:
+    """The package as the form holds it; groups and permissions stay as they are."""
+    return PackageValues(
+        name=package.name, gb=int(package.gb), users=int(package.users), duration_days=int(package.duration_days),
+        price=int(package.price), description=package.description or "", category_id=package.category_id,
+    )
+
+
 async def own_profile(session: AsyncSession, staff: Mapping[str, Any] | None) -> ResellerProfile:
     """The signed-in level-1 representative's shop; everybody else is refused."""
     if not staff_may_manage_children(staff):

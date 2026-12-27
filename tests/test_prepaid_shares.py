@@ -27,6 +27,7 @@ from app.db.models import (
 from app.services import representative_desk as desk
 from app.services.billing import GB, tick_reseller_usage
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal
+from app.services.child_packages import PackageValues, save_package
 from app.services.payg_gate import quote_shop_change
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.payg_reconcile import sweep_stale_pending
@@ -275,6 +276,26 @@ class EarlierChildTests(PrepaidCase):
         self.assertEqual((await self.offer(child), self.panel.gb("old")), (30, 30))
         await self.give(child.principal_id, 40, 10_000)
         self.assertEqual((self.panel.gb("old"), await self.balance()), (40, 90_000))
+
+    async def test_a_renewal_costs_exactly_what_its_window_showed(self) -> None:
+        child = await self.earlier_child(gb=30)
+        await self.give(child.principal_id, 30, 0)
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            package = await save_package(session, staff, PackageValues(name="ten", gb=10, duration_days=30))
+            family = await desk.managed_family(session, staff, child.principal_id)
+            card = await desk.child_card(session, family)
+            shown = desk.renewal_price(await desk.offer_for(session, staff, family), card, package)
+        for wrong in (None, shown - RATE):
+            with self.assertRaises(ShareError):
+                await self.renew(child, package.id, wrong)
+        await self.renew(child, package.id, shown)
+        self.assertEqual((self.panel.gb("old"), START - await self.balance()), (40, shown))
+
+    async def renew(self, child: Member, package_id: int, paid: int | None) -> None:
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            await desk.renew(session, staff, child.principal_id, package_id=package_id, generation=0, expected_amount=paid)
 
     async def test_giving_volume_is_not_a_way_to_get_it_free(self) -> None:
         child = await self.earlier_child(billing_mode="payg", gb=None, used_gb=5)

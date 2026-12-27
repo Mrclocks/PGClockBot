@@ -7,7 +7,7 @@
   const { esc, num } = core;
   const { rowHtml, listHtml } = rows;
 
-  const BASE = "/api/mini/staff/children";
+  const BASE = "/api/mini/staff/";
   const DAYS_MAX = 3650;
   const size = (gb) => (gb ? `${num(gb)} گیگ` : "نامحدود");
   const people = (users) => (users ? `${num(users)} کاربر` : "نامحدود");
@@ -27,7 +27,9 @@
     return listHtml("", [
       R.copyFactHtml("نام کاربری", c.username),
       rowHtml({ title: "حجم", value: c.is_payg ? "به‌اندازهٔ مصرف" : size(c.gigabytes), fact: true, ...go("staff-child-share") }),
+      c.period > 0 && rowHtml({ title: "فقط این دوره", value: size(c.period), fact: true, ...go("staff-child-share") }),
       rowHtml({ title: "سقف کاربر", value: people(c.users), fact: true, ...go("staff-child-share") }),
+      c.plan && rowHtml({ title: "پلن", valueHtml: `<bdi dir="auto">${esc(c.plan)}</bdi>`, fact: true }),
       rowHtml({ title: "پایان زمان", value: c.ends_at ? core.formatDate(c.ends_at) : "با پلن شما", fact: true, ...go("staff-child-end", c.in_family) }),
       c.groups.length && rowHtml({ title: "گروه‌ها", value: `${num(c.groups.filter((g) => g.on).length)} از ${num(c.groups.length)}`, fact: true, ...go("staff-child-groups") }),
       c.permissions.length && rowHtml({ title: "دسترسی‌ها", value: `${num(chosen(c.permissions).length)} از ${num(allPermissions(c.permissions).length)}`, fact: true, ...go("staff-child-perms") }),
@@ -39,6 +41,7 @@
   function cardHtml(c) {
     const button = (action, icon, label, tone = "ghost") => P.buttonHtml(action, c.id, icon, label, tone);
     const buttons = [
+      c.in_family && c.plans.length > 0 && button("staff-child-renew", "refresh", "تمدید"),
       c.unsold > 0 && button("staff-child-back", "undo", "پس گرفتن حجم"),
       c.is_on && button("staff-child-login", "key", "رمز تازه"),
       c.is_on ? button("staff-child-switch", "power", "غیرفعال کردن", "is-soft-danger") : button("staff-child-switch", "power", "فعال کردن"),
@@ -58,8 +61,9 @@
     return offer.price ? `هر گیگ تازه ${core.money(offer.price)}، همان لحظه از کیف پول شما. برگشت ندارد.` : "پلن شما قیمت جدا برای هر گیگ ندارد؛ حجم را نمی‌شود بیشتر کرد.";
   }
 
-  function volumeFieldsHtml(draft, room, offer) {
-    return P.fieldHtml({ name: "gb", label: "حجم", value: draft.gb, unit: "گیگ", numeric: true, max: 9, hint: most(room, "gb", "گیگ") || priceNote(offer) })
+  function volumeFieldsHtml(draft, room, offer, hasPeriod = false) {
+    return P.fieldHtml({ name: "gb", label: hasPeriod ? "حجم ثابت" : "حجم", value: draft.gb, unit: "گیگ", numeric: true, max: 9, hint: most(room, "gb", "گیگ") || priceNote(offer) })
+      + (hasPeriod ? P.fieldHtml({ name: "period", label: "حجم این دوره", value: draft.period, unit: "گیگ", numeric: true, max: 9, placeholder: "ندارد", hint: "جدا از حجم ثابت؛ با تمدید اشتراک شما برمی‌گردد." }) : "")
       + P.fieldHtml({ name: "users", label: "سقف کاربر", value: draft.users, unit: "کاربر", numeric: true, max: 9, placeholder: "نامحدود", hint: most(room, "users", "کاربر") });
   }
 
@@ -68,7 +72,17 @@
   }
 
   function shareHtml(card, draft) {
-    return `<form data-form="staff-child-share">${card.note ? R.noteHtml(card.note) : ""}<div class="form-card">${volumeFieldsHtml(draft, card.room, card.offer)}</div>${P.submitHtml("check", "ذخیره")}</form>`;
+    return `<form data-form="staff-child-share">${card.note ? R.noteHtml(card.note) : ""}<div class="form-card">${volumeFieldsHtml(draft, card.room, card.offer, card.has_period)}</div>${P.submitHtml("check", "ذخیره")}</form>`;
+  }
+
+  /** Packages to choose from; ``amount`` is what giving one costs a representative that pays per gigabyte. */
+  function planChoicesHtml(plans, current, other) {
+    const items = plans.map((plan) => ({ id: plan.id, label: [plan.label, P.planSizeText(plan), plan.amount ? core.money(plan.amount) : ""].filter(Boolean).join(" · ") }));
+    return rows.choicesHtml("پلن", other ? [...items, { id: 0, label: other }] : items, current, "staff-child-pick-plan");
+  }
+
+  function renewHtml(card, draft) {
+    return `<form data-form="staff-child-renew"><p class="lead">${esc(card.renew_effect)}</p>${planChoicesHtml(card.plans, draft.plan)}${P.submitHtml("refresh", "تمدید")}</form>`;
   }
 
   function endHtml(draft) {
@@ -92,10 +106,12 @@
   }
 
   function newHtml(page, draft) {
+    const byHand = !draft.plan;
     return `<form data-form="staff-child-new">${page.note ? R.noteHtml(page.note) : ""}<div class="form-card">
       ${P.fieldHtml({ name: "username", label: "نام کاربری", value: draft.username, max: 64, dir: "ltr", hint: "انگلیسی و عدد؛ بعداً عوض نمی‌شود." })}
-      ${volumeFieldsHtml(draft, page.room, page.offer)}</div>
-      ${page.groups.length ? rows.groupHtml("گروه‌ها", `<div class="form-card">${checksHtml(page.groups, "g_", draft)}</div>`) : ""}${P.submitHtml("plus", "ساخت زیرمجموعه")}</form>`;
+      ${byHand ? volumeFieldsHtml(draft, page.room, page.offer) : ""}</div>
+      ${page.plans.length ? planChoicesHtml(page.plans, draft.plan, "حجم و گروه دلخواه") : ""}
+      ${byHand && page.groups.length ? rows.groupHtml("گروه‌ها", `<div class="form-card">${checksHtml(page.groups, "g_", draft)}</div>`) : ""}${P.submitHtml("plus", "ساخت زیرمجموعه")}</form>`;
   }
 
   function linkNote(minutes) {
@@ -121,28 +137,28 @@
   const draftOf = (items, prefix) => Object.fromEntries(items.map((item) => [prefix + item.id, !!item.on]));
   const ticked = (items, prefix, draft) => items.filter((item) => draft[prefix + item.id]).map((item) => item.id);
 
+  /** Read a window's answer; ``draw`` gets it, unless another window was opened meanwhile. */
+  async function readWindow({ host, openWindow }, { kind, title, path, window }, draw) {
+    const seq = openWindow(kind, title, R.loadingHtml(3), window);
+    try {
+      const data = await core.api(BASE + path);
+      if (seq === host.state.sheetSeq) draw(data, seq);
+    } catch (err) {
+      host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+    }
+  }
+
   /** ``kit``: { host, send, openForm, form, openWindow, opener, changed } of the desk. */
   function createChildrenDesk(kit) {
     const { host, send, openForm, openWindow, opener, changed } = kit;
     const cards = new Map();
 
-    /** Read a window's answer; ``draw`` gets it, unless another window was opened meanwhile. */
-    async function openRead(kind, title, path, draw, window) {
-      const seq = openWindow(kind, title, R.loadingHtml(3), window);
-      try {
-        const data = await core.api(BASE + path);
-        if (seq === host.state.sheetSeq) draw(data, seq);
-      } catch (err) {
-        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
-      }
-    }
-
     function openCard(id, back) {
       if (!id) return undefined;
-      return openRead("staff-child", "زیرمجموعه", `/${id}`, (card, seq) => {
+      return readWindow(kit, { kind: "staff-child", title: "زیرمجموعه", path: `children/${id}`, window: { reopen: () => openCard(id, back), back } }, (card, seq) => {
         cards.set(id, card);
         host.setSheetBody(seq, cardHtml(card));
-      }, { reopen: () => openCard(id, back), back });
+      });
     }
 
     /** One of the card's own forms; ``draft`` starts it filled in from the card. */
@@ -155,7 +171,8 @@
     }
 
     const FORMS = {
-      share: { kind: "staff-child-share", title: "حجم و کاربر", html: shareHtml, draft: (c) => ({ gb: String(c.gigabytes || ""), users: String(c.users || "") }) },
+      share: { kind: "staff-child-share", title: "حجم و کاربر", html: shareHtml, draft: (c) => ({ gb: String(c.fixed || ""), period: String(c.period || ""), users: String(c.users || "") }) },
+      renew: { kind: "staff-child-renew", title: "تمدید", html: renewHtml, draft: (c) => ({ plan: c.plans.length ? c.plans[0].id : 0 }) },
       end: { kind: "staff-child-end", title: "زمان", html: (c, draft) => endHtml(draft), draft: (c) => ({ days: String(c.days || "") }) },
       groups: { kind: "staff-child-groups", title: "گروه‌ها", html: groupsHtml, draft: (c) => draftOf(c.groups, "g_") },
       perms: { kind: "staff-child-perms", title: "دسترسی‌ها", html: permissionsHtml, draft: (c) => draftOf(allPermissions(c.permissions), "p_") },
@@ -183,17 +200,36 @@
     }
 
     /** Volume that costs money says so first; the price shown goes along, so a changed one is refused. */
-    async function priced(offer, share) {
-      if (!offer) return share;
-      const amount = Math.max(0, share.gb - offer.paid) * offer.price;
+    const priced = (offer, share) => paid(share, offer ? Math.max(0, share.gb - offer.paid) * offer.price : null);
+
+    /** ``amount`` is null where nothing is charged. */
+    async function paid(body, amount) {
+      if (amount === null) return body;
       if (amount && !(await core.confirmAction(`${core.money(amount)} همین حالا از کیف پول شما کم شود؟ این پول برگشت ندارد.`))) return null;
-      return { ...share, expected_amount: amount };
+      return { ...body, expected_amount: amount };
+    }
+
+    function pickPlan(id) {
+      const form = kit.form();
+      if (!form) return;
+      form.draft.plan = id;
+      form.draw();
+    }
+
+    async function submitRenew(form, trigger) {
+      const { id, card, draft } = kit.form();
+      const plan = card.plans.find((item) => item.id === draft.plan);
+      const body = plan && (await paid({ plan: plan.id, generation: card.generation }, plan.amount));
+      if (body) await change({ id, path: "renew", body, trigger, done: "تمدید شد" });
     }
 
     async function submitShare(form, trigger) {
       const { id, card, draft } = kit.form();
       const share = readShare(draft);
-      const body = share && (await priced(card.offer, share));
+      const period = String(draft.period || "").trim();
+      const extra = /^[0۰٠]*$/.test(period) ? 0 : core.parseAmount(period);
+      if (extra === null) return core.toast("حجم این دوره را عدد بنویسید یا خالی بگذارید", "err");
+      const body = share && (await priced(card.offer, card.has_period ? { ...share, period_gb: extra } : share));
       if (body) await change({ id, path: "share", body, trigger, done: "حجم و کاربر ذخیره شد" });
     }
 
@@ -227,23 +263,33 @@
     /* ---------- a new one ---------- */
 
     function openNew() {
-      return openRead("staff-child-new", "زیرمجموعهٔ جدید", "/new", (page) => {
+      return readWindow(kit, { kind: "staff-child-new", title: "زیرمجموعهٔ جدید", path: "children/new", window: { reopen: openNew } }, (page) => {
         const draw = () => openWindow("staff-child-new", "زیرمجموعهٔ جدید", newHtml(page, kit.form().draft), { reopen: draw });
-        openForm({ page, draft: { username: "", gb: "", users: "", ...draftOf(page.groups, "g_") } }, draw);
-      }, { reopen: openNew });
+        const first = page.plans.length ? page.plans[0].id : 0;
+        openForm({ page, draft: { username: "", gb: "", users: "", plan: first, ...draftOf(page.groups, "g_") } }, draw);
+      });
+    }
+
+    /** Volume, users and groups typed for this one; null, after saying why, when something is missing. */
+    async function readByHand(page, draft) {
+      const share = readShare(draft);
+      const groups = ticked(page.groups, "g_", draft);
+      if (!share) return null;
+      if (page.groups.length && !groups.length) {
+        core.toast("دست‌کم یک گروه را انتخاب کنید", "err");
+        return null;
+      }
+      return priced(page.offer, { groups, ...share });
     }
 
     async function submitNew(form, trigger) {
       const { page, draft } = kit.form();
       const username = String(draft.username || "").trim();
       if (username.length < 3) return core.toast("نام کاربری را بنویسید (دست‌کم ۳ حرف)", "err");
-      const share = readShare(draft);
-      const groups = ticked(page.groups, "g_", draft);
-      if (!share) return undefined;
-      if (page.groups.length && !groups.length) return core.toast("دست‌کم یک گروه را انتخاب کنید", "err");
-      const body = await priced(page.offer, share);
+      const plan = page.plans.find((item) => item.id === draft.plan);
+      const body = plan ? await paid({ plan: plan.id }, plan.amount) : await readByHand(page, draft);
       if (!body) return undefined;
-      return send({ path: "children", body: { username, groups, ...body }, trigger, done: "زیرمجموعه ساخته شد", after: () => changed("children"),
+      return send({ path: "children", body: { username, ...body }, trigger, done: "زیرمجموعه ساخته شد", after: () => changed("children"),
         leave: (res) => (res.login ? showLogin(res.login) : host.closeSheet()) });
     }
 
@@ -283,6 +329,7 @@
     const actions = {
       "staff-child": (el) => openCard(idOf(el), opener()),
       "staff-child-new": () => openNew(),
+      "staff-child-pick-plan": (el) => pickPlan(Number(el.getAttribute("data-id")) || 0),
       "staff-child-back": (el) => takeBack(idOf(el), el),
       "staff-child-login": (el) => newLogin(idOf(el), el),
       "staff-child-link": (el) => newLink(idOf(el), el),
@@ -290,12 +337,12 @@
       ...Object.fromEntries(Object.entries(FORMS).map(([name, spec]) => [`staff-child-${name}`, (el) => openOn(idOf(el), spec)])),
     };
     const forms = {
-      "staff-child-share": submitShare, "staff-child-end": submitEnd, "staff-child-groups": submitGroups, "staff-child-perms": submitPermissions,
+      "staff-child-share": submitShare, "staff-child-renew": submitRenew, "staff-child-end": submitEnd, "staff-child-groups": submitGroups, "staff-child-perms": submitPermissions,
       "staff-child-remove": submitRemove, "staff-child-new": submitNew,
     };
     return Object.freeze({ actions, forms, forget: () => cards.clear() });
   }
 
-  root.PGMini.children = Object.freeze({ rowsHtml, cardHtml });
+  root.PGMini.children = Object.freeze({ rowsHtml, cardHtml, checksHtml, draftOf, ticked, readWindow });
   root.PGMini.createChildrenDesk = createChildrenDesk;
 })(typeof window === "object" ? window : globalThis);

@@ -13,7 +13,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import func, inspect, select, text, update
 
-from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, PlanCategory, ResellerPlan, ResellerProfile
+from app.db.models import BotUser, ChildPackage, OrgPrincipal, PgAdminSubscription, PlanCategory, ResellerPlan, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.child_packages import (
     GROUP_NOT_OFFERED,
@@ -42,6 +42,7 @@ from app.services.representative_rights import attach_family_rights
 from app.services.representative_share_changes import NO_PERIOD, REFILL_WAITS
 from app.services.representative_shares import Share, ShareError, total_of
 from app.services.shop_scope import ShopScopeError
+from app.services.users import delete_bot_user
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase, scoped_sync_engine
 from tests.representative_family import Member, add_member
@@ -394,6 +395,16 @@ class RenewTests(PackageCase):
         async with self.Session() as session:
             with self.assertRaisesRegex(ShareError, NO_PERIOD):
                 await desk.change_share(session, staff, self.child, gb=50, users=10, period_gb=30)
+
+
+class OwnerRemovalTests(PackageCase):
+    async def test_an_account_with_packages_can_still_be_deleted(self) -> None:
+        package_id = await self.package(member=self.other)
+        async with self.Session() as session:
+            await delete_bot_user(session, self.other.shop_id, delete_pg_services=False, delete_pg_admin=False)
+        async with self.Session() as session:
+            self.assertIsNone(await session.get(ChildPackage, package_id))
+            self.assertIsNone(await session.get(BotUser, self.other.shop_id))
 
 
 class MigrationTests(unittest.TestCase):

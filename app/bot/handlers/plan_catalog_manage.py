@@ -18,7 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.nav_input import CLEAR_ANSWER, finish_text_step
 from app.bot import keyboards as kb
 from app.bot.auth import resolve_bot_principal_bridge
-from app.bot.plan_catalog_entries import AUDIENCE_PLAN_LISTS, OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
+from app.bot.plan_catalog_entries import (
+    AUDIENCE_PLAN_LISTS,
+    HUB_BACK_CALLBACK,
+    OPEN_ADDONS_CALLBACK,
+    OPEN_CATEGORIES_PREFIX,
+    SHOP_AUDIENCE_LISTS,
+)
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser
 from app.services.rich_text import premium_text_from_message
@@ -38,8 +44,6 @@ router = Router(name="plan_catalog_manage")
 
 CATEGORY_DESCRIPTION_LIMIT = 255
 CLEAR_DESCRIPTION_TOKEN = "-"
-# A shop bot has one plan list: «بازگشت» opens its plans hub.
-HUB_BACK_CALLBACK = "pcm:back"
 AUDIENCE_KEY = "_pcm_audience"
 LIST_KEY = "_pcm_list"
 _KEEP = object()
@@ -130,21 +134,23 @@ async def _remember_entry(state: FSMContext, *, listed: str, audience: str | Non
     """Which list is open, and from which plan list (``_KEEP`` leaves the saved one)."""
     update: dict[str, object] = {LIST_KEY: listed}
     if audience is not _KEEP:
-        update[AUDIENCE_KEY] = audience if audience in AUDIENCE_PLAN_LISTS else None
+        update[AUDIENCE_KEY] = audience
     await state.update_data(**update)
 
 
-async def catalog_audience(state: FSMContext) -> str | None:
-    """The owner's plan list this catalog was opened from, by default the users'; shop bots have one list, so none."""
-    data = await state.get_data()
-    if data.get("_pcm_surface") == "reseller":
-        return None
-    audience = data.get(AUDIENCE_KEY)
-    return audience if audience in AUDIENCE_PLAN_LISTS else "users"
+async def _audience_lists(state: FSMContext) -> dict[str, str]:
+    """The plan lists of this bot by audience, each with the callback that opens it."""
+    return SHOP_AUDIENCE_LISTS if (await state.get_data()).get("_pcm_surface") == "reseller" else AUDIENCE_PLAN_LISTS
+
+
+async def catalog_audience(state: FSMContext) -> str:
+    """The plan list this catalog was opened from, by default the users'."""
+    audience = (await state.get_data()).get(AUDIENCE_KEY)
+    return str(audience) if audience in await _audience_lists(state) else "users"
 
 
 async def catalog_back(state: FSMContext) -> str:
-    return AUDIENCE_PLAN_LISTS.get(await catalog_audience(state) or "", HUB_BACK_CALLBACK)
+    return (await _audience_lists(state))[await catalog_audience(state)]
 
 
 async def _listed_categories(session: AsyncSession, staff: dict, state: FSMContext) -> list:
@@ -397,7 +403,7 @@ async def pcm_back(
     )
 
 
-@router.callback_query(F.data.in_({f"{OPEN_CATEGORIES_PREFIX}{audience}" for audience in AUDIENCE_PLAN_LISTS}))
+@router.callback_query(F.data.in_({f"{OPEN_CATEGORIES_PREFIX}{audience}" for audience in {*AUDIENCE_PLAN_LISTS, *SHOP_AUDIENCE_LISTS}}))
 async def pcm_open_audience_categories(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -406,7 +412,7 @@ async def pcm_open_audience_categories(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    """One audience's category labels, from that audience's plan list (owner only)."""
+    """One audience's category labels, from that audience's plan list; an audience this bot has no list for shows the users'."""
     await callback.answer()
     if not callback.message:
         return
@@ -586,7 +592,7 @@ async def pcm_cat_name_save(
             staff,
             name=name,
             # create_category refuses the reseller audience to anyone but the platform owner.
-            audience=await catalog_audience(state) or "users",
+            audience=await catalog_audience(state),
             icon_custom_emoji_id=icon_id,
         )
     except (ShopScopeError, ValueError) as e:

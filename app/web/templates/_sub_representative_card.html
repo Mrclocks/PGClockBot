@@ -31,10 +31,10 @@
     {% call ds_sec('تمدید') %}
       <label class="form-field">پلن
         <select name="package_id">
-          {% for p in plans %}<option value="{{ p.id }}">{{ p.name }} · {{ p.gb | num }} گیگ · {% if p.duration_days %}{{ p.duration_days | num }} روز{% else %}بدون پایان جدا{% endif %}{% if offer %} · {{ (p.gb * offer.price_per_gb) | money }} تومان{% endif %}</option>{% endfor %}
+          {% for p in plans %}<option value="{{ p.id }}">{{ p.name }} · {{ p.gb | num }} گیگ · {% if p.duration_days %}{{ p.duration_days | num }} روز{% else %}بدون پایان جدا{% endif %}{% if offer %} · {{ plan_prices[p.id] | money }} تومان{% endif %}</option>{% endfor %}
         </select>
       </label>
-      {% if offer %}{% for p in plans %}<input type="hidden" name="expected_{{ p.id }}" value="{{ p.gb * offer.price_per_gb }}" />{% endfor %}{% endif %}
+      {% if offer %}{% for p in plans %}<input type="hidden" name="expected_{{ p.id }}" value="{{ plan_prices[p.id] }}" />{% endfor %}{% endif %}
       <div class="actions"><button type="submit" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}تمدید</button></div>
     {% endcall %}
   </form>

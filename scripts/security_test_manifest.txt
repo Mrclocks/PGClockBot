@@ -556,6 +556,9 @@ tests/test_sub_representative_pages.py
 tests/test_representative_warnings.py
 tests/test_representative_access.py
 tests/test_miniapp_children.py
+tests/test_miniapp_child_packages.py
+tests/test_child_packages.py
+tests/test_child_packages_bot.py
 tests/test_representative_creation.py
 tests/test_prepaid_shares.py
 tests/test_representative_groups.py

@@ -183,7 +183,8 @@ def register_sub_representative_pages(app: FastAPI, *, render: Callable, require
     _register_creation(app, render=render, require_staff=require_staff, get_db=get_db)
     _register_card(app, render=render, require_staff=require_staff, get_db=get_db)
     _register_access(app, require_staff=require_staff, get_db=get_db)
-    _register_actions(app, render=render, require_staff=require_staff, get_db=get_db)
+    _register_actions(app, require_staff=require_staff, get_db=get_db)
+    _register_lifecycle(app, render=render, require_staff=require_staff, get_db=get_db)
 
 
 def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
@@ -247,11 +248,13 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         except ShareError as exc:
             offer, room_error = None, room_error or str(exc)
         groups, groups_error = await _group_access(desk.groups_of(session, family))
+        plans = await desk.packages_for(session, family, card.package_id)
         return render(request, "_sub_representative_card.html", {
+            "plan_prices": {plan.id: desk.renewal_price(offer, card, plan) for plan in plans} if offer else {},
             "staff": staff, "child": card, "room": room, "room_error": room_error,
             "groups": groups, "groups_error": groups_error, "offer": offer,
             "permissions": await desk.permissions_of(session, family), "remove_effect": desk.REMOVE_EFFECT,
-            "plans": await desk.packages_for(session, family, card.package_id), "renew_effect": desk.RENEW_EFFECT,
+            "plans": plans, "renew_effect": desk.RENEW_EFFECT,
             "wallet": "کیف پول نمایندهٔ بالادست" if is_explicit_owner_staff(staff) else "کیف پول شما",
         })
 
@@ -288,7 +291,7 @@ def _register_access(app: FastAPI, *, require_staff: Callable, get_db: Callable)
         return await _guarded(session, save(), what="permissions")
 
 
-def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+def _register_actions(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
     @app.post(CARD_URL + "/share")
     async def save_share(
         request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
@@ -347,6 +350,8 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
 
         return await _guarded(session, take(), what="take-back")
 
+
+def _register_lifecycle(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
     @app.post(CARD_URL + "/login")
     async def new_login(
         request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),

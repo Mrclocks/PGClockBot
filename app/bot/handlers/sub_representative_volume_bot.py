@@ -24,12 +24,15 @@ from app.bot.auth import (
 )
 from app.bot.form_wizard import BotContext, Wizard, register_wizard, start_wizard
 from app.bot.handlers.account_hold_bot import owner_staff
+from app.bot.handlers.child_renewal_bot import renewal_wizard
 from app.bot.handlers.reseller_reps import (
     END_LABELS,
     END_STEP,
     GROUP_STEP,
-    SHARE_LABELS,
+    PERIOD_STEP,
     PERMISSION_STEP,
+    SHARE_LABELS,
+    asks_period,
     assert_form_opens,
     change_child_end,
     change_child_groups,
@@ -62,9 +65,9 @@ async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] |
 
 
 OWNER_SHARE_WIZARD = register_wizard(Wizard(
-    key="kidown", title="حجم و کاربر زیرمجموعه", steps=share_steps("پلن نمایندهٔ بالادست"),
+    key="kidown", title="حجم و کاربر زیرمجموعه", steps=(*share_steps("پلن نمایندهٔ بالادست"), PERIOD_STEP),
     authorize=_owner, submit=change_child_share, load_intro=room_intro,
-    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_summary=price_summary,
+    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_initial=asks_period, load_summary=price_summary,
 ))
 
 OWNER_GROUPS_WIZARD = register_wizard(Wizard(
@@ -80,8 +83,12 @@ OWNER_PERMISSIONS_WIZARD = register_wizard(Wizard(
     key="kidoperm", title="دسترسی‌های زیرمجموعه", steps=(PERMISSION_STEP,),
     authorize=_owner, submit=change_child_permissions, back=lambda _staff: "adm:resellers:list:0",
 ))
+OWNER_RENEW_WIZARD = renewal_wizard("kidoren", _owner, lambda _staff: "adm:resellers:list:0")
 # Actions that open a form; each form checks the sub-representative again when it is saved.
-FORMS = {"go": OWNER_SHARE_WIZARD, "end": OWNER_END_WIZARD, "groups": OWNER_GROUPS_WIZARD, "perms": OWNER_PERMISSIONS_WIZARD}
+FORMS = {
+    "go": OWNER_SHARE_WIZARD, "end": OWNER_END_WIZARD, "groups": OWNER_GROUPS_WIZARD, "perms": OWNER_PERMISSIONS_WIZARD,
+    "renew": OWNER_RENEW_WIZARD,
+}
 
 
 def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
@@ -92,7 +99,7 @@ def volume_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask" if card.earlier_note else "go", pid)]]
     if card.in_family:
-        rows.append([_button("⏳ زمان", "end", pid)])
+        rows.append([_button("🔄 تمدید", "renew", pid), _button("⏳ زمان", "end", pid)])
     rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "askback", pid)])
@@ -132,7 +139,7 @@ async def _run(callback: CallbackQuery, session: AsyncSession, state: FSMContext
         await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|end|groups|perms|askback|back):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|renew|end|groups|perms|askback|back):\d{{1,9}}$"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
 async def child_volume(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:

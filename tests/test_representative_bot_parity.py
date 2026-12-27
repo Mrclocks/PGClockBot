@@ -160,7 +160,7 @@ class OwnerVolumeTests(OwnerCase):
         await self.tap_volume("view")
         self.assertIn(f"adm:kid:go:{self.child.principal_id}", self.buttons())
         await self.tap_volume("go")
-        await self.fill_form("80", "0")
+        await self.fill_form("80", "0", "0")  # the volume, only this period, the cap
         self.assertEqual((self.panel.gb("sub"), self.panel.gb("rep")), (80, 120))
 
     async def test_nobody_else_gets_through_the_form(self) -> None:

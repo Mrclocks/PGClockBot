@@ -429,6 +429,15 @@ async def packages_for(session: AsyncSession, family: Family, current_id: int | 
     return sorted(packages, key=lambda package: package.id != current_id)
 
 
+async def package_of_parent(session: AsyncSession, family: Family, package_id: int) -> ChildPackage:
+    return await shop_package(session, family.parent_shop_id, package_id)
+
+
+def renewal_price(offer: PrepaidOffer, card: ChildCard, package: ChildPackage) -> int:
+    """What a PAYG parent pays for the next period: the package's volume, and what the share has not paid yet."""
+    return offer.amount_for(card.share.gb + int(package.gb))
+
+
 async def renew(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, package_id: object, generation: int,
     expected_amount: int | None = None,
@@ -436,7 +445,7 @@ async def renew(
     """Start the next period with one of the parent's packages; the same form sent twice renews once."""
     family = await managed_family(session, staff, principal_id)
     card = await child_card(session, family)
-    package = await shop_package(session, family.parent_shop_id, package_id)
+    package = await package_of_parent(session, family, package_id)
     if not package.is_active and package.id != card.package_id:
         raise ShareError(IS_OFF)
     purchase, name = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {}))), package.name
