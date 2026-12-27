@@ -335,6 +335,14 @@ body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--
 .card.headline { gap: var(--space-hair); text-align: center; }
 .headline > :is(.btn-row, .left) { margin-top: var(--space-1_5); text-align: start; }
 .card-title { min-width: 0; font-size: var(--fs-3); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A figure and what it is made of (rows.js shareHtml): pieces of one bar, each in the colour of its row's square. */
+.share-top { padding: var(--space-2); }
+.share-bar { display: flex; gap: var(--space-hair); height: 12px; margin-block-start: var(--space-1_5); }
+.share-bar > i { flex: var(--w) 1 0; min-width: 12px; border-radius: var(--control-radius); background: var(--tile-gray); }
+.share-bar > .is-blue { background: var(--tile-blue); }
+.share-bar > .is-green { background: var(--tile-green); }
+.share-bar > .is-orange { background: var(--tile-orange); }
+.share-bar > .is-violet { background: var(--tile-violet); }
 .card.sales-card { width: 100%; border: 0; gap: 0; color: var(--fg); text-align: start; }
 button.sales-card { cursor: pointer; }
 .sales-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
@@ -890,7 +898,8 @@ input[type="checkbox"]:checked::after {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
   padding: var(--space-3) var(--space-2); color: var(--muted-fg); text-align: center;
 }
-.empty > svg { color: var(--muted-fg); }
+.empty > .row-icon { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-mark); }
+.empty > .row-icon svg { width: 24px; height: 24px; }
 :is(.view, .group, .svc-stack, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }
 /* The panel's notice: a light tint of its tone over the card, a small round mark, one sentence, a neutral capsule. */
 .error-box, .note {
