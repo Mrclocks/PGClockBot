@@ -27,7 +27,7 @@ PHONE = {"width": 390, "height": 844}
 DOCK_H = 54
 GAP = 8
 # The glass is thin enough to see the blurred page through it, and thick enough to stay a surface (--dock-glass-bg).
-GLASS_ALPHA = (0.3, 0.65)
+GLASS_ALPHA = (0.18, 0.45)
 # Text on the glass keeps this contrast, whatever colour slides under it.
 READABLE = 7
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
