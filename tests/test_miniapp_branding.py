@@ -290,15 +290,10 @@ class BrandScopeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.settings(None))[ACCENT_SETTING], "#9333ea")
         self.assertEqual((await self.settings(SHOP))[ACCENT_SETTING], "#2563eb")
 
-    async def test_the_platform_tab_turns_the_reseller_switch_and_refreshes_shop_bots_only_on_change(self) -> None:
+    async def test_the_branding_save_of_the_owner_leaves_the_shops_switch(self) -> None:
         self.staff = {"role": "admin"}
-        with patch("app.api.miniapp_brand_pages.schedule_shop_menu_sync") as sync:
-            await self.client.post("/settings/miniapp-brand", data={ACCENT_SETTING: "", "miniapp_shops_enabled": "1"})
-            self.assertEqual((await self.settings(None))[PLATFORM_SWITCH], "1")
-            sync.assert_not_called()
-            await self.client.post("/settings/miniapp-brand", data={ACCENT_SETTING: ""})
-            self.assertEqual((await self.settings(None))[PLATFORM_SWITCH], "0")
-            sync.assert_called_once()
+        await self.client.post("/settings/miniapp-brand", data={ACCENT_SETTING: ""})
+        self.assertEqual((await self.settings(None))[PLATFORM_SWITCH], "1")
 
     async def test_a_shop_tab_save_never_touches_the_platform_switch(self) -> None:
         self.staff = {"role": "reseller", "bot_user_id": SHOP}

@@ -1509,7 +1509,9 @@ SETTINGS_TABS: list[tuple[str, str]] = [
 # Legacy bot-settings tabs moved to page-level modals (finance / support / loyalty).
 SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "payment": "/finance?tab=orders&settings=payment",
-    "billing": "/finance?tab=orders&settings=billing",
+    "billing": "/resellers/settings?section=payg",
+    "reseller_request": "/resellers/settings?section=request",
+    "reseller_plans": "/resellers/settings?section=plans",
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
@@ -1571,13 +1573,14 @@ MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+RESELLER_CAPACITY_GROUP = "هشدار ظرفیت نماینده"
 # Only the main bot takes requests to become a representative, so only its owner has rules for them.
 RESELLER_TERMS_GROUP = "قوانین خرید پلن نماینده"
 # Only the Owner decides whether shops may give free emergency traffic on the one panel.
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
     {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
-     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, RESELLER_TERMS_GROUP, RESELLER_CAPACITY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1788,13 +1791,6 @@ SETTING_GROUPS = {
             "حداقل موجودی برای خرید پلن مصرفی. رفع تعلیق دو برابر آن است.",
         ),
         (
-            "billing_on_empty",
-            "رفتار اتمام موجودی",
-            "select",
-            "وقتی موجودی نماینده تمام شود.",
-            [("block_provision", "مسدود کردن ساخت و تمدید سرویس")],
-        ),
-        (
             "billing_usage_on_credit",
             "ثبت مصرف از خط اعتبار",
             "toggle",
@@ -1958,17 +1954,14 @@ SETTING_GROUPS = {
             "دکمهٔ «تمدید سرویس» زیر پیام هشدار.",
         ),
         (
-            "capacity_warn_pct",
-            "آستانه هشدار ظرفیت نماینده (٪)",
-            "number",
-            "مثلاً ۸۰ — قبل از پر شدن سهمیه هشدار داده می‌شود",
-        ),
-        (
             "funnel_tracking_enabled",
             "ثبت رفتار کاربر",
             "toggle",
             "برای آمار صفحهٔ «رفتار کاربر».",
         ),
+    ],
+    RESELLER_CAPACITY_GROUP: [
+        ("capacity_warn_pct", "هشدار پر شدن ظرفیت (٪)", "number", "وقتی حجم یا تعداد کاربر نماینده به این درصد برسد"),
     ],
     "رنگ دکمه‌ها": button_style_setting_fields(),
     "بکاپ زمان‌بندی": [
@@ -2497,7 +2490,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
     TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
-    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP],
+    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
     "limits": [
         # Right under the requests list it controls.
         ENTRY_APPROVAL_GROUP,
@@ -2508,7 +2501,6 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "کانال اجباری",
         "قوانین ورود به ربات",
         "قوانین خرید پلن کاربر",
-        RESELLER_TERMS_GROUP,
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
@@ -2519,7 +2511,10 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
-    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", RESELLER_TERMS_GROUP],
+    "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر"],
+    # The sections of «تنظیمات نمایندگی» (representative_settings.SECTIONS).
+    "reseller_request": [RESELLER_TERMS_GROUP, SHOP_USERNAME_GROUP],
+    "reseller_plans": [RESELLER_CAPACITY_GROUP],
     "billing": ["مدیریت PAYG"],
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],

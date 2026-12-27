@@ -100,7 +100,6 @@ RECEIPT_DUP_POLICY_KEY = "receipt_dup_policy"
 
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     # The web offers one value only; the bot shows it and explains instead of cycling.
-    "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
     WARN_HOURS: WARN_HOURS_CHOICES,
     # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
     RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),

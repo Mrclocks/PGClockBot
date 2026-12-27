@@ -21,6 +21,34 @@ APPLY_KEY = "show_reseller_apply"
 APPLY_ITEM = "reseller_apply"
 _MENU_DEFAULTS = {ORDER_SETTING: DEFAULT_SETTINGS[ORDER_SETTING], APPLY_KEY: DEFAULT_SETTINGS[APPLY_KEY]}
 
+SETTINGS_PATH = "/resellers/settings"
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsSection:
+    """One page of «تنظیمات نمایندگی»; ``tab`` is the settings tab whose groups it shows, if any."""
+
+    key: str
+    label: str
+    icon: str
+    tab: str = ""
+
+    @property
+    def href(self) -> str:
+        return f"{SETTINGS_PATH}?section={self.key}"
+
+
+SECTIONS: tuple[SettingsSection, ...] = (
+    SettingsSection("request", "درخواست و ساخت", "applications", "reseller_request"),
+    SettingsSection("plans", "ظرفیت", "pack", "reseller_plans"),
+    SettingsSection("payg", "پلن مصرفی", "payg", "billing"),
+    SettingsSection("shops", "فروشگاه و نشانی‌ها", "shop"),
+)
+
+
+def settings_section(key: str) -> SettingsSection | None:
+    return next((section for section in SECTIONS if section.key == key), None)
+
 
 @dataclass(frozen=True, slots=True)
 class RepresentativeUrls:
@@ -60,14 +88,20 @@ async def representative_urls(session: AsyncSession) -> RepresentativeUrls:
     )
 
 
-async def save_representative_urls(
-    session: AsyncSession, *, panel: str, pg_panel: str, show_apply: bool,
-    catalog: Sequence[str], show_flags: Callable[[list[str]], dict[str, str]],
+async def save_representative_urls(session: AsyncSession, *, panel: str, pg_panel: str) -> None:
+    await set_settings_bulk(session, {PANEL_KEY: panel, PG_PANEL_KEY: pg_panel})
+
+
+async def save_apply_switch(
+    session: AsyncSession, *, shown: bool, catalog: Sequence[str], show_flags: Callable[[list[str]], dict[str, str]],
 ) -> None:
-    """Save the page; ``catalog`` and ``show_flags`` are the main menu's, as in ``set_menu_item_shown``."""
-    values = {PANEL_KEY: panel, PG_PANEL_KEY: pg_panel}
+    """Offer or hide the button; ``catalog`` and ``show_flags`` are the main menu's, as in ``set_menu_item_shown``."""
     stored = await get_setting_values(session, _MENU_DEFAULTS)
-    if show_apply != _shows_apply(stored):
-        order = order_with_item(_menu_order(stored), catalog, key=APPLY_ITEM, shown=show_apply, for_shop=False)
-        values |= {ORDER_SETTING: ",".join(order), **show_flags(order)}
-    await set_settings_bulk(session, values)
+    if shown == _shows_apply(stored):
+        return
+    order = order_with_item(_menu_order(stored), catalog, key=APPLY_ITEM, shown=shown, for_shop=False)
+    await set_settings_bulk(session, {ORDER_SETTING: ",".join(order), **show_flags(order)})
+
+
+async def apply_is_shown(session: AsyncSession) -> bool:
+    return _shows_apply(await get_setting_values(session, _MENU_DEFAULTS))

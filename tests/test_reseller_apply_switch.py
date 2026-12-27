@@ -10,8 +10,8 @@ from app.db.models import ResellerSetting, Setting
 from app.services.users import clear_settings_cache, get_all_settings
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
-PAGE = "/resellers/settings"
-SAVE = "/resellers/panel-url"
+PAGE = "/resellers/settings?section=request"
+SAVE = "/resellers/settings/apply"
 SWITCH = 'name="show_reseller_apply"'
 
 
@@ -28,12 +28,12 @@ class SettingsHarness(RoutesHarness):
         }
         return await self.client.request(method, path, headers=headers, data=data)
 
-
-class ApplySwitchTests(SettingsHarness):
     async def stored(self, key: str) -> str | None:
         async with self.Session() as session:
             return await session.scalar(select(Setting.value).where(Setting.key == key))
 
+
+class ApplySwitchTests(SettingsHarness):
     async def offered(self) -> bool:
         async with self.Session() as session:
             return "reseller_apply" in customer_menu_order(await get_all_settings(session))
@@ -62,22 +62,28 @@ class ApplySwitchTests(SettingsHarness):
         self.assertFalse(await self.offered())
         self.assertEqual(await self.stored("menu_order"), "wallet,shop")
 
-    async def test_saving_the_addresses_leaves_the_place_of_the_button(self) -> None:
+    async def test_saving_the_page_again_leaves_the_place_of_the_button(self) -> None:
         await self.request(OWNER_SESSION, "POST", "/settings?tab=menu", {"menu_order": "reseller_apply,wallet,shop"})
         await self.save(on=True)
+        await self.request(OWNER_SESSION, "POST", "/resellers/panel-url", {"reseller_panel_base_url": "https://p.example"})
         self.assertEqual(await self.stored("menu_order"), "reseller_apply,wallet,shop")
 
     async def test_no_one_but_the_owner_saves_the_page(self) -> None:
         for who in (SHOP_SESSION, {"role": "admin", "username": "x"}):
             with self.subTest(who=who):
-                reply = await self.request(who, "POST", SAVE, {"reseller_panel_base_url": "https://evil.example"})
-                self.assertNotIn("ok=", reply.headers.get("location", ""))
+                for path in (SAVE, "/resellers/panel-url", "/resellers/settings/miniapps"):
+                    reply = await self.request(who, "POST", path, {
+                        "reseller_panel_base_url": "https://evil.example", "miniapp_shops_enabled": "1",
+                    })
+                    self.assertNotIn("ok=", reply.headers.get("location", ""))
         self.assertFalse(await self.stored("reseller_panel_base_url"))
+        self.assertNotEqual(await self.stored("miniapp_shops_enabled"), "1")
+        self.assertTrue(await self.offered())
 
 
 class ResellerTermsTests(SettingsHarness):
     async def test_only_the_owner_has_rules_for_buying_a_reseller_plan(self) -> None:
-        owner = await self.request(OWNER_SESSION, "GET", "/settings?tab=limits")
+        owner = await self.request(OWNER_SESSION, "GET", PAGE)
         shop = await self.request(SHOP_SESSION, "GET", "/shop-settings?tab=limits")
         self.assertIn("terms_buy_reseller_text", owner.text)
         self.assertEqual(shop.status_code, 200)

@@ -96,7 +96,6 @@ class CleanupTabRenderTests(unittest.TestCase):
             "open_finance_settings": "cleanup",
             "can_finance_settings": True,
             "can_pending_orders": True,
-            "can_billing_settings": False,
             "values": dict(DEFAULT_SETTINGS),
             "payment_tab_groups": TAB_SETTING_GROUPS["payment"],
             "payment_groups": groups("payment"),
@@ -127,17 +126,9 @@ class CleanupTabRenderTests(unittest.TestCase):
         self.assertIn("/finance/cleanup/ack-retired", html)
         self.assertIn("متوجه شدم", html)
 
-    def test_cleanup_is_the_last_row_after_payg(self) -> None:
-        from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS
-
-        html = self._render(
-            open_finance_settings="list",
-            can_billing_settings=True,
-            billing_tab_groups=TAB_SETTING_GROUPS["billing"],
-            billing_groups={n: SETTING_GROUPS[n] for n in TAB_SETTING_GROUPS["billing"]},
-            billing_settings_action="/settings?tab=billing",
-        )
-        tabs = [html.index(f'settings={name}"') for name in ("payment", "billing", "cleanup")]
+    def test_cleanup_is_the_last_row(self) -> None:
+        html = self._render(open_finance_settings="list")
+        tabs = [html.index(f'settings={name}"') for name in ("payment", "cleanup")]
         self.assertEqual(tabs, sorted(tabs))
 
 

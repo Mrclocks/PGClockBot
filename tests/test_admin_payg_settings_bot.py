@@ -7,7 +7,7 @@ import unittest
 
 class AdminPaygSettingsBotTests(unittest.TestCase):
     def test_reseller_section_lists_payg_and_credit_ladder_subs(self) -> None:
-        from app.bot.handlers.admin_settings import FIELDS, SECTIONS, SELECT_CYCLE_OPTIONS
+        from app.bot.handlers.admin_settings import FIELDS, SECTIONS
 
         payg_subs = {sub[0]: sub for sub in SECTIONS["resellers"]["subs"]}
         self.assertIn("payg", payg_subs)
@@ -22,7 +22,6 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
             [
                 "billing_enabled",
                 "billing_low_balance",
-                "billing_on_empty",
                 "billing_usage_on_credit",
                 "billing_warn_hours",
                 "billing_price_notice",
@@ -46,12 +45,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         for key in payg_keys + credit_keys:
             self.assertIn(key, FIELDS)
         self.assertEqual(FIELDS["billing_enabled"][2], "toggle")
-        self.assertEqual(FIELDS["billing_on_empty"][2], "select")
         self.assertEqual(FIELDS["billing_tick_minutes"][2], "number")
-        self.assertEqual(
-            SELECT_CYCLE_OPTIONS["billing_on_empty"][0][0],
-            "block_provision",
-        )
 
     def test_bot_keys_match_web_setting_group(self) -> None:
         from app.bot.handlers.admin_settings import SECTIONS
@@ -71,7 +65,6 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
         for key in (
             "billing_enabled",
             "billing_low_balance",
-            "billing_on_empty",
             "billing_usage_on_credit",
             "billing_warn_hours",
             "billing_price_notice",
@@ -92,7 +85,6 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
 
         self.assertEqual(_owner_screen_for_key("billing_enabled"), ("resellers", "payg"))
         self.assertEqual(_owner_screen_for_key("credit_due_days"), ("resellers", "payg_credit"))
-        self.assertEqual(_owner_screen_for_key("billing_on_empty"), ("resellers", "payg"))
 
     def test_payg_number_keys_require_int_in_consumer_range(self) -> None:
         from app.bot.handlers.admin_settings import NUMBER_INT_RANGES, _parse_bounded_int
