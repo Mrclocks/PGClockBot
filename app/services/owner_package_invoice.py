@@ -103,12 +103,12 @@ async def settle_change(
         )
         if not sent.is_delivered:
             return to_fa_digits(f"صورت‌حساب #{sent.order_id} ساخته شد ولی پیامش به نماینده نرسید؛ باید ربات اصلی را باز کند")
-        return to_fa_digits(f"صورت‌حساب #{sent.order_id} به مبلغ {format_number(sent.amount)} تومان فرستاده شد؛ بعد از پرداخت، بسته عوض می‌شود")
+        return to_fa_digits(f"صورت‌حساب #{sent.order_id} به مبلغ {format_number(sent.amount)} تومان فرستاده شد؛ بعد از پرداخت، پلن عوض می‌شود")
     result = await change_package(
         session, user=user, profile=profile, plan_id=plan_id, generation=generation, way=way,
         charge_wallet=payment == PAY_WALLET, agreed_amount=agreed_amount,
     )
-    text = f"بسته به «{result['plan_name']}» عوض شد"
+    text = f"پلن به «{result['plan_name']}» عوض شد"
     if result["amount"]:
         text += to_fa_digits(f" و {format_number(int(result['amount']))} تومان از کیف پول کم شد")
     warnings = list(result["warnings"])

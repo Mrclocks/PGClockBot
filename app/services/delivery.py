@@ -3,6 +3,7 @@ from __future__ import annotations
 """Send clean delivery messages (+ optional subscription QR photo) to users."""
 
 import asyncio
+import html
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -570,7 +571,7 @@ async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, 
             plan_name = str(plan.name or plan.id)
     text = format_message(
         "✅ پلن ارتقا یافت" if pays_difference(order.note) else "✅ تمدید پلن انجام شد",
-        "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
+        "\n".join([f"سفارش #{order.id}", f"پلن: {html.escape(plan_name)}"]).strip(),
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("package renew delivery notify failed chat_id=%s", chat_id)

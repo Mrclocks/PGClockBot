@@ -58,11 +58,11 @@ from app.services.new_shop_children import new_shop_may_create_children, package
 from app.services.representative_role import default_role_id
 from app.services.shop_closing_errors import ShopNotClosed
 from app.services.shop_payg_prices import (
-    PACKAGE_PRICES,
     FirstPrices,
     add_first_prices,
     drop_own_prices,
     rate_lines,
+    shop_prices,
 )
 from app.services.usage_rates import restart_usage_rates
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
@@ -1551,7 +1551,7 @@ async def provision_reseller(
         "plan_name": (plan.name if plan else None) or None,
         "billing_mode": plan_billing,
         "rate_lines": (
-            rate_lines(plan, first_prices.prices if first_prices else PACKAGE_PRICES)
+            rate_lines(plan, await shop_prices(session, int(user.id)))
             if plan is not None and plan_billing == "payg" else []
         ),
     }
