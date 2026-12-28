@@ -15,17 +15,20 @@ from app.db.models import ChildPackage
 from app.services import child_packages as packages
 from app.services.authz import authz_from_staff, can_shop
 from app.services.button_styles import CATEGORY_BUTTON_STYLE_OPTIONS
+from app.services.child_sales import sales_state
 from app.services.db_safe import rollback_quiet
-from app.services.numbers import parse_bounded_int
+from app.services.numbers import parse_bounded_int, to_fa_digits
+from app.services.panel_nav import CHILD_PLANS_HREF
 from app.services.plan_categories import AUDIENCE_CHILDREN, list_categories
 from app.services.plan_category_board import build_plan_board, category_tones
 from app.services.representative_group_roles import PICK_ONE
 from app.services.representative_shares import ShareError
+from app.services.table_bulk import parse_bulk_ids
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
-LIST_URL = "/resellers/child-plans"
+LIST_URL = CHILD_PLANS_HREF
 ONE_URL = LIST_URL + "/{package_id}"
 ID_MAX = 2**31 - 1
 NUMBER_MAX = 10**10
@@ -34,6 +37,22 @@ FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کن�
 SAVED, REMOVED = "پلن ذخیره شد", "پلن «{name}» حذف شد"
 TURNED_ON, TURNED_OFF = "پلن روشن شد", "پلن خاموش شد؛ زیرمجموعه‌هایی که آن را دارند تمدیدش می‌کنند"
 FORBIDDEN = "forbidden"
+NOTHING_CHOSEN = "هیچ پلنی انتخاب نشده"
+
+
+BULK_WORDS: dict[packages.BulkWork, tuple[str, str]] = {
+    "toggle": ("وضعیت {n} پلن تغییر کرد", "هیچ پلنی تغییر نکرد"),
+    "delete": ("{n} پلن حذف شد", "هیچ پلنی حذف نشد"),
+}
+
+
+def _bulk_sentence(work: packages.BulkWork, result: packages.BulkResult) -> str:
+    done, none = BULK_WORDS[work]
+    why = "؛ ".join(dict.fromkeys(result.refusals))
+    if not result.done:
+        raise ShareError(why or none)
+    changed = done.format(n=to_fa_digits(result.done))
+    return f"{changed} · {to_fa_digits(len(result.refusals))} پلن نه: {why}" if why else changed
 
 
 def _back(*, ok: str = "", err: str = "") -> RedirectResponse:
@@ -60,6 +79,7 @@ def _values(form: Any) -> packages.PackageValues:
         name=str(form.get("name") or ""), description=str(form.get("description") or ""),
         gb=_number(form, "gb"), users=_number(form, "users"), duration_days=_number(form, "duration_days"),
         price=_number(form, "price"), category_id=str(form.get("category_id") or ""),
+        sort_order=_number(form, "sort_order") if "sort_order" in form else None,
         group_ids=groups if form.get("groups_shown") else None,
         permissions=keys if form.get("permissions_shown") else None,
     )
@@ -114,12 +134,13 @@ def _register_views(app: FastAPI, *, render: Callable, require_staff: Callable, 
     ) -> Response:
         try:
             listing = await packages.package_list(session, staff)
+            sales = await sales_state(session, staff, reads_panel=False)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=FORBIDDEN) from exc
         categories = await list_categories(session, staff, audience=AUDIENCE_CHILDREN)
         ui = await get_all_settings(session, reseller_id=staff.get("bot_user_id"))
         return render(request, "child_packages.html", {
-            "staff": staff, "packages": listing.packages, "holders": listing.holders,
+            "staff": staff, "packages": listing.packages, "holders": listing.holders, "sales": sales,
             "board": build_plan_board(listing.packages, categories, ui=ui, audience=AUDIENCE_CHILDREN),
             "category_style_options": CATEGORY_BUTTON_STYLE_OPTIONS, "can_sort": can_shop(authz_from_staff(staff), "plans"),
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),
@@ -155,6 +176,19 @@ def _register_changes(app: FastAPI, *, require_staff: Callable, get_db: Callable
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
     ) -> Response:
         return await _done(session, save(request, session, staff, None), what="creation")
+
+    @app.post(LIST_URL + "/bulk-action")
+    async def change_child_packages(
+        request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        async def change() -> str:
+            form = await request.form()
+            ids, work = parse_bulk_ids(form.getlist("ids")), form.get("action")
+            if work not in BULK_WORDS or not ids:
+                raise ShareError(NOTHING_CHOSEN)
+            return _bulk_sentence(work, await packages.change_many(session, staff, ids, work))
+
+        return await _done(session, change(), what="bulk change")
 
     @app.post(ONE_URL)
     async def save_child_package(

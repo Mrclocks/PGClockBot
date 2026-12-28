@@ -18,11 +18,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.reply_keyboards import CHILD_ACTIONS
+from app.bot.reseller_catalog import apply_home
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
+from app.bot.form_wizard import BotContext
 from app.bot.handlers.cardpay_pay import pay_cardpay_cb
+from app.bot.handlers.reseller_reps import child_manager
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
+from app.bot.plans_audience_tabs import SHOP_PLANS_CALLBACK, shop_plans_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.soft_callback import SoftCallback as _SoftCallback
@@ -719,10 +724,6 @@ async def open_reseller_apply(
             await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
         await show_child_home(message, session, db_user, reseller_owner_id)
         return
-    from app.bot.handlers.reseller import (
-        _resapply_home_keyboard,
-        _resapply_picker_copy,
-    )
     from app.bot.handlers.reseller_open_application import show_open_application
     from app.bot.menu_nav import build_main_reply_keyboard
     from app.services.resellers import list_active_reseller_plans
@@ -756,11 +757,9 @@ async def open_reseller_apply(
             reply_markup=main_kb,
         )
         return
-    title, body, _use_cats = await _resapply_picker_copy(session)
-    text = format_message(title, body)
+    text, inline = await apply_home(session, ui)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
-    inline = await _resapply_home_keyboard(session, ui)
     from app.bot.nav_inline import present_inline_only
 
     await present_inline_only(message, text=text, inline=inline)
@@ -1387,6 +1386,8 @@ async def open_reseller_plans_hub(
     combined = InlineKeyboardMarkup(
         inline_keyboard=hub_rows + [list(r) for r in list_kb.inline_keyboard]
     )
+    if await child_manager(session, BotContext(db_user, is_reseller_bot, reseller_owner_id)):
+        combined = shop_plans_keyboard(combined, SHOP_PLANS_CALLBACK)
     await present_nav_panel(
         message,
         text=f"{hub_text}\n\n📦 <b>لیست</b>\n{list_body}",
@@ -2736,7 +2737,7 @@ async def reply_main_nav(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-    elif action == kb.REPLY_ACTION_RESELLER_APPLY:
+    elif action == kb.REPLY_ACTION_RESELLER_APPLY or action in CHILD_ACTIONS:
         await open_reseller_apply(
             message,
             session,

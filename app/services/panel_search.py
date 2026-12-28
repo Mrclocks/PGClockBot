@@ -20,6 +20,7 @@ from app.services.settings_hub import ASSISTANT_TAB, SYSTEM_ICONS, TAB_ICONS, UP
 from app.services.settings_search import SettingsSearchEntry, search_settings
 from app.services.settings_tab_groups import BOT_AREA, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, group_settings_tabs
 from app.services.user_search import search_bot_users
+from app.services.settings_button_labels import SHOP_ONLY_GROUP
 from app.services.users import (
     PANEL_SETTINGS_TABS,
     PLATFORM_ONLY_SETTING_GROUPS,
@@ -72,7 +73,7 @@ def _entry(label: str, where: str, href: str, icon: str = "", group: str = SETTI
 
 
 def _field_labels(tab_key: str, *, for_shop: bool = False) -> list[str]:
-    hidden = PLATFORM_ONLY_SETTING_GROUPS if for_shop else frozenset()
+    hidden = PLATFORM_ONLY_SETTING_GROUPS if for_shop else frozenset({SHOP_ONLY_GROUP})
     return [
         str(field[1])
         for group_name in TAB_SETTING_GROUPS.get(tab_key, [])

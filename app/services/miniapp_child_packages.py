@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChildPackage
 from app.services import child_packages as packages
+from app.services.child_sales import sales_state
 from app.services.miniapp_children import group_items, or_note, permission_items, representative_staff
 from app.services.miniapp_customers import NotInShop
 from app.services.miniapp_staff import MiniStaff
@@ -23,7 +24,7 @@ def _item(package: ChildPackage, category_names: dict[int, str], holders: dict[i
         "id": package.id, "name": package.name, "description": package.description or "", "gigabytes": int(package.gb),
         "users": int(package.users), "days": int(package.duration_days), "price": int(package.price), "on": bool(package.is_active),
         "category_id": package.category_id or 0, "category": category_names.get(package.category_id or 0, ""),
-        "holders": holders.get(int(package.id), 0),
+        "holders": holders.get(int(package.id), 0), "sort": int(package.sort_order or 0),
     }
 
 
@@ -41,7 +42,11 @@ async def packages_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]
     # In the order the bot shows them: the categories first, then what has none.
     order = {category_id: position for position, category_id in enumerate(names)}
     items = sorted(listing.packages, key=lambda package: order.get(package.category_id or 0, len(order)))
-    return {"items": [_item(package, names, listing.holders) for package in items]}
+    sales = await sales_state(session, staff, reads_panel=False)
+    return {
+        "items": [_item(package, names, listing.holders) for package in items],
+        "note": f"{sales.gap}." if sales.gap else "", "can_turn_on": sales.can_turn_on,
+    }
 
 
 async def package_form(session: AsyncSession, who: MiniStaff, package_id: int | None = None) -> dict[str, Any]:

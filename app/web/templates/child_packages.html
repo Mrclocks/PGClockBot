@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, act_label, row_actions, empty_state %}
+{% from "macros.html" import page_header, act_label, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find %}
+{% from "_plans_kinds.html" import plans_kinds %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% from "_plan_category_rows.html" import category_head, category_add_row, category_rest_head %}
 {#- «پلن‌های زیرمجموعه»: what a representative offers its sub-representatives (child_package_pages.py). -#}
-{% block title %}پلن‌های زیرمجموعه{% endblock %}
+{% block title %}پلن زیرمجموعه{% endblock %}
 
 {% macro package_row(p, tone='') %}
 {% set held = holders.get(p.id, 0) %}
-<tr data-state="{{ 'on' if p.is_active else 'off' }}"{% if tone %} data-tone="{{ tone }}"{% endif %}>
+<tr data-bulk-ops="toggle{{ '' if held else ',delete' }}" data-state="{{ 'on' if p.is_active else 'off' }}"{% if tone %} data-tone="{{ tone }}"{% endif %}>
+  {{ table_select_cell(p.id, name=p.name) }}
   <td class="li-title"><span dir="auto">{{ p.name }}</span></td>
   <td class="li-value">{% if p.price %}{{ p.price | money }} تومان{% else %}رایگان{% endif %}</td>
   <td class="li-sub"><span>{{ p.gb | num }} گیگ · {% if p.duration_days %}{{ p.duration_days | num }} روز{% else %}بدون پایان جدا{% endif %}{% if held %} · {{ held | num }} زیرمجموعه{% endif %}</span></td>
@@ -32,39 +34,48 @@
 {% endmacro %}
 
 {% block content %}
-{% call(slot) page_header('plans', 'پلن‌های زیرمجموعه', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') %}
+{% call(slot) page_header('plans', 'پلن زیرمجموعه', back='/store' if can_sort else '/resellers', back_label='فروشگاه' if can_sort else 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/new" data-modal-load-target="modal-child-package-body">{{ act_label('افزودن پلن') }}</button>
   {%- endif %}
 {% endcall %}
+{# Someone whose permissions leave out the customers' plans has no other kind to choose. #}
+{% if can_sort %}{{ plans_kinds(['users', 'children', 'packs'], 'children') }}{% endif %}
+{% include "_child_sales_notice.html" %}
 
 <div class="card card-flush">
   <h2 class="sr-only">پلن‌های زیرمجموعه</h2>
+  {% if packages | length > 3 %}{{ list_find('child-category-board', 'نام پلن') }}{% endif %}
+  {{ table_bulk_bar('/resellers/child-plans/bulk-action', [
+    {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن زیرمجموعه تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن زیرمجموعه حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
+  ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-tap">
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
     <thead>
       <tr>
+        {{ table_select_head() }}
         <th>نام</th>
         <th>قیمت</th>
         <th>چه می‌دهد</th>
         <th>وضعیت</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ packages | length | num }} پلن</span></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ packages | length | num }} پلن</span>{% if packages %}{{ list_select_button() }}{% endif %}</th>
       </tr>
     </thead>
     <tbody id="child-category-board">
     {% if not packages and not board.has_categories %}
-      {{ empty_state('هنوز پلنی برای زیرمجموعه نساخته‌اید.', 'plans', hint='حجم، مدت و قیمت را یک بار بنویسید و هنگام ساخت انتخابش کنید.', colspan=5) }}
+      {{ empty_state('هنوز پلنی برای زیرمجموعه نساخته‌اید.', 'plans', hint='حجم، مدت و قیمت را یک بار بنویسید و هنگام ساخت انتخابش کنید.', colspan=6) }}
     {% endif %}
     {% for g in board.groups %}
-      {% if can_sort %}{{ category_head(g, loop.first, loop.last, audience='children', colspan=5) }}{% else %}
-      <tr class="plan-cat-head" data-tone="{{ g.tone }}"><td colspan="5"><div class="plan-cat-cell"><div class="plan-cat-head-row"><span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-name" dir="auto">{{ g.category.name }}</span></div></div></td></tr>
+      {% if can_sort %}{{ category_head(g, loop.first, loop.last, audience='children', colspan=6) }}{% else %}
+      <tr class="plan-cat-head" data-tone="{{ g.tone }}"><td colspan="6"><div class="plan-cat-cell"><div class="plan-cat-head-row"><span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-name" dir="auto">{{ g.category.name }}</span></div></div></td></tr>
       {% endif %}
       {% for p in g.plans %}{{ package_row(p, g.tone) }}{% endfor %}
     {% endfor %}
-    {% if board.has_categories and board.other_plans %}{{ category_rest_head(board, 'child-cat-other', 5) }}{% endif %}
+    {% if board.has_categories and board.other_plans %}{{ category_rest_head(board, 'child-cat-other', 6) }}{% endif %}
     {% for p in board.other_plans %}{{ package_row(p) }}{% endfor %}
-    {% if can_sort %}{{ category_add_row('children', 5) }}{% endif %}
+    {% if can_sort %}{{ category_add_row('children', 6) }}{% endif %}
     </tbody>
   </table>
   </div>
@@ -72,5 +83,6 @@
 
 {{ ds_fragment_modal('modal-child-package', 'plans', 'پلن زیرمجموعه', tone='brand') }}
 {% if can_sort %}{% include "_plan_category_modal.html" %}{% endif %}
+<script src="/static/list-find.js?v={{ asset_v('list-find.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 <script src="/static/plan-categories.js?v={{ asset_v('plan-categories.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% endblock %}

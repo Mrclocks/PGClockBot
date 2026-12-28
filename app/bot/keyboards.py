@@ -31,6 +31,7 @@ from app.services.plan_panel_groups import plan_has_pg_link
 from app.config import get_settings
 from app.db.models import Plan, Role
 from app.services.main_menu_items import SHOW_SHOP_SETTING, with_shop_item
+from app.services.shop_menu_order import CHILD_ITEM, SHOW_CHILD_SETTING
 from app.services.support_contacts import (
     active_support_contacts,
     parse_support_contacts,
@@ -64,6 +65,8 @@ DEFAULT_MENU_ORDER = [
     "loyalty",
     "reseller_apply",
 ]
+# A shop's own bot can also sell its panels to customers.
+SHOP_MENU_ORDER = [*DEFAULT_MENU_ORDER, CHILD_ITEM]
 # Items active on a fresh install. The connection status and trial buttons stay in the catalog (the
 # web menu editor offers them from «مخزن») but are off until added; choosing the keyboard in the
 # trial plan settings adds the trial button.
@@ -290,7 +293,7 @@ def _menu_order(ui: dict | None) -> list[str]:
             continue
         migrated.append(p)
     parts = migrated
-    known = set(DEFAULT_MENU_ORDER)
+    known = set(SHOP_MENU_ORDER)
     ordered = [p for p in parts if p in known and p not in REMOVED_MENU_KEYS]
     return with_shop_item(ordered, _t(ui, SHOW_SHOP_SETTING))
 
@@ -327,7 +330,7 @@ def default_menu_layout_settings(*, for_shop: bool) -> dict[str, str]:
         "show_miniapp": "0",
     }
     if for_shop:
-        payload["show_reseller_apply"] = "0"
+        payload |= {"show_reseller_apply": "0", SHOW_CHILD_SETTING: "1"}
     return payload
 
 
@@ -1097,6 +1100,37 @@ REPLY_ACTION_ADM_PLAN_CUSTOM = "adm_plan_custom"
 REPLY_ACTION_ADM_PLAN_TRIAL = "adm_plan_trial"
 
 
+def category_buttons(
+    ui: dict | None, categories: Sequence[object], *, prefix: str, include_uncategorized: bool
+) -> list[InlineKeyboardButton]:
+    """The categories of any plan list, each with its own colour and icon, and «سایر» for plans without one."""
+    buttons = [
+        _ikb(
+            _category_button_label(cat),
+            callback_data=f"{prefix}{int(cat.id)}",
+            style=resolve_category_button_style(ui, cat),
+            icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None),
+        )
+        for cat in categories
+    ]
+    if include_uncategorized:
+        buttons.append(_ikb("سایر", callback_data=f"{prefix}none", style=_style(ui, "shop_kind_fixed", fallback="primary")))
+    return buttons
+
+
+def category_rows(
+    ui: dict | None, categories: Sequence[object], *, prefix: str, include_uncategorized: bool
+) -> list[list[InlineKeyboardButton]]:
+    """``category_buttons`` in the rows of the shop's first step."""
+    buttons = category_buttons(ui, categories, prefix=prefix, include_uncategorized=include_uncategorized)
+    return _catalog_rows(buttons, ui, "c.shop", auto=lambda items: chunk_buttons(items, cols=2))
+
+
+def plan_rows(buttons: list[InlineKeyboardButton], ui: dict | None) -> list[list[InlineKeyboardButton]]:
+    """Plan buttons in the rows of the shop's plan lists."""
+    return _catalog_rows(buttons, ui, "c.shop.plans", auto=_pack_by_label_width)
+
+
 @editable_screen("c.shop")
 def shop_kind_keyboard(
     ui: dict | None = None,
@@ -1132,27 +1166,11 @@ def shop_kind_keyboard(
     cats = list(categories or [])
     # A category may sell only a custom plan, so the categories show even without fixed plans.
     if cats:
-        for cat in cats:
-            rows.append(
-                [
-                    _ikb(
-                        _category_button_label(cat),
-                        callback_data=f"shop:cat:{int(cat.id)}",
-                        style=resolve_category_button_style(ui, cat),
-                        icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None),
-                    )
-                ]
+        rows.extend(
+            [button] for button in category_buttons(
+                ui, cats, prefix="shop:cat:", include_uncategorized=include_uncategorized
             )
-        if include_uncategorized:
-            rows.append(
-                [
-                    _ikb(
-                        "سایر",
-                        callback_data="shop:cat:none",
-                        style=_style(ui, "shop_kind_fixed", fallback="primary"),
-                    )
-                ]
-            )
+        )
     elif fixed_on:
         rows.append(
             [
@@ -1355,7 +1373,7 @@ def plans_keyboard(
                 )
             ]
         )
-    rows = _catalog_rows([row[0] for row in rows], ui, "c.shop.plans", auto=_pack_by_label_width)
+    rows = plan_rows([row[0] for row in rows], ui)
     rows = [*(leading_rows or []), *rows, *(extra_rows or [])]
     if not rows and empty_row:
         rows = [

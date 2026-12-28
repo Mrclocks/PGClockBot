@@ -252,6 +252,11 @@ async def add_family(session: AsyncSession) -> None:
                             last_error="حجم آزاد شما کم است.", created_at=at(-1)),
         ResellerApplication(id=12, user_id=62, shop_id=4, child_package_id=2, agreed_name="طلایی با نام بلند برای دیدن شکستن خط در موبایل",
                             agreed_gb=150, status="awaiting_approval", created_at=at(-2)),
+        # Closed ones stay in the list below the open ones.
+        ResellerApplication(id=8, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="rejected", created_at=at(-20)),
+        ResellerApplication(id=9, user_id=62, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="cancelled", created_at=at(-12)),
         ResellerSetting(reseller_user_id=4, key="child_sales_on", value="1"),
     ]
     for row in rows:

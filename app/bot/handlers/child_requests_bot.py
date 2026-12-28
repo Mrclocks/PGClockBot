@@ -16,12 +16,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.form_wizard import BotContext, Step, Wizard, register_wizard, start_callback
+from app.bot.form_wizard import BotContext
 from app.bot.handlers.reseller_reps import child_manager
 from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, pager_row
 from app.bot.nav_inline import present_nav_panel
-from app.bot.nav_input import CLEAR_ANSWER
-from app.bot.sub_representative_entries import PACKAGES_CALLBACK, PANEL_CALLBACK, REQUESTS_CALLBACK, SALES_CALLBACK
+from app.bot.sub_representative_entries import PACKAGES_CALLBACK, PANEL_CALLBACK, REQUESTS_CALLBACK, SALES_CALLBACK, TERMS_CALLBACK
 from app.config import get_settings
 from app.services import child_application_decisions as decisions
 from app.services import child_application_desk as desk
@@ -38,7 +37,7 @@ router = Router(name="child_requests_bot")
 PAGE_SIZE = 10
 NO_ACCESS = "مدیریت زیرمجموعه برای این حساب فعال نیست"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
-EMPTY = "درخواست بازی نیست."
+EMPTY = "درخواستی نیست."
 APPROVED = "✅ انجام شد و به خریدار خبر داده شد."
 APPLYING = "⏳ پاسارگارد هنوز تأیید نکرده است؛ نتیجه خودکار پیگیری می‌شود."
 REJECTED = "درخواست رد شد."
@@ -48,7 +47,6 @@ ASK_APPROVE = "درخواست #{number} تأیید شود؟"
 COST = "هزینهٔ این حجم برای شما {amount} است که از کیف پولتان کم می‌شود و برنمی‌گردد."
 SALES_INTRO = "مشتری‌ها در ربات شما پنل فروش می‌خرند و زیرمجموعهٔ شما می‌شوند."
 NOT_ALLOWED_YET = "فروش پنل را مدیر اصلی بسته است"
-CLOSED_NOTE = "ℹ️ الان به مشتری‌ها نمایش داده نمی‌شود: فروش را روشن کنید و دست‌کم یک پلن روشن داشته باشید."
 # Few enough values to switch in place; more open a picker.
 SWITCH_VALUES = 2
 
@@ -80,7 +78,7 @@ def list_markup(page: Page[desk.RequestCard]) -> InlineKeyboardMarkup:
     rows = kb.pack_long_list([_button(_short(card), f"{REQUESTS_CALLBACK}:v:{card.id}") for card in page.items])
     if pager := pager_row(page, REQUESTS_CALLBACK):
         rows.append(pager)
-    rows.append([_button("⚙️ فروش در ربات", SALES_CALLBACK)])
+    rows.append([_button("⚙️ تنظیمات زیرمجموعه", SALES_CALLBACK)])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -174,26 +172,6 @@ async def _run_request(callback: CallbackQuery, session: AsyncSession, staff: di
 # ---------- settings ----------
 
 
-def _terms(raw: str) -> str:
-    text = raw.strip()
-    if len(text) > sales.TERMS_MAX:
-        raise ValueError(sales.TERMS_TOO_LONG)
-    return "" if text == CLEAR_ANSWER.value else text
-
-
-async def _save_terms(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
-    state = await sales.save_terms(session, staff, str(values["terms"]))
-    return "قوانین ذخیره شد." if state.terms else "قوانین پاک شد."
-
-
-TERMS_WIZARD = register_wizard(Wizard(
-    key="kidterms", title="قوانین پنل فروش", intro="خریدار پیش از ثبت درخواست این متن را می‌بیند و می‌پذیرد.",
-    steps=(Step("terms", "قوانین", "متن قوانین را بفرستید.", parse=_terms, quick=(CLEAR_ANSWER,)),),
-    authorize=child_manager, submit=_save_terms, back=lambda _staff: SALES_CALLBACK,
-    labels={"terms": lambda value: value or "ندارد"},
-))
-
-
 def _value_label(field: SalesField, state: sales.SalesState) -> str:
     return dict(field.choices).get(state.values[field.key], "—")
 
@@ -201,11 +179,11 @@ def _value_label(field: SalesField, state: sales.SalesState) -> str:
 def sales_text(state: sales.SalesState) -> str:
     lines = ["⚙️ <b>فروش پنل در ربات</b>", SALES_INTRO, ""]
     lines += [f"{field.label}: <b>{_value_label(field, state)}</b>\n<i>{field.note}</i>" for field in SALES_FIELDS]
-    lines.append(f"قوانین: <b>{'دارد' if state.terms else 'ندارد'}</b>")
+    lines.append(f"قوانین: <b>{'دارد' if state.terms.is_asked else 'ندارد'}</b>")
     if not state.is_allowed:
         lines += ["", f"⚠️ {NOT_ALLOWED_YET}"]
     elif not state.is_open:
-        lines += ["", CLOSED_NOTE]
+        lines += ["", f"ℹ️ {state.gap}."]
     return "\n".join(lines)
 
 
@@ -214,7 +192,7 @@ def sales_markup(state: sales.SalesState) -> InlineKeyboardMarkup:
         [_button(f"{field.label}: {_value_label(field, state)}", f"{SALES_CALLBACK}:{index}")]
         for index, field in enumerate(SALES_FIELDS)
     ]
-    rows.append([_button("📜 قوانین", start_callback(TERMS_WIZARD)), _button("📦 پلن‌ها", PACKAGES_CALLBACK)])
+    rows.append([_button("📜 قوانین", TERMS_CALLBACK), _button("📦 پلن‌ها", PACKAGES_CALLBACK)])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

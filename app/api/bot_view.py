@@ -19,7 +19,7 @@ def _sample_values() -> dict[str, str]:
     return {name: str(var.example) for var in vars_for_domain(DOMAIN_USER) for name in (*var.aliases, var.key)}
 
 
-def bot_view(values: Mapping[str, Any], *, for_shop: bool) -> dict[str, Any]:
+def bot_view(values: Mapping[str, Any], *, for_shop: bool, with_child: bool = False) -> dict[str, Any]:
     """The texts and buttons of the view; bot-view.js draws them and follows the page's own fields."""
     ui = {key: str(value or "") for key, value in values.items()}
     rows = parse_layout(ui.get(setting_key(MAIN_MENU_SCREEN)))
@@ -27,7 +27,10 @@ def bot_view(values: Mapping[str, Any], *, for_shop: bool) -> dict[str, Any]:
         "welcome": rich_plain_text(ui.get("welcome_text", "")),
         "vars": {**_sample_values(), "shop_title": rich_plain_text(ui.get("shop_title", ""))},
         "menu": {
-            "buttons": [{"key": key, "text": text, "tone": tone} for key, text, tone in customer_menu_buttons(ui, for_shop=for_shop)],
+            "buttons": [
+                {"key": key, "text": text, "tone": tone}
+                for key, text, tone in customer_menu_buttons(ui, for_shop=for_shop, with_child=with_child)
+            ],
             "rows": [list(row) for row in rows] if rows else None,
             "order": ",".join(customer_menu_order(ui)),
             "layout": ui.get("menu_layout") or "compact",

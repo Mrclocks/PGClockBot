@@ -18,7 +18,7 @@ from app.services import marketing_nav, panel_nav
 from app.services.resellers import RESELLER_SETTINGS_TABS, SHOP_SETTINGS_DOMAIN_POST_TABS
 from app.services.screen_titles import is_screen_text_key, platform_only_screen_text_keys
 from app.services.service_import_config import PLATFORM_ONLY_KEYS as IMPORT_PLATFORM_ONLY_KEYS
-from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS
+from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS, SHOP_ONLY_GROUP
 from app.services.users import PLATFORM_ONLY_SETTING_GROUPS, SETTING_GROUPS, TAB_SETTING_GROUPS
 
 # Sidebar item -> where the bot offers it.
@@ -169,7 +169,8 @@ def _marketing_keys() -> set[str]:
 
 
 def _web_setting_keys() -> set[str]:
-    return {field[0] for fields in SETTING_GROUPS.values() for field in fields}
+    """What the owner edits on the web; the group of shops' own buttons is left off those pages."""
+    return {field[0] for name, fields in SETTING_GROUPS.items() if name != SHOP_ONLY_GROUP for field in fields}
 
 
 def _edited_by_edit_mode(key: str) -> bool:
@@ -221,7 +222,7 @@ class ParityClassificationTests(unittest.TestCase):
         self.assertEqual(outside - set(BOT_SETTINGS_OUTSIDE_WEB_TABS), set(), "add a web field or classify it")
 
     def test_every_shop_bot_setting_is_editable_on_the_web(self) -> None:
-        outside = set(reseller_settings.FIELDS) - _web_setting_keys()
+        outside = set(reseller_settings.FIELDS) - _web_setting_keys() - _shop_web_setting_keys()
         self.assertEqual(outside - set(BOT_SETTINGS_OUTSIDE_WEB_TABS), set(), "add a web field or classify it")
 
     def test_every_web_setting_is_editable_in_owner_bot_or_classified(self) -> None:

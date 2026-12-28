@@ -34,11 +34,13 @@ from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, page_o
 from app.bot.nav_inline import present_nav_panel
 from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER, zero_answer
 from app.bot.plan_catalog_entries import OPEN_CATEGORIES_PREFIX
-from app.bot.sub_representative_entries import PACKAGES_CALLBACK, PANEL_CALLBACK
+from app.bot.plans_audience_tabs import shop_plans_keyboard
+from app.bot.sub_representative_entries import PACKAGES_CALLBACK, PANEL_CALLBACK, SALES_CALLBACK
 from app.db.models import ChildPackage
 from app.services import child_packages as packages
 from app.services.authz import authz_from_staff, can_shop
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.child_sales import sales_state
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number, format_toman
 from app.services.plan_categories import AUDIENCE_CHILDREN, list_categories
@@ -48,6 +50,8 @@ from app.services.representative_shares import ShareError
 from app.services.user_errors import domain_error_text
 
 logger = logging.getLogger(__name__)
+# The first field of the sales settings (``SALES_FIELDS``), set to «on».
+TURN_ON = f"{SALES_CALLBACK}:0:1"
 router = Router(name="child_packages_bot")
 
 PAGE_SIZE = 10
@@ -180,26 +184,31 @@ def _button(text: str, action: str, package_id: int) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=f"{PACKAGES_CALLBACK}:{action}:{int(package_id)}")
 
 
-def list_markup(page: Page[ChildPackage], *, may_sort: bool) -> InlineKeyboardMarkup:
-    rows = kb.pack_long_list([_button(package.name[:60], "view", package.id) for package in page.items])
+def list_markup(page: Page[ChildPackage], *, may_sort: bool, can_turn_on: bool = False) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text="✅ روشن کردن فروش در ربات", callback_data=TURN_ON)]] if can_turn_on else []
+    rows += kb.pack_long_list([_button(package.name[:60], "view", package.id) for package in page.items])
     if pager := pager_row(page, PACKAGES_CALLBACK):
         rows.append(pager)
     rows.append([InlineKeyboardButton(text="➕ پلن تازه", callback_data=start_callback(NEW_WIZARD))])
     if may_sort:
         rows.append([InlineKeyboardButton(text="🏷 دسته‌ها", callback_data=f"{OPEN_CATEGORIES_PREFIX}{AUDIENCE_CHILDREN}")])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    markup = InlineKeyboardMarkup(inline_keyboard=rows)
+    # Whoever may not open the customers' plans has no second list to switch to.
+    return shop_plans_keyboard(markup, PACKAGES_CALLBACK) if may_sort else markup
 
 
 def _price(package: ChildPackage) -> str:
     return format_toman(package.price) if package.price else "رایگان"
 
 
-def list_text(page: Page[ChildPackage]) -> str:
+def list_text(page: Page[ChildPackage], gap: str = "") -> str:
     lines = ["📦 <b>پلن‌های زیرمجموعه</b>", INTRO, ""]
     lines += [
         f"• <b>{html.escape(p.name)}</b> — {package_line(p)} · {_price(p)}{'' if p.is_active else ' — خاموش'}" for p in page.items
     ] or [EMPTY]
+    if gap:
+        lines += ["", f"ℹ️ {gap}."]
     return "\n".join(lines) + page_line(page)
 
 
@@ -227,8 +236,9 @@ def card_markup(package: ChildPackage) -> InlineKeyboardMarkup:
 async def _show_list(callback: CallbackQuery, session: AsyncSession, staff: dict[str, Any], index: int, note: str = "") -> None:
     listing = await packages.package_list(session, staff)
     page = page_of(listing.packages, index, PAGE_SIZE)
-    markup = list_markup(page, may_sort=can_shop(authz_from_staff(staff), "plans"))
-    await present_nav_panel(callback.message, text=(f"{note}\n\n" if note else "") + list_text(page), inline=markup)
+    sales = await sales_state(session, staff, reads_panel=False)
+    markup = list_markup(page, may_sort=can_shop(authz_from_staff(staff), "plans"), can_turn_on=sales.can_turn_on)
+    await present_nav_panel(callback.message, text=(f"{note}\n\n" if note else "") + list_text(page, sales.gap), inline=markup)
 
 
 async def _show_card(callback: CallbackQuery, session: AsyncSession, staff: dict[str, Any], package_id: int, note: str = "") -> None:

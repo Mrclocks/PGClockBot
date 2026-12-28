@@ -1,4 +1,4 @@
-"""What a representative sees of the requests made to its shop: the open ones, and one with all it needs to decide."""
+"""What a representative sees of the requests made to its shop: the open ones first, then the closed ones."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.services.child_applications import waiting_count
 from app.services.child_packages import own_profile
 from app.services.list_query import build_list_pager, list_offset
 from app.services.prepaid_shares import price_for_children
-from app.services.resellers import OPEN_APPLICATION_STATUSES, RENEWAL_APPLICATION
+from app.services.resellers import RENEWAL_APPLICATION
 
 PAGE_SIZE = 20
 WAITING, PROVISIONING = ResellerApplicationStatus.AWAITING_APPROVAL.value, ResellerApplicationStatus.PROVISIONING.value
@@ -26,8 +26,9 @@ STATUS_LABELS = {
     ResellerApplicationStatus.APPROVED.value: "تأییدشده", ResellerApplicationStatus.REJECTED.value: "ردشده",
     ResellerApplicationStatus.CANCELLED.value: "لغوشده",
 }
-# What the representative can act on comes first.
+# What the representative can act on comes first, the oldest on top; closed ones follow, the latest on top.
 _ORDER = case({WAITING: 0, PROVISIONING: 1, UNPAID: 2}, value=ResellerApplication.status, else_=3)
+_WAITING_LONGEST = case((_ORDER < 3, ResellerApplication.id), else_=-ResellerApplication.id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,19 +87,17 @@ async def _cost(session: AsyncSession, profile: ResellerProfile, app: ResellerAp
 async def request_page(
     session: AsyncSession, staff: Mapping[str, Any] | None, *, page: int = 1, size: int = PAGE_SIZE
 ) -> RequestPage:
-    """The open requests to the signed-in representative."""
+    """Every request to the signed-in representative."""
     profile = await own_profile(session, staff)
-    mine = (
-        ResellerApplication.shop_id == int(profile.user_id), ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
-    )
-    total = int(await session.scalar(select(func.count(ResellerApplication.id)).where(*mine)) or 0)
+    mine = ResellerApplication.shop_id == int(profile.user_id)
+    total = int(await session.scalar(select(func.count(ResellerApplication.id)).where(mine)) or 0)
     pager = build_list_pager(page=page, page_size=size, fetched=size, total=total)
     price = await price_for_children(session, profile)
     rows = await session.execute(
         select(ResellerApplication, BotUser, Order.amount)
         .join(BotUser, BotUser.id == ResellerApplication.user_id)
         .outerjoin(Order, Order.id == ResellerApplication.order_id)
-        .where(*mine).order_by(_ORDER, ResellerApplication.id).offset(list_offset(pager["page"], size)).limit(size)
+        .where(mine).order_by(_ORDER, _WAITING_LONGEST).offset(list_offset(pager["page"], size)).limit(size)
     )
     return RequestPage([_card(app, buyer, amount, price * int(app.agreed_gb) if app.status == WAITING else 0) for app, buyer, amount in rows], pager)
 

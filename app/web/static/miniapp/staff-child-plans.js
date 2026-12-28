@@ -18,13 +18,16 @@
     });
   }
 
-  function listWindowHtml(items) {
-    const add = `<div class="btn-row">${P.buttonHtml("staff-child-plan-new", 0, "plus", "پلن جدید")}</div>`;
-    if (!items.length) return R.emptyHtml("plans", "هنوز پلنی برای زیرمجموعه نساخته‌اید.") + add;
+  function listWindowHtml(page) {
+    const { items } = page;
+    const open = page.can_turn_on ? P.buttonHtml("staff-child-sales", 0, "gear", "فروش در ربات", "ghost") : "";
+    const note = page.note ? R.noteHtml(page.note) : "";
+    const add = `<div class="btn-row">${open}${P.buttonHtml("staff-child-plan-new", 0, "plus", "پلن جدید")}</div>`;
+    if (!items.length) return note + R.emptyHtml("plans", "هنوز پلنی برای زیرمجموعه نساخته‌اید.") + add;
     const groups = new Map();
     items.forEach((plan) => groups.set(plan.category, [...(groups.get(plan.category) || []), planRow(plan)]));
     const named = groups.size > 1 || !groups.has("");
-    return Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("") + add;
+    return note + Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("") + add;
   }
 
   function cardHtml(plan) {
@@ -55,7 +58,8 @@
       ${number("gb", "حجم", "گیگ", { hint: "موقع دادن پلن، از پلن شما کم می‌شود." })}
       ${number("users", "سقف کاربر", "کاربر", { placeholder: "نامحدود" })}
       ${number("days", "مدت", "روز", { max: 4, placeholder: "تا پایان پلن شما" })}
-      ${field("description", "توضیح", { max: 255, hint: "زیر نام پلن در ربات." })}</div>
+      ${field("description", "توضیح", { max: 255, hint: "زیر نام پلن در ربات." })}
+      ${number("sort", "ترتیب نمایش", "", { max: 7, hint: "عدد کوچک‌تر بالاتر دیده می‌شود." })}</div>
       ${page.categories.length ? rows.choicesHtml("دسته", categories, draft.category, "staff-child-plan-category") : ""}
       ${page.groups.length ? rows.groupHtml("گروه‌ها", `<div class="form-card">${C.checksHtml(page.groups, "g_", draft)}</div>`) : ""}
       ${page.permissions.map((group) => rows.groupHtml(group.title, `<div class="form-card">${C.checksHtml(group.items, "p_", draft)}</div>`)).join("")}
@@ -71,7 +75,7 @@
     const item = page.item || { days: 30 };
     return {
       name: shown(item.name), description: shown(item.description), price: shown(item.price), gb: shown(item.gigabytes), users: shown(item.users),
-      days: shown(item.days), category: Number(item.category_id) || 0, ...C.draftOf(page.groups, "g_"), ...C.draftOf(allPermissions(page), "p_"),
+      days: shown(item.days), sort: shown(item.sort), category: Number(item.category_id) || 0, ...C.draftOf(page.groups, "g_"), ...C.draftOf(allPermissions(page), "p_"),
     };
   }
 
@@ -84,7 +88,7 @@
       return C.readWindow(kit, { kind: "staff-child-plans", title: "پلن‌های زیرمجموعه", path: PATH, window: { reopen: () => openList(back), back } }, (page, seq) => {
         plans.clear();
         page.items.forEach((plan) => plans.set(plan.id, plan));
-        host.setSheetBody(seq, listWindowHtml(page.items));
+        host.setSheetBody(seq, listWindowHtml(page));
       });
     }
 
@@ -112,7 +116,7 @@
     /** The typed numbers; an empty one is zero. Null, after saying which, when one is not a number. */
     function readNumbers(draft) {
       const numbers = {};
-      for (const [name, label] of [["price", "قیمت"], ["gb", "حجم"], ["users", "سقف کاربر"], ["days", "مدت"]]) {
+      for (const [name, label] of [["price", "قیمت"], ["gb", "حجم"], ["users", "سقف کاربر"], ["days", "مدت"], ["sort", "ترتیب نمایش"]]) {
         const text = shown(draft[name]).trim();
         const value = text && !/^[0۰٠]+$/.test(text) ? core.parseAmount(text) : 0;
         if (value === null || (name === "gb" && !value)) {

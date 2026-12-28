@@ -12,12 +12,14 @@ from typing import Any
 from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import CatalogDiscount, ChargeCode, Plan
+from app.db.models import CatalogDiscount, ChargeCode, ChildPackage, Plan
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.gift_codes import GIFT_CODES_PERMISSION
+from app.services.miniapp_shortcuts import shortcut_viewer
 from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.quick_switches import PAYMENT_METHOD_KEYS, QuickSwitch, needs_confirmation, switches_for
+from app.services.representative_rights import staff_may_manage_children
 from app.services.staff_audit import actor_from_staff
 from app.services.switch_schedule import set_switch_by_hand
 from app.services.users import get_all_settings, on
@@ -76,6 +78,10 @@ def _switch_item(switch: QuickSwitch, values: dict[str, str]) -> dict[str, Any]:
 async def store_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
     """What this person may open in the shop, how many are on in each, and the switches with what turning one asks."""
     counts = _counts(who)
+    if who.shop_id is not None and staff_may_manage_children(await shortcut_viewer(session, who)):
+        counts["child_plans"] = select(func.count(ChildPackage.id)).where(
+            ChildPackage.owner_shop_id == who.shop_id, ChildPackage.is_active.is_(True)
+        ).scalar_subquery()
     numbers = (await session.execute(select(*counts.values()))).one() if counts else ()
     switches = switches_of(who)
     values = await get_all_settings(session, reseller_id=who.shop_id) if switches else {}

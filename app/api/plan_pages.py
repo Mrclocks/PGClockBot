@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, Request
@@ -29,8 +30,10 @@ from app.services.plan_form_options import apply_plan_form_options, resolve_plan
 from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.numbers import parse_int
+from app.services.panel_nav import CHILD_PLANS_HREF
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
+from app.services.representative_rights import staff_may_manage_children
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import (
     TRIAL_SERVICE_OWNERS_KEY,
@@ -41,6 +44,11 @@ from app.services.trial_offer import (
 from app.services.users import get_all_settings, set_setting
 
 logger = logging.getLogger(__name__)
+
+
+def child_plans_address(params: Mapping[str, str], staff: Mapping[str, Any]) -> str:
+    """Where ``?tab=children`` leads for whoever sells to sub-representatives; that kind has a page of its own."""
+    return CHILD_PLANS_HREF if params.get("tab") == "children" and staff_may_manage_children(staff) else ""
 
 
 def register_plan_pages(  # noqa: C901 - counts the nested routes; each is listed on its own
@@ -57,9 +65,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        legacy_gifts = legacy_gift_modal_redirect(request.query_params)
-        if legacy_gifts:
-            return RedirectResponse(legacy_gifts, status_code=303)
+        elsewhere = legacy_gift_modal_redirect(request.query_params) or child_plans_address(request.query_params, staff)
+        if elsewhere:
+            return RedirectResponse(elsewhere, status_code=303)
         from app.services.plans_catalog import (
             catalog_owner_id,
             custom_range_limit_issue,
@@ -237,6 +245,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 ),
                 "can_create_template": staff_can_create_pg_template(staff),
                 "is_platform_admin": is_platform_admin(staff),
+                "sells_to_children": staff_may_manage_children(staff),
                 "reseller_plans": reseller_plans,
                 "reseller_plans_err": reseller_plans_err,
                 "feature_perms": feature_perms,

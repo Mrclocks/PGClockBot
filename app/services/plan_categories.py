@@ -161,6 +161,16 @@ async def reseller_categories_for_menu(
     return [c for c in cats if int(c.id) in used_ids]
 
 
+def single_menu_category(categories: list[PlanCategory] | None, *, include_uncategorized: bool) -> PlanCategory | None:
+    """The one category a menu of plans would list, or None.
+
+    With a single category (and no «سایر» for plans without one) a category step only adds a
+    tap, so the menu opens on that category's plans instead.
+    """
+    cats = list(categories or [])
+    return cats[0] if len(cats) == 1 and not include_uncategorized else None
+
+
 def uncategorized_fixed_plans(fixed_plans: list[Plan]) -> list[Plan]:
     return [p for p in fixed_plans if getattr(p, "category_id", None) is None]
 

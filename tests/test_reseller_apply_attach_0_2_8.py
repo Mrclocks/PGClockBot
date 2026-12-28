@@ -52,18 +52,8 @@ class ResellerApplyAttachTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=[MagicMock()]),
             ),
             patch(
-                "app.bot.handlers.reseller._resapply_picker_copy",
-                new=AsyncMock(
-                    return_value=(
-                        "درخواست نمایندگی",
-                        "ابتدا <b>دسته</b> را از دکمه‌های زیر پیام انتخاب کنید.",
-                        True,
-                    )
-                ),
-            ),
-            patch(
-                "app.bot.handlers.reseller._resapply_home_keyboard",
-                new=AsyncMock(return_value=markup),
+                "app.bot.handlers.reply_nav.apply_home",
+                new=AsyncMock(return_value=("درخواست نمایندگی", markup)),
             ),
             patch(
                 "app.bot.handlers.reply_nav.nav.set_nav_level",

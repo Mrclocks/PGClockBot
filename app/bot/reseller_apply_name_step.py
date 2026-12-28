@@ -57,15 +57,16 @@ async def chosen_username(callback: CallbackQuery, state: FSMContext) -> tuple[i
 
 
 async def ask_requested_username(
-    message: Message, state: FSMContext, session: AsyncSession, *, plan_id: int, ui: dict[str, str]
+    message: Message, state: FSMContext, session: AsyncSession, *, plan_id: int, ui: dict[str, str],
+    title: str = "نام کاربری نمایندگی", used_for: str = "وب‌پنل و پاسارگارد",
 ) -> None:
-    """Ask for the shop username; the next text message is read as the name."""
+    """Ask for the shop username; the next text message is read as the name. ``used_for``: where it signs in."""
     affixes = await load_shop_username_affixes(session)
     await state.set_state(ResellerApplyNameStates.name)
     await state.update_data(**{PLAN_KEY: int(plan_id), NAME_KEY: None})
     await message.answer(
-        "🪪 <b>نام کاربری نمایندگی</b>\n"
-        "نام کاربری دلخواه خود را بفرستید؛ همان یوزر ورود به وب‌پنل و پاسارگارد می‌شود.\n"
+        f"🪪 <b>{title}</b>\n"
+        f"نام کاربری دلخواه خود را بفرستید؛ همان یوزر ورود به {used_for} می‌شود.\n"
         f"<i>{html.escape(naming_hint(affixes))}</i>\n"
         "یا «🎲 نام خودکار» را بزنید.",
         reply_markup=name_step_keyboard(ui, plan_id),

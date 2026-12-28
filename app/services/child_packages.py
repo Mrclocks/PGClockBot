@@ -10,13 +10,14 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, ResellerApplication, ResellerProfile
+from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE
 from app.services.pasarguard import get_pg, parse_group_ids
 from app.services.plan_categories import AUDIENCE_CHILDREN, list_shop_categories, resolve_category_for_plan_write
@@ -47,6 +48,8 @@ DAYS_INVALID = "مدت پلن باید بین ۰ تا ۳۶۵۰ روز باشد"
 TOO_MANY = "حداکثر ۱۰۰ پلن می‌توانید داشته باشید"
 IN_USE = "زیرمجموعه‌ای این پلن را دارد؛ به جای حذف، خاموشش کنید"
 HAS_REQUEST = "برای این پلن درخواست باز هست؛ اول تکلیف آن را روشن کنید یا پلن را خاموش کنید"
+ORDER_INVALID = "ترتیب نمایش باید عددی از ۰ تا ۱۰۰۰۰۰ باشد"
+MAX_ORDER = 100_000
 IS_OFF = "این پلن خاموش است"
 GROUPS_GONE = "گروه‌های این پلن دیگر در دسترس شما نیست؛ پلن را ویرایش کنید"
 GROUP_NOT_OFFERED = "یکی از گروه‌های انتخاب‌شده در دسترس شما نیست؛ صفحه را تازه کنید"
@@ -65,6 +68,8 @@ class PackageValues:
     category_id: int | str | None = None
     group_ids: tuple[int, ...] | None = None
     permissions: tuple[str, ...] | None = None
+    # Lower stands higher in the bot; None keeps the place.
+    sort_order: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,10 +95,9 @@ class PackageChoices:
 
 @dataclass(frozen=True, slots=True)
 class PackageGroup:
-    """Packages customers may choose from below one category; ``name`` is empty for those without one."""
+    """Packages customers may choose from below one category; ``category`` is None for those without one."""
 
-    category_id: int
-    name: str
+    category: PlanCategory | None
     packages: list[ChildPackage]
 
 
@@ -102,6 +106,15 @@ class PackageList:
     packages: list[ChildPackage]
     # How many sub-representatives have each package.
     holders: dict[int, int] = field(default_factory=dict)
+
+
+BulkWork = Literal["toggle", "delete"]
+
+
+@dataclass(frozen=True, slots=True)
+class BulkResult:
+    done: int
+    refusals: tuple[str, ...]
 
 
 def values_of(package: ChildPackage) -> PackageValues:
@@ -133,13 +146,24 @@ async def packages_of(session: AsyncSession, shop_id: int, *, active_only: bool 
 
 
 async def offered_groups(session: AsyncSession, shop_id: int) -> list[PackageGroup]:
-    """What the shop offers, below its categories; packages of none, or of one that is off, come last as id 0."""
+    """What the shop offers, below its categories; packages without one come last.
+
+    As in the customers' shop, a package waits with its category while that is off, and categories count only when
+    one of them has a package.
+    """
     categories = await list_shop_categories(session, reseller_id=int(shop_id), audience=AUDIENCE_CHILDREN)
-    groups = {int(category.id): PackageGroup(int(category.id), category.name, []) for category in categories}
-    others = PackageGroup(0, "", [])
-    for package in await packages_of(session, shop_id, active_only=True):
-        groups.get(int(package.category_id or 0), others).packages.append(package)
-    return [group for group in (*groups.values(), others) if group.packages]
+    packages = await packages_of(session, shop_id, active_only=True)
+    groups = [
+        PackageGroup(category, own) for category in categories
+        if (own := [package for package in packages if package.category_id == category.id])
+    ]
+    others = [package for package in packages if package.category_id is None] if groups else packages
+    return [*groups, PackageGroup(None, others)] if others else groups
+
+
+async def shown_packages(session: AsyncSession, shop_id: int) -> list[ChildPackage]:
+    """The packages customers can find in the bot: on, and not hidden with their category."""
+    return [package for group in await offered_groups(session, shop_id) for package in group.packages]
 
 
 async def package_list(session: AsyncSession, staff: Mapping[str, Any] | None) -> PackageList:
@@ -247,6 +271,8 @@ async def save_package(
     shop_id, parent_admin = int(profile.user_id), str(profile.pg_admin_username)
     if package is None and len(await packages_of(session, shop_id)) >= PACKAGES_MAX:
         raise ShareError(TOO_MANY)
+    if values.sort_order is not None:
+        fields["sort_order"] = _whole(values.sort_order, MAX_ORDER, ORDER_INVALID)
     if values.permissions is not None:
         fields["permissions"] = _permission_text(values.permissions, profile)
     if values.group_ids is not None:
@@ -284,6 +310,26 @@ async def delete_package(session: AsyncSession, staff: Mapping[str, Any] | None,
     await session.delete(package)
     await session.commit()
     return name
+
+
+async def change_many(
+    session: AsyncSession, staff: Mapping[str, Any] | None, package_ids: Collection[int], work: BulkWork
+) -> BulkResult:
+    """Turn packages on or off, or remove them, one by one; a refused one leaves the others changed."""
+    await own_profile(session, staff)
+    done, refusals = 0, []
+    for package_id in package_ids:
+        try:
+            if work == "delete":
+                await delete_package(session, staff, package_id)
+            else:
+                is_on = (await own_package(session, staff, package_id)).is_active
+                await switch_package(session, staff, package_id, on=not is_on)
+            done += 1
+        except ShareError as exc:
+            await rollback_quiet(session)
+            refusals.append(str(exc))
+    return BulkResult(done, tuple(refusals))
 
 
 async def terms_of(session: AsyncSession, parent: ResellerProfile, package: ChildPackage, pg: Any) -> PackageTerms:
