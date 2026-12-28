@@ -634,7 +634,7 @@
       [
         {
           "callback_data": "pcm:cat:in:resellers",
-          "text": "🏷 برچسب دسته"
+          "text": "🏷 دسته‌ها"
         }
       ],
       [
@@ -658,7 +658,7 @@
       [
         {
           "callback_data": "pcm:cat:in:users",
-          "text": "🏷 برچسب دسته"
+          "text": "🏷 دسته‌ها"
         },
         {
           "callback_data": "pcm:addon:in:users",
@@ -1219,7 +1219,7 @@
       [
         {
           "callback_data": "nv:res:ra:res_plan_categories",
-          "text": "🏷 برچسب دسته"
+          "text": "🏷 دسته‌ها"
         },
         {
           "callback_data": "nv:res:ra:res_plan_addons",
@@ -3909,7 +3909,7 @@
           "text": "➕ پلن جدید"
         },
         {
-          "text": "🏷 برچسب دسته"
+          "text": "🏷 دسته‌ها"
         }
       ],
       [

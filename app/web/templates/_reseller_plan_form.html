@@ -1,3 +1,4 @@
+{% from "_plan_category_field.html" import plan_category_field %}
 {% from "_icons.html" import icon as btn_icon %}
 {# Reseller plan create form inside the unified plan modal (design language: panel-ds.css).
    Field names and element ids are the ones /resellers/plans and the plans.html script expect. #}
@@ -107,16 +108,7 @@
   </div>
 
   {% call ds_sec('نمایش در ربات', sid='rp-sec-show', fold='دسته، توضیح، رنگ و ترتیب') %}
-    <label class="form-field" id="reseller-category-field">برچسب دسته
-      <select name="category_id" data-plan-category-select data-category-audience="resellers">
-        <option value="">بدون برچسب</option>
-        {% for c in plan_categories or [] %}
-          {% if c.is_active and (c.audience or 'users') == 'resellers' %}
-          <option value="{{ c.id }}">{{ c.name }}</option>
-          {% endif %}
-        {% endfor %}
-      </select>
-    </label>
+    {{ plan_category_field(plan_categories, reseller_category_tones or {}, field_id='reseller-plan-category', style_options=category_style_options or [], audience='resellers') }}
     <label class="form-field">توضیح
       <textarea name="description" rows="2"></textarea>
     </label>

@@ -12,11 +12,24 @@ from fastapi import Depends, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import PlanCategory
 from app.services.button_styles import parse_plan_button_style_form
 from app.services.numbers import to_fa_digits
+from app.services.plan_categories import (
+    AUDIENCE_RESELLERS,
+    AUDIENCE_USERS,
+    create_category,
+    delete_category,
+    find_or_create_category,
+    get_owned_category,
+    move_category,
+    normalize_audience,
+    update_category,
+)
+from app.services.plan_category_board import category_tone
 from app.services.service_addons import PackRow
 from app.services.shop_scope import ShopScopeError
-
+from app.services.users import get_all_settings
 
 
 def pack_rows_from_form(amounts: list[float], prices: list[int], styles: list[str]) -> list[PackRow]:
@@ -27,28 +40,24 @@ def pack_rows_from_form(amounts: list[float], prices: list[int], styles: list[st
     return [PackRow(amount=a, price=p, button_style=c) for a, p, c in zip(amounts, prices, colours, strict=True)]
 
 
-# Where a category action returns: the grouped plans list, or the categories tab it came from.
-CATEGORY_BOARD_URL = "/plans"
-CATEGORY_TAB_URL = "/plans?tab=categories"
-CATEGORY_BOARD_ANCHOR = "#plan-category-board"
+# A category action returns to the plans its audience lists; a category is managed only there.
+CATEGORY_LISTS = {
+    AUDIENCE_USERS: ("/plans", "#plan-category-board"),
+    AUDIENCE_RESELLERS: ("/plans?tab=resellers", "#reseller-category-board"),
+}
 
 
 def category_redirect(
-    back: str, *, ok: str | None = None, err: str | None = None, category_id: int | None = None
+    audience: str | None, *, ok: str | None = None, err: str | None = None, category_id: int | None = None
 ) -> RedirectResponse:
-    """Redirect after a category action. ``back`` is matched against a fixed value, never used as a URL.
-
-    Back on the list, the page lands on the category's own group when there is one (plan-categories.js
-    highlights it), else on the list.
-    """
-    to_board = str(back or "").strip() == "list"
-    url = CATEGORY_BOARD_URL if to_board else CATEGORY_TAB_URL
+    """Redirect after a category action, to the category's own group when there is one (plan-categories.js marks it)."""
+    url, anchor = CATEGORY_LISTS[normalize_audience(audience)]
     params = [f"{key}={quote(value)}" for key, value in (("ok", ok), ("err", err)) if value]
     if params:
         url += ("&" if "?" in url else "?") + "&".join(params)
-    if to_board:
-        url += f"#plan-cat-{int(category_id)}" if category_id is not None and not err else CATEGORY_BOARD_ANCHOR
-    return RedirectResponse(url, status_code=303)
+    if category_id is not None and not err:
+        anchor = f"#plan-cat-{int(category_id)}"
+    return RedirectResponse(url + anchor, status_code=303)
 
 
 def category_style_from_form(button_style: str) -> str | None:
@@ -70,14 +79,11 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     async def plans_category_create(
         name: str = Form(...),
         description: str = Form(""),
-        audience: str = Form("users"),
+        audience: str = Form(AUDIENCE_USERS),
         button_style: str = Form("inherit"),
-        back: str = Form(""),
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.plan_categories import create_category
-
         try:
             category = await create_category(
                 session,
@@ -88,24 +94,26 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
                 button_style=category_style_from_form(button_style),
             )
         except (ShopScopeError, ValueError) as e:
-            return category_redirect(back, err=str(e))
-        return category_redirect(back, ok="برچسب دسته ذخیره شد", category_id=int(category.id))
+            return category_redirect(audience, err=str(e))
+        return category_redirect(category.audience, ok="دسته ساخته شد", category_id=int(category.id))
+
+    async def own_category(category_id: int, staff: dict, session: AsyncSession) -> PlanCategory | RedirectResponse:
+        """The staff shop's category, or the answer for one it does not have."""
+        category = await get_owned_category(session, category_id, staff)
+        return category if category is not None else category_redirect(None, err="دسته پیدا نشد")
 
     @app.post("/plans/categories/{category_id}/toggle")
     async def plans_category_toggle(
         category_id: int,
-        back: str = Form(""),
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.plan_categories import get_owned_category
-
-        cat = await get_owned_category(session, category_id, staff)
-        if not cat:
-            return category_redirect(back, err="برچسب دسته یافت نشد")
-        cat.is_active = not cat.is_active
+        category = await own_category(category_id, staff, session)
+        if isinstance(category, RedirectResponse):
+            return category
+        category.is_active = not category.is_active
         await session.commit()
-        return category_redirect(back, ok="برچسب دسته روشن شد" if cat.is_active else "برچسب دسته خاموش شد")
+        return category_redirect(category.audience, ok="دسته روشن شد" if category.is_active else "دسته خاموش شد")
 
     @app.post("/plans/categories/{category_id}/move")
     async def plans_category_move(
@@ -114,32 +122,31 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.plan_categories import move_category
-
+        category = await own_category(category_id, staff, session)
+        if isinstance(category, RedirectResponse):
+            return category
+        audience = category.audience
         try:
             moved = await move_category(session, staff, category_id, direction=direction)
         except (ShopScopeError, ValueError) as e:
-            return category_redirect("list", err=str(e))
-        return category_redirect("list", ok="ترتیب دسته‌ها در ربات عوض شد" if moved else None)
+            return category_redirect(audience, err=str(e))
+        return category_redirect(audience, ok="ترتیب دسته‌ها در ربات عوض شد" if moved else None)
 
     @app.post("/plans/categories/quick")
     async def plans_category_quick_create(
         name: str = Form(""),
         button_style: str = Form("inherit"),
+        audience: str = Form(AUDIENCE_USERS),
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        """Add a user category from inside the plan form; the same name twice returns the first one.
+        """Add a category from inside the plan form; the same name twice returns the first one.
 
         The answer carries the tone of the category's bot button, so the new chip shows its colour at once.
         """
-        from app.services.plan_categories import find_or_create_user_category
-        from app.services.plan_category_board import category_tone
-        from app.services.users import get_all_settings
-
         try:
-            category, created = await find_or_create_user_category(
-                session, staff, name=name, button_style=category_style_from_form(button_style)
+            category, created = await find_or_create_category(
+                session, staff, name=name, button_style=category_style_from_form(button_style), audience=audience
             )
         except (ShopScopeError, ValueError) as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
@@ -152,32 +159,33 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
     @app.post("/plans/categories/{category_id}/delete")
     async def plans_category_delete(
         category_id: int,
-        back: str = Form(""),
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.plan_categories import delete_category
-
+        category = await own_category(category_id, staff, session)
+        if isinstance(category, RedirectResponse):
+            return category
+        audience = category.audience
         try:
             await delete_category(session, staff, category_id)
         except (ShopScopeError, ValueError) as e:
-            return category_redirect(back, err=str(e))
-        return category_redirect(back, ok="برچسب دسته حذف شد")
+            return category_redirect(audience, err=str(e))
+        return category_redirect(audience, ok="دسته حذف شد")
 
     @app.post("/plans/categories/{category_id}/edit")
     async def plans_category_edit(
         category_id: int,
         name: str = Form(...),
         description: str = Form(""),
-        audience: str = Form("users"),
         button_style: str = Form("inherit"),
-        back: str = Form(""),
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
         # The order is not part of this form: it changes only with «بالاتر / پایین‌تر در ربات».
-        from app.services.plan_categories import update_category
-
+        category = await own_category(category_id, staff, session)
+        if isinstance(category, RedirectResponse):
+            return category
+        audience = category.audience
         try:
             await update_category(
                 session,
@@ -185,12 +193,11 @@ def register_plan_catalog_extras(app, *, require_perm, get_db):
                 category_id,
                 name=name,
                 description=description,
-                audience=audience,
                 button_style=category_style_from_form(button_style),
             )
         except (ShopScopeError, ValueError) as e:
-            return category_redirect(back, err=str(e))
-        return category_redirect(back, ok="برچسب دسته به‌روزرسانی شد", category_id=category_id)
+            return category_redirect(audience, err=str(e))
+        return category_redirect(audience, ok="دسته ذخیره شد", category_id=category_id)
 
     # —— Service addon packs ——
 

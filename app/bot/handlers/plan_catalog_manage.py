@@ -31,14 +31,14 @@ EDIT_DESCRIPTION_LABEL = "📝 توضیح"
 EDIT_LABEL = "✏️ ویرایش"
 DELETE_LABEL = "🗑 حذف"
 TAP_TO_TOGGLE = "روی نام هر مورد بزنید تا روشن یا خاموش شود."
-CATEGORY_LIST_TEXT = f"🏷 <b>برچسب دسته</b>\n{TAP_TO_TOGGLE}"
+CATEGORY_LIST_TEXT = f"🏷 <b>دسته‌ها</b>\n{TAP_TO_TOGGLE}"
 ADDON_LIST_TEXT = f"⏱ <b>بسته حجم / زمان</b>\n{TAP_TO_TOGGLE}"
 router = Router(name="plan_catalog_manage")
 
 
 CATEGORY_DESCRIPTION_LIMIT = 255
 CLEAR_DESCRIPTION_TOKEN = "-"
-# Without a plan list to return to (older buttons, shop bots) «بازگشت» opens the plans hub.
+# A shop bot has one plan list: «بازگشت» opens its plans hub.
 HUB_BACK_CALLBACK = "pcm:back"
 AUDIENCE_KEY = "_pcm_audience"
 LIST_KEY = "_pcm_list"
@@ -47,7 +47,6 @@ _KEEP = object()
 
 class PlanCatalogStates(StatesGroup):
     cat_name = State()
-    cat_audience = State()
     cat_edit_name = State()
     cat_edit_desc = State()
     addon_name = State()
@@ -136,12 +135,12 @@ async def _remember_entry(state: FSMContext, *, listed: str, audience: str | Non
 
 
 async def catalog_audience(state: FSMContext) -> str | None:
-    """The owner's plan list this catalog was opened from; shop bots have one list, so none."""
+    """The owner's plan list this catalog was opened from, by default the users'; shop bots have one list, so none."""
     data = await state.get_data()
     if data.get("_pcm_surface") == "reseller":
         return None
     audience = data.get(AUDIENCE_KEY)
-    return audience if audience in AUDIENCE_PLAN_LISTS else None
+    return audience if audience in AUDIENCE_PLAN_LISTS else "users"
 
 
 async def catalog_back(state: FSMContext) -> str:
@@ -282,7 +281,7 @@ async def open_categories_manage(
     await state.set_state(None)
     cats = await _listed_categories(session, staff, state)
     body = (
-        "هنوز برچسب دسته‌ای نیست."
+        "هنوز دسته‌ای نساخته‌اید."
         if not cats
         else f"تعداد: {len(cats)}\n{TAP_TO_TOGGLE}"
     )
@@ -293,8 +292,8 @@ async def open_categories_manage(
     await present_inline_only(
         message,
         text=(
-            "🏷 <b>برچسب دسته</b>\n"
-            "روی پلن ثابت در فروشگاه نمایش داده می‌شود — نوع پلن جدا می‌ماند.\n\n"
+            "🏷 <b>دسته‌ها</b>\n"
+            "هر دسته در ربات یک دکمه است و پلن‌هایش زیر آن می‌آیند.\n\n"
             + body
         ),
         inline=_cat_list_markup(cats, ui=ui, back_callback=await catalog_back(state)),
@@ -524,7 +523,7 @@ async def pcm_cat_add(
         callback,
         state,
         prompt=(
-            "نام برچسب دسته را بفرستید "
+            "نام دسته را بفرستید "
             "(می‌توانید اموجی پریمیوم تلگرام را هم در همین پیام بفرستید):"
         ),
         cancel_code="pcm_hub",
@@ -581,46 +580,13 @@ async def pcm_cat_name_save(
     if not name:
         await message.answer("نام خالی است.")
         return
-    # Platform Owner can target users or resellers; shop bots always users. Opened from one
-    # audience's plan list, the label belongs to that audience without asking.
-    listed_audience = await catalog_audience(state)
-    if staff_is_platform_admin(staff) and listed_audience is None:
-        await state.update_data(
-            _pcm_cat_name=name[:128],
-            _pcm_cat_icon=icon_id,
-        )
-        await state.set_state(PlanCatalogStates.cat_audience)
-        await message.answer(
-            "مخاطب این برچسب؟",
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="کاربران", callback_data="pcm:cat:aud:users"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="نمایندگان",
-                            callback_data="pcm:cat:aud:resellers",
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="انصراف", callback_data="pcm:cat:list"
-                        )
-                    ],
-                ]
-            ),
-        )
-        return
     try:
         cat = await create_category(
             session,
             staff,
             name=name,
             # create_category refuses the reseller audience to anyone but the platform owner.
-            audience=listed_audience or "users",
+            audience=await catalog_audience(state) or "users",
             icon_custom_emoji_id=icon_id,
         )
     except (ShopScopeError, ValueError) as e:
@@ -639,64 +605,6 @@ async def pcm_cat_name_save(
         text=f"✅ دسته «{html.escape(cat.name)}» ذخیره شد." + "\n\nدسته‌ها:",
         inline=await _cat_markup(session, staff, state, ui),
     )
-
-@router.callback_query(
-    F.data.startswith("pcm:cat:aud:"), PlanCatalogStates.cat_audience
-)
-async def pcm_cat_audience_save(
-    callback: CallbackQuery,
-    state: FSMContext,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-):
-    from app.services.plan_categories import create_category
-
-    staff = await _ctx_from_callback(
-        callback,
-        session,
-        db_user,
-        state,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    if not staff:
-        await callback.answer(feedback.NO_ACCESS, show_alert=True)
-        return
-    parts = (callback.data or "").split(":")
-    aud = parts[-1] if parts else "users"
-    if aud not in {"users", "resellers"}:
-        aud = "users"
-    data = await state.get_data()
-    name = str(data.get("_pcm_cat_name") or "").strip()
-    icon_id = data.get("_pcm_cat_icon")
-    if not name:
-        await callback.answer("نام یافت نشد", show_alert=True)
-        await state.set_state(None)
-        return
-    try:
-        cat = await create_category(
-            session,
-            staff,
-            name=name,
-            audience=aud,
-            icon_custom_emoji_id=icon_id,
-        )
-    except (ShopScopeError, ValueError) as e:
-        await callback.answer(user_safe_error(e), show_alert=True)
-        return
-    except Exception as e:
-        await callback.answer(user_safe_error(e), show_alert=True)
-        return
-    await state.set_state(None)
-    await callback.answer()
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            f"✅ دسته «{html.escape(cat.name)}» ذخیره شد.",
-            reply_markup=await _cat_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
-        )
 
 
 @router.callback_query(F.data.startswith("pcm:cat:tog:"))

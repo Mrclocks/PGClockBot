@@ -1,18 +1,18 @@
-{# The category of a user plan, chosen with chips right under its name (DESIGN_SYSTEM.md §5: single choice from a
+{# The category of a plan, chosen with chips right under its name (DESIGN_SYSTEM.md §5: single choice from a
    list that grows). The chips drive a hidden select (panel-ds.js data-ds-choice); «دستهٔ جدید» opens a field that adds a
    category in place (plan-categories.js). The category a plan already has stays on offer even when it is switched off. #}
 {% from "_ds.html" import ico %}
-{% macro plan_category_field(categories, tones={}, selected=none, field_id='user-plan-category', style_options=[]) %}
+{% macro plan_category_field(categories, tones={}, selected=none, field_id='user-plan-category', style_options=[], audience='users', note='') %}
 {% set picked = selected|string if selected is not none else '' %}
 {% set ns = namespace(options=[]) %}
 {% for c in categories or [] %}
-  {% if ((c.audience or 'users') == 'users' and c.is_active) or c.id|string == picked %}
+  {% if ((c.audience or 'users') == audience and c.is_active) or c.id|string == picked %}
     {% set ns.options = ns.options + [c] %}
   {% endif %}
 {% endfor %}
-<div class="form-field plan-cat-field" data-plan-category-field>
+<div class="form-field plan-cat-field" data-plan-category-field="{{ audience }}">
   <span class="ds-label-text" id="{{ field_id }}-label">دسته</span>
-  <select name="category_id" id="{{ field_id }}" hidden aria-hidden="true" tabindex="-1" data-ui-select="1" data-plan-category-select data-category-audience="users">
+  <select name="category_id" id="{{ field_id }}" hidden aria-hidden="true" tabindex="-1" data-ui-select="1" data-plan-category-select data-category-audience="{{ audience }}">
     <option value="" {% if not picked %}selected{% endif %}>بدون دسته</option>
     {% for c in ns.options %}
     <option value="{{ c.id }}" {% if c.id|string == picked %}selected{% endif %}>{{ c.name }}</option>
@@ -43,5 +43,6 @@
     <button type="button" class="icon-btn plan-cat-new-add" data-plan-category-create aria-label="افزودن دسته">{{ ico('plus') }}</button>
     <small class="muted plan-cat-new-error" role="alert" hidden data-plan-category-error></small>
   </div>
+  {% if note %}<small class="muted">{{ note }}</small>{% endif %}
 </div>
 {% endmacro %}

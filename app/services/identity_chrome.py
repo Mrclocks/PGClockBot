@@ -110,7 +110,7 @@ def hierarchy_identity(staff: Mapping[str, Any] | None) -> dict[str, Any]:
 
     if role == "principal" or (depth in (1, 2) and role not in {"reseller", "admin"}):
         if depth == 2:
-            kind, label = "l2", "زیرنماینده"
+            kind, label = "l2", "زیرمجموعه"
         elif depth == 1:
             kind, label = "l1", "نماینده"
         else:

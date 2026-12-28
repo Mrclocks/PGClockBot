@@ -110,7 +110,7 @@
       <span class="bc-line-value num-ratio">{{ pg_subscription.alloc_ratio_text | fa }}</span>
     </li>
     <li>
-      <span class="bc-line-copy"><strong>واگذارشده به زیرنماینده‌ها</strong></span>
+      <span class="bc-line-copy"><strong>واگذارشده به زیرمجموعه‌ها</strong></span>
       <span class="bc-line-value num-ratio">{{ pg_subscription.alloc_children_text | fa }}</span>
     </li>
     {% endif %}
@@ -137,7 +137,7 @@
   {% endif %}
   {% if pg_subscription.alloc_uncapped_children %}
   <div class="flash warn">
-    زیرنماینده‌های بدون سقف حجم:
+    زیرمجموعه‌های بدون سقف حجم:
     <ul class="muted">
       {% for c in pg_subscription.alloc_uncapped_children %}
       <li>فروشگاه {{ c.shop_id | fa }} · <bdi dir="ltr">{{ c.pg_username }}</bdi></li>

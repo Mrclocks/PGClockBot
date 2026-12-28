@@ -8196,24 +8196,24 @@ td.cell-wrap { white-space: normal; }
 /* Plans grouped by category (plans page). Each group heading is a thin band in the colour of the category's bot
    button, edge to edge, so it never reads as a plan row; its order is the order of the buttons in the bot. The id
    outweighs the phone list rules that centre a full-width cell and grid every row. */
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone] { --plan-cat-tone: var(--muted-fg); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="primary"] { --plan-cat-tone: var(--info); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="success"] { --plan-cat-tone: var(--ok); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="danger"] { --plan-cat-tone: var(--destructive); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, .plan-cat-chips > button)[data-tone] { --plan-cat-tone: var(--muted-fg); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, .plan-cat-chips > button)[data-tone="primary"] { --plan-cat-tone: var(--info); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, .plan-cat-chips > button)[data-tone="success"] { --plan-cat-tone: var(--ok); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, .plan-cat-chips > button)[data-tone="danger"] { --plan-cat-tone: var(--destructive); }
 /* A list of categories: the name of each stands above a card of its plans, and the rows between two names are one card. */
-#plan-category-board { border-radius: 0; background: none; }
-#plan-category-board > tr:not(.plan-cat-head, .plan-cat-add) { background: var(--bg-card); }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add) > td { padding: 0; border: 0; text-align: right; white-space: normal; }
+:is(#plan-category-board, #reseller-category-board) { border-radius: 0; background: none; }
+:is(#plan-category-board, #reseller-category-board) > tr:not(.plan-cat-head, .plan-cat-add) { background: var(--bg-card); }
+:is(#plan-category-board, #reseller-category-board) > tr:is(.plan-cat-head, .plan-cat-add) > td { padding: 0; border: 0; text-align: right; white-space: normal; }
 .plan-cat-cell { padding: var(--space-2_5) 0 var(--space-1); }
-#plan-category-board > tr.plan-cat-head:first-child .plan-cat-cell { padding-top: 0; }
-#plan-category-board > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
+:is(#plan-category-board, #reseller-category-board) > tr.plan-cat-head:first-child .plan-cat-cell { padding-top: 0; }
+:is(#plan-category-board, #reseller-category-board) > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
 .plan-cat-head-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-sm-h); padding-inline: var(--card-pad) 0; }
 .plan-cat-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: var(--plan-cat-tone); }
 .plan-cat-name { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .plan-cat-actions { margin-inline-start: auto; display: flex; }
 /* The heading menu is always the round «⋯», on desktop too, whatever width the table has. */
-#plan-category-board .plan-cat-actions .row-actions-toggle--label { display: none; }
-#plan-category-board .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
+:is(#plan-category-board, #reseller-category-board) .plan-cat-actions .row-actions-toggle--label { display: none; }
+:is(#plan-category-board, #reseller-category-board) .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
 .plan-cat-note { margin: var(--space-0) 0 0; padding-inline: var(--card-pad); font-size: var(--fs-2); color: var(--muted-fg); }
 .plan-cat-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1_5); }
 .plan-cat-add-btn {
@@ -8234,19 +8234,19 @@ td.cell-wrap { white-space: normal; }
   cursor: pointer;
 }
 .plan-cat-add-btn .ico { width: 16px; height: 16px; }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add) { display: block; padding: 0; }
-#plan-category-board > tr:is(:first-child, .plan-cat-head + tr, .plan-cat-add + tr) { border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
-#plan-category-board > tr:is(:last-child, :has(+ :is(.plan-cat-head, .plan-cat-add))) { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add, .plan-cat-head + tr, .plan-cat-add + tr)::before { content: none; }
+:is(#plan-category-board, #reseller-category-board) > tr:is(.plan-cat-head, .plan-cat-add) { display: block; padding: 0; }
+:is(#plan-category-board, #reseller-category-board) > tr:is(:first-child, .plan-cat-head + tr, .plan-cat-add + tr) { border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+:is(#plan-category-board, #reseller-category-board) > tr:is(:last-child, :has(+ :is(.plan-cat-head, .plan-cat-add))) { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); }
+:is(#plan-category-board, #reseller-category-board) > tr:is(.plan-cat-head, .plan-cat-add, .plan-cat-head + tr, .plan-cat-add + tr)::before { content: none; }
 
 /* Back from saving a category, its group lights up once in its own colour and fades (opacity only). */
 .plan-cat-head-row { position: relative; }
 /* Landing on a group from its anchor leaves room for the floating header and the bottom bar. */
-#plan-category-board > tr.plan-cat-head {
+:is(#plan-category-board, #reseller-category-board) > tr.plan-cat-head {
   scroll-margin-top: calc(var(--hdr-top) + var(--dock-h) + var(--section-gap));
   scroll-margin-bottom: calc(var(--dock-h) + var(--section-gap));
 }
-#plan-category-board > tr.plan-cat-head.is-arrived .plan-cat-head-row::after {
+:is(#plan-category-board, #reseller-category-board) > tr.plan-cat-head.is-arrived .plan-cat-head-row::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -8260,7 +8260,7 @@ td.cell-wrap { white-space: normal; }
   to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #plan-category-board > tr.plan-cat-head.is-arrived .plan-cat-head-row::after { animation-duration: 1ms; }
+  :is(#plan-category-board, #reseller-category-board) > tr.plan-cat-head.is-arrived .plan-cat-head-row::after { animation-duration: 1ms; }
 }
 /* Category chips under the plan name: names vary in length, so three across (two on a phone), each cut with an
    ellipsis and named in full by its title. */

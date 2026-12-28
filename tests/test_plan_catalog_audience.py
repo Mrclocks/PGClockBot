@@ -66,15 +66,15 @@ class CategoryAudienceTests(_CatalogCase):
                 self.assertEqual(listed.await_args.kwargs["audience"], audience)
                 self.assertEqual(back, f"nv:adm:plans:aud:{audience}")
 
-    async def test_without_a_plan_list_every_category_shows_and_back_opens_the_hub(self) -> None:
+    async def test_without_a_plan_list_the_categories_of_the_user_plans_show(self) -> None:
         listed, back, _state_ = await self._open(pcm.open_categories_manage, audience=None)
-        self.assertIsNone(listed.await_args.kwargs["audience"])
-        self.assertEqual(back, "pcm:back")
+        self.assertEqual(listed.await_args.kwargs["audience"], "users")
+        self.assertEqual(back, "nv:adm:plans:aud:users")
 
-    async def test_a_forged_audience_falls_back_to_the_hub(self) -> None:
+    async def test_a_forged_audience_falls_back_to_the_user_plans(self) -> None:
         listed, back, _state_ = await self._open(pcm.open_categories_manage, audience="admins")
-        self.assertIsNone(listed.await_args.kwargs["audience"])
-        self.assertEqual(back, "pcm:back")
+        self.assertEqual(listed.await_args.kwargs["audience"], "users")
+        self.assertEqual(back, "nv:adm:plans:aud:users")
 
     async def test_a_shop_bot_ignores_an_audience_and_keeps_its_own_back(self) -> None:
         listed, back, _state_ = await self._open(pcm.open_categories_manage, audience="resellers", is_reseller_bot=True)
@@ -118,10 +118,9 @@ class NewCategoryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(created.await_args.kwargs["audience"], audience)
                 message.answer.assert_not_awaited()
 
-    async def test_without_a_plan_list_the_owner_is_asked_for_the_audience(self) -> None:
-        created, message = await self._name(audience=None)
-        created.assert_not_awaited()
-        self.assertIn("مخاطب", message.answer.await_args.args[0])
+    async def test_without_a_plan_list_a_new_category_is_for_the_user_plans(self) -> None:
+        created, _message = await self._name(audience=None)
+        self.assertEqual(created.await_args.kwargs["audience"], "users")
 
 
 class CancelTests(unittest.IsolatedAsyncioTestCase):

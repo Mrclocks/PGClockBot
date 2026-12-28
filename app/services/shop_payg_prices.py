@@ -23,7 +23,7 @@ from app.services.reseller_plan_payg import is_payg_plan
 HISTORY_LIMIT = 10
 NEW_SHOP = "نمایندگی تازه"
 PAYG_ONLY = "نرخ اختصاصی فقط برای نمایندهٔ مصرفی است"
-PRICED_BY_PARENT = "نرخ این زیرنماینده را نمایندهٔ بالادستش تعیین کرده است"
+PRICED_BY_PARENT = "نرخ این زیرمجموعه را نمایندهٔ بالادستش تعیین کرده است"
 PRICE_LABELS = {"price_per_gb": "هر گیگ", "user_price": "هر کاربر", "unlimited_price": "کاربر نامحدود"}
 
 

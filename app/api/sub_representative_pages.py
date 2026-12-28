@@ -1,4 +1,4 @@
-"""«نمایندگان من»: a representative's sub-representatives, their volume, login and Telegram link.
+"""«زیرمجموعه‌ها»: a representative's sub-representatives, their volume, login and Telegram link.
 
 The owner opens the same card for any sub-representative from «نمایندگان». Scope is checked in
 ``representative_desk`` for every action; the forms carry no parent, level or shop.
@@ -60,8 +60,8 @@ END_SAVED = "زمان ذخیره شد"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
 PENDING = "پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند"
-TURNED_ON = "نماینده فعال شد؛ اگر رمز پاسارگارد لازم دارد «رمز تازه» بسازید"
-TURNED_OFF = "نماینده غیرفعال شد و ورودش بسته شد؛ سرویس مشتریانش وصل می‌ماند"
+TURNED_ON = "زیرمجموعه فعال شد؛ اگر رمز پاسارگارد لازم دارد «رمز تازه» بسازید"
+TURNED_OFF = "زیرمجموعه غیرفعال شد و ورودش بسته شد؛ سرویس مشتریانش وصل می‌ماند"
 
 _EXPECTED = (ChildProvisionError, PrincipalLifecycleError, ShareError, OwnerLinkError, ValueError)
 _FORBIDDEN_CODES = frozenset({
@@ -225,7 +225,7 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
                 group_ids=_groups(form), expected_amount=_expected_amount(form),
             ))
             if not result.created:
-                return _back(ok="این نماینده قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
+                return _back(ok="این زیرمجموعه قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
             return await _login_page(
                 request, session, staff, int(result.principal.id), (result.pg_username, result.password),
                 render=render, note=PENDING if result.pending else "",

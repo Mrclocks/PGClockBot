@@ -192,7 +192,7 @@ class NavigationTests(unittest.TestCase):
     def test_product_ui_is_resellers_not_principals_nav(self) -> None:
         from tests.sidebar_view import owner_sidebar, sidebar
 
-        self.assertIn(("نمایندگان من", "/resellers"), sidebar("reseller", perms=("dashboard",), add_rep=True)["shop"])
+        self.assertIn(("زیرمجموعه‌ها", "/resellers"), sidebar("reseller", perms=("dashboard",), add_rep=True)["shop"])
         self.assertIn(("نمایندگان", "/resellers"), owner_sidebar()["shop"])
         self.assertNotIn("نمایندگان", [label for label, _ in sidebar("admin", owner=True)["shop"]])
         self.assertNotIn("/principals", [h for nav in owner_sidebar().values() for _, h in nav])

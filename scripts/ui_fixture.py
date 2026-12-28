@@ -131,6 +131,7 @@ def list_rows() -> list[object]:
         RandomDiscount,
         ResellerApplication,
         ResellerBillingTransaction,
+        PlanCategory,
         ResellerPlan,
         ResellerProfile,
         RewardGrant,
@@ -146,7 +147,8 @@ def list_rows() -> list[object]:
     plan_flags = dict(carry_remaining_quota=False, carry_remaining_volume=False, carry_remaining_time=False,
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows: list[object] = [
-        ResellerPlan(id=90, name="نمایندگی برنزی", price=2_000_000, is_active=True),
+        PlanCategory(id=40, name="نمایندگی ثابت", audience="resellers", button_style="success", is_active=True),
+        ResellerPlan(id=90, name="نمایندگی برنزی", category_id=40, price=2_000_000, is_active=True),
         ResellerPlan(id=91, name="نمایندگی مصرفی", billing_mode="payg", price_per_gb=1000, is_active=True),
         BotUser(id=3, telegram_id=700000003, username="shop_payg", full_name="فروشگاه مصرفی", role="reseller",
                 wallet_balance=180_000, referral_code="UISHOP02", created_at=at(-45)),

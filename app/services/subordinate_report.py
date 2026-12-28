@@ -250,7 +250,7 @@ async def build_subordinate_report_for_parent(
     title = (
         "گزارش نمایندگان"
         if is_owner_principal(parent)
-        else "گزارش زیرنمایندگان"
+        else "گزارش زیرمجموعه‌ها"
     )
     return SubordinateDigest(
         text=format_subordinate_report(stats, title=title),

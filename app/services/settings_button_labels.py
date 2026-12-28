@@ -256,7 +256,7 @@ BTN_ADMIN_PLANS_SUB: list[Field] = [
     ("btn_adm_plans_aud_users", "پلن‌های کاربران", "text"),
     ("btn_adm_plans_aud_resellers", "پلن‌های نمایندگان", "text"),
     ("btn_adm_plans_add", "افزودن پلن", "text"),
-    ("btn_adm_plans_categories", "برچسب دسته", "text"),
+    ("btn_adm_plans_categories", "دسته‌ها", "text"),
     ("btn_adm_plans_addons", "بسته حجم و زمان", "text"),
     ("btn_adm_plans_view", "مشاهده پلن‌ها", "text"),
 ]
@@ -394,7 +394,7 @@ BTN_CHANNELS: list[Field] = [
 
 BTN_RESELLER_PLANS_SUB: list[Field] = [
     ("btn_res_plan_add", "پلن جدید", "text"),
-    ("btn_res_plan_categories", "برچسب دسته", "text"),
+    ("btn_res_plan_categories", "دسته‌ها", "text"),
     ("btn_res_plan_addons", "بسته حجم/زمان", "text"),
 ]
 

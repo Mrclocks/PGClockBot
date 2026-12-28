@@ -1,0 +1,67 @@
+{# The category groups of a plans list, for the plans of customers and of representatives alike: a heading per category
+   and the row that adds one. ``audience`` says whose plans the list holds. #}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import row_actions %}
+
+{# The heading of one category group: the colour and name of its bot button, why it is missing from the bot when it is,
+   and its actions. Order in the list is the order of the buttons in the bot. #}
+{% macro category_head(g, is_first, is_last, delete_texts={}, audience='users', colspan=8) %}
+{% set c = g.category %}
+<tr class="plan-cat-head" id="plan-cat-{{ c.id }}" data-tone="{{ g.tone }}">
+  <td colspan="{{ colspan }}"><div class="plan-cat-cell">
+    <div class="plan-cat-head-row">
+      <span class="plan-cat-dot" aria-hidden="true"></span>
+      <span class="plan-cat-name" dir="auto">{{ c.name }}</span>
+      {% if not c.is_active %}<span class="badge neutral">خاموش</span>{% endif %}
+      <span class="plan-cat-actions">
+      {% if c.is_active %}
+      <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-plan-unified" data-plan-audience="{{ audience }}" data-plan-kind="fixed" data-plan-category="{{ c.id }}" aria-label="پلن جدید در دستهٔ {{ c.name }}">{{ icon('plus', 'btn-ico') }}پلن</button>
+      {% endif %}
+      {% call row_actions() %}
+        <button type="button" class="btn btn-ghost btn-sm"
+                data-modal-open="modal-plan-categories"
+                data-category-edit
+                data-category-for="{{ audience }}"
+                data-id="{{ c.id }}"
+                data-name="{{ c.name }}"
+                data-description="{{ c.description or '' }}"
+                data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ icon('edit', 'btn-ico') }}ویرایش نام و رنگ</button>
+        {% if g.custom %}
+        <a class="btn btn-ghost btn-sm" href="/plans/custom/{{ c.id }}/edit">{{ icon('edit', 'btn-ico') }}ویرایش پلن دلخواه</a>
+        {% elif c.is_active and audience == 'users' %}
+        <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-plan-unified" data-plan-audience="users" data-plan-kind="custom" data-plan-category="{{ c.id }}">{{ icon('plus', 'btn-ico') }}پلن دلخواه در این دسته</button>
+        {% endif %}
+        {% if not is_first %}
+        <form method="post" action="/plans/categories/{{ c.id }}/move"><input type="hidden" name="direction" value="up" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('chev-up', 'btn-ico') }}بالاتر در ربات</button></form>
+        {% endif %}
+        {% if not is_last %}
+        <form method="post" action="/plans/categories/{{ c.id }}/move"><input type="hidden" name="direction" value="down" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('chev-down', 'btn-ico') }}پایین‌تر در ربات</button></form>
+        {% endif %}
+        <form method="post" action="/plans/categories/{{ c.id }}/toggle"><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}{% if c.is_active %}خاموش کردن{% else %}روشن کردن{% endif %}</button></form>
+        <form method="post" action="/plans/categories/{{ c.id }}/delete"
+              data-confirm="{{ delete_texts.get(c.id) or ('دستهٔ «' ~ c.name ~ '» حذف شود؟ پلن‌هایش بدون دسته می‌مانند.') }}"
+              data-confirm-title="حذف دسته"
+              data-confirm-danger="1"
+              data-confirm-label="حذف دسته"><button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف دسته</button></form>
+      {% endcall %}
+      </span>
+    </div>
+    {% if g.bot_note %}<p class="plan-cat-note">{{ g.bot_note }}</p>{% endif %}
+  </div></td>
+</tr>
+{% endmacro %}
+
+{# The heading of the plans that have no category. #}
+{% macro category_rest_head(board, row_id, colspan=8) %}
+<tr class="plan-cat-head" data-tone="default" id="{{ row_id }}">
+  <td colspan="{{ colspan }}"><div class="plan-cat-cell">
+    <div class="plan-cat-head-row"><span class="plan-cat-name">{{ board.other_title }}</span></div>
+    <p class="plan-cat-note">{{ board.other_note }}</p>
+  </div></td>
+</tr>
+{% endmacro %}
+
+{# The row under the groups: a new category (a button of the bot that opens its plans). #}
+{% macro category_add_row(audience='users', colspan=8) %}
+<tr class="plan-cat-add"><td colspan="{{ colspan }}"><div class="plan-cat-cell plan-cat-tools"><button type="button" class="plan-cat-add-btn" data-modal-open="modal-plan-categories" data-category-new data-category-for="{{ audience }}">{{ icon('plus', 'ico') }}دستهٔ جدید</button></div></td></tr>
+{% endmacro %}

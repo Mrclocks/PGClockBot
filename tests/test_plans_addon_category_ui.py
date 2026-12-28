@@ -38,14 +38,11 @@ class PlansAddonCategoryUiTests(unittest.TestCase):
 
     def test_reseller_addon_category_not_hidden(self):
         html = template_with_includes("plans.html")
-        self.assertIn("setVisible(catField, true)", html)
-        self.assertNotIn("setVisible(catField, !isAddon)", html)
+        self.assertIn("field_id='reseller-plan-category'", html)
         edit = (ROOT / "app/web/templates/reseller_plan_edit.html").read_text(
             encoding="utf-8"
         )
-        self.assertIn("edit-reseller-category-field", edit)
-        # Category field is no longer gated behind {% if not is_addon %}
-        self.assertNotIn("{% if not is_addon %}\n    <label class=\"form-field\" id=\"edit-reseller-category-field\"", edit)
+        self.assertIn("edit-reseller-category", edit)
 
     def test_model_and_migration_have_pack_category(self):
         models = (ROOT / "app/db/models.py").read_text(encoding="utf-8")

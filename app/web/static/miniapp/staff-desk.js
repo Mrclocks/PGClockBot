@@ -24,7 +24,7 @@
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
       search: "نام یا ربات", icon: "users", empty: "هنوز نماینده‌ای ندارید.", none: "نماینده‌ای پیدا نشد.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "users", empty: "هنوز زیرنماینده‌ای ندارید." },
+    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید." },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
       search: "نام یا شماره", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
@@ -163,7 +163,7 @@
       return [
         rights().customers && { id: "users", label: "کاربران" },
         rights().resellers && { id: "resellers", label: "نمایندگان" },
-        ops.has_children && { id: "children", label: "نمایندگان" },
+        ops.has_children && { id: "children", label: "زیرمجموعه‌ها" },
         ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
       ].filter(Boolean);
     }
@@ -367,7 +367,7 @@
 
     function openChild(id) {
       const child = listOf("children").items.find((item) => Number(item.id) === id);
-      if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
+      if (child) openWindow("staff-child", "زیرمجموعه", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
     }
 
     async function openOrdersOf(id, back) {

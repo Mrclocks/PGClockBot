@@ -80,6 +80,14 @@ class PlanBoardTests(unittest.TestCase):
         self.assertFalse(board.has_categories)
         self.assertEqual(_names(board.other_plans), ["a", "b"])
 
+    def test_packages_of_representatives_are_grouped_under_their_own_categories(self):
+        board = build_plan_board(
+            [_plan(1, "a", category=5), _plan(2, "b", category=1)],
+            [_category(1, "ویژه"), _category(5, "طلایی", audience="resellers", style="success")], audience="resellers",
+        )
+        self.assertEqual([(g.category.name, [p.id for p in g.plans], g.tone) for g in board.groups], [("طلایی", [1], "success")])
+        self.assertEqual([p.id for p in board.other_plans], [2])
+
     def test_a_plan_pointing_at_a_foreign_category_is_listed_without_one(self):
         board = build_plan_board([_plan(1, "a", category=99)], [_category(1, "ویژه")])
         self.assertEqual(_names(board.groups[0].plans), [])
@@ -219,17 +227,39 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertEqual(await self._order(SHOP), ["الف", "ب", "ج"])
 
     async def test_toggle_from_the_list_goes_back_to_the_list(self):
-        response = await self.client.post("/plans/categories/1/toggle", data={"back": "list"})
+        response = await self.client.post("/plans/categories/1/toggle", data={})
         self.assertTrue(response.headers["location"].startswith("/plans?ok="))
         async with self.Session() as session:
             self.assertFalse((await session.get(PlanCategory, 1)).is_active)
 
-    async def test_an_unknown_back_value_is_never_followed(self):
-        response = await self.client.post("/plans/categories/1/toggle", data={"back": "https://evil.example"})
-        self.assertTrue(response.headers["location"].startswith("/plans?tab=categories"))
+    async def test_a_category_of_representatives_is_made_only_by_the_owner_and_returns_to_their_plans(self):
+        refused = await self.client.post("/plans/categories", data={"name": "طلایی", "audience": "resellers"})
+        self.assertIn("err=", refused.headers["location"])
+        self.staff = {"role": "admin", "org_depth": 0, "org_principal_id": 1}
+        made = await self.client.post("/plans/categories", data={"name": "طلایی", "audience": "resellers"})
+        self.assertRegex(made.headers["location"], r"^/plans\?tab=resellers&ok=.*#plan-cat-\d+$")
+        async with self.Session() as session:
+            category = await session.scalar(select(PlanCategory).where(PlanCategory.name == "طلایی"))
+        self.assertEqual((category.audience, category.owner_reseller_id), ("resellers", None))
+        # An edit never moves a category to the other kind of plans.
+        await self.client.post(f"/plans/categories/{category.id}/edit", data={"name": "نقره‌ای", "audience": "users"})
+        async with self.Session() as session:
+            self.assertEqual((await session.get(PlanCategory, category.id)).audience, "resellers")
+        for action in ("toggle", "delete"):
+            response = await self.client.post(f"/plans/categories/{category.id}/{action}")
+            self.assertRegex(response.headers["location"], r"^/plans\?tab=resellers&ok=.*#reseller-category-board$")
+
+    async def test_the_plan_form_adds_a_category_of_its_own_kind_once(self):
+        self.staff = {"role": "admin", "org_depth": 0, "org_principal_id": 1}
+        bodies = [
+            (await self.client.post("/plans/categories/quick", data={"name": "ویژه", "audience": audience})).json()
+            for audience in ("users", "resellers", "resellers")
+        ]
+        self.assertEqual([b["created"] for b in bodies], [True, True, False])
+        self.assertNotEqual(bodies[0]["id"], bodies[1]["id"])
 
     async def test_a_category_made_from_the_list_goes_last_and_the_page_lands_on_it(self):
-        response = await self.client.post("/plans/categories", data={"name": "پرسرعت", "back": "list"})
+        response = await self.client.post("/plans/categories", data={"name": "پرسرعت"})
         location = response.headers["location"]
         async with self.Session() as session:
             made = await session.scalar(select(PlanCategory).where(PlanCategory.name == "پرسرعت"))
@@ -238,14 +268,10 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertEqual((made.owner_reseller_id, made.audience), (SHOP, "users"))
         self.assertEqual((await self._order(SHOP))[-1], "پرسرعت")
 
-    async def test_a_category_made_on_the_categories_tab_returns_to_that_tab(self):
-        response = await self.client.post("/plans/categories", data={"name": "مودال"})
-        self.assertTrue(response.headers["location"].startswith("/plans?tab=categories&ok="))
-
     async def test_editing_a_category_keeps_its_place_in_the_bot(self):
         await self.client.post("/plans/categories/2/move", data={"direction": "up"})
         response = await self.client.post(
-            "/plans/categories/2/edit", data={"name": "ب تازه", "button_style": "danger", "back": "list"}
+            "/plans/categories/2/edit", data={"name": "ب تازه", "button_style": "danger"}
         )
         self.assertTrue(response.headers["location"].endswith("#plan-cat-2"))
         self.assertEqual(await self._order(SHOP), ["ب تازه", "الف", "ج"])
@@ -253,7 +279,7 @@ class CategoryRouteTests(_CategoryDbCase):
             self.assertEqual((await session.get(PlanCategory, 2)).button_style, "danger")
 
     async def test_a_failed_save_from_the_list_returns_to_the_list_without_a_target(self):
-        response = await self.client.post("/plans/categories", data={"name": "  ", "back": "list"})
+        response = await self.client.post("/plans/categories", data={"name": "  "})
         location = response.headers["location"]
         self.assertTrue(location.startswith("/plans?err="))
         self.assertTrue(location.endswith("#plan-category-board"))

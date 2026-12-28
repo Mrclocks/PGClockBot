@@ -3,6 +3,7 @@
 {% from "macros.html" import page_header %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_perm_groups %}
 {% from "_payg_pricing_fields.html" import payg_pricing_fields %}
+{% from "_plan_category_field.html" import plan_category_field %}
 {% from "_reseller_plan_pg_fields.html" import reseller_plan_pg_fields %}
 {% block title %}ویرایش پلن نمایندگی{% endblock %}
 {% block content %}
@@ -143,17 +144,7 @@
   {% endcall %}
 
   {% call ds_sec('نمایش در ربات', fold='دسته، توضیح، رنگ و ترتیب') %}
-    <label class="form-field" id="edit-reseller-category-field">برچسب دسته
-      <select name="category_id">
-        <option value="">بدون برچسب</option>
-        {% for c in plan_categories or [] %}
-          {% if (c.audience or 'resellers') == 'resellers' and (c.is_active or plan.category_id == c.id) %}
-          <option value="{{ c.id }}" {% if plan.category_id == c.id %}selected{% endif %}>{{ c.name }}{% if not c.is_active %} (خاموش){% endif %}</option>
-          {% endif %}
-        {% endfor %}
-      </select>
-      <small class="muted">{% if is_addon %}فقط نماینده‌های همین برچسب آن را می‌بینند{% else %}برچسب نمایش{% endif %}</small>
-    </label>
+    {{ plan_category_field(plan_categories, reseller_category_tones or {}, selected=plan.category_id, field_id='edit-reseller-category', style_options=category_style_options or [], audience='resellers', note=('فقط نماینده‌های همین دسته آن را می‌بینند' if is_addon else '')) }}
     <label class="form-field">توضیح
       <textarea name="description" rows="2">{{ plan.description or '' }}</textarea>
     </label>
@@ -179,6 +170,7 @@
 </div>
 </form>
 
+<script src="/static/plan-categories.js?v={{ asset_v('plan-categories.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 <script src="/static/pack-rows.js?v={{ asset_v('pack-rows.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 <script src="/static/reseller-extra-packs.js?v={{ asset_v('reseller-extra-packs.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 <script>

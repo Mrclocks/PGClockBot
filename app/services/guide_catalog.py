@@ -40,7 +40,7 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "roles": {
         "title": "چه کسی چه می‌بیند",
-        "summary": "فرق مالک، نماینده، زیرنماینده و ادمین پاسارگارد.",
+        "summary": "فرق مالک، نماینده، زیرمجموعه و ادمین پاسارگارد.",
         "slug": "roles",
         "panel": "/home",
         "roles": list(ROLE_ALL),

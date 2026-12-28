@@ -111,7 +111,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("trust_adjust", "امتیاز اعتماد: ثبت رسید جعلی، برگرداندن و تغییر دستی"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
-    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
+    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرمجموعه با همهٔ سرویس‌ها"),
     ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("outage_reports", "گزارش قطعی مشتریان"),
@@ -951,6 +951,8 @@ async def make_reseller(
     return profile
 
 
+# Packs of extra volume or users that a representative adds to its package; any other kind is a package.
+PACK_PLAN_KINDS = frozenset({"addon_volume", "addon_users"})
 OPEN_APPLICATION_STATUSES = frozenset(
     {
         ResellerApplicationStatus.PENDING_PAYMENT.value,
@@ -2652,7 +2654,7 @@ PANEL_ADMIN_DELETE_FAILED_MSG = (
 
 
 PANEL_ADMIN_DELETE_PARTIAL_MSG = (
-    "ادمین پاسارگارد این نمایندگی حذف شد، ولی حذف ادمین یکی از زیرنماینده‌ها انجام نشد؛ "
+    "ادمین پاسارگارد این نمایندگی حذف شد، ولی حذف ادمین یکی از زیرمجموعه‌ها انجام نشد؛ "
     "نمایندگی در پنل باقی ماند. تا دوباره تلاش نکنید ربات این فروشگاه به پاسارگارد وصل نمی‌شود. "
     "همین حالا دوباره تلاش کنید."
 )

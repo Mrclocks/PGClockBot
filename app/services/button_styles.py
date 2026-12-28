@@ -243,7 +243,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_plans_aud_resellers", "label": "پلن‌های نمایندگان", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_add", "label": "افزودن پلن", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_plans_view", "label": "مشاهده پلن‌ها", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_plans_categories", "label": "برچسب دسته (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_plans_categories", "label": "دسته‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_addons", "label": "بسته حجم و زمان (ادمین)", "group": "منوی ادمین", "default": ""},
     # Admin loyalty sub
     {"id": "adm_loy_overview", "label": "نمای کلی باشگاه", "group": "باشگاه ادمین", "default": ""},
@@ -316,7 +316,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_payments", "label": "رسیدها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_plans", "label": "پلن‌های فروش", "group": "منوی نماینده", "default": ""},
     {"id": "res_plan_add", "label": "افزودن پلن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_plan_categories", "label": "برچسب دسته (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_plan_categories", "label": "دسته‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_plan_addons", "label": "بسته حجم/زمان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_renew", "label": "تمدید ظرفیت نماینده", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_buy_gb", "label": "خرید حجم نماینده", "group": "منوی نماینده", "default": ""},

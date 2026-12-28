@@ -25,7 +25,7 @@ class PageHeaderTests(unittest.TestCase):
         html = render(
             "{% call(slot) page_header('plans', 'پلن‌ها') %}"
             "{% if slot == 'primary' %}<button class=\"btn\" id=\"add\">{{ act_label('افزودن پلن') }}</button>"
-            "{% elif slot == 'more' %}<button class=\"btn btn-ghost\" id=\"cat\">برچسب دسته</button>{% endif %}"
+            "{% elif slot == 'more' %}<button class=\"btn btn-ghost\" id=\"cat\">دسته‌ها</button>{% endif %}"
             "{% endcall %}"
         )
         self.assertEqual(html.count('id="add"'), 1)

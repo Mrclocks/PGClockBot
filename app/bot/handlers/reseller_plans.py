@@ -147,7 +147,7 @@ def _plan_item_kb(plan: Plan) -> InlineKeyboardMarkup:
             open_start_row(plan),
             [
                 InlineKeyboardButton(
-                    text="🏷 برچسب دسته",
+                    text="🏷 دسته‌ها",
                     callback_data=f"res:plan:catpick:{plan.id}",
                 )
             ],
@@ -178,7 +178,7 @@ def _plan_text(plan: Plan, *, category_name: str | None = None) -> str:
         f"💎 <b>{html.escape(plan.name)}</b>\n"
         f"قیمت: {plan.price:,} تومان\n"
         f"مدت: {plan.duration_days} روز · حجم: {gb}\n"
-        f"برچسب دسته: {cat}\n"
+        f"دسته‌ها: {cat}\n"
         f"توضیح: {description}\n"
         f"مانده در تمدید: {carry_status_text(plan)}\n"
         f"سقف دستگاه: {plan_device_status(plan)}\n"
@@ -755,7 +755,7 @@ async def res_plan_gb(message: Message, state: FSMContext, session: AsyncSession
         )
     rows.append([InlineKeyboardButton(text="❌ انصراف", callback_data=PLANS_SCREEN)])
     await message.answer(
-        "🏷 برچسب دسته را انتخاب کنید (اختیاری):",
+        "🏷 دسته‌ها را انتخاب کنید (اختیاری):",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -1132,7 +1132,7 @@ async def res_plan_cat_pick(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "🏷 برچسب دسته (اختیاری):",
+            "🏷 دسته‌ها (اختیاری):",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 

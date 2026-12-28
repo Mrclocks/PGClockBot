@@ -38,7 +38,10 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_plans_addons": ("⏱ بسته حجم/زمان",),
     "btn_adm_reports": ("📈 گزارشات", "📈 گزارش‌ها"),
     "btn_res_reports": ("📈 گزارشات", "📈 گزارش‌ها"),
-    "screen_caption_r_plans": ("ساخت و کاتالوگ از دکمه‌های زیر.\nبرچسب دسته و بسته حجم/زمان از کیبورد — مثل وب‌پنل.",),
+    "screen_caption_r_plans": (
+        "ساخت و کاتالوگ از دکمه‌های زیر.\nبرچسب دسته و بسته حجم/زمان از کیبورد — مثل وب‌پنل.",
+        "پلن تازه بسازید، یا برچسب دسته و بسته‌های حجم/زمان را مدیریت کنید.",
+    ),
     "screen_title_a_users": ("👥 کاربران بات",),
     "screen_title_a_look": ("🎨 ظاهر منوها",),
     "screen_caption_a_look": (
@@ -99,6 +102,9 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_res_funnel": ("📊 رفتار کاربر",),
     "btn_res_stats": ("📊 آمار",),
     "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
+    "btn_adm_plans_categories": ("🏷 برچسب دسته",),
+    "btn_res_plan_categories": ("🏷 برچسب دسته",),
+    "screen_caption_r_reps": ("نمایندگان زیرمجموعه و قیمت فروش به آن‌ها.",),
     "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
     "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
     # One name per thing: a plan is what is bought, a usage plan is billed by use.

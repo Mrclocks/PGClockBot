@@ -464,7 +464,7 @@ async def _assert_target_allowed(
 def renewal_effect(result: dict) -> str:
     """One sentence on what a finished renewal did to the volume, for every screen that reports it."""
     if result.get("in_period"):
-        shares = " سهم زیرنماینده‌ها همان است؛ می‌توانید از ظرفیت تازه به آن‌ها بدهید." if result.get("has_children") else ""
+        shares = " سهم زیرمجموعه‌ها همان است؛ می‌توانید از ظرفیت تازه به آن‌ها بدهید." if result.get("has_children") else ""
         return f"ظرفیت پلن جدید اعمال شد؛ تاریخ پایان و مصرف تغییری نکرد.{shares}"
     if not result.get("timed"):
         return "ظرفیت پلن جدید اعمال شد؛ زمان و مصرف تغییری نکرد."

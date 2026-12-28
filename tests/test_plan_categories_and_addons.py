@@ -202,8 +202,7 @@ class WiringTests(unittest.TestCase):
         plans = template_with_includes("plans.html")
         self.assertIn("modal-plan-categories", plans)
         self.assertIn("modal-service-addons", plans)
-        self.assertIn("برچسب دسته", plans)
-        self.assertIn('data-plans-panel="categories"', plans)
+        self.assertNotIn('data-plans-panel="categories"', plans)
         self.assertIn('data-plans-panel="packs"', plans)
         css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn(
@@ -214,13 +213,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn("addon_duration", plans)
         self.assertIn("plan-category-audience", plans)
         self.assertIn('name="category_id"', plans)
-        self.assertIn("category_linked_plans", plans)
         self.assertIn("منبع ناقص", plans)
         self.assertIn("خالی", plans)
         self.assertIn("pg_live_template_ids", plans)
         self.assertIn("unified-addon-category", plans)
         self.assertIn("service-addon-category", plans)
-        self.assertIn("setVisible(catField, true)", plans)
         self.assertIn("list_packs_for_service", Path("app/bot/handlers/services.py").read_text(encoding="utf-8"))
         self.assertIn(
             "0044_service_addon_pack_category",
@@ -252,7 +249,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("is_mutation_order_note", order_review)
         self.assertIn("fulfill_paid_order", order_review)
         plan_pages = Path("app/api/plan_pages.py").read_text(encoding="utf-8")
-        self.assertIn("category_plans_map", plan_pages)
+        self.assertIn("category_delete_confirms", plan_pages)
         models = Path("app/db/models.py").read_text(encoding="utf-8")
         self.assertIn("class PlanCategory", models)
         self.assertIn("class ServiceAddonPack", models)
@@ -300,11 +297,11 @@ class WiringTests(unittest.TestCase):
         # Each audience's plan list holds its own catalog; the plans hub only picks the audience.
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, aud)
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, aud)
-        self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 برچسب دسته")
+        self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 دسته‌ها")
         self.assertEqual(listing.get(kb.REPLY_ACTION_ADM_PLANS_ADDONS), "⏱ بسته حجم و زمان")
         self.assertIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, reseller_listing)
         self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, reseller_listing)
-        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 برچسب دسته")
+        self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 دسته‌ها")
         self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_ADDONS), "⏱ بسته حجم/زمان")
 
         manage = Path("app/bot/handlers/plan_catalog_manage.py").read_text(
@@ -317,9 +314,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("resolve_catalog_staff", manage)
         self.assertIn("user_safe_error", manage)
         self.assertIn("pcm:cat:", manage)
-        self.assertIn("pcm:cat:aud:", manage)
         self.assertIn("pcm:addon:", manage)
-        self.assertIn("cat_audience", manage)
 
         admin = Path("app/bot/handlers/admin_plan_editor.py").read_text(encoding="utf-8")
         self.assertIn("adm:plan:newcat:", admin)
