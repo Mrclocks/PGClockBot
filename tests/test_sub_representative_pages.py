@@ -129,6 +129,23 @@ class RepresentativeTests(PagesCase):
         self.assertNotIn(password, unquote(again.headers["location"]))
         self.assertEqual(self.panel.gb("new_shop"), 20)
 
+    async def test_only_its_parent_gives_a_child_an_end_and_a_bad_number_changes_nothing(self) -> None:
+        async def end() -> object:
+            async with self.Session() as session:
+                return await session.scalar(
+                    select(PgAdminSubscription.expires_at).where(PgAdminSubscription.pg_username == "sub")
+                )
+
+        before = await end()
+        for member, days in ((self.stranger, "10"), (self.child, "10"), (self.parent, "x"), (self.parent, "99999")):
+            with self.subTest(member=member.pg_username, days=days):
+                await self.call(member, "POST", f"{self.card(self.child)}/end", days=days)
+                self.assertEqual(await end(), before)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"{self.card(self.child)}/end", days="10")))
+        self.assertIsNotNone(await end())
+        await self.call(self.parent, "POST", f"{self.card(self.child)}/end", days="")
+        self.assertIsNone(await end())
+
     async def test_ids_and_levels_in_the_form_change_nothing(self) -> None:
         await self.call(
             self.parent, "POST", "/resellers/children", username="new_shop", gb="5", idempotency_key="k" * 8,

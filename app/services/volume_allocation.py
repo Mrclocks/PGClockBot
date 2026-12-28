@@ -223,12 +223,15 @@ async def ceiling_bytes_for_profile(session: AsyncSession, profile: ResellerProf
     return ceiling.size if ceiling is not None else None
 
 
-async def shop_ceiling(session: AsyncSession, shop_id: int) -> Ceiling | None:
-    """The ceiling when the gate applies to this shop, else None."""
+async def shop_ceiling(session: AsyncSession, shop_id: int, *, for_shares: bool = False) -> Ceiling | None:
+    """The ceiling when the gate applies to this shop, else None.
+
+    ``for_shares``: volume for a sub-representative, which a shop that may oversell cannot take from its customers.
+    """
     profile = await session.scalar(
         select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)).execution_options(populate_existing=True)
     )
-    if profile is None or is_payg(profile) or bool(profile.allow_volume_oversell):
+    if profile is None or is_payg(profile) or (profile.allow_volume_oversell and not for_shares):
         return None
     return await _own_ceiling(session, profile)
 

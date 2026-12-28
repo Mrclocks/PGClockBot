@@ -39,7 +39,8 @@ CONNECT_TIMEOUT_SECONDS = 15
 ORDERS_LOOKBACK = timedelta(days=120)
 PERIOD_FIELDS = (
     "plan_id", "access_status", "started_at", "expires_at", "base_gb", "base_users", "extra_gb_purchased",
-    "extra_users_purchased", "carried_gb", "expired_at", "expiry_disabled_user_ids", "access_pending",
+    "extra_users_purchased", "carried_gb", "prepaid_gb", "expired_at", "expiry_disabled_user_ids", "access_pending",
+    "refill_pending", "refill_from_bytes",
     "last_renewed_at", "renew_generation", "period_price", "period_paid", "warn_sent_at", "updated_at",
 )
 

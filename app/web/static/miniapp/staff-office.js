@@ -61,6 +61,7 @@
       c.username && R.copyFactHtml("ادمین پاسارگارد", c.username),
       ...(c.is_payg ? [rowHtml({ title: "نوع حساب", value: "به‌اندازهٔ مصرف", fact: true })] : shareRows(c)),
       rowHtml({ title: "فروخته‌شده", value: `${num(c.sold)} گیگ`, fact: true }),
+      c.ends_at && rowHtml({ title: "پایان زمان", value: core.formatMoment(c.ends_at), fact: true }),
       rowHtml({ title: "وضعیت", word: c.state || "فعال", wordTone: c.state ? c.tone : "ok", fact: true }),
     ], "مشخصات زیرنماینده") + (hasPanel ? listHtml("در پنل وب", [rowHtml({ title: "تغییر سهم و دسترسی", tile: "external", action: "open-panel", attrs: { path: "/resellers" }, goIcon: "external" })]) : "");
   }

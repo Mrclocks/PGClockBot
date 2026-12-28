@@ -39,6 +39,7 @@ from app.services.principal_l2_lifecycle import (
 from app.services.representative_access import close_login, renew_password
 from app.services.representative_creation import STATUS_PENDING
 from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
+from app.services.representative_child_period import set_child_end
 from app.services.representative_parent_state import ChildState, child_state, children_query
 from app.services.representative_share_changes import (
     Family,
@@ -51,6 +52,7 @@ from app.services.representative_share_changes import (
     take_back_unsold,
 )
 from app.services.representative_shares import Share, shares_passed_on, total_of
+from app.services.users_ops import days_until
 from app.services.user_search import bot_user_search_clause, clean_handle, folded_column
 from app.services.volume_allocation import committed_by_shop
 
@@ -93,6 +95,9 @@ class ChildCard:
     in_family: bool = True
     # The parent pays per use, so it bought this volume: paid volume is not taken back.
     is_prepaid: bool = False
+    # Its own end, given by its parent; None: it works for as long as its parent's package does.
+    ends_at: datetime | None = None
+    has_ended: bool = False
 
     @property
     def unsold_gb(self) -> int:
@@ -109,6 +114,11 @@ class ChildCard:
         return EARLIER_PREPAID if self.is_prepaid else EARLIER_OUTSIDE
 
     @property
+    def days_left(self) -> int | None:
+        """Whole days until its own end; None without one."""
+        return days_until(self.ends_at)
+
+    @property
     def turn_off_effect(self) -> str:
         """What turning it off does, for the question before it."""
         return TURN_OFF_EFFECT if self.in_family else TURN_OFF_EFFECT_EARLIER
@@ -119,6 +129,7 @@ class ChildCard:
         checks = (
             (self.is_pending, "pending", "در حال ساخت"),
             (not self.is_on, "neutral", "غیرفعال"),
+            (self.has_ended, "rejected", "زمان تمام شده"),
             (self.is_cut, "rejected", "متوقف"),
             (self.in_family and not self.share.gb and not self.is_payg, "rejected", "بدون حجم"),
             (self.refusal is not None, "warn", "فروش بسته"),
@@ -154,6 +165,7 @@ def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: boo
         sold_gb=-(-sold // int(GB)), is_on=state.child_on, is_cut=not child.is_active or state.cut_now(now),
         is_pending=pending, is_payg=is_payg(child), has_telegram=not needs_owner_link(user),
         refusal=state.sale_refusal(), in_family=state.in_family, is_prepaid=parent is not None and is_payg(parent),
+        ends_at=state.own_end, has_ended=state.in_family and state.own_ended,
     )
 
 
@@ -276,7 +288,7 @@ async def child_card(session: AsyncSession, family: Family) -> ChildCard:
 
 @dataclass(frozen=True, slots=True)
 class OwnShare:
-    """A sub-representative's own share and the end of the package it comes from (None: no end)."""
+    """A sub-representative's own share and when it ends: its own end or the package's, whichever is first."""
 
     card: ChildCard
     expires_at: datetime | None
@@ -302,8 +314,10 @@ async def _own_share(session: AsyncSession, mine: Any) -> OwnShare | None:
     if row is None or not row[0].shares_parent_package:
         return None
     parent, parent_sub = row[4], row[5]
+    card = (await _cards(session, [row]))[0]
     bound = parent_sub is not None and not (parent is not None and is_payg(parent))
-    return OwnShare(card=(await _cards(session, [row]))[0], expires_at=parent_sub.expires_at if bound else None)
+    ends = [moment for moment in (card.ends_at, parent_sub.expires_at if bound else None) if moment is not None]
+    return OwnShare(card=card, expires_at=min(ends, default=None))
 
 
 async def own_package_of(session: AsyncSession, staff: Mapping[str, Any]) -> OwnPackage | None:
@@ -351,6 +365,13 @@ async def change_share(
     family = await managed_family(session, staff, principal_id)
     purchase = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {})))
     return await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase)
+
+
+async def change_end(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, days: object
+) -> datetime | None:
+    """Give a sub-representative ``days`` from now, or no end of its own (None)."""
+    return await set_child_end(session, await managed_family(session, staff, principal_id), days)
 
 
 async def _offer(session: AsyncSession, parent: ResellerProfile | None, *, paid_gb: int = 0) -> PrepaidOffer | None:

@@ -81,6 +81,12 @@ def _family_rows(*columns: Any) -> tuple[Select[Any], Any, Any]:
     return query, names["child"], names["parent"]
 
 
+def family_admins() -> Select[Any]:
+    """Panel admins of every sub-representative with a share, to use inside another query."""
+    query, child_name, _parent = _family_rows("child")
+    return query.where(child_name.is_not(None))
+
+
 def _name(pg_username: str | None) -> str:
     return (pg_username or "").strip()
 

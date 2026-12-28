@@ -2142,6 +2142,7 @@ async def provision_existing_pg_admin(
         settle_usage_before_leaving,
         starting_watermark,
     )
+    from app.services.prepaid_carry import remember_prepaid_volume  # billing imports this module
 
     plan_mode = reseller_plan_mode_of(plan)
     watermark_bytes: int | None = None
@@ -2153,6 +2154,7 @@ async def provision_existing_pg_admin(
             watermark_bytes = await starting_watermark(pg_u)
         if plan_mode != "payg" and current is not None:
             await settle_usage_before_leaving(session, current)
+            await remember_prepaid_volume(session, current)
     except BillingModeChangeError as exc:
         return None, None, str(exc)
 

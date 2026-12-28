@@ -21,6 +21,7 @@ from app.bot import keyboards as kb
 from app.bot.form_wizard import BotContext, start_callback, start_wizard
 from app.bot.handlers.reseller_reps import (
     CREATE_WIZARD,
+    END_WIZARD,
     GROUPS_WIZARD,
     SHARE_WIZARD,
     assert_groups_choosable,
@@ -35,6 +36,7 @@ from app.bot.sub_representative_entries import CHILD_PREFIX, PANEL_CALLBACK
 from app.db.models import BotUser
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops
+from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.principal_lifecycle import PrincipalLifecycleError
@@ -124,6 +126,8 @@ def card_text(card: desk.ChildCard) -> str:
         f"سقف کاربر: <b>{users}</b>",
         f"تلگرام: {'وصل است' if card.has_telegram else 'وصل نیست'}",
     ]
+    if card.ends_at:
+        lines.append(f"پایان زمان: <b>{format_date(card.ends_at)}</b>")
     if card.earlier_note:
         lines += ["", f"ℹ️ {card.earlier_note}"]
     if card.refusal:
@@ -134,6 +138,8 @@ def card_text(card: desk.ChildCard) -> str:
 def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
+    if card.in_family:
+        rows.append([_button("⏳ زمان", "end", pid)])
     rows.append([_button("🧩 گروه‌ها", "groups", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
@@ -248,13 +254,16 @@ async def _run(
     elif action == "groups":
         await assert_groups_choosable(session, staff, pid)
         await start_wizard(callback, state, session, wizard=GROUPS_WIZARD, actor=staff, initial={"principal_id": pid})
+    elif action == "end":
+        await desk.managed_family(session, staff, pid)
+        await start_wizard(callback, state, session, wizard=END_WIZARD, actor=staff, initial={"principal_id": pid})
     elif action.startswith("ask_"):
         await _ask(callback, session, staff, pid, action.removeprefix("ask_"))
     else:
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|groups|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|end|groups|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

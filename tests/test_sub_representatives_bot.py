@@ -9,10 +9,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
+from sqlalchemy import select
 
 from app.bot import form_wizard
 from app.bot.handlers import reseller_children_switch, reseller_reps, sub_representatives_bot as screens
-from app.db.models import BotUser, OrgPrincipal, ResellerProfile
+from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.representative_desk import ChildCard
 from app.services.representative_shares import Share
 from app.services.representative_unification import shop_bot_can_manage_representatives
@@ -182,6 +183,21 @@ class FormTests(BotCase):
     async def test_the_share_form_changes_the_share(self) -> None:
         await self.send(reseller_reps.SHARE_WIZARD, "80", "0", initial={"principal_id": self.child.principal_id})
         self.assertEqual(self.panel.gb("sub"), 80)
+
+    async def test_the_time_form_sets_and_clears_only_the_own_childs_end(self) -> None:
+        async def end() -> object:
+            async with self.Session() as session:
+                return await session.scalar(
+                    select(PgAdminSubscription.expires_at).where(PgAdminSubscription.pg_username == "sub")
+                )
+
+        initial = {"principal_id": self.child.principal_id}
+        await self.send(reseller_reps.END_WIZARD, "10", member=self.stranger, initial=initial)
+        self.assertIsNone(await end())
+        await self.send(reseller_reps.END_WIZARD, "10", initial=initial)
+        self.assertIsNotNone(await end())
+        await self.send(reseller_reps.END_WIZARD, "0", initial=initial)
+        self.assertIsNone(await end())
 
     async def test_the_share_form_refuses_a_foreign_child(self) -> None:
         await self.send(
