@@ -54,13 +54,12 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
         }
         self.assertEqual(buttons["⬜️ کیف پول"], "adm:st:menu:vis:wallet:1")
         self.assertEqual(buttons["✅ سرویس‌ها"], "adm:st:menu:vis:services:0")
-        self.assertEqual(buttons["🔒 خرید"], "adm:st:noop")
-
+        self.assertEqual(buttons["✅ خرید"], "adm:st:menu:vis:shop:0")
 
     async def test_shop_editor_shows_and_hides_with_one_tap_and_never_offers_the_reseller_button(self) -> None:
         callback = SimpleNamespace(message=object())
         with (
-            patch.object(reseller_settings, "get_setting", AsyncMock(return_value="services,shop")),
+            patch.object(reseller_settings, "get_all_settings", AsyncMock(return_value={"menu_order": "services,shop"})),
             patch.object(reseller_settings, "safe_edit_text", AsyncMock()) as edit,
         ):
             await reseller_settings._render_menu_order(callback, object(), 5, back="res:st:sec:menu")
@@ -71,7 +70,7 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
         }
         self.assertEqual(buttons["✅ سرویس‌ها"], "res:st:menu:rm:services")
         self.assertEqual(buttons["⬜️ کیف پول"], "res:st:menu:add:wallet")
-        self.assertEqual(buttons["🔒 خرید"], "res:st:noop")
+        self.assertEqual(buttons["✅ خرید"], "res:st:menu:rm:shop")
         self.assertNotIn("res:st:menu:add:reseller_apply", buttons.values())
 
 

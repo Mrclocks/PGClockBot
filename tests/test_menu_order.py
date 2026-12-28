@@ -31,11 +31,20 @@ class MenuOrderTests(unittest.TestCase):
         self.assertNotIn("guide", DEFAULT_MENU_ORDER)
         self.assertNotIn("faq", DEFAULT_MENU_ORDER)
 
-    def test_shop_always_present(self):
+    def test_an_order_from_before_shop_could_be_hidden_still_shows_it(self):
         self.assertEqual(_menu_order({"menu_order": "wallet,support"}), ["shop", "wallet", "support"])
+        self.assertEqual(_menu_order({"menu_order": "wallet", "show_shop": "1"}), ["shop", "wallet"])
+
+    def test_shop_stays_out_when_the_owner_hid_it(self):
+        self.assertEqual(_menu_order({"menu_order": "wallet,support", "show_shop": "0"}), ["wallet", "support"])
+        self.assertEqual(sync_show_flags_for_order(["wallet"])["show_shop"], "0")
+        self.assertEqual(sync_show_flags_for_order(["shop", "wallet"])["show_shop"], "1")
+
+    def test_a_menu_without_any_button_for_everyone_shows_shop_again(self):
+        self.assertEqual(_menu_order({"menu_order": "loyalty", "show_shop": "0"}), ["shop", "loyalty"])
 
     def test_shop_keeps_custom_position_when_present(self):
-        """Shop is required in the menu but must stay movable (not forced to index 0)."""
+        """Shop keeps the place the owner gave it (not forced to index 0)."""
         self.assertEqual(
             _menu_order({"menu_order": "wallet,shop,support"}),
             ["wallet", "shop", "support"],

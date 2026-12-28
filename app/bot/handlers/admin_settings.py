@@ -60,7 +60,7 @@ from app.services.service_import_config import (
 )
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
-from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, menu_items, set_menu_item_shown
+from app.services.main_menu_items import ITEM_LABELS, TEXT_SHOP_HIDDEN_MEANS, menu_items, set_menu_item_shown
 from app.services.screen_editor import EditorActor
 from app.services.setting_value_preview import value_preview
 from app.services.settings_button_labels import button_label_subs, feature_button_subs
@@ -904,9 +904,7 @@ async def _render_menu_order(callback: CallbackQuery, session: AsyncSession, bac
     shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
     for index, key in enumerate(order):
-        if key == ALWAYS_SHOWN:
-            label = InlineKeyboardButton(text=f"🔒 {ITEM_LABELS[key]}", callback_data="adm:st:noop")
-        elif key in shown:
+        if key in shown:
             label = InlineKeyboardButton(text=f"✅ {ITEM_LABELS.get(key, key)}", callback_data=f"adm:st:menu:vis:{key}:0")
         else:
             continue
@@ -926,7 +924,7 @@ async def _render_menu_order(callback: CallbackQuery, session: AsyncSession, bac
         await callback.message.edit_text(
             "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
             "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
-            "«خرید» همیشه نمایش داده می‌شود (🔒).\n"
+            f"{TEXT_SHOP_HIDDEN_MEANS}\n"
             "منوی اصلی ادمین و مشتری یکی است.",
             reply_markup=_kb(rows),
         )
@@ -1616,15 +1614,9 @@ async def menu_reorder(
         return
     parts = callback.data.split(":")
     direction, idx = parts[3], int(parts[4])
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, REMOVED_MENU_KEYS, sync_show_flags_for_order
+    from app.bot.keyboards import _menu_order, sync_show_flags_for_order
 
-    order = [
-        p.strip()
-        for p in (await get_setting(session, "menu_order") or "").split(",")
-        if p.strip() and p.strip() in DEFAULT_MENU_ORDER and p.strip() not in REMOVED_MENU_KEYS
-    ]
-    if "shop" not in order:
-        order.insert(0, "shop")
+    order = _menu_order(await get_all_settings(session))
     if idx < 0 or idx >= len(order):
         await callback.answer()
         return

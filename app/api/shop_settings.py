@@ -36,6 +36,7 @@ from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.entry_approval_config import GROUP_TITLE as ENTRY_APPROVAL_GROUP, PERMISSION as ENTRY_APPROVAL_PERM
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.secret_box import reveal_bot_token
+from app.services.main_menu_items import SHOW_SHOP_SETTING, TEXT_SHOP_HIDDEN_MEANS, check_menu_order, with_shop_item
 from app.services.miniapp_main_app import main_app_guide
 from app.services.miniapp_shop import (
     SHOP_SWITCH,
@@ -61,6 +62,7 @@ from app.services.alert_thresholds import normalize_threshold_form
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
 from app.services.crypto_rate_rules import normalize_rules_form
+from app.services.user_errors import domain_error_text
 from app.services.users import (
     IMAGE_KEYS,
     PLAN_SCOPE_KEYS,
@@ -127,11 +129,10 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             order = ["loyalty" if k == "referral" else k for k in order]
         order = [k for k in order if k != "referral"]
         order = [k for k in order if k in DEFAULT_MENU_ORDER and k != "reseller_apply"]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        order = with_shop_item(order, values.get(SHOW_SHOP_SETTING))
         catalog_meta = {
             "connection_status": {"label": "وضعیت اتصال", "required": False},
-            "shop": {"label": "خرید سرویس", "required": True},
+            "shop": {"label": "خرید سرویس", "required": False},
             "trial": {"label": "دریافت تست", "required": False},
             "services": {"label": "سرویس‌های من", "required": False},
             "wallet": {"label": "کیف پول", "required": False},
@@ -153,7 +154,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             )
         pool = []
         for key, meta in catalog_meta.items():
-            if key not in order and key != "shop":
+            if key not in order:
                 pool.append(
                     {
                         "key": key,
@@ -161,7 +162,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order)}
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
 
     def _rid(staff: dict) -> int | None:
         """Server-side shop tenant only (session → shop_owner_id). Never form/query."""
@@ -679,8 +680,10 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             for k in order
             if k in DEFAULT_MENU_ORDER and k not in {"reseller_apply", "miniapp"}
         ]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        try:
+            check_menu_order(order)
+        except ValueError as exc:
+            return RedirectResponse("/shop-settings?tab=menu&err=" + quote(domain_error_text(exc)), status_code=303)
         layout = str(form.get("menu_layout") or "compact").strip()
         from app.bot.keyboards import sync_show_flags_for_order
         from app.services.users import set_settings_bulk

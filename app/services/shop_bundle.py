@@ -82,7 +82,7 @@ def shop_bundle_allowed_setting_keys() -> set[str]:
     )
     from app.services.users import PLATFORM_ONLY_SETTING_KEYS, keys_for_tab
 
-    keys: set[str] = {"menu_order"}
+    keys: set[str] = {"menu_order", "show_shop"}
     for tab, _label in RESELLER_SETTINGS_TABS:
         keys |= keys_for_tab(tab)
     for tab in SHOP_SETTINGS_DOMAIN_POST_TABS:
