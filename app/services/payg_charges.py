@@ -350,6 +350,29 @@ async def settle_charge(session: AsyncSession, charge: ResellerCharge, *, commit
     return claimed
 
 
+async def settle_confirmed_charge(session: AsyncSession, *, shop_id: int, key_prefix: str) -> bool:
+    """The panel shows that a change applied after its answer was lost: settle the charge taken for it.
+
+    ``key_prefix`` starts the request key of every try of that change. With more than one open charge nothing tells
+    which try arrived, so all stay for the owner's review. Joins the caller's transaction.
+    """
+    open_charges = list(await session.scalars(
+        select(ResellerCharge)
+        .where(
+            ResellerCharge.shop_id == int(shop_id),
+            ResellerCharge.request_key.startswith(key_prefix, autoescape=True),
+            ResellerCharge.status.in_([str(s) for s in _OPEN]),
+        )
+        .order_by(ResellerCharge.id)
+        .limit(2)
+    ))
+    if len(open_charges) > 1:
+        logger.warning("several open charges for one confirmed change shop=%s key=%s", shop_id, key_prefix)
+    if len(open_charges) != 1:
+        return False
+    return await settle_charge(session, open_charges[0], commit=False)
+
+
 async def send_to_review(session: AsyncSession, charge: ResellerCharge) -> bool:
     """The panel outcome is unknown: keep the money and the target for a retry."""
     charges = await _with_linked(session, charge)

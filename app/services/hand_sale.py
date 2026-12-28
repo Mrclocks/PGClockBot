@@ -25,6 +25,7 @@ from app.services.deposit_ledger import DepositError, DepositReuse, ManualDeposi
 from app.services.deposit_matching import in_shop
 from app.services.orders import generate_pg_username
 from app.services.pasarguard import PasarGuardError
+from app.services.payg_charges import settle_confirmed_charge
 from app.services.plan_user_create import PlanUserOrder, PlanUserRefused
 from app.services.plans_catalog import list_catalog_plans
 from app.services.redact import user_safe_error
@@ -208,7 +209,7 @@ async def _name_of_earlier_try(session: AsyncSession, shop_id: int | None, recor
 async def _write_to_panel(
     session: AsyncSession, sale: PreparedSale, record_id: int, target: DeliveryTarget, actor: StaffActor
 ) -> int | None:
-    charge_key = f"hand-sale:{record_id}:{int(sale.plan.id)}"
+    charge_key = delivery.charge_key(record_id, sale.plan.id)
     if sale.account is not None:
         await accounts.renew_account(session, accounts.Renewal(
             sale.account, sale.plan, sale.shop_id, sale.staff, target.renews_until, charge_key
@@ -257,6 +258,8 @@ async def check_sale(
 ) -> bool:
     """Look an unknown outcome up in the panel: True closes it as delivered, False opens it for another try. Commits.
 
+    A delivered sale also closes the PAYG charge its lost answer left open. An account that is not there keeps the
+    charge: the request may still arrive, and the next try reuses it.
     ``DepositError`` when the panel does not answer or its answer proves nothing.
     """
     if not delivery.may_deliver(staff):
@@ -284,6 +287,8 @@ async def check_sale(
     if closed.rowcount != 1:
         raise DepositError(NOT_WAITING)
     if account_id is not None:
+        if shop_id is not None:
+            await settle_confirmed_charge(session, shop_id=shop_id, key_prefix=delivery.charge_key_prefix(record_id))
         _log_delivery(session, actor, int(record_id), amount)
     await session.commit()
     return account_id is not None

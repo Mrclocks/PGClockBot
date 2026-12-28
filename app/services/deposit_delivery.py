@@ -155,6 +155,16 @@ async def finish_delivery(session: AsyncSession, record_id: int, status: str | N
     )
 
 
+def charge_key_prefix(record_id: int) -> str:
+    """The start of the PAYG request key of every try to deliver this record."""
+    return f"hand-sale:{int(record_id)}:"
+
+
+def charge_key(record_id: int, plan_id: int) -> str:
+    """The same record and plan are charged once, also when the delivery is tried again."""
+    return f"{charge_key_prefix(record_id)}{int(plan_id)}"
+
+
 def renewal_end(plan: Plan) -> datetime | None:
     """When a renewal made now ends; None for a plan without an end."""
     return datetime.now(timezone.utc) + timedelta(days=int(plan.duration_days)) if plan.duration_days else None
@@ -195,7 +205,7 @@ async def deliver(
             panel_username = created.pg_username
         else:
             service_id, panel_user_id, panel_username = int(service.id), service.pg_user_id, service.pg_username
-            await admin_renew_service(session, service, plan=plan, staff=staff)
+            await admin_renew_service(session, service, plan=plan, staff=staff, charge_key=charge_key(record_id, plan.id))
     except Exception as exc:
         logger.warning("deposit delivery failed record=%s", record_id, exc_info=True)
         await rollback_quiet(session)
