@@ -303,11 +303,10 @@ SECTIONS: dict[str, dict] = {
     # live only under «متن دکمه‌ها» (LABELS_SECTION); the menu editor changes them on the menus too.
     "shop": {
         "title": "فروشگاه و ربات",
-        "hint": "نام فروشگاه، پیام خوش‌آمد، پروفایل ربات و مینی‌اپ.",
+        "hint": "نام فروشگاه، پروفایل ربات و مینی‌اپ.",
         "subs": [
-            ("identity", "نام و خوش‌آمد", [
+            ("identity", "نام فروشگاه", [
                 ("shop_title", "نام فروشگاه", "text"),
-                ("welcome_text", "پیام /start", "textarea"),
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             # The brand colour stays on the web (it has a preview).
@@ -319,6 +318,7 @@ SECTIONS: dict[str, dict] = {
         "hint": "متن پیام‌هایی که ربات برای مشتری می‌فرستد.",
         "subs": [
             ("texts", "متن‌های ضروری", [
+                ("welcome_text", "پیام /start", "textarea"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
             ]),

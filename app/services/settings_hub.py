@@ -24,14 +24,14 @@ OWN_TABS = (UPDATE_TAB, ASSISTANT_TAB)
 
 # One line per settings page: what you change there, in the words of its own fields.
 TAB_DESCRIPTIONS: dict[str, str] = {
-    "identity": "خوش‌آمد، نام و عکس ربات",
-    "welcome": "پیام خوش‌آمد و نام فروشگاه",
+    "identity": "نام فروشگاه، نام و عکس ربات",
+    "welcome": "نام فروشگاه",
     "appearance": "نام، توضیح و عکس ربات در تلگرام",
     "brand": "رنگ و لوگوی فروشگاه",
     "menu": "چیدمان و ترتیب دکمه‌های منوی اصلی",
     "miniapp": "ظاهر و فعال بودن مینی‌اپ",
     "links": "لینک آمادهٔ هر بخش ربات برای مشتری",
-    "messages": "متن پیام‌هایی که ربات می‌فرستد",
+    "messages": "پیام خوش‌آمد و متن پیام‌های ربات",
     "buttons": "متن و رنگ دکمه‌های ربات",
     "colors": "رنگ دکمه‌های ربات",
     "screens": "تیتر و توضیح بالای هر منو",

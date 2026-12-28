@@ -54,7 +54,7 @@ class MessageVariablesCatalogTests(unittest.TestCase):
     def test_domain_settings_deep_links(self):
         self.assertEqual(
             domain_settings_href("user", "/settings"),
-            "/settings?tab=welcome",
+            "/settings?tab=messages",
         )
         self.assertEqual(
             domain_settings_href("payment", "/shop-settings"),

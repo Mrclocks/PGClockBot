@@ -281,7 +281,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             ctx["flash_err"] = request.query_params.get("err")
 
         ctx.update(await first_lists(session, staff, tab))
-        if tab in {"menu", "welcome"}:
+        if tab in {"menu", "welcome", "messages"}:
             ctx["bot_view"] = bot_view(values, for_shop=False)
         if tab == "menu":
             ctx.update(_menu_tab_context(values))

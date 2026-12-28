@@ -68,7 +68,7 @@ _MERGED_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 _MOVED_TABS = {"service_cancel": "service_actions"}
 # Section names inside a merged tab, where the old tab name no longer fits.
 _SECTION_LABELS = {
-    "welcome": "خوش‌آمد",
+    "welcome": "نام فروشگاه",
     "appearance": "پروفایل تلگرام",
     "service_import": "افزودن سرویس قبلی",
     "service_actions": "تنظیمات سرویس",

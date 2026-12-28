@@ -92,7 +92,7 @@ class BotViewPageTests(RoutesHarness):
                   field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); }""", [name, value])
             return [first, words.inner_text()]
 
-        html = await self.page("welcome", shop_title="کلاک", welcome_text="سلام {name}، به {shop_title} خوش آمدید")
+        html = await self.page("messages", shop_title="کلاک", welcome_text="سلام {name}، به {shop_title} خوش آمدید")
         self.assertEqual(await asyncio.to_thread(_drive, html, steps), ["سلام علی، به کلاک خوش آمدید", "علی <i> در فروشگاه نو"])
 
 

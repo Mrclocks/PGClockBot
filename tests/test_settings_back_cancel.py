@@ -60,7 +60,7 @@ class OwnerSettingsCancelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_field_cancel_returns_to_its_subsection(self) -> None:
         text, buttons = await self._typed_cancel(edit_loc=("shop", "identity"))
-        self.assertIn("نام و خوش‌آمد", text)
+        self.assertIn("نام فروشگاه", text)
         self.assertIn("adm:st:edit:shop_title", buttons)
 
     async def test_support_prompts_return_to_the_list_or_the_support(self) -> None:

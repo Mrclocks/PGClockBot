@@ -174,7 +174,7 @@ def feature_perm_groups() -> list[FeaturePermGroup]:
 
 # Tabs a reseller may edit for their own shop bot
 RESELLER_SETTINGS_TABS: list[tuple[str, str]] = [
-    ("welcome", "خوش‌آمد و هویت"),
+    ("welcome", "نام فروشگاه"),
     ("appearance", "هویت ربات"),
     ("brand", "ظاهر و برند"),
     ("messages", "متن پیام‌ها"),

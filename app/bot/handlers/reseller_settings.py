@@ -181,11 +181,10 @@ SECTIONS: dict[str, dict] = {
     },
     "shop": {
         "title": "فروشگاه و ربات",
-        "hint": "نام فروشگاه، پیام خوش‌آمد و پروفایل ربات.",
+        "hint": "نام فروشگاه و پروفایل ربات.",
         "subs": [
-            ("identity", "نام و خوش‌آمد", [
+            ("identity", "نام فروشگاه", [
                 ("shop_title", "نام فروشگاه", "text"),
-                ("welcome_text", "پیام /start", "textarea"),
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
         ],
@@ -195,6 +194,7 @@ SECTIONS: dict[str, dict] = {
         "hint": "متن پیام‌هایی که ربات برای مشتری می‌فرستد.",
         "subs": [
             ("texts", "متن‌های ضروری", [
+                ("welcome_text", "پیام /start", "textarea"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
             ]),

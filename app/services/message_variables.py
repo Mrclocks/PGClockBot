@@ -55,7 +55,7 @@ DOMAIN_LABELS_FA: dict[str, str] = {
 # Relative to bot settings base, or absolute panel path for modal-hosted texts.
 DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_SHOP: "?tab=welcome",
-    DOMAIN_USER: "?tab=welcome",
+    DOMAIN_USER: "?tab=messages",
     DOMAIN_ORDER: "?tab=messages",
     DOMAIN_WALLET: "?tab=messages",
     DOMAIN_PAYMENT: "/finance?tab=orders&settings=payment",

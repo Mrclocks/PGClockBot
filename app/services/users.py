@@ -1502,7 +1502,7 @@ CUSTOMER_ALERTS_TAB = "customer_alerts"
 # (key, label, kind, help?, options?)
 # Tabs for /settings?tab=... (order matches product IA)
 SETTINGS_TABS: list[tuple[str, str]] = [
-    ("welcome", "خوش‌آمد و هویت"),
+    ("welcome", "نام فروشگاه"),
     ("appearance", "هویت ربات"),
     ("messages", "متن پیام‌ها"),
     ("buttons", "متن دکمه‌ها"),
@@ -1600,16 +1600,16 @@ PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
 )
 
 SETTING_GROUPS = {
-    "خوش‌آمد و هویت": [
+    "نام فروشگاه": [
         ("shop_title", "نام فروشگاه", "text", "بالای منوی اصلی ربات دیده می‌شود"),
+    ],
+    "متن پیام‌ها": [
         (
             "welcome_text",
             "پیام خوش‌آمد (/start)",
             "textarea",
             "اولین پیام بعد از استارت. متغیرها: {user_name} {shop_title}",
         ),
-    ],
-    "متن پیام‌ها": [
         ("guide_text", "متن راهنما", "textarea", "دستور /help در تلگرام"),
         ("faq_text", "متن قدیمی سوالات متداول", "textarea", "فقط تا وقتی سوالی نساخته‌اید نمایش داده می‌شود."),
         ("empty_services_text", "وقتی سرویسی ندارد", "textarea", "پیام بخش سرویس‌های من اگر لیست خالی باشد"),
@@ -2485,7 +2485,7 @@ SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
-    "welcome": ["خوش‌آمد و هویت", DATE_DISPLAY_GROUP],
+    "welcome": ["نام فروشگاه", DATE_DISPLAY_GROUP],
     "messages": ["متن پیام‌ها", RICH_SCREENS_GROUP, *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
