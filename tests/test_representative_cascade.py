@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 
-from app.db.models import AccountHold, OrgPrincipal, ResellerProfile
+from app.db.models import AccountHold, OrgPrincipal, ResellerProfile, VolumeHold
 from app.services.account_holds import HoldRequest, open_shop_hold, start_release
 from app.services.account_hold_runner import run_unfinished_holds
 from app.services.pg_admin_subscription import get_subscription
-from app.services.provision_gate import ProvisionError, hold_create_volume, hold_limit_change
+from app.services.provision_gate import ProvisionError, hold_create_volume, hold_user_change
 from app.services.representative_cascade import CASCADE_ACTOR, settle_children
 from app.services.volume_allocation import CUSTOMER_UNAVAILABLE_MSG
 from tests.fake_family_panel import FakeFamilyPanel
@@ -33,7 +33,7 @@ class UsersPanel(FakeFamilyPanel):
         return {"users": [{"id": uid} for uid, owner in self.owners.items() if owner == admin][offset:offset + limit]}
 
     async def get_user_by_id(self, uid: int) -> dict:
-        return {"id": uid, "status": self.user_status[uid]}
+        return {"id": uid, "status": self.user_status[uid], "data_limit": 10 * GB, "used_traffic": 0}
 
     async def set_disabled_by_id(self, uid: int, disabled: bool) -> None:
         self.user_status[uid] = "disabled" if disabled else "active"
@@ -173,9 +173,10 @@ class SaleGateTests(CascadeCase):
     async def test_a_change_that_adds_no_volume_still_passes(self) -> None:
         await self._drop_share()
         async with self.Session() as session:
-            self.assertIsNone(await hold_limit_change(
-                session, shop_id=self.child.shop_id, current_limit=10 * GB, new_limit=5 * GB, key="k",
-            ))
+            await hold_user_change(session, self.panel, 2, shop_id=self.child.shop_id, new_limit=5 * GB, key="k")
+            self.assertIsNone(await session.scalar(select(VolumeHold.id)))
+            with self.assertRaises(ProvisionError):
+                await hold_user_change(session, self.panel, 2, shop_id=self.child.shop_id, new_limit=11 * GB, key="k")
 
     async def test_a_child_billed_per_use_keeps_selling(self) -> None:
         await self._drop_share()

@@ -2,11 +2,7 @@
 {% block main %}
 <article class="guide-article">
   <header class="guide-head">
-    <div class="guide-head-row">
-      <span class="guide-tile guide-tile--{{ page_tone }}" aria-hidden="true">{{ icon_svg }}</span>
-      <span class="guide-kicker">{{ page_group }}</span>
-    </div>
-    <h1 class="guide-title">{{ title }}</h1>
+    <span class="guide-tile guide-tile--{{ page_tone }}" aria-hidden="true">{{ icon_svg }}</span>
     <p class="guide-lead">{{ summary }}</p>
     {% if panel_path and panel_path != '/help/' %}
     <a class="guide-btn" href="{{ panel_href }}" data-panel-path="{{ panel_path }}">{{ icon('external') }}<span>باز کردن در پنل</span></a>

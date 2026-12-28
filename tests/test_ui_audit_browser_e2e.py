@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 from tests.test_ui_polish_browser_e2e import _launch
 
@@ -18,6 +19,7 @@ body { font: 15px/1.6 sans-serif; background: #f2f2f7; color: #000; }
   border-radius: 999px; font: 600 15px/1 sans-serif; white-space: nowrap; background: #0071e3; color: #fff; }
 input { width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 999px; font: 16px sans-serif; background: #e5e5ea; }
 label { flex: 1 1 0; min-width: 0; }
+label > input { margin-top: 8px; }
 .ui-modal { position: fixed; inset: 0; display: none; }
 .ui-modal.open { display: block; background: #fff; }
 """
@@ -38,7 +40,10 @@ LAYOUT_DEFECTS = {
     "GAP": "main.style.gap = '16px'",
     "PAD": "one.style.paddingInline = '12px'",
     "OUTSIDE": "row.style.marginInline = '-24px'; row.style.width = '420px'",
+    "NAME": "for (const name of [first, second]) name.lastElementChild.style.marginTop = '-6px'",
     "PAIR": "second.firstElementChild.style.cssText = 'display:block;height:40px'",
+    "INK": "save.insertAdjacentHTML('afterend', '<button style=\"height:46px\">بیشتر</button>')",
+    "INSET": "second.lastElementChild.style.paddingInline = '4px'",
 }
 LABEL_DEFECTS = {
     "outside": "save.style.width = '30px'",
@@ -85,10 +90,40 @@ class UiAuditMeasureTests(unittest.TestCase):
         self.assertEqual([found["rule"] for found in pale], ["CONTRAST"])
         self.assertEqual(self._found("note.style.color = '#aeaeb2'; one.style.background = '#1c1c1e'; one.style.color = '#fff'", "measureContrast"), [])
 
+    def test_the_button_at_the_foot_of_a_box_is_measured_as_a_button_not_as_a_row(self) -> None:
+        box = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\"><form class=\"%s\"><button class=\"btn\" style=\"height:%dpx\">تمدید</button></form></div>')"
+        self.assertNotIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 46))})
+        self.assertIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 40))})
+        self.assertIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row", 46))})
+
     def test_an_open_window_is_what_is_measured(self) -> None:
         behind = "note.style.fontSize = '14px'; document.getElementById('window').classList.add('open');"
         self.assertEqual(self._found(behind), [])
         self.assertEqual({found["rule"] for found in self._found(behind + "inside.style.height = '40px'")}, {"HEIGHT"})
+
+    def test_a_menu_with_one_action_is_reported_unless_the_action_is_dangerous(self) -> None:
+        menu = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\" data-page-more-rows>%s</div>')"
+        rows = {name: f'<button class=\\"btn{cls}\\" style=\\"height:48px\\">گزینه</button>'.replace('\\\\"', '"')
+                for name, cls in (("plain", ""), ("danger", " btn-danger"), ("settings", " page-settings-row"))}
+        rules = {name: "MENU" in {found["rule"] for found in self._found(menu % body)} for name, body in (
+            ("one", rows["plain"]), ("two", rows["plain"] * 2), ("danger", rows["danger"]),
+            ("one and the settings", rows["plain"] + rows["settings"]))}
+        self.assertEqual(rules, {"one": True, "two": False, "danger": False, "one and the settings": True})
+
+    def _moved(self, late: str) -> list[dict[str, str]]:
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        page.add_init_script(f"{{ const module = {{}}; {MEASURES}\n watchJumps(); window.jumped = measureJumps; }}")
+        page.goto("data:text/html;charset=utf-8," + quote(PAGE))
+        page.evaluate("(late) => new Promise((done) => setTimeout(() => { new Function(late)(); setTimeout(done, 200); }, 200))", late)
+        return page.evaluate("jumped()")
+
+    def test_a_card_that_comes_late_and_pushes_the_page_is_reported(self) -> None:
+        self.assertEqual(self._moved(""), [])
+        late = self._moved("one.insertAdjacentHTML('beforebegin', '<section class=\"card\" style=\"height:200px\"></section>')")
+        self.assertEqual([found["rule"] for found in late], ["JUMP"])
+        # In a place that was kept for it nothing moves.
+        self.assertEqual(self._moved("note.textContent = 'توضیح تازه'"), [])
 
 
 if __name__ == "__main__":

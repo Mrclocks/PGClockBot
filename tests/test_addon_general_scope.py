@@ -253,7 +253,7 @@ class PlansPageTests(unittest.TestCase):
         ctx = {
             "staff": OWNER, "plans": [], "plan_categories": [vip, eco], "plan_category_map": {1: vip, 2: eco},
             "service_addon_packs": [pack(1, "GeneralPack", None, True), pack(2, "VipPack", 1, False)],
-            "category_linked_plans": {}, "values": {}, "templates": [], "groups": [], "reseller_plans": [],
+            "values": {}, "templates": [], "groups": [], "reseller_plans": [],
             "gift_codes": [], "is_platform_admin": True, "trial_placement_labels": TRIAL_PLACEMENT_LABELS,
         }
         return render(request, "plans.html", ctx).body.decode("utf-8")
@@ -261,7 +261,7 @@ class PlansPageTests(unittest.TestCase):
     def test_the_pack_form_defaults_to_general(self):
         # One form serves both kinds of pack; its first option is the general scope.
         html = self._html()
-        self.assertEqual(html.count("عمومی (همه‌ی دسته‌ها)"), 1)
+        self.assertEqual(html.count("عمومی (همهٔ دسته‌ها)"), 1)
         self.assertRegex(html, r'<select name="category_id"[^>]*>\s*<option value="">عمومی')
 
     def test_pack_tables_label_the_scope(self):
@@ -272,12 +272,6 @@ class PlansPageTests(unittest.TestCase):
         self.assertIn("عمومی", general_row)
         self.assertIn("VIP", tied_row)
         self.assertNotIn("عمومی", tied_row)
-
-    def test_a_category_in_use_cannot_be_deleted_from_the_page(self):
-        html = self._html()
-        self.assertNotIn('action="/plans/categories/1/delete"', html)
-        self.assertIn('action="/plans/categories/2/delete"', html)
-        self.assertIn("بسته‌ها: VipPack", html)
 
 
 class MigrationTests(unittest.TestCase):

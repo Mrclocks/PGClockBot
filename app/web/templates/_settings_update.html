@@ -1,6 +1,8 @@
 {# The update page (DESIGN_SYSTEM.md §6-4). panel.js drives the same elements while an update runs and after a channel
    change; panel-update.css shows one part or the other by data-show-ops and the card's data-tone. #}
 {% from "_icons.html" import icon, icon_tile %}
+{% from "_dial.html" import clock, job_stages %}
+{% from "_settings_hub.html" import status_hub %}
 {% set available = update_info.update_available %}
 {% set running = status.state == 'running' %}
 {% set has_error = status.state == 'error' or status.restart_required %}
@@ -45,9 +47,9 @@
      data-channel="{{ update_channel }}"
      data-migration-blocked="{{ '1' if migration_blocked else '0' }}">
   <div>
-    <section class="upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
-      <span class="upd-waves" aria-hidden="true"></span>
-      <span class="upd-cap upd-busy-hide" id="upd-state-label" role="status">
+    <section class="state-card job-card upd-hero" id="upd-hero" data-tone="{{ tone }}" aria-label="نسخهٔ پنل">
+      <span class="state-waves" aria-hidden="true"></span>
+      <span class="state-cap upd-busy-hide" id="upd-state-label" role="status">
         {%- if has_error %}نصب نشد
         {%- elif show_ops %}در حال نصب
         {%- elif migration_blocked %}اینجا آپدیت نمی‌شود
@@ -56,30 +58,27 @@
         {%- else %}بررسی نشد{% endif -%}
       </span>
       <strong class="upd-num upd-busy-hide" id="upd-remote-ver" dir="ltr">{{ shown_version }}</strong>
-      <p class="upd-sub upd-busy-hide">
+      <p class="state-note upd-busy-hide">
         <span id="upd-local-box"{% if not (available or show_ops) %} hidden{% endif %}>نسخهٔ شما <bdi id="upd-local-ver" dir="ltr">{{ local_version }}</bdi></span>
         <span id="upd-channel-line"{% if available or show_ops %} hidden{% endif %}>کانال <span id="upd-channel-label">{{ ch_label }}</span></span>
       </p>
 
-      <p class="upd-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
+      <p class="job-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
 
-      <div id="upd-ops" class="upd-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
-        <div class="upd-dial" id="upd-fill" role="progressbar" aria-label="پیشرفت نصب" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" style="--p: {{ percent }}">
-          <span class="upd-face" aria-hidden="true"><b>۱۲</b><b>۳</b><b>۶</b><b>۹</b></span>
-          <span class="upd-hand upd-hand--short"></span><span class="upd-hand upd-hand--long"></span><span class="upd-pin"></span>
-        </div>
-        <strong class="upd-percent" id="upd-percent">{{ percent | fa }}٪</strong>
-        <p class="upd-sub">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
-        <p class="upd-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
+      <div id="upd-ops" class="job-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
+        {{ clock('upd-fill', percent, 'پیشرفت نصب') }}
+        <strong class="job-percent" id="upd-percent">{{ percent | fa }}٪</strong>
+        <p class="state-note">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
+        <p class="job-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
         <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
       </div>
 
-      <div class="upd-acts upd-busy-hide">
+      <div class="state-acts upd-busy-hide">
         <button type="button" class="btn" id="upd-start"
           {% if not has_error and not can_start and not (running or awaiting) %}hidden{% endif %}
           {% if (not can_start and not has_error) or running or awaiting or migration_blocked %}disabled{% endif %}>{{ icon('download', 'btn-ico') }}{{ 'تلاش دوباره' if has_error else 'نصب' }}</button>
         <button type="button" class="btn" id="upd-go-dev"{% if not go_dev or has_error %} hidden{% endif %}>رفتن به کانال توسعه</button>
-        <button type="button" class="btn upd-again" id="upd-refresh" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
+        <button type="button" class="btn state-again" id="upd-refresh" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
       </div>
     </section>
 
@@ -90,13 +89,8 @@
     {% set unchecked = not show_ops and not migration_blocked and not available and not update_info.checked %}
     {{ upd_flash('upd-version-flash', 'warn' if unchecked else 'err', update_info.label if unchecked else parts[0], parts[2]) }}
 
-    <section class="card upd-stages upd-busy-only" id="upd-stages" aria-label="مرحله‌ها">
-      {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
-      {% for label in ['گرفتن نسخهٔ تازه', 'بکاپ', 'نصب نسخهٔ تازه', 'راه‌اندازی دوباره'] %}
-      <div data-state="{{ 'done' if loop.index0 < stage else ('now' if loop.index0 == stage else 'next') }}"><i aria-hidden="true">{{ icon('check') }}</i>{{ label }}</div>
-      {% endfor %}
-      <p id="upd-wait" hidden></p>
-    </section>
+    {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
+    {% call job_stages('upd-stages', [('fetch', 'گرفتن نسخهٔ تازه'), ('backup', 'بکاپ'), ('install', 'نصب نسخهٔ تازه'), ('restart', 'راه‌اندازی دوباره')], stage, extra_class='upd-busy-only') %}<p id="upd-wait" hidden></p>{% endcall %}
 
     <div class="hub-list upd-channel-box upd-busy-hide"><div class="hub-row upd-channel" id="upd-channel-row">
       <span class="hub-text"><span class="hub-label" id="upd-channel-title">کانال آپدیت</span><span class="hub-desc" id="upd-channel-hint">توسعه: زودتر، ولی ناپایدارتر</span></span>
@@ -111,6 +105,7 @@
         {% endfor %}
       </div>
     </div></div>
+    {% if repair_groups is defined and not (running or awaiting) %}<div class="upd-repair upd-busy-hide">{{ status_hub(repair_groups) }}</div>{% endif %}
   </div>
 
   <section class="hub-group upd-busy-hide" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl.get('has_notes') %}hidden{% endif %}>
@@ -125,7 +120,7 @@
       {% set ns.n = ns.n + 1 %}
       <div class="hub-row upd-note-row" data-tone="{{ item.tone }}"{% if ns.n > note_limit %} data-more hidden{% endif %}>
         {{ icon_tile(item.icon or 'spark', class_name='hub-ico') }}
-        <span class="hub-text">{% if item.topic %}<span class="hub-label upd-tag">{{ item.topic }}</span>{% endif %}<p>{{ item.text }}{% if item.refs %} <bdi dir="ltr">{{ item.refs | join(' ') }}</bdi>{% endif %}</p></span>
+        <span class="hub-text">{% if item.topic %}<span class="hub-label upd-tag">{{ item.topic }}</span>{% endif %}<p>{{ item.text }}</p></span>
       </div>
       {% endfor %}
       {% endfor %}
@@ -138,3 +133,4 @@
     <template id="upd-note-icons">{% for name in note_icons %}<span data-icon="{{ name }}">{{ icon_tile(name, class_name='hub-ico') }}</span>{% endfor %}</template>
   </section>
 </div>
+{% if repair_groups is defined and not (running or awaiting) %}{% include "_repair_window.html" %}{% endif %}

@@ -1,5 +1,5 @@
 {# The assistant's window, fetched on the first tap of the button (assistant.js). #}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, icon_tile %}
 <div class="asst-dim" data-assistant-close></div>
 <section class="asst-win" id="assistant-window" role="dialog" aria-labelledby="assistant-title" data-chat-key="{{ chat_key }}" inert>
   <header class="asst-head">
@@ -13,13 +13,25 @@
   <div class="asst-log" data-assistant-log aria-live="polite">
     {% if customer_name %}<div class="asst-note asst-page">{{ icon('user') }}این صفحه: <bdi>{{ customer_name }}</bdi></div>{% endif %}
     <div data-assistant-lines>{% include "_assistant_lines.html" %}</div>
-    <div class="asst-msg asst-ai" data-assistant-hello{% if lines %} hidden{% endif %}>سلام. دربارهٔ مشتری، سرویس، فروش یا تنظیمات بپرسید. تغییرها فقط با تأیید شما انجام می‌شود.</div>
+    <div class="asst-hello" data-assistant-hello{% if lines %} hidden{% endif %}>
+      <p class="muted">دربارهٔ مشتری، سرویس، فروش یا تنظیمات بپرسید. تغییرها فقط با تأیید شما انجام می‌شود.</p>
+      <div class="asst-start">
+        {% for item in starters %}
+        <button type="button" class="asst-card" data-ask="{{ item.text }}">
+          {{ icon_tile(starter_icons.get(item.text, 'spark')) }}
+          <span class="asst-card-text"><b>{{ item.label }}</b></span>
+          {% if item.count %}<span class="asst-count">{{ item.count | fa }}</span>{% endif %}
+          {{ icon('chev', 'asst-chev') }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
     {% if not model %}{% with needs_setup = true, lines = [] %}{% include "_assistant_lines.html" %}{% endwith %}{% endif %}
-  </div>
-  <div class="asst-chips" data-assistant-chips>
-    {%- for item in suggestions %}
-    <button type="button" class="asst-chip" data-ask="{{ item.text }}">{{ item.label }}</button>
-    {%- endfor %}
+    <div class="asst-chips" data-assistant-chips aria-label="پیشنهادها"{% if not lines %} hidden{% endif %}>
+      {%- for item in suggestions %}
+      <button type="button" class="asst-chip" data-ask="{{ item.text }}">{{ item.label }}</button>
+      {%- endfor %}
+    </div>
   </div>
   <div class="asst-ask">
     <input type="text" maxlength="1000" data-assistant-input aria-label="پیام به دستیار" placeholder="بپرسید یا بخواهید…" autocomplete="off" enterkeyhint="send">

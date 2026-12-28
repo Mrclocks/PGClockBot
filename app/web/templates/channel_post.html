@@ -7,7 +7,7 @@
 {% block title %}پست {{ post.id }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('send', 'پست ' ~ (post.id | fa), help='channels', back=page_path, back_label='کانال‌ها') %}
+{% call(slot) page_header('send', 'پست ' ~ (post.id | fa), back=page_path, back_label='کانال‌ها') %}
   {%- if slot == 'more' %}
   {% if row.status == 'scheduled' %}
   <form method="post" action="{{ page_path }}/posts/{{ post.id }}/cancel"

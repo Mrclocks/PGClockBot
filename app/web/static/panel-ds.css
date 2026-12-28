@@ -9,7 +9,8 @@
   --sec-gap: var(--section-gap); /* between boxes / sections: the panel's one box gap (panel.css) */
   --ctl-h: var(--btn-h);         /* 46: fields, selects, buttons, tabs, icon buttons */
   --cmp-h: var(--ctl-sm-h);      /* 34: compact controls */
-  --num-w: 96px;                 /* number box in a list row (amount); 72 on phones */
+  --num-w: 96px;                 /* number box in a list row (amount); 76 on phones */
+  --dot-w: 128px;                /* colour of a button in a list row; a circle on phones */
   --money-w: 160px;              /* price box in a list row */
   --lbl-h: var(--tag-h);         /* 28: status tags, counters */
   --unit-w: 56px;                /* room for the unit written inside a box */
@@ -50,13 +51,12 @@
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   gap: 0;
   padding: 0 var(--space-2) calc(var(--modal-save-footer-h, 0px) + var(--space-2));
-  scrollbar-gutter: auto;
 }
 /* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
-   it ends 24 above the edge, safe area included, so the last box does not sit on the bottom of the sheet. */
+   it ends 24 above the edge, so the last box does not sit on the bottom of the sheet. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--space-2); }
 .ui-modal.ds:not(.ds-dialog) .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll:not(:has(.ds-foot)) {
-  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+  padding-bottom: var(--space-3);
 }
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
@@ -67,8 +67,8 @@
 .ui-modal.ds.ds-dialog .ds-body { gap: var(--space-2); }
 .ui-modal.ds.ds-dialog .ui-modal-scroll .ds-foot { margin: 0 calc(-1 * var(--space-2)); }
 @media (max-width: 640px) {
-  /* A phone sheet floats 8 from the edges and is as tall as what it holds. */
-  .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) max(var(--space-1), var(--safe-bottom)); align-items: flex-end; }
+  /* A phone sheet floats 8 from the sides, clear of the home indicator, and is as tall as what it holds. */
+  .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) var(--sheet-end-gap); align-items: flex-end; }
   .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
   /* A window with little in it is still a window a thumb can aim at, not a strip on the edge. */
   .ui-modal.ds:not(.ds-dialog) .ui-modal-panel { min-height: var(--sheet-min-h); }
@@ -87,17 +87,24 @@
 /* The title sits in the middle; the room of the close button is kept free at the other end too. */
 .ui-modal.ds .modal-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; }
 .ui-modal.ds .modal-title .page-title-ico { display: none; }
-.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
+.ui-modal.ds :is(.ds-head-row, .ui-modal-head:not(.ds-head)) > .modal-title { padding-inline-start: calc(var(--ctl-h) + var(--space-1_5)); }
 .ui-modal.ds .ds-head-row:not(:has(> .icon-btn)) > .modal-title { padding-inline-start: 0; }
 .ui-modal.ds .modal-title-copy { display: flex; flex: 0 1 auto; flex-direction: column; justify-content: center; gap: var(--space-hair); min-width: 0; }
 .ui-modal.ds .modal-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui-modal.ds .ui-modal-head .icon-btn { margin: 0; }
+.ui-modal.ds .ui-modal-head .icon-btn {
+  margin: 0;
+  border: 0;
+  background: var(--dock-glass-bg);
+  box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+  -webkit-backdrop-filter: var(--dock-glass-blur);
+  backdrop-filter: var(--dock-glass-blur);
+}
 
 /* A window opened from another one (window-stack.js): «برگشت» at the start in place of ×; the one before it waits. */
 .ui-modal.ds .window-back { display: none; }
 .ui-modal.ds.is-step .window-back { display: inline-flex; }
 .ui-modal.ds.is-step .ui-modal-head .icon-btn:not(.window-back):is([data-modal-close], [data-modal-close-strip], [data-modal-close-nav]) { display: none; }
-.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)):not(:has(> .ds-aud)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
+.ui-modal.ds.is-step :is(.ds-head-row, .ui-modal-head:not(.ds-head)) > .modal-title { padding-inline: 0 calc(var(--ctl-h) + var(--space-1_5)); }
 
 /* Body: sections 24 apart, the first 16 below the header. */
 .ui-modal.ds .ds-body, .ui-modal.ds .ui-modal-scroll > form, .ui-modal.ds .ds-stack {
@@ -111,7 +118,7 @@
 /* A body loaded on open (ds_fragment_modal): its form brings its own 16; a bare line or message gets it here. */
 .ui-modal.ds .fragment-body > :is(p, .flash, .ds-note) { margin: var(--space-2) 0 0; }
 
-/* Footer: pinned, same padding for one or two buttons, safe area included. */
+/* Footer: pinned, same padding for one or two buttons. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save,
 .ui-modal.ds .ds-foot {
   display: flex !important; flex-direction: column; gap: var(--space-1) !important;
@@ -178,6 +185,7 @@
 .ds .ds-toggle-body > * { margin-block: 0; }
 /* A page form built of sections keeps the section gap to the box after it. */
 .ds .ds-page-form { margin: 0 0 var(--sec-gap); }
+.ds .form-stack.ds-page-form { gap: var(--section-gap); }
 /* While it is off only the title row shows: a card whose one body is hidden is not drawn. */
 .ds .ds-card:has(> [data-ds-show-when][hidden]:only-child) { display: none; }
 .ds .ds-sec:has(> .ds-card > [data-ds-show-when][hidden]:only-child) > .ds-sec-head { margin-bottom: 0; }
@@ -190,7 +198,7 @@
 /* First and last child carry no vertical margin, so a box's top and bottom space are equal. */
 .ds .ds-card > *, .ds .settings-card > *, .ds .edit-section > *, .ds .form-stack > *, .ds .settings-grid > * { margin-block: 0; }
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
-.ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--space-1_5); align-items: start; }
+.ds .ds-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--box-gap) var(--space-1_5); align-items: start; }
 /* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
 .ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
 /* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
@@ -242,13 +250,23 @@
   padding: var(--box-pad); border-radius: var(--inner-radius); border: 1px solid var(--edge); background: var(--inner-bg); margin: 0;
 }
 .ds .pay-dest-rows { display: flex; flex-direction: column; gap: var(--space-1_5); }
-.ds .pay-dest-row > .ds-del.pay-dest-remove-btn { position: absolute; top: calc(var(--box-pad) - 10px); left: calc(var(--box-pad) - 10px); width: 40px; height: 40px; }
+/* A box that can be deleted starts with a line of its own: which one it is («کارت ۲»), and the bin across from it, so
+   the bin never touches a field. The number follows the order in the list by itself. */
+.ds .pay-dest-rows, .ds [data-pay-dest-list], .ds [data-supports-list], .ds [data-guides-list] { counter-reset: box; }
+.ds .pay-dest-row[data-box] {
+  counter-increment: box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-1) var(--space-1_5); padding-top: var(--space-1_5);
+}
+.ds .pay-dest-row[data-box]::before { content: attr(data-box) " " counter(box, persian); grid-area: 1 / 1; font-size: var(--fs-3); font-weight: 600; }
+.ds .pay-dest-row[data-box] > .pay-dest-remove-btn { grid-area: 1 / 2; width: var(--cmp-h); height: var(--cmp-h); min-height: 0; }
+.ds .pay-dest-row[data-box] > :not(.pay-dest-remove-btn) { grid-column: 1 / -1; }
 
 /* ===================================================================== 5. Fields */
-.ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row) {
+.ds .form-field, .ds .setting-item > label:not(.ui-switch-row):not(.toggle-row),
+.ds .auth-form label:not(.ui-switch-row, .upload-box) {
   --hint-gap: 0px; display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-3); font-weight: 500;
 }
-.ds .form-field > small, .ds .setting-item small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
+.ds .form-field > small, .ds .setting-item small.muted, .ds .auth-form label > small.muted { margin: 0; font-size: var(--fs-2); font-weight: 400; line-height: 1.6; color: var(--muted-fg); }
 .ds input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), .ds select {
   height: var(--ctl-h); min-height: var(--ctl-h); margin: 0; line-height: normal; box-sizing: border-box;
 }
@@ -261,22 +279,22 @@
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it
    never drifts towards the unit. */
-.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-1_5); }
+.ds .ds-unit input { width: 100%; padding-left: var(--unit-w); padding-right: var(--space-2); }
 .ds .ds-unit-label {
   position: absolute; inset-block: 0; left: var(--space-2); display: flex; align-items: center; padding-top: var(--space-hair);
   font-size: var(--fs-2); font-weight: 400; line-height: 1; color: var(--muted-fg); pointer-events: none;
 }
 /* A number box without a unit (count, sort order, numeric id) shows its number in the middle, in forms and in list
    rows alike. The base input rules carry long :not() chains that would push it to one side, so this is important. */
-/* A box with its unit inside (تومان، گیگ، روز، …) keeps the number on the right. A list-row amount hides its unit
-   (it is in the column title), so it stays a centred box. */
-.ds .ds-unit:not(.ds-pack-amt) > input { text-align: right !important; }
+/* A box with its unit inside (تومان، گیگ، روز، …) keeps the number on the right. A list-row amount hides its unit:
+   it is in the column title. */
+.ds .ds-unit > input { text-align: right !important; }
 .ds .ds-unit.is-unlimited input { color: transparent; caret-color: transparent; }
 /* A date box reading «نامحدود» hides the browser's calendar icon too, so it never sits on the word. */
 .ds .ds-unit.is-unlimited input::-webkit-calendar-picker-indicator { opacity: 0; }
 /* «نامحدود» shows where the number would: on the right. */
 .ds .ds-unit.is-unlimited::after {
-  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: 56px; right: var(--space-1_5); display: flex; align-items: center; justify-content: flex-start;
+  content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: var(--unit-w); right: var(--space-2); display: flex; align-items: center; justify-content: flex-start;
   font-size: var(--fs-3); color: var(--muted-fg); pointer-events: none;
 }
 .ds .ds-mini {
@@ -303,14 +321,46 @@
 .ds .ds-note[hidden] { display: none; }
 .ds .card-flush > .ds-note { margin-bottom: var(--space-1_5); }
 /* On the page itself a note is the page's notice (.flash): the same colour, corner and air. */
-.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .card.card-flush.table-host > .ds-note, .ds .ds-note--page {
+.ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .ds-note--page {
   padding: var(--note-air) var(--box-pad); border-radius: var(--radius);
   background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
 }
 .ds .ds-note[data-tone="danger"] { --note-tone: var(--tile-red); }
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
 .ds .ds-note[data-tone="warn"] { --note-tone: var(--tile-orange); }
-/* A restart in progress: the note's words over the update page's bar (restart-wait.js). */
+/* A job that runs now, or one state in a card (run_card, DESIGN_SYSTEM.md §6-4): quiet, centred, its colour the state. */
+.ds .run-card {
+  --tone: var(--brand); --tone-fg: var(--brand-fg);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-0); padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius); background: var(--box-bg, var(--bg-card)); text-align: center;
+}
+.ds .card .run-card { padding-block: var(--space-1); background: none; }
+.ds .run-card[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-text); }
+.ds .run-card[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-text); }
+.ds .run-card[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--danger-text); }
+.ds .run-ring { --dial: var(--run-ring); --dial-ink: var(--tone); --dial-ink-soft: color-mix(in srgb, var(--tone) 18%, transparent); margin-bottom: var(--space-1_5); }
+.ds .run-ring > b { font-size: var(--fs-5); font-weight: 700; }
+.ds .run-ring > .run-ok, .ds .run-ring > .run-bad { display: none; color: var(--tone-fg); }
+.ds .run-ring > .run-ok { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ds .run-ring > .run-bad { font-size: var(--fs-6); font-weight: 700; line-height: 1; }
+.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring > b { display: none; }
+.ds .run-card[data-tone="ok"] .run-ok { display: block; }
+.ds .run-card[data-tone="err"] .run-bad { display: block; }
+.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring { --p: 100 !important; }
+.ds .run-step { font-size: var(--fs-row); font-weight: 600; line-height: 1.6; }
+/* Once it ended the line about what was running goes. */
+.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring ~ .run-meta { display: none; }
+.ds .run-num { font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
+.ds .run-meta { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
+.ds .run-state { color: var(--tone-fg); font-size: var(--fs-3); font-weight: 600; }
+.ds .run-prog { display: flex; flex-direction: column; gap: var(--space-1); }
+.ds .run-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--tone, var(--brand)) 14%, transparent); }
+.ds .run-bar-fill { height: 100%; border-radius: inherit; background: var(--tone, var(--brand)); transform: translateX(calc((100 - var(--p, 0)) * 1%)); transition: transform var(--motion-med) var(--ease-standard); }
+.ds .run-line { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
+.ds .run-line b { color: var(--foreground); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ds .run-bar-fill { transition: none; } }
+
+/* A restart in progress: the note's words over the bar (restart-wait.js). */
 .ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--space-1_5); --tone: var(--brand); }
 /* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
 .ds form[inert] { opacity: 0.5; }
@@ -330,17 +380,29 @@
   border: 1px solid var(--edge); border-radius: var(--control-radius); background: var(--seg-bg); box-sizing: border-box;
 }
 .ds .section-tabs::-webkit-scrollbar, .ds .ds-seg::-webkit-scrollbar, .ds .sales-seg::-webkit-scrollbar { display: none; }
-.ds .section-tabs:not(.settings-subtabs) a, .ds .section-tabs:not(.settings-subtabs) .tab-btn,
-.ds .ds-seg button, .ds .sales-seg button, .ds .sales-seg a {
+.ds .section-tabs:not(.settings-subtabs) a,
+.ds .section-tabs:not(.settings-subtabs) .tab-btn,
+.ds .ds-seg button,
+.ds .sales-seg button,
+.ds .sales-seg a {
   flex: 1 0 auto; height: 100%; min-height: 0; padding: 0 var(--space-2); margin: 0; gap: var(--space-1);
   border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground);
   font: inherit; font-size: var(--fs-3); font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: none;
 }
-.ds .section-tabs:not(.settings-subtabs) a.active, .ds .section-tabs:not(.settings-subtabs) .tab-btn.active,
-.ds .ds-seg button.on, .ds .sales-seg button.on, .ds .sales-seg a.on {
+.ds .section-tabs:not(.settings-subtabs) a.active,
+.ds .section-tabs:not(.settings-subtabs) .tab-btn.active,
+.ds .ds-seg button.on,
+.ds .sales-seg button.on,
+.ds .sales-seg a.on {
   /* A neutral pill with the text colour: the open choice is a place, not an action. */
   background: var(--seg-on); color: var(--foreground); box-shadow: none; font-weight: 600;
 }
+/* A sideways drag of the page (tab-swipe.js). The browser keeps the scrolling up and down and the zoom; the page under the
+   strip follows the finger, and the tab that a release would open wears the pill. */
+@media (max-width: 900px) and (pointer: coarse) { .main.has-tab-swipe { touch-action: pan-y pinch-zoom; } }
+.main-body.is-tab-slide .is-tab-part { transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.ds .section-tabs:not(.settings-subtabs):has(> .is-next) a.active { background: transparent; }
+.ds .section-tabs:not(.settings-subtabs) a.is-next { background: var(--seg-on); }
 .ds .ds-seg { width: 100%; }
 .ds .ds-seg button { flex: 1 1 0; }
 .ds .ds-seg button:disabled { opacity: .45; cursor: not-allowed; }
@@ -363,6 +425,8 @@
 }
 .ds .ds-chips button[aria-checked="true"] { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-line); font-weight: 600; }
 
+/* The box that «دلخواه» or «جدید» opens is the next row of its card, not a part of the chips: 16 under them. */
+.ds [data-ds-other-field] + *:not(#ds-pair) { margin-block-start: var(--space-1); }
 .ds .ds-types { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds .ds-types-2 { display: grid; grid-template-columns: 1fr 1fr; }
 .ds .ds-type {
@@ -378,6 +442,7 @@
 .ds .ds-type-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ds .ds-type-copy { flex: 1; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .ds-type-copy strong { font-size: var(--fs-3); font-weight: 600; }
+.ds .ds-type-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-1); }
 .ds .ds-type-copy small { font-size: var(--fs-2); color: var(--muted-fg); line-height: 1.5; }
 .ds .ds-radio { flex: 0 0 20px; height: 20px; border-radius: var(--control-radius); border: 2px solid var(--line); box-sizing: border-box; }
 .ds .ds-type[aria-checked="true"] { border-color: var(--sel-line); background: var(--sel-bg); }
@@ -407,10 +472,7 @@
 .ds .ds-tag:has(input:focus-visible), .ds .ui-switch-chip:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* Counters. */
-.ds .ds-meta {
-  min-height: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1_5); border-radius: var(--control-radius); font-size: var(--fs-2); font-weight: 600; gap: var(--space-0);
-}
-.ds .ds-meta { flex: 0 0 auto; font-weight: 500; color: var(--muted-fg); background: var(--muted); }
+.ds .ds-meta { flex: 0 0 auto; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 /* A word beside a name («پر مصرف»، «آزمایشی»): coloured, without a capsule, like every state. */
 .ds .ds-badge { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; white-space: nowrap; }
 .ds .ds-badge[data-tone="warn"] { color: var(--warn-fg); }
@@ -457,7 +519,7 @@
 .ds .ds-chev { width: 18px; height: 18px; fill: none; stroke: var(--muted-fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--motion-fast); flex: 0 0 auto; }
 .ds .ds-acc[open] .ds-chev { transform: rotate(-90deg); }
 .ds .ds-acc.is-risk summary { color: var(--destructive-fg); }
-.ds .ds-acc.is-risk .ds-meta { background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive-fg); }
+.ds .ds-acc.is-risk .ds-meta { color: var(--destructive-fg); }
 /* «تنظیمات بیشتر» as the last row of a padded card: edge to edge and flush with the card's bottom, so its
    title stands in the middle between the line and the card's edge. Its fields keep the card's padding. */
 .ds .ds-card:not(.ds-card-flush) > .ds-acc:last-child { margin-inline: calc(-1 * var(--box-pad)); margin-block: 0 calc(-1 * var(--box-pad)); }
@@ -475,63 +537,48 @@
 .ds .ds-acc-rows > .ds-grant { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: 56px; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
 .ds .ds-grant-label { flex: 1 1 auto; min-width: 0; font-size: var(--fs-3); }
 .ds .ds-grant > .ui-select, .ds .ds-grant > select { flex: 0 0 148px; width: 148px; }
-.ds .wheel-prize-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); }
-.ds .wheel-prize-copy .ds-acc-title { font-weight: 600; }
-.ds .wheel-prize-caption {
-  font-size: var(--fs-2); color: var(--muted-fg); font-weight: 400; overflow: hidden;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-}
-.ds .wheel-prize-edit { flex: 0 0 auto; pointer-events: none; }
-/* On a phone the edit control keeps only its icon so the title and caption keep their room. */
-@media (max-width: 520px) {
-  .ds .wheel-prize-edit-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-.ds .wheel-prize-body { padding: 0 var(--space-2) var(--space-2); }
 
 /* ===================================================================== 10. Editable row lists (packs) */
-.ds .ds-list { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: visible; }
+/* The rows start and end on the lines of the other fields of the card, and so does the text inside every box. */
+.ds .ds-list { display: flex; flex-direction: column; }
 .ds .ds-list-head, .ds .ds-list-row {
-  display: grid; grid-template-columns: var(--num-w) minmax(0, 1fr) 96px var(--ctl-h);
-  align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5);
+  display: grid; grid-template-columns: var(--num-w) minmax(0, 1fr) var(--dot-w) var(--ctl-h);
+  align-items: center; gap: var(--space-1); padding: 0;
 }
 .ds .ds-list-head { min-height: var(--cmp-h); font-size: var(--fs-2); color: var(--muted-fg); border-bottom: 1px solid var(--line); }
-.ds .ds-list-head span { white-space: nowrap; }
-/* The number column is a compact box with its value centred; its unit lives in the column title. */
-.ds .ds-list-head > span:first-child, .ds .ds-list-head > span:nth-child(3) { text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.ds .ds-list-head > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A price typed in a list row is a compact box too, wide enough for a seven-digit amount. */
 .ds .ds-list-value > input { display: block; width: 100%; max-width: var(--money-w); }
 .ds .ds-list-row { position: relative; padding-block: var(--space-1_5); margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-/* Buttons under a message: what the button opens and its text (with the link under it) share the width. */
+.ds .ds-list .extra-packs-rows { gap: 0; }
 .ds .ds-list-row > * { margin: 0; }
 .ds .ds-list-row + .ds-list-row { border-top: 1px solid var(--line) !important; }
 .ds .ds-list-row input { height: var(--ctl-h); min-height: var(--ctl-h); font-size: var(--fs-3); font-weight: 600; }
 .ds .ds-list-value { font-size: var(--fs-3); color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds .ds-list-value bdi { color: var(--foreground); font-weight: 600; }
-.ds .ds-pack-amt input { padding-inline: var(--space-1); }
+.ds .ds-pack-amt input { padding-inline: var(--space-2); }
 .ds .ds-pack-amt .ds-unit-label { display: none; }
 .ds .ds-del {
-  width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 1px solid transparent; background: none;
+  width: var(--ctl-h); height: var(--ctl-h); padding: 0; border-radius: var(--control-radius); border: 0; background: var(--fill);
   color: var(--destructive-fg); cursor: pointer; justify-self: center;
 }
 .ds .ds-del svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
-.ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
-.ds .ds-add {
-  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
-  font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
+@media (hover: hover) and (pointer: fine) {
+  .ds .ds-del:hover { color: var(--destructive-fg); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 }
-.ds .pay-dest-add-row {
-  min-height: var(--ctl-h); border-radius: var(--control-radius); border: 1px solid var(--edge) !important; background: none;
-  color: var(--sel-fg); font-size: var(--fs-3); font-weight: var(--btn-fw);
+.ds .ds-del.force-channel-remove { flex: 0 0 var(--ctl-h); }
+.ds .ds-add[hidden] { display: none; }
+.ds .ds-add {
+  gap: var(--space-1); min-height: var(--ctl-h); width: 100%; border: 0; border-radius: var(--control-radius); background: var(--fill);
+  font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--foreground); cursor: pointer;
 }
 .ds.extra-packs-editor, .ds .extra-packs-editor { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds.extra-packs-editor[hidden], .ds .extra-packs-editor[hidden] { display: none; }
-/* Colour of a pack: a compact chip with the colour dot and its name. */
+/* Colour of a pack: a box with the colour dot and its name; on a phone the dot alone, in a circle. */
 .ds .ds-dot-select { justify-self: stretch; min-width: 0; }
 .ds .ds-dot-select .ui-select { width: 100%; min-width: 0; margin: 0; }
 .ds .ds-dot-select .ui-select-toggle {
-  height: var(--cmp-h) !important; min-height: var(--cmp-h) !important; padding: 0 var(--space-1) !important; gap: var(--space-1);
-  border-radius: var(--control-radius); justify-content: center; font-size: var(--fs-2);
+  gap: var(--space-1); border-radius: var(--control-radius);
 }
 .ds .ds-dot-select .ui-select-caret { display: none; }
 .ds .ds-dot-select .ui-select-toggle::before {
@@ -546,17 +593,17 @@
 /* «پیش‌فرض» has no colour of its own, so it shows no dot. */
 .ds .ds-dot-select:is([data-value="inherit"], :not([data-value])) .ui-select-toggle::before { display: none; }
 @media (max-width: 480px) {
-  .ds { --num-w: 72px; }
-  /* A phone row still fits a seven-digit typed price: a slimmer colour chip and less side padding (inputs keep
-     16px text on phones so iOS does not zoom on focus). */
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 84px 40px; gap: var(--space-0); padding-inline: var(--space-1); }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
-  .ds .ds-dot-select .ui-select-toggle { padding: 0 var(--space-1) !important; }
+  /* A seven-digit price fits beside the amount, with the same room inside its box as in every other field. */
+  .ds { --num-w: 76px; --dot-w: var(--ctl-h); }
+  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) var(--dot-w) 40px; }
+  .ds .ds-dot-select .ui-select-toggle { justify-content: center; padding: 0 !important; }
+  .ds .ds-dot-select .ui-select-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .ds .ds-dot-select .ui-select-toggle::before { display: block !important; }
+  .ds .ds-list-row .ds-del { width: 40px; }
 }
-@media (max-width: 379px) {
+@media (max-width: 359px) {
   .ds { --num-w: 64px; }
-  .ds .ds-list-head, .ds .ds-list-row { grid-template-columns: var(--num-w) minmax(0, 1fr) 76px 40px; }
-  .ds .ds-list-row input, .ds .ds-pack-amt input { padding-inline: var(--space-0); }
+  .ds .ds-list-head, .ds .ds-list-row { gap: var(--space-0); }
 }
 
 /* ===================================================================== 11. Confirmations */
@@ -578,51 +625,61 @@
   /* Two or three buttons in one line keep their whole label by giving up side padding. */
   .ds :is(.wallet-mode-btn, .svc-item-links > .btn) { padding-inline: var(--space-1); }
   .ui-modal.ds .modal-title h2 { font-size: var(--control-fs); }
-  .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: 1fr; }
-  .ds .ds-chips { --ds-chip-cols: 3; }
+  .ds .ds-grid-2, .ds .ds-types-2 { grid-template-columns: minmax(0, 1fr); }
 }
+/* Five chips in one line of a phone press «نامحدود» against its edges. */
+@media (max-width: 480px) { .ds .ds-chips { --ds-chip-cols: 3; } }
 
-/* ===================================================================== 14. Sidebar: search and theme rows
-   Search sits right under the menu header; both rows are 44 high, same box as every field.
-   On phones the same search lives in the header (.topbar-search) and the drawer's copy is hidden. */
-:is(.side, .topbar) .side-search {
+/* ===================================================================== 14. Panel search
+   One search with two places: the sidebar on a desktop (/ opens it) and the header on phones (.topbar-search). */
+.side-search {
   position: relative; display: flex; align-items: center; gap: var(--space-1);
-  min-height: var(--btn-h); height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
-  border: 0; border-radius: var(--control-radius); background: var(--control-bg);
+  height: var(--btn-h); margin: 0 0 var(--space-1); padding: 0 var(--space-2);
+  border-radius: var(--control-radius); background: var(--control-bg);
   box-sizing: border-box;
 }
-:is(.side, .topbar) .side-search > .nav-ico { flex: 0 0 18px; width: 18px; height: 18px; color: var(--muted-fg); margin: 0; }
-:is(.side, .topbar) .side-search input[type="search"] {
+.side-search > .nav-ico { flex: 0 0 var(--ico-sm); width: var(--ico-sm); height: var(--ico-sm); color: var(--muted-fg); margin: 0; }
+.side-search input[type="search"] {
   flex: 1 1 auto; min-width: 0; width: auto; height: 100%; min-height: 0; margin: 0; padding: 0;
   border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important;
   color: var(--foreground); font: inherit; font-size: var(--fs-3) !important; outline: none; -webkit-appearance: none; appearance: none;
 }
-:is(.side, .topbar) .side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
-/* 8 under the field and flush with its sides, like every menu: offsets count from inside the field's hairline edge,
-   so it is taken back. */
-:is(.side, .topbar) .side-search-results {
-  position: absolute; inset-inline: calc(-1 * var(--dock-line)); top: calc(100% + var(--dock-line) + var(--space-1)); z-index: 60;
-  display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-0);
-  border: 1px solid var(--edge); border-radius: var(--radius); background: var(--bg-card);
-  /* The same lift as the header capsule and the bottom bar. */
+.side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* 8 under the field and flush with its sides, like every menu; the same lift as the header shapes. */
+.side-search-results {
+  position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 60;
+  display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius); background: var(--bg-card);
   box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
 }
-:is(.side, .topbar) .side-search-results[hidden] { display: none; }
-:is(.side, .topbar) .side-search-hit {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-hair); min-height: var(--btn-h);
-  padding: var(--space-1) var(--space-1_5); border-radius: var(--inner-radius); color: var(--foreground); text-decoration: none;
+.side-search-results[hidden] { display: none; }
+/* The kind of the results under it: small and grey, as above every card of a settings page. */
+.side-search-group { margin: 0; padding: var(--space-2) 0 var(--space-0); color: var(--muted-fg); font-size: var(--fs-2); font-weight: 600; }
+.side-search-group:first-child { padding-top: var(--space-1); }
+.side-search-hit {
+  position: relative; z-index: 0; display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-1_5);
+  padding: var(--space-1_5) 0; color: var(--foreground); text-decoration: none;
 }
-:is(.side, .topbar) .side-search-hit + .side-search-hit::before {
-  /* A hairline between results, inset like the text: a ring on a rounded row would read as a card edge. */
-  content: ''; position: absolute; top: 0; inset-inline: var(--space-1_5); height: 1px;
-  background: color-mix(in srgb, var(--border) 70%, transparent);
+/* A hairline between results of one kind, from beside the text as in every list with icons. */
+.side-search-hit + .side-search-hit::before {
+  content: ''; position: absolute; top: 0; inset-inline: calc(var(--tile-h) + var(--space-1_5)) 0; height: 1px;
+  background: var(--border);
 }
-:is(.side, .topbar) .side-search-hit:hover, :is(.side, .topbar) .side-search-hit:focus-visible, :is(.side, .topbar) .side-search-hit.is-active {
-  background: color-mix(in srgb, var(--brand) 10%, transparent); outline: none;
+.side-search-tile { flex: 0 0 auto; }
+.side-search-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-hair); min-width: 0; }
+/* The row under the finger is lit a little wider than its text. */
+.side-search-hit::after { content: ''; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--space-1)); border-radius: var(--inner-radius); }
+.side-search-hit:is(:focus-visible, .is-active) { outline: none; }
+@media (hover: hover) and (pointer: fine) {
+  .side-search-hit:hover { outline: none; }
 }
-:is(.side, .topbar) .side-search-label { font-size: var(--fs-3); font-weight: 600; line-height: 1.4; }
-:is(.side, .topbar) .side-search-where { font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); }
-:is(.side, .topbar) .side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
+.side-search-hit:is(:focus-visible, .is-active)::after { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) {
+  .side-search-hit:hover::after { background: var(--fill); }
+}
+.side-search-label { overflow: hidden; font-size: var(--fs-3); font-weight: 600; line-height: 1.4; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.side-search-where { overflow: hidden; font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); text-overflow: ellipsis; white-space: nowrap; }
+.side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
 /* Phones: the header search is a glass circle at the header's right end that opens into a glass field across the
    header. The field is always full width and only its clip changes, so the opening runs on the compositor;
    the clip reaches far below while open so the results list is never cut. The real input covers the circle,
@@ -654,8 +711,9 @@
   }
   .topbar .side-search.topbar-search > .nav-ico {
     position: absolute;
-    /* Offsets count from inside the field's 1px edge: take it back so the icon is centred on the circle. */
-    inset-inline-start: calc((var(--dock-h) - 18px) / 2 - var(--dock-line));
+    inset-inline-start: calc((var(--dock-h) - var(--ico-md)) / 2);
+    width: var(--ico-md);
+    height: var(--ico-md);
     color: var(--foreground);
     pointer-events: none;
     /* Turns back in while the field folds, as the × turns out. */
@@ -763,8 +821,12 @@
   inset-inline: calc(var(--space-1_5) + var(--cmp-h) + var(--space-1_5)) var(--space-1_5);
   border-top: 1px solid var(--border);
 }
-.ds .inbox-row:has(.inbox-row-link:is(:hover, :focus-visible, :active))::before,
-.ds .inbox-row:has(.inbox-row-link:is(:hover, :focus-visible, :active)) + .inbox-row::before { opacity: 0; }
+.ds .inbox-row:has(.inbox-row-link:is(:focus-visible, :active))::before,
+.ds .inbox-row:has(.inbox-row-link:is(:focus-visible, :active)) + .inbox-row::before { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .ds .inbox-row:has(.inbox-row-link:hover)::before,
+  .ds .inbox-row:has(.inbox-row-link:hover) + .inbox-row::before { opacity: 0; }
+}
 .ds .inbox-row-dismiss {
   display: grid;
   place-items: center;
@@ -782,7 +844,9 @@
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .ds .inbox-row-dismiss svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ds .inbox-row-dismiss:hover { color: var(--foreground); }
+@media (hover: hover) and (pointer: fine) {
+  .ds .inbox-row-dismiss:hover { color: var(--foreground); }
+}
 .ds .inbox-row-dismiss:active { transform: scale(0.96); }
 .ds .inbox-row-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ds .inbox-hidden-link {
@@ -808,7 +872,7 @@
 /* ===================================================================== 15. Optical spacing
    Titles and field labels use a tight line box (1.25), so the space above their letters matches the space
    below the last control of a box. */
-.ds .settings-card > h2, .ds .edit-section-head h3, .ds .ds-sec-title, .ds .form-field, .ds .setting-item > label,
+.ds .settings-card > h2, .ds .edit-section-head h3, .ds .ds-sec-title, .ds .form-field, .ds .setting-item > label, .ds .auth-form label:not(.ui-switch-row, .upload-box),
 .ds .ui-switch-copy strong, .ds .ds-type-copy strong, .ui-modal.ds .modal-title h2 { line-height: 1.25; }
 /* A colour menu on the default tone looks like every other field; other tones keep their colour preview. */
 .ds .btn-color-card .ui-select[data-tone="default"] .ui-select-toggle,
@@ -817,11 +881,6 @@
 }
 /* Lists under a create form («برچسب‌های فعلی», «بسته‌های فعلی»): a section like any other —
    24 below the form, a muted section title 8 above its table, no divider. */
-.ui-modal.ds .gift-codes-recent-title,
-.ui-modal.ds .form-stack + .gift-codes-recent-title {
-  margin: var(--sec-gap) 0 var(--space-1) !important; padding: 0 var(--space-0) !important; border: 0 !important;
-  font-size: var(--fs-3) !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--muted-fg) !important;
-}
 .ui-modal.ds .ui-modal-scroll > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
 /* A segmented choice that fills its row (pack kinds) keeps equal options across the whole track. */
 .ds .sales-seg.ds-seg { display: flex; width: 100%; }
@@ -868,10 +927,10 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Flush cards (a title over an edge-to-edge table): every title has 16 above and 16 below; a description
    sits 8 under its title and 16 above the table; a second title has 8 of top padding: with the last row's
    16 of padding that makes 24 between sections. */
-.ds .card-flush > :is(h2, h3, .card-subhead):not(.sr-only) { margin: 0 !important; padding: var(--space-2) var(--space-2) var(--space-2) !important; line-height: 1.25; }
-.ds .card-flush > :is(h2, h3, .card-subhead) + p.muted { margin: 0 !important; padding: 0 var(--space-2) var(--space-2) !important; }
-.ds .card-flush > :is(h2, h3, .card-subhead):has(+ p.muted) { padding-bottom: var(--space-1) !important; }
-.ds .card-flush > .table-wrap + :is(h2, h3, .card-subhead) { padding-top: var(--space-3) !important; }
+.ds .card-flush > :is(h2, h3):not(.sr-only) { margin: 0 !important; padding: var(--space-2) var(--space-2) var(--space-2) !important; line-height: 1.25; }
+.ds .card-flush > :is(h2, h3) + p.muted { margin: 0 !important; padding: 0 var(--space-2) var(--space-2) !important; }
+.ds .card-flush > :is(h2, h3):has(+ p.muted) { padding-bottom: var(--space-1) !important; }
+.ds .card-flush > .table-wrap + :is(h2, h3) { padding-top: var(--space-3) !important; }
 /* Plan naming is part of its card: separated by space like every other group in a card, not by a line. */
 .ds .plan-naming-block { margin-top: var(--space-1); padding-top: 0; border-top: 0; }
 /* The small select is the compact tier (36), like every other compact control. */
@@ -895,7 +954,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* A page section after a box starts 24 below it (the box's own margin); its title sits 8 above its description
    and the description 16 above what follows. */
 .ds .main-body > section.ticket-tg-section { margin-top: 0; }
-.ds .main-body .section-title { margin: 0 0 var(--space-1); line-height: 1.25; }
 /* The address in use: its badge (default / custom) leads the line, so it sits in the same place for every field. */
 .ds .url-in-use > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .ds .url-in-use > span > .badge { flex: 0 0 auto; }
@@ -903,11 +961,16 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Buttons in a card's action row share the row and wrap to a second row before their text overflows. */
 .ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds :is(.card, .settings-card) .actions:not(.ui-modal-sticky-save) > .btn { flex: 1 1 160px; min-width: 0; white-space: nowrap; }
+/* On a phone the buttons of any box fill its line: one takes all of it, two share it. */
+@media (max-width: 900px) {
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) { flex-wrap: wrap; }
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) > :is(.btn, form) { flex: 1 1 160px; min-width: 0; }
+  .ds :is(.ds-card, .edit-section, .card, .settings-card) .actions:not(.ui-modal-sticky-save, .ds-acc-note, td *) > form > .btn { width: 100%; }
+}
 /* Service stats (volume, time left): label above, value below, both from the reading edge, so the pills match. */
 .ds .svc-stat-pill { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: var(--space-0); padding: var(--space-1_5); }
 .ds .svc-stat-pill > .muted { font-size: var(--fs-2); line-height: 1.25; }
 .ds .svc-stat-pill > strong { align-self: stretch; font-size: var(--fs-3); line-height: 1.3; text-align: right; white-space: normal; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.ds .svc-stat-part { white-space: nowrap; }
 
 /* ===================================================================== Settings list (DESIGN_SYSTEM.md §6-2)
    A settings area opens on a list: a small grey title per group, one card per group, one row per page with the
@@ -949,7 +1012,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .hub-label { font-size: var(--fs-row); font-weight: 600; line-height: 1.4; }
 .ds .hub-desc { overflow: hidden; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .ds .hub-row--danger .hub-label { color: var(--destructive-fg); }
-.ds .hub-row--static { flex-wrap: wrap; padding-block: var(--space-1_5); }
 .ds .hub-chev { margin-inline-end: calc(var(--chev-pull) - 1px); display: grid; flex: 0 0 auto; color: var(--muted-fg); opacity: 0.7; }
 .ds .hub-chev svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The one row of a settings page: its sections share the bar equally. */
@@ -1012,11 +1074,13 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; }
 .ds .bc-detail-text { margin: 0; font-size: var(--fs-3); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Buttons under a message: one collapsible row per button inside a framed list. */
-.ds .msg-btns { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--inner-radius); overflow: hidden; }
+/* Buttons under a message: one collapsible row per button, then «افزودن دکمه». */
+.ds .msg-btns { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .ds .msg-btns-rows:empty { display: none; }
-.ds .msg-btns .msg-btn:first-child { border-top: 0; }
-.ds .msg-btns-rows:not(:empty) + .ds-add { border-top: 1px solid var(--line); }
+.ds .msg-btns .msg-btn:first-child::before { display: none; }
+/* The rows start and end on the same lines as the other rows of their section. */
+.ds .msg-btns .msg-btn > summary, .ds .msg-btns .msg-btn-body { padding-inline: 0; }
+.ds .msg-btns .msg-btn::before { inset-inline: 0; }
 .ds .msg-btn summary .ds-meta { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .ds .msg-btn-dot, .ds .tg-key::before { flex: 0 0 auto; border-radius: var(--control-radius); }
 .ds .msg-btn-dot { width: 12px; height: 12px; border: 1px solid var(--line); background: var(--card); }
@@ -1039,12 +1103,17 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
   .ds .msg-btn-chips { --ds-chip-cols: 2; }
 }
 
-/* The message as the customer sees it: a chat background, the text bubble, then the buttons two to a row. */
+/* The message as the customer sees it: the chat, the bubble on the side messages arrive on, then the buttons two to
+   a row, as wide as the bubble. In a section of its own the section's card is the chat (ds-card-flush). */
 .ds .tg-preview {
-  display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2);
-  border-radius: var(--inner-radius); background: color-mix(in srgb, var(--info) 7%, var(--muted));
+  direction: ltr; display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-2);
+  border-radius: var(--inner-radius); background: var(--chat-bg);
 }
-.ds .tg-bubble { padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); background: var(--card); border: 1px solid var(--line); }
+.ds .ds-card-flush > .tg-preview { border-radius: inherit; }
+.ds .tg-preview > * { direction: rtl; box-sizing: border-box; width: min(100%, 340px); }
+.ds .tg-bubble { overflow: hidden; border-radius: var(--inner-radius) var(--inner-radius) var(--inner-radius) var(--space-0); background: var(--chat-bubble); }
+.ds .tg-bubble:has(+ .tg-keys:not(:empty)) { border-radius: var(--inner-radius); }
+.ds .tg-bubble .tg-text { padding: var(--space-1_5) var(--space-2); }
 .ds .tg-text { margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .ds .tg-text.is-empty { color: var(--muted-fg); }
 .ds .tg-keys { display: flex; flex-direction: column; gap: var(--space-0); }
@@ -1052,14 +1121,20 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .tg-key-row { display: flex; gap: var(--space-0); }
 .ds .tg-key {
   flex: 1 1 0; min-width: 0; min-height: var(--cmp-h); padding: 0 var(--space-1); border: 0; border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--foreground) 9%, var(--card)); color: var(--foreground);
+  background: var(--chat-key); color: var(--foreground);
   font: inherit; font-size: var(--fs-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out);
 }
+/* The main menu under the message: as wide as the bubble, its keys as high as a button. It is looked at, not pressed. */
+.ds .tg-kb { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0); margin-top: var(--space-1); }
+.ds .tg-kb .tg-key { height: var(--btn-h); line-height: var(--btn-h); font-size: var(--fs-3); text-align: center; cursor: default; }
+@media (max-width: 374px) { .ds .tg-kb .tg-key { font-size: var(--fs-2); } }
 .ds .tg-key:active { transform: scale(0.96); }
-.ds .tg-key[data-tone="primary"] { background: color-mix(in srgb, var(--info) 22%, var(--card)); color: var(--info-fg); }
-.ds .tg-key[data-tone="success"] { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok-text); }
-.ds .tg-key[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 20%, var(--card)); color: var(--danger-text); }
+.ds .tg-kb .tg-key:active { transform: none; }
+/* Telegram paints a coloured button solid, with white words. */
+.ds .tg-key[data-tone="primary"] { background: var(--chat-key-primary); color: var(--btn-main-fg); }
+.ds .tg-key[data-tone="success"] { background: var(--chat-key-success); color: var(--btn-main-fg); }
+.ds .tg-key[data-tone="danger"] { background: var(--chat-key-danger); color: var(--btn-main-fg); }
 @media (prefers-reduced-motion: reduce) { .ds .tg-key { transition: none; } }
 
 /* Saved button sets in their modal. */
@@ -1074,7 +1149,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 
 /* Ticket internal note: staff only, set apart from replies by the warning tone. */
 .ticket-msg--note { background: color-mix(in srgb, var(--warn) 6%, transparent); }
-.ticket-note-form .ds-acc > summary { cursor: pointer; }
 /* Canned replies: two titles per row on a phone, a row of their own in the settings list. */
 .ds .canned-chips { --ds-chip-cols: 2; }
 /* Reasons of the «رد رسید» dialog: a shop writes its own titles, so each chip is cut with an ellipsis. */
@@ -1118,7 +1192,6 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-line-value.deposit-value { flex: 0 1 auto; min-width: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
 .ds .deposit-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-1_5); }
 .ds .deposit-photos img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--inner-radius); background: var(--muted); }
-.ds .deposit-actions { display: flex; flex-wrap: wrap; gap: var(--space-1_5); }
 .ds .deposit-qr { display: block; width: 200px; max-width: 100%; margin: var(--space-1_5) auto 0; border-radius: var(--inner-radius); }
 #deposit-verdict:empty, [data-deposit-account]:empty { display: none; }
 #deposit-verdict[aria-busy="true"] { opacity: .6; }
@@ -1138,6 +1211,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-extra { display: flex; align-items: flex-end; gap: var(--space-1); }
 .ds .sub-extra > .form-field { flex: 1 1 auto; min-width: 0; margin: 0; }
 .ds .sub-extra > .btn { flex: 0 0 auto; }
+/* Beside its field on a phone too, where a form's own button is full width. */
+.ds .card.sub-stack .sub-extra > .btn[type="submit"] { width: auto; }
 .ds .sub-packs {
   list-style: none; margin: 0; padding: 0;
   display: grid; gap: var(--section-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -1151,6 +1226,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .sub-pack-price { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); }
 .ds .sub-pack-price strong { color: var(--foreground); font-size: var(--fs-5); font-weight: 700; }
 .ds .sub-pack-note { margin: 0; font-size: var(--fs-2); line-height: 1.6; }
+.ds .sub-way { display: flex; flex-direction: column; gap: var(--space-1); }
+.ds .sub-pack-foot > * + .sub-way { padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .ds .sub-pack-foot { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; }
 
 /* The answer to an action when the page came back scrolled or under a window (window-place.js): above everything. */

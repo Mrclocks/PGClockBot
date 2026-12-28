@@ -111,7 +111,7 @@ test("discounted pay uses the summary card and never a native confirm", async ()
   const nativeConfirms = [];
   const env = await withCheckout();
   env.context.confirm = (message) => { nativeConfirms.push(message); return false; };
-  assert.ok(env.element("checkout").innerHTML.includes("تأیید و پرداخت از کیف پول"));
+  assert.ok(env.element("checkout").innerHTML.includes('data-action="checkout-pay"') && env.element("checkout").innerHTML.includes("موجودی کیف پول"));
   await env.mini.app.ACTIONS["checkout-pay"](trigger({}));
   await settle();
   assert.equal(posts(env, /\/77\/pay$/).length, 1, "the card confirm pays without a native dialog");

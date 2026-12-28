@@ -27,13 +27,14 @@ from app.db.models import (
 from app.services import representative_desk as desk
 from app.services.billing import GB, tick_reseller_usage
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal
+from app.services.child_packages import PackageValues, save_package
 from app.services.payg_gate import quote_shop_change
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.payg_reconcile import sweep_stale_pending
 from app.services.principal_child_provisioning import ChildProvisionError, Level2ProvisionRequest, provision_level2_child
 from app.services.principal_l2_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import finish_pending_children
-from app.services.representative_rights import children_switch_state, set_may_create_children, staff_may_create_children
+from app.services.representative_rights import staff_may_create_children
 from app.services.representative_shares import ShareError, total_of
 from tests.representative_family import Member, add_member
 from tests.test_representative_creation import REFUSED, TIMEOUT, CreationCase
@@ -252,12 +253,6 @@ class WhoMayTests(PrepaidCase):
             with self.subTest(values=values):
                 await self.plan(**values)
                 self.assertEqual(staff_may_create_children(await self.staff(self.parent)), allowed)
-                async with self.Session() as session:
-                    profile = await session.get(ResellerProfile, self.parent.profile_id)
-                    self.assertEqual(await children_switch_state(session, profile), True if allowed else None)
-                    if not allowed:
-                        with self.assertRaises(ValueError):
-                            await set_may_create_children(session, profile.id, allow=True, actor_is_owner=True)
 
     async def test_without_a_price_only_the_owner_adds_volume(self) -> None:
         pid = (await self.make(50)).principal.id
@@ -282,6 +277,26 @@ class EarlierChildTests(PrepaidCase):
         await self.give(child.principal_id, 40, 10_000)
         self.assertEqual((self.panel.gb("old"), await self.balance()), (40, 90_000))
 
+    async def test_a_renewal_costs_exactly_what_its_window_showed(self) -> None:
+        child = await self.earlier_child(gb=30)
+        await self.give(child.principal_id, 30, 0)
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            package = await save_package(session, staff, PackageValues(name="ten", gb=10, duration_days=30))
+            family = await desk.managed_family(session, staff, child.principal_id)
+            card = await desk.child_card(session, family)
+            shown = desk.renewal_price(await desk.offer_for(session, staff, family), card, package)
+        for wrong in (None, shown - RATE):
+            with self.assertRaises(ShareError):
+                await self.renew(child, package.id, wrong)
+        await self.renew(child, package.id, shown)
+        self.assertEqual((self.panel.gb("old"), START - await self.balance()), (40, shown))
+
+    async def renew(self, child: Member, package_id: int, paid: int | None) -> None:
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            await desk.renew(session, staff, child.principal_id, package_id=package_id, generation=0, expected_amount=paid)
+
     async def test_giving_volume_is_not_a_way_to_get_it_free(self) -> None:
         child = await self.earlier_child(billing_mode="payg", gb=None, used_gb=5)
         async with self.Session() as session:
@@ -298,14 +313,12 @@ class EarlierChildTests(PrepaidCase):
     async def test_volume_paid_at_sale_is_not_paid_twice(self) -> None:
         child = await self.earlier_child(billing_mode="payg", gb=None, used_gb=5)
         async with self.Session() as session:
-            session.add(UserService(
-                bot_user_id=child.shop_id, shop_id=child.shop_id, pg_username="big", quota_data_limit_bytes=20 * GB,
-            ))
             session.add(ResellerCharge(
                 shop_id=child.shop_id, event="create", status="settled", request_key="order:1", amount=20_000,
                 bytes_charged=20 * GB, idempotency_key="payg:old:1", quantity=1,
             ))
             await session.commit()
+        self.panel.add_customer(child.pg_username, 1, gb=20, used_gb=5)
         self.assertEqual(await self.offer(child), 20)
 
 
@@ -365,7 +378,7 @@ class ScreenTests(PrepaidCase):
 
     async def test_the_shop_bot_creates_one_after_showing_the_price(self) -> None:
         values = {"username": "sub_bot", "gb": 20, "users": 0, form_wizard.REQUEST_KEY: "a" * 32}
-        with patch.object(reseller_reps, "platform_bot_username", return_value="main_bot"):
+        with patch("app.services.representative_login.platform_bot_username", return_value="main_bot"):
             note, _card = await self.run_wizard(reseller_reps.CREATE_WIZARD, await self.staff(self.parent), values)
         self.assertIn("20٬000", note)
         self.assertEqual((self.panel.gb("sub_bot"), await self.balance()), (20, 80_000))

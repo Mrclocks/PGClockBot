@@ -113,7 +113,7 @@ async def test_link(session: AsyncSession, scope: int | None, raw_link: str) -> 
         return out
     except (PasarGuardError, httpx.HTTPError, TimeoutError):
         return {"ok": False, "reason": Reason.PANEL_ERROR.value, "label": REASON_LABELS[Reason.PANEL_ERROR.value]}
-    taken = await existing_rows(session, verified.panel_id, verified.token)
+    taken = await existing_rows(session, verified)
     out = {"ok": True, "path": verified.prefix, "already_attached": bool(taken)}
     if scope is None:
         out["panel_username"] = str(verified.record.get("username") or "")

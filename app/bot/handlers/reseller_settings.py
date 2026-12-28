@@ -13,7 +13,15 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
-from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, PLATFORM_ONLY_KEYS, menu_items, order_with_item
+from app.services.main_menu_items import (
+    ITEM_LABELS,
+    TEXT_CHILD_MEANS,
+    TEXT_SHOP_HIDDEN_MEANS,
+    menu_items,
+    order_with_item,
+    shop_catalog,
+)
+from app.services.shop_menu_order import CHILD_ITEM, child_flag
 from app.services.setting_value_preview import value_preview
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
@@ -27,6 +35,7 @@ from app.services.support_contacts import (
     upsert_support_contact,
 )
 from app.services.gateway_enable_checks import GATEWAY_ENABLE_CHECKS, GATEWAY_SETUP_HELP
+from app.services.outbound_proxy import telegram_session
 from app.services.bot_appearance import PROFILE_TEXT_FIELDS, update_bot_profile_text
 from app.services.secret_box import reveal_bot_token
 from app.services.receipt_fingerprints import normalize_dup_policy
@@ -88,6 +97,7 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
+from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
@@ -254,13 +264,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_btn", "دکمه موافقت خرید نماینده", "text"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
+                ("terms_buy_user_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -310,7 +316,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
-            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
+            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *PLAN_CHANGE_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
@@ -341,9 +347,9 @@ SECTIONS: dict[str, dict] = {
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
             ]),
             ("terms", "قوانین ورود", [
-                ("terms_entry_enabled", "فعال ورود", "toggle"),
+                ("terms_entry_enabled", "نمایش قوانین ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
+                ("terms_entry_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
                 ("referral_required", "معرف اجباری", "toggle"),
@@ -378,7 +384,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
-                ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
+                ("subordinate_report_enabled", "گزارش زیرمجموعه‌ها", "toggle"),
                 ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
@@ -387,7 +393,7 @@ SECTIONS: dict[str, dict] = {
     },
     # Own shop bot token only — never platform BOT_TOKEN.
     "bot": {
-        "title": "ربات",
+        "title": "اتصال ربات",
         "kind": "bot",
     },
 }
@@ -434,6 +440,13 @@ def _preview(value: str | None, *, limit: int = 120) -> str:
     return text
 
 
+async def _shop_menu(session: AsyncSession, reseller_id: int) -> tuple[list[str], list[str]]:
+    """The shop's order and the buttons it may choose from."""
+    catalog = await shop_catalog(session, reseller_id, kb.SHOP_MENU_ORDER)
+    saved = kb._menu_order(await get_all_settings(session, reseller_id=reseller_id))
+    return [key for key in saved if key in catalog], catalog
+
+
 async def _render_menu_order(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -442,18 +455,12 @@ async def _render_menu_order(
     back: str,
 ) -> None:
     """The shop's main menu: a tap shows (⬜️) or hides (✅) a button, the arrows move it."""
-    from app.bot.keyboards import DEFAULT_MENU_ORDER
-
-    with _Scoped(reseller_id):
-        raw = await get_setting(session, "menu_order", reseller_id=reseller_id) or ""
-    order = _shop_menu_order(raw)
-    items = menu_items(order, DEFAULT_MENU_ORDER, for_shop=True)
+    order, catalog = await _shop_menu(session, reseller_id)
+    items = menu_items(order, catalog, for_shop=True)
     shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
     for index, key in enumerate(order):
-        if key == ALWAYS_SHOWN:
-            label = InlineKeyboardButton(text=f"🔒 {ITEM_LABELS[key]}", callback_data="res:st:noop")
-        elif key in shown:
+        if key in shown:
             label = InlineKeyboardButton(text=f"✅ {ITEM_LABELS.get(key, key)}", callback_data=f"res:st:menu:rm:{key}")
         else:
             continue
@@ -474,23 +481,9 @@ async def _render_menu_order(
             callback.message,
             "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
             "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
-            "«خرید» همیشه نمایش داده می‌شود (🔒).",
+            + "\n".join([TEXT_SHOP_HIDDEN_MEANS, *([TEXT_CHILD_MEANS] if CHILD_ITEM in catalog else [])]),
             reply_markup=_kb(rows),
         )
-
-
-def _shop_menu_order(raw: str) -> list[str]:
-    """The shop's saved main menu order, with «خرید» always in it."""
-    from app.bot.keyboards import DEFAULT_MENU_ORDER
-
-    order = [
-        key
-        for key in (part.strip() for part in raw.split(","))
-        if key in DEFAULT_MENU_ORDER and key not in PLATFORM_ONLY_KEYS
-    ]
-    if ALWAYS_SHOWN not in order:
-        order.insert(0, ALWAYS_SHOWN)
-    return order
 
 
 def _kb(rows: list[list[InlineKeyboardButton]]) -> InlineKeyboardMarkup:
@@ -1078,14 +1071,12 @@ async def menu_order_edit(
     if err:
         await callback.answer(err, show_alert=True)
         return
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
+    from app.bot.keyboards import sync_show_flags_for_order
     from app.services.users import set_settings_bulk
 
     parts = (callback.data or "").split(":")
     op = parts[3] if len(parts) > 3 else ""
-    with _Scoped(profile.user_id):
-        raw = await get_setting(session, "menu_order", reseller_id=profile.user_id) or ""
-    order = _shop_menu_order(raw)
+    order, catalog = await _shop_menu(session, profile.user_id)
     if op in {"up", "dn"}:
         try:
             idx = int(parts[4])
@@ -1101,11 +1092,11 @@ async def menu_order_edit(
         # «add» and «rm» carry the wanted state, so a repeated tap saves the same order.
         key = parts[4] if len(parts) > 4 else ""
         try:
-            order = order_with_item(order, DEFAULT_MENU_ORDER, key=key, shown=op == "add", for_shop=True)
+            order = order_with_item(order, catalog, key=key, shown=op == "add", for_shop=True)
         except ValueError as exc:
             await callback.answer(domain_error_text(exc), show_alert=True)
             return
-    payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order)}
+    payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order), **child_flag(order, catalog)}
     payload["show_reseller_apply"] = "0"
     await set_settings_bulk(session, payload, reseller_id=profile.user_id)
     await callback.answer(feedback.SAVED)
@@ -1409,7 +1400,7 @@ async def bot_token_save(message: Message, state: FSMContext, session: AsyncSess
     try:
         from aiogram import Bot as TgBot
 
-        bot = TgBot(token=text)
+        bot = TgBot(token=text, session=telegram_session())
         try:
             me = await bot.get_me()
             uname = me.username or str(me.id)

@@ -52,6 +52,7 @@ from app.services.pasarguard import (
 )
 from app.services.payg_gate import (
     reset_with_charge,
+    switch_user_on,
 )
 from app.services.redact import user_safe_error
 from app.services.subscription_link_store import LinkScope, store_revoked_link
@@ -588,15 +589,6 @@ async def pg_user_link(
             reply_markup=user_card_markup({**user, "id": uid}, gate.staff),
         )
 
-PG_ACTION_LABELS = {
-    "pg_user_disable": "علت غیرفعال‌سازی",
-    "pg_user_enable": "علت فعال‌سازی",
-    "pg_user_reset_usage": "علت ریست مصرف",
-    "pg_user_revoke_sub": "علت ابطال اشتراک",
-    "pg_user_delete": "علت حذف کاربر",
-}
-
-
 async def _pg_notice_targets(session: AsyncSession | None, owner_id: int | None, uid: int) -> list[NoticeTarget]:
     return [] if session is None else await pg_user_targets_for_shop(session, owner_id, pg_user_id=uid)
 
@@ -742,7 +734,7 @@ async def pg_en(
         return
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
-        user = await gate.pg_client.set_disabled_by_id(uid, False)
+        user = await switch_user_on(session, gate.staff, pg=gate.pg_client, pg_user_id=uid)
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_enable", reason=reason, targets=targets
         )

@@ -60,12 +60,18 @@ class GroupAccess:
     def summary(self) -> str:
         return "، ".join(choice.name for choice in self.choices if choice.chosen) or "—"
 
+    def with_chosen(self, group_ids: Collection[int]) -> GroupAccess:
+        """The same choices with exactly these ticked."""
+        return GroupAccess(tuple(GroupChoice(c.id, c.name, c.id in group_ids) for c in self.choices))
+
 
 @dataclass(frozen=True, slots=True)
 class GroupsChanged:
     names: str
     # Active sale plans of the shop that deliver into a group it no longer has.
     broken_plans: int
+    # False when these were its groups already.
+    is_new: bool = True
 
 
 async def _role_of(client: Any, username: str) -> dict[str, Any]:
@@ -147,4 +153,6 @@ async def set_child_groups(session: AsyncSession, family: Family, group_ids: Col
             clear_platform_pg_capability_cache()
     await _remember_role(session, family, role_id)
     access = await group_access(client, parent_admin, child_admin)
-    return GroupsChanged(access.summary, await _broken_plans(session, family.child_shop_id, access))
+    return GroupsChanged(
+        access.summary, await _broken_plans(session, family.child_shop_id, access), is_new=role_id != child_role["id"]
+    )

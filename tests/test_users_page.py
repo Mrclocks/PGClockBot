@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
 from app.db.models import BotUser, CustomerTrustEvent, Plan, ResellerProfile, UserService
-from app.services.customer_list import FILTER_KEYS, SORT_NAME, SORT_URGENT, WEB_DEFAULT_SORT, customer_counts
+from app.services.customer_list import FILTER_KEYS, SORT_NAME, SORT_URGENT, WEB_DEFAULT_SORT, WEB_SORT_OPTIONS, customer_counts
 from app.services.users_ops import build_users_ops_page, users_list_href
 from app.services.users_page import (
     PAGE_SIZE,
@@ -266,7 +267,12 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('href="/users?sort=w"', html)  # back to page one, same order
         self.assertIn("صفحه ۲ از ۲", html)
 
-    async def test_only_a_low_trust_shows_in_the_row_and_from_this_shop_only(self) -> None:
+    async def test_the_mini_app_offers_the_pages_orders_in_its_words_and_order(self) -> None:
+        shown = re.findall(r'data-list-sort-label="([^"]+)"[^>]*data-list-sort-order="(\d+)"', await self.open("/users"))
+        labels = [label for label, place in sorted(shown, key=lambda order: int(order[1]))]
+        self.assertEqual([option.label for option in WEB_SORT_OPTIONS], labels)
+
+    async def test_the_row_shows_the_trust_score_of_this_shop_only(self) -> None:
         async with async_sessionmaker(self.harness.engine, expire_on_commit=False)() as session:
             session.add_all([
                 CustomerTrustEvent(user_id=100, shop_id=5, kind="reject", delta=-30, title="t", actor="a"),
@@ -278,9 +284,10 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
             return html.split(f'id="user-{uid}"')[1].split('li-title">')[1].split("</td>")[0]
 
         first = await self.open("/users?uid=100")
-        self.assertIn("اعتماد پایین", status(first, 100))
+        self.assertIn('title="اعتماد ۴۰ از ۱۰۰"', status(first, 100))
+        self.assertIn("person-tag--warn", status(first, 100))
         second = await self.open("/users?uid=101")
-        self.assertNotIn("اعتماد", status(second, 101))
+        self.assertIn('title="اعتماد ۷۰ از ۱۰۰"', status(second, 101), "what another shop took off is not said here")
 
     async def test_the_trust_level_needs_the_payments_permission(self) -> None:
         from tests.test_update_owner_only import SHOP_SESSION
@@ -291,7 +298,7 @@ class UsersRouteTests(unittest.IsolatedAsyncioTestCase):
             )
             await session.commit()
         self.cookie = f"session={self.harness.signer.dumps({**SHOP_SESSION, 'permissions': ['dashboard', 'orders']})}"
-        self.assertNotIn("اعتماد پایین", await self.open("/users"))
+        self.assertNotIn("از ۱۰۰", await self.open("/users"))
 
     async def test_a_tampered_order_or_page_opens_the_default(self) -> None:
         html = await self.open("/users?sort=%3Cb%3E&page=-4")

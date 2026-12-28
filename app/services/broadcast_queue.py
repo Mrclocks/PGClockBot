@@ -8,12 +8,12 @@ the outcome as unknown and moves past the user, so nobody is messaged twice. Pla
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, replace
 import html
 import logging
 import re
 import secrets
 import time
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,15 +26,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, BroadcastLog, ChannelPost
 from app.services.broadcast import shop_scope_filter
-from app.services.broadcast_media import (
-    CAPTION_TOO_LONG,
-    KIND_PHOTO,
-    BroadcastMedia,
-    media_from_row,
-    prune_uploads,
-    stored_path,
-    text_limit,
-)
 from app.services.broadcast_audience import (
     AudienceSpec,
     StoredAudienceError,
@@ -51,10 +42,20 @@ from app.services.broadcast_failures import (
     record_failure,
     retry_clause,
 )
+from app.services.broadcast_media import (
+    CAPTION_TOO_LONG,
+    KIND_PHOTO,
+    BroadcastMedia,
+    media_from_row,
+    prune_uploads,
+    stored_path,
+    text_limit,
+)
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT
 from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import stored_keyboard
+from app.services.numbers import to_fa_digits
 from app.services.share_links import stored_share_keyboard
 from app.services.telegram_html import normalize_telegram_html
 
@@ -165,7 +166,7 @@ def clean_platform_text(text: str | None, *, with_media: bool = False) -> str:
     if not body and not with_media:
         raise ValueError("متن پیام خالی است")
     if len(body) > text_limit(with_media=with_media, default=MAX_TEXT_LENGTH):
-        raise ValueError(CAPTION_TOO_LONG if with_media else f"متن پیام خیلی طولانی است (حداکثر {MAX_TEXT_LENGTH})")
+        raise ValueError(CAPTION_TOO_LONG if with_media else f"متن پیام خیلی طولانی است (حداکثر {to_fa_digits(MAX_TEXT_LENGTH)})")
     return body
 
 

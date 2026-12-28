@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan
-from app.services.numbers import normalize_digits, parse_int
+from app.services.numbers import normalize_digits, parse_int, to_fa_digits
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.service_addons import (
     KIND_DURATION,
@@ -131,7 +131,7 @@ def parse_sizes(text: str | None, *, maximum: int) -> tuple[int, ...]:
         if size not in sizes:
             sizes.append(size)
     if len(sizes) > MAX_PLAN_SCOPED_PACKS_PER_KIND:
-        raise ValueError(f"حداکثر {MAX_PLAN_SCOPED_PACKS_PER_KIND} بسته مجاز است.")
+        raise ValueError(f"حداکثر {to_fa_digits(MAX_PLAN_SCOPED_PACKS_PER_KIND)} بسته مجاز است.")
     return tuple(sorted(sizes))
 
 

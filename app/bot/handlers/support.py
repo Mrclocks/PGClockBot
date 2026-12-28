@@ -18,7 +18,6 @@ from app.services.formatting import format_message, ticket_status_fa
 from app.services.support_contacts import (
     active_support_contacts,
     parse_support_contacts,
-    support_chat_url,
 )
 from app.services.customer_support import (
     DOCUMENT,
@@ -97,19 +96,11 @@ async def support_home(callback: CallbackQuery, session: AsyncSession):
     if callback.message:
         from app.bot.nav_inline import support_hub_keyboard
 
-        contact_rows: list[list[InlineKeyboardButton]] = []
-        for c in contacts:
-            url = support_chat_url(c.get("telegram") or "")
-            title = c.get("title") or "پشتیبان"
-            if url:
-                contact_rows.append(
-                    [InlineKeyboardButton(text=f"💬 گفتگو با {title}", url=url)]
-                )
         await safe_edit_text(
             callback.message,
             text,
             reply_markup=support_hub_keyboard(
-                ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+                ui, contact_rows=kb.support_contact_rows(contacts, ui) or None, show_faq=await current_shop_has_faq(session)
             ),
             **send_kw,
         )

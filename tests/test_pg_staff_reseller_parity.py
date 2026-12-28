@@ -114,8 +114,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn(("تنظیمات سیستم", "/settings?tab=system"), owner_sidebar()["system"])
         for role in ("reseller", "pg_staff", "principal"):
             account = sidebar(role, perms=("dashboard",))["system"]
-            self.assertIn(("امروز", "/home"), account, role)
-            self.assertIn(("حساب و امنیت", "/security"), account, role)
+            self.assertIn(("خانه", "/home"), account, role)
+            self.assertIn(("رمز و امنیت", "/security"), account, role)
         self.assertIn(("نمای کلی فروشگاه", "/dashboard"), owner_sidebar()["shop"])
 
     def test_dashboard_perm_always_injected(self):

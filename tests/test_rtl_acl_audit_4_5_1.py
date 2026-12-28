@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.test_reseller_edit_usage import _render as render_reseller
+
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
 
@@ -57,10 +59,8 @@ class RtlLtrHotspotsTests(unittest.TestCase):
         self.assertNotIn("کمیسیون", src)
 
     def test_payg_rate_isolates_amount(self):
-        src = (ROOT / "app/web/templates/_reseller_edit_body.html").read_text(encoding="utf-8")
-        # Rate amount uses num-ratio (RTL presentation); unit «/ گیگ» stays beside it
-        self.assertIn('class="num-ratio"', src)
-        self.assertIn("/ گیگ", src)
+        # The amount keeps its own direction and the unit «/ گیگ» stays beside it.
+        self.assertRegex(render_reseller(payg=True), r'num-ratio"><span dir="ltr">[^<]+</span> تومان / گیگ<')
 
 
 class PlansTemplateCreateAclTests(unittest.TestCase):

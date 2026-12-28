@@ -23,6 +23,9 @@
 .upload-art > i:nth-child(3) { top: 3px; left: calc((var(--up-art-w) - var(--up-front)) / 2); width: var(--up-front); height: var(--up-front); background: var(--tile-blue); }
 .upload-art--file > i:nth-child(1), .upload-art--file > i:nth-child(2) { background: var(--tile-gray); }
 .upload-art--file > i:nth-child(3), .upload-chosen-pic { background: var(--tile-violet); }
+/* Over an empty list (DESIGN_SYSTEM.md §6-3) the cards are lower and take the tile colours their class names. */
+.empty-state-art { --up-art-h: 66px; --up-card: 46px; --up-front: 56px; }
+.empty-state-art > i:nth-child(n) { background: var(--tile-bg, var(--tile-blue)); }
 .upload-art > b { left: 68px; top: 50px; width: var(--up-badge); height: var(--up-badge); border-radius: 50%; background: var(--foreground); color: var(--bg-card); }
 .upload-art svg, .upload-chosen svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .upload-art > i { color: var(--btn-main-fg); }

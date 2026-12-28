@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,7 +18,7 @@ from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP
 from app.services.order_purge import purge_panel_context
 from app.services.person_tags import people_by_id, tags_for_ids, tags_of
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
-from app.db.models import BotUser, Order, Payment, Plan
+from app.db.models import BotUser, Order, Payment
 from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.cancellation_snapshot import elapsed_label
@@ -26,72 +26,32 @@ from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.delivery_failure_reasons import failure_reasons
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
-from app.services.finance_charts import finance_charts, method_segments
+from app.services.finance_charts import finance_charts
 from app.services.finance_desks import visible_finance_tabs
 from app.services.finance_payment_list import count_of, payment_list_query
 from app.services.finance_tabs import OVERVIEW_PATH, WAITING_TAB as WAITING, resolve_finance_tab
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
-    ilike_pattern,
     list_offset,
     normalize_search_q,
     parse_list_page,
 )
 from app.services import customer_trust as trust
 from app.services.panel_sidebar_counts import refresh_work_counts
+from app.services.order_search import order_list_query, payment_search_clause
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
+from app.services.receipt_matching import receipt_matches_for_page
 from app.services.receipt_texts import texts_of_payments
 from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
 from app.services.order_target_service import renewal_service_labels
 from app.services.stuck_order_resolution import describe_stuck_orders
-from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
+from app.services.users import SETTING_GROUPS, SETTINGS_DOMAIN_REDIRECTS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
-
-
-def _sql_substr(col, pat: str):
-    """Case-insensitive substring match."""
-    return func.lower(cast(col, String)).like(pat, escape="\\")
-
-
-def _order_search_clause(pat: str):
-    return or_(
-        _sql_substr(Order.id, pat),
-        _sql_substr(Order.status, pat),
-        _sql_substr(Order.payment_method, pat),
-        _sql_substr(Order.amount, pat),
-        _sql_substr(Order.note, pat),
-        _sql_substr(Order.user_id, pat),
-        _sql_substr(Order.plan_id, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-        _sql_substr(Plan.name, pat),
-    )
-
-
-def _payment_search_clause(pat: str, needle: str):
-    parts = [
-        _sql_substr(Payment.id, pat),
-        _sql_substr(Payment.user_id, pat),
-        _sql_substr(Payment.order_id, pat),
-        _sql_substr(Payment.amount, pat),
-        _sql_substr(Payment.status, pat),
-        _sql_substr(Payment.method, pat),
-        _sql_substr(Payment.review_note, pat),
-        _sql_substr(BotUser.username, pat),
-        _sql_substr(BotUser.full_name, pat),
-        _sql_substr(BotUser.telegram_id, pat),
-    ]
-    if "شارژ" in needle:
-        parts.append(Payment.is_wallet_topup.is_(True))
-    if "خرید" in needle:
-        parts.append(Payment.is_wallet_topup.is_(False))
-    return or_(*parts)
 
 
 async def _receipt_ctx(session: AsyncSession, payments: list[Payment]) -> dict[str, dict]:
@@ -158,13 +118,11 @@ def _has_shop(staff: dict) -> bool:
 
 
 def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> str:
-    """The section of «تنظیمات مالی» the address opens; '' leaves the modal closed and «list» opens its list."""
+    """The settings section or the export page the address opens; '' shows the finance tab, «list» the settings list."""
     # A refused export comes back with ``export=1`` and the form's own fields.
     requested = "export" if params.get("export") == "1" else (params.get("settings") or "").strip()
     if requested == "purge":
         requested = "cleanup"  # the deletion rules moved into the cleanup tab
-    if requested == "billing" and requested not in openable:
-        requested = "payment"
     return requested if requested in openable else ""
 
 
@@ -202,8 +160,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             return RedirectResponse("/home", status_code=303)
 
         can_finance_settings = staff.get("role") == "admin" or can_shop(authz, "shop_settings")
-        can_billing_settings = staff.get("role") == "admin"
 
+        if request.query_params.get("settings") == "billing":
+            # The settings of the usage plan sit with the other settings of representatives.
+            return RedirectResponse(SETTINGS_DOMAIN_REDIRECTS["billing"] if is_platform_admin(staff) else "/finance", status_code=303)
         tab = (request.query_params.get("tab") or "").strip()
         if tab == "behavior":
             # The customer-behaviour panel moved to the marketing section.
@@ -221,9 +181,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         can_use_deposits = _has_shop(staff) and can_shop(authz, DEPOSITS_PERMISSION)
         can_purge = staff.get("role") == "admin" or can_shop(authz, "orders_purge")
         open_settings = _settings_section(request.query_params, frozenset(key for key, allowed in {
-            "list": can_finance_settings or can_view_trust or can_use_deposits or export_ctx["export_datasets"],
+            "list": can_finance_settings,
             "payment": can_finance_settings,
-            "billing": can_finance_settings and can_billing_settings,
             "cleanup": can_finance_settings and can_purge,
             "export": export_ctx["export_datasets"],
         }.items() if allowed))
@@ -234,7 +193,6 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_orders": can_orders,
             "can_payments": can_payments,
             "can_finance_settings": can_finance_settings,
-            "can_billing_settings": can_billing_settings and can_finance_settings,
             "can_receipt_reasons": can_finance_settings and _has_shop(staff),
             "can_view_trust": can_view_trust,
             "can_use_deposits": can_use_deposits,
@@ -264,12 +222,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "values": {},
             "payment_tab_groups": [],
             "payment_groups": {},
-            "billing_tab_groups": [],
-            "billing_groups": {},
             "payment_settings_action": "",
             "blupal_webhook_url": "",
             "blupal_webhook_hint": "",
-            "billing_settings_action": "",
             "cleanup_settings_action": "",
             "soft_cancel_retired_notice": False,
             "soft_cancel_retired_ack_action": "",
@@ -300,20 +255,14 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             # Owner/platform settings only for real Owner. Scoped staff without
             # resolvable shop_owner_id must NOT fall through to Owner settings.
             pay_groups_names, pay_groups = _groups_for_tab("payment")
-            bill_groups_names, bill_groups = _groups_for_tab("billing")
             ctx["payment_tab_groups"] = pay_groups_names
             ctx["payment_groups"] = pay_groups
-            ctx["billing_tab_groups"] = bill_groups_names
-            ctx["billing_groups"] = bill_groups
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
                 _set_webhooks(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
-                )
-                ctx["billing_settings_action"] = (
-                    f"/settings?tab=billing&next={quote(next_base + '&settings=billing')}"
                 )
                 ctx["cleanup_settings_action"] = f"{CLEANUP_SAVE_PATH}?next={quote(next_base + '&settings=cleanup')}"
                 ctx["soft_cancel_retired_ack_action"] = (
@@ -331,7 +280,6 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                     )
-                    ctx["can_billing_settings"] = False
                     ctx["cleanup_settings_action"] = f"{CLEANUP_SAVE_PATH}?next={quote(next_base + '&settings=cleanup')}"
                     ctx["soft_cancel_retired_ack_action"] = (
                         f"{ACK_RETIRED_PATH}?next={quote(next_base + '&settings=payment')}"
@@ -373,40 +321,14 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, reseller_id=rid, days=30 if ctx["report"]["period"] == "month" else 7
             )
             ctx["charts"] = await finance_charts(session, reseller_id=rid)
-            ctx["method_segments"] = method_segments(ctx["report"]["payment_methods"])
 
         elif tab == "orders" and can_orders:
-            base_filters = []
-            if is_platform_admin(staff):
-                base_filters.append(Order.reseller_id.is_(None))
-            else:
-                rid = shop_owner_id(staff)
-                if not rid:
-                    ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
-                    return render(request, "finance.html", ctx)
-                base_filters.append(Order.reseller_id == rid)
-
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            join_user_plan = bool(search_q)
-
-            count_q = select(func.count()).select_from(Order)
-            list_q = select(Order).options(
-                selectinload(Order.plan), selectinload(Order.user)
-            )
-            if join_user_plan:
-                count_q = count_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
-                list_q = list_q.outerjoin(BotUser, BotUser.id == Order.user_id).outerjoin(
-                    Plan, Plan.id == Order.plan_id
-                )
-            for f in base_filters:
-                count_q = count_q.where(f)
-                list_q = list_q.where(f)
-            if search_q:
-                clause = _order_search_clause(search_pat)
-                count_q = count_q.where(clause)
-                list_q = list_q.where(clause)
+            rid = None if is_platform_admin(staff) else shop_owner_id(staff)
+            if not rid and not is_platform_admin(staff):
+                ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
+                return render(request, "finance.html", ctx)
+            list_q = order_list_query(rid, search_q)
+            count_q = list_q.with_only_columns(func.count(Order.id)).order_by(None)
 
             total = int((await session.scalar(count_q)) or 0)
             pager = build_list_pager(
@@ -416,7 +338,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             orders = list(
                 (
                     await session.execute(
-                        list_q.order_by(Order.id.desc())
+                        list_q
                         .offset(list_offset(page, page_size))
                         .limit(page_size)
                     )
@@ -456,16 +378,13 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             }
 
         elif tab in {"payments", WAITING} and can_payments:
-            search_pat = ilike_pattern(search_q.casefold()) if search_q else ""
-            needle = search_q.casefold() if search_q else ""
-
             shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
             if shop_id is None and not is_platform_admin(staff):
                 ctx["flash_err"] = ctx["flash_err"] or "محدوده فروشگاه مشخص نیست"
                 return render(request, "finance.html", ctx)
             list_q = payment_list_query(shop_id, waiting=tab == WAITING)
             if search_q:
-                list_q = list_q.where(_payment_search_clause(search_pat, needle))
+                list_q = list_q.where(payment_search_clause(search_q))
             count_q = count_of(list_q)
 
             total = int((await session.scalar(count_q)) or 0)
@@ -514,34 +433,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             )
             ctx["payment_voids"] = await list_voids(session, [int(p.id) for p in payments])
             ctx.update(await _trust_context(session, staff, authz, payments))
-            # Soft receipt match suggestions for pending payments
-            from app.services.users import on as _on
-            from app.services.receipt_matching import suggest_receipt_matches
-
-            values = ctx.get("values") or {}
-            if _on(values.get("receipt_auto_match_enabled", "1")):
-                try:
-                    window = int(values.get("receipt_match_window_minutes") or 120)
-                except Exception:
-                    window = 120
-                rid_scope = None if is_platform_admin(staff) else shop_owner_id(staff)
-                matches: dict[int, list] = {}
-                for p in payments:
-                    if p.status != "pending" or not p.receipt_file_id:
-                        continue
-                    try:
-                        # A savepoint: a failed suggestion must not expire the rows the page still renders.
-                        async with session.begin_nested():
-                            matches[int(p.id)] = await suggest_receipt_matches(
-                                session,
-                                payment=p,
-                                window_minutes=window,
-                                reseller_id=rid_scope,
-                            )
-                    except Exception:  # noqa: BLE001 - suggestions are optional; the page shows the payment without them
-                        logger.warning("receipt match suggestion failed payment=%s", p.id, exc_info=True)
-                        continue
-                ctx["receipt_matches"] = matches
+            # The page's own values are empty for staff who may not open the finance settings.
+            values = ctx["values"] or await get_all_settings(session, reseller_id=shop_id)
+            ctx["receipt_matches"] = await receipt_matches_for_page(session, payments, values, shop_id=shop_id)
 
         elif tab == "delivery" and can_orders:
             from app.services.db_safe import rollback_quiet

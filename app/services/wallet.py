@@ -20,6 +20,7 @@ from app.db.models import (
 )
 from app.services.db_safe import rollback_quiet
 from app.services.payment_method_labels import payment_method_fa
+from app.services.plan_change_notes import renewal_label
 
 logger = logging.getLogger(__name__)
 
@@ -99,13 +100,13 @@ def _payment_activity_reason(payment: Payment) -> str:
     if note.startswith("wholesale:") or qty > 1:
         return f"خرید عمده #{oid} ({max(1, qty)} سرویس · {method})"
     if note.startswith("renew:"):
-        return f"تمدید سرویس #{oid} ({method})"
+        return f"{renewal_label(note, renewal='تمدید سرویس')} #{oid} ({method})"
     if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{oid} ({method})"
+        return f"هزینه {'پنل فروش' if order.reseller_id else 'نمایندگی'} #{oid} ({method})"
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{oid} ({method})"
     if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{oid} ({method})"
+        return f"تمدید پلن نمایندگی #{oid} ({method})"
     return f"خرید سفارش #{oid} ({method})"
 
 

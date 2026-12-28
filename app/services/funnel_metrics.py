@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from itertools import pairwise
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -16,9 +18,6 @@ from app.db.models import (
 )
 from app.services.demo_users import non_demo_customer
 
-logger = logging.getLogger(__name__)
-
-
 FUNNEL_STEPS = (
     "shop_open",
     "plan_view",
@@ -26,6 +25,10 @@ FUNNEL_STEPS = (
     "receipt",
     "delivered",
 )
+FUNNEL_LABELS = {
+    "shop_open": "فروشگاه را باز کرد", "plan_view": "پلن دید", "pay_start": "رفت برای پرداخت",
+    "receipt": "رسید فرستاد", "delivered": "سرویس گرفت",
+}
 
 
 async def record_funnel_event(
@@ -44,27 +47,17 @@ async def record_funnel_event(
     key = (idempotency_key or "").strip()
     if not key:
         key = f"{step}:{user_id or 0}:{plan_id or 0}:{order_id or 0}:{int(datetime.now(timezone.utc).timestamp())}"
-    existing = (
-        await session.execute(select(FunnelEvent.id).where(FunnelEvent.idempotency_key == key))
-    ).scalar_one_or_none()
-    if existing:
-        return
-    session.add(
-        FunnelEvent(
+    # One statement, so two requests at once record it once and neither breaks the caller's transaction.
+    await session.execute(
+        insert(FunnelEvent).values(
             step=step,
             user_id=int(user_id) if user_id else None,
             reseller_id=int(reseller_id) if reseller_id else None,
             plan_id=int(plan_id) if plan_id else None,
             order_id=int(order_id) if order_id else None,
             idempotency_key=key[:128],
-        )
+        ).on_conflict_do_nothing(constraint="uq_funnel_events_idem")
     )
-    try:
-        # A savepoint, so a lost race on the unique key leaves the caller's transaction alone.
-        async with session.begin_nested():
-            await session.flush()
-    except IntegrityError:
-        logger.debug("funnel event %s already recorded", key, exc_info=True)
 
 
 async def funnel_summary(
@@ -124,3 +117,38 @@ async def funnel_summary(
             if st == OrderStatus.DELIVERED.value:
                 out["delivered"] += n
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class FunnelStep:
+    """One bar of the drawn funnel; ``share`` is its part of the widest step in percent."""
+
+    label: str
+    count: int
+    share: int
+
+
+@dataclass(frozen=True, slots=True)
+class FunnelDrop:
+    """Where most people were lost between two steps that follow each other."""
+
+    before: str
+    after: str
+    lost: int
+
+
+def funnel_steps(counts: Mapping[str, int]) -> list[FunnelStep]:
+    """The steps of ``funnel_summary`` as bars. A step can outnumber the first one, since a purchase may start in the bot."""
+    widest = max((int(counts.get(key) or 0) for key in FUNNEL_STEPS), default=0)
+    return [
+        FunnelStep(label=FUNNEL_LABELS[key], count=count, share=round(count * 100 / widest) if widest else 0)
+        for key in FUNNEL_STEPS
+        for count in (int(counts.get(key) or 0),)
+    ]
+
+
+def biggest_drop(steps: Sequence[FunnelStep]) -> FunnelDrop | None:
+    """The pair of neighbouring steps that loses the most people, if any does."""
+    drops = [FunnelDrop(a.label, b.label, a.count - b.count) for a, b in pairwise(steps)]
+    worst = max(drops, key=lambda drop: drop.lost, default=None)
+    return worst if worst and worst.lost > 0 else None

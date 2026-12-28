@@ -1,5 +1,4 @@
 {% from "_icons.html" import icon %}
-{% from "macros.html" import modal_title %}
 {# Header brand; pages rendered without a signed-in person (or by a bare template environment) keep the default. #}
 {% set brand = panel_brand if panel_brand is defined and panel_brand else none %}
 {% set brand_name = brand.name if brand and brand.name else (pwa_name|default('MrClockBot')) %}
@@ -30,6 +29,10 @@
       var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       if (isIOS) d.classList.add("ios");
+      /* The first paint waits for the panel's scripts (blocking="render" below), but never longer than this. */
+      setTimeout(function () {
+        document.querySelectorAll('script[blocking]').forEach(function (script) { script.removeAttribute("blocking"); });
+      }, 2500);
       /* A weak phone, or an owner who asked for less transparency, gets the plain look (panel-look.css, .lite). */
       var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
       if ((mem && (mem <= 2 || (mem <= 4 && cores && cores <= 4))) ||
@@ -61,6 +64,7 @@
     }
   </style>
   <link rel="preload" href="/static/panel.css?v={{ asset_v('panel.css') if asset_v is defined else app_version }}" as="style" />
+  <link rel="preload" href="/static/fonts/Vazirmatn-Variable.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/fonts.css?v={{ asset_v('fonts.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel.css?v={{ asset_v('panel.css') if asset_v is defined else app_version }}" />
   {# Fixed accent presets, generated from code constants (never from saved text). #}
@@ -70,9 +74,33 @@
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-rows.css?v={{ asset_v('panel-rows.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/toast.css?v={{ asset_v('toast.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/upload-box.css?v={{ asset_v('upload-box.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
   <link rel="icon" href="/static/logo-64.png" type="image/png" />
+  {% if staff is defined and staff %}
+  {# What these draw is ready before the first paint. They run in this order, after the scripts at the end of the page. #}
+  {% from "_paint_scripts.html" import paint_scripts %}
+  {{ paint_scripts([
+    'panel-search.js',
+    'side-nav.js',
+    'tab-swipe.js',
+    'page-trail.js',
+    'page-head.js',
+    'date-field.js',
+    'panel-keyboard.js',
+    'fragment-form.js',
+    'prepaid-share.js',
+    'window-place.js',
+    'side-card.js',
+    'order-board.js',
+    'settings-autosave.js',
+    'settings-text-rows.js',
+    'modal-unsaved.js',
+    'inbox-badge.js',
+    'header-motion.js',
+  ] + (['assistant-button.js'] if assistant_button else []), csp_nonce|default('')) }}
+  {% endif %}
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -105,9 +133,9 @@
   {%- endif -%}
   {%- endmacro %}
   <div class="shell">
-    {# Phone header: logo, brand and version, the action center and the panel search. Shown on «امروز» only; every other page has its own title there. #}
+    {# Phone header: logo, brand and version, the action center and the panel search. Shown on «خانه» only; every other page has its own title there. #}
     <header class="topbar mobile-only">
-      <a class="topbar-brand" href="/home" aria-label="امروز">
+      <a class="topbar-brand" href="/home" aria-label="خانه">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <span class="topbar-brand-text">
           <strong dir="auto">{{ brand_name }}</strong>
@@ -145,7 +173,7 @@
 
     <aside class="side" id="sidebar" aria-label="منوی اصلی">
       <div class="side-panel">
-      <a class="brand desk-only" href="/home" aria-label="امروز">
+      <a class="brand desk-only" href="/home" aria-label="خانه">
         <span class="brand-logo{% if brand_custom_logo %} brand-logo--custom{% endif %}" aria-hidden="true"><img src="{{ brand_logo }}" alt="" width="40" height="40" /></span>
         <div>
           <strong dir="auto">{{ brand_name }}</strong>
@@ -203,7 +231,7 @@
 
     {# Phone bottom bar: the panel's areas, or the pages the owner chose for it (app/services/mobile_bar.py). #}
     {% if nav_view %}
-    <div class="bottom-dock" data-bottom-dock>
+    <div class="bottom-dock{% if bar_look and bar_look.compact %} is-compact{% endif %}" data-bottom-dock>
       <nav class="bottom-dock-bar" aria-label="بخش‌های پنل">
         {%- for item in nav_view.bar['items'] %}
         <a href="{{ item.href }}" class="bottom-dock-item{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
@@ -223,10 +251,10 @@
         {# Page flashes stay above the title. When an edit/domain/catalog modal
            is reopening, the same message is shown inside the modal instead. #}
         {% set _principal_modal_open = open_detail|default(false) %}
-        {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_ok and not open_edit and not _principal_modal_open %}<div class="flash ok">{% set ok_lines = (flash_ok | string).split('\n', 1) %}{% if ok_lines | length > 1 %}<span>{{ ok_lines[0] }}<bdi class="toast-sub">{{ ok_lines[1] }}</bdi></span>{% else %}{{ flash_ok }}{% endif %}</div>{% endif %}
         {% if flash_err and not open_edit and not _principal_modal_open %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
-        {# «امروز» puts it beside its own notices, as one box. #}
-        {% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}
+        {# «خانه» puts it beside its own notices, as one box. #}
+        {% block pg_notice %}{% if not (request is defined and request.url.path == '/home') %}{% include "_pg_connection_notice.html" %}{% endif %}{% endblock %}
         {% block content %}{% endblock %}
       </div>
       {% include "_site_footer.html" %}
@@ -325,12 +353,7 @@
   <script src="/static/upload-box.js?v={{ asset_v('upload-box.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/fact-icons.js?v={{ asset_v('fact-icons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/money-inputs.js?v={{ money_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/panel-search.js?v={{ asset_v('panel-search.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/side-nav.js?v={{ asset_v('side-nav.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/page-head.js?v={{ asset_v('page-head.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/menu-place.js?v={{ asset_v('menu-place.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/date-field.js?v={{ asset_v('date-field.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/panel-keyboard.js?v={{ asset_v('panel-keyboard.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/psp-fields.js?v={{ asset_v('psp-fields.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/window-stack.js?v={{ asset_v('window-stack.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel.js?v={{ panel_script_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
@@ -338,17 +361,6 @@
   <script src="/static/table-list.js?v={{ asset_v('table-list.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/row-card.js?v={{ asset_v('row-card.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/list-select.js?v={{ asset_v('list-select.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/fragment-form.js?v={{ asset_v('fragment-form.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/prepaid-share.js?v={{ asset_v('prepaid-share.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/window-place.js?v={{ asset_v('window-place.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/side-card.js?v={{ asset_v('side-card.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/order-board.js?v={{ asset_v('order-board.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/settings-autosave.js?v={{ asset_v('settings-autosave.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/settings-text-rows.js?v={{ asset_v('settings-text-rows.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/modal-unsaved.js?v={{ asset_v('modal-unsaved.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/inbox-badge.js?v={{ asset_v('inbox-badge.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  <script src="/static/header-motion.js?v={{ asset_v('header-motion.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-  {% if assistant_button %}<script src="/static/assistant-button.js?v={{ asset_v('assistant-button.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>{% endif %}
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs(daily_report_actor|default('shop' if shop_mode|default(false) else 'owner', true))|tojson }}</script>
   <script src="/static/template-variables.js?v={{ asset_v('template-variables.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

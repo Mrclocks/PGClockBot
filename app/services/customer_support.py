@@ -21,10 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services.formatting import ticket_status_fa
 from app.services.notifications import notify_new_ticket, notify_ticket_message
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import visible_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
-from app.services.numbers import to_fa_digits
 from app.services.ticket_categories import CategoryError, desk_category_id
+from app.services.ticket_notices import retire_ticket_notices
 from app.services.ticket_rules import (
     SUBJECT_HINT,
     SUBJECT_MAX,
@@ -32,7 +33,6 @@ from app.services.ticket_rules import (
     TICKETS_CLOSED_TEXT,
     TicketRules,
 )
-from app.services.ticket_notices import retire_ticket_notices
 from app.services.tickets import TicketAttachment, create_ticket, reply_ticket
 
 logger = logging.getLogger(__name__)
@@ -279,7 +279,7 @@ def _clean_text(value: object, *, field: str, limit: int) -> str:
     if not text:
         raise SupportError(f"{field} را بنویسید")
     if len(text) > limit:
-        raise SupportError(f"{field} حداکثر {limit} حرف است")
+        raise SupportError(f"{field} حداکثر {to_fa_digits(limit)} حرف است")
     return text
 
 

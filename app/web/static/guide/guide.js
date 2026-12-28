@@ -69,9 +69,49 @@
   window.addEventListener('hashchange', openTarget);
   openTarget();
 
+  var page = document.documentElement;
+
+  /* The list of topics opens over the page; without this script its button leads to the list page. */
+  (function () {
+    var nav = document.getElementById('guide-nav');
+    var button = document.querySelector('[data-guide-menu]');
+    var wide = window.matchMedia('(min-width: 1000px)');
+    if (!nav || !button) return;
+    var behind = Array.prototype.slice.call(document.querySelectorAll('.guide-topbar, .guide-main'));
+    button.setAttribute('role', 'button');
+    button.setAttribute('aria-expanded', 'false');
+    function setMenu(open) {
+      page.classList.toggle('is-menu', open);
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      behind.forEach(function (el) { el.inert = open; });
+      if (!open) return button.focus({ preventScroll: true });
+      var current = nav.querySelector('.is-active');
+      if (current) nav.scrollTop = current.offsetTop - nav.clientHeight / 2;
+      nav.focus({ preventScroll: true });
+    }
+    button.addEventListener('click', function (e) { e.preventDefault(); setMenu(true); });
+    document.querySelectorAll('[data-guide-menu-close]').forEach(function (el) {
+      el.addEventListener('click', function () { setMenu(false); });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && page.classList.contains('is-menu')) setMenu(false);
+    });
+    wide.addEventListener('change', function () { if (page.classList.contains('is-menu')) setMenu(false); });
+  })();
+
   var input = document.getElementById('guide-search-input');
   var panel = document.getElementById('guide-search-panel');
   if (!input || !panel) return;
+
+  function setSearching(on) {
+    page.classList.toggle('is-searching', on);
+    if (on) return input.focus();
+    input.value = '';
+    setOpen(false);
+    input.blur();
+  }
+  document.querySelector('.guide-search-toggle').addEventListener('click', function () { setSearching(true); });
+  document.querySelector('.guide-search-close').addEventListener('click', function () { setSearching(false); });
 
   var indexPromise = null;
   function loadIndex() {
@@ -134,9 +174,12 @@
       a.className = 'guide-search-hit' + (i === active ? ' is-active' : '');
       a.href = resolveGuideHref(h.href);
       a.setAttribute('role', 'option');
-      a.innerHTML = '<strong></strong><span></span>';
+      /* The icon is the build's own drawing; the words are only ever text. */
+      a.innerHTML = '<span class="guide-tile" aria-hidden="true"></span><div class="guide-search-copy"><strong></strong><span></span></div>';
+      a.firstChild.classList.add('guide-tile--' + (h.tone || 'blue'));
+      a.firstChild.innerHTML = h.icon || '';
       a.querySelector('strong').textContent = h.title;
-      a.querySelector('span').textContent = h.summary || '';
+      a.querySelector('.guide-search-copy span').textContent = (h.group ? h.group + ' · ' : '') + (h.summary || '');
       panel.appendChild(a);
     });
     setOpen(true);
@@ -168,8 +211,7 @@
   input.addEventListener('keydown', function (e) {
     var hits = panel.querySelectorAll('.guide-search-hit');
     if (e.key === 'Escape') {
-      setOpen(false);
-      input.blur();
+      setSearching(false);
       return;
     }
     if (!hits.length) return;
@@ -187,6 +229,7 @@
     }
   });
   document.addEventListener('click', function (e) {
-    if (!e.target.closest('.guide-search')) setOpen(false);
+    if (!e.target.closest('.guide-search') && page.classList.contains('is-searching')) setSearching(false);
+    else if (!e.target.closest('.guide-search')) setOpen(false);
   });
 })();

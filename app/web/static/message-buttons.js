@@ -114,7 +114,10 @@
       row.querySelector("[data-msg-btn-plan-field]").hidden = !needsPlan(state.target);
       field(row, "btn_label").placeholder = state.kind ? "خالی بماند: " + state.kind : "خالی بماند: متن پیش‌فرض";
       row.querySelector("[data-msg-btn-title]").textContent = state.label || NEW_TITLE;
-      row.querySelector("[data-msg-btn-kind]").textContent = state.kind || PICK_KIND;
+      const kind = row.querySelector("[data-msg-btn-kind]");
+      kind.textContent = state.kind || PICK_KIND;
+      // A button that keeps the default text says what it does by its title alone.
+      kind.hidden = Boolean(state.kind) && state.label === state.kind;
       row.querySelector("[data-msg-btn-dot]").setAttribute("data-tone", state.tone);
       if (root.PackRows) root.PackRows.syncSelectTone(field(row, "btn_style"));
     }

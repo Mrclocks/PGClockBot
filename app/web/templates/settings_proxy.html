@@ -5,7 +5,7 @@
 {% block title %}پروکسی خروجی{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='proxy') }}
+{{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral') }}
 {%- if restarting_from %}
 {{ restart_progress(restarting_from, 'ذخیره شد. پنل دوباره راه‌اندازی می‌شود و صفحه خودش تازه می‌شود.') }}
 <script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>

@@ -21,6 +21,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from app.config import DATA_DIR
+from app.py_compat import file_digest
 from app.services.backup_env import write_private_file
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def sender_known(sender_id: str) -> bool:
 
 def _file_digest(path: Path) -> str:
     with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
+        return file_digest(handle, "sha256").hexdigest()
 
 
 def open_sealed(sealed: Path, target: Path, seal: str) -> None:

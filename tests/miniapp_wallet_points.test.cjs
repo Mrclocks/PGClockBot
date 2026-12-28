@@ -54,20 +54,20 @@ function walletCardChunk(html) {
   return html.slice(start, end + "</section>".length);
 }
 
-test("wallet card shows formatted points and a club shortcut when loyalty is on", async () => {
+test("the account shows formatted points and a club shortcut when loyalty is on", async () => {
   const card = walletCardChunk(await accountHtml({ loyalty_enabled: true, points: 1500 }));
-  assert.ok(card.includes("امتیاز"), "points label on the wallet card");
+  assert.ok(card.includes("امتیاز"), "points label in the account");
   assert.ok(card.includes("۱٬۵۰۰"), "Persian-grouped points");
   assert.ok(card.includes('data-view="club"'), "the points row leads to the club");
 });
 
-test("wallet card stays unchanged when loyalty is off", async () => {
+test("the account says nothing about points when loyalty is off", async () => {
   const card = walletCardChunk(await accountHtml({}));
-  assert.ok(card.includes("کیف پول"));
-  assert.ok(!card.includes("امتیاز"), "no points line on the wallet card");
+  assert.ok(card.includes("سفارش‌های من"));
+  assert.ok(!card.includes("امتیاز"), "no points line in the account");
 });
 
-test("club shortcut on the wallet card is hidden when the shop Mini App left club closed", async () => {
+test("the points row leads nowhere when the shop Mini App left club closed", async () => {
   const body = me({ loyalty_enabled: true, points: 10 });
   body.sections = ["services", "guides", "activity", "shop", "topup", "support", "codes"];
   const env = loadMiniApp({

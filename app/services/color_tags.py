@@ -16,7 +16,7 @@ Levels (merged former color + risk markers):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,8 @@ class ColorTag:
     key: str
     title_fa: str
     hex: str
+    # How bad it is, in the words of the person tags (customer_row.py) and of the picker.
+    tone: Literal["ok", "warn", "danger"]
     # Short emoji for Telegram bot keyboards (not shown to end users).
     emoji: str
 
@@ -32,10 +34,10 @@ DEFAULT_COLOR_TAG = "green"
 
 # Fixed 4-level risk palette — order is severity ascending.
 COLOR_TAGS: tuple[ColorTag, ...] = (
-    ColorTag("green", "مطمئن", "#22c55e", "🟢"),
-    ColorTag("yellow", "مشکوک", "#eab308", "🟡"),
-    ColorTag("orange", "ریسک", "#f97316", "🟠"),
-    ColorTag("red", "ریسک بالا", "#ef4444", "🔴"),
+    ColorTag("green", "مطمئن", "#22c55e", "ok", "🟢"),
+    ColorTag("yellow", "مشکوک", "#eab308", "warn", "🟡"),
+    ColorTag("orange", "ریسک", "#f97316", "warn", "🟠"),
+    ColorTag("red", "ریسک بالا", "#ef4444", "danger", "🔴"),
 )
 
 _BY_KEY = {t.key: t for t in COLOR_TAGS}
@@ -111,6 +113,7 @@ def color_tags_for_ui() -> list[dict[str, str]]:
             "key": t.key,
             "title_fa": t.title_fa,
             "hex": t.hex,
+            "tone": t.tone,
             "emoji": t.emoji,
             "label": f"{t.emoji} {t.title_fa}",
         }

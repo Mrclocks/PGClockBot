@@ -142,6 +142,7 @@ pgclock backup --note "pre-update"
 pgclock backup --list
 pgclock restore-check <backup_id>   # چه چیزی ریستور می‌شود، قبل از هر تغییر
 pgclock restore <backup_id> -y
+pgclock restore-review              # بعد از ریستور: چه چیزی منتظر تصمیم شماست (‎--finish‎ کار را شروع می‌کند)
 pgclock backup-open <file>.zip.enc # باز کردن بکاپ رمزگذاری‌شده با رمز بکاپ
 pgclock two-factor-off [username]  # خاموش کردن ورود دومرحله‌ای (گوشی گم‌شده)
 pgclock ssl status                # گواهی، تاریخ انقضا و مسیرهای SSL_CERTFILE / SSL_KEYFILE در .env

@@ -30,6 +30,7 @@ from app.services.home_overview import check_bot_connection
 from app.services.link_errors import LinkFault
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
+from app.services.redact import redact
 from app.services.secret_box import hash_bot_token
 from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.setup_wizard import telegram_webhook_endpoint
@@ -41,6 +42,10 @@ WEBHOOK_CHECK_MINUTES = 5
 # A delivery error newer than this is reported; older ones were already followed by successes or alerts.
 RECENT_ERROR_SECONDS = 15 * 60
 ALERT_REPEAT_SECONDS = 60 * 60
+# One error is still "recent" for RECENT_ERROR_SECONDS; trouble seen for longer than that is more than one error.
+PERSISTENT_TROUBLE_SECONDS = 20 * 60
+# A healthy webhook leaves almost nothing waiting at Telegram.
+BACKLOG_LIMIT = 10
 TELEGRAM_TIMEOUT_SEC = 10
 _TOKEN_RE = re.compile(r"^\d{5,16}:[A-Za-z0-9_-]{30,64}$")
 
@@ -64,6 +69,10 @@ RESULT_TEXT = {
     UNREACHABLE: "اتصال به تلگرام برقرار نشد؛ وضعیت Webhook بررسی نشد.",
 }
 
+SUGGEST_POLLING = (
+    "مشکل Webhook ادامه دارد و پیام‌ها دیر به ربات می‌رسند. تا درست شدن آن، از همین صفحه به Polling برگردید."
+)
+
 TOKEN_FORMAT_INVALID = "قالب توکن درست نیست؛ توکن کامل را از @BotFather کپی کنید."
 TOKEN_KEPT = "توکن قبلی دست نخورد."
 TOKEN_REFUSED = "تلگرام این توکن را نپذیرفت؛ توکن قبلی دست نخورد."
@@ -80,6 +89,10 @@ class WebhookHealth:
     telegram_url: str
     pending_updates: int
     checked_at: datetime
+    # Telegram's own words for the last failed delivery, redacted; empty while deliveries succeed.
+    error_message: str = ""
+    # The trouble has lasted long enough that polling would serve customers better.
+    suggests_polling: bool = False
 
     @property
     def text(self) -> str:
@@ -105,6 +118,8 @@ class _ServedMode:
 _served = _ServedMode()
 _last: WebhookHealth | None = None
 _last_alert: dict[str, float] = {}
+# When the webhook trouble that is still going on was first seen (monotonic seconds).
+_trouble_since: float | None = None
 
 
 def mark_served_webhook(path: str) -> None:
@@ -140,6 +155,20 @@ def _recent_error(info: object, now: float) -> bool:
     return now - stamp <= RECENT_ERROR_SECONDS
 
 
+def _trouble_persists(result: str, pending: int, *, now: float) -> bool:
+    """Follow webhook trouble from check to check; True once it lasted ``PERSISTENT_TROUBLE_SECONDS``."""
+    global _trouble_since
+    if result == UNREACHABLE:
+        # Nothing was learned: neither a new sign of trouble nor its end.
+        return False
+    if _served.mode != MODE_WEBHOOK or not (result == DELIVERY_ERROR or (result == OK and pending >= BACKLOG_LIMIT)):
+        _trouble_since = None
+        return False
+    if _trouble_since is None:
+        _trouble_since = now
+    return now - _trouble_since >= PERSISTENT_TROUBLE_SECONDS
+
+
 async def _compare(bot: Bot, info: object, expected: str, path: str) -> str:
     """Bring Telegram back in line with what this process serves; returns the result code."""
     current = (getattr(info, "url", "") or "").strip()
@@ -171,13 +200,16 @@ async def check_webhook(bot: Bot) -> WebhookHealth | None:
     except (TelegramAPIError, TimeoutError, OSError):
         logger.warning("webhook check: Telegram call failed", exc_info=True)
         result = UNREACHABLE
+    pending = int(getattr(info, "pending_update_count", 0) or 0)
     _last = WebhookHealth(
         result=result,
         mode=_served.mode,
         expected_url=expected if _served.mode == MODE_WEBHOOK else "",
         telegram_url=(getattr(info, "url", "") or "") if info is not None else "",
-        pending_updates=int(getattr(info, "pending_update_count", 0) or 0) if info is not None else 0,
+        pending_updates=pending,
         checked_at=datetime.now(timezone.utc),
+        error_message=redact(getattr(info, "last_error_message", None)) if result == DELIVERY_ERROR else "",
+        suggests_polling=_trouble_persists(result, pending, now=time.monotonic()),
     )
     if result != OK:
         logger.warning("webhook check: %s (mode=%s)", result, _served.mode)
@@ -207,8 +239,11 @@ def alert_card(health: WebhookHealth) -> NoticeCard:
     if health.telegram_url and health.telegram_url != health.expected_url:
         rows.append(NoticeRow("📮", "آدرس ثبت‌شده در تلگرام", health.telegram_url, code=True, ltr=True))
     rows.append(NoticeRow("📥", "پیام‌های در صف", str(health.pending_updates)))
+    if health.error_message:
+        rows.append(NoticeRow("🧾", "متن خطای تلگرام", health.error_message, code=True, ltr=True))
     rows.append(NoticeRow("🕒", "زمان بررسی", format_date(health.checked_at, with_time=True)))
-    return NoticeCard("⚠️ دریافت پیام ربات", rows, notes=[html.escape(health.text)])
+    notes = [health.text, SUGGEST_POLLING] if health.suggests_polling else [health.text]
+    return NoticeCard("⚠️ دریافت پیام ربات", rows, notes=[html.escape(note) for note in notes])
 
 
 async def verify_main_bot_token(session: AsyncSession, token: str) -> str:

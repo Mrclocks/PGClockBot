@@ -21,16 +21,16 @@ from app.bot.nav_input import QuickAnswer, ask_text, finish_text_step
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ResellerPlan
 from app.services import bot_feedback_texts as feedback
-from app.services.formatting import format_toman
-from app.services.new_shop_children import package_fits_children
+from app.services.formatting import format_number, format_toman
+from app.services.package_children import ANY_NUMBER, package_children_limit, package_fits_children, package_lets_children
 from app.services.payg_pricing import BASIS_TRAFFIC, BASIS_USER, BASIS_USER_TRAFFIC
 from app.services.reseller_plan_payg import (
     PlanFlag,
-    PlanPrice,
+    PlanNumber,
     is_payg_plan,
-    parse_plan_price,
+    parse_plan_number,
     set_plan_basis,
-    set_plan_price,
+    set_plan_number,
     toggle_plan_flag,
 )
 
@@ -38,13 +38,15 @@ router = Router(name="admin_resplan_payg")
 
 PREFIX = "adm:rpg"
 BASIS_LABELS = {BASIS_TRAFFIC: "حجم", BASIS_USER: "کاربر", BASIS_USER_TRAFFIC: "کاربر + حجم"}
-PRICE_PROMPTS = {
-    PlanPrice.USER: "قیمت هر کاربر را به تومان بفرستید.",
-    PlanPrice.UNLIMITED: "قیمت کاربر نامحدود را به تومان بفرستید، یا «🚫 ممنوع» را بزنید تا کاربر نامحدود ساخته نشود.",
+NUMBER_PROMPTS = {
+    PlanNumber.USER: "قیمت هر کاربر را به تومان بفرستید.",
+    PlanNumber.UNLIMITED: "قیمت کاربر نامحدود را به تومان بفرستید، یا «🚫 ممنوع» را بزنید تا کاربر نامحدود ساخته نشود.",
+    PlanNumber.MAX_CHILDREN: "هر نمایندهٔ این پلن حداکثر چند زیرمجموعه بسازد؟ عدد بفرستید یا «♾ نامحدود» را بزنید.",
 }
-NEW_ONLY_NOTE = "محدودیت گروه و اجازهٔ ساخت زیرنماینده روی نماینده‌هایی است که از این به بعد با این پلن ساخته می‌شوند."
-# «-» is what ``parse_plan_price`` reads as «not allowed».
-PRICE_QUICK = {PlanPrice.UNLIMITED: (QuickAnswer("🚫 ممنوع", "-"),)}
+NEW_ONLY_NOTE = "محدودیت گروه فقط روی نماینده‌های تازه است؛ اجازه و تعداد زیرمجموعه روی همهٔ نماینده‌های این پلن اثر دارد."
+# «-» is what ``parse_plan_number`` reads as «not allowed».
+NUMBER_QUICK = {PlanNumber.UNLIMITED: (QuickAnswer("🚫 ممنوع", "-"),),
+                PlanNumber.MAX_CHILDREN: (QuickAnswer("♾ نامحدود", str(ANY_NUMBER)),)}
 
 
 class PlanPriceInput(StatesGroup):
@@ -56,7 +58,7 @@ def _mark(on: bool) -> str:
 
 
 def screen_text(plan: ResellerPlan) -> str:
-    lines = [f"💳 <b>PAYG و دسترسی پاسارگارد</b>\nپکیج: {html.escape(str(plan.name or ''))}"]
+    lines = [f"💳 <b>پلن مصرفی و دسترسی پاسارگارد</b>\nپلن: {html.escape(str(plan.name or ''))}"]
     lines.append(NEW_ONLY_NOTE)
     if is_payg_plan(plan):
         unlimited = plan.payg_unlimited_price
@@ -83,8 +85,14 @@ def screen_keyboard(plan: ResellerPlan, ui: dict[str, str]) -> InlineKeyboardMar
     ])
     if package_fits_children(plan):
         rows.append([
-            InlineKeyboardButton(text=_mark(plan.can_create_children is True) + "ساخت زیرنماینده", callback_data=f"{PREFIX}:f:kid:{pid}")
+            InlineKeyboardButton(text=_mark(plan.can_create_children is True) + "ساخت زیرمجموعه", callback_data=f"{PREFIX}:f:kid:{pid}")
         ])
+    if package_lets_children(plan):
+        limit = package_children_limit(plan)
+        rows.append([InlineKeyboardButton(
+            text=f"✏️ حداکثر زیرمجموعه: {format_number(limit) if limit else 'نامحدود'}",
+            callback_data=f"{PREFIX}:p:kids:{pid}",
+        )])
     if is_payg_plan(plan):
         basis = str(plan.payg_basis or BASIS_TRAFFIC)
         rows.append([
@@ -159,7 +167,7 @@ async def payg_basis(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     await _show(callback, session, plan)
 
 
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:p:(user|unl):\d+$"))
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:p:(user|unl|kids):\d+$"))
 @require_bot_owner_handler
 async def payg_price_ask(callback: CallbackQuery, state: FSMContext, db_user: BotUser) -> None:
     if not await _guard(callback, db_user):
@@ -170,12 +178,12 @@ async def payg_price_ask(callback: CallbackQuery, state: FSMContext, db_user: Bo
     await ask_text(
         callback,
         state,
-        prompt=PRICE_PROMPTS[PlanPrice(price)],
+        prompt=NUMBER_PROMPTS[PlanNumber(price)],
         cancel_code="adm_pln",
         fsm_state=PlanPriceInput.value,
         return_to=f"{PREFIX}:{pid}",
         edit=True,
-        quick=PRICE_QUICK.get(PlanPrice(price), ()),
+        quick=NUMBER_QUICK.get(PlanNumber(price), ()),
     )
 
 
@@ -186,10 +194,10 @@ async def payg_price_save(message: Message, state: FSMContext, session: AsyncSes
         await state.clear()
         return
     data = await state.get_data()
-    price = PlanPrice(str(data.get("rpg_price")))
+    price = PlanNumber(str(data.get("rpg_price")))
     try:
-        plan = await set_plan_price(session, int(data.get("rpg_plan_id") or 0), price,
-                                    parse_plan_price(message.text, price))
+        plan = await set_plan_number(session, int(data.get("rpg_plan_id") or 0), price,
+                                    parse_plan_number(message.text, price))
     except ValueError as exc:
         await message.answer(html.escape(str(exc)))
         return

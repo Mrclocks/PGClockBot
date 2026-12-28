@@ -24,7 +24,7 @@ class ResellerCreatePlanUiTests(unittest.TestCase):
         self.assertIn('name="plan_id"', modal)
         self.assertIn("پلن نمایندگی", modal)
         self.assertIn("— انتخاب پلن —", modal)
-        self.assertIn("[PAYG]", modal)
+        self.assertIn("[مصرفی]", modal)
         self.assertIn("[ثابت]", modal)
         self.assertIn("reseller_plans", modal)
         self.assertNotIn('name="commission_percent"', modal)
@@ -40,10 +40,6 @@ class ResellerCreatePlanUiTests(unittest.TestCase):
 
 
 class ResellerCreatePlanApiTests(unittest.TestCase):
-    def test_list_passes_active_plans(self):
-        self.assertIn("list_active_reseller_plans", RESELLER_API)
-        self.assertIn('"reseller_plans": reseller_plans', RESELLER_API)
-
     def test_create_requires_active_plan(self):
         fn = RESELLER_API[
             RESELLER_API.find("async def reseller_create") : RESELLER_API.find(

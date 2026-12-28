@@ -1,0 +1,29 @@
+{# The dial (DESIGN_SYSTEM.md §6-4; dial.css): sixty lines that light up with a share of a hundred. #}
+{% from "_icons.html" import icon %}
+
+{# With hands: the clock of a long job. A script moves it with the custom property ``--p`` on ``id``. #}
+{% macro clock(id, percent=0, label='پیشرفت') -%}
+<div class="dial" id="{{ id }}" role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" data-percent="{{ percent }}" style="--p: {{ percent }}">
+  <span class="dial-face" aria-hidden="true"><b>۱۲</b><b>۳</b><b>۶</b><b>۹</b></span>
+  <span class="dial-hand dial-hand--short"></span><span class="dial-hand dial-hand--long"></span><span class="dial-pin"></span>
+</div>
+{%- endmacro %}
+
+{# With a result in the middle: «۳۰ از ۱۰۰». ``tone`` is ok, warn, err or empty. #}
+{% macro dial_read(percent, value, unit, label, tone='') -%}
+<div class="dial dial--read" data-tone="{{ tone }}" role="img" aria-label="{{ label }}" style="--p: {{ [[percent, 0] | max, 100] | min }}"><b>{{ value }}</b><small>{{ unit }}</small></div>
+{%- endmacro %}
+
+{# What a long job goes through: ``steps`` are (key, label) pairs; ``now`` is the index of the running one. #}
+{% macro job_stages(id, steps, now=0, label='مرحله‌ها', extra_class='') -%}
+<section class="card job-stages{% if extra_class %} {{ extra_class }}{% endif %}" id="{{ id }}" aria-label="{{ label }}">
+  {% for key, text in steps %}
+  <div data-step="{{ key }}" data-state="{{ 'done' if loop.index0 < now else ('now' if loop.index0 == now else 'next') }}"><i aria-hidden="true">{{ icon('check') }}</i>{{ text }}</div>
+  {% endfor %}
+  {{ caller() if caller else '' }}
+</section>
+{%- endmacro %}
+
+{% macro dial_css() -%}
+<link rel="stylesheet" href="/static/dial.css?v={{ asset_v('dial.css') if asset_v is defined else app_version }}" />
+{%- endmacro %}

@@ -20,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Plan, ResellerCharge, UserService
 from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import format_bytes, format_date, format_expire_short, parse_expire, status_label_plain
+from app.services.fresh_period import RESET_DENIED, FreshPeriod, fresh_period
+from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError, build_user_modify_payload, user_subscription_url
 from app.services.payg_gate import (
     charge_shop_changes,
@@ -39,10 +41,9 @@ from app.services.plan_user_create import (
     shop_panel_client,
 )
 from app.services.provision_gate import (
-    PANEL_ONLY_HOLD_TTL,
     ProvisionError,
     assert_provision_modify,
-    hold_limit_change,
+    hold_user_change,
     new_hold_key,
     settle_failed_hold,
 )
@@ -57,7 +58,7 @@ from app.services.service_import_assign import (
 )
 from app.services.service_import_config import read_settings
 from app.services.users import get_all_settings
-from app.services.volume_allocation import HeldVolume, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, release_volume_hold
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,6 @@ NOT_YOURS = (
     "«افزودن سرویس قبلی» تعیین می‌کند."
 )
 OTHER_SHOP = "این اکانت به فروشگاه دیگری وصل است."
-RESET_DENIED = "نقش شما در پاسارگارد اجازهٔ صفر کردن مصرف را ندارد و این اکانت مصرف دارد؛ تمدید انجام نشد."
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +117,7 @@ def read_lookup(raw: object) -> ServiceLookup:
 
 
 async def _own_service(session: AsyncSession, shop_id: int | None, found: VerifiedService) -> UserService | None:
-    rows = await existing_rows(session, found.panel_id, found.token)
+    rows = await existing_rows(session, found)
     if any(row.shop_id != shop_id or row.shop_needs_review for row in rows):
         raise PlanUserRefused(OTHER_SHOP)
     return next((row for row in rows if row.pg_user_id == found.panel_id), None)
@@ -177,7 +177,7 @@ def expires_at(record: dict[str, Any]) -> datetime | None:
 
 
 async def create_account(session: AsyncSession, order: PlanUserOrder) -> int | None:
-    """Create the account; returns its panel id. The hold stays until the panel sync counts the account."""
+    """Create the account; returns its panel id."""
     created = await create_plan_user(session, order)
     await finish_charge(session, created.charge)
     return created.user_id
@@ -203,22 +203,23 @@ async def _renewal_volume(client: Any, plan: Plan) -> int:
 
 
 async def _hold_and_charge(
-    session: AsyncSession, renewal: Renewal, client: Any, volume: int, expire_ts: int
+    session: AsyncSession, client: Any, renewal: Renewal, period: FreshPeriod, expire_ts: int
 ) -> tuple[HeldVolume | None, list[ResellerCharge]]:
     """The gate, the volume hold and the charge of a new period; nothing is written to the panel yet."""
     account, shop_id = renewal.account, renewal.shop_id
     await assert_provision_modify(
-        session, renewal.staff, data_limit=volume, expire_ts=expire_ts, data_limit_changed=True, expire_changed=True
+        session, renewal.staff, data_limit=period.data_limit, expire_ts=expire_ts, data_limit_changed=True,
+        expire_changed=True,
     )
-    hold = await hold_limit_change(
-        session, shop_id=shop_id, current_limit=account.limit_bytes, new_limit=volume,
-        key=new_hold_key("hand-renew"), ttl=PANEL_ONLY_HOLD_TTL,
-    ) if shop_id else None
+    hold = await hold_user_change(
+        session, client, account.user_id, shop_id=shop_id, new_limit=period.data_limit,
+        resets_usage=period.resets_usage, key=new_hold_key("hand-renew"),
+    )
     if not await shop_charges_at_creation(session, shop_id):
         return hold, []
     changes = service_edit_changes(
-        renew=True, current_limit=account.limit_bytes, new_limit=volume, current_expire=None, new_expire=expire_ts,
-        reset=True, now_ts=int(time.time()),
+        renew=True, current_limit=account.limit_bytes, new_limit=period.volume_bytes, current_expire=None,
+        new_expire=expire_ts, reset=False, now_ts=int(time.time()),
     )
     try:
         charges = await charge_shop_changes(
@@ -233,33 +234,42 @@ async def _hold_and_charge(
 
 
 async def renew_account(session: AsyncSession, renewal: Renewal) -> None:
-    """Give the account a fresh period: usage to zero, then the plan's volume and end date.
+    """Give the account a fresh period: the plan's full volume and its end date, in one panel write.
 
     ``PlanUserRefused`` means nothing was sent; any other error came from the panel.
     """
     account = renewal.account
-    if account.used_bytes and not staff_user_actions(renewal.staff).get("reset_usage"):
-        raise PlanUserRefused(RESET_DENIED)
     client = await shop_panel_client(session, renewal.shop_id)
     expire_ts = int(renewal.renews_until.timestamp()) if renewal.renews_until else 0
     try:
         volume = await _renewal_volume(client, renewal.plan)
-        hold, charges = await _hold_and_charge(session, renewal, client, volume, expire_ts)
+    except ProvisionError as exc:
+        raise PlanUserRefused(exc.message) from exc
+    try:
+        period = fresh_period(account.record, volume)
+    except ValueError as exc:
+        raise PlanUserRefused(str(exc)) from None
+    if period.resets_usage and not staff_user_actions(renewal.staff).get("reset_usage"):
+        raise PlanUserRefused(RESET_DENIED)
+    try:
+        hold, charges = await _hold_and_charge(session, client, renewal, period, expire_ts)
     except ProvisionError as exc:
         raise PlanUserRefused(exc.message) from exc
     # A held account stays off; releasing the hold turns it on with the new period.
     is_held = bool(await defer_reenable_to_holds(session, [account.user_id]))
     await session.commit()
     try:
-        if account.used_bytes:
+        if period.resets_usage:
             await client.reset_user_by_id(account.user_id)
         await client.modify_user_by_id(account.user_id, build_user_modify_payload(
-            data_limit=volume, expire_ts=expire_ts, status=None if is_held else "active",
+            data_limit=period.data_limit, expire_ts=expire_ts, status=None if is_held else "active",
         ))
     except Exception as exc:
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charges(session, charges, exc, panel_touched=True)
         raise
+    await grant_volume_hold(session, hold)
+    await session.commit()
     await finish_charges(session, charges)
 
 
@@ -267,5 +277,5 @@ async def service_on_account(session: AsyncSession, shop_id: int | None, user_id
     """The bot customer's service on this account in this shop, if any."""
     in_shop = UserService.shop_id.is_(None) if shop_id is None else UserService.shop_id == int(shop_id)
     return await session.scalar(
-        select(UserService.id).where(UserService.pg_user_id == int(user_id), in_shop).order_by(UserService.id).limit(1)
+        select(UserService.id).where(UserService.pg_user_id == int(user_id), in_shop, still_on_panel()).order_by(UserService.id).limit(1)
     )

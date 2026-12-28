@@ -39,6 +39,13 @@
     if (otherField) otherField.hidden = matched;
   }
 
+  /** Typing in the box of the group's own «other»: on the way to 300 the value is 30, which is a chip, so the box
+      waits for the end of the typing (the change event) before it closes. */
+  function isTypingOther(group, target, eventType) {
+    const otherField = qs(group, group.getAttribute("data-ds-other-field"));
+    return eventType === "input" && Boolean(otherField) && !otherField.hidden && otherField.contains(target);
+  }
+
   function pickChoice(group, btn) {
     const target = choiceTarget(group);
     if (!target || btn.disabled) return;
@@ -48,8 +55,14 @@
       btn.classList.add("on");
       btn.setAttribute("aria-checked", "true");
       if (otherField) {
+        const opens = otherField.hidden;
         otherField.hidden = false;
         const input = otherField.querySelector("input") || target;
+        // The number of the chip that was on is not the answer: the box opens empty.
+        if (opens && input === target) {
+          target.value = "";
+          target.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         if (input && input.focus) input.focus();
       }
       return;
@@ -391,7 +404,7 @@
       if (t.matches && t.matches("[data-ds-dot] select")) syncDot(t);
       const box = t.closest("[data-ds-perms]");
       if (box) syncPerms(box);
-      document.querySelectorAll("[data-ds-choice]").forEach((g) => { if (choiceTarget(g) === t) syncChoice(g); });
+      document.querySelectorAll("[data-ds-choice]").forEach((g) => { if (choiceTarget(g) === t && !isTypingOther(g, t, event.type)) syncChoice(g); });
       document.querySelectorAll("[data-ds-show-when]").forEach(syncShowWhen);
       refreshForm(t);
       // Show-when rules and page scripts hide fields on change, which can leave a field without a partner.
@@ -419,10 +432,20 @@
     root.addEventListener("hashchange", openAddressed);
   }
 
+  /* A link to «/users#modal-user-create» presses the page's own button for that window, so the window is prepared as
+     usual. A window the page has no button for stays closed, and the address is cleaned so a refresh does not open it again. */
+  function openWindow(id) {
+    const opener = document.querySelector('[data-modal-open="' + id + '"]');
+    if (!opener) return;
+    root.history.replaceState(root.history.state, "", root.location.pathname + root.location.search);
+    opener.click();
+  }
+
   /* A link to «…/edit#user-wallet» opens that closed section and brings it into view. */
   function openAddressed() {
     const id = (root.location.hash || "").slice(1);
     const el = id && document.getElementById(id);
+    if (el && el.classList.contains("ui-modal")) { openWindow(id); return; }
     if (!el || !el.closest("details")) return;
     openFolds(el);
     el.scrollIntoView({ block: "start" });
@@ -433,7 +456,7 @@
     if (form) syncForm(form);
   }
 
-  const api = { syncAll, syncChoice, syncUnlimited, toggleUnlimited, unlockUnlimited, editUnlimited, settleUnlimited, syncForm, missingFields, emptyChoice, faDigits, resetPerms, syncPerms, openFolds, showWhenMatches, unpairedCells };
+  const api = { syncAll, syncChoice, pickChoice, isTypingOther, syncUnlimited, toggleUnlimited, unlockUnlimited, editUnlimited, settleUnlimited, syncForm, missingFields, emptyChoice, faDigits, resetPerms, syncPerms, openFolds, showWhenMatches, unpairedCells };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

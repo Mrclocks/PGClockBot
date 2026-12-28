@@ -68,6 +68,8 @@ SHOP_ROUTES: frozenset[str] = frozenset({
     "/api/mini/buy",
     "/api/mini/service/{service_id}/renewal-preview",
     "/api/mini/renew",
+    "/api/mini/service/{service_id}/plan-change",
+    "/api/mini/plan-change",
     "/api/mini/service/{service_id}/addons",
     "/api/mini/service/{service_id}/addon-preview",
     "/api/mini/addon",
@@ -86,6 +88,61 @@ SHOP_ROUTES: frozenset[str] = frozenset({
     "/api/mini/club/history",
     "/api/mini/club/rewards/{reward_id}/redeem",
     # Owner-only (handlers re-check ``is_shop_miniapp_owner``; customers get 403).
+    "/api/mini/staff/customers",
+    "/api/mini/staff/customers/{customer_id}",
+    "/api/mini/staff/services/{service_id}",
+    "/api/mini/staff/assignable-plans",
+    "/api/mini/staff/customers/{customer_id}/wallet",
+    "/api/mini/staff/customers/{customer_id}/points",
+    "/api/mini/staff/customers/{customer_id}/block",
+    "/api/mini/staff/customers/{customer_id}/hold",
+    "/api/mini/staff/customers/{customer_id}/message",
+    "/api/mini/staff/customers/{customer_id}/services",
+    "/api/mini/staff/services/{service_id}/plan",
+    "/api/mini/staff/services/{service_id}/plans",
+    "/api/mini/staff/services/{service_id}/renew",
+    "/api/mini/staff/services/{service_id}/left",
+    "/api/mini/staff/services/{service_id}/switch",
+    "/api/mini/staff/orders",
+    "/api/mini/staff/payments",
+    "/api/mini/staff/payments/{payment_id}/void",
+    "/api/mini/staff/report",
+    "/api/mini/staff/store",
+    "/api/mini/staff/store/switches/{code}",
+    "/api/mini/staff/plans",
+    "/api/mini/staff/plans/{plan_id}",
+    "/api/mini/staff/plans/{plan_id}/switch",
+    "/api/mini/staff/plans/{plan_id}/copy",
+    "/api/mini/staff/gift-codes",
+    "/api/mini/staff/gift-codes/{code_id}/switch",
+    "/api/mini/staff/discounts",
+    "/api/mini/staff/discounts/{discount_id}/stop",
+    "/api/mini/staff/broadcasts",
+    "/api/mini/staff/broadcasts/audience",
+    "/api/mini/staff/broadcasts/{broadcast_id}/stop",
+    "/api/mini/staff/children",
+    "/api/mini/staff/children/new",
+    "/api/mini/staff/children/{child_id}",
+    "/api/mini/staff/children/{child_id}/share",
+    "/api/mini/staff/children/{child_id}/take-back",
+    "/api/mini/staff/children/{child_id}/renew",
+    "/api/mini/staff/children/{child_id}/end",
+    "/api/mini/staff/children/{child_id}/groups",
+    "/api/mini/staff/children/{child_id}/permissions",
+    "/api/mini/staff/children/{child_id}/login",
+    "/api/mini/staff/children/{child_id}/link",
+    "/api/mini/staff/children/{child_id}/switch",
+    "/api/mini/staff/children/{child_id}/delete",
+    "/api/mini/staff/child-requests",
+    "/api/mini/staff/child-requests/{request_id}/approve",
+    "/api/mini/staff/child-requests/{request_id}/reject",
+    "/api/mini/staff/child-sales",
+    "/api/mini/staff/child-plans",
+    "/api/mini/staff/child-plans/new",
+    "/api/mini/staff/child-plans/{package_id}",
+    "/api/mini/staff/child-plans/{package_id}/switch",
+    "/api/mini/staff/child-plans/{package_id}/delete",
+    "/api/mini/staff/shortcuts",
     "/api/mini/ops",
     "/api/mini/review",
     "/api/mini/review/{payment_id}/receipt",
@@ -205,17 +262,14 @@ def assert_shop_route(scope: MiniScope, request: Request) -> None:
         raise HTTPException(404, ROUTE_UNAVAILABLE)
 
 
-def shop_nav(*, include_ops: bool = False) -> list[dict[str, str]]:
-    """Customer tabs for a shop Mini App; ``include_ops`` adds the owner manage tab."""
-    nav = [
+def customer_nav() -> list[dict[str, Any]]:
+    """The four tabs of whoever shops here, on the platform and in a shop's own Mini App."""
+    return [
         {"id": "home", "label": "خانه", "icon": "home"},
         {"id": "services", "label": "سرویس‌ها", "icon": "svc"},
         {"id": "shop", "label": "خرید", "icon": "shop"},
+        {"id": "account", "label": "حساب", "icon": "account"},
     ]
-    if include_ops:
-        nav.append({"id": "ops", "label": "فروشگاه", "icon": "store"})
-    nav.append({"id": "account", "label": "حساب", "icon": "account"})
-    return nav
 
 
 async def shop_display_name(session: AsyncSession, scope: MiniScope) -> str:

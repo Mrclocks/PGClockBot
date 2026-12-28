@@ -3,6 +3,7 @@ from __future__ import annotations
 """Send clean delivery messages (+ optional subscription QR photo) to users."""
 
 import asyncio
+import html
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
+from app.services.plan_change_notes import CHANGE_LABEL, renewal_label
 from app.services.service_link_repair import ensure_saved_link
 from app.services.service_period import period_view
 from app.services.qrcode_gen import make_shop_qr
@@ -52,6 +54,9 @@ from app.services.reseller_app_notices import (
     ApplicationNotice,
     ApplicationStage,
     application_notice_card,
+    decided_outcome,
+    remove_review_cards,
+    send_review_card,
     send_to_platform_admins,
 )
 
@@ -83,11 +88,11 @@ def _plan_type_label(order) -> str:
     if note.startswith("res_cap:"):
         return "ظرفیت نمایندگی"
     if note.startswith("res_pkg:"):
-        return "تمدید بسته نمایندگی"
+        return "تمدید پلن نمایندگی"
     if note.startswith("renew:"):
-        return "تمدید"
+        return renewal_label(note, renewal="تمدید")
     if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
-        return "اشتراک نمایندگی"
+        return "پنل فروش" if getattr(order, "reseller_id", None) else "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
         return "فروش عمده"
     if note == "custom" or note.startswith("custom:"):
@@ -104,7 +109,7 @@ def _plan_type_label(order) -> str:
         if pk in {"addon_volume", "addon_users"}:
             return "بسته نماینده"
         if pk == "subscription" or bm == "fixed":
-            return "اشتراک ثابت"
+            return "پلن ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)
     return GENERIC_PLAN_KIND
@@ -556,7 +561,7 @@ async def _deliver_capacity_order(bot: Bot, chat_id: int, order, reply_kb: Any) 
 
 async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, order, reply_kb: Any) -> str:
     from app.db.models import ResellerPlan
-    from app.services.reseller_package_orders import parse_note
+    from app.services.reseller_package_orders import parse_note, pays_difference
 
     parsed = parse_note(order.note)
     plan_name = "—"
@@ -565,8 +570,8 @@ async def _deliver_package_order(bot: Bot, chat_id: int, session: AsyncSession, 
         if plan is not None:
             plan_name = str(plan.name or plan.id)
     text = format_message(
-        "✅ تمدید بسته انجام شد",
-        "\n".join([f"سفارش #{order.id}", f"بسته: {plan_name}"]).strip(),
+        "✅ پلن ارتقا یافت" if pays_difference(order.note) else "✅ تمدید پلن انجام شد",
+        "\n".join([f"سفارش #{order.id}", f"پلن: {html.escape(plan_name)}"]).strip(),
     )
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("package renew delivery notify failed chat_id=%s", chat_id)
@@ -629,6 +634,7 @@ async def _deliver_reseller_app_order(
     reply_kb: Any,
 ) -> str:
     from app.db.models import BotUser, ResellerApplicationStatus
+    from app.services.child_application_notices import paid_text  # it reaches this module
     from app.services.resellers import format_credentials_message, get_application
 
     try:
@@ -638,12 +644,19 @@ async def _deliver_reseller_app_order(
     app = await get_application(session, app_id) if app_id else None
     refunded = order.__dict__.get("_reseller_app_refunded")
     if refunded is not None:
+        kind = "پنل فروش" if order.reseller_id else "نمایندگی"
         text = (
-            "ℹ️ این درخواست نمایندگی دیگر باز نبود؛ "
+            f"ℹ️ این درخواست {kind} دیگر باز نبود؛ "
             f"{format_toman(int(refunded), get_settings().currency)} به کیف پول شما برگشت."
         )
         if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
             logger.debug("reseller refund notice failed", exc_info=True)
+        return text
+    if order.reseller_id:
+        # The shop and, once it is done, the buyer are told by the decision itself.
+        text = await paid_text(session, order)
+        if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
+            logger.debug("sub-representative payment notice failed", exc_info=True)
         return text
     creds = order.__dict__.get("_reseller_app_creds")
     if isinstance(creds, dict) and (
@@ -668,6 +681,10 @@ async def _deliver_reseller_app_order(
                 order=order, creds=creds,
             ))
             await send_to_platform_admins(bot, card, markup=reseller_card_markup(order.user_id))
+            # Resuming the payment approved it: a review card sent earlier has nothing left to decide.
+            await remove_review_cards(
+                session, app_id, decided_outcome(ResellerApplicationStatus.APPROVED.value, app_id), bot=bot
+            )
         return text
 
     text = (
@@ -682,7 +699,7 @@ async def _deliver_reseller_app_order(
             order=order, error=order.__dict__.get("_reseller_app_error"),
         ))
         markup = notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id))
-        await send_to_platform_admins(bot, card, markup=markup)
+        await send_review_card(session, bot, card, app_id=app_id, markup=markup)
     return text
 
 
@@ -696,7 +713,7 @@ class RichDeliveryOutcome(Enum):
 
 
 # Kinds worth showing next to the plan name; the generic «ثابت» says nothing to a buyer.
-_CARD_PLAN_KINDS = frozenset({"تمدید", "تست", "دلخواه"})
+_CARD_PLAN_KINDS = frozenset({"تمدید", CHANGE_LABEL, "تست", "دلخواه"})
 
 
 def _purchase_success_plain(ui: dict[str, str], order) -> str:

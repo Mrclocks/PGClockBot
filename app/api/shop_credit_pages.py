@@ -21,7 +21,7 @@ from app.services.shop_credit import CreditLimitChange, set_credit_frozen, set_c
 MAX_TEMP_DAYS = 365
 FROZEN_SHOWN_FIELD = "frozen_shown"
 SAVED_MESSAGE = "اعتبار نماینده ذخیره شد"
-NOT_PAYG_MESSAGE = "اعتبار فقط برای نمایندهٔ PAYG است"
+NOT_PAYG_MESSAGE = "اعتبار فقط برای نمایندهٔ مصرفی است"
 WRITTEN_OFF_MESSAGE = "بدهی این صورت‌حساب بخشیده شد"
 STATEMENT_MISSING_MESSAGE = "این صورت‌حساب باز نیست"
 

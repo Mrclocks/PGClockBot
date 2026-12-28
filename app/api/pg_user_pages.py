@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -35,6 +36,7 @@ from app.services.pasarguard import (
 )
 from app.services.payg_gate import (
     reset_with_charge,
+    switch_user_on,
     shop_rate_summary,
 )
 from app.services.pg_access import (
@@ -45,17 +47,20 @@ from app.services.pg_quota import (
     PgQuotaError,
     assert_can_mutate_owned_users,
 )
-from app.services.person_tags import tags_by_panel_username
-from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
+from app.services.pg_user_ending import ENDING_DAYS
+from app.services.pg_user_list import ENDING, PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
 from app.services.pg_user_owner import may_change_owner
 from app.services.pg_user_scope import is_platform_pg_owner
-from app.services.pg_user_write import CREATE_DENIED, EDIT_DENIED, create_pg_user, edit_pg_user, must_use_template
+from app.services.pg_user_renewal import renew_pg_user
+from app.services.pg_user_write import CREATE_DENIED, EDIT_DENIED, must_use_template
 from app.services.plans_catalog import parse_group_ids_from_form
 from app.services.provision_gate import (
     reseller_id_from_staff,
 )
 from app.services.redact import user_safe_error
 from app.services.service_freeze_guard import close_freezes_of_pg_user
+from app.services.subscription_creation import create_subscription, may_name_customer
+from app.services.subscription_customers import customers_of, linkable_usernames, panel_ids_of_customers
 from app.services.subscription_link_store import staff_link_scope, store_revoked_link
 
 logger = logging.getLogger(__name__)
@@ -113,7 +118,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             # PasarGuard's own user form fills its pickers from the simple lists
             # (templates.read_simple, groups.read_simple), not the full pages.
             data, templates_raw, groups_raw = await asyncio.gather(
-                read_user_page(pg, staff, query, page) if can_list_users else _no_user_page(page),
+                read_user_page(pg, staff, query, page, ids_by_name=partial(panel_ids_of_customers, session, staff)) if can_list_users else _no_user_page(page),
                 pg.get_user_templates_simple(),
                 pg.get_groups_simple(),
                 return_exceptions=True,
@@ -167,6 +172,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         )
         can_template = bool(actions["create"]) and bool(templates)
         groups_required = (not groups_fetch_failed) and staff_must_select_groups(groups)
+        customers = await customers_of(session, staff, shown.users)
         payg_rates = await shop_rate_summary(session, reseller_id_from_staff(staff))
         return render(
             request,
@@ -175,7 +181,8 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 staff,
                 payg_rates=payg_rates,
                 users=shown.users,
-                person_tags=await tags_by_panel_username(session, staff, [str(u.get("username") or "") for u in shown.users]),
+                customers=customers,
+                linkable=await linkable_usernames(session, staff, shown.users, customers),
                 templates=templates,
                 groups=groups,
                 groups_required=groups_required,
@@ -184,7 +191,9 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 q=query.q,
                 pager=shown.pager,
                 sort=query.sort,
-                sort_href=query.sort_href,
+                # The users that end soon are listed by their end date alone.
+                sort_href=None if query.status == ENDING else query.sort_href,
+                ending_days=ENDING_DAYS,
                 page_href=query.href,
                 flash_err=err or (load_err if shown.users else None),
                 load_err=load_err,
@@ -193,6 +202,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 form_modal=form_modal,
                 form_uid=form_uid,
                 can_create=actions["create"],
+                can_name_customer=may_name_customer(staff),
                 can_custom_create=can_custom,
                 can_template_create=can_template,
                 require_template=require_template,
@@ -221,16 +231,16 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         # The comma field is what forms without the checkboxes send.
         ids = parse_group_ids_from_form(form) or parse_group_ids(str(form.get("group_ids") or ""))
         try:
-            saved = await create_pg_user(
+            created = await create_subscription(
                 session, await staff_pg_client(session, staff), staff, form, group_ids=ids,
                 default_note=f"web panel · {staff.get('username') or 'staff'}",
+                notify_customer=form.get("notify_customer") == "1",
             )
         except Exception as exc:  # noqa: BLE001 - the service settled the hold and charge; staff gets a safe message
             await rollback_quiet(session)
             return _pg_form_err(panel_error_text(exc), modal="create")
-        return RedirectResponse(
-            f"/pg/users?ok={_q(f'کاربر {saved.username} ساخته شد{saved.charged}')}", status_code=303
-        )
+        failed = f"&err={_q(created.warning)}" if created.warning else ""
+        return RedirectResponse(f"/pg/users?ok={_q(created.message)}{failed}", status_code=303)
 
     @app.get("/pg/users/{user_id}/link")
     async def pg_users_link(
@@ -274,7 +284,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             current = await _assert_owned_user(staff, user_id, session=session)
             if current is None:
                 return RedirectResponse(f"/pg/users?err={_q('دسترسی ندارید')}", status_code=303)
-            saved = await edit_pg_user(
+            renewed = await renew_pg_user(
                 session, await staff_pg_client(session, staff), staff, {**current, "id": user_id}, form,
                 group_ids=parse_group_ids_from_form(form, prefix="edit_group_"),
             )
@@ -282,11 +292,8 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             await rollback_quiet(session)
             logger.warning("pg user edit failed user_id=%s", user_id, exc_info=True)
             return _pg_form_err(panel_error_text(exc), modal="edit", uid=user_id)
-        if not saved.is_changed:
-            return RedirectResponse(f"/pg/users?ok={_q(f'{saved.username}: چیزی تغییر نکرد')}", status_code=303)
-        return RedirectResponse(
-            f"/pg/users?ok={_q(f'کاربر {saved.username} ویرایش شد{saved.charged}')}", status_code=303
-        )
+        failed = f"&err={_q(f'مصرف صفر نشد: {renewed.reset_error}')}" if renewed.reset_error else ""
+        return RedirectResponse(f"/pg/users?ok={_q(renewed.message)}{failed}", status_code=303)
 
     async def _guard_owned_mutation(
         staff: dict, user_id: int, *, session: AsyncSession
@@ -352,7 +359,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             if await held_pg_user_ids(session, [user_id]):
                 return RedirectResponse(f"/pg/users?err={_q(STAFF_HELD_REFUSAL)}", status_code=303)
             pg, _ = await _staff_pg(session, staff)
-            await pg.set_disabled_by_id(user_id, False)
+            await switch_user_on(session, staff, pg=pg, pg_user_id=user_id)
         except Exception as e:
             return RedirectResponse(f"/pg/users?err={_pg_err(e)}", status_code=303)
         await log_reasoned_action(

@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.numbers import to_fa_digits
 from app.services.users import (
     get_setting,
     normalize_force_join_channel_id,
@@ -32,7 +33,7 @@ MAX_CHANNELS = 10
 TITLE_MAX = 64
 CLEAR_VALUE = "-"
 
-FULL_LIST = f"حداکثر {MAX_CHANNELS} کانال در این فهرست جا می‌شود."
+FULL_LIST = f"حداکثر {to_fa_digits(MAX_CHANNELS)} کانال در این فهرست جا می‌شود."
 NOT_FOUND = "این کانال دیگر در فهرست نیست."
 DUPLICATE = "این کانال قبلاً در فهرست هست."
 BAD_CHANNEL = "شناسه را به شکل @username، -100… یا لینک t.me بفرستید."

@@ -45,7 +45,8 @@ class TapContextTests(unittest.IsolatedAsyncioTestCase):
         async def handler(_event, _data):
             seen.append(chat_screen.current_turn())
 
-        with patch.object(chat_screen, "get_all_settings", AsyncMock(return_value={})):
+        with (patch.object(chat_screen, "get_all_settings", AsyncMock(return_value={})),
+              patch.object(chat_screen.chat_cleanup, "load_before_update", AsyncMock())):
             await ChatScreenMiddleware()(handler, event, {"session": MagicMock(), "bot": MagicMock(id=1)})
         self.assertIsNone(chat_screen.current_turn())
         return seen[0]

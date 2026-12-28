@@ -15,7 +15,7 @@ from tests.test_finance_tabs import OWNER as OWNER_STAFF
 
 # Guide topic -> (title, old name kept as a search alias)
 RENAMED = {
-    "home": ("امروز", "داشبورد وب پنل"),
+    "home": ("خانه", "داشبورد وب پنل"),
     "inbox": ("مرکز اقدام", "اعلان‌ها"),
     "settings-panel": ("تنظیمات", "تنظیمات وب پنل"),
     "bot-dashboard": ("نمای کلی فروشگاه", "نمای کلی ربات"),

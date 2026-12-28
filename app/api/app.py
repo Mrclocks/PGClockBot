@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NoReturn, Optional
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -45,6 +45,7 @@ from app.api.login_guard import client_ip as _client_ip
 from app.api.maintenance_pages import register_maintenance_pages
 from app.api.marketing_pages import register_marketing_pages
 from app.api.nav_pages import nav_for_request, register_nav_pages
+from app.api.home_shortcuts import register_home_shortcuts
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.notify_bot_pages import register_notify_bot_pages
 from app.api.order_purge_pages import register_order_purge_pages
@@ -55,6 +56,7 @@ from app.api.panel_connection import PanelConnectionMiddleware, finish_panel_aut
 from app.api.panel_search_pages import register_panel_search_pages
 from app.api.payg_charge_pages import register_payg_charge_pages
 from app.api.pg_extra_pages import register_pg_extra_pages
+from app.api.pg_no_access import PgPagesUnavailable, live_pg_home, register_pg_no_access
 from app.api.pg_pages import register_pg_pages
 from app.api.pg_panel_access_pages import register_pg_panel_access_pages
 from app.api.plan_pages import register_plan_pages
@@ -65,6 +67,7 @@ from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.reservation_pages import register_reservation_pages
 from app.api.restore_gate_middleware import register_restore_gate
+from app.api.restore_review_pages import register_restore_review_pages
 from app.api.service_cleanup_pages import register_service_cleanup_pages
 from app.api.service_hold_pages import register_service_hold_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
@@ -73,11 +76,17 @@ from app.api.setup_pages import register_setup_pages
 from app.api.setup_migration_pages import is_migration_sender, register_setup_migration_pages
 from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
+from app.api.owner_package_pages import register_owner_package_pages
+from app.api.package_change_pages import register_package_change_pages
+from app.api.payg_usage_pages import register_payg_usage_pages
+from app.api.shop_payg_price_pages import register_shop_payg_price_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.shop_wallet_pages import register_shop_wallet_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.static_files import GuideStatic, PanelStatic
+from app.api.child_package_pages import register_child_package_pages
+from app.api.child_request_pages import register_child_request_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
 from app.api.support_settings_pages import register_support_settings_pages
 from app.api.ticket_canned_pages import register_ticket_canned_pages
@@ -105,7 +114,7 @@ from app.services.message_buttons import target_groups as message_button_target_
 from app.services.message_variables import template_variable_specs
 from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.assistant_settings import button_visible as assistant_button_visible
-from app.services.mobile_bar import load_bar_order
+from app.services.mobile_bar import DEFAULT_LOOK, load_bar_look
 from app.services.notifications import SYSTEM_NOTIFY_KEYS
 from app.services.panel_assets import asset_version, get_panel_asset_cache_key
 from app.services.panel_brand import (
@@ -370,7 +379,7 @@ def render(request: Request, name: str, context: dict | None = None, status_code
     ctx.setdefault("csp_nonce", nonce)
     ctx.setdefault("panel_brand", getattr(request.state, "panel_brand", None) or DEFAULT_BRAND)
     ctx.setdefault("panel_brand_css", BRAND_PRESET_CSS)
-    ctx.setdefault("mobile_bar_order", getattr(request.state, "mobile_bar_order", ()))
+    ctx.setdefault("bar_look", getattr(request.state, "bar_look", DEFAULT_LOOK))
     ctx.setdefault("assistant_button", getattr(request.state, "assistant_button", False))
     if "pwa_name" not in ctx:
         try:
@@ -856,8 +865,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         await recover_session(session)
         # Header brand of the shop this person works for (default on any failure).
         request.state.panel_brand = await brand_for_staff(session, user)
-        # The owner's page order for the phone bar (cached; the default order on any failure).
-        request.state.mobile_bar_order = await load_bar_order(session)
+        # The owner's page order and size of the phone bar (cached; the defaults on any failure).
+        request.state.bar_look = await load_bar_look(session)
         # The assistant's button is drawn for the owner, and only while the assistant is on.
         request.state.assistant_button = is_explicit_owner_staff(user) and await assistant_button_visible(session)
         finish_panel_authentication(request)
@@ -889,23 +898,12 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         return _dep
 
-    def _live_pg_home(features: list[str] | tuple[str, ...] | set[str]) -> str:
-        feats = set(features or [])
-        if "pg_overview" in feats:
-            return "/pg"
-        if "pg_users" in feats:
-            return "/pg/users"
-        if "pg_templates" in feats:
-            return "/pg/templates"
-        if "pg_groups" in feats:
-            return "/pg/groups"
-        if "pg_hosts" in feats:
-            return "/pg/hosts"
-        if "pg_nodes" in feats:
-            return "/pg/nodes"
-        if "pg_inbounds" in feats:
-            return "/pg/inbounds"
-        return "/logout"
+    def _refuse_pg_page(request: Request, user: dict, features: list[str]) -> NoReturn:
+        """Send the person to a PasarGuard page they may open, or say why there is none."""
+        home = live_pg_home(features)
+        if home is None or home == request.url.path:
+            raise PgPagesUnavailable(user)
+        raise NotAdmin(redirect=home)
 
     def require_pg_perm(perm: str):
         """Require mapped PG feature (Hybrid: Owner also clamped to env PG role).
@@ -925,20 +923,20 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
 
             user = await require_staff(request, session)
-            if is_pg_panel_blocked(user):
+            if is_pg_panel_blocked(user) and not staff_may_pg_page(user, perm):
                 raise NotAdmin(redirect="/home")
             ctx = authz_from_staff(user)
             if is_level1_principal_staff(user):
                 if not staff_may_pg_page(user, perm):
                     features = list(ctx.pg_permissions)
-                    raise NotAdmin(redirect=_live_pg_home(features))
+                    _refuse_pg_page(request, user, features)
                 return user
             if not can_pg_page(ctx, perm):
                 features = list(ctx.pg_permissions)
                 # Platform admin without PG features → shop home, not logout
                 if is_platform_admin(ctx) and not features:
                     raise NotAdmin(redirect="/home")
-                raise NotAdmin(redirect=_live_pg_home(features))
+                _refuse_pg_page(request, user, features)
             # C1: uncredentialed pg_staff may only open overview (menu clamp alone is insufficient)
             if not is_platform_admin(ctx):
                 allowed = set(effective_pg_menu_keys(user))
@@ -1279,6 +1277,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         resp.delete_cookie("session", path="/")
         return resp
 
+    register_pg_no_access(app)
+
     @app.exception_handler(NotAdmin)
     async def _not_admin(request: Request, exc: NotAdmin):
         # Prefer live-ACL redirect from the dependency that raised (avoids stale cookie loops).
@@ -1550,10 +1550,14 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_delivery_failure_pages(app, require_orders=require_perm("orders"), get_db=get_db)
     from app.api.user_link_search_pages import register_user_link_search_pages
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
+    from app.api.customer_plan_pages import register_customer_plan_pages
+    register_customer_plan_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_owner_link_pages import register_reseller_owner_link_pages
     register_reseller_owner_link_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    from app.api.reseller_settings_pages import register_reseller_settings_pages
+    register_reseller_settings_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_capacity_repair_pages import register_reseller_capacity_repair_pages
     register_reseller_capacity_repair_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_settings(
@@ -1648,19 +1652,28 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_orders import register_miniapp_orders
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_plan_change import register_miniapp_plan_change
     from app.api.miniapp_renewal import register_miniapp_renewal
     from app.api.miniapp_reseller import register_miniapp_reseller
     from app.api.miniapp_reservation import register_miniapp_reservation
     from app.api.miniapp_review import register_miniapp_review
     from app.api.miniapp_service_controls import register_miniapp_service_controls
     from app.api.miniapp_service_prefs import register_miniapp_service_prefs
+    from app.api.miniapp_staff_customers import register_miniapp_staff_customers
     from app.api.miniapp_staff_desk import register_miniapp_staff_desk
+    from app.api.miniapp_staff_finance import register_miniapp_staff_finance
+    from app.api.miniapp_child_packages import register_miniapp_child_packages
+    from app.api.miniapp_child_requests import register_miniapp_child_requests
+    from app.api.miniapp_children import register_miniapp_children
+    from app.api.miniapp_staff_office import register_miniapp_staff_office
+    from app.api.miniapp_staff_store import register_miniapp_staff_store
     from app.api.miniapp_support import register_miniapp_support
     from app.api.miniapp_topup import register_miniapp_topup
 
     register_miniapp_pages(app, render=render, get_db=get_db)
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
+    register_miniapp_plan_change(app, get_db=get_db)
     register_miniapp_link_reset(app, get_db=get_db)
     register_miniapp_reservation(app, get_db=get_db)
     register_miniapp_emergency(app, get_db=get_db)
@@ -1675,6 +1688,13 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
     register_miniapp_staff_desk(app, get_db=get_db)
+    register_miniapp_staff_customers(app, get_db=get_db)
+    register_miniapp_staff_finance(app, get_db=get_db)
+    register_miniapp_staff_office(app, get_db=get_db)
+    register_miniapp_children(app, get_db=get_db)
+    register_miniapp_child_packages(app, get_db=get_db)
+    register_miniapp_child_requests(app, get_db=get_db)
+    register_miniapp_staff_store(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
     register_miniapp_orders(app, get_db=get_db)
     register_miniapp_service_prefs(app, get_db=get_db)
@@ -1703,7 +1723,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_catalog_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
     register_funnel_pages(app, render=render, require_staff=require_staff, get_db=get_db)
-    register_panel_search_pages(app, require_staff=require_staff)
+    register_panel_search_pages(app, require_staff=require_staff, get_db=get_db)
     register_marketing_pages(app, render=render, require_staff=require_staff)
     register_nav_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_tools_pages(
@@ -1721,25 +1741,33 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_pg_panel_access_pages(app, require_admin=require_admin, get_db=get_db)
     register_payg_charge_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
+    register_shop_payg_price_pages(app, require_admin=require_admin, get_db=get_db)
+    register_owner_package_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_referral_gift_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_payg_usage_pages(app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
+    register_package_change_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_ticket_canned_pages(app, require_staff=require_staff, get_db=get_db)
     register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
     register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reservation_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_child_package_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_child_request_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_sub_representative_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
     register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_hold_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_restore_review_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_users_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_reset_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
     register_login_brand(app, session_factory=SessionLocal)
+    register_home_shortcuts(app, require_staff=require_staff, get_db=get_db, render=render)
     register_mobile_bar_settings(app, require_admin=require_admin, get_db=get_db)
     register_service_import_pages(app, require_staff=require_staff, get_db=get_db)
     register_service_import_assign_pages(app, require_staff=require_staff, get_db=get_db)

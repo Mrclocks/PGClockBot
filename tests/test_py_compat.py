@@ -6,11 +6,15 @@ import ast
 import asyncio
 import hashlib
 import io
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from app.py_compat import StrEnum, file_digest, gather_or_cancel, timeout
+from app.py_compat import TIMEOUT_ERRORS, StrEnum, file_digest, gather_or_cancel, timeout
+from app.services import reseller_subscription_overview as overview
+from app.services.bot_migration import transfer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,7 +68,7 @@ class StrEnumTests(unittest.TestCase):
 
 
 class NewerNamesTests(unittest.TestCase):
-    def test_no_module_imports_a_name_python_310_does_not_have(self) -> None:
+    def test_no_module_uses_a_name_python_310_does_not_have(self) -> None:
         # Servers on 3.10 stop at the first such import, and it hides the next one.
         newer = {"enum": {"StrEnum"}, "datetime": {"UTC"}, "asyncio": {"timeout", "TaskGroup"},
                  "hashlib": {"file_digest"}, "typing": {"Self", "Never", "assert_never", "LiteralString"}}
@@ -75,6 +79,10 @@ class NewerNamesTests(unittest.TestCase):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.ImportFrom) and node.module in newer:
                     found += [f"{path.name}: {a.name}" for a in node.names if a.name in newer[node.module]]
+                elif (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                        and node.attr in newer.get(node.value.id, ())):
+                    # ``asyncio.timeout(…)`` imports fine there and fails only when the line runs.
+                    found.append(f"{path.name}: {node.value.id}.{node.attr}")
         self.assertEqual(found, [])
 
 
@@ -132,6 +140,23 @@ class FileDigestTests(unittest.TestCase):
     def test_matches_hashlib(self) -> None:
         data = b"x" * 200_000
         self.assertEqual(file_digest(io.BytesIO(data), "sha256").hexdigest(), hashlib.sha256(data).hexdigest())
+
+    def test_a_moved_bots_file_is_checked_by_its_digest(self) -> None:
+        with tempfile.NamedTemporaryFile() as sealed:
+            sealed.write(b"sealed export")
+            sealed.flush()
+            self.assertEqual(transfer._file_digest(Path(sealed.name)), hashlib.sha256(b"sealed export").hexdigest())
+
+
+class WaitTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_wait_that_ran_out_is_caught(self) -> None:
+        with self.assertRaises(TIMEOUT_ERRORS):
+            await asyncio.wait_for(asyncio.sleep(5), 0.01)
+
+    async def test_a_slow_panel_leaves_the_usage_empty_instead_of_failing_the_page(self) -> None:
+        with (patch.object(overview, "USAGE_READ_TIMEOUT_SEC", 0.01),
+              patch.object(overview, "read_admin_usage", lambda _name: asyncio.sleep(5))):
+            self.assertIsNone(await overview._live_usage("shop"))
 
 
 if __name__ == "__main__":

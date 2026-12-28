@@ -7,7 +7,7 @@ import re
 import secrets
 import string
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
@@ -31,6 +31,7 @@ from app.services.category_sales import (
     custom_terms,
 )
 from app.services.db_safe import rollback_and_reload, rollback_quiet
+from app.services.panel_identity import for_service, mark_replaced_services
 from app.services.panel_user_note import build_panel_user_note
 from app.services.stale_receipts import ORDER_CLOSED_TEXT, STALE_RECEIPT_NOTE
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
@@ -51,6 +52,7 @@ from app.db.models import (
     WalletTransaction,
     ResellerCharge,
 )
+from app.services.order_payment_claims import SUPERSEDED_NOTE, close_unpaid_payments, reopen_undelivered_order
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
 from app.services.deposit_ledger import DepositReuse, assert_deposit_unused, count_deposit, uncount_deposit
@@ -58,7 +60,8 @@ from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, r
 from app.services.customer_trust import record_approval, record_rejection
 from app.services.trust_limits import assert_method_open, block_after_fakes
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
-from app.services.pg_read_resilience import outside_web_read_budget
+from app.services.pg_link_watchdog import panel_is_silent
+from app.services.pg_read_resilience import outside_web_read_budget, web_read_budget
 from app.services.pasarguard import (
     PasarGuardError,
     explain_missing_group,
@@ -68,6 +71,8 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
+from app.services.plan_change_notes import WAY_FRESH, change_way, is_plan_change, renewal_label
+from app.services.plan_change_terms import change_result, is_in_period
 from app.services.plan_hwid import make_room_for_device_limit, plan_hwid_value, template_followup_payload
 from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
@@ -95,30 +100,44 @@ from app.services.payg_gate import (
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.provision_gate import (
+    ProvisionBoundError,
     ProvisionError,
+    ProvisionUnreadable,
+    ShopCannotDeliver,
     assert_provision_create,
     assert_provision_renew,
-    hold_limit_change,
     hold_plan_create,
+    hold_user_change,
     settle_failed_hold,
     template_limit_if_gated,
+    volume_now,
 )
 from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
+    CUSTOMER_UNAVAILABLE_MSG,
     HeldVolume,
     VolumeAllocationError,
     assert_shop_may_sell,
     assert_volume_delta_allowed,
+    grant_volume_hold,
     is_hard_panel_rejection,
-    release_volume_hold,
+    shop_is_gated,
 )
+from app.services.refused_sales import note_refused_sale
 from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
+from app.services.switched_off import DISABLED, is_switched_off
 from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
+
+# How long a checkout waits for the panel's answer about the shop before it goes on without it.
+SALE_CHECK_SECONDS = 6.0
+# A wallet purchase delivers at once, so a panel silent for this long is refused before any debit.
+WALLET_PANEL_CHECK_SECONDS = 5.0
+PANEL_SILENT_FOR_CUSTOMER = "ارتباط با سرور برقرار نشد؛ مبلغی از کیف پول کم نشد. چند دقیقهٔ دیگر دوباره تلاش کنید"
 
 
 def _order_note(order: Order | None) -> str:
@@ -139,6 +158,11 @@ def is_mutation_order_note(note: str | None) -> bool:
 
 def is_addon_order_note(note: str | None) -> bool:
     return (note or "").strip().startswith("svc_addon:")
+
+
+def _delivers_to_panel_user(order: Order) -> bool:
+    """True when delivery creates or changes a customer's panel user, unlike a representative's own orders."""
+    return not _order_note(order).startswith(("reseller_app:", "res_cap:", "res_pkg:"))
 
 
 @outside_web_read_budget
@@ -791,7 +815,9 @@ async def create_order(
     trial_telegram_id: int | None = None,
     expected_price: int | None = None,
     apply_automatic_discount: bool = True,
+    request_key: str | None = None,
 ) -> Order:
+    """``request_key`` belongs to one purchase; ``purchase_requests`` answers its repeats."""
     plan = await get_catalog_plan(session, plan_id)
     if not plan or not plan.is_active:
         raise ValueError("پلن یافت نشد")
@@ -829,8 +855,7 @@ async def create_order(
                 await session.flush()
         except IntegrityError as exc:
             raise ValueError("پلن تست رایگان را قبلاً دریافت کرده‌اید") from exc
-    await _assert_plan_volume_available(session, shop_rid, plan)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan)
+    await assert_plan_deliverable(session, shop_rid, plan)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -838,6 +863,7 @@ async def create_order(
         amount=sale_price(plan),
         discount_amount=0,
         status=OrderStatus.PENDING.value,
+        purchase_request_key=request_key,
     )
     session.add(order)
     await session.flush()
@@ -874,34 +900,6 @@ def calc_custom_plan_price(
 
 CUSTOM_ORDER_NOTE = "custom"
 CUSTOM_PLAN_UNPRICED = "قیمت پلن دلخواه هنوز تنظیم نشده است"
-
-
-async def _assert_shop_can_deliver_custom(
-    session: AsyncSession,
-    *,
-    shop_rid: int,
-    data_limit_gb: float,
-    duration_days: int,
-    from_template: bool,
-) -> None:
-    """Refuse a custom size the shop's panel admin role cannot deliver, before payment.
-
-    The buyer picks volume and days freely; delivery runs the same quota gate, so
-    checking here avoids an approved payment that can never be fulfilled.
-    """
-    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_rid)
-    try:
-        await assert_provision_create(
-            session,
-            reseller_user_id=shop_rid,
-            pg_admin_username=pg_owner,
-            pg_role_id=pg_role_id,
-            data_limit=int(data_limit_gb * (1024**3)),
-            expire_ts=int(time.time()) + int(duration_days) * 86400,
-            from_template=from_template,
-        )
-    except ProvisionError as exc:
-        raise ValueError(exc.message) from exc
 
 
 def _assert_shop_custom_plan_open(ui: dict) -> None:
@@ -981,15 +979,6 @@ async def create_custom_order(
     link = await custom_link(session, scope, shop_id=shop_rid)
     _assert_custom_link(link, shop_rid)
     name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)
-    if shop_rid:
-        await _assert_shop_can_deliver_custom(
-            session,
-            shop_rid=int(shop_rid),
-            data_limit_gb=gb,
-            duration_days=days,
-            from_template=bool(link.template_id),
-        )
-
     plan = Plan(
         name="پلن دلخواه",
         description=f"سفارشی {gb:g} گیگابایت / {days} روز",
@@ -1007,6 +996,8 @@ async def create_custom_order(
         is_trial=False,
         sort_order=9999,
     )
+    # The buyer picks the size, so a size the role refuses is explained instead of «not available».
+    await assert_plan_deliverable(session, shop_rid, plan, explain_bounds=True)
     session.add(plan)
     await session.flush()
 
@@ -1158,10 +1149,142 @@ async def _assert_shop_can_afford_plan(
     await _assert_affordable(session, shop_rid, change, quantity=quantity)
 
 
-async def assert_plan_deliverable(session: AsyncSession, shop_rid: int | None, plan: Plan) -> None:
-    """Refuse a new service of ``plan`` the shop cannot deliver now (volume ceiling, PAYG balance)."""
-    await _assert_plan_volume_available(session, shop_rid, plan)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan)
+async def _assert_plan_provision(session: AsyncSession, shop_id: int, plan: Plan, *, quantity: int = 1) -> None:
+    """The panel-role gate of a delivery: the shop's admin may create these users now."""
+    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_id)
+    await assert_provision_create(
+        session,
+        reseller_user_id=shop_id,
+        pg_admin_username=pg_owner,
+        pg_role_id=pg_role_id,
+        data_limit=int(plan.data_limit_gb * 1024**3) if plan.data_limit_gb is not None else None,
+        expire_ts=int(time.time()) + plan.duration_days * 86400 if plan.duration_days else None,
+        hwid_limit=plan_hwid_value(plan),
+        from_template=bool(plan.pg_template_id),
+        template_id=plan.pg_template_id or None,
+        on_hold_timeout=delivery_wait_seconds(plan),
+        quantity=quantity,
+    )
+
+
+async def _assert_shop_writable(session: AsyncSession, shop_id: int) -> None:
+    """The panel gate every change of an existing user passes: the shop's admin is neither limited nor disabled."""
+    pg_owner, pg_role_id = await _reseller_pg_link(session, shop_id)
+    await assert_provision_renew(
+        session, reseller_user_id=shop_id, pg_admin_username=pg_owner, pg_role_id=pg_role_id, from_template=True,
+    )
+
+
+async def _assert_sale_open(
+    session: AsyncSession, shop_id: int, gate: Awaitable[None], *, explain_bounds: bool = False
+) -> None:
+    """Refuse a sale whose delivery the panel would refuse now, in words meant for the buyer.
+
+    A silent panel says nothing about the shop, so it stops no sale: the delivery checks again and is
+    retried once the panel answers.
+    """
+    try:
+        with web_read_budget(seconds=SALE_CHECK_SECONDS):
+            await gate
+    except ProvisionUnreadable:
+        logger.warning("sale check skipped shop=%s: the panel did not answer", shop_id, exc_info=True)
+    except ProvisionError as exc:
+        logger.warning("sale refused shop=%s: %s", shop_id, exc.message)
+        if explain_bounds and isinstance(exc, ProvisionBoundError):
+            raise ValueError(exc.message) from exc
+        if exc.refusal is not None:
+            await note_refused_sale(session, shop_id, exc.refusal)
+        raise ValueError(CUSTOMER_UNAVAILABLE_MSG) from exc
+
+
+async def assert_plan_deliverable(
+    session: AsyncSession, shop_rid: int | None, plan: Plan, *, quantity: int = 1, explain_bounds: bool = False
+) -> None:
+    """Refuse a new service of ``plan`` the shop cannot deliver now.
+
+    Checks its volume ceiling, its PAYG balance and its panel admin (limited, disabled, user cap, role bounds).
+    """
+    if shop_rid is None:
+        return
+    await _assert_plan_volume_available(session, shop_rid, plan, quantity=quantity)
+    await _assert_shop_can_afford_plan(session, shop_rid, plan, quantity=quantity)
+    gate = _assert_plan_provision(session, int(shop_rid), plan, quantity=quantity)
+    await _assert_sale_open(session, int(shop_rid), gate, explain_bounds=explain_bounds)
+
+
+async def assert_service_change_open(session: AsyncSession, shop_rid: int | None) -> None:
+    """Refuse a renewal or a pack while the shop's panel admin may not change its users."""
+    if shop_rid is not None:
+        await _assert_sale_open(session, int(shop_rid), _assert_shop_writable(session, int(shop_rid)))
+
+
+def _planned_period(info: dict, terms: dict) -> dict:
+    """The panel target of an order's frozen terms: a new period, or a change of the running one."""
+    from app.services.service_renewals import calculate_renewal  # imports this module
+
+    return change_result(info, terms) if is_in_period(terms) else calculate_renewal(info, terms)
+
+
+async def _assert_renewal_volume_available(
+    session: AsyncSession, shop_id: int, service: UserService, terms: dict
+) -> None:
+    """Refuse a renewal that would give more volume than the shop has left; the write holds it again."""
+    from app.services.pasarguard import get_pg_for_reseller
+
+    if not service.pg_user_id or not await shop_is_gated(session, shop_id):
+        return
+    try:
+        with web_read_budget(seconds=SALE_CHECK_SECONDS):
+            pg = for_service(await get_pg_for_reseller(session, shop_id), service)
+            info = await pg.get_user_by_id(int(service.pg_user_id))
+    except (PasarGuardError, httpx.HTTPError, TimeoutError):
+        logger.warning("renewal volume check skipped service=%s", service.id, exc_info=True)
+        return
+    limit = int(_planned_period(info, terms)["payload"]["data_limit"])
+    gain = volume_now(info).gain(new_limit=limit) if limit else 0
+    if limit and gain <= 0:
+        return
+    try:
+        await assert_volume_delta_allowed(session, shop_id=shop_id, delta_bytes=gain, audience="customer")
+    except VolumeAllocationError as exc:
+        raise ValueError(exc.user_message()) from exc
+
+
+async def assert_order_deliverable(session: AsyncSession, order: Order) -> None:
+    """Checked again right before money is taken: the shop may have filled up since the order was made."""
+    note = _order_note(order)
+    if note.startswith("res_pkg:"):
+        from app.services.reseller_package_orders import assert_package_order_open  # imports this module
+
+        await assert_package_order_open(session, order)
+    if is_plan_change(note):
+        from app.services.service_plan_change import assert_change_payable  # imports this module
+
+        await assert_change_payable(session, order)
+    if not order.reseller_id:
+        return
+    shop_id = int(order.reseller_id)
+    if note.startswith("reseller_app:"):
+        from app.services.child_applications import assert_payable  # imports this module
+
+        await assert_payable(session, order)
+        return
+    if is_addon_order_note(note):
+        from app.services.service_addons import assert_pack_order_available  # imports this module
+
+        await assert_service_change_open(session, shop_id)
+        await assert_pack_order_available(session, order)
+        return
+    if note.startswith("renew:"):
+        await assert_service_change_open(session, shop_id)
+        service = await session.get(UserService, order.service_id) if order.service_id else None
+        terms = json.loads(order.renewal_snapshot) if order.renewal_snapshot else None
+        if service is not None and terms and not terms.get("target"):
+            await _assert_renewal_volume_available(session, shop_id, service, terms)
+        return
+    plan = await session.get(Plan, order.plan_id) if order.plan_id else None
+    if plan is not None and not is_mutation_order_note(note):
+        await assert_plan_deliverable(session, shop_id, plan, quantity=order_quantity(order))
 
 
 async def _assert_affordable(
@@ -1278,8 +1401,7 @@ async def create_wholesale_order(
     )
     shop_rid = _shop_reseller_id()
     _ = reseller_id
-    await _assert_plan_volume_available(session, shop_rid, plan, quantity=qty)
-    await _assert_shop_can_afford_plan(session, shop_rid, plan, quantity=qty)
+    await assert_plan_deliverable(session, shop_rid, plan, quantity=qty)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -1310,13 +1432,18 @@ _PAYABLE_ORDER_STATUSES = frozenset(
 )
 
 
+class OrderAlreadyClaimed(ValueError):
+    """Another request took the order between reading and claiming it."""
+
+
 async def _claim_payable_order(
     session: AsyncSession,
     order: Order,
     *,
     payment_method: str,
+    statuses: Iterable[str] = _PAYABLE_ORDER_STATUSES,
 ) -> Order:
-    """Atomically claim a payable order → PAID. Prevents double wallet/free pay."""
+    """Atomically claim an order in one of ``statuses`` → PAID. Prevents double wallet/free pay."""
     if order.status == OrderStatus.DELIVERED.value:
         return order
     order_id = int(order.id)
@@ -1325,7 +1452,7 @@ async def _claim_payable_order(
             update(Order)
             .where(
                 Order.id == order_id,
-                Order.status.in_(tuple(_PAYABLE_ORDER_STATUSES)),
+                Order.status.in_(tuple(statuses)),
             )
             .values(status=OrderStatus.PAID.value, payment_method=payment_method)
             .execution_options(synchronize_session=False)
@@ -1334,7 +1461,23 @@ async def _claim_payable_order(
         fresh = await session.get(Order, order_id)
         if fresh and fresh.status == OrderStatus.DELIVERED.value:
             return fresh
-        raise ValueError("این سفارش قابل پرداخت نیست")
+        raise OrderAlreadyClaimed("این سفارش قابل پرداخت نیست")
+    await session.refresh(order)
+    return order
+
+
+async def claim_order_awaiting_approval(session: AsyncSession, order: Order) -> Order:
+    """Staff approval of an order that waits without an open receipt; refused once its status changed."""
+    result = await session.execute(
+        update(Order)
+        .where(Order.id == int(order.id), Order.status == OrderStatus.AWAITING_APPROVAL.value)
+        .values(status=OrderStatus.PAID.value)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        await session.refresh(order)
+        raise ValueError("این سفارش قابل تأیید نیست")
+    await session.commit()
     await session.refresh(order)
     return order
 
@@ -1347,6 +1490,7 @@ async def manual_fulfill_unpaid_order(
     order: Order,
     *,
     note: str = "web manual approve",
+    attempt: DeliveryAttempt | None = None,
 ) -> tuple[Order, Payment]:
     """Staff override: mark an unpaid order paid and deliver without a receipt.
 
@@ -1363,7 +1507,8 @@ async def manual_fulfill_unpaid_order(
         raise ValueError("این سفارش قابل تأیید نیست")
 
     method = (order.payment_method or PaymentMethod.CARD.value).strip() or PaymentMethod.CARD.value
-    order = await _claim_payable_order(session, order, payment_method=method)
+    # Only from the status staff saw: an order somebody rejected meanwhile is not delivered.
+    order = await _claim_payable_order(session, order, payment_method=method, statuses=(order.status,))
     if order.status == OrderStatus.DELIVERED.value:
         # Concurrent path already finished
         pay = (
@@ -1393,34 +1538,7 @@ async def manual_fulfill_unpaid_order(
     await session.refresh(order)
     await session.refresh(payment)
 
-    if note_txt.startswith("reseller_app:"):
-        from app.services.resellers import settle_application_order
-
-        return await settle_application_order(session, order), payment
-    if note_txt.startswith("renew:"):
-        if not (order.service_id and order.plan_id):
-            raise ValueError("سفارش تمدید ناقص است")
-        service = await session.get(UserService, order.service_id)
-        plan = await session.get(Plan, order.plan_id)
-        if not service or not plan:
-            raise ValueError("سرویس یا پلن تمدید یافت نشد")
-        delivered = await apply_renewal(session, order, service, plan)
-        return delivered, payment
-    if is_addon_order_note(note_txt):
-        from app.services.service_addons import apply_service_addon
-
-        delivered = await apply_service_addon(session, order)
-        return delivered, payment
-    if note_txt.startswith("res_cap:"):
-        from app.services.reseller_capacity_orders import apply_capacity_order
-
-        return await apply_capacity_order(session, order), payment
-    if note_txt.startswith("res_pkg:"):
-        from app.services.reseller_package_orders import apply_package_order
-
-        return await apply_package_order(session, order), payment
-    delivered = await deliver_order(session, order)
-    return delivered, payment
+    return await fulfill_paid_order(session, order, attempt=attempt), payment
 
 
 def wallet_purchase_reason(order: Order) -> str:
@@ -1430,15 +1548,15 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("wholesale:") or qty > 1:
         return f"خرید عمده #{order.id} ({qty} سرویس)"
     if note.startswith("renew:"):
-        return f"تمدید سرویس #{order.id}"
+        return f"{renewal_label(note, renewal='تمدید سرویس')} #{order.id}"
     if note.startswith("svc_addon:"):
         return f"افزونه سرویس #{order.id}"
     if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{order.id}"
+        return f"هزینه {'پنل فروش' if order.reseller_id else 'نمایندگی'} #{order.id}"
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{order.id}"
     if note.startswith("res_pkg:"):
-        return f"تمدید بسته نمایندگی #{order.id}"
+        return f"تمدید پلن نمایندگی #{order.id}"
     return f"خرید سفارش #{order.id}"
 
 
@@ -1488,7 +1606,20 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
     if existing.review_note == UNKNOWN_DELIVERY_NOTE:
         # The panel may already hold this buyer's account; staff decide, not a re-tap.
         raise DeliveryOutcomeUnknown()
-    resumed = await _resume_paid_wallet_order(session, order, user)
+    from app.services.service_renewals import RenewalPendingReview  # local: it imports this module
+
+    attempt = DeliveryAttempt()
+    try:
+        resumed = await _resume_paid_wallet_order(session, order, user, attempt=attempt)
+    except Exception as exc:
+        await _reload_after_failed_checkout(session, exc, order, user)
+        if attempt.panel_may_hold_account:
+            unknown = await hold_unknown_delivery_for_review(session, order, error=str(exc))
+            if isinstance(exc, RenewalPendingReview):
+                raise
+            raise unknown from exc
+        await _list_paid_undelivered_order(session, order, existing, exc)
+        raise
     if resumed.status == OrderStatus.DELIVERED.value:
         # Local import: delivery_failures imports this module.
         from app.services.delivery_failures import resolve_delivery_failure
@@ -1496,6 +1627,22 @@ async def _resume_unfinished_wallet_order(session: AsyncSession, order: Order, u
         await resolve_delivery_failure(session, int(resumed.id))
         await session.commit()
     return resumed
+
+
+async def _list_paid_undelivered_order(
+    session: AsyncSession, order: Order, payment: Payment | None, exc: Exception
+) -> None:
+    """List an order that kept its money but has no delivery, for the retry job and staff.
+
+    Nothing is listed while another request still delivers the order or already settled it.
+    """
+    await session.refresh(order)
+    if order.status != OrderStatus.PAID.value:
+        return
+    # Local import: delivery_failures imports this module.
+    from app.services.delivery_failures import note_delivery_send_failure
+
+    await note_delivery_send_failure(session, order=order, payment=payment, error=str(exc))
 
 
 @outside_web_read_budget
@@ -1518,9 +1665,13 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
     if order.status not in _PAYABLE_ORDER_STATUSES:
         raise ValueError("این سفارش قابل پرداخت با کیف پول نیست")
     await _require_checkout_contact(session, order)
+    if _delivers_to_panel_user(order) and await panel_is_silent(within=WALLET_PANEL_CHECK_SECONDS):
+        raise ValueError(PANEL_SILENT_FOR_CUSTOMER)
+    await assert_order_deliverable(session, order)
 
     payment: Payment | None = None
     debited = False
+    committed = False
     attempt = DeliveryAttempt()
     order = await _claim_payable_order(
         session, order, payment_method=PaymentMethod.WALLET.value
@@ -1550,7 +1701,9 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
             wallet_shop_id=shop_id,
         )
         session.add(payment)
+        await close_unpaid_payments(session, int(order.id))
         await session.commit()
+        committed = True
         debited = will_debit
         await session.refresh(order)
         await session.refresh(payment)
@@ -1569,10 +1722,19 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if attempt.panel_may_hold_account:
             # The panel may have created the account: refunding now would sell it for free.
             raise await hold_unknown_delivery_for_review(session, order, error=str(exc)) from exc
-        await _refund_failed_wallet_checkout(
+        if not committed:
+            await _reopen_unpaid_wallet_checkout(session, order, exc)
+            raise
+        refunded = await _refund_failed_wallet_checkout(
             session, order, user, payment=payment, payment_id=payment_id, payment_note=payment_note,
             debited=debited,
         )
+        if not refunded:
+            await _list_paid_undelivered_order(session, order, payment, exc)
+            raise ValueError(WALLET_CHECKOUT_BUSY) from exc
+        if isinstance(exc, ShopCannotDeliver):
+            logger.warning("wallet purchase refused by the shop's panel account order=%s: %s", order.id, exc)
+            raise ValueError(CUSTOMER_UNAVAILABLE_MSG) from exc
         raise
 
 
@@ -1590,6 +1752,15 @@ async def _reload_after_failed_checkout(session: AsyncSession, exc: Exception, o
         await session.refresh(user)
 
 
+async def _reopen_unpaid_wallet_checkout(session: AsyncSession, order: Order, exc: Exception) -> None:
+    """Undo the order claim of a checkout that failed before the money was taken."""
+    if isinstance(exc, SQLAlchemyError):
+        # The rollback already undid the claim, and another request may hold the order now.
+        return
+    order.status = OrderStatus.PENDING.value
+    await session.commit()
+
+
 async def _refund_failed_wallet_checkout(
     session: AsyncSession,
     order: Order,
@@ -1599,12 +1770,17 @@ async def _refund_failed_wallet_checkout(
     payment_id: int | None,
     payment_note: str | None,
     debited: bool,
-) -> None:
+) -> bool:
     """Reject the payment, credit the debit back and reopen the order, in one transaction.
 
-    Rejecting the payment is a status claim, so a refund that already took it (staff, a
-    concurrent call) is not credited a second time.
+    Both rows are claimed by status. A refund that already took the payment (staff, a concurrent
+    call) is not credited a second time. False, with nothing changed, when another request delivers
+    the order or has delivered it: its money must not go back then.
     """
+    if not await reopen_undelivered_order(session, int(order.id), payment_id=payment_id):
+        # Nothing was changed; end the transaction before the caller reads the order again.
+        await session.commit()
+        return False
     note = payment_note or WALLET_REFUND_NOTE
     claimed = payment_id is None or await _claim_payment_rejection(session, int(payment_id), note=note)
     if claimed and payment is not None:
@@ -1617,6 +1793,7 @@ async def _refund_failed_wallet_checkout(
         )
     order.status = OrderStatus.PENDING.value
     await session.commit()
+    return True
 
 
 async def mark_order_free_paid(session: AsyncSession, order: Order, user_id: int) -> Order:
@@ -1659,6 +1836,9 @@ class DeliveryAttempt:
 
 UNKNOWN_DELIVERY_NOTE = "delivery_outcome_unknown"
 WALLET_REFUND_NOTE = "delivery_failed_refunded"
+WALLET_CHECKOUT_BUSY = (
+    "این سفارش با یک درخواست دیگر در حال انجام است یا انجام شده؛ چند لحظه بعد «سرویس‌های من» را ببینید"
+)
 
 
 async def _claim_payment_rejection(session: AsyncSession, payment_id: int, *, note: str) -> bool:
@@ -1851,6 +2031,9 @@ async def _release_trial_claim_for_order(session: AsyncSession, order: Order) ->
         await session.delete(claim)
 
 
+FRESH_NEEDS_WALLET = "شروع دورهٔ تازه فقط با کیف پول پرداخت می‌شود؛ اول کیف پول را شارژ کنید."
+
+
 async def start_card_payment(session: AsyncSession, order: Order, user_id: int) -> Payment:
     return await start_method_payment(session, order, user_id, PaymentMethod.CARD.value)
 
@@ -1864,6 +2047,10 @@ async def start_method_payment(
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
     await assert_method_open(session, int(order.reseller_id) if order.reseller_id else None, int(user_id), method)
+    if change_way(order.note) == WAY_FRESH:
+        # Its price counts what is left of the period today; a receipt may be approved days later.
+        raise ValueError(FRESH_NEEDS_WALLET)
+    await assert_order_deliverable(session, order)
     order_id = int(order.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2149,7 +2336,7 @@ async def _resume_approved_payment(
             )
             .values(
                 status=PaymentStatus.REJECTED.value,
-                review_note="superseded by approved payment",
+                review_note=SUPERSEDED_NOTE,
             )
             .execution_options(synchronize_session=False)
         )
@@ -2322,7 +2509,7 @@ async def approve_payment(
         )
         .values(
             status=PaymentStatus.REJECTED.value,
-            review_note="superseded by approved payment",
+            review_note=SUPERSEDED_NOTE,
         )
         .execution_options(synchronize_session=False)
     )
@@ -2413,7 +2600,7 @@ async def reject_payment(
             await _sync_payment_review_messages(session, payment_id, bot=bot)
         raise ValueError("این پرداخت قابل رد نیست")
     if payment.order_id:
-        await session.execute(
+        rejected = await session.execute(
             update(Order)
             .where(
                 Order.id == payment.order_id,
@@ -2429,7 +2616,8 @@ async def reject_payment(
             .execution_options(synchronize_session=False)
         )
         rejected_order = await session.get(Order, int(payment.order_id))
-        if rejected_order is not None:
+        # An order another payment already paid keeps its price and its discount code.
+        if rejected_order is not None and rejected.rowcount == 1:
             await release_rejected_order_holds(session, rejected_order)
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
     decided_by = await record_payment_decision(
@@ -2602,7 +2790,12 @@ async def _loyalty_after_delivery(session: AsyncSession, order: Order) -> bool:
 
 
 async def _reward_renewal(session: AsyncSession, order: Order) -> bool:
-    """The rewards of a committed renewal; False when one must run again."""
+    """The rewards of a committed renewal; False when one must run again.
+
+    A plan change only uses up its points discount: a fixed reward could pay the whole difference back.
+    """
+    if is_plan_change(order.note):
+        return await _loyalty_after_delivery(session, order)
     return all([
         await _loyalty_after_delivery(session, order),
         await grant_after_delivery(session, order),
@@ -2765,21 +2958,9 @@ async def deliver_order(
         # Creating as owner without set_owner would bypass PasarGuard max_users.
         if order.reseller_id:
             try:
-                await assert_provision_create(
-                    session,
-                    reseller_user_id=int(order.reseller_id),
-                    pg_admin_username=pg_owner,
-                    pg_role_id=pg_role_id,
-                    data_limit=data_limit,
-                    expire_ts=expire,
-                    hwid_limit=hwid_value,
-                    from_template=bool(plan.pg_template_id),
-                    template_id=plan.pg_template_id or None,
-                    on_hold_timeout=delivery_wait_seconds(plan),
-                    quantity=qty,
-                )
+                await _assert_plan_provision(session, int(order.reseller_id), plan, quantity=qty)
             except ProvisionError as e:
-                raise ValueError(e.message) from e
+                raise ShopCannotDeliver(e.message) from e
 
         from app.services.pasarguard import build_user_create_payload, parse_group_ids
 
@@ -2910,6 +3091,7 @@ async def deliver_order(
                     fallback_duration_days=plan_days,
                 )
             session.add(service)
+            await mark_replaced_services(session, service.pg_user_id, service.pg_username)
             await session.flush()
             await ensure_member(session, order.user_id, order.reseller_id)
             return service
@@ -2941,8 +3123,8 @@ async def deliver_order(
 
         order.service_id = services[0].id if services else None
         order.status = OrderStatus.DELIVERED.value
-        # The services now carry the volume; drop the hold and settle the charge in the same commit.
-        await release_volume_hold(session, volume_hold)
+        # The panel has the volume: its hold and the charge settle in the same commit.
+        await grant_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
         # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
         is_sale = not is_gift_order(order)
@@ -3030,6 +3212,13 @@ async def create_wallet_topup(
     return payment
 
 
+async def assert_shop_can_renew(session: AsyncSession, shop_id: int, service: UserService, terms: dict) -> None:
+    """Refuse a renewal or a plan change the shop could not deliver now: closed, full or out of balance."""
+    await assert_service_change_open(session, shop_id)
+    await _assert_renewal_volume_available(session, shop_id, service, terms)
+    await _assert_affordable(session, shop_id, _sold_change(terms))
+
+
 async def renew_service_with_plan(
     session: AsyncSession,
     *,
@@ -3040,11 +3229,12 @@ async def renew_service_with_plan(
     request_key: str | None = None,
     expected_price: int | None = None,
     expected_terms: dict | None = None,
+    free: bool = False,
 ) -> Order:
     """Create a pending renewal order. Caller shows pay_methods (or uses pay_with_wallet).
 
     ``expected_terms`` are the terms the buyer's preview showed: an order is frozen only on those,
-    so a plan, category or template change since the preview asks for a new one.
+    so a plan, category or template change since the preview asks for a new one. ``free`` is a renewal staff give away.
     """
     from app.services.service_renewals import PREVIEW_STALE, validate_renewal_selection
 
@@ -3063,18 +3253,14 @@ async def renew_service_with_plan(
     if expected_terms is not None and terms != expected_terms:
         raise ValueError(PREVIEW_STALE)
     if shop_rid is not None:
-        await _assert_affordable(session, int(shop_rid), ServiceChange(
-            ChargeEvent.RENEW,
-            data_limit_bytes=int(terms.get("volume_bytes") or 0),
-            days=-(-int(terms.get("duration_seconds") or 0) // 86400),
-        ))
+        await assert_shop_can_renew(session, int(shop_rid), service, terms)
 
     quote = await quote_product(session, plan, shop_id=shop_rid)
     assert_expected_price(quote, expected_price)
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
-        amount=quote.price,
+        amount=0 if free else quote.price,
         status=OrderStatus.PENDING.value,
         note=f"renew:{service.id}",
         service_id=service.id,
@@ -3096,7 +3282,8 @@ async def renew_service_with_plan(
             if (existing.user_id, existing.service_id, existing.plan_id, existing.reseller_id) != (user_id, service.id, plan.id, shop_rid):
                 raise ValueError("درخواست تمدید نامعتبر است") from None
             return existing
-    await apply_automatic_discounts(session, order)
+    if not free:
+        await apply_automatic_discounts(session, order)
     if commit:
         await session.commit()
         await session.refresh(order)
@@ -3175,7 +3362,7 @@ async def _renewal_panel_client(session: AsyncSession, order: Order, service: Us
         pg = get_pg()
     if not service.pg_user_id:
         raise ValueError("service has no panel user")
-    return pg
+    return for_service(pg, service)
 
 
 async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict | None):
@@ -3189,16 +3376,20 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
         data_limit = int(plan.data_limit_gb * (1024**3)) if plan.data_limit_gb is not None else None
         expire = int(time.time()) + plan.duration_days * 86400 if plan.duration_days else None
         return None, data_limit, expire, expire
-    if snapshot.get("version") != 1:
+    if snapshot.get("version") != 1 and not is_in_period(snapshot):
         raise ValueError("اطلاعات سفارش تمدید نامعتبر است")
     payload = snapshot.get("target")
     if payload is None:
-        from app.services.service_renewals import calculate_renewal
-
-        result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), snapshot)
+        info = await pg.get_user_by_id(service.pg_user_id)
+        result = _planned_period(info, snapshot)
         payload = result["payload"]
+        if is_switched_off(info):
+            # Turned off by staff after the customer paid: the new period waits until staff turn it on.
+            payload["status"] = DISABLED
         # Saved with the target before the panel write, so a retry keeps the same period start.
-        snapshot["period_start"] = result["period_start"]
+        snapshot["period_start"] = result.get("period_start")
+        if is_in_period(snapshot):
+            snapshot["previous_limit"] = result["previous_limit"]
     gate_expire = payload["expire"]
     if payload.get("on_hold_expire_duration"):
         gate_expire = int(time.time()) + payload["on_hold_expire_duration"]
@@ -3225,7 +3416,7 @@ async def _assert_renewal_provision_gate(
             to_on_hold=to_on_hold,
         )
     except ProvisionError as e:
-        raise ValueError(e.message) from e
+        raise ShopCannotDeliver(e.message) from e
 
 
 async def _started_on_hold_renewal(pg, service: UserService, snapshot: dict, payload: dict) -> dict | None:
@@ -3310,6 +3501,8 @@ def _record_renewed_service(
 
 def _record_period_start(service: UserService, snapshot: dict | None, *, data_limit: int | None) -> None:
     """Open the new period on the service (legacy orders without a snapshot keep raw numbers)."""
+    if is_in_period(snapshot) and data_limit:
+        return
     start = (snapshot or {}).get("period_start")
     if not isinstance(start, dict):
         clear_period_start(service)
@@ -3348,7 +3541,7 @@ async def _hold_renewal_volume(
     session: AsyncSession, order: Order, service: UserService, plan: Plan, pg, run: _RenewalRun,
     *, data_limit: int | None,
 ) -> HeldVolume | None:
-    """Hold the volume a renewal adds on top of the service's current limit."""
+    """Hold the volume a renewal adds to what the customer has left."""
     if not order.reseller_id:
         return None
     new_limit = data_limit
@@ -3357,37 +3550,58 @@ async def _hold_renewal_volume(
     elif new_limit is None:
         new_limit = 0
     try:
-        return await hold_limit_change(
-            session, shop_id=int(order.reseller_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=new_limit, key=f"renew:{int(order.id)}", audience="customer",
+        return await hold_user_change(
+            session, pg, int(service.pg_user_id), shop_id=int(order.reseller_id), new_limit=new_limit,
+            # A template, and an old order that asks for it, may set the usage back to zero.
+            resets_usage=run.snapshot is None, key=f"renew:{int(order.id)}", audience="customer",
         )
     except ProvisionError as e:
         raise ValueError(e.message) from e
 
 
+def _sold_change(terms: dict) -> ServiceChange:
+    """What the shop owes for: a whole period, or only the volume a change inside it adds."""
+    if is_in_period(terms):
+        previous, added = int(terms.get("previous_limit") or 0), terms.get("added_bytes")
+        return ServiceChange(
+            ChargeEvent.ADD_VOLUME, previous_limit_bytes=previous,
+            data_limit_bytes=previous + int(added) if previous and added is not None else 0,
+        )
+    return ServiceChange(
+        ChargeEvent.RENEW, data_limit_bytes=int(terms.get("volume_bytes") or 0),
+        days=-(-int(terms.get("duration_seconds") or 0) // 86400),
+    )
+
+
+async def _charge_snapshot(
+    session: AsyncSession, order: Order, service: UserService, change: ServiceChange
+) -> ResellerCharge | None:
+    return await charge_shop_change(
+        session,
+        shop_id=int(order.reseller_id),
+        change=change,
+        request_key=f"renew:{int(order.id)}",
+        pg_username=str(service.pg_username or ""),
+        panel_target={"order_id": int(order.id), "service_id": int(service.id)},
+        created_by="renewal",
+    )
+
+
 async def _charge_renewal(
     session: AsyncSession, order: Order, service: UserService, plan: Plan, pg, run: _RenewalRun
 ) -> ResellerCharge | None:
-    """Take the shop's PAYG charge for a renewal: the period it sells, frozen on the order."""
+    """Take the shop's PAYG charge for a renewal: what it sells, frozen on the order."""
     if not order.reseller_id or not await shop_charges_at_creation(session, int(order.reseller_id)):
         return None
     try:
         if run.snapshot is not None:
-            limit = int(run.snapshot.get("volume_bytes") or 0)
-            days = -(-int(run.snapshot.get("duration_seconds") or 0) // 86400)
-        elif plan.pg_template_id:
+            return await _charge_snapshot(session, order, service, _sold_change(run.snapshot))
+        if plan.pg_template_id:
             limit, days = await read_template_volume(pg, int(plan.pg_template_id))
         else:
             limit, days = plan_limit_bytes(plan), int(plan.duration_days or 0)
-        return await charge_shop_change(
-            session,
-            shop_id=int(order.reseller_id),
-            change=ServiceChange(ChargeEvent.RENEW, data_limit_bytes=limit, days=days),
-            request_key=f"renew:{int(order.id)}",
-            pg_username=str(service.pg_username or ""),
-            panel_target={"order_id": int(order.id), "service_id": int(service.id)},
-            created_by="renewal",
-        )
+        change = ServiceChange(ChargeEvent.RENEW, data_limit_bytes=limit, days=days)
+        return await _charge_snapshot(session, order, service, change)
     except ProvisionError as e:
         logger.warning("payg renewal charge refused order=%s: %s", order.id, e.message)
         raise ValueError(SHORTFALL_FOR_CUSTOMER) from e
@@ -3413,6 +3627,10 @@ async def apply_renewal(
     payg_charge: ResellerCharge | None = None
     panel_touched = had_saved_target
     try:
+        if is_plan_change(order.note) and not had_saved_target:
+            from app.services.service_plan_change import assert_same_period  # imports this module
+
+            await assert_same_period(session, service, snapshot or {})
         pg = await _renewal_panel_client(session, order, service)
         payload, data_limit, expire, gate_expire = await _renewal_targets(pg, service, plan, snapshot)
         await _assert_renewal_provision_gate(
@@ -3432,7 +3650,7 @@ async def apply_renewal(
         _record_renewed_service(service, plan, pg_user, run, data_limit=data_limit, expire=expire)
         order.status = OrderStatus.DELIVERED.value
         order.service_mutation_pending = False
-        await release_volume_hold(session, volume_hold)
+        await grant_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
         await open_followup(session, FollowupKind.DELIVERY, int(order.id))
         await session.commit()

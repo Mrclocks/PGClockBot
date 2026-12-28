@@ -33,6 +33,8 @@ ALLOWED_ALERT_KEYS = frozenset(
         "payg_low",
         "ac:pending",
         "ac:delivery",
+        "ac:cancellations",
+        "ac:emergency",
         "ac:tickets",
         "ac:expiring",
         "ac:low_volume",
@@ -224,6 +226,10 @@ def _action_center_active_keys(ac: dict[str, Any]) -> dict[str, bool]:
         out["ac:pending"] = True
     if int(ac.get("failures") or 0) > 0:
         out["ac:delivery"] = True
+    if int(ac.get("cancellations") or 0) > 0:
+        out["ac:cancellations"] = True
+    if int(ac.get("emergency") or 0) > 0:
+        out["ac:emergency"] = True
     if int(ac.get("tickets") or 0) > 0:
         out["ac:tickets"] = True
     if int(ac.get("expiring") or 0) > 0:
@@ -259,6 +265,8 @@ def _alert_active_map(ctx: dict[str, Any]) -> dict[str, bool]:
 _AC_COUNT_FIELDS = {
     "ac:pending": "pending",
     "ac:delivery": "failures",
+    "ac:cancellations": "cancellations",
+    "ac:emergency": "emergency",
     "ac:tickets": "tickets",
     "ac:expiring": "expiring",
     "ac:low_volume": "low_volume",

@@ -93,7 +93,7 @@ class CustomerAreaPageTests(ToolsAreaHarness):
 
     async def test_the_panel_search_names_the_new_area(self) -> None:
         found = (await self.get(OWNER_SESSION, "/panel-search?q=لینک‌های سریع")).json()["results"]
-        self.assertIn({"label": "لینک‌های سریع", "where": "مشتری و سرویس › مشتری", "href": "/settings?tab=links"}, found)
+        self.assertIn(("لینک‌های سریع", "مشتری و سرویس › مشتری", "/settings?tab=links"), [(hit["label"], hit["where"], hit["href"]) for hit in found])
         await self.grant_shop("dashboard", "orders")
         found = (await self.get(SHOP_SESSION, "/panel-search?q=لینک‌های سریع")).json()["results"]
         self.assertFalse([hit for hit in found if "settings" in hit["href"]])

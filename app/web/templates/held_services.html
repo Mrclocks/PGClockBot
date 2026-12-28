@@ -3,7 +3,7 @@
 {% from "macros.html" import page_header, empty_state %}
 {% block title %}سرویس‌های غیرفعال‌شده{% endblock %}
 {% block content %}
-{{ page_header('users', 'سرویس‌های غیرفعال‌شده', help='held-services', back='/users', back_label='کاربران') }}
+{{ page_header('users', 'سرویس‌های غیرفعال‌شده', back='/users', back_label='کاربران') }}
 <p class="muted page-intro">روزهای مانده حفظ شده. برای روشن کردن، سرویس را در صفحهٔ مشتری باز کنید.</p>
 <div class="card card-flush">
   <div class="table-wrap">
@@ -20,7 +20,7 @@
         <td class="col-actions"><a class="btn btn-sm btn-ghost li-open" href="/users/{{ line.customer_id }}/edit#user-services">{{ icon('external', 'btn-ico') }}صفحهٔ مشتری</a></td>
       </tr>
     {% else %}
-      {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', colspan=5) }}
+      {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', kind='done', colspan=5) }}
     {% endfor %}
     </tbody>
   </table>

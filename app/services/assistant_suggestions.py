@@ -52,10 +52,11 @@ _AFTER: dict[CardKind, tuple[str, ...]] = {
 
 @dataclass(frozen=True, slots=True)
 class Suggestion:
-    """``label`` is what the person sees, ``text`` what is sent."""
+    """``label`` is what the person sees, ``text`` what is sent, ``count`` how much of it waits now."""
 
     label: str
     text: str
+    count: int = 0
 
 
 async def _waiting_work(session: AsyncSession, scope: ToolScope, now: datetime) -> list[Suggestion]:
@@ -83,7 +84,7 @@ async def _waiting_work(session: AsyncSession, scope: ToolScope, now: datetime) 
         (LOW_VOLUME, "{} سرویس کم‌حجم"),
     )
     return [
-        Suggestion(label.format(to_fa_digits(count)), text)
+        Suggestion(label.format(to_fa_digits(count)), text, count)
         for (text, label), count in zip(labels, counts, strict=True) if count
     ]
 
@@ -106,6 +107,14 @@ def _pick(candidates: Iterable[Suggestion], asked: set[str]) -> list[Suggestion]
         if key not in asked:
             chosen.setdefault(key, candidate)
     return list(chosen.values())[:SHOWN]
+
+
+async def starters(session: AsyncSession, scope: ToolScope, *, page: str, has_customer: bool) -> list[Suggestion]:
+    """What an empty chat offers: the open page's or customer's own question first, then the day's sales and waiting work."""
+    counts = {item.text: item.count for item in await _waiting_work(session, scope, datetime.now(timezone.utc))}
+    here = (HIS_SERVICES, HIS_ORDERS) if has_customer else _BY_PAGE.get(page, ())[:1]
+    texts = [*here, TODAY, EXPIRING, RECEIPTS, TICKETS]
+    return _pick([Suggestion(text, text, counts.get(text, 0)) for text in texts], set())
 
 
 async def suggest(

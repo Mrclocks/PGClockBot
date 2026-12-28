@@ -2,7 +2,7 @@
 {% from "macros.html" import page_header, empty_state, load_failed, nav_tabs %}
 {% block title %}اینباندهای پاسارگارد{% endblock %}
 {% block content %}
-{{ page_header('inbounds', 'اینباندها', 'pg', help='pg-inbounds', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) }}
+{{ page_header('inbounds', 'اینباندها', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) }}
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
   <h2 class="sr-only">لیست اینباندها</h2>

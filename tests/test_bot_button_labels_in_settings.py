@@ -9,6 +9,7 @@ import unittest
 class BotButtonLabelCoverageTests(unittest.TestCase):
     def test_admin_exposes_every_default_btn_label(self):
         from app.bot.handlers.admin_settings import FIELDS
+        from app.services.settings_button_labels import shop_only_button_subs
         from app.services.users import DEFAULT_SETTINGS
 
         # Retired: Mini App is MenuButton «Open» only — label not editable in-bot.
@@ -23,6 +24,10 @@ class BotButtonLabelCoverageTests(unittest.TestCase):
             and not k.startswith("btn_style_")
             and k not in retired
         }
+        # Only a shop's bot has these; its own settings list them (test_shop_child_button).
+        shop_only = {key for _sub, _title, fields in shop_only_button_subs() for key, *_rest in fields}
+        self.assertFalse(shop_only & set(FIELDS))
+        expected -= shop_only
         missing = expected - set(FIELDS)
         self.assertFalse(missing, f"admin FIELDS missing button keys: {sorted(missing)}")
         for key in expected:
@@ -132,7 +137,7 @@ class BotSettingsHubIATestsRegression(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "limits", "support", "notify", "resellers"],
         )
         self.assertNotIn("service", HUB_ORDER)
 

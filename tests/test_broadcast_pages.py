@@ -143,6 +143,13 @@ class RenderTests(PageCase):
         self.assertNotIn("<script>x</script>", html)
         self.assertNotIn("دیگری-پیام", html)
 
+    async def test_a_stopped_message_is_not_called_successful(self) -> None:
+        self.session.add(BroadcastLog(shop_id=SHOP, audience="all", text="سلام", total=5, status="cancelled"))
+        await self.session.commit()
+        html = await self.page(SHOP_STAFF, platform=False)
+        self.assertNotIn('<span class="badge ok">موفق</span>', html)
+        self.assertIn('<span class="badge rejected">', html)
+
 
 if __name__ == "__main__":
     unittest.main()

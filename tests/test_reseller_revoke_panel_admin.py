@@ -21,6 +21,7 @@ from app.services.resellers import (
     assert_platform_may_delete_pg_admins,
     revoke_reseller,
 )
+from tests.closing_panel import empty_panel
 from tests.postgres_support import scoped_async_engine
 
 ALLOW_CHECK = "app.services.resellers.assert_platform_may_delete_pg_admins"
@@ -85,8 +86,7 @@ class RevokeResellerPanelAdminTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await session.get(BotUser, uid)).role, Role.RESELLER.value)
 
     async def _revoke_with(self, uid: int, delete_admin: AsyncMock) -> dict:
-        pg = AsyncMock()
-        pg.delete_admin = delete_admin
+        pg = empty_panel(delete_admin)
         with patch("app.services.pasarguard.get_pg", return_value=pg), patch(ALLOW_CHECK, new=AsyncMock()):
             async with self.Session() as session:
                 return await revoke_reseller(session, uid, delete_pg_admin=True, reason="test")

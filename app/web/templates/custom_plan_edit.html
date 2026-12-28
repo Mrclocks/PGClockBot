@@ -6,7 +6,7 @@
 {% block content %}
 {% set where = ('دستهٔ «' ~ view.category.name ~ '»') if view.category else 'منوی اصلی' %}
 <div class="ds ds-settings">
-{{ page_header('plan-edit', 'پلن دلخواه · ' ~ where, help='plans', back='/plans', back_label='پلن‌ها') }}
+{{ page_header('plan-edit', 'پلن دلخواه · ' ~ where, back='/plans', back_label='پلن‌ها') }}
 
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }}</div>{% endif %}
 

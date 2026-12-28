@@ -11,22 +11,53 @@ another admin's limits.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from app.py_compat import StrEnum
 from app.services.device_limit import DeviceLimit, HwidPolicy, device_limit_from_panel
 from app.services.formatting import format_bytes
-import logging
+from app.services.numbers import to_fa_digits
 
 logger = logging.getLogger(__name__)
+
+
+class QuotaRefusal(StrEnum):
+    """Why the panel account refuses; the message says the same to a person."""
+
+    DISABLED = "disabled"
+    LIMITED = "limited"
+    USERS_FULL = "users_full"
+    NOT_LINKED = "not_linked"
+    USER_BOUNDS = "user_bounds"
+    OTHER = "other"
 
 
 class PgQuotaError(Exception):
     """Raised when a staff action would violate PasarGuard admin quotas."""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, *, refusal: QuotaRefusal = QuotaRefusal.OTHER):
         self.message = message
+        self.refusal = refusal
         super().__init__(message)
+
+
+PANEL_UNREADABLE = "پاسارگارد پاسخ نداد و سهمیهٔ این حساب خوانده نشد؛ چند لحظه بعد دوباره تلاش کنید"
+
+
+class PgQuotaUnreadable(PgQuotaError):
+    """The panel did not answer, so nothing is known about the quota; not a refusal."""
+
+    def __init__(self, message: str = PANEL_UNREADABLE):
+        super().__init__(message)
+
+
+class PgUserBoundError(PgQuotaError):
+    """A volume or period outside what the role allows one user; says nothing about the account itself."""
+
+    def __init__(self, message: str):
+        super().__init__(message, refusal=QuotaRefusal.USER_BOUNDS)
 
 
 def _as_int(value: Any) -> int | None:
@@ -152,7 +183,9 @@ def assert_admin_can_write(admin: dict | None, role: dict | None = None) -> None
     if not isinstance(admin, dict) or not admin:
         raise PgQuotaError("ادمین پاسارگارد برای این حساب یافت نشد")
     if _admin_is_disabled(admin):
-        raise PgQuotaError("حساب ادمین پاسارگارد شما غیرفعال است و امکان تغییر ندارید")
+        raise PgQuotaError(
+            "حساب ادمین پاسارگارد شما غیرفعال است و امکان تغییر ندارید", refusal=QuotaRefusal.DISABLED,
+        )
     if _admin_is_limited(admin):
         disabled_when = False
         for src in (role, admin.get("role") if isinstance(admin.get("role"), dict) else None):
@@ -161,10 +194,10 @@ def assert_admin_can_write(admin: dict | None, role: dict | None = None) -> None
                 break
         if disabled_when:
             raise PgQuotaError(
-                "حساب شما محدود شده و دسترسی کامل قطع است — با ادمین اصلی تماس بگیرید"
+                "حساب شما محدود شده و دسترسی کامل قطع است — با ادمین اصلی تماس بگیرید", refusal=QuotaRefusal.LIMITED,
             )
         raise PgQuotaError(
-            "حساب شما محدود شده است (سهمیه پر شده) و امکان ساخت یا تغییر کاربر ندارید"
+            "حساب شما محدود شده است (سهمیه پر شده) و امکان ساخت یا تغییر کاربر ندارید", refusal=QuotaRefusal.LIMITED,
         )
 
 
@@ -179,17 +212,17 @@ def _check_data_limit_bounds(
     unlimited = data_limit is None or data_limit <= 0
 
     if data_max is not None and require_finite and unlimited:
-        raise PgQuotaError(
+        raise PgUserBoundError(
             f"حجم کاربر نمی‌تواند نامحدود باشد؛ حداکثر {format_bytes(data_max)}"
         )
     if not unlimited:
         assert data_limit is not None
         if data_min is not None and data_limit < data_min:
-            raise PgQuotaError(
+            raise PgUserBoundError(
                 f"حجم کاربر باید حداقل {format_bytes(data_min)} باشد"
             )
         if data_max is not None and data_limit > data_max:
-            raise PgQuotaError(
+            raise PgUserBoundError(
                 f"حجم کاربر نمی‌تواند بیشتر از {format_bytes(data_max)} باشد"
             )
 
@@ -212,14 +245,14 @@ def _check_duration_bounds(limits: dict[str, Any], seconds: float | None, *, req
     expire_min = _as_int(limits.get("expire_min"))
     if seconds is None:
         if expire_max is not None and require_finite:
-            raise PgQuotaError(
+            raise PgUserBoundError(
                 f"مدت کاربر نمی‌تواند نامحدود باشد؛ حداکثر {_format_duration_fa(expire_max)} از الان"
             )
         return
     if expire_min is not None and seconds < expire_min:
-        raise PgQuotaError(f"مدت کاربر باید حداقل {_format_duration_fa(expire_min)} از الان باشد")
+        raise PgUserBoundError(f"مدت کاربر باید حداقل {_format_duration_fa(expire_min)} از الان باشد")
     if expire_max is not None and seconds > expire_max:
-        raise PgQuotaError(f"مدت کاربر نمی‌تواند بیشتر از {_format_duration_fa(expire_max)} از الان باشد")
+        raise PgUserBoundError(f"مدت کاربر نمی‌تواند بیشتر از {_format_duration_fa(expire_max)} از الان باشد")
 
 
 def _check_hwid_bounds(
@@ -238,7 +271,7 @@ def _check_hwid_bounds(
 
     if hmax is not None and require_finite and unlimited:
         raise PgQuotaError(
-            f"سقف دستگاه (HWID) نمی‌تواند نامحدود باشد؛ حداکثر {hmax}"
+            f"سقف دستگاه (HWID) نمی‌تواند نامحدود باشد؛ حداکثر {to_fa_digits(hmax)}"
         )
     if hwid_limit is not None:
         if hmin is not None and hwid_limit < hmin:
@@ -261,9 +294,10 @@ def _check_max_users(admin: dict, limits: dict[str, Any], *, need: int = 1) -> N
     if current + need_n - 1 >= max_users:
         remain = max(0, max_users - current)
         raise PgQuotaError(
-            f"سقف تعداد کاربران شما پر شده است (حداکثر {max_users}"
+            f"سقف تعداد کاربران شما پر شده است (حداکثر {to_fa_digits(max_users)}"
             + (f" — ظرفیت باقی‌مانده {remain}" if remain else "")
-            + ")"
+            + ")",
+            refusal=QuotaRefusal.USERS_FULL,
         )
 
 
@@ -321,7 +355,7 @@ async def _template_hwid_limit(pg: Any, template_id: int) -> int | None:
         template = await pg.get_user_template(int(template_id))
     except Exception as exc:
         logger.warning("Reading PasarGuard template %s for its device limit failed", template_id, exc_info=True)
-        raise PgQuotaError(TEMPLATE_DEVICES_UNREADABLE_MSG) from exc
+        raise PgQuotaUnreadable(TEMPLATE_DEVICES_UNREADABLE_MSG) from exc
     if not isinstance(template, Mapping):
         raise PgQuotaError(TEMPLATE_DEVICES_UNREADABLE_MSG)
     return device_limit_from_panel(template.get("hwid_limit")).panel_value
@@ -453,6 +487,7 @@ async def _client_for_named_pg_admin(
         PasarGuardError,
         get_pg_for_reseller,
         get_pg_for_staff,
+        is_panel_outage,
     )
 
     try:
@@ -482,8 +517,12 @@ async def _client_for_named_pg_admin(
     except PgQuotaError:
         raise
     except PasarGuardError as e:
+        if is_panel_outage(e):
+            raise PgQuotaUnreadable() from e
         raise PgQuotaError(e.user_message(fallback=str(e))) from e
     except Exception as e:
+        if is_panel_outage(e):
+            raise PgQuotaUnreadable() from e
         raise PgQuotaError(str(e) or "خواندن سقف پاسارگارد ناموفق بود") from e
 
 
@@ -503,11 +542,17 @@ async def _load_admin_and_role(
     if not expected:
         raise PgQuotaError("ادمین پاسارگارد برای این حساب تنظیم نشده است")
 
+    # Local import, as in the client helpers above: pasarguard imports modules that import this one.
+    from app.services.pasarguard import is_panel_outage
+
     pg = await _quota_pg_client(staff, session=session, client=client)
     admin = None
+    is_silent = False
     try:
         current = await pg.get_current_admin()
-    except Exception:
+    except Exception as exc:
+        is_silent = is_panel_outage(exc)
+        logger.debug("own admin account unreadable admin=%s", expected, exc_info=True)
         current = None
     if isinstance(current, dict) and current:
         got = _admin_username(current)
@@ -520,7 +565,9 @@ async def _load_admin_and_role(
     if not isinstance(admin, dict) or not admin:
         try:
             fetched_admin = await pg.get_admin(expected)
-        except Exception:
+        except Exception as exc:
+            is_silent = is_silent or is_panel_outage(exc)
+            logger.debug("admin lookup failed admin=%s", expected, exc_info=True)
             fetched_admin = None
         if isinstance(fetched_admin, dict) and fetched_admin:
             got = _admin_username(fetched_admin)
@@ -531,6 +578,8 @@ async def _load_admin_and_role(
             if got and got.lower() == expected.lower():
                 admin = fetched_admin
     if not isinstance(admin, dict) or not admin:
+        if is_silent:
+            raise PgQuotaUnreadable()
         raise PgQuotaError(f"ادمین «{expected}» در پاسارگارد یافت نشد")
 
     role: dict | None = admin.get("role") if isinstance(admin.get("role"), dict) else None
@@ -1014,7 +1063,7 @@ async def assert_reseller_can_deliver(
     uname = str(pg_admin_username or "").strip()
     if not uname:
         raise PgQuotaError(
-            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تحویل ممکن نیست"
+            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تحویل ممکن نیست", refusal=QuotaRefusal.NOT_LINKED,
         )
     staff = {
         "role": "reseller",
@@ -1061,7 +1110,7 @@ async def assert_reseller_can_renew(
     uname = str(pg_admin_username or "").strip()
     if not uname:
         raise PgQuotaError(
-            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تمدید ممکن نیست"
+            "ادمین پاسارگارد برای این فروشگاه تنظیم نشده است — تمدید ممکن نیست", refusal=QuotaRefusal.NOT_LINKED,
         )
     staff = {
         "role": "reseller",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from fastapi.responses import RedirectResponse
@@ -13,9 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Ticket
 from app.services.account_hold_guard import customer_hold_open
+from app.services.db_safe import reload_expired
+from app.services.delivery_recovery_policy import is_delivered
+from app.services.orders import DeliveryAttempt
 from app.services.shop_scope import platform_may_review_payment
+from app.services.shop_closing import assert_may_close
 from app.services.staff_audit import actor_from_staff
 from app.services.ticket_scope import staff_ticket_in_scope
+from app.services.undelivered_orders import approved_payment_of, assert_outcome_known, deliver_or_report
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +213,7 @@ async def bulk_delete_users(
             fail += 1
             continue
         try:
+            await assert_may_close(session, uid)
             await notify_account_edit(
                 session,
                 user=user,
@@ -305,6 +311,8 @@ async def _notify_bulk_approved(
     from app.services.reseller_bots import open_notify_bot_for_user
 
     for payment, order in approved:
+        # A later item of the batch may have failed and rolled the session back.
+        await reload_expired(session, payment, order)
         if payment is not None:
             try:
                 await notify_after_settlement(session, payment, order)
@@ -364,18 +372,34 @@ async def _notify_bulk_rejected(
         await asyncio.sleep(0.05)
 
 
+def _receipt_approval(session: AsyncSession, staff: dict, payment: Payment) -> Callable[[DeliveryAttempt], Awaitable[Order | None]]:
+    # Looked up on use, like the other order functions here: the order module imports half the services.
+    from app.services.orders import approve_payment
+
+    actor = actor_from_staff(staff, shop_id=None)
+    return lambda attempt: approve_payment(session, payment, reviewer_tg=0, actor=actor, attempt=attempt)
+
+
+def _paid_delivery(session: AsyncSession, order: Order) -> Callable[[DeliveryAttempt], Awaitable[Order]]:
+    from app.services.orders import fulfill_paid_order
+
+    # Must route renew/addon/reseller_app — deliver_order alone would seal mutation orders without applying.
+    return lambda attempt: fulfill_paid_order(session, order, attempt=attempt)
+
+
+def _manual_approval(session: AsyncSession, order: Order) -> Callable[[DeliveryAttempt], Awaitable[tuple[Order, Payment]]]:
+    from app.services.orders import manual_fulfill_unpaid_order
+
+    return lambda attempt: manual_fulfill_unpaid_order(session, order, note="web bulk approve", attempt=attempt)
+
+
 async def bulk_order_action(
     session: AsyncSession,
     staff: dict,
     order_ids: list[int],
     action: str,
 ) -> tuple[int, int]:
-    from app.services.orders import (
-        approve_payment,
-        cancel_order,
-        manual_fulfill_unpaid_order,
-        reject_order,
-    )
+    from app.services.orders import cancel_order, claim_order_awaiting_approval, reject_order
     from app.services.shop_scope import ShopScopeError, assert_order_in_scope
 
     ids = parse_bulk_ids(order_ids)
@@ -409,6 +433,7 @@ async def bulk_order_action(
             continue
         try:
             if action == "approve":
+                assert_outcome_known(payment)
                 if payment and payment.status == PaymentStatus.PENDING.value:
                     # Mirror single-order approve: pending receipt needs payments perm.
                     if staff.get("role") != "admin":
@@ -416,33 +441,23 @@ async def bulk_order_action(
                         if "payments" not in perms:
                             fail += 1
                             continue
-                    approved_order = await approve_payment(
-                        session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None)
-                    )
+                    approved_order = await deliver_or_report(session, oid, _receipt_approval(session, staff, payment))
                     approved_notices.append((payment, approved_order or order))
                 elif order.status == OrderStatus.PAID.value:
-                    # Must route renew/addon/reseller_app — deliver_order alone
-                    # would seal mutation orders (service_id set) without applying.
-                    from app.services.orders import fulfill_paid_order
-
-                    order = await fulfill_paid_order(session, order)
+                    order = await deliver_or_report(session, oid, _paid_delivery(session, order))
                     approved_notices.append((payment, order))
                 elif order.status in {
                     OrderStatus.PENDING.value,
                     OrderStatus.AWAITING_RECEIPT.value,
                 }:
-                    fulfilled_order, created_payment = await manual_fulfill_unpaid_order(
-                        session, order, note="web bulk approve"
+                    fulfilled_order, created_payment = await deliver_or_report(
+                        session, oid, _manual_approval(session, order)
                     )
                     approved_notices.append((created_payment, fulfilled_order))
                 elif order.status == OrderStatus.AWAITING_APPROVAL.value:
-                    from app.services.orders import fulfill_paid_order
-
-                    # Pending staff approval with no receipt path — mark PAID then fulfill.
-                    if order.status != OrderStatus.PAID.value:
-                        order.status = OrderStatus.PAID.value
-                        await session.flush()
-                    order = await fulfill_paid_order(session, order)
+                    # Pending staff approval with no receipt path — claim it, then fulfill.
+                    order = await claim_order_awaiting_approval(session, order)
+                    order = await deliver_or_report(session, oid, _paid_delivery(session, order))
                     approved_notices.append((payment, order))
                 else:
                     fail += 1
@@ -475,7 +490,7 @@ async def bulk_payment_action(
     payment_ids: list[int],
     action: str,
 ) -> tuple[int, int]:
-    from app.services.orders import approve_payment, reject_payment
+    from app.services.orders import reject_payment
     from app.services.shop_scope import payment_shop_id
 
     ids = parse_bulk_ids(payment_ids)
@@ -493,8 +508,9 @@ async def bulk_payment_action(
             continue
         try:
             if action == "approve":
-                approved_order = await approve_payment(
-                    session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None)
+                approved_order = await deliver_or_report(
+                    session, int(payment.order_id) if payment.order_id else None,
+                    _receipt_approval(session, staff, payment),
                 )
                 approved_notices.append((payment, approved_order or order))
             elif action == "reject":
@@ -539,6 +555,9 @@ async def bulk_retry_delivery(
             fail += 1
             continue
         try:
+            # One tick for a whole page is no decision about a service the panel may already hold.
+            if not is_delivered(order):
+                assert_outcome_known(await approved_payment_of(session, oid))
             await retry_delivery(session, oid)
             ok += 1
         except Exception:

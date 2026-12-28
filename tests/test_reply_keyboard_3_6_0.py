@@ -135,7 +135,7 @@ class ReplyKeyboard360Tests(unittest.TestCase):
         settings = [b.text for row in admin_settings_group_keyboard(GROUPS[-1], ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", reports)
         self.assertIn("🛒 سفارش‌ها", sales)
-        self.assertIn("💾 بکاپ و نگهداری", settings)
+        self.assertIn("💾 بکاپ", settings)
 
     def test_guide_still_removed(self):
         self.assertNotIn("guide", DEFAULT_MENU_ORDER)

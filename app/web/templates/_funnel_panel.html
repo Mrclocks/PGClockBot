@@ -1,8 +1,7 @@
-{# «رفتار کاربر»: from opening the shop to delivery in the last seven days, one bar per step.
-   Expects the counts of funnel_summary as ``funnel``; optional: funnel_details_href, funnel_extra_class. #}
+{# «رفتار کاربر»: from opening the shop to delivery in the last seven days, one bar per step, each as wide as the people it still has.
+   Expects the counts of funnel_summary as ``funnel``, funnel_steps as ``steps`` and biggest_drop as ``drop``; optional: funnel_details_href, funnel_extra_class. #}
 {% from "_icons.html" import icon %}
 {% set funnel = funnel or {} %}
-{% set steps = [('shop_open', 'فروشگاه را باز کرد'), ('plan_view', 'پلن دید'), ('pay_start', 'رفت برای پرداخت'), ('receipt', 'رسید فرستاد'), ('delivered', 'سرویس گرفت')] %}
 {% set first = funnel.get('shop_open', 0) or 0 %}
 {% set done = funnel.get('delivered', 0) or 0 %}
 <section class="card funnel{% if funnel_extra_class %} {{ funnel_extra_class }}{% endif %}" aria-label="رفتار کاربر">
@@ -11,15 +10,11 @@
     {% if funnel_details_href %}<a class="btn btn-sm btn-ghost" href="{{ funnel_details_href }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>{% endif %}
   </div>
   <strong class="home-today-sum">{{ done | num }} <i>خرید</i></strong>
-  <span class="kpi-d flat">{% if first %}{{ (done * 100 / first) | round | int | fa }}٪ کسانی که فروشگاه را باز کردند{% else %}هنوز کسی فروشگاه را باز نکرده است.{% endif %}</span>
+  <span class="kpi-d flat">{% if first %}{{ (done * 100 / first) | round | int | fa }}٪ کسانی که فروشگاه را باز کردند{% elif not done %}هنوز کسی فروشگاه را باز نکرده است.{% endif %}</span>
   <ol class="funnel-steps">
-    {%- for key, label in steps %}
-    {%- set count = funnel.get(key, 0) or 0 %}
-    {%- set share = ((count * 100 / first) | round | int) if first else 0 %}
-    <li>
-      <span class="funnel-line"><span>{{ label }}</span><b>{{ count | num }}</b></span>
-      <svg class="funnel-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="funnel-track" width="100" height="8"/><rect class="funnel-fill" x="{{ 100 - ([share, 100] | min) }}" width="{{ [share, 100] | min }}" height="8"/></svg>
-    </li>
+    {%- for step in steps %}
+    <li style="--share: {{ step.share }}; --at: {{ loop.index0 }}"><span>{{ step.label }}</span><b>{{ step.count | num }}</b></li>
     {%- endfor %}
   </ol>
+  {% if drop %}<p class="funnel-drop">بیشترین ریزش: از «{{ drop.before }}» تا «{{ drop.after }}»، {{ drop.lost | num }} نفر</p>{% endif %}
 </section>

@@ -16,6 +16,7 @@ from app.api.miniapp_pages import _no_store, _owned_service_or_404, _require_com
 from app.db.models import UserService
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
+from app.services.emergency_notices import remove_staff_cards
 from app.services.notifications import notify_service_emergency
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
 from app.services.service_emergency import STATUS_APPLIED, EmergencyError, desk_policy, request_emergency, shows_button
@@ -60,6 +61,9 @@ async def _alert_staff(session: AsyncSession, user, row) -> None:
         return
     try:
         await notify_service_emergency(bot, session, row)
+        # An admin may have decided while the alert was still going out to the others.
+        await session.refresh(row)
+        await remove_staff_cards(session, row, bot=bot)
     except (TelegramAPIError, OSError):
         logger.warning("emergency staff alert failed request=%s", row.id, exc_info=True)
     finally:

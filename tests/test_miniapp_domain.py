@@ -8,11 +8,13 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.services import service_control, ssl_certs
+from app.services.state_cards import certificate_card
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "pgclockbot-ctl"
@@ -249,7 +251,9 @@ class DomainsPageTests(unittest.TestCase):
         request = SimpleNamespace(query_params={}, url=SimpleNamespace(path="/settings"), state=SimpleNamespace())
         base = {"progress": None, "running": False, "certbot": True, "pending_domain": "", "pending_email": "",
                 "pending_miniapp_domain": "", "miniapp_domain": "", "public_miniapp": "", "has_cert": False}
-        return templates.env.get_template("_settings_ssl.html").render(request=request, ssl={**base, **st})
+        status = {**base, **st}
+        card = certificate_card(status, datetime.now(timezone.utc))
+        return templates.env.get_template("_settings_ssl.html").render(request=request, ssl=status, card=card)
 
     def test_mini_app_card_shows_its_domain_and_address(self) -> None:
         html = self.render({"domain": "panel.example.com", "miniapp_domain": "app.example.com",

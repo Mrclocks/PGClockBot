@@ -57,10 +57,15 @@ from app.services.payment_voids import offers_void
 from app.services.db_safe import rollback_quiet
 from app.services.deposit_ledger import DepositError
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
+from app.services.delivery import send_delivery_to_user
+from app.services.delivery_failures import note_delivery_send_failure
 from app.services.redact import user_safe_error
+from app.services.undelivered_orders import assert_outcome_known, deliver_or_report
 from app.services.subscription_lookup import link_token
 from app.services.representative_desk import sub_representative_links
-from app.services.representative_rights import children_switch_state
+from app.services.owner_package_change import may_have_package
+from app.services.shop_payg_prices import FirstPrices, may_have_prices
+from app.services.reseller_plan_payg import is_payg_plan
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
@@ -71,6 +76,7 @@ from app.services.user_services_rich import service_snapshot_rich
 from app.services.users_quick import quick_renew_target, quick_renew_user
 from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
+from app.services.payg_cap_state import is_cut_by_cap
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
@@ -80,6 +86,7 @@ from app.services.bot_user_admin import (
     service_snapshot,
     snapshot_telegram_lines,
 )
+from app.services.reseller_app_notices import remove_review_cards
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
@@ -87,6 +94,7 @@ from app.services.reseller_application_notify import (
     tell_applicant_rejected,
 )
 from app.services.service_hold_guard import held_service_ids
+from app.services.shop_closing import assert_may_close, handed_over_note
 from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.deposit_review_bot import send_order_review
 from app.bot.handlers.receipt_reject import offer_reasons
@@ -477,6 +485,18 @@ async def adm_order_view(callback: CallbackQuery, session: AsyncSession, db_user
     if callback.message:
         await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
+async def _send_approved_delivery(session: AsyncSession, bot, payment: Payment, order: Order) -> None:
+    """Send the delivered service to its buyer; a failed send is listed for a resend."""
+    user = await session.get(BotUser, payment.user_id)
+    if user is None:
+        return
+    try:
+        await send_delivery_to_user(bot, user.telegram_id, session, payment, order)
+    except Exception as exc:
+        logger.warning("approved order send failed order=%s", order.id, exc_info=True)
+        await note_delivery_send_failure(session, order=order, payment=payment, error=str(exc))
+
+
 async def _approve_order_bot(
     session: AsyncSession, order: Order, bot, *, reviewer_tg: int = 0
 ) -> str:
@@ -487,58 +507,24 @@ async def _approve_order_bot(
     ).scalar_one_or_none()
     if order.status == OrderStatus.DELIVERED.value:
         return "قبلاً تحویل شده"
-    delivered = None
+    assert_outcome_known(pay)
+    order_id = int(order.id)
     if pay and pay.status == PaymentStatus.PENDING.value:
-        delivered = await approve_payment(session, pay, reviewer_tg=reviewer_tg, bot=bot)
-        try:
-            from app.services.delivery import send_delivery_to_user
-
-            user = await session.get(BotUser, pay.user_id)
-            if user:
-                await send_delivery_to_user(
-                    bot, user.telegram_id, session, pay, delivered or order
-                )
-        except Exception as send_exc:
-            try:
-                from app.services.delivery_failures import note_delivery_send_failure
-
-                await note_delivery_send_failure(
-                    session,
-                    order=delivered or order,
-                    payment=pay,
-                    error=str(send_exc),
-                )
-            except Exception:
-                logger.debug("_approve_order_bot: ignored failure", exc_info=True)
+        delivered = await deliver_or_report(
+            session, order_id,
+            lambda attempt: approve_payment(session, pay, reviewer_tg=reviewer_tg, bot=bot, attempt=attempt),
+            bot=bot,
+        )
         msg = "سفارش تأیید و تحویل شد"
-    elif order.status == OrderStatus.PAID.value or (
-        pay and pay.status == PaymentStatus.APPROVED.value and order.status != OrderStatus.DELIVERED.value
-    ):
-        delivered = await fulfill_paid_order(session, order)
-        if pay:
-            try:
-                from app.services.delivery import send_delivery_to_user
-
-                user = await session.get(BotUser, pay.user_id)
-                if user:
-                    await send_delivery_to_user(
-                        bot, user.telegram_id, session, pay, delivered
-                    )
-            except Exception as send_exc:
-                try:
-                    from app.services.delivery_failures import note_delivery_send_failure
-
-                    await note_delivery_send_failure(
-                        session,
-                        order=delivered or order,
-                        payment=pay,
-                        error=str(send_exc),
-                    )
-                except Exception:
-                    logger.debug("_approve_order_bot: ignored failure", exc_info=True)
+    elif order.status == OrderStatus.PAID.value or (pay and pay.status == PaymentStatus.APPROVED.value):
+        delivered = await deliver_or_report(
+            session, order_id, lambda attempt: fulfill_paid_order(session, order, attempt=attempt), bot=bot,
+        )
         msg = "سفارش تحویل شد"
     else:
         raise ValueError("این سفارش هنوز رسید پرداخت ندارد و قابل تأیید نیست")
+    if pay:
+        await _send_approved_delivery(session, bot, pay, delivered or order)
 
     try:
         from app.services.notifications import notify_new_subscription
@@ -1415,7 +1401,7 @@ async def adm_users_service_renew(
         if plan is None:
             await callback.answer("پلن این سرویس مشخص نیست؛ از وب‌پنل تمدید کنید", show_alert=True)
             return
-        await admin_renew_service(session, svc, plan=plan, reset_traffic=True)
+        await admin_renew_service(session, svc, plan=plan)
         snap = await service_snapshot(session, svc)
     except ValueError as e:
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
@@ -2083,14 +2069,15 @@ async def adm_users_delete_reason(
         await _outcome_on_card(message, state, session, user, "⚠️ حذف ادمین مجاز نیست.")
         return
 
-    await notify_account_edit(
-        session,
-        user=user,
-        event="user_delete",
-        reason=reason,
-        actor=db_user.username or db_user.full_name or "ادمین ربات",
-    )
     try:
+        await assert_may_close(session, user_id)
+        await notify_account_edit(
+            session,
+            user=user,
+            event="user_delete",
+            reason=reason,
+            actor=db_user.username or db_user.full_name or "ادمین ربات",
+        )
         info = await delete_bot_user(
             session,
             user_id,
@@ -2107,7 +2094,7 @@ async def adm_users_delete_reason(
     await _outcome_back_to_users(
         message, state, session,
         f"🗑 کاربر <code>{info.get('telegram_id')}</code> ({html.escape(str(info.get('name') or '—'))}) "
-        f"حذف شد.\nعلت: {html.escape(reason)}",
+        "\n".join(filter(None, (f"حذف شد.\nعلت: {html.escape(reason)}", handed_over_note(info)))),
     )
 
 @router.callback_query(F.data.startswith("adm:users:unres:"))
@@ -2138,7 +2125,8 @@ async def adm_users_unreseller_ask(
             state,
             prompt=(
                 f"علت حذف نمایندگی کاربر <code>{user.telegram_id}</code> را بنویسید "
-                "(برای خود کاربر ارسال می‌شود):\n\nبرای لغو: انصراف"
+                "(برای خود کاربر ارسال می‌شود).\n\n"
+                "مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش).\n\nبرای لغو: انصراف"
             ),
             cancel_code="adm_usr",
             return_to=f"adm:users:view:{user_id}",
@@ -2211,7 +2199,7 @@ async def adm_users_unreseller_reason(
     else:
         notified = await notify_reseller_revoked(int(info["telegram_id"]), reason)
     note = "پیام علت ارسال شد ✅" if notified else "پیام تلگرام ارسال نشد ⚠️"
-    status = f"🤝 نمایندگی حذف شد.\nعلت: {html.escape(reason)}\n{note}"
+    status = "\n".join(filter(None, (f"🤝 نمایندگی حذف شد.\nعلت: {html.escape(reason)}", handed_over_note(info), note)))
     if user:
         await _outcome_on_card(message, state, session, user, status)
     else:
@@ -2379,7 +2367,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
     active = "فعال" if (profile and profile.is_active) else "غیرفعال"
     suspended = ""
     if profile and profile.billing_suspended_at:
-        suspended = "\nوضعیت PAYG: <b>مسدود</b>"
+        suspended = f"\nوضعیت پلن مصرفی: <b>مسدود</b> ({'سقف مصرف خودش' if is_cut_by_cap(profile) else 'موجودی صفر'})"
     bot_uname = f"@{profile.bot_username}" if profile and profile.bot_username else "—"
     tag_line = bot_tag_button_label(effective_color_tag(user))
     text = (
@@ -2402,9 +2390,11 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         has_shop_services=int(shop_svc_count) > 0,
         color_tag=effective_color_tag(user),
         oversell=_oversell_button_state(profile),
-        children=await children_switch_state(session, profile),
         pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
         child_principal_id=child.principal_id if child else None,
+        own_prices=profile is not None and may_have_prices(profile),
+        is_payg=profile is not None and is_payg(profile),
+        has_package=child is None and may_have_package(profile),
     )
     return text, markup
 
@@ -3009,9 +2999,23 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
             callback.message,
             text,
             reply_markup=with_inline_back(
-                kb.reseller_app_review(app.id, allow_approve=not pending_pay), None, RESELLER_APPS_LIST
+                kb.reseller_app_review(
+                    app.id, allow_approve=not pending_pay, own_prices=plan is not None and is_payg_plan(plan)
+                ), None, RESELLER_APPS_LIST
             ),
         )
+
+async def _finish_resapp(callback: CallbackQuery, session: AsyncSession, app_id: int, outcome: str) -> None:
+    """Say the outcome, remove the request's notices, and show it on the review screen when tapped there."""
+    try:
+        await callback.answer(outcome, show_alert=True)
+    except TelegramAPIError:
+        # Provisioning can outlive the tap; the decision is saved, so its cards still go.
+        logger.warning("application outcome alert not shown app_id=%s", app_id, exc_info=True)
+    removed = await remove_review_cards(session, app_id, outcome, bot=callback.bot)
+    message = callback.message
+    if message is not None and (message.chat.id, message.message_id) not in removed:
+        await safe_edit_text(message, outcome, reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST))
 
 @router.callback_query(F.data.startswith("adm:resapp:ok:"))
 @require_bot_owner_handler
@@ -3020,13 +3024,21 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
+    await approve_resapp(callback, session, db_user, int(callback.data.split(":")[-1]))
+
+
+async def approve_resapp(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, app_id: int,
+    *, first_prices: FirstPrices | None = None,
+) -> None:
+    """Approve a request, tell the applicant and close its cards; the caller checked who may."""
     from app.services.resellers import (
         approve_application,
         get_application,
         get_reseller_panel_base_url,
     )
 
-    app = await get_application(session, int(callback.data.split(":")[-1]))
+    app = await get_application(session, app_id)
     if not app:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
@@ -3036,17 +3048,14 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
             app,
             reviewer_tg=db_user.telegram_id,
             panel_base_url=await get_reseller_panel_base_url(session),
+            first_prices=first_prices,
         )
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     delivered = await tell_applicant_approved(session, app.user_id, creds, bot=callback.bot)
-    await callback.answer("تأیید شد ✅", show_alert=True)
-    if callback.message:
-        await callback.message.edit_text(
-            f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}",
-            reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
-        )
+    outcome = f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}"
+    await _finish_resapp(callback, session, int(app.id), outcome)
 
 @router.callback_query(F.data.startswith("adm:resapp:no:"))
 @require_bot_owner_handler
@@ -3067,12 +3076,8 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=callback.bot)
-    await callback.answer(feedback.REJECTED, show_alert=True)
-    if callback.message:
-        await callback.message.edit_text(
-            f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip(),
-            reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
-        )
+    outcome = f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip()
+    await _finish_resapp(callback, session, int(app.id), outcome)
 
 @router.message(AdminStates.make_reseller)
 @require_bot_owner_handler

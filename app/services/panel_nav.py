@@ -9,7 +9,7 @@ state and unread dots the sidebar shows.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.services.org_principals import DEPTH_TWO
@@ -48,6 +48,9 @@ BROADCAST_KEY = "broadcast"
 BROADCAST_HREFS: tuple[str, ...] = ("/broadcast", "/shop-broadcast")
 # Campaigns were merged into group messages: their page lights the group-message entry, not «بازاریابی».
 CAMPAIGNS_HREF = "/campaigns"
+TRIAL_USERS_HREF = "/trial-users"
+# The group reset of trial users opens from their page; its address is from when it was one of the tools.
+RETRIAL_HREF = "/tools/retrial"
 TOOLS_KEY = "tools"
 # The tools entry opens the list of the «ابزار و پاکسازی» area (app/api/tools_pages.py); its pages light it too.
 TOOLS_LIST_HREF = "/tools"
@@ -198,6 +201,10 @@ class _ItemSpec:
     short: str = ""
 
 
+# What a representative offers its sub-representatives.
+CHILD_PLANS_HREF = "/resellers/child-plans"
+
+
 def _starts(*prefixes: str) -> ActiveRule:
     return lambda loc: any(loc.path.startswith(p) for p in prefixes)
 
@@ -246,7 +253,7 @@ def _shop_settings_rule(v: NavViewer) -> bool:
     return not v.is_owner and "shop_settings" in v.perms
 
 
-_DASHBOARD = _ItemSpec("home", "امروز", "/home", "home", lambda v: True, _exact("/home"))
+_DASHBOARD = _ItemSpec("home", "خانه", "/home", "home", lambda v: True, _exact("/home"))
 _INBOX = _ItemSpec("inbox", "مرکز اقدام", "/inbox", "inbox", lambda v: True, _starts("/inbox"), DOT_INBOX)
 
 # Placeholder: visibility comes from tools_nav (see _tools_item).
@@ -267,7 +274,7 @@ _SYSTEM_OWNER: tuple[_ItemSpec, ...] = (
 _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
     _DASHBOARD,
     _INBOX,
-    _ItemSpec("account", "حساب و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
+    _ItemSpec("account", "رمز و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
     _ItemSpec("pg_tickets", "پشتیبانی", "/tickets", "ticket", lambda v: v.is_pg_staff, _starts("/tickets"), DOT_TICKETS),
     _TOOLS,
     _STAFF_ACTIONS,
@@ -281,14 +288,14 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("users", "کاربران ربات", "/users", "users", _owner, _starts("/users"), short="کاربران"),
     _ItemSpec("customers", "مشتریان", "/users", "users",
               lambda v: not v.is_owner and "dashboard" in v.perms, _starts("/users")),
-    _ItemSpec("my_resellers", "نمایندگان من", "/resellers", "resellers",
+    _ItemSpec("my_resellers", "زیرمجموعه‌ها", "/resellers", "resellers",
               lambda v: not v.is_owner and v.can_add_representative, _resellers_page),
     _ItemSpec("resellers", "نمایندگان", "/resellers", "resellers",
               lambda v: v.is_owner and v.can_manage_representatives, _resellers_page),
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations", "/emergency", "/reservations",
                       "/receipt-reasons", "/trust", "/deposits"), DOT_CANCEL),
-    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans")),
+    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans", CHILD_PLANS_HREF)),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
               lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets", "/outage-reports"), DOT_TICKETS),
     # A shop's staff with only the outage permission still reach «پشتیبانی», on its outage tab.
@@ -327,6 +334,9 @@ def _items(specs: Iterable[_ItemSpec], viewer: NavViewer, loc: NavLocation) -> l
                 items.append(item)
         elif spec.visible(viewer):
             items.append(NavItem(spec.key, spec.label, spec.href, spec.icon, bool(spec.active(loc)), spec.dot, spec.short))
+    if loc.path.startswith(CHILD_PLANS_HREF) and any(item.key == "plans" for item in items):
+        # A tab of «پلن‌ها»; only a representative without that page finds it under «زیرمجموعه‌ها».
+        items = [replace(item, active=False) if item.key == "my_resellers" else item for item in items]
     return items
 
 
@@ -347,7 +357,7 @@ def _marketing_item(spec: _ItemSpec, viewer: NavViewer, loc: NavLocation) -> Nav
     if not hrefs:
         return None
     paths = (MARKETING_LIST_HREF, *(href.split("?")[0] for href in hrefs))
-    active = any(loc.path.startswith(path) for path in paths)
+    active = any(loc.path.startswith(path) for path in paths) or (TRIAL_USERS_HREF in hrefs and loc.path.startswith(RETRIAL_HREF))
     return NavItem(spec.key, spec.label, MARKETING_LIST_HREF, spec.icon, active)
 
 
@@ -355,7 +365,7 @@ def _tools_item(spec: _ItemSpec, viewer: NavViewer, loc: NavLocation) -> NavItem
     """One entry for the «ابزار و پاکسازی» area when the viewer may open at least one of its tools."""
     if not viewer.tool_links:
         return None
-    active = loc.path.startswith(TOOLS_ACTIVE_PREFIXES)
+    active = loc.path.startswith(TOOLS_ACTIVE_PREFIXES) and not loc.path.startswith(RETRIAL_HREF)
     return NavItem(spec.key, spec.label, spec.href, spec.icon, active, short=spec.short)
 
 
@@ -436,27 +446,6 @@ def dock_choices() -> tuple[DockChoice, ...]:
 _ALL_SPECS: dict[str, _ItemSpec] = {
     s.key: s for s in (*_SYSTEM_OWNER, *_SYSTEM_STAFF, *_SHOP_ITEMS, *_PG_ITEMS) if s.key not in _DYNAMIC_ITEMS
 }
-
-# Mini App «پنل وب» shortcuts in display order: (id the Mini App script knows, registry key).
-MINIAPP_OWNER_SHORTCUTS: tuple[tuple[str, str], ...] = (
-    ("resellers", "resellers"),
-    ("finance", "finance"),
-    ("users", "users"),
-    ("tickets", "tickets"),
-    ("dashboard", "shop_overview"),
-)
-MINIAPP_RESELLER_SHORTCUTS: tuple[tuple[str, str], ...] = (
-    ("home", "home"),
-    ("finance", "finance"),
-    ("tickets", "tickets"),
-    ("shop", "shop_settings"),
-)
-
-
-def miniapp_shortcuts(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
-    """Shortcut links with the sidebar's own labels and paths."""
-    return [{"id": link_id, "label": _ALL_SPECS[key].label, "path": _ALL_SPECS[key].href} for link_id, key in pairs]
-
 
 def sidebar_for_template(
     staff: Mapping[str, Any] | None,

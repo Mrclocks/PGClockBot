@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu %}
-{% from "_ds.html" import ds_fragment_modal %}
+{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu, page_links %}
+{% from "_ds.html" import ds_fragment_modal, ds_switch %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
+{#- For a representative these are the subscriptions of their customers, a tab of «مشتری‌ها» (nav_areas.py). -#}
+{% set in_shop = (nav|default({})).has_subscriptions %}
+{% set has_people = (nav|default({})).has_people %}
+{% set noun = 'اشتراک' if in_shop else 'کاربر' %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
 data-modal-open="modal-pg-user-edit"
@@ -14,34 +19,33 @@ data-modal-open="modal-pg-user-edit"
   data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
   data-groups="{{ gids|join(',') }}"
 {%- endmacro %}
-{% block title %}کاربران پاسارگارد{% endblock %}
+{% block title %}{{ 'اشتراک‌ها' if in_shop else 'کاربران پاسارگارد' }}{% endblock %}
 {#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
    ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
 {% macro server_sort(code, label, direction, order) -%}
-{%- if sort_href is defined -%}
+{%- if sort_href -%}
 data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == code %}aria-sort="{{ direction }}" {% endif %}
 {%- endif -%}
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 {% block content %}
-{% call(slot) page_header('user', 'پاسارگارد', 'pg', help='pg-users', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, own_search=true) %}
+{% call(slot) page_header('users' if in_shop else 'user', nav.customers_title if in_shop else 'پاسارگارد', 'brand' if in_shop else 'pg', back=none if in_shop else (nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('ساخت کاربر') }}</button>
-  {%- elif slot == 'more' and can_run_bulk %}
-  <a class="btn btn-ghost" href="/pg/users/bulk">{{ icon('sliders', 'more-ico') }}عملیات گروهی</a>
+  <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('اشتراک جدید' if in_shop else 'ساخت کاربر') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{% if in_shop %}{{ nav_tabs(nav.customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}{% else %}{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}{% endif %}
+{% if can_run_bulk %}{{ page_links([{'label': 'عملیات گروهی', 'icon': 'sliders', 'href': '/pg/users/bulk'}]) }}{% endif %}
 <div class="card card-flush">
   <form method="get" action="/pg/users" class="search-bar">
     {% for name, value in [('status', query.status), ('group', query.group), ('admin', query.admin), ('sort', query.sort if query.sort != 'n' else '')] if value %}
     <input type="hidden" name="{{ name }}" value="{{ value }}" />
     {% endfor %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام کاربری…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="{{ 'نام مشتری یا اشتراک…' if in_shop else 'نام کاربری یا مشتری…' if has_people else 'نام کاربری…' }}" autocomplete="off" />
     </label>
     {{ search_submit() }}
-    {{ filter_menu([{'title': 'وضعیت', 'options': status_tabs}], 'وضعیت کاربران') }}
+    {{ filter_menu([{'title': 'وضعیت', 'options': status_tabs}], 'وضعیت ' ~ ('اشتراک‌ها' if in_shop else 'کاربران')) }}
     <button type="button" class="search-tool" aria-label="گروه و ادمین مالک" title="گروه و ادمین مالک" data-modal-open="modal-pg-user-filter"
       data-modal-load="{{ query.href() | replace('/pg/users', '/pg/users/filter', 1) }}" data-modal-load-target="modal-pg-user-filter-body">{{ icon('sliders') }}</button>
   </form>
@@ -56,34 +60,36 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% if load_err and not users %}
   {{ load_failed(load_err, query.href()) }}
   {% elif not users %}
-  {{ empty_state('کاربری با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز کاربری نیست.', 'users') }}
+  {{ empty_state(noun ~ 'ی نیست که تا ' ~ (ending_days | fa) ~ ' روز دیگر تمام شود.' if query.status == 'ending' and not (query.q or query.is_narrowed) else noun ~ 'ی با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز ' ~ noun ~ 'ی نیست.', 'users', undo_label=('نمایش همه' if (query.q or query.status or query.is_narrowed) else none), undo_href='/pg/users') }}
   {% else %}
   {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}
   {{ table_bulk_bar('/pg/users/bulk-action', [
-    {'key': 'disable', 'label': 'غیرفعال', 'class': 'btn-ghost', 'confirm': '{n} کاربر غیرفعال شوند؟', 'confirm_title': 'غیرفعال‌سازی گروهی', 'confirm_label': 'غیرفعال', 'warn': true, 'reason': true, 'reason_label': 'علت غیرفعال‌سازی'},
-    {'key': 'enable', 'label': 'فعال', 'confirm': '{n} کاربر فعال شوند؟', 'confirm_title': 'فعال‌سازی گروهی', 'confirm_label': 'فعال', 'reason': true, 'reason_label': 'علت فعال‌سازی'},
-    {'key': 'reset', 'label': 'ریست', 'confirm': 'مصرف {n} کاربر ریست شود؟', 'confirm_title': 'ریست گروهی', 'confirm_label': 'ریست', 'warn': true, 'reason': true, 'reason_label': 'علت ریست مصرف'},
-    {'key': 'revoke', 'label': 'ابطال ساب', 'confirm': 'سابسکرایب {n} کاربر ابطال شود؟', 'confirm_title': 'ابطال گروهی', 'confirm_label': 'ابطال', 'warn': true, 'reason': true, 'reason_label': 'علت ابطال اشتراک'},
-    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} کاربر پاسارگارد حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true, 'reason': true, 'reason_label': 'علت حذف'},
+    {'key': 'disable', 'label': 'غیرفعال', 'class': 'btn-ghost', 'confirm': '{n} ' ~ noun ~ ' غیرفعال شوند؟', 'confirm_title': 'غیرفعال‌سازی گروهی', 'confirm_label': 'غیرفعال', 'warn': true, 'reason': true, 'reason_label': 'علت غیرفعال‌سازی'},
+    {'key': 'enable', 'label': 'فعال', 'confirm': '{n} ' ~ noun ~ ' فعال شوند؟', 'confirm_title': 'فعال‌سازی گروهی', 'confirm_label': 'فعال', 'reason': true, 'reason_label': 'علت فعال‌سازی'},
+    {'key': 'reset', 'label': 'ریست', 'confirm': 'مصرف {n} ' ~ noun ~ ' ریست شود؟', 'confirm_title': 'ریست گروهی', 'confirm_label': 'ریست', 'warn': true, 'reason': true, 'reason_label': 'علت ریست مصرف'},
+    {'key': 'revoke', 'label': 'ابطال ساب', 'confirm': 'لینک {n} ' ~ noun ~ ' ابطال شود؟', 'confirm_title': 'ابطال گروهی', 'confirm_label': 'ابطال', 'warn': true, 'reason': true, 'reason_label': 'علت ابطال اشتراک'},
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} ' ~ noun ~ ' حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true, 'reason': true, 'reason_label': 'علت حذف'},
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-tap" data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
+  <table class="table-compact table-list-sm li-tap"{% if in_shop %} data-item-list{% endif %} data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
     <thead>
       <tr>
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{{ table_select_head() }}{% endif %}
-        <th {{ server_sort('a', 'نام', 'ascending', 3) }}>نام کاربری</th>
+        <th {{ server_sort('a', 'نام اشتراک' if in_shop else 'نام', 'ascending', 3) }}>{{ 'مشتری' if in_shop else 'نام کاربری' }}</th>
         <th data-sort-type="text">وضعیت</th>
         <th {{ server_sort('u', 'بیشترین مصرف', 'descending', 2) }}>حجم</th>
         <th class="col-hide-sm" {{ server_sort('e', 'زودترین انقضا', 'ascending', 1) }}>انقضا</th>
-                {% if is_admin %}<th class="col-hide-sm" data-sort-type="text">ادمین مالک</th>{% endif %}
+        {% if has_people %}<th class="col-hide-sm" data-sort-type="text">{{ 'نام اشتراک' if in_shop else 'مشتری' }}</th>{% endif %}
+        {% if is_admin %}<th class="col-hide-sm" data-sort-type="text">ادمین مالک</th>{% endif %}
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ users | length | num }} کاربر</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ users | length | num }} {{ noun }}</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for u in users %}
       {% set uid = u.get('id') %}
+      {% set customer = customers.get((u.get('username') or '') | trim | lower) %}
       {% set disabled = u.get('status') == 'disabled' or u.get('is_disabled') or u.get('disabled') %}
       {% set sub = u.get('_sub_url') or '' %}
       {% set days_left = u.get('_days_left') %}
@@ -98,13 +104,17 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
-        <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}">
-          {%- if can_modify and uid -%}
+        {#- A shop knows people, not usernames: the row carries the customer's name, and the username follows it. #}
+        {% set by_name = in_shop and customer %}
+        <td class="{{ '' if by_name else 'mono ' }}li-title" data-sort-value="{{ u.get('username') or '' }}">
+          {%- if by_name -%}
+          {{ user_card_link(customer.user_id, customer.name, 'subscriptions', title=true, context='اشتراک ' ~ (u.get('username') or '')) }}
+          {%- elif can_modify and uid -%}
           <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ u.get('username') or uid }}" {{ edit_opener(u, uid, gids) }}>{{ u.get('username') or '—' }}</button>
           {%- else -%}
           <bdi dir="ltr">{{ u.get('username') or '—' }}</bdi>
           {%- endif -%}
-          {{ person_tag((person_tags or {}).get((u.get('username') or '') | lower)) }}
+          {% if customer %}{{ person_tag(customer.marks) }}{% endif %}
         </td>
         <td class="li-badge" data-sort-value="{{ '0' if disabled else '1' }}">
           {% if disabled %}
@@ -117,18 +127,32 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% endif %}
         </td>
         <td class="mono reseller-quota-cell li-sub" data-sort-value="{{ u.get('used_traffic') if u.get('used_traffic') is not none else '' }}">
+          {% if by_name %}{% if customer.count_text %}<span class="li-only">{{ customer.count_text }}</span>{% endif %}<span class="li-only"><bdi dir="ltr">{{ u.get('username') }}</bdi></span>{% endif %}
           <span class="byte-size reseller-quota-line">
           {% if u.get('data_limit') %}
             {{ (u.get('used_traffic') or 0) | bytes_ratio(u.get('data_limit')) }}
           {% elif u.get('used_traffic') is not none %}
             {{ u.get('used_traffic') | bytes }}
           {% endif %}
-          </span>
+          </span>{% if customer and not in_shop %}<span class="li-only" dir="auto">{{ customer.name }}</span>{% endif %}
         </td>
         <td class="mono muted col-hide-sm li-value" data-sort-value="{{ days_left if days_left is not none else 9999 }}">
           <span class="li-only">{% if days_left is not none %}{% if days_left > 0 %}{{ days_left | fa }} روز{% endif %}{% elif u.get('status') != 'on_hold' %}بدون پایان{% endif %}</span><span class="li-hide">
           {% if u.get('_expire_text') %}{{ u.get('_expire_text') | fa }}{% elif u.get('expire') %}{{ u.get('expire') | expire }}{% elif u.get('expire_date') %}{{ u.get('expire_date') | expire }}{% endif %}</span>
         </td>
+        {% if in_shop %}
+        <td class="col-hide-sm mono">{% if customer %}<bdi dir="ltr">{{ u.get('username') }}</bdi>{% endif %}</td>
+        {% elif has_people %}
+        <td class="col-hide-sm" data-sort-value="{{ customer.name if customer else '' }}">
+          {%- if customer and customer.is_own -%}
+          {{ user_card_link(customer.user_id, customer.name, 'subscriptions', context='اشتراک ' ~ (u.get('username') or '')) }}
+          {%- elif customer -%}
+          <span dir="auto">{{ customer.name }}</span>
+          {%- else -%}
+          <span class="muted">وصل نیست</span>
+          {%- endif -%}
+        </td>
+        {% endif %}
         {% if is_admin %}
         {% set adm = u.get('admin') %}
         {% set adm_name = adm.get('username') if adm is mapping else (adm or u.get('owner_username') or '') %}
@@ -138,6 +162,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         {% endif %}
         <td class="col-actions">
           {% call row_actions() %}
+            {% if can_modify and uid and u.get('_can_renew') %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-renew"
+              data-modal-load="/pg/users/{{ uid }}/renew" data-modal-load-target="modal-pg-user-renew-body">{{ icon('refresh', 'btn-ico') }}تمدید</button>
+            {% endif %}
             {% if uid %}
             <button type="button" class="btn btn-ghost btn-sm"
               data-modal-open="modal-pg-user-link"
@@ -148,6 +176,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
             {% if can_modify and uid %}
             <button type="button" class="btn btn-ghost btn-sm" {{ edit_opener(u, uid, gids) }}>{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
+            {% if uid and (u.get('username') or '') | trim | lower in linkable %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-customer"
+              data-modal-load="/pg/users/{{ uid }}/customer" data-modal-load-target="modal-pg-user-customer-body">{{ icon('user', 'btn-ico') }}وصل به مشتری</button>
+            {% endif %}
             {% if can_see_devices and uid %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-devices"
               data-modal-load="/pg/users/{{ uid }}/devices" data-modal-load-target="modal-pg-user-devices-body">{{ icon('device', 'btn-ico') }}دستگاه‌ها</button>
@@ -157,19 +189,19 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-modal-load="/pg/users/{{ uid }}/owner" data-modal-load-target="modal-pg-user-owner-body">{{ icon('reseller', 'btn-ico') }}تغییر مالک</button>
             {% endif %}
             {% if can_disable and not disabled and uid %}
-            <form method="post" action="/pg/users/{{ uid }}/disable" data-confirm-reason="1" data-confirm-reason-label="علت غیرفعال‌سازی" data-confirm-reason-name="reason" data-confirm="این کاربر غیرفعال شود؟" data-confirm-title="غیرفعال‌سازی" data-confirm-warn="1" data-confirm-label="غیرفعال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}غیرفعال</button></form>
+            <form method="post" action="/pg/users/{{ uid }}/disable" data-confirm-reason="1" data-confirm-reason-label="علت غیرفعال‌سازی" data-confirm-reason-name="reason" data-confirm="این {{ noun }} غیرفعال شود؟" data-confirm-title="غیرفعال‌سازی" data-confirm-warn="1" data-confirm-label="غیرفعال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}غیرفعال</button></form>
             {% endif %}
             {% if can_enable and disabled and uid %}
-            <form method="post" action="/pg/users/{{ uid }}/enable" data-confirm-reason="1" data-confirm-reason-label="علت فعال‌سازی" data-confirm-reason-name="reason" data-confirm="این کاربر فعال شود؟" data-confirm-title="فعال‌سازی" data-confirm-label="فعال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}فعال</button></form>
+            <form method="post" action="/pg/users/{{ uid }}/enable" data-confirm-reason="1" data-confirm-reason-label="علت فعال‌سازی" data-confirm-reason-name="reason" data-confirm="این {{ noun }} فعال شود؟" data-confirm-title="فعال‌سازی" data-confirm-label="فعال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}فعال</button></form>
             {% endif %}
             {% if can_reset and uid %}
-            <form method="post" action="/pg/users/{{ uid }}/reset" data-confirm-reason="1" data-confirm-reason-label="علت ریست مصرف" data-confirm-reason-name="reason" data-confirm="مصرف این کاربر ریست شود؟{% if payg_rates and payg_rates.reset_note %} {{ payg_rates.reset_note }}.{% endif %}" data-confirm-title="ریست مصرف" data-confirm-warn="1" data-confirm-label="ریست"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('refresh', 'btn-ico') }}ریست</button></form>
+            <form method="post" action="/pg/users/{{ uid }}/reset" data-confirm-reason="1" data-confirm-reason-label="علت ریست مصرف" data-confirm-reason-name="reason" data-confirm="مصرف این {{ noun }} ریست شود؟{% if payg_rates and payg_rates.reset_note %} {{ payg_rates.reset_note }}.{% endif %}" data-confirm-title="ریست مصرف" data-confirm-warn="1" data-confirm-label="ریست"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('refresh', 'btn-ico') }}ریست</button></form>
             {% endif %}
             {% if can_revoke and uid %}
             <form method="post" action="/pg/users/{{ uid }}/revoke" data-confirm-reason="1" data-confirm-reason-label="علت ابطال اشتراک" data-confirm-reason-name="reason" data-confirm="سابسکرایب ابطال شود؟" data-confirm-title="ابطال سابسکرایب" data-confirm-warn="1" data-confirm-label="ابطال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}ابطال ساب</button></form>
             {% endif %}
             {% if can_delete and uid %}
-            <form method="post" action="/pg/users/{{ uid }}/delete" data-confirm-reason="1" data-confirm-reason-label="علت حذف کاربر" data-confirm-reason-name="reason" data-confirm="کاربر پاسارگارد حذف شود؟" data-confirm-title="تأیید حذف" data-confirm-danger="1" data-confirm-label="حذف"><input type="hidden" name="reason" value="" />
+            <form method="post" action="/pg/users/{{ uid }}/delete" data-confirm-reason="1" data-confirm-reason-label="علت حذف {{ noun }}" data-confirm-reason-name="reason" data-confirm="این {{ noun }} حذف شود؟ دسترسی مشتری قطع می‌شود و برنمی‌گردد." data-confirm-title="تأیید حذف" data-confirm-danger="1" data-confirm-label="حذف"><input type="hidden" name="reason" value="" />
               <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
             </form>
             {% endif %}
@@ -181,12 +213,12 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   </table>
   </div>
   {% if pager and (pager.has_prev or pager.has_next) %}
-  <nav class="list-pager" aria-label="صفحه‌بندی کاربران">
+  <nav class="list-pager" aria-label="صفحه‌بندی">
     <p class="list-pager-meta">
       {% if pager.pages and pager.total is not none %}
       صفحه {{ pager.page | fa }} از {{ pager.pages | fa }}
       <span aria-hidden="true">·</span>
-      {{ (pager.total) | fa }} کاربر
+      {{ (pager.total) | fa }} {{ noun }}
       {% else %}
       صفحه {{ pager.page | fa }}
       {% endif %}
@@ -208,6 +240,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% endif %}
 </div>
 
+{% if has_people %}{{ user_card_modals(return_page='subscriptions') }}{% endif %}
+{% if linkable %}{{ ds_fragment_modal('modal-pg-user-customer', 'user', 'وصل به مشتری') }}{% endif %}
 {% if can_change_owner %}{{ ds_fragment_modal('modal-pg-user-owner', 'reseller', 'تغییر مالک کاربر') }}{% endif %}
 
 {% if can_create %}
@@ -217,7 +251,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="pg-user-create-title">
     <div class="ui-modal-head ds-head">
       <div class="ds-head-row">
-        {{ modal_title('users', 'ساخت کاربر پاسارگارد', tone='pg', heading_id='pg-user-create-title') }}
+        {{ modal_title('users', 'اشتراک جدید' if in_shop else 'ساخت کاربر پاسارگارد', tone='brand' if in_shop else 'pg', heading_id='pg-user-create-title') }}
         <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
@@ -260,12 +294,12 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 
       <div id="pg-user-mode-custom" class="form-stack"{% if default_mode != 'custom' %} hidden{% endif %}>
         <div class="form-row">
-          <label class="form-field">حجم (گیگابایت)
-            <input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" />
+          <label class="form-field">حجم
+            <span class="ds-unit"><input name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً ۵۰" inputmode="decimal" /><span class="ds-unit-label">گیگ</span></span>
             <small class="muted">۰ یا خالی = نامحدود</small>
           </label>
-          <label class="form-field">مدت (روز)
-            <input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
+          <label class="form-field">مدت
+            <span class="ds-unit"><input name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" /><span class="ds-unit-label">روز</span></span>
             <small class="muted">از الان محاسبه می‌شود — خالی = بدون انقضا</small>
           </label>
         </div>
@@ -275,7 +309,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         </label>
         {% if groups %}
         <div class="form-field">
-          <span class="form-field-label">گروه‌های پاسارگارد (حداقل یکی)</span>
+          <span class="form-field-label">گروه‌ها (حداقل یکی)</span>
           <div class="ui-switch-grid">
             {% for g in groups %}
             {{ switch_chip('group_' ~ g.get('id'), g.get('name') or g.get('id'), value=g.get('id')) }}
@@ -286,7 +320,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       </div>
 
       <div id="pg-user-mode-template" class="form-stack"{% if default_mode != 'template' %} hidden{% endif %}>
-        <label class="form-field">قالب پاسارگارد
+        <label class="form-field">قالب
           <select name="template_id" id="pg-user-template">
             <option value="">— انتخاب —</option>
             {% for t in templates %}
@@ -298,6 +332,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <p class="muted">قالبی در دسترس نیست.</p>
         {% endif %}
       </div>
+      {% if can_name_customer %}
+      <label class="form-field">مشتری
+        <input name="customer" maxlength="64" dir="ltr" autocomplete="off" placeholder="123456789" />
+        <small class="muted">اختیاری؛ آیدی عددی یا یوزرنیم تلگرام کسی که ربات {{ 'شما ' if in_shop }}را باز کرده است.</small>
+      </label>
+      <div class="ds-rows">{{ ds_switch('notify_customer', 'پیام به مشتری', 'ربات می‌گوید سرویس تازه‌ای برایش ساخته شد', id='pg-create-notify', checked=true) }}</div>
+      {% endif %}
       <label class="form-field">یادداشت
         <textarea name="note" rows="2" maxlength="500"></textarea>
       </label>
@@ -312,15 +353,16 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 </div>
 {% endif %}
 
-{% if can_see_devices %}{{ ds_fragment_modal('modal-pg-user-devices', 'device', 'دستگاه‌های کاربر') }}{% endif %}
-{{ ds_fragment_modal('modal-pg-user-filter', 'sliders', 'فیلتر کاربران') }}
+{% if can_see_devices %}{{ ds_fragment_modal('modal-pg-user-devices', 'device', 'دستگاه‌ها') }}{% endif %}
+{{ ds_fragment_modal('modal-pg-user-filter', 'sliders', 'فیلتر ' ~ ('اشتراک‌ها' if in_shop else 'کاربران')) }}
 {% if can_modify %}
+{{ ds_fragment_modal('modal-pg-user-renew', 'refresh', 'تمدید ' ~ noun, tone='brand') }}
 <div class="ui-modal ds" id="modal-pg-user-edit" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="pg-user-edit-title">
     <div class="ui-modal-head ds-head">
       <div class="ds-head-row">
-        {{ modal_title('users', 'ویرایش کاربر', tone='brand', heading_id='pg-user-edit-title') }}
+        {{ modal_title('users', 'ویرایش ' ~ noun, tone='brand', heading_id='pg-user-edit-title') }}
         <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
@@ -340,17 +382,20 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <small class="muted">نام کاربری عوض نمی‌شود</small>
       </label>
       <div class="form-row">
-        <label class="form-field">حجم (گیگابایت)
-          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" />
+        <label class="form-field">حجم
+          <span class="ds-unit"><input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً ۵۰" inputmode="decimal" /><span class="ds-unit-label">گیگ</span></span>
           <input type="hidden" name="data_limit_gb_was" id="pg-edit-gb-was" />
           <small class="muted">۰ یا خالی = نامحدود</small>
         </label>
-        <label class="form-field">مدت (روز)
-          <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" />
+        <label class="form-field">مدت
+          <span class="ds-unit"><input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً ۳۰" inputmode="numeric" /><span class="ds-unit-label">روز</span></span>
           <input type="hidden" name="duration_days_was" id="pg-edit-days-was" />
           <small class="muted" id="pg-edit-days-help">از الان حساب می‌شود. خالی یا ۰: بدون انقضا</small>
         </label>
       </div>
+      {% if can_reset %}
+      <div class="ds-rows">{{ ds_switch('reset_usage', 'صفر کردن مصرف', payg_rates.reset_note if payg_rates and payg_rates.reset_note else '', id='pg-edit-reset') }}</div>
+      {% endif %}
       <label class="form-field">سقف دستگاه (HWID)
         <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />
         <small class="muted">خالی: پیش‌فرض پنل · ۰: بدون محدودیت</small>
@@ -462,8 +507,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   const editForm = document.getElementById('pg-user-edit-form');
   const editErr = document.getElementById('pg-edit-form-err');
   const DAYS_HELP = {
-    expired: 'این کاربر منقضی شده است. خالی بماند همان‌طور می‌ماند؛ عدد = تمدید از الان، ۰ = بدون انقضا.',
-    on_hold: 'این کاربر هنوز وصل نشده است؛ این مدت از اولین اتصال شمرده می‌شود.',
+    expired: 'این {{ noun }} منقضی شده است. خالی بماند همان‌طور می‌ماند؛ عدد = تمدید از الان، ۰ = بدون انقضا.',
+    on_hold: 'این {{ noun }} هنوز وصل نشده است؛ این مدت از اولین اتصال شمرده می‌شود.',
     other: 'از الان محاسبه می‌شود — ۰ یا خالی = بدون انقضا. تا عدد را عوض نکنید، انقضا همان می‌ماند.',
   };
   function setEditValue(id, value) {
@@ -476,6 +521,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     setEditValue('pg-edit-username', btn.getAttribute('data-username'));
     ['pg-edit-gb', 'pg-edit-gb-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-gb')));
     ['pg-edit-days', 'pg-edit-days-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-days')));
+    const reset = document.getElementById('pg-edit-reset');
+    if (reset) reset.checked = false;
     setEditValue('pg-edit-hwid', btn.getAttribute('data-hwid'));
     setEditValue('pg-edit-note', btn.getAttribute('data-note'));
     const help = document.getElementById('pg-edit-days-help');
@@ -550,9 +597,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   const linkCopyBtn = document.getElementById('pg-user-link-copy');
 
   function showLink(url, username) {
-    if (linkUserEl) linkUserEl.textContent = username ? ('کاربر: ' + username) : '';
+    if (linkUserEl) linkUserEl.textContent = username ? ('{{ noun }}: ' + username) : '';
     if (!url) {
-      if (linkStatusEl) linkStatusEl.textContent = 'لینک اشتراک برای این کاربر یافت نشد.';
+      if (linkStatusEl) linkStatusEl.textContent = 'لینک این {{ noun }} یافت نشد.';
       if (linkFieldEl) linkFieldEl.hidden = true;
       if (linkActionsEl) linkActionsEl.hidden = true;
       return;
@@ -565,7 +612,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   }
 
   async function loadUserLink(uid, cached, username) {
-    if (linkUserEl) linkUserEl.textContent = username ? ('کاربر: ' + username) : '';
+    if (linkUserEl) linkUserEl.textContent = username ? ('{{ noun }}: ' + username) : '';
     if (linkStatusEl) linkStatusEl.textContent = 'در حال دریافت لینک…';
     if (linkFieldEl) linkFieldEl.hidden = true;
     if (linkActionsEl) linkActionsEl.hidden = true;

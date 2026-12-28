@@ -32,6 +32,13 @@ class MissingTokenNoticeTests(RoutesHarness):
         self.assertIn('href="/shop-settings?tab=bot"', page)
         self.assertNotIn(BANNER, page)
 
+    async def test_the_status_row_names_the_state_in_two_words(self) -> None:
+        # The whole sentence does not fit beside the name on a phone and ran out of the card.
+        page = await self.home(pg_ok=True)
+        row = page[page.index('class="hub-value"'):]
+        self.assertIn("تنظیم نشده", row[:200])
+        self.assertNotIn(TOKEN_MISSING, page)
+
     async def test_another_broken_link_is_still_announced_without_repeating_the_token(self) -> None:
         page = await self.home(pg_ok=False)
         self.assertEqual(page.count(SETUP_CARD), 1)

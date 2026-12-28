@@ -24,6 +24,7 @@ from app.services.service_live_info import (
     fetch_live_service_info,
     validate_service_info,
 )
+from app.services.state_cards import StateCard
 
 GB = 1024**3
 
@@ -450,7 +451,7 @@ def test_panel_settings_save_checks_the_login_then_preserves_password_and_change
     probe.assert_awaited_once_with(
         username="panel-user",
         password="stored-secret",
-        api_key=None,
+        api_key="",  # None would test the saved key instead of this password.
         base_url="https://pg.example:8443/dashboard",
         use_cache=False,
     )
@@ -465,7 +466,7 @@ def test_panel_connection_test_does_not_save(settings_endpoint):
     probe.assert_awaited_once_with(
         username="panel-user",
         password="new-secret",
-        api_key=None,
+        api_key="",  # None would test the saved key instead of this password.
         base_url="https://pg.example:8443/dashboard",
         use_cache=False,
     )
@@ -512,6 +513,7 @@ def test_panel_settings_template_keeps_password_out_of_html():
             "PUBLIC_BASE_URL": "",
         },
         bot_status={"ok": False, "label": ""},
+        card=StateCard("off", "ربات", "خاموش"),
         bot_token_masked="",
         bot_update_mode="polling",
         webhook_full_url="",

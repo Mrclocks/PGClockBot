@@ -40,6 +40,7 @@ Money, quota and access paths are the most expensive place to be wrong.
 - **Tenancy.** Every query and every write that touches customer data **MUST** be scoped by shop (`reseller_id` / `shop_id`). Resolve the shop from the authenticated principal or the loaded record, never from a request field. Re-check scope at the point of mutation, not only at the point of display. Add a test that a second shop and a second customer cannot read or change the record.
 - **Wallets.** Credit and debit only through `app/services/wallet.py` with the correct `shop_id`. Never write `wallet_balance` or `ShopWallet.balance` directly from a handler. Money is an integer in the configured currency unit; **MUST NOT** use `float` for money.
 - **Idempotency.** Every payment, delivery, renewal, refund and notification path **MUST** be safe to run twice. Use one of: an atomic status claim (`UPDATE ... WHERE status = :expected` and check `rowcount`), a unique key or partial unique index, or a lease token with an expiry. Never read a status, decide in Python, then write.
+- **Volume.** Everything that lets a customer use more volume (sale, renewal, pack, gift, usage reset, bulk change) **MUST** take a hold first with `hold_volume` or one of its wrappers in `provision_gate.py`, and grant it with `grant_volume_hold` once the panel answered. `scripts/volume_gate_check.py` fails CI when a panel write is not listed there.
 - **Unknown outcomes.** If a call to the panel or a payment provider may have succeeded (timeout, transport error, crash after the write), **MUST NOT** refund, release, or repeat blindly. Persist the intended target before the call, move the record to a review state, and make the retry reuse the saved target.
 - **Order of side effects.** Commit the claim before the network call. Never hold a database transaction open across a network call. Never send a Telegram message inside a transaction that can still roll back.
 - **Authorization.** Use the existing `authz` helpers (`can_shop`, `authz_from_staff`, the `require_*` dependencies). A new capability gets its own permission key, added to `FEATURE_PERMS` and documented in the pull request. Deny by default.
@@ -99,6 +100,7 @@ PGClockBot serves many shops and customers from one process and one PasarGuard p
 - **Short transactions.** Open the session late, commit once per unit of work, and never hold locks while waiting on the network. Keep claim-then-act transactions tiny.
 - **Do not block the event loop.** Anything over about 50 ms of CPU or any blocking I/O goes to `asyncio.to_thread` or a job.
 - **Hot paths stay cheap.** Menus, callbacks and Mini App refreshes run on every tap. Avoid reading all settings repeatedly in one request (load once, pass along), avoid rebuilding large keyboards per call when the inputs did not change, and avoid per-request file reads.
+- **Memory to start.** The bots and the panel run on small servers. `scripts/memory_check.py` measures what importing them costs and fails CI above its ceiling; import a heavy library where it is used, and raise the ceiling only with a reason. Telegram types are built on first use (`app/aiogram_loading.py`), so nothing may import `aiogram` before `run.py` calls `load_aiogram`.
 - **Payload size.** JSON for the Mini App returns only the fields the screen shows, paginated. Do not ship the whole service list with panel info for every row.
 - **Frontend.** Defer non-critical scripts, avoid layout thrash (batch DOM writes), debounce search inputs, use event delegation for lists, and avoid reflowing long tables. Do not add a UI framework or a large dependency for one widget.
 - **Measure, then optimize.** For a change justified by speed, record a before/after number (query count, wall time, payload size) in the pull request. Do not add caches without an invalidation rule and a size bound.
@@ -120,8 +122,9 @@ PGClockBot serves many shops and customers from one process and one PasarGuard p
   - A list is `table.table-list-sm` with `li-tap` rows (§5): the whole row opens the row's card, which holds the details and the actions. No icon, «⋯», avatar or status dot in a row; the usual state is not written, a problem is one coloured word. Only figures to compare are a real table (`table-compact`, §6-1).
   - A person's mark is `person_tag` right after the name (§5). It is the only capsule beside a name.
   - Creating or editing is a window, a setting is a page (§3, §6-2). A window opened from a window goes back one step, and an answer returns to the place it was given (`return_to`).
-  - One main action per page, the rest in the header's «⋯» (§4). A circle is always a button; a coloured square never is.
-  - Cards, windows and menus are solid and flat. Glass is only what floats at the edge of the screen: header shapes, bottom bar, assistant button, all 54 high (§4).
+  - One main action per page, the rest in the header's «⋯» (§4). A section that has settings opens them with the gear in its header (`page_header(settings=…)`, §7), and the back arrow returns to the page this one was opened from. A circle is always a button; a coloured square never is.
+  - `:hover` is written only for a real pointer (§4); every copied value ends with the same «کپی» capsule, and every button has a body.
+  - Cards, windows and menus are solid and flat. Glass is only what floats at the edge of the screen: header shapes, bottom bar, assistant button and the «done» message above the bar, all 54 high, and the round buttons in a window's head (§4). The glass of the header and the bottom bar is the approved reference: a new floating shape uses its tokens, and its values are not changed without the owner's decision. A refusal is solid.
   - Notices are `.flash`/`ds-note` with the neutral capsule button, long errors go through `error_flash` (§6-3). A file or photo is chosen in the upload box (§9).
   - Sizes, spacing, radii, colours and timings are tokens (§1, §2): 20 between cards, 16 at a card's sides, 14 above and below a row. Texts are short and plain (§7-5), numbers are in Persian digits, motion follows §7-1.
   - Empty, loading, error, very long name and big number states exist (§6-3).
@@ -155,6 +158,8 @@ bash scripts/run_node_tests.sh                   # every standalone browser-logi
 bash scripts/run_security_tests.sh               # security subset (CI runs it inside the full suite)
 scripts/lint_changed.sh                          # lint ratchet, see section 11
 python scripts/postgres_only_check.py            # no SQLite anywhere, see section 2
+python scripts/volume_gate_check.py              # every volume write is held against the shop's limit, see section 3
+python scripts/memory_check.py                   # memory the service needs to start stays under its ceiling
 python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
 python scripts/update_rehearsal.py               # in-panel update on throwaway installs, see section 12
 python -m pytest tests -q -p no:cacheprovider    # full suite before opening the PR

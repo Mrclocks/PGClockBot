@@ -88,20 +88,24 @@
     });
   }
 
+  /** The list as it was when the page was made, so the card is there from the start; none without the permission. */
+  function showFirst(card) {
+    if (!card.dataset.first) return;
+    card.hidden = false;
+    render(card, JSON.parse(card.dataset.first));
+  }
+
   async function load(card) {
     const msg = card.querySelector("#ea-msg");
     try {
       const res = await fetch(card.dataset.url + "?view=" + encodeURIComponent(card.dataset.view), {
         credentials: "same-origin", headers: {Accept: "application/json"},
       });
-      if (res.status === 403) return; // no permission: the card stays hidden
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error("load");
-      card.hidden = false;
       msg.textContent = "";
       render(card, data);
     } catch (err) {
-      card.hidden = false;
       msg.textContent = "بارگذاری درخواست‌ها ناموفق بود؛ صفحه را دوباره باز کنید.";
     }
   }
@@ -151,7 +155,7 @@
       const button = event.target.closest("[data-ea-action]");
       if (button) onAction(card, button);
     });
-    load(card);
+    showFirst(card);
   }
 
   if (typeof module === "object" && module.exports) {

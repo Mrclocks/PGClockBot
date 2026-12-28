@@ -80,10 +80,10 @@ class ActionCenterTests(BotCase):
         await self.callback(INBOX_CALLBACK)
         self.assertNotIn("مرکز اقدام", self.last())
 
-    async def test_the_owner_opens_it_from_the_reports(self) -> None:
+    async def test_the_owner_opens_it_from_the_admin_home(self) -> None:
         await self.sim.start()
         await self.sim.type("/start")
-        await self.callback("nv:adm:reports")
+        await self.callback("nv:adm:home")
         await self.sim.tap("مرکز اقدام")
         self.assertIn("یادآوری تمام شدن سرویس خاموش است", self.last())
         await self.sim.tap("یک روز پنهان")

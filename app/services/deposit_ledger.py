@@ -227,17 +227,21 @@ async def uncount_deposit(session: AsyncSession, payment_id: int) -> None:
     )
 
 
-async def move_deposits_to_platform(session: AsyncSession, shop_id: int) -> None:
-    """A removed shop's orders become the platform's, and so do its deposits; the caller commits.
+async def move_deposits(session: AsyncSession, shop_id: int, to_shop: int | None) -> None:
+    """A removed shop's orders become another shop's (None = the platform), and so do its deposits; the caller commits.
 
-    ``reuse_note`` keeps a number both of them happen to have from breaking the platform's unique rule; the
+    ``reuse_note`` keeps a number both of them happen to have from breaking that shop's unique rule; the
     deposits still count as used.
     """
     await session.execute(
         update(DepositRecord).where(DepositRecord.shop_id == int(shop_id))
-        .values(shop_id=None, reuse_note=func.coalesce(DepositRecord.reuse_note, "منتقل‌شده از فروشگاه حذف‌شده"))
+        .values(shop_id=to_shop, reuse_note=func.coalesce(DepositRecord.reuse_note, "منتقل‌شده از فروشگاه حذف‌شده"))
         .execution_options(synchronize_session=False)
     )
+
+
+async def move_deposits_to_platform(session: AsyncSession, shop_id: int) -> None:
+    await move_deposits(session, shop_id, None)
 
 
 async def _registered_before(session: AsyncSession, shop_id: int | None, request_key: str) -> DepositRecord | None:

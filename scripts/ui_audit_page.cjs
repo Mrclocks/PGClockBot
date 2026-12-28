@@ -8,8 +8,9 @@ function measureLayout() {
   const FONTS = [12, 13, 15, 16, 17, 22, 28, 34, 64], RADII = [8, 10, 22, 28, 36], HEIGHTS = [34, 46, 50, 54];
   // A button that is a row of a card or of the «⋯» window has at least the height of such a row.
   const CARD_ROW = 48;
-  const isCardRow = (el) => Boolean(el.closest('.card-rows'));
-  const CARD_GAP = 20, CARD_PAD = 16;
+  // A button at the foot of a card's box (card_row_act) is a button, not a row.
+  const isCardRow = (el) => Boolean(el.closest('.card-rows')) && !el.closest('.card-row-act');
+  const CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();
   const css = (el) => getComputedStyle(el);
@@ -19,6 +20,7 @@ function measureLayout() {
     return `${el.tagName.toLowerCase()}${names ? '.' + names : ''} «${words}»`;
   };
   const add = (rule, text, el) => { const line = `${text} ${el ? label(el) : ''}`.trim(); found.set(rule + line, { rule, text: line }); };
+  const FIELD_PAD = 16, FIELD_NAME_GAP = 5;
   const shown = (el) => {
     const box = rect(el);
     return box.width > 2 && box.height > 2 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -89,7 +91,7 @@ function measureLayout() {
   }
 
   // Cards: 20 to the next one, 16 inside, and nothing reaching past the edge.
-  const cards = all.filter((el) => el.matches('.card, .settings-card, .stat, .home-panel') && !el.closest('.ui-modal-head') && parseFloat(css(el).borderTopLeftRadius) >= 20);
+  const cards = all.filter((el) => el.matches('.card, .settings-card, .stat') && !el.closest('.ui-modal-head') && parseFloat(css(el).borderTopLeftRadius) >= 20);
   for (const card of cards) {
     const style = css(card), box = rect(card);
     const pads = [style.paddingInlineStart, style.paddingInlineEnd].map(parseFloat);
@@ -112,8 +114,67 @@ function measureLayout() {
     if (next && Math.abs(next.gap - CARD_GAP) > 1) add('GAP', `${next.gap.toFixed(0)}px after ${label(card)} before`, next.other);
   }
 
+  // A closed section is one height whether or not a line stands under its title, so a list of them is even.
+  for (const summary of all.filter((el) => el.matches('.ds-fold > summary'))) {
+    if (Math.abs(rect(summary).height - FOLD_ROW) > 1) add('FOLD', `${rect(summary).height.toFixed(0)}px`, summary);
+  }
+
+  // On a phone a button with nothing beside it fills the line of its box.
+  if (innerWidth < 900) {
+    const beside = 'button, a, input, select, textarea, strong, small, p, span';
+    for (const button of all.filter((el) => el.matches('.btn') && !el.closest('table, .flash, .ds-note, .li-tool, .empty-state, .ds-acc-note, .page-head, .hub-row'))) {
+      const card = button.closest('.sub-pack, .edit-section, .ds-card, .settings-card, .card');
+      if (!card) continue;
+      const style = css(card), box = rect(button), line = Math.min(rect(card).width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), rect(card).width - 2 * CARD_PAD);
+      const alone = ![...card.querySelectorAll(beside)].some((el) => el !== button && !button.contains(el) && !el.contains(button) && shown(el)
+        && rect(el).width > 4 && rect(el).top < box.bottom - 6 && rect(el).bottom > box.top + 6);
+      if (alone && box.width < line - 4) add('ALONE', `${box.width.toFixed(0)}px in a line of ${line.toFixed(0)}px`, button);
+    }
+  }
+
+  // The box a choice opens («دلخواه») is the next row of its card: as far from the choices as any two rows.
+  for (const group of all.filter((el) => el.matches('[data-ds-other-field]'))) {
+    const field = document.querySelector(group.dataset.dsOtherField), was = field.hidden;
+    field.hidden = false;
+    const gap = rect(field).top - rect(group).bottom;
+    field.hidden = was;
+    if (Math.abs(gap - ROW_GAP) > 1) add('OPENED', `${gap.toFixed(0)}px under`, group);
+  }
+
+  // A name with no second line stands on the middle of its list row.
+  for (const row of all.filter((el) => el.matches('.table-list-sm.li-tap > tbody > tr'))) {
+    const name = row.querySelector(':scope > td.li-title'), second = row.querySelector(':scope > td.li-sub');
+    if (!name || !shown(name) || (second && shown(second) && textBoxes(second).length)) continue;
+    const words = textBoxes(name);
+    if (!words.length) continue;
+    const off = (Math.min(...words.map((b) => b.top)) + Math.max(...words.map((b) => b.bottom))) / 2 - (rect(row).top + rect(row).bottom) / 2;
+    if (Math.abs(off) > 3) add('MIDDLE', `${off.toFixed(0)}px off the middle of its row`, name);
+  }
+
+  // Every row of a settings list says in one line what is behind it; a list of states («فروشگاه») says the state instead.
+  for (const row of all.filter((el) => el.matches('.settings-hub:not(.status-hub) a.hub-row'))) {
+    if (!row.closest('.settings-hub').querySelector('.hub-value') && !row.querySelector('.hub-desc')?.textContent.trim()) add('NOTE', 'no line under the name', row);
+  }
+
+  // The buttons at the bottom of a window stand on the same edges as its boxes.
+  const foot = windowOpen && !windowOpen.matches('.ds-dialog') && all.find((el) => el.matches('.ds-foot-btns'));
+  const body = foot && all.find((el) => el.matches('.ds-card, .fold-list') && !foot.contains(el));
+  if (body) {
+    const buttons = [...foot.children].filter(shown).map(rect), box = rect(body);
+    const off = Math.max(Math.abs(Math.min(...buttons.map((b) => b.left)) - box.left), Math.abs(Math.max(...buttons.map((b) => b.right)) - box.right));
+    if (off > 1) add('FOOT', `${off.toFixed(0)}px off the edges of the window's boxes`, foot);
+  }
+
+  // The words of a box keep 16 from its edges; only a number in the middle of its box may sit closer.
+  for (const field of document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=color]), textarea')) {
+    const style = css(field);
+    if (!shown(field) || style.textAlign === 'center' || (style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px')) continue;
+    const room = Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight));
+    if (room < FIELD_PAD) add('INSET', `${room}px from the edge of its box`, field);
+  }
+
   // Fields side by side start on one line.
-  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper');
+  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper, :scope > .pw-field');
   const fields = all.filter((el) => el.matches('label, .form-field') && boxOf(el) && shown(boxOf(el)));
   for (const field of fields) {
     const next = field.nextElementSibling;
@@ -121,6 +182,29 @@ function measureLayout() {
     const off = rect(boxOf(field)).top - rect(boxOf(next)).top;
     if (Math.abs(off) > 1) add('PAIR', `${off.toFixed(0)}px between ${label(field)} and`, next);
   }
+
+  // The name of a field keeps 8 above its box; the line box of the name takes up to three of them.
+  for (const field of fields) {
+    const box = rect(boxOf(field));
+    // A name beside its box (a settings line) is not above it.
+    const names = textBoxes(field).filter((line) => line.bottom <= box.top + 4 && line.left < box.right && line.right > box.left);
+    if (!names.length) continue;
+    const room = box.top - Math.max(...names.map((line) => line.bottom));
+    if (room < FIELD_NAME_GAP) add('NAME', `${room.toFixed(0)}px above its box`, field);
+  }
+
+  // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.
+  const menu = [...document.querySelectorAll('[data-page-more-rows] .btn:not(.page-settings-row)')].filter(shown);
+  if (menu.length === 1 && !menu[0].matches('.btn-danger')) add('MENU', 'the only action behind «⋯»:', menu[0]);
+
+  // A button that states no colour is black here and Safari's own blue on an iPhone. A rule in a layer loses to every
+  // rule of the page and wins only over the browser's own colour, so what wears it has no colour of its own.
+  const UNSTATED = 'rgb(1, 2, 3)', probe = new CSSStyleSheet();
+  probe.replaceSync(`@layer { button { color: ${UNSTATED}; transition: none } }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, probe];
+  const inks = [...document.querySelectorAll('button')].filter((el) => shown(el) && css(el).color === UNSTATED);
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== probe);
+  for (const el of inks) add('INK', 'no colour of its own', el);
   return [...found.values()];
 }
 
@@ -158,4 +242,22 @@ function measureContrast() {
   return [...found.values()];
 }
 
-module.exports = { measureLayout, measureContrast };
+/* The page is shown once (DESIGN_SYSTEM.md §7-1). The browser itself reports what moved between two frames; a move that
+   follows a tap is the answer to it and does not count. */
+function watchJumps() {
+  window.auditJumps = [];
+  const name = (el) => (el && el.nodeType === 1 ? `<${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} class="${el.className.baseVal ?? el.className}">` : 'a text');
+  new PerformanceObserver((list) => list.getEntries().forEach((entry) => {
+    if (!entry.hadRecentInput) window.auditJumps.push({ value: entry.value, what: name(entry.sources[0] && entry.sources[0].node) });
+  })).observe({ type: 'layout-shift', buffered: true });
+}
+
+function measureJumps() {
+  const ALLOWED = 0.02;
+  const total = window.auditJumps.reduce((sum, jump) => sum + jump.value, 0);
+  if (total <= ALLOWED) return [];
+  const worst = window.auditJumps.reduce((a, b) => (b.value > a.value ? b : a));
+  return [{ rule: 'JUMP', text: `${worst.what} moved after the page was shown` }];
+}
+
+module.exports = { watchJumps, measureJumps, measureLayout, measureContrast };

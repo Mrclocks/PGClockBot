@@ -16,6 +16,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ServiceFreeze, UserService
+from app.services.panel_identity import still_on_panel
 from app.services.service_freeze_settings import OPEN_STATUSES, STATUS_CLOSED
 
 FROZEN_REFUSAL = "این سرویس متوقف است؛ اول از «⚙️ بیشتر» آن را از حالت توقف خارج کنید"
@@ -45,7 +46,7 @@ async def frozen_pg_user_ids(session: AsyncSession, pg_user_ids: Iterable[int]) 
         return set()
     rows = await session.scalars(
         select(UserService.pg_user_id).join(ServiceFreeze, ServiceFreeze.service_id == UserService.id).where(
-            UserService.pg_user_id.in_(ids), ServiceFreeze.status.in_(OPEN_STATUSES)
+            UserService.pg_user_id.in_(ids), still_on_panel(), ServiceFreeze.status.in_(OPEN_STATUSES)
         )
     )
     return {int(i) for i in rows if i is not None}
@@ -53,7 +54,7 @@ async def frozen_pg_user_ids(session: AsyncSession, pg_user_ids: Iterable[int]) 
 
 async def close_freezes_of_pg_user(session: AsyncSession, pg_user_id: int) -> int:
     """Staff disabled this panel user on purpose: end its freeze so the deadline never re-enables it."""
-    service_ids = select(UserService.id).where(UserService.pg_user_id == int(pg_user_id)).scalar_subquery()
+    service_ids = select(UserService.id).where(UserService.pg_user_id == int(pg_user_id), still_on_panel()).scalar_subquery()
     result = await session.execute(
         update(ServiceFreeze).where(ServiceFreeze.service_id.in_(service_ids), ServiceFreeze.status.in_(OPEN_STATUSES))
         .values(status=STATUS_CLOSED, resumed_at=datetime.now(timezone.utc))

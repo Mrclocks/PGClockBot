@@ -83,7 +83,8 @@ async def admin_decide(
         await callback.answer(domain_error_text(exc), show_alert=True)
         return
     await callback.answer(DECIDED_ALERTS[action], show_alert=True)
-    await settle_admin_cards(session, callback.bot, decision, actor=actor)
+    tapped = callback.message if isinstance(callback.message, Message) else None
+    await settle_admin_cards(session, callback.bot, decision, actor=actor, tapped=tapped)
     await tell_customer(session, decision, bot=callback.bot)
 
 

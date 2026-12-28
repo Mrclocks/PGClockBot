@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.db_safe import rollback_quiet
+from app.services.package_schedule import cancel_scheduled, schedule_package
+from app.services.package_upgrade import upgrade_package
 from app.services.redact import user_safe_error
 from app.services.reseller_capacity import (
     buy_extra_gb,
@@ -66,7 +68,7 @@ async def shop_owner_context(session: AsyncSession, staff: dict) -> tuple[BotUse
 
 def _valid_id(value: int) -> int:
     if not 0 < int(value) <= _ID_MAX:
-        raise ValueError("بسته نامعتبر است")
+        raise ValueError("پلن نامعتبر است")
     return int(value)
 
 
@@ -76,7 +78,44 @@ def _valid_generation(value: int) -> int:
     return int(value)
 
 
+def _register_next_period(app, *, require_staff, get_db) -> None:
+    @app.post(f"{PAGE}/next")
+    async def my_subscription_next(
+        plan_id: int = Form(...),
+        generation: int = Form(...),
+        amount: int = Form(...),
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        _owner, profile = await shop_owner_context(session, staff)
+        try:
+            change = await schedule_package(
+                session, profile=profile, plan_id=_valid_id(plan_id), generation=_valid_generation(int(generation)),
+                agreed_amount=amount,
+            )
+        except ValueError as exc:
+            await rollback_quiet(session)
+            return _back(err=user_safe_error(exc, fallback="انتخاب پلن ناموفق بود"))
+        return _back(ok=f"«{change.to_name}» برای دورهٔ بعد انتخاب شد")
+
+    @app.post(f"{PAGE}/next/cancel")
+    async def my_subscription_next_cancel(
+        change_id: int = Form(...),
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        _owner, profile = await shop_owner_context(session, staff)
+        try:
+            await cancel_scheduled(session, profile=profile, change_id=_valid_id(change_id))
+        except ValueError as exc:
+            await rollback_quiet(session)
+            return _back(err=user_safe_error(exc, fallback="لغو ناموفق بود"))
+        return _back(ok="پلن دورهٔ بعد لغو شد")
+
+
 def register_reseller_subscription_pages(app, *, render, require_staff, get_db) -> None:
+    _register_next_period(app, require_staff=require_staff, get_db=get_db)
+
     @app.get(PAGE, response_class=HTMLResponse)
     async def my_subscription(
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
@@ -128,9 +167,30 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
         except ValueError as exc:
             await rollback_quiet(session)
             return _back(err=user_safe_error(exc, fallback="تمدید ناموفق بود"))
-        moved = f" — بستهٔ جدید: {result['plan_name']}" if result.get("changed") else ""
+        moved = f" — پلن جدید: {result['plan_name']}" if result.get("changed") else ""
         warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
         return _back(ok=f"تمدید انجام شد{moved} — {renewal_effect(result)}{warnings}")
+
+    @app.post(f"{PAGE}/upgrade")
+    async def my_subscription_upgrade(
+        plan_id: int = Form(...),
+        generation: int = Form(...),
+        way: str = Form(...),
+        amount: int = Form(...),
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        owner, profile = await shop_owner_context(session, staff)
+        try:
+            result = await upgrade_package(
+                session, owner=owner, profile=profile, plan_id=_valid_id(plan_id),
+                generation=_valid_generation(int(generation)), way=way, agreed_amount=amount,
+            )
+        except ValueError as exc:
+            await rollback_quiet(session)
+            return _back(err=user_safe_error(exc, fallback="ارتقا ناموفق بود"))
+        warnings = "".join(f" ⚠️ {w}" for w in result.get("warnings") or [])
+        return _back(ok=f"پلن شما «{result['plan_name']}» شد — {renewal_effect(result)}{warnings}")
 
     @app.post(f"{PAGE}/extra")
     async def my_subscription_extra(

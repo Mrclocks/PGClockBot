@@ -81,7 +81,7 @@
     heading.className = 'card-group-title';
     heading.textContent = title;
     var grid = doc.createElement('div');
-    grid.className = 'card-rows page-more-rows';
+    grid.className = 'card-actions';
     actions.forEach(function (el) { grid.appendChild(copyAction(el)); });
     section.appendChild(heading);
     section.appendChild(grid);
@@ -104,9 +104,8 @@
     if (!actions.length) return;
     var section = buildSection(document, sectionTitle(detail.button.getAttribute('data-card-context')), actions);
     // What can be done stands under what is known, just above the actions on the account itself.
-    var groups = body.querySelectorAll('.card-group');
-    var last = groups[groups.length - 1];
-    if (last && last.querySelector('form')) last.before(section);
+    var account = body.querySelector('.user-card > .card-actions:last-child');
+    if (account) account.before(section);
     else (body.querySelector('.user-card') || body).appendChild(section);
   });
 })();

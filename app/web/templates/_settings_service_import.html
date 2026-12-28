@@ -1,13 +1,16 @@
 {% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import wait_bar %}
 {# «افزودن سرویس قبلی»: live status, a link test and the recent tries; the settings form follows. #}
 <section class="settings-group">
 <h2 class="hub-group-title">وضعیت اتصال</h2>
 <div class="card settings-card bot-conn-overview" id="si-panel" data-status-url="/service-import/status" data-test-url="/service-import/test">
   <p class="muted update-card-caption">لینک‌های کدام ادمین و مسیر پذیرفته شود.</p>
   <div class="bot-conn-row" role="list" id="si-conn" aria-live="polite">
+    {%- for title in (['ورود ربات به پنل'] if import_is_platform|default(false) else []) + ['ادمین‌های مجاز', 'مسیرهای مجاز لینک'] %}
     <div class="bot-conn is-neutral" role="listitem">
-      <span class="bot-conn-text"><span class="bot-conn-k">در حال بررسی</span></span>
+      <span class="bot-conn-text"><span class="bot-conn-k">{{ title }}</span><span class="bot-conn-cap muted">{{ wait_bar('long') }}</span></span>
     </div>
+    {%- endfor %}
   </div>
   <div class="actions">
     <button type="button" class="btn btn-ghost" id="si-refresh">{{ btn_icon('refresh', 'btn-ico') }}بررسی مجدد</button>
@@ -33,7 +36,7 @@
 </div>
 </section>
 
-<div class="card card-flush" id="si-requests" data-url="/service-import/requests" hidden>
+<div class="card card-flush" id="si-requests" data-url="/service-import/requests"{% if first_import_requests is defined %} data-first="{{ first_import_requests | tojson | forceescape }}"{% endif %} hidden>
   <div class="table-wrap">
     <table class="table-compact table-list-sm li-tap" id="si-requests-table" data-item-list data-card-decide>
       <thead><tr><th>مشتری</th><th>کاربر پنل</th><th>انقضا</th><th class="col-actions"></th>
@@ -50,8 +53,7 @@
     <table class="table-compact table-list-sm li-tap" id="si-attempts-table" data-item-list>
       <thead><tr><th>مشتری</th><th>زمان</th><th>نتیجه</th><th>علت</th>
         <th class="li-head" scope="col"><span class="li-count">تلاش</span></th></tr></thead>
-      <tbody id="si-attempts"><tr><td colspan="5" class="muted">در حال بارگذاری…</td></tr></tbody>
+      <tbody id="si-attempts" data-first="{{ first_import_attempts | default([]) | tojson | forceescape }}"></tbody>
     </table>
   </div>
 </div>
-<script src="/static/service-import-admin.js?v={{ asset_v('service-import-admin.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>

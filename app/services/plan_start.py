@@ -32,10 +32,6 @@ FIRST_CONNECT_VALUE = "first_connect"
 EXPORT_FLAG = "start_on_first_connect"
 INVALID_POLICY_MSG = "زمان شروع سرویس نامعتبر است"
 INVALID_WAIT_MSG = f"حداکثر انتظار باید عدد صحیح روز بین ۱ و {to_fa_digits(MAX_WAIT_DAYS)} باشد"
-WAIT_HELP = (
-    "اگر مشتری تا پایان این مهلت وصل نشود، پاسارگارد طبق تنظیم «on-hold timeout» خودش "
-    "سرویس را شروع، غیرفعال یا حذف می‌کند."
-)
 
 # PasarGuard serves a host only to the user statuses ticked in its Status field, so a waiting
 # service gets an empty subscription, and never starts, unless the hosts include on_hold.

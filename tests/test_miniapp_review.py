@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -82,7 +83,10 @@ class MiniAppReviewTestCase(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         register_miniapp_review(app, get_db=get_db)
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test",
+            headers={"X-Telegram-Init-Data": f"auth_date={int(time.time())}"},
+        )
 
     async def asyncTearDown(self) -> None:
         await self.client.aclose()
@@ -128,6 +132,30 @@ class ReviewScopeTests(MiniAppReviewTestCase):
         self.assertEqual((item["texts"], item["has_photo"]), (["<b>words</b>"], False))
         self.assertNotIn("shop words", response.text)
         self.assertEqual((await self.client.get("/api/mini/review/10/receipt")).status_code, 404)
+
+    async def test_the_queue_is_searched_and_read_a_page_at_a_time(self) -> None:
+        self.caller_id = OWNER
+        found = (await self.client.get("/api/mini/review", params={"q": "30000"})).json()
+        self.assertEqual(([item["id"] for item in found["items"]], found["total"]), ([12], 1))
+        with patch("app.services.receipt_review.QUEUE_LIMIT", 1):
+            rest = (await self.client.get("/api/mini/review", params={"after": 11})).json()
+        self.assertEqual(([item["id"] for item in rest["items"]], rest["total"], rest["has_more"]), ([12], 2, False))
+        self.assertEqual((await self.client.get("/api/mini/review", params={"q": "' OR 1=1 --"})).json()["items"], [])
+
+    async def test_a_twin_amount_is_marked_inside_the_shop_only(self) -> None:
+        self.caller_id = OWNER
+        self.assertFalse(any(item["same_amount"] for item in (await self.client.get("/api/mini/review")).json()["items"]))
+        self.session.add(Payment(id=17, user_id=CUSTOMER, amount=50_000, status="pending", receipt_file_id="TWIN", is_wallet_topup=True, wallet_shop_id=OWNER))
+        await self.session.commit()
+        items = (await self.client.get("/api/mini/review")).json()["items"]
+        self.assertEqual({item["id"]: item["same_amount"] for item in items}, {11: True, 12: False, 17: True})
+
+    async def test_a_decision_needs_a_window_opened_lately(self) -> None:
+        self.client.headers["X-Telegram-Init-Data"] = f"auth_date={int(time.time()) - 7200}"
+        self.assertEqual((await self.client.get("/api/mini/review")).status_code, 200)
+        for action in ("approve", "reject"):
+            self.assertEqual((await self.act(10, action)).status_code, 403)
+        self.assertEqual((await self.payment(10)).status, "pending")
 
     async def test_shop_owner_sees_their_shop_only(self) -> None:
         self.caller_id = OWNER

@@ -2,11 +2,16 @@
 {# دامنه‌ها — دامنهٔ پنل وب، دامنهٔ مینی‌اپ و گواهی SSL مشترک آن‌ها #}
 {% from "macros.html" import modal_title %}
 
+{% from "_state_card.html" import state_card %}
 {% set st = ssl %}
 
 {% if request.query_params.get('working') == '1' %}
 <div class="flash warn">دریافت گواهی شروع شد — پنل قطع نمی‌شود؛ پیشرفت را پایین ببینید.</div>
 {% endif %}
+
+{% call state_card(card) %}
+{% if st.has_cert %}<button type="submit" form="ssl-form" class="btn" name="action" value="renew" id="ssl-renew-btn"{% if st.running %} disabled{% endif %}>{{ icon('refresh', 'btn-ico') }}تمدید همین حالا</button>{% endif %}
+{% endcall %}
 
 <form method="post" action="/settings?tab=ssl" class="form-stack settings-form" id="ssl-form">
   <section class="settings-group">
@@ -97,7 +102,6 @@
       {% if st.has_cert %}صدور مجدد گواهی{% else %}دریافت گواهی{% endif %}
     </button>
     {% if st.has_cert %}
-    <button type="submit" class="btn btn-ghost" name="action" value="renew" id="ssl-renew-btn" {% if st.running %}disabled{% endif %}>{{ icon('refresh', 'btn-ico') }}تمدید</button>
     <button type="submit" class="btn" name="action" value="enable" id="ssl-enable-btn" {% if st.running %}disabled{% endif %}>{{ icon('refresh' if st.ssl_enabled else 'power', 'btn-ico') }}
       {% if st.ssl_enabled %}اعمال مجدد HTTPS{% else %}فعال‌سازی HTTPS{% endif %}
     </button>
@@ -112,21 +116,12 @@
   </div>
 </form>
 
+{% if st.has_cert %}
 <section class="settings-group">
-<h2 class="hub-group-title">وضعیت گواهی</h2>
+<h2 class="hub-group-title">جزئیات گواهی</h2>
 <div class="card settings-card">
-  {% if st.has_cert %}
   <p class="ssl-status-line">
-    {% if st.ssl_enabled and not st.expired %}
-    <span class="badge approved">فعال · HTTPS</span>
-    {% elif st.expired %}
-    <span class="badge rejected">منقضی</span>
-    {% else %}
-    <span class="badge warn">صادر شده · منتظر فعال‌سازی</span>
-    {% endif %}
-    {% if st.self_signed %}
-    <span class="badge warn">موقت · خودامضا (IP)</span>
-    {% endif %}
+    {% if st.self_signed %}<span class="badge warn">موقت · خودامضا (IP)</span>{% endif %}
     <code class="ssl-status-code" dir="ltr">{{ st.domain }}</code>
     {% if st.miniapp_domain %}<code class="ssl-status-code" dir="ltr">{{ st.miniapp_domain }}</code>{% endif %}
   </p>
@@ -141,18 +136,15 @@
   {% if st.issued_at %}
   <p class="muted ssl-status-line">صدور: <span dir="ltr">{{ st.issued_at | datetime }}</span></p>
   {% endif %}
-  {% if st.auto_renew %}
-  <p class="muted ssl-status-line"><span class="badge approved">تمدید خودکار فعال</span>{% if st.renewed_at %} آخرین تمدید: <span dir="ltr">{{ st.renewed_at | datetime }}</span>{% endif %}</p>
-  {% if st.renew_error %}
+  {% if st.auto_renew and st.renewed_at %}
+  <p class="muted ssl-status-line">آخرین تمدید: <span dir="ltr">{{ st.renewed_at | datetime }}</span></p>
+  {% endif %}
+  {% if st.auto_renew and st.renew_error %}
   <p class="ssl-status-line"><span class="badge rejected">تمدید خودکار ناموفق</span> {{ st.renew_error }}</p>
   {% endif %}
-  {% endif %}
-  {% else %}
-  <p class="muted ssl-status-line">هنوز گواهی صادر نشده.</p>
-  {% endif %}
-
 </div>
 </section>
+{% endif %}
 
 <section class="settings-group">
 <h2 class="hub-group-title">مسیر فایل‌ها</h2>

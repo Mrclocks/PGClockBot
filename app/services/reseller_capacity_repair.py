@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PgAdminSubscription, ResellerPlan, ResellerProfile
+from app.services.numbers import to_fa_digits
 from app.services.pg_admin_subscription import (
     PLAN_KIND_CURRENT_CAPACITY,
     STATUS_ACTIVE,
@@ -82,7 +83,7 @@ async def backfill_subscription_plan_ids(session: AsyncSession) -> int:
 async def repair_current_capacity_snapshots(session: AsyncSession) -> RepairReport:
     """Fix up to ``REPAIR_BATCH`` zero volume snapshots; run again for more. Panel reads are bounded.
 
-    Rows that already bought extras keep those extras: live panel GB minus ``extra_gb_purchased``
+    Rows that already bought extras keep those extras: live panel GB minus ``added_gb``
     becomes ``base_gb``, so the sales ceiling does not double-count. User slots still require a
     zero ``base_users`` before they are overwritten (extras for users are rare on this path).
     Missing ``plan_id`` values are filled from the shop profile before the capacity pass.
@@ -93,7 +94,7 @@ async def repair_current_capacity_snapshots(session: AsyncSession) -> RepairRepo
             select(
                 PgAdminSubscription.id,
                 PgAdminSubscription.pg_username,
-                PgAdminSubscription.extra_gb_purchased,
+                PgAdminSubscription.added_gb,
                 PgAdminSubscription.base_users,
             )
             .join(ResellerPlan, ResellerPlan.id == PgAdminSubscription.plan_id)
@@ -145,3 +146,15 @@ async def repair_current_capacity_snapshots(session: AsyncSession) -> RepairRepo
     return RepairReport(
         fixed=fixed, unreadable=unreadable, unlimited=unlimited, plan_linked=plan_linked
     )
+
+
+def repair_summary(report: RepairReport) -> str:
+    """What a run did, in the words the owner reads in the panel and in the bot."""
+    text = f"{to_fa_digits(report.fixed)} نماینده اصلاح شد"
+    if report.plan_linked:
+        text += f"؛ پلن {to_fa_digits(report.plan_linked)} اشتراک از پروفایل نوشته شد"
+    if report.unreadable:
+        text += f"؛ {to_fa_digits(report.unreadable)} مورد از پاسارگارد خوانده نشد"
+    if report.fixed + report.unreadable + report.plan_linked >= REPAIR_BATCH:
+        text += "؛ برای بقیه دوباره بزنید"
+    return text

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, children_right_field, row_actions, modal_title, page_header, act_label, load_failed, nav_tabs %}
+{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% macro edit_opener(uname) -%}
 data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
 {%- endmacro %}
 {% block title %}ادمین‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('admins', 'ادمین‌ها', 'pg', help='pg-admins', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% call(slot) page_header('admins', 'ادمین‌ها', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-admin-create">{{ act_label('ساخت ادمین') }}</button>
   {%- endif %}
@@ -68,7 +68,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           <div class="reseller-quota byte-stack">
             <span class="reseller-quota-line byte-size">{{ (usage.get('traffic_text'))|string|replace('.', '٫')|fa }}</span>
             {% if usage.get('lifetime_text') %}
-            <small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>
+            <small class="muted reseller-quota-life byte-size li-hide">جمع {{ usage.get('lifetime_text') }}</small>
             {% endif %}
           </div>
         </td>
@@ -166,7 +166,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
               data-modal-load="/pg/admins/{{ uname | urlencode }}/usage" data-modal-load-target="modal-pg-admin-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
             <form method="post" action="/pg/admins/{{ uname }}/delete"
               {% if src == 'reseller' %}
-              data-confirm="ادمین پاسارگارد «{{ uname }}» و نمایندگی/ربات فروشگاه متصل هم حذف شوند؟ این عمل برگشت‌ناپذیر است. علت برای شخص حذف‌شده ارسال می‌شود."
+              data-confirm="ادمین «{{ uname }}» و نمایندگی و ربات فروشگاهش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
               data-confirm-title="حذف ادمین + نماینده"
               {% elif src == 'pg_staff' %}
               data-confirm="ادمین پاسارگارد «{{ uname }}» و دسترسی وب ادمین فرعی حذف شوند؟"
@@ -254,7 +254,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
       {% if src == 'pg_staff' or src == 'none' %}
       <label class="form-field">کلید API پاسارگارد
         <input name="pg_api_key" type="password" autocomplete="new-password" dir="ltr"
-          placeholder="{% if st.get('api_key_ready') %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API پاسارگارد{% endif %}" />
+          placeholder="{% if st.get('api_key_ready') %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری{% endif %}" />
         <small class="muted">بهتر از رمز{% if st.get('api_key_ready') %} · <span class="badge approved">ذخیره شده</span>{% endif %}</small>
       </label>
       {% if st.get('api_key_ready') %}
@@ -332,7 +332,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <select name="plan_id" required {% if not grant_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in grant_plans %}
-          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
+          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
         <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
@@ -341,7 +341,6 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         {{ switch('confirm_billing_mode_change', 'تأیید تغییر نوع پرداخت', checked=false, help='وقتی از قبل نماینده است و نوع پلن فرق دارد') }}
         {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
       </div>
-      {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
       <div class="flash warn">پلن «ظرفیت فعلی» سقف همین ادمین را نگه می‌دارد.</div>
       <label class="form-field">رمز عبور مشترک
         <input name="web_password" type="password" autocomplete="new-password" dir="ltr"
@@ -390,7 +389,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <select name="plan_id" required {% if not grant_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in grant_plans %}
-          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
+          <option value="{{ p.id }}" {% if default_plan_id and p.id == default_plan_id %}selected{% endif %}>{% if (p.plan_kind or '') == 'current_capacity' %}[ظرفیت فعلی] {% elif (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% elif p.duration_days %} — {{ (p.duration_days) | fa }} روز{% endif %}</option>
           {% endfor %}
         </select>
         <small class="muted">دسترسی‌ها از این پلن می‌آید</small>
@@ -409,7 +408,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <input name="note" placeholder="نماینده فروش" />
         <small class="muted">اختیاری</small>
       </label>
-      {% if owner_can_toggle_oversell %}{{ children_right_field() }}<div class="ui-switch-list">{{ oversell_create_switch() }}</div>{% endif %}
+      {% if owner_can_toggle_oversell %}<div class="ui-switch-list">{{ oversell_create_switch() }}</div>{% endif %}
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
         <button class="btn" type="submit" {% if not grant_plans %}disabled{% endif %}>{{ icon('plus', 'btn-ico') }}اعطای دسترسی نماینده</button>
@@ -472,7 +471,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
             <option value="">— انتخاب پلن —</option>
             {% for p in reseller_plans or [] %}
             {% if (p.plan_kind or 'subscription') == 'subscription' %}
-            <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+            <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
             {% endif %}
             {% endfor %}
           </select>
@@ -487,18 +486,17 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           </div>
         </div>
         <div class="ui-switch-list">
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='خاموش: فقط از وب‌پنل ربات', id='create-share-pg') }}
+          {{ switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', checked=false, help='خاموش: فقط از وب‌پنل ربات', id='create-share-pg') }}
           {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
         </div>
-        {% if owner_can_toggle_oversell %}{{ children_right_field() }}{% endif %}
       </div>
       <details class="ds-acc" id="create-admin-more">
         <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
       <div class="form-stack">
       <div class="form-row">
         <div>
-          <label class="form-field">سقف حجم ادمین (گیگ)
-            <input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" />
+          <label class="form-field">سقف حجم ادمین
+            <span class="ds-unit"><input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" /><span class="ds-unit-label">گیگ</span></span>
             <small class="muted">محدودیت ترافیک کل کاربران این ادمین</small>
           </label>
         </div>

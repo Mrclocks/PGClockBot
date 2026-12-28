@@ -13,7 +13,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.command_panel import PanelData, needs_confirmation, panel_rows, panel_text
+from app.bot.command_panel import PanelData, panel_rows, panel_text
 from app.bot.handlers import admin_settings, command_switches, reseller_settings
 from app.db import Base
 from app.db.models import Plan, ShopStaffAction
@@ -23,6 +23,7 @@ from app.services.quick_switches import (
     OWNER_SWITCHES,
     SHOP_SWITCHES,
     SwitchChange,
+    needs_confirmation,
     recent_switch_changes,
     set_switch,
     switch_alerts,

@@ -2,7 +2,7 @@
 {% from "macros.html" import empty_state %}
 {# What an empty kind of work says: that it is empty, and which other kinds do have someone waiting. #}
 {% macro waiting_empty(finance_tab, access, counts, text, icon_name) -%}
-<div class="card">{{ empty_state(text, icon_name) }}</div>
+<div class="card">{{ empty_state(text, icon_name, kind='done') }}</div>
 {%- set busy = namespace(rows=[]) %}
 {%- for tab in access.action_tabs() if tab.key != finance_tab and counts and counts[tab.key] is defined and counts[tab.key] %}
 {%- set busy.rows = busy.rows + [tab] %}

@@ -40,7 +40,7 @@ body.appendChild(late);
 onMutations([{ target: new Node("div"), addedNodes: [body] }]);
 assert.equal(icons(late).length, 1);
 
-// An icon the template drew stays as it is; an uncoloured notice has none.
+// An icon the template drew stays as it is; a notice without a kind gets the plain information mark.
 const drawn = flash("warn");
 const own = new Node("span");
 own.className = "flash-ico";
@@ -49,5 +49,6 @@ drawIcon(drawn);
 assert.deepEqual(icons(drawn), [own]);
 const plain = flash("");
 drawIcon(plain);
-assert.equal(icons(plain).length, 0);
+assert.equal(icons(plain).length, 1);
+assert.equal(icons(plain)[0].getAttribute("data-flash-tone"), "info");
 console.log("flash icons: ok");

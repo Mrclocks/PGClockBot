@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, Request
@@ -20,14 +21,19 @@ from app.db.models import Plan
 from app.services.category_sales import CUSTOM_POSITIONS
 from app.services.category_sales_admin import category_sales_rows, tier_rows
 from app.services.custom_plan_places import custom_plan_board
-from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
+from app.services.plan_category_impact import (
+    category_delete_confirms,
+    reseller_category_delete_confirms,
+    uncategorized_plans_notice,
+)
 from app.services.plan_form_options import apply_plan_form_options, resolve_plan_form_options
 from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.numbers import parse_int
+from app.services.panel_nav import CHILD_PLANS_HREF
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
-from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import set_plan_carry_from_form
+from app.services.representative_rights import staff_may_manage_children
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import (
     TRIAL_SERVICE_OWNERS_KEY,
@@ -38,6 +44,11 @@ from app.services.trial_offer import (
 from app.services.users import get_all_settings, set_setting
 
 logger = logging.getLogger(__name__)
+
+
+def child_plans_address(params: Mapping[str, str], staff: Mapping[str, Any]) -> str:
+    """Where ``?tab=children`` leads for whoever sells to sub-representatives; that kind has a page of its own."""
+    return CHILD_PLANS_HREF if params.get("tab") == "children" and staff_may_manage_children(staff) else ""
 
 
 def register_plan_pages(  # noqa: C901 - counts the nested routes; each is listed on its own
@@ -54,9 +65,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         staff: dict = Depends(require_perm("plans")),
         session: AsyncSession = Depends(get_db),
     ):
-        legacy_gifts = legacy_gift_modal_redirect(request.query_params)
-        if legacy_gifts:
-            return RedirectResponse(legacy_gifts, status_code=303)
+        elsewhere = legacy_gift_modal_redirect(request.query_params) or child_plans_address(request.query_params, staff)
+        if elsewhere:
+            return RedirectResponse(elsewhere, status_code=303)
         from app.services.plans_catalog import (
             catalog_owner_id,
             custom_range_limit_issue,
@@ -115,6 +126,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         if is_platform_admin(staff):
             from app.services.resellers import (
                 FEATURE_PERMS,
+                PACK_PLAN_KINDS,
                 ensure_current_capacity_reseller_plan,
                 list_reseller_plans,
             )
@@ -154,7 +166,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         plan_category_tones: dict = {}
         plan_category_map: dict = {}
         reseller_plan_category_map: dict = {}
-        category_linked_plans: dict = {}
+        reseller_plan_board = None
+        reseller_category_tones: dict = {}
+        reseller_category_delete_texts: dict = {}
         category_delete_texts: dict = {}
         uncategorized_notice = None
         service_addon_packs: list = []
@@ -162,8 +176,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         sales_rows: dict = {}
         try:
             from app.services.plan_categories import (
+                AUDIENCE_RESELLERS,
                 category_map_for_plans,
-                category_plans_map,
                 list_categories,
             )
             from app.services.plan_category_board import build_plan_board, category_tones
@@ -181,13 +195,17 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 plan_category_map = await category_map_for_plans(
                     session, staff, sale_plans
                 )
+                if is_platform_admin(staff):
+                    packages = [p for p in reseller_plans if p.plan_kind not in PACK_PLAN_KINDS]
+                    reseller_plan_board = build_plan_board(
+                        packages, plan_categories, ui=values, audience=AUDIENCE_RESELLERS
+                    )
+                    reseller_category_tones = category_tones(plan_categories, values, audience=AUDIENCE_RESELLERS)
+                    reseller_category_delete_texts = await reseller_category_delete_confirms(session, plan_categories)
                 if reseller_plans:
                     reseller_plan_category_map = await category_map_for_plans(
                         session, staff, reseller_plans
                     )
-                category_linked_plans = await category_plans_map(
-                    session, staff, plan_categories
-                )
                 sales_rows = await category_sales_rows(session, [v.category for v in custom_board.by_category.values()])
                 service_addon_packs = await list_packs(session, staff)
                 if service_addon_packs:
@@ -227,8 +245,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 ),
                 "can_create_template": staff_can_create_pg_template(staff),
                 "is_platform_admin": is_platform_admin(staff),
+                "sells_to_children": staff_may_manage_children(staff),
                 "reseller_plans": reseller_plans,
-                "can_set_children_right": is_explicit_owner_staff(staff),
                 "reseller_plans_err": reseller_plans_err,
                 "feature_perms": feature_perms,
                 "pg_roles": pg_roles,
@@ -239,7 +257,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "plan_category_tones": plan_category_tones,
                 "plan_category_map": plan_category_map,
                 "reseller_plan_category_map": reseller_plan_category_map,
-                "category_linked_plans": category_linked_plans,
+                "reseller_plan_board": reseller_plan_board,
+                "reseller_category_tones": reseller_category_tones,
+                "reseller_category_delete_texts": reseller_category_delete_texts,
                 "category_delete_texts": category_delete_texts,
                 "uncategorized_notice": uncategorized_notice,
                 "service_addon_packs": service_addon_packs,

@@ -3,8 +3,8 @@
 The bot changes one option per tap, so each change is validated against the whole
 package before it is saved: a PAYG package must keep billing something
 (``payg_pricing.assert_billable_rates``). The web form saves the same columns.
-Changes apply to shops that get the package afterwards and to later charges; charges
-already taken keep their amount.
+The right to create sub-representatives reaches every shop of the package at once; the other changes
+apply to shops that get the package afterwards and to later charges. Charges already taken keep their amount.
 """
 
 from __future__ import annotations
@@ -13,11 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerPlan
 from app.py_compat import StrEnum
-from app.services.new_shop_children import package_fits_children
+from app.services.package_children import package_fits_children, parse_children_limit, set_package_children
 from app.services.numbers import parse_int
 from app.services.payg_pricing import MAX_PRICE, PAYG_BASES, PaygPriceError, assert_billable_rates, rates_from_plan
 
-PAYG_REFUSED_FOR_PLAN = "این پکیج قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نماینده‌اش نمی‌تواند زیرنماینده داشته باشد"
+PAYG_REFUSED_FOR_PLAN = "این پلن قیمت جدا برای هر گیگ ندارد یا هر کاربر را هم حساب می‌کند؛ نماینده‌اش نمی‌تواند زیرمجموعه داشته باشد"
 
 
 class PlanFlag(StrEnum):
@@ -29,9 +29,10 @@ class PlanFlag(StrEnum):
     PER_30_DAYS = "p30"
 
 
-class PlanPrice(StrEnum):
+class PlanNumber(StrEnum):
     USER = "user"
     UNLIMITED = "unl"
+    MAX_CHILDREN = "kids"
 
 
 _FLAG_COLUMNS = {
@@ -45,7 +46,8 @@ _FLAG_COLUMNS = {
 # These belong to every package; the first two count as on while unset.
 _ON_WHILE_UNSET = frozenset({PlanFlag.PG_ACCESS, PlanFlag.PG_LOGIN})
 _PANEL_FLAGS = _ON_WHILE_UNSET | {PlanFlag.GROUPS, PlanFlag.CHILDREN}
-_PRICE_COLUMNS = {PlanPrice.USER: "payg_user_price", PlanPrice.UNLIMITED: "payg_unlimited_price"}
+_NUMBER_COLUMNS = {PlanNumber.USER: "payg_user_price", PlanNumber.UNLIMITED: "payg_unlimited_price",
+                   PlanNumber.MAX_CHILDREN: "max_children"}
 
 
 def is_payg_plan(plan: ResellerPlan) -> bool:
@@ -55,7 +57,7 @@ def is_payg_plan(plan: ResellerPlan) -> bool:
 async def _plan(session: AsyncSession, plan_id: int) -> ResellerPlan:
     plan = await session.get(ResellerPlan, int(plan_id))
     if plan is None:
-        raise ValueError("پکیج یافت نشد")
+        raise ValueError("پلن پیدا نشد")
     return plan
 
 
@@ -73,7 +75,7 @@ async def _save(session: AsyncSession, plan: ResellerPlan) -> ResellerPlan:
 
 def _payg_only(plan: ResellerPlan) -> None:
     if not is_payg_plan(plan):
-        raise ValueError("این گزینه فقط برای پکیج PAYG است")
+        raise ValueError("این گزینه فقط برای پلن مصرفی است")
 
 
 async def toggle_plan_flag(session: AsyncSession, plan_id: int, flag: PlanFlag) -> ResellerPlan:
@@ -85,7 +87,11 @@ async def toggle_plan_flag(session: AsyncSession, plan_id: int, flag: PlanFlag) 
     if flag == PlanFlag.CHILDREN and not current and not package_fits_children(plan):
         raise ValueError(PAYG_REFUSED_FOR_PLAN)
     default_on = flag in _ON_WHILE_UNSET
-    setattr(plan, column, not (default_on if current is None else bool(current)))
+    turned = not (default_on if current is None else bool(current))
+    if flag == PlanFlag.CHILDREN:
+        await set_package_children(session, plan, allowed=turned)
+    else:
+        setattr(plan, column, turned)
     return await _save(session, plan)
 
 
@@ -93,15 +99,17 @@ async def set_plan_basis(session: AsyncSession, plan_id: int, basis: str) -> Res
     plan = await _plan(session, plan_id)
     _payg_only(plan)
     if basis not in PAYG_BASES:
-        raise ValueError("مبنای هزینهٔ PAYG نامعتبر است")
+        raise ValueError("مبنای هزینهٔ پلن مصرفی نامعتبر است")
     plan.payg_basis = basis
     return await _save(session, plan)
 
 
-def parse_plan_price(text: str | None, price: PlanPrice) -> int | None:
-    """A typed price; «-» forbids unlimited users. Raises ``ValueError`` (safe to show)."""
+def parse_plan_number(text: str | None, kind: PlanNumber) -> int | None:
+    """A typed price or limit; «-» forbids unlimited users. Raises ``ValueError`` (safe to show)."""
+    if kind == PlanNumber.MAX_CHILDREN:
+        return parse_children_limit(text)
     raw = (text or "").strip()
-    if price == PlanPrice.UNLIMITED and raw in {"-", "—"}:
+    if kind == PlanNumber.UNLIMITED and raw in {"-", "—"}:
         return None
     try:
         value = parse_int(raw)
@@ -112,10 +120,11 @@ def parse_plan_price(text: str | None, price: PlanPrice) -> int | None:
     return value
 
 
-async def set_plan_price(session: AsyncSession, plan_id: int, price: PlanPrice, value: int | None) -> ResellerPlan:
+async def set_plan_number(session: AsyncSession, plan_id: int, kind: PlanNumber, value: int | None) -> ResellerPlan:
     plan = await _plan(session, plan_id)
-    _payg_only(plan)
-    if value is None and price != PlanPrice.UNLIMITED:
+    if kind != PlanNumber.MAX_CHILDREN:
+        _payg_only(plan)
+    if value is None and kind != PlanNumber.UNLIMITED:
         raise ValueError("یک عدد وارد کنید")
-    setattr(plan, _PRICE_COLUMNS[price], value)
+    setattr(plan, _NUMBER_COLUMNS[kind], value)
     return await _save(session, plan)

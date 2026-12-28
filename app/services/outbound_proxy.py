@@ -15,6 +15,7 @@ import importlib.util
 import ipaddress
 import logging
 import re
+import ssl
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -26,6 +27,7 @@ from aiogram import Bot
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from aiogram.methods import TelegramMethod
+from aiogram.methods.base import Response
 
 from app.config import get_settings
 from app.py_compat import StrEnum
@@ -244,8 +246,37 @@ def all_route_statuses() -> list[RouteStatus]:
     return [route_status(route) for route in ProxyRoute]
 
 
+# The TLS settings aiogram made for the first direct session; reading the certificate list again for every
+# bot costs each one more than half a megabyte. A proxied session has none of its own.
+_shared_tls: ssl.SSLContext | None = None
+# pydantic forgets an answer type nobody holds and would build it again for every single reply. One entry per
+# Telegram method that was used, so its size is bounded by aiogram itself.
+_answer_types: dict[type[TelegramMethod[Any]], type[Response[Any]]] = {}
+
+
 class _RecordingAiohttpSession(AiohttpSession):
     """aiogram session that notes whether Telegram answered, to show the route's health."""
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        self._share_tls()
+
+    def _share_tls(self) -> None:
+        global _shared_tls
+        # aiogram's private options; a release without them simply keeps one set of settings per session.
+        connector_options = getattr(self, "_connector_init", {})
+        own = connector_options.get("ssl")
+        if not isinstance(own, ssl.SSLContext):
+            return
+        if _shared_tls is None:
+            _shared_tls = own
+        connector_options["ssl"] = _shared_tls
+
+    def check_response(self, bot: Bot, method: TelegramMethod[Any], status_code: int, content: str) -> Response[Any]:
+        kind = type(method)
+        if kind not in _answer_types:
+            _answer_types[kind] = Response[method.__returning__]  # type: ignore[name-defined]
+        return super().check_response(bot, method, status_code, content)
 
     async def make_request(self, bot: Bot, method: TelegramMethod[Any], *args: Any, **kwargs: Any) -> Any:
         try:

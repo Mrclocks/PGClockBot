@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -43,7 +42,7 @@ from app.services.provision_gate import (
     settle_failed_hold,
 )
 from app.services.redact import user_safe_error
-from app.services.volume_allocation import HOLD_TTL, HeldVolume, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, release_volume_hold
 
 logger = logging.getLogger(__name__)
 
@@ -71,8 +70,6 @@ class PlanUserOrder:
     note: str
     # The same key never charges twice, so a try after a lost answer reuses the first charge.
     charge_key: str = ""
-    # A user without a local service row is counted by its hold until the panel sync sees it.
-    hold_ttl: timedelta = HOLD_TTL
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +130,7 @@ async def _hold(session: AsyncSession, order: PlanUserOrder, pg: Any, limits: Pl
     try:
         return await hold_plan_create(
             session, shop_id=order.shop_id, pg=pg, template_id=order.plan.pg_template_id,
-            data_limit=limits.data_limit, key=new_hold_key("assign"), ttl=order.hold_ttl,
+            data_limit=limits.data_limit, key=new_hold_key("assign"),
         )
     except ProvisionError as exc:
         raise PlanUserRefused(exc.message) from exc
@@ -195,7 +192,7 @@ async def _send(order: PlanUserOrder, created: CreatedPlanUser, groups: list[int
 async def create_plan_user(session: AsyncSession, order: PlanUserOrder) -> CreatedPlanUser:
     """Create the user. ``PlanUserRefused`` means nothing was sent; any other error came from the panel.
 
-    On success the caller settles ``charge`` and, once a service row carries the volume, ``hold``.
+    On success the volume is granted and the caller settles ``charge``.
     """
     # orders is above this module in the import order, so its helper is loaded on use.
     from app.services.orders import _reseller_pg_link
@@ -209,6 +206,8 @@ async def create_plan_user(session: AsyncSession, order: PlanUserOrder) -> Creat
     created = CreatedPlanUser(pg, limits, hold, await _charge(session, order, pg, limits, hold))
     try:
         await _send(order, created, groups, (pg_owner or "").strip() or None)
+        await grant_volume_hold(session, hold)
+        await session.commit()
     except Exception as exc:
         await discard_plan_user(session, created, exc)
         raise

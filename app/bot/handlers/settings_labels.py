@@ -15,6 +15,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import keyboards as kb
 from app.bot.payment_list_entries import list_callback
+from app.bot.settings_groups import SUB_MENUS
 from app.services.settings_button_labels import (
     LABEL_AUDIENCES,
     label_audience,
@@ -64,10 +65,11 @@ def labels_audience_panel(prefix: str, audience: str, subs: list[Sub]) -> Panel 
 
 def sub_back(prefix: str, sec_id: str, sub_id: str) -> str:
     """Back from a field list: a label group returns to its audience, a payment list's settings to
-    that list, others to their section."""
+    that list, an owner group listed in another menu to that menu, others to their section."""
     if sec_id == LABELS_SECTION:
         return f"{prefix}:st:lab:{label_audience(sub_id)}"
-    return list_callback(prefix, sec_id, sub_id) or f"{prefix}:st:sec:{sec_id}"
+    menu = SUB_MENUS.get((sec_id, sub_id)) if prefix == "adm" else None
+    return menu or list_callback(prefix, sec_id, sub_id) or f"{prefix}:st:sec:{sec_id}"
 
 
 def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[str, Sub] | None:

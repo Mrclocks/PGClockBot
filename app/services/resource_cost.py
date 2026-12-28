@@ -45,8 +45,10 @@ def heavy_setting_note(key: str) -> str:
 
 # Persian names of the scheduled jobs (ids from app/jobs/scheduler.py) for the resource view.
 JOB_LABELS: dict[str, str] = {
-    "representative_families": "نمایندگان و زیرنماینده‌ها",
+    "representative_families": "نمایندگان و زیرمجموعه‌ها",
+    "representative_roles": "نقش زیرمجموعه‌ها در پاسارگارد",
     "billing_tick": "صورت‌حساب مصرفی نماینده‌ها",
+    "payg_rate_notices": "خبر تغییر قیمت مصرفی",
     "credit_cycle": "دورهٔ اعتبار نماینده‌ها",
     "cashback_mature": "آزادسازی کش‌بک",
     "referral_reward_mature": "واریز پاداش درصدی معرف",
@@ -90,12 +92,14 @@ JOB_LABELS: dict[str, str] = {
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
     "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
-    "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
+    "service_reservations": "فعال‌سازی و برگشت رزرو پلن",
     "service_freezes": "پایان توقف سرویس‌ها",
     "reward_followups": "تکمیل پاداش و برگشت ناتمام",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "service_link_resets": "پیگیری تغییر لینک مشتری",
     "shop_handover": "انتقال کاربران نمایندهٔ منتقل‌شده",
+    "restore_review": "مقایسهٔ ربات و پنل بعد از ریستور",
+    "shop_closing": "ادامهٔ حذف نیمه‌کارهٔ نمایندگی",
     "expiry": "هشدار کمبود حجم و زمان",
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",

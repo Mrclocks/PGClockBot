@@ -26,7 +26,7 @@ from app.services.notifications import (
     notify_wallet_topup_ok,
 )
 from app.services.delivery_recovery_policy import PENDING_STAFF_NOTE, is_delivered, pending_buyer_note
-from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt, hold_unknown_delivery_for_review
+from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt
 from app.services.pasarguard import failure_text
 from app.services.payment_limits import PENDING_REVIEW_LIMIT, PaymentLimitError, assert_review_room
 from app.services.payment_receipts import (
@@ -69,6 +69,7 @@ from app.services.approval_rule import (
     rule_from_settings,
 )
 from app.services.trust_limits import LOW_TRUST_REVIEW_LIMIT, holds_receipt
+from app.services.undelivered_orders import record_undelivered
 from app.services.users import get_all_settings, get_setting, on
 import logging
 
@@ -410,13 +411,9 @@ async def _queue_undelivered(
 ) -> None:
     """List an approved, undelivered order for the retry job and staff (unknown outcome stamped)."""
     try:
-        if attempt.panel_may_hold_account:
-            await hold_unknown_delivery_for_review(session, order, error=error)
-            await session.refresh(payment)
-        else:
-            from app.services.delivery_failures import note_delivery_send_failure
-
-            await note_delivery_send_failure(session, order=order, payment=payment, error=error)
+        await record_undelivered(
+            session, order=order, payment=payment, error=error, outcome_unknown=attempt.panel_may_hold_account
+        )
     except SQLAlchemyError:
         logger.warning("undelivered receipt order not queued order=%s", order.id, exc_info=True)
 

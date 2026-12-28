@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 import httpx
@@ -29,22 +29,34 @@ from app.services.connection_monitor_views import monitor_admin_page
 from app.services.connection_status_texts import PLAIN_STATUS_LABELS, REASON_LABELS, connection_check_time
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import PasarGuardError
+from app.services.state_cards import monitor_card
 
 
 logger = logging.getLogger(__name__)
 STATUS_PATH = "/connection-status"
+ACCOUNT_PATH = STATUS_PATH + "/account"
 EXPECTED_ERRORS = (ValueError, PasarGuardError, httpx.HTTPError, SQLAlchemyError)
 BoundedId = Annotated[int, Query(ge=0, le=2147483647)]
 
 
-async def _action_result(session: AsyncSession, operation: Awaitable[object]) -> RedirectResponse:
+async def _action_result(session: AsyncSession, operation: Awaitable[object], *, failed_at: str = STATUS_PATH) -> RedirectResponse:
     try:
         await operation
     except EXPECTED_ERRORS as exc:
         await rollback_quiet(session)
         logger.warning("Connection web action failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "action_failed"))
-        return RedirectResponse(STATUS_PATH + "?" + urlencode({"error": monitor_error_message(exc)}), status_code=303)
+        return RedirectResponse(failed_at + "?" + urlencode({"error": monitor_error_message(exc)}), status_code=303)
     return RedirectResponse(STATUS_PATH + "?saved=1", status_code=303)
+
+
+async def _host_choices(session: AsyncSession, access: MonitorAccess, offset: int) -> tuple[Any, str | None]:
+    """One page of the panel's active configs, or why it could not be read."""
+    try:
+        return await monitor_config_choices(session, access, offset=offset), None
+    except EXPECTED_ERRORS as exc:
+        await rollback_quiet(session)
+        logger.warning("Connection host list failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "catalog_failed"))
+        return None, monitor_error_message(exc)
 
 
 def register_connection_status_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
@@ -64,25 +76,30 @@ def register_connection_status_pages(app: FastAPI, *, render: Callable, require_
         page = await monitor_admin_page(session, access, now=datetime.now(timezone.utc), after_id=after)
         hosts, host_error = None, None
         if request.query_params.get("hosts") == "1":
-            try:
-                hosts = await monitor_config_choices(session, access, offset=host_after)
-            except EXPECTED_ERRORS as exc:
-                await rollback_quiet(session)
-                logger.warning("Connection host list failed type=%s reason=%s", type(exc).__name__, getattr(exc, "code", "catalog_failed"))
-                host_error = monitor_error_message(exc)
+            hosts, host_error = await _host_choices(session, access, host_after)
         deployment = get_settings()
+        binary_configured = bool(deployment.connection_monitor_xray_path and deployment.connection_monitor_xray_sha256)
         return render(request, "connection_status.html", {
-            "staff": staff, "page": page, "hosts": hosts, "host_error": host_error,
+            "staff": staff, "page": page,
+            "card": monitor_card(page, binary_configured=binary_configured, now=datetime.now(timezone.utc)), "hosts": hosts, "host_error": host_error,
             "status_labels": PLAIN_STATUS_LABELS, "reason_labels": REASON_LABELS,
             "checked_time": connection_check_time,
-            "binary_configured": bool(deployment.connection_monitor_xray_path and deployment.connection_monitor_xray_sha256),
+            "binary_configured": binary_configured,
             "interval_choices": INTERVAL_CHOICES,
         })
 
-    @app.post(STATUS_PATH + "/account")
+    @app.get(ACCOUNT_PATH)
+    async def connection_account_page(request: Request, access: MonitorAccess = Depends(require_access),
+                                      staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)) -> Response:
+        page = await monitor_admin_page(session, access, now=datetime.now(timezone.utc), after_id=0)
+        return render(request, "connection_test_user.html", {
+            "staff": staff, "username": page.settings.username, "flash_err": request.query_params.get("error"),
+        })
+
+    @app.post(ACCOUNT_PATH)
     async def connection_account(username: Annotated[str, Form()],
                                  access: MonitorAccess = Depends(require_access), session: AsyncSession = Depends(get_db)) -> Response:
-        return await _action_result(session, set_monitor_account(session, access, username=username.strip()))
+        return await _action_result(session, set_monitor_account(session, access, username=username.strip()), failed_at=ACCOUNT_PATH)
 
     @app.post(STATUS_PATH + "/runtime")
     async def connection_runtime(enabled: Annotated[Literal["0", "1"], Form()],

@@ -148,6 +148,7 @@ class BulkRejectPendingPaymentTests(unittest.IsolatedAsyncioTestCase):
             patch.object(table_bulk_ext, "open_platform_notify_bot", MagicMock(return_value=bot)),
             patch.object(table_bulk_ext, "tell_applicant_approved", AsyncMock(return_value=True)),
             patch.object(table_bulk_ext, "tell_applicant_rejected", AsyncMock(return_value=True)),
+            patch.object(table_bulk_ext, "remove_review_cards", AsyncMock(return_value=set())),
         ):
             counts = await table_bulk_ext.bulk_reseller_app_action(MagicMock(), {}, [1], action)
         return counts, approve, reject

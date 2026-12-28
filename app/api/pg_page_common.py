@@ -13,6 +13,7 @@ from app.services.pasarguard import (
     get_pg,
     get_pg_for_reseller,
 )
+from app.services.pg_action_errors import panel_error_text
 from app.services.pg_access import (
     staff_pg_writes,
     staff_user_actions,
@@ -150,9 +151,7 @@ def _load_failure(exc: Exception) -> str:
 
 
 def _pg_err(exc: Exception) -> str:
-    if isinstance(exc, PasarGuardError):
-        return _q(exc.user_message(fallback="خطا در ارتباط با پاسارگارد"))
-    return _q(exc)
+    return _q(panel_error_text(exc))
 
 
 def _is_admin(staff: dict) -> bool:

@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import ResellerCharge
 from app.services.credential_policy import validate_pg_username
 from app.services.device_limit import DeviceLimitWrite, device_limit_edit, parse_device_limit_text
 from app.services.pasarguard import (
@@ -51,6 +52,7 @@ from app.services.plans_catalog import (
     resolve_user_write_group_ids,
     template_allowed_for_staff,
 )
+from app.services.volume_allocation import grant_volume_hold
 from app.services.provision_gate import (
     assert_provision_create,
     assert_provision_modify,
@@ -81,6 +83,7 @@ class PgUserSaved:
     user_id: int | None = None
     is_changed: bool = True
     charged: str = ""
+    charges: tuple[ResellerCharge, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +180,12 @@ def _created_id(answer: Any) -> int | None:
     return int(found) if found else None
 
 
+def _created_name(answer: Any, asked: str) -> str:
+    """The name on the panel: a template may put its own prefix and suffix around the one that was asked for."""
+    found = answer.get("username") if isinstance(answer, Mapping) else None
+    return str(found or "").strip() or asked
+
+
 async def create_pg_user(
     session: AsyncSession, client: Any, staff: dict, form: Mapping[str, Any], *,
     group_ids: Iterable[int] = (), default_note: str,
@@ -204,12 +213,14 @@ async def create_pg_user(
             expire_ts=new.expire_ts, username=new.username, now_ts=now_ts,
         )
         answer = await _send_new_user(client, new, groups)
+        await grant_volume_hold(session, hold)
+        await session.commit()
         await finish_charge(session, charge)
     except Exception as exc:
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charge(session, charge, exc, panel_touched=True)
         raise
-    return PgUserSaved(new.username, _created_id(answer), charged=charged_note(charge))
+    return PgUserSaved(_created_name(answer, new.username), _created_id(answer), charged=charged_note(charge))
 
 
 async def _read_change(
@@ -247,11 +258,36 @@ async def edit_pg_user(
     change = await _read_change(session, client, staff, current, form, group_ids=group_ids, now_ts=now_ts)
     if not edits_something(change.payload):
         return PgUserSaved(username, user_id, is_changed=False)
+    return await _write_change(session, client, staff, current, change, now_ts=now_ts)
+
+
+async def save_quota(
+    session: AsyncSession, client: Any, staff: dict, current: Mapping[str, Any], quota: QuotaEdit, *, now_ts: int
+) -> PgUserSaved:
+    """Give ``current`` a new volume and end date and leave the rest, under the same limits and charges as an edit."""
+    if not staff_user_actions(staff)["update"]:
+        raise ValueError(EDIT_DENIED)
+    await assert_provision_modify(
+        session, staff, data_limit=quota.data_limit, expire_ts=quota.expire_ts,
+        data_limit_changed=quota.data_limit_changed, expire_changed=quota.expire_changed,
+    )
+    payload = build_user_modify_payload(
+        data_limit=quota.data_limit, expire_ts=quota.expire_ts, status=str(current.get("status") or "") or None
+    )
+    return await _write_change(session, client, staff, current, _UserChange(quota, None, payload), now_ts=now_ts)
+
+
+async def _write_change(
+    session: AsyncSession, client: Any, staff: dict, current: Mapping[str, Any], change: _UserChange, *, now_ts: int
+) -> PgUserSaved:
+    """Hold, charge, write, settle."""
+    user_id = int(current["id"])
+    username = str(current.get("username") or user_id)
     quota, hold, charges = change.quota, None, []
     try:
         if quota.data_limit is not None:
             hold = await hold_staff_edit(
-                session, staff, current_limit=current.get("data_limit"), new_limit=quota.data_limit
+                session, staff, current, pg=client, new_limit=quota.data_limit
             )
         charges = await charge_staff_edit(
             session, staff, hold=hold, current=billed_user(current, now_ts=now_ts), data_limit=quota.data_limit,
@@ -264,4 +300,4 @@ async def edit_pg_user(
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charges(session, charges, exc, panel_touched=True)
         raise
-    return PgUserSaved(username, user_id, charged=charged_note(charges))
+    return PgUserSaved(username, user_id, charged=charged_note(charges), charges=tuple(charges))

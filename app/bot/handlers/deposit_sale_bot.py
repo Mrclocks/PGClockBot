@@ -223,7 +223,7 @@ def _confirm_text(plan: Plan, account: PanelAccount | None, amount: int, matches
         body, action = info_block(lines), "یک اکانت تازه در پنل ساخته می‌شود و لینکش همین‌جا می‌آید."
     else:
         body = f"{_account_lines(account)}\n\n{info_block(lines)}"
-        action = "مصرف صفر می‌شود و حجم و مدت پلن از همین حالا شروع می‌شود."
+        action = "حجم و مدت کامل پلن از همین حالا شروع می‌شود."
     if amount and amount != plan.price:
         action += f"\n⚠️ مبلغ با قیمت پلن ({money(plan.price)}) فرق دارد."
     if matches:

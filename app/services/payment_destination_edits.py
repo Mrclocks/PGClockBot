@@ -17,14 +17,13 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import payment_destinations as pd
+from app.services.numbers import to_fa_digits
 
 Item = dict[str, Any]
 Loader = Callable[..., Awaitable[list[Item]]]
 Saver = Callable[..., Awaitable[list[Item]]]
 
 TEXT_MAX = 128
-NETWORK_MAX = 32
-ADDRESS_MAX = 256
 _ASSET = re.compile(r"^[A-Za-z0-9]{2,16}$")
 _NETWORK = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 _ADDRESS = re.compile(r"^[A-Za-z0-9:_-]{8,256}$")
@@ -42,7 +41,7 @@ FIELD_LABELS = {
     "asset": "ارز", "network": "شبکه", "address": "آدرس",
 }
 
-FULL_LIST = f"حداکثر {pd.MAX_ITEMS} مورد در این فهرست جا می‌شود."
+FULL_LIST = f"حداکثر {to_fa_digits(pd.MAX_ITEMS)} مورد در این فهرست جا می‌شود."
 NOT_FOUND = "این مورد دیگر در فهرست نیست."
 DUPLICATE = "این مورد قبلاً در فهرست هست."
 

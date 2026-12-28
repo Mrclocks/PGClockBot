@@ -24,7 +24,6 @@ from app.bot.hub_entries import (
     ADMIN_CHANNELS,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
-    SERVICE_SHOP_REVIEW,
     SHOP_COMMAND_CENTER,
     SHOP_QUICK_LINKS,
     SHOP_SEARCH,
@@ -38,9 +37,11 @@ from app.bot.admin_menu_entries import (
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
     EDIT_MODE,
+    INVITE_SETTINGS,
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
+    RESELLER_SETTINGS,
     SETTINGS_HUB_CALLBACK,
 )
 from app.bot.broadcast_entries import BROADCAST_HISTORY
@@ -49,11 +50,11 @@ from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
-from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
+from app.bot.service_cleanup_entries import SHOP_SERVICE_CLEANUP
 from app.bot.inbox_entries import SHOP_INBOX
-from app.bot.deposit_entries import ADMIN_DEPOSITS, SHOP_DEPOSITS, SHOP_HAND_SALE
+from app.bot.deposit_entries import ADMIN_DEPOSITS, ADMIN_HAND_SALE, SHOP_DEPOSITS, SHOP_HAND_SALE
 from app.bot.trust_entries import ADMIN_TRUST, SHOP_TRUST
-from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
+from app.bot.upkeep_entries import SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
     ADMIN_DISCOUNT_RULES,
     ADMIN_DISCOUNTS,
@@ -75,6 +76,7 @@ from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
 from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
+    INBOX_DOOR,
     RESELLER_HOME_CALLBACK,
     RESELLER_HOME_LAYOUT,
     back_callback_for,
@@ -812,6 +814,7 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
                 style_id="adm_cashback",
             ),
         _hub_entry_button(ui, ADMIN_REFERRAL_GIFTS),
+        _hub_entry_button(ui, INVITE_SETTINGS),
         *club,
     ]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
@@ -826,7 +829,6 @@ def admin_loyalty_manage_hub_keyboard(
 ) -> InlineKeyboardMarkup:
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_LOY_OVERVIEW,
-        REPLY_ACTION_ADM_LOY_REF_TEXT,
         REPLY_ACTION_ADM_LOY_REWARDS,
         REPLY_ACTION_ADM_LOY_RULES,
         REPLY_ACTION_ADM_LOY_SETTINGS,
@@ -840,7 +842,6 @@ def admin_loyalty_manage_hub_keyboard(
         REPLY_ACTION_ADM_LOY_REWARDS: "nv:adm:loy:rewards",
         REPLY_ACTION_ADM_LOY_TIERS: "nv:adm:loy:tiers",
         REPLY_ACTION_ADM_LOY_SETTINGS: "nv:adm:loy:settings",
-        REPLY_ACTION_ADM_LOY_REF_TEXT: "nv:adm:loy:reftext",
     }
     buttons = [
         _ikb(
@@ -915,13 +916,11 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
     elif group_id == "sales":
         extras.extend(
             _hub_entry_button(ui, entry)
-            for permission, entry in (("deposits", SHOP_DEPOSITS), ("orders_purge", SHOP_ORDER_PURGE))
+            for permission, entry in (("deposits", SHOP_HAND_SALE), ("deposits", SHOP_DEPOSITS), ("orders_purge", SHOP_ORDER_PURGE))
             if has_bot_perm(profile, permission)
         )
     elif group_id == "reports":
         extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
-        if has_bot_perm(profile, "dashboard"):
-            extras.append(_hub_entry_button(ui, SHOP_INBOX))
     elif group_id == "account":
         extras.append(_hub_entry_button(ui, SHOP_QUICK_LINKS))
     return extras
@@ -941,7 +940,9 @@ def _reseller_home_doors(
     for item in RESELLER_HOME_LAYOUT:
         group = reseller_group(item.removeprefix("grp:")) if item.startswith("grp:") else None
         if group is None:
-            if item in direct:
+            if item == INBOX_DOOR and has_bot_perm(profile, "dashboard"):
+                doors.append(_hub_entry_button(ui, SHOP_INBOX))
+            elif item in direct:
                 doors.extend(_reseller_entry_buttons([(item, direct[item])], ui, badges))
             continue
         if group_entries(group, entries) or _reseller_group_extras(group.id, profile, ui):
@@ -995,8 +996,7 @@ def reseller_manage_hub_keyboard(
         rows.append(shortcuts)
     # Search and the command center on top, like the admin panel, then the doors in pairs.
     tools = [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)]
-    sale = [[_hub_entry_button(ui, SHOP_HAND_SALE)]] if has_bot_perm(profile, "deposits") else []
-    rows.extend(arrange_buttons([tools, *sale, *_pairs(doors)], ui))
+    rows.extend(arrange_buttons([tools, *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1166,6 +1166,7 @@ def admin_resellers_hub_keyboard(ui: dict | None = None, *, pending_payg_review:
         buttons.insert(min(1, len(buttons)), add)
     if pending_payg_review > 0:
         buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
+    buttons.append(_hub_entry_button(ui, RESELLER_SETTINGS))
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 
@@ -1242,16 +1243,7 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         for key, text in _admin_backup_submenu_entries(ui)
         if key in cb_map
     ]
-    # Upkeep that used to sit in the system hub: backup schedule, service ownership and cleanup.
-    buttons.extend(
-        [
-            _hub_entry_button(ui, BACKUP_SETTINGS),
-            _hub_entry_button(ui, SERVICE_SHOP_REVIEW),
-            _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
-            _hub_entry_button(ui, ADMIN_ORDER_PURGE),
-            _hub_entry_button(ui, ADMIN_SERVER_TOOLS),
-        ]
-    )
+    buttons.append(_hub_entry_button(ui, BACKUP_SETTINGS))
     lead = _take_lead(buttons, cb_map["backup_create"])
     return _pack_hub_keyboard(buttons, ui, back_callback=settings_groups.back_from_door(BACKUP.callback), lead=lead)
 
@@ -1299,7 +1291,7 @@ def admin_broadcast_audience_keyboard(ui: dict | None = None) -> InlineKeyboardM
 def admin_plans_audience_hub_keyboard(
     ui: dict | None = None, *, pending_deliveries: int = 0, pending_payments: int = 0
 ) -> InlineKeyboardMarkup:
-    """«📦 فروش و پلن‌ها»: the plan catalogue, then orders and payment receipts."""
+    """«📦 فروش و پلن‌ها»: the plan catalogue, orders and payment receipts, then selling by hand and deposits."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
         REPLY_ACTION_ADM_PLANS_AUD_USERS,
@@ -1322,7 +1314,7 @@ def admin_plans_audience_hub_keyboard(
         if key in cb_map
     ]
     buttons.extend([_hub_entry_button(ui, ORDERS, badge=pending_deliveries), _hub_entry_button(ui, RECEIPTS, badge=pending_payments)])
-    buttons.append(_hub_entry_button(ui, ADMIN_DEPOSITS))
+    buttons.extend([_hub_entry_button(ui, ADMIN_HAND_SALE), _hub_entry_button(ui, ADMIN_DEPOSITS)])
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
@@ -1453,7 +1445,7 @@ def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptio
     """The optional actions in their default order, only those this service has."""
     buttons: list[InlineKeyboardButton] = []
     if options.reserve:
-        buttons.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو بسته", f"svc:rsv:{sid}", "svc_reserve"))
+        buttons.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو پلن", f"svc:rsv:{sid}", "svc_reserve"))
     if options.wireguard:
         buttons.append(_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard"))
     if options.emergency:

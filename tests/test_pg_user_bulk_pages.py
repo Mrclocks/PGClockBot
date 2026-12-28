@@ -130,7 +130,7 @@ class BulkAccessTests(BulkPageCase):
 
     async def test_a_shop_has_no_bulk_changes(self) -> None:
         headers = self.headers(SHOP_SESSION)
-        self.assertEqual((await self.client.get(BULK, headers=headers)).status_code, 303)
+        self.assertEqual((await self.client.get(BULK, headers=headers)).status_code, 403)
         for path in (BULK, f"{BULK}/70/start"):
             await self.client.post(path, headers=headers, data={"csrf_token": "token", **ADD_DAYS, "reason": "abcd"})
         self.assertEqual(await self.jobs(), [])

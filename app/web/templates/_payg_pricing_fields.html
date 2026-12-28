@@ -12,7 +12,7 @@
   <select name="payg_basis" id="{{ basis_id }}" data-ui-select="1" hidden>
     {% for value in ('traffic', 'user', 'user_traffic') %}<option value="{{ value }}"{% if basis == value %} selected{% endif %}>{{ value }}</option>{% endfor %}
   </select>
-  <div class="sales-seg ds-seg" role="radiogroup" aria-label="مبنای هزینهٔ PAYG" data-ds-choice data-ds-target="#{{ basis_id }}">
+  <div class="sales-seg ds-seg" role="radiogroup" aria-label="مبنای هزینهٔ پلن مصرفی" data-ds-choice data-ds-target="#{{ basis_id }}">
     <button type="button" role="radio" data-value="traffic">حجم</button>
     <button type="button" role="radio" data-value="user">کاربر</button>
     <button type="button" role="radio" data-value="user_traffic">کاربر + حجم</button>

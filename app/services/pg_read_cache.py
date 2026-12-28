@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -78,6 +80,23 @@ class LastGoodNotice:
     @property
     def minutes(self) -> int:
         return max(1, round((self.age or 0) / 60))
+
+
+_UNCACHED: ContextVar[bool] = ContextVar("pg_uncached_reads", default=False)
+
+
+@contextmanager
+def uncached_reads() -> Iterator[None]:
+    """Inside, every panel read goes to the panel: for sums and limits that decide about money or volume."""
+    token = _UNCACHED.set(True)
+    try:
+        yield
+    finally:
+        _UNCACHED.reset(token)
+
+
+def reads_are_uncached() -> bool:
+    return _UNCACHED.get()
 
 
 _NOTICE: ContextVar[LastGoodNotice | None] = ContextVar("pg_last_good_notice", default=None)

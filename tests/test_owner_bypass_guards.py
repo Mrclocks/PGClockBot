@@ -162,6 +162,7 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
                 MagicMock(rowcount=1),  # atomic DELIVERING claim
                 MagicMock(scalar_one=MagicMock(return_value=order)),
                 MagicMock(scalar_one_or_none=MagicMock(return_value=profile)),
+                MagicMock(rowcount=0),  # nobody else still holds the new user's id
             ]
         )
 
@@ -173,6 +174,7 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
             ),
             # The shop is not a sub-representative; the mocked session cannot say so.
             patch("app.services.volume_allocation.sale_refusal", AsyncMock(return_value=None)),
+            patch("app.services.orders.hold_plan_create", AsyncMock(return_value=None)),
             patch("app.services.orders.generate_pg_username", new=AsyncMock(return_value="clk_x")),
             patch(
                 "app.services.orders._reseller_pg_link",

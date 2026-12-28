@@ -155,7 +155,7 @@
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>
         <label>کلید API پاسارگارد
           <input name="pg_api_key" type="password" value="" data-pg-secret="api_key" autocomplete="new-password" dir="ltr"
-                 placeholder="{% if has_pg_api_key %}خالی بماند تا کلید فعلی حفظ شود{% else %}کلید API از پنل پاسارگارد{% endif %}" />
+                 placeholder="{% if has_pg_api_key %}خالی بماند تا کلید فعلی حفظ شود{% else %}از پنل پاسارگارد{% endif %}" />
           <small class="muted">از بخش ادمین‌های پاسارگارد بسازید. {% if has_pg_api_key %}<span class="badge approved">ذخیره شده</span>{% endif %}</small>
         </label>
         <div class="ds-note" role="note">{{ icon('info') }}<span>با کلید، رمز ذخیره نمی‌شود.</span></div>

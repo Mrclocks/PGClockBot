@@ -83,10 +83,8 @@ class UserDeleteWalletWarnTests(unittest.TestCase):
         self.assertIn("wallet_balance > 0", USER_CARD_ACTIONS)
         self.assertIn("موجودی کیف پول", USER_CARD_ACTIONS)
         self.assertIn("data-confirm-warn", USER_CARD_ACTIONS)
-        self.assertIn("حذف کاربر", USER_EDIT)
-        self.assertIn("موجودی کیف پول", USER_EDIT)
-        self.assertIn('action="/users/{{ user.id }}/delete"', USER_EDIT)
-        self.assertIn("wallet_amt > 0", USER_EDIT)
+        # The edit window asks with the card's own question, about the wallet the viewer sees.
+        self.assertIn("delete_user(user, wallet_amt)", USER_EDIT)
         self.assertIn("display_wallet", USER_EDIT)
 
 

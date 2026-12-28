@@ -16,7 +16,7 @@
           <span class="hub-label">{{ row.label }}</span>
           {%- if row.description %}<span class="hub-desc">{{ row.description }}</span>{% endif %}
         </span>
-        {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}
+        {%- if row.value %}<span class="hub-value{% if row.is_new %} is-new{% endif %}">{{ row.value }}</span>{% endif %}
         <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
       </a>
       {%- endfor %}
@@ -88,24 +88,24 @@
 {%- endmacro %}
 
 {# The header of a settings area: the area itself on its list, or the page with a way back to the list. #}
-{% macro settings_area_header(groups, active, base, area_title, area_icon, tone='brand', help=None, is_hub=false) -%}
+{% macro settings_area_header(groups, active, base, area_title, area_icon, tone='brand', is_hub=false) -%}
 {%- set place = none if is_hub else settings_place(groups, active) -%}
 {%- if place -%}
-{{ page_header(area_icon, place.tab.label, tone, help=help, back=base, back_label=area_title) }}
+{{ page_header(area_icon, place.tab.label, tone, back=base, back_label=area_title) }}
 {%- else -%}
-{{ page_header(area_icon, area_title, tone, help=help, back='/panel-settings', back_label='تنظیمات') }}
+{{ page_header(area_icon, area_title, tone, back='/panel-settings', back_label='تنظیمات') }}
 {%- endif -%}
 {%- endmacro %}
 
 {# The settings of one area as list → section, both pages at the area's own address (DESIGN_SYSTEM.md, «صفحه، مودال،
-   پیام»). ``rows`` holds only the sections the role may open, as dicts with key, label, icon and href; a row
+   پیام»). ``rows`` holds only the sections the role may open, as dicts with key, label, description, icon and href; a row
    with ``page`` set is a page of its own, never shown inside the area. #}
 {% macro area_section_rows(rows) -%}
 <div class="settings-hub"><div class="hub-list">
   {%- for row in rows %}
   <a class="hub-row" href="{{ row.href }}">
     {{ icon_tile(row.icon, class_name='hub-ico') }}
-    <span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    <span class="hub-text"><span class="hub-label">{{ row.label }}</span><span class="hub-desc">{{ row.description }}</span></span>
     <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
   </a>
   {%- endfor %}

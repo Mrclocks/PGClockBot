@@ -224,7 +224,8 @@ class RenewalTests(HandSaleCase):
     async def test_an_account_without_a_customer_gets_a_fresh_period(self) -> None:
         account = self.panel.add(70, "whatsapp_ali", used=GB)
         await self.sell(AccountSale(PLAN, 70))
-        self.assertEqual((account["used_traffic"], account["data_limit"], account["status"]), (0, 50 * GB, "active"))
+        self.assertEqual((account["used_traffic"], account["data_limit"], account["status"]), (GB, 51 * GB, "active"))
+        self.assertNotIn("reset", self.panel.calls)
         end = datetime.fromisoformat(account["expire"].replace("Z", "+00:00"))
         self.assertAlmostEqual((end - datetime.now(timezone.utc)) / timedelta(days=1), 30, places=1)
         record = await self.only()
@@ -272,8 +273,19 @@ class RenewalTests(HandSaleCase):
         self.assertEqual(await self.records(), [])
         self.assertNotIn("modify", self.panel.calls)
 
-    async def test_used_traffic_needs_the_right_to_reset_it(self) -> None:
-        self.panel.add(70, "ali_1", used=5)
+    async def test_a_renewal_needs_no_right_to_reset_usage(self) -> None:
+        account = self.panel.add(70, "ali_1", used=5 * GB)
+        await self.sell(AccountSale(PLAN, 70), staff=STAFF | {"pg_user_actions": {"create": True, "update": True}})
+        self.assertEqual((account["used_traffic"], account["data_limit"]), (5 * GB, 55 * GB))
+
+    async def test_an_account_the_panel_resets_by_itself_is_reset_and_gets_the_plain_volume(self) -> None:
+        account = self.panel.add(70, "ali_1", used=5 * GB)
+        account["data_limit_reset_strategy"] = "month"
+        await self.sell(AccountSale(PLAN, 70))
+        self.assertEqual((account["used_traffic"], account["data_limit"]), (0, 50 * GB))
+
+    async def test_a_periodic_account_needs_the_right_to_reset_it(self) -> None:
+        self.panel.add(70, "ali_1", used=5)["data_limit_reset_strategy"] = "month"
         staff = STAFF | {"pg_user_actions": {"create": True, "update": True}}
         with self.assertRaises(SaleNotDelivered):
             await self.sell(AccountSale(PLAN, 70), staff=staff)

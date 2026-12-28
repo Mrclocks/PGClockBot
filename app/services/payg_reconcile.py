@@ -151,9 +151,12 @@ def _volume_change(snap: PaygPanelSnapshot, live: PanelUser, paid: Paid) -> Serv
             ChargeEvent.ADD_VOLUME, data_limit_bytes=0, previous_limit_bytes=int(snap.data_limit)
         )
     reset = live.used_traffic < int(snap.used_traffic)
-    # A renewal grants its whole volume again, so what it paid is set against the full limit.
-    full = reset or paid.renewed
-    needed = live.data_limit if full else max(0, live.data_limit - int(snap.data_limit))
+    if reset:
+        needed = live.data_limit
+    else:
+        # A renewal writes its volume on top of what was used, so that part of the limit was not sold again.
+        before = max(int(snap.data_limit), live.used_traffic) if paid.renewed else int(snap.data_limit)
+        needed = max(0, live.data_limit - before)
     remainder = needed - paid.bytes
     if remainder <= 0:
         return None

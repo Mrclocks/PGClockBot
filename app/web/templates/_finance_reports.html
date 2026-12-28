@@ -1,4 +1,4 @@
-{% from "macros.html" import card_title %}
+{% from "_share_card.html" import share_card %}
 {% from "_home_widgets.html" import delta, figure_list, period_tabs %}
 {# Finance reports tab — expects: report (build_finance_report), report_period #}
 {% set report = report or {} %}
@@ -76,47 +76,14 @@
 ]) }}
 
 {% if methods %}
-<section class="card" aria-label="سهم روش‌های پرداخت">
-  <header class="home-sales-head">
-    {{ card_title('payments', 'روش پرداخت') }}
-    <span class="muted sales-range">{{ report.period_label or '' }}</span>
-  </header>
-  {% if method_segments %}
-  <div class="fin-share" role="img" aria-label="سهم روش‌های پرداخت از فروش: {% for seg in method_segments %}{{ seg.label }} {{ (seg.share_pct) | fa }}٪{% if not loop.last %}، {% endif %}{% endfor %}">
-    {% for seg in method_segments %}<span class="fin-share-seg" data-tone="{{ seg.tone }}" style="--p: {{ seg.share_pct }}" title="{{ seg.label }}: {{ (seg.share_pct) | fa }}٪"></span>{% endfor %}
-  </div>
-  {% endif %}
-</section>
-<section class="card card-flush" aria-label="روش پرداخت">
-  <div class="table-wrap">
-    <table class="table-compact table-list-sm li-tap" data-item-list>
-      <thead>
-        <tr>
-          <th>روش</th>
-          <th data-sort-type="num">تعداد</th>
-          <th data-sort-type="num">مبلغ</th>
-          <th class="finance-method-share">سهم از فروش</th>
-          <th class="li-head" scope="col"><span class="li-count">{{ methods | length | num }} روش</span></th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for m in methods %}
-        <tr>
-          <td class="li-title">{% for seg in method_segments or [] if seg.label == m.label %}<i class="fin-dot" data-tone="{{ seg.tone }}" aria-hidden="true"></i>{% endfor %}{{ m.label }}</td>
-          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
-          <td class="mono li-value">{{ m.amount | money }} تومان</td>
-          <td class="li-wide finance-method-share">
-            <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">
-              <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct | fa }}٪</small></div>
-              <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ m.share_pct }}"></i></div>
-            </div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{% set tones = ['blue', 'green', 'orange', 'violet'] %}
+{% set method_icons = {'card': 'card', 'wallet': 'wallet', 'stars': 'spark', 'staff_free': 'gift', '—': 'info'} %}
+{% set method_rows = [] %}
+{% for m in methods %}
+{% set _ = method_rows.append({'icon': method_icons.get(m.method, 'globe'), 'tone': tones[loop.index0] if loop.index0 < tones | length else 'gray',
+  'label': m.label, 'note': (m.count | num) ~ ' پرداخت · ' ~ (m.share_pct | fa) ~ '٪', 'value': (m.amount | money) ~ ' تومان', 'weight': m.amount}) %}
+{% endfor %}
+{{ share_card('روش پرداخت', methods | sum(attribute='count') | num, 'پرداخت', method_rows, side=report.period_label or '') }}
 {% endif %}
 
 <p class="muted finance-report-stamp">به‌روزرسانی: {{ (report.generated_at or '—') | fa }}</p>

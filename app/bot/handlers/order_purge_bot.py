@@ -19,9 +19,9 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
 from app.bot.feature_actor import FeatureActor, feature_actor
 from app.bot.form_wizard import BotContext, Step, Wizard, register_wizard, start_callback, whole_number
+from app.bot.settings_groups import back_from_door
 from app.bot.tg_utils import safe_edit_text
 from app.bot.upkeep_entries import ORDER_PURGE_CALLBACK
 from app.db.models import BotUser
@@ -63,7 +63,7 @@ async def _authorize(session: AsyncSession, ctx: BotContext) -> FeatureActor | N
 
 
 def _back(actor: FeatureActor) -> str:
-    return BACKUP_PANEL_CALLBACK if actor.shop_id is None else actor.hub_back
+    return back_from_door(ORDER_PURGE_CALLBACK) if actor.shop_id is None else actor.hub_back
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:

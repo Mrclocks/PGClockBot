@@ -17,11 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ChannelPostDraft
 from app.services.broadcast_media import KIND_PHOTO, KIND_VIDEO
 from app.services.message_buttons import shop_key
+from app.services.numbers import to_fa_digits
 
 DRAFTS_PER_SHOP = 20
 TITLE_MAX = 40
 FILE_ID_MAX = 256
-TOO_MANY = f"حداکثر {DRAFTS_PER_SHOP} پیش‌نویس نگه داشته می‌شود؛ یکی را حذف کنید"
+TOO_MANY = f"حداکثر {to_fa_digits(DRAFTS_PER_SHOP)} پیش‌نویس نگه داشته می‌شود؛ یکی را حذف کنید"
 EMPTY = "پیش‌نویس خالی است"
 NOT_FOUND = "پیش‌نویس پیدا نشد"
 _TAG_RE = re.compile(r"<[^>]*>")

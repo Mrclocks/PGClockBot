@@ -9,12 +9,13 @@
 </ul>
 {%- endmacro %}
 
-{# The state box of the update page (DESIGN_SYSTEM.md §6-4) with the subscription's own headline, then its bars. #}
+{# The state card (DESIGN_SYSTEM.md §6-4) with the subscription's own headline, then its bars. #}
 {% macro subscription_status(card) -%}
-<div class="upd-hero" data-tone="{{ card.tone }}">
-  <div class="upd-ver"><small>{{ card.caption }}</small><strong>{{ card.headline }}</strong></div>
-  <span class="upd-status">{{ icon('check', 'ico') }}<i aria-hidden="true"></i><span>{{ card.status }}</span></span>
-  {% if card.expires_at_iso %}<p class="upd-meta">پایان اشتراک: <bdi>{{ card.expires_at_iso | datetime }}</bdi></p>{% endif %}
+<div class="run-card" data-tone="{{ card.tone }}">
+  <small class="run-meta">{{ card.caption }}</small>
+  <strong class="run-num">{{ card.headline }}</strong>
+  <span class="run-state">{{ card.status }}</span>
+  {% if card.expires_at_iso %}<small class="run-meta">پایان اشتراک: <bdi>{{ card.expires_at_iso | datetime }}</bdi></small>{% endif %}
 </div>
 {% for label, meter in card.meters %}{{ quota_bar(meter, label) }}{% endfor %}
 {% if card.total and not card.meters %}{{ capacity_lines(card.total.gb, card.total.users) }}{% endif %}
@@ -31,27 +32,82 @@
 <p class="muted sub-pack-note">{{ short | money }} تومان در کیف پول کم دارید</p>
 <a class="btn{{ '' if primary else ' btn-ghost' }} sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
 {% else %}
-{% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت بستهٔ جدید همین حالا اعمال می‌شود.') %}
+{% set question = ('تمدید «' ~ choice.plan.name ~ '» با ' ~ price ~ ' تومان از کیف پول؟') if current else ('تغییر به «' ~ choice.plan.name ~ '» و پرداخت ' ~ price ~ ' تومان از کیف پول؟ ظرفیت پلن جدید همین حالا اعمال می‌شود.') %}
 <form method="post" action="/my-subscription/renew" class="sub-go"
-      data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}"
-      data-confirm-title="{{ 'تمدید بسته' if current else choice.label ~ ' بسته' }}" data-confirm-label="پرداخت و تمدید">
+      data-confirm="{{ question }}{% if choice.invoice.cleared_extra_gb or choice.invoice.cleared_extra_users %} توجه: حجم/کاربر اضافهٔ خریداری‌شده با این تمدید پاک می‌شود و در مبلغ تمدید حساب نمی‌شود.{% endif %}{% if choice.plan.duration_days and not choice.invoice.carry_remaining_period %} زمان باقی‌مانده منتقل نمی‌شود؛ دوره از همین الان شروع می‌شود.{% endif %}{% if choice.invoice.volume_note %} {{ choice.invoice.volume_note }}{% endif %}"
+      data-confirm-title="{{ 'تمدید پلن' if current else choice.label ~ ' پلن' }}" data-confirm-label="پرداخت و تمدید">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
   <input type="hidden" name="generation" value="{{ generation }}">
-  <button type="submit" class="btn{{ '' if primary else ' btn-ghost' }}">{{ icon('refresh', 'btn-ico') }}{% if current %}تمدید با {{ price }} تومان{% else %}{{ 'تغییر به این بسته' if choice.relation == 'other' else choice.label ~ ' به این بسته' }}{% endif %}</button>
+  <button type="submit" class="btn{{ '' if primary else ' btn-ghost' }}">{{ icon('refresh', 'btn-ico') }}{% if current %}تمدید با {{ price }} تومان{% else %}{{ 'تغییر به این پلن' if choice.relation == 'other' else choice.label ~ ' به این پلن' }}{% endif %}</button>
 </form>
 {% endif %}
 {%- endmacro %}
 
+{# One way to move up in the middle of a period: its price, what it does, and the payment. #}
+{% macro upgrade_action(choice, offer, wallet, generation, csrf_token) -%}
+{% set price = offer.amount | money %}
+<div class="sub-way">
+  <strong>{{ offer.title }}</strong>
+  <p class="muted sub-pack-note">{{ offer.explanation }}</p>
+  {% if offer.amount > wallet %}
+  <p class="muted sub-pack-note">مبلغ {{ price }} تومان است و {{ (offer.amount - wallet) | money }} تومان کم دارید</p>
+  <a class="btn btn-ghost sub-go" href="/my-subscription/wallet">{{ icon('wallet', 'btn-ico') }}شارژ کیف پول</a>
+  {% else %}
+  <form method="post" action="/my-subscription/upgrade" class="sub-go"
+        data-confirm="{{ price }} تومان از کیف پول کم و پلن شما «{{ choice.plan.name }}» شود؟ {{ offer.explanation }}"
+        data-confirm-title="{{ offer.title }}" data-confirm-label="پرداخت و ارتقا">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
+    <input type="hidden" name="generation" value="{{ generation }}">
+    <input type="hidden" name="way" value="{{ offer.way }}">
+    <input type="hidden" name="amount" value="{{ offer.amount }}">
+    <button type="submit" class="btn btn-ghost">{{ icon('refresh', 'btn-ico') }}{{ 'ارتقا' if offer.way == 'difference' else 'دورهٔ تازه' }} با {{ price }} تومان</button>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# Choose a package for the next period: nothing changes or is paid before the current one ends. #}
+{% macro next_period_action(choice, starts, csrf_token, generation) -%}
+{% set price = choice.invoice.total | money %}
+<div class="sub-way">
+  <strong>از دورهٔ بعد</strong>
+  <p class="muted sub-pack-note">تا پایان همین دوره چیزی عوض نمی‌شود و پولی کم نمی‌شود.</p>
+  <form method="post" action="/my-subscription/next" class="sub-go"
+        data-confirm="از {{ starts | datetime }} پلن شما «{{ choice.plan.name }}» می‌شود و {{ price }} تومان همان موقع از کیف پول کم می‌شود. تا آن روز می‌توانید لغوش کنید."
+        data-confirm-title="پلن دورهٔ بعد" data-confirm-label="انتخاب برای دورهٔ بعد">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="plan_id" value="{{ choice.plan.id }}">
+    <input type="hidden" name="generation" value="{{ generation }}">
+    <input type="hidden" name="amount" value="{{ choice.invoice.total }}">
+    <button type="submit" class="btn btn-ghost">{{ icon('clock', 'btn-ico') }}از دورهٔ بعد با {{ price }} تومان</button>
+  </form>
+</div>
+{%- endmacro %}
+
+{# The package already chosen for the next period, and the way back. #}
+{% macro waiting_note(waiting, amount, starts, wallet, csrf_token) -%}
+{% set short = amount - wallet %}
+<form method="post" action="/my-subscription/next/cancel" class="flash {{ 'warn' if short > 0 or waiting.error else 'info' }}"
+      data-confirm="پلن فعلی می‌ماند و در پایان دوره خودکار تمدید نمی‌شود." data-confirm-title="لغو پلن دورهٔ بعد" data-confirm-label="لغو پلن بعدی">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="change_id" value="{{ waiting.id }}">
+  <p class="flash-copy">از {{ starts | datetime }} پلن «{{ waiting.to_name }}» با {{ amount | money }} تومان از کیف پول شروع می‌شود.{% if waiting.error %} هنوز شروع نشده: {{ waiting.error | fa }}.{% elif short > 0 %} {{ short | money }} تومان کم دارید.{% endif %}</p>
+  <button type="submit" class="btn btn-ghost btn-sm">لغو</button>
+</form>
+{%- endmacro %}
+
 {# One package to move to: name and direction, price, what it holds, and its action at the bottom. #}
-{% macro package_box(choice, wallet, generation, csrf_token) -%}
+{% macro package_box(choice, wallet, generation, csrf_token, starts=none, waiting=none) -%}
 {% set plan = choice.plan %}
 <li class="sub-pack">
   <div class="sub-pack-head"><strong dir="auto">{{ plan.name }}</strong><span class="badge {{ {'upgrade': 'ok', 'downgrade': 'warn'}.get(choice.relation, 'info') }}">{{ choice.label }}</span></div>
   <p class="sub-pack-price"><strong>{{ choice.invoice.total | money }}</strong> <span>تومان · {{ (plan.duration_days | num) ~ ' روز' if plan.duration_days else 'بدون انقضا' }}</span></p>
   {{ capacity_lines(plan.included_gb, plan.included_users) }}
-  {% if choice.lets_children %}<p class="muted sub-pack-note">اجازهٔ ساخت زیرنماینده دارد</p>{% endif %}
-  <div class="sub-pack-foot">{{ renew_action(choice, wallet, generation, csrf_token) }}</div>
+  {% if choice.lets_children %}<p class="muted sub-pack-note">{% if choice.children_limit %}تا {{ choice.children_limit | num }} زیرمجموعه می‌سازد{% else %}اجازهٔ ساخت زیرمجموعه دارد{% endif %}</p>{% endif %}
+  <div class="sub-pack-foot">{% for offer in choice.offers if not choice.blocked %}{{ upgrade_action(choice, offer, wallet, generation, csrf_token) }}{% else %}{{ renew_action(choice, wallet, generation, csrf_token) }}{% endfor %}
+  {% if waiting and waiting.to_plan_id == plan.id %}<p class="muted sub-pack-note">برای دورهٔ بعد انتخاب شده است</p>{% elif choice.may_wait %}{{ next_period_action(choice, starts, csrf_token, generation) }}{% endif %}</div>
 </li>
 {%- endmacro %}
 

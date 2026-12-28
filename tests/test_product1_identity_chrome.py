@@ -170,7 +170,7 @@ class IdentityChromeTests(unittest.TestCase):
             }
         )
         self.assertEqual(ident["kind"], "l2")
-        self.assertEqual(ident["label"], "زیرنماینده")
+        self.assertEqual(ident["label"], "زیرمجموعه")
         self.assertEqual(ident["pg_role_name"], "Administrator")
         self.assertNotEqual(ident["label"], "Administrator")
 
@@ -275,8 +275,8 @@ class PrincipalPageSourceContracts(unittest.TestCase):
         from tests.sidebar_view import owner_sidebar, sidebar
 
         shop = sidebar("reseller", perms=("dashboard",), add_rep=True)["shop"]
-        self.assertIn(("نمایندگان من", "/resellers"), shop)
-        self.assertNotIn("نمایندگان من", [label for label, _ in sidebar("reseller", perms=("dashboard",))["shop"]])
+        self.assertIn(("زیرمجموعه‌ها", "/resellers"), shop)
+        self.assertNotIn("زیرمجموعه‌ها", [label for label, _ in sidebar("reseller", perms=("dashboard",))["shop"]])
         every_href = [h for nav in (shop, *owner_sidebar().values()) for _, h in nav]
         self.assertNotIn("/principals", every_href)
 

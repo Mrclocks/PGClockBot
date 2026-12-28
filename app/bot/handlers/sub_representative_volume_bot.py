@@ -24,11 +24,19 @@ from app.bot.auth import (
 )
 from app.bot.form_wizard import BotContext, Wizard, register_wizard, start_wizard
 from app.bot.handlers.account_hold_bot import owner_staff
+from app.bot.handlers.child_renewal_bot import renewal_wizard
 from app.bot.handlers.reseller_reps import (
+    END_LABELS,
+    END_STEP,
     GROUP_STEP,
+    PERIOD_STEP,
+    PERMISSION_STEP,
     SHARE_LABELS,
-    assert_groups_choosable,
+    asks_period,
+    assert_form_opens,
+    change_child_end,
     change_child_groups,
+    change_child_permissions,
     change_child_share,
     price_summary,
     room_intro,
@@ -46,7 +54,7 @@ from app.services.user_errors import domain_error_text
 logger = logging.getLogger(__name__)
 router = Router(name="sub-representative-volume")
 
-TAKEN_BACK = "✅ حجم فروخته‌نشده به بستهٔ نمایندهٔ بالادست برگشت."
+TAKEN_BACK = "✅ حجم فروخته‌نشده به پلن نمایندهٔ بالادست برگشت."
 
 
 async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] | None:
@@ -57,15 +65,30 @@ async def _owner(session: AsyncSession, context: BotContext) -> dict[str, Any] |
 
 
 OWNER_SHARE_WIZARD = register_wizard(Wizard(
-    key="kidown", title="حجم و کاربر زیرنماینده", steps=share_steps("بستهٔ نمایندهٔ بالادست"),
+    key="kidown", title="حجم و کاربر زیرمجموعه", steps=(*share_steps("پلن نمایندهٔ بالادست"), PERIOD_STEP),
     authorize=_owner, submit=change_child_share, load_intro=room_intro,
-    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_summary=price_summary,
+    back=lambda _staff: "adm:resellers:list:0", labels=SHARE_LABELS, load_initial=asks_period, load_summary=price_summary,
 ))
 
 OWNER_GROUPS_WIZARD = register_wizard(Wizard(
-    key="kidogrp", title="گروه‌های زیرنماینده", steps=(GROUP_STEP,),
+    key="kidogrp", title="گروه‌های زیرمجموعه", steps=(GROUP_STEP,),
     authorize=_owner, submit=change_child_groups, back=lambda _staff: "adm:resellers:list:0",
 ))
+
+OWNER_END_WIZARD = register_wizard(Wizard(
+    key="kidoend", title="زمان زیرمجموعه", steps=(END_STEP,),
+    authorize=_owner, submit=change_child_end, back=lambda _staff: "adm:resellers:list:0", labels=END_LABELS,
+))
+OWNER_PERMISSIONS_WIZARD = register_wizard(Wizard(
+    key="kidoperm", title="دسترسی‌های زیرمجموعه", steps=(PERMISSION_STEP,),
+    authorize=_owner, submit=change_child_permissions, back=lambda _staff: "adm:resellers:list:0",
+))
+OWNER_RENEW_WIZARD = renewal_wizard("kidoren", _owner, lambda _staff: "adm:resellers:list:0")
+# Actions that open a form; each form checks the sub-representative again when it is saved.
+FORMS = {
+    "go": OWNER_SHARE_WIZARD, "end": OWNER_END_WIZARD, "groups": OWNER_GROUPS_WIZARD, "perms": OWNER_PERMISSIONS_WIZARD,
+    "renew": OWNER_RENEW_WIZARD,
+}
 
 
 def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
@@ -75,7 +98,9 @@ def _button(text: str, action: str, principal_id: int) -> InlineKeyboardButton:
 def volume_markup(card: desk.ChildCard) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask" if card.earlier_note else "go", pid)]]
-    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
+    if card.in_family:
+        rows.append([_button("🔄 تمدید", "renew", pid), _button("⏳ زمان", "end", pid)])
+    rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "askback", pid)])
     rows.append([kb.back_button(None, f"adm:resellers:view:{card.shop_id}")])
@@ -98,27 +123,23 @@ async def _screen(session: AsyncSession, staff: dict[str, Any], action: str, pid
     if action == "ask":
         return name + card.earlier_note, _question_markup(CONFIRMATIONS["share"][1], "go", pid)
     if action == "askback":
-        question = "حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند."
+        question = "حجم و کاربری که این نماینده نفروخته و مصرف نکرده به پلن بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند."
         return name + question, _question_markup(CONFIRMATIONS["back"][1], "back", pid)
     return card_text(card) + note, volume_markup(card)
 
 
 async def _run(callback: CallbackQuery, session: AsyncSession, state: FSMContext, staff: dict[str, Any]) -> None:
     action, raw_id = str(callback.data).rsplit(":", 2)[1:]
-    if action in ("go", "groups"):
-        wizard = OWNER_SHARE_WIZARD if action == "go" else OWNER_GROUPS_WIZARD
-        if action == "go":
-            await desk.managed_family(session, staff, int(raw_id))
-        else:
-            await assert_groups_choosable(session, staff, int(raw_id))
-        await start_wizard(callback, state, session, wizard=wizard, actor=staff, initial={"principal_id": int(raw_id)})
+    if action in FORMS:
+        await assert_form_opens(session, staff, action, int(raw_id))
+        await start_wizard(callback, state, session, wizard=FORMS[action], actor=staff, initial={"principal_id": int(raw_id)})
         return
     text, markup = await _screen(session, staff, action, int(raw_id))
     if callback.message:
         await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|groups|askback|back):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_VOLUME_PREFIX}:(view|ask|go|renew|end|groups|perms|askback|back):\d{{1,9}}$"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
 async def child_volume(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:

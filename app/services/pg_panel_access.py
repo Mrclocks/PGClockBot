@@ -1,10 +1,11 @@
 """«دسترسی به پاسارگارد»: whether a reseller shop may use the PasarGuard panel itself.
 
 When the switch is off for a shop, every staff session built for it (web reseller,
-level-1/level-2 principal linked to the shop, and the bot) carries no PasarGuard
-capability. Menu, routes and actions read those capabilities, so they close together.
-The shop keeps selling: shop operations use the stored PasarGuard credential, not the
-staff session.
+level-1/level-2 principal linked to the shop, and the bot) loses every PasarGuard page
+and action except the subscriptions of the shop's own customers, which are part of
+running the shop («مشتری‌ها › اشتراک‌ها»). Menu, routes and actions read those
+capabilities, so they close together; the PasarGuard menu of the bot closes as a whole.
+Shop operations use the stored PasarGuard credential, not the staff session.
 
 Closing access also replaces the PasarGuard admin password, so a password the reseller
 already knows (web and panel logins used to share one secret) stops working. The new
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile
 from app.py_compat import StrEnum
+from app.services.authz import authz_from_staff, can_shop
 from app.services.credential_policy import generate_compliant_password
 from app.services.org_principals import get_principal_by_reseller_profile
 from app.services.pasarguard import (
@@ -47,6 +49,11 @@ _EMPTY_CAPABILITIES: dict[str, Any] = {
     "pg_user_actions": {},
     "pg_writes": {},
 }
+# What a shop needs, as its PasarGuard role allows it, to look after its own subscriptions while the switch is off.
+SUBSCRIPTIONS_PAGE = "pg_users"
+_SUBSCRIPTION_RESOURCES = ("users", "hwids")
+# The shop rights behind the customers of a shop and their services.
+_SUBSCRIPTION_RIGHTS = ("dashboard", "customer_services")
 
 ROTATION_FAILED_MESSAGE = (
     "دسترسی به پاسارگارد بسته شد، ولی تغییر رمز ادمین پاسارگارد تأیید نشد؛ "
@@ -93,13 +100,28 @@ def pg_login_open(profile: ResellerProfile | None) -> bool:
     return getattr(profile, "pg_login_allowed", None) is not False and getattr(profile, "panel_login_paused", None) is not True
 
 
+def _own_subscriptions(staff: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The capabilities on the shop's own subscriptions, or None for one without that right or that page."""
+    ctx = authz_from_staff(dict(staff))
+    if SUBSCRIPTIONS_PAGE not in ctx.pg_permissions or not all(can_shop(ctx, right) for right in _SUBSCRIPTION_RIGHTS):
+        return None
+    return {
+        "pg_permissions": [SUBSCRIPTIONS_PAGE],
+        "pg_actions": {key: ctx.pg_actions[key] for key in _SUBSCRIPTION_RESOURCES if key in ctx.pg_actions},
+        "pg_user_actions": dict(ctx.pg_user_actions),
+        "pg_writes": {"users": bool(ctx.pg_writes.get("users"))},
+    }
+
+
 def revoke_pg_panel_capabilities(staff: Mapping[str, Any]) -> dict[str, Any]:
-    """Copy of ``staff`` with every PasarGuard page and action capability removed."""
+    """Copy of ``staff`` with every PasarGuard capability removed but those on the shop's own subscriptions."""
     out = dict(staff)
+    kept = _own_subscriptions(staff)
     for key, empty in _EMPTY_CAPABILITIES.items():
-        out[key] = type(empty)()
+        out[key] = kept[key] if kept else type(empty)()
     out.pop("pg_role", None)
-    out["pg_capabilities_ok"] = False
+    if kept is None:
+        out["pg_capabilities_ok"] = False
     out["pg_is_owner"] = False
     out[PANEL_BLOCKED_FLAG] = True
     return out

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, page_header, act_label, empty_state, search_submit, filter_menu %}
+{% from "macros.html" import person_tag, page_header, empty_state, search_submit, filter_menu %}
 {% from "_trust.html" import trust_badge %}
 {% block title %}اعتماد مشتریان{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'اعتماد مشتریان', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی', own_search=true) %}{% endcall %}
+{% call(slot) page_header('payments', 'اعتماد مشتریان', back='/finance?tab=payments', back_label='پرداخت‌ها') %}{% endcall %}
 
 {% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
 <div class="card card-flush">
@@ -37,7 +37,7 @@
         <td class="cell-tight li-badge">{% if row.trust.is_low %}{{ trust_badge(row.trust) }}{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', colspan=4) }}
+      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', hint=(none if (q or level) else 'امتیاز هر مشتری از رسیدهایش ساخته می‌شود.'), undo_label=('نمایش همه' if (q or level) else none), undo_href='/trust', colspan=4) }}
     {% endfor %}
     </tbody>
   </table></div>

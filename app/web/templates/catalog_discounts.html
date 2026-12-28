@@ -9,7 +9,7 @@
 <div class="ds ds-settings">
 {% set announcement_labels = {'running': 'در صف ارسال', 'paused': 'متوقف', 'completed': 'تکمیل‌شده', 'review': 'نیازمند بررسی'} %}
 {% set announcement_tones = {'running': 'info', 'paused': 'warn', 'completed': 'ok', 'review': 'danger'} %}
-{% call(slot) page_header('discounts', 'تخفیف پلن‌ها', help='discounts', back='/store', back_label='فروشگاه') %}
+{% call(slot) page_header('discounts', 'تخفیف پلن‌ها', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}<button type="button" class="btn" data-modal-open="modal-discount-new">{{ act_label('تخفیف جدید') }}</button>{% endif -%}
 {% endcall %}
 {% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), '/catalog-discounts'), 'تخفیف‌ها') }}{% endif %}
@@ -46,8 +46,8 @@
             {% if row.campaign_id %}<span class="li-only badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% endif %}
           </td>
           <td class="li-wide col-hide-sm">{{ modes.get(row.mode) }}</td>
-          <td class="cell-tight li-value"><span dir="ltr">{{ row.reduction_value | num if row.reduction_kind == 'percent' else row.reduction_value | money }}</span> {{ '٪' if row.reduction_kind == 'percent' else 'تومان' }}</td>
-          <td class="li-wide cell-tight">{% if row.ends_at %}<span dir="ltr" class="mono">{{ deadlines.get(row.id) }}</span> <small class="muted">(تهران)</small>{% else %}دائمی{% endif %}</td>
+          <td class="cell-tight li-value"><span dir="ltr">{{ row.reduction_value | num if row.reduction_kind == 'percent' else row.reduction_value | money }}</span>{{ '٪' if row.reduction_kind == 'percent' else ' تومان' }}</td>
+          <td class="li-wide cell-tight">{% if row.ends_at %}<span dir="ltr" class="mono">{{ deadlines.get(row.id) }}</span>{% else %}دائمی{% endif %}</td>
           <td class="cell-tight li-badge"><span class="badge {{ 'ok' if row.is_active else 'neutral' }}">{{ 'روشن' if row.is_active else 'خاموش' }}</span></td>
           <td class="li-wide col-hide-sm cell-tight">{% if row.campaign_id %}<span class="badge {{ announcement_tones.get(announcement, 'neutral') }}">{{ announcement_labels.get(announcement, 'ثبت‌شده') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="col-actions">
@@ -66,7 +66,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هنوز تخفیفی نساخته‌اید.', 'discounts', colspan=8, action_label='تخفیف جدید', action_modal='modal-discount-new') }}
+        {{ empty_state('هنوز تخفیفی نساخته‌اید.', 'discounts', hint='قیمت خط‌خورده و قیمت تازه را مشتری کنار پلن می‌بیند.', colspan=8, action_label='تخفیف جدید', action_modal='modal-discount-new') }}
       {% endfor %}
       </tbody>
     </table>
@@ -107,8 +107,8 @@
       <label class="form-field" for="discount-value">مقدار کاهش
         <input id="discount-value" name="reduction_value" type="number" data-money-kind="reduction_kind" data-money-value="amount" min="1" max="2000000000" dir="ltr" required>
       </label>
-      <label class="form-field" for="discount-hours" data-ds-show-when="#discount-mode:temporary">مدت (ساعت)
-        <input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr">
+      <label class="form-field" for="discount-hours" data-ds-show-when="#discount-mode:temporary">مدت
+        <span class="ds-unit"><input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr"><span class="ds-unit-label">ساعت</span></span>
       </label>
     </div>
     <div class="ds-rows">{{ ds_switch('notify', 'خبر به مشتری‌ها', 'پیام تخفیف در ربات فرستاده می‌شود.', checked=true) }}</div>

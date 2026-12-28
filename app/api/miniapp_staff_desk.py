@@ -11,10 +11,12 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store
 from app.db.models import BotUser
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user
+from app.services.miniapp_customers import tag_customers
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.redact import user_safe_error
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
@@ -68,16 +70,6 @@ async def _desk(session: AsyncSession, request: Request) -> StaffDesk:
         raise _desk_http_error(exc) from None
 
 
-async def _body(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
-
-
 async def _send_notice(session: AsyncSession, desk: StaffDesk, reply: DeskReply) -> None:
     try:
         bot, should_close = await open_notify_bot_for_user(session, desk.user, shop_id=desk.shop_id)
@@ -105,7 +97,9 @@ def register_miniapp_staff_desk(app: FastAPI, *, get_db) -> None:
     ):
         desk = await _desk(session, request)
         try:
-            return _no_store(await desk_tickets(session, desk, tab=tab, before_id=before))
+            page = await desk_tickets(session, desk, tab=tab, before_id=before)
+            await tag_customers(session, desk.user, mini_scope(request), page["items"])
+            return _no_store(page)
         except DeskError as exc:
             raise _desk_http_error(exc) from None
 
@@ -120,7 +114,7 @@ def register_miniapp_staff_desk(app: FastAPI, *, get_db) -> None:
     @app.post("/api/mini/desk/tickets/{ticket_id}/reply")
     async def mini_desk_reply(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
         desk = await _desk(session, request)
-        body = await _body(request)
+        body = await json_object(request)
         try:
             reply = await desk_reply(session, desk, _ticket_id(ticket_id), body.get("body"))
         except DeskError as exc:

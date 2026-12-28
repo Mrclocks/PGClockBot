@@ -14,6 +14,7 @@ from typing import Any
 from app.services.billing import GB
 from app.services.date_display import format_date
 from app.services.formatting import format_number
+from app.services.hand_added import shown_total
 from app.services.pg_admin_subscription import STATUS_ACTIVE, WARN_DAYS_BEFORE
 from app.services.pg_overview import traffic_meter, users_meter
 from app.services.representative_desk import OwnShare
@@ -58,7 +59,9 @@ def _period(overview: PackageOverview, now: datetime) -> tuple[str, str, str, st
 def package_card(overview: PackageOverview, now: datetime) -> SubscriptionCard:
     """The card of a representative that buys its own package."""
     tone, caption, headline, status = _period(overview, now)
-    total, usage = total_of(overview.sub), overview.usage
+    usage = overview.usage
+    # The live use is the admin's own, so it is measured against the admin's own limit.
+    total = shown_total(total_of(overview.sub), usage.limits if usage is not None else None)
     meters = [
         (_VOLUME, traffic_meter(usage.used_bytes, total.gb * GB)), ("کاربران", users_meter(usage.users, total.users)),
     ] if usage is not None else []

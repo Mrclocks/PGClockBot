@@ -25,9 +25,12 @@ class HomeWaitingBase(RoutesHarness):
         panel_inbox._SIDEBAR_CACHE.clear()
         self.addCleanup(panel_inbox._SIDEBAR_CACHE.clear)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
-        patcher = patch("app.api.home_pages.SessionLocal", self.sessions)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # A new version is one more item under the bell, so an earlier check or GitHub itself must not decide the count.
+        no_news = AsyncMock(return_value={"update_available": False, "checked": True})
+        for patcher in (patch("app.api.home_pages.SessionLocal", self.sessions),
+                        patch("app.services.updates.check_github_update", no_news)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
 
 class HomeWaitingCountTests(HomeWaitingBase):

@@ -11,211 +11,232 @@
   <title>نمایندگان · راهنمای PGClockBot</title>
   <meta name="description" content="ساختن نماینده، پلنش، دسترسی‌هایش و ربات خودش." />
   <script src="../guide-theme.js"></script>
+  <link rel="preload" href="../fonts/Vazirmatn-Variable.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../fonts.css" />
   <link rel="stylesheet" href="../guide.css" />
   <link rel="icon" href="../logo-64.png" type="image/png" />
 </head>
 <body>
   <header class="guide-topbar">
-    <a class="guide-round" href="../index.html" aria-label="فهرست راهنما" title="فهرست راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
-    <div class="guide-search">
-      <svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <div class="guide-search" role="search">
+      <button type="button" class="guide-search-toggle" aria-label="جستجو در راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <button type="button" class="guide-search-close" aria-label="بستن جستجو"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <input type="search" id="guide-search-input" placeholder="جستجو در راهنما" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="guide-search-panel" aria-label="جستجو در راهنما" />
       <div class="guide-search-panel" id="guide-search-panel" role="listbox" aria-label="نتایج جستجو"></div>
     </div>
-    <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></a>
+    
+    <a class="guide-heading guide-heading--back" href="../index.html" title="فهرست راهنما"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h1>نمایندگان</h1></a>
+    
+    <div class="guide-acts">
+      <a class="guide-round guide-menu-btn" href="../index.html" data-guide-menu aria-controls="guide-nav" aria-label="همهٔ موضوع‌ها" title="همهٔ موضوع‌ها"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
+      <a class="guide-round" href="/home" data-panel-home aria-label="بازگشت به پنل" title="بازگشت به پنل"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg></a>
+    </div>
   </header>
+  <div class="guide-dim" data-guide-menu-close></div>
   <div class="guide-layout">
-    <nav class="guide-nav" aria-label="بخش‌های راهنما">
+    <nav class="guide-nav" id="guide-nav" aria-label="بخش‌های راهنما" tabindex="-1">
+      <div class="guide-nav-head"><strong>موضوع‌ها</strong><button type="button" class="guide-nav-close" data-guide-menu-close aria-label="بستن"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">شروع</p>
-        
-        <a class="guide-nav-link" href="../start/index.html">راه‌اندازی از صفر</a>
-        
-        <a class="guide-nav-link" href="../menu/index.html">هر چیز کجاست</a>
-        
-        <a class="guide-nav-link" href="../roles/index.html">چه کسی چه می‌بیند</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">شروع</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../start/index.html">راه‌اندازی از صفر</a>
+          
+          <a class="guide-nav-link" href="../menu/index.html">هر چیز کجاست</a>
+          
+          <a class="guide-nav-link" href="../roles/index.html">چه کسی چه می‌بیند</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">کار روزانه</p>
-        
-        <a class="guide-nav-link" href="../home/index.html">امروز</a>
-        
-        <a class="guide-nav-link" href="../inbox/index.html">مرکز اقدام</a>
-        
-        <a class="guide-nav-link" href="../users/index.html">کاربران</a>
-        
-        <a class="guide-nav-link" href="../held-services/index.html">سرویس‌های غیرفعال‌شده</a>
-        
-        <a class="guide-nav-link" href="../service-import/index.html">افزودن سرویس قبلی</a>
-        
-        <a class="guide-nav-link" href="../tickets/index.html">پشتیبانی</a>
-        
-        <a class="guide-nav-link" href="../outage-reports/index.html">گزارش قطعی</a>
-        
-        <a class="guide-nav-link" href="../finance/index.html">مالی</a>
-        
-        <a class="guide-nav-link" href="../delivery-failed/index.html">پول داد، سرویس نگرفت</a>
-        
-        <a class="guide-nav-link" href="../deposits/index.html">واریزها و فروش دستی</a>
-        
-        <a class="guide-nav-link" href="../trust/index.html">رد رسید و اعتماد مشتری</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">کار روزانه</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../home/index.html">خانه</a>
+          
+          <a class="guide-nav-link" href="../inbox/index.html">مرکز اقدام</a>
+          
+          <a class="guide-nav-link" href="../users/index.html">کاربران</a>
+          
+          <a class="guide-nav-link" href="../held-services/index.html">سرویس‌های غیرفعال‌شده</a>
+          
+          <a class="guide-nav-link" href="../service-import/index.html">افزودن سرویس قبلی</a>
+          
+          <a class="guide-nav-link" href="../tickets/index.html">پشتیبانی</a>
+          
+          <a class="guide-nav-link" href="../outage-reports/index.html">گزارش قطعی</a>
+          
+          <a class="guide-nav-link" href="../finance/index.html">مالی</a>
+          
+          <a class="guide-nav-link" href="../delivery-failed/index.html">پول داد، سرویس نگرفت</a>
+          
+          <a class="guide-nav-link" href="../deposits/index.html">واریزها و فروش دستی</a>
+          
+          <a class="guide-nav-link" href="../trust/index.html">رد رسید و اعتماد مشتری</a>
+          
+          <a class="guide-nav-link" href="../pg-users/index.html">اشتراک‌ها</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">فروشگاه</p>
-        
-        <a class="guide-nav-link" href="../store/index.html">فروشگاه</a>
-        
-        <a class="guide-nav-link" href="../plans/index.html">پلن‌ها</a>
-        
-        <a class="guide-nav-link" href="../trial-users/index.html">کاربران تست</a>
-        
-        <a class="guide-nav-link" href="../broadcast/index.html">پیام گروهی</a>
-        
-        <a class="guide-nav-link" href="../channels/index.html">کانال‌ها</a>
-        
-        <a class="guide-nav-link" href="../discounts/index.html">تخفیف‌ها</a>
-        
-        <a class="guide-nav-link" href="../auto-discounts/index.html">تخفیف خودکار</a>
-        
-        <a class="guide-nav-link" href="../random-discounts/index.html">تخفیف تصادفی</a>
-        
-        <a class="guide-nav-link" href="../gift-codes/index.html">کد هدیه</a>
-        
-        <a class="guide-nav-link" href="../loyalty/index.html">باشگاه مشتریان</a>
-        
-        <a class="guide-nav-link" href="../referral/index.html">دعوت دوستان</a>
-        
-        <a class="guide-nav-link" href="../cashback/index.html">کش‌بک</a>
-        
-        <a class="guide-nav-link" href="../funnel/index.html">رفتار کاربر</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">فروشگاه</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../store/index.html">فروشگاه</a>
+          
+          <a class="guide-nav-link" href="../plans/index.html">پلن‌ها</a>
+          
+          <a class="guide-nav-link" href="../trial-users/index.html">کاربران تست</a>
+          
+          <a class="guide-nav-link" href="../broadcast/index.html">پیام گروهی</a>
+          
+          <a class="guide-nav-link" href="../channels/index.html">کانال‌ها</a>
+          
+          <a class="guide-nav-link" href="../discounts/index.html">تخفیف‌ها</a>
+          
+          <a class="guide-nav-link" href="../auto-discounts/index.html">تخفیف خودکار</a>
+          
+          <a class="guide-nav-link" href="../random-discounts/index.html">تخفیف تصادفی</a>
+          
+          <a class="guide-nav-link" href="../gift-codes/index.html">کد هدیه</a>
+          
+          <a class="guide-nav-link" href="../loyalty/index.html">باشگاه مشتریان</a>
+          
+          <a class="guide-nav-link" href="../referral/index.html">دعوت دوستان</a>
+          
+          <a class="guide-nav-link" href="../cashback/index.html">کش‌بک</a>
+          
+          <a class="guide-nav-link" href="../funnel/index.html">رفتار کاربر</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">نمایندگان</p>
-        
-        <a class="guide-nav-link is-active" href="../resellers/index.html" aria-current="page">نمایندگان</a>
-        
-        <a class="guide-nav-link" href="../reseller-plans/index.html">پلن نماینده</a>
-        
-        <a class="guide-nav-link" href="../payg/index.html">پرداخت به اندازهٔ مصرف (PAYG)</a>
-        
-        <a class="guide-nav-link" href="../reseller-applications/index.html">درخواست‌های نمایندگی</a>
-        
-        <a class="guide-nav-link" href="../shop-isolation/index.html">جدا بودن فروشگاه‌ها</a>
-        
-        <a class="guide-nav-link" href="../for-resellers/index.html">اگر نماینده هستید</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">نمایندگان</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link is-active" href="../resellers/index.html" aria-current="page">نمایندگان</a>
+          
+          <a class="guide-nav-link" href="../reseller-plans/index.html">پلن نماینده</a>
+          
+          <a class="guide-nav-link" href="../payg/index.html">پرداخت به اندازهٔ مصرف</a>
+          
+          <a class="guide-nav-link" href="../reseller-applications/index.html">درخواست‌های نمایندگی</a>
+          
+          <a class="guide-nav-link" href="../shop-isolation/index.html">جدا بودن فروشگاه‌ها</a>
+          
+          <a class="guide-nav-link" href="../for-resellers/index.html">اگر نماینده هستید</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">تنظیمات ربات</p>
-        
-        <a class="guide-nav-link" href="../settings-bot/index.html">تنظیمات ربات</a>
-        
-        <a class="guide-nav-link" href="../bot-menu/index.html">منو، دکمه‌ها و رنگ‌ها</a>
-        
-        <a class="guide-nav-link" href="../message-variables/index.html">متن‌ها و متغیرها</a>
-        
-        <a class="guide-nav-link" href="../telegram-alerts/index.html">هشدارها در تلگرام</a>
-        
-        <a class="guide-nav-link" href="../miniapp/index.html">مینی‌اپ</a>
-        
-        <a class="guide-nav-link" href="../payment-gateways/index.html">روش‌های پرداخت</a>
-        
-        <a class="guide-nav-link" href="../customer-rules/index.html">ورود، قوانین و تقلب</a>
-        
-        <a class="guide-nav-link" href="../customer-services/index.html">کارهایی که مشتری خودش می‌کند</a>
-        
-        <a class="guide-nav-link" href="../customer-alerts/index.html">اعلان‌های مشتری</a>
-        
-        <a class="guide-nav-link" href="../delivery/index.html">تحویل و آموزش اتصال</a>
-        
-        <a class="guide-nav-link" href="../faq/index.html">سوالات متداول و لینک‌های سریع</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">تنظیمات ربات</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../settings-bot/index.html">تنظیمات ربات</a>
+          
+          <a class="guide-nav-link" href="../bot-menu/index.html">منو، دکمه‌ها و رنگ‌ها</a>
+          
+          <a class="guide-nav-link" href="../message-variables/index.html">متن‌ها و متغیرها</a>
+          
+          <a class="guide-nav-link" href="../telegram-alerts/index.html">هشدارها در تلگرام</a>
+          
+          <a class="guide-nav-link" href="../miniapp/index.html">مینی‌اپ</a>
+          
+          <a class="guide-nav-link" href="../payment-gateways/index.html">روش‌های پرداخت</a>
+          
+          <a class="guide-nav-link" href="../customer-rules/index.html">ورود، قوانین و تقلب</a>
+          
+          <a class="guide-nav-link" href="../customer-services/index.html">کارهایی که مشتری خودش می‌کند</a>
+          
+          <a class="guide-nav-link" href="../customer-alerts/index.html">اعلان‌های مشتری</a>
+          
+          <a class="guide-nav-link" href="../delivery/index.html">تحویل و آموزش اتصال</a>
+          
+          <a class="guide-nav-link" href="../faq/index.html">سوالات متداول و لینک‌های سریع</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">پنل و سرور</p>
-        
-        <a class="guide-nav-link" href="../settings-panel/index.html">تنظیمات</a>
-        
-        <a class="guide-nav-link" href="../bot-connection/index.html">اتصال ربات و پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../backup/index.html">بکاپ و ریستور</a>
-        
-        <a class="guide-nav-link" href="../update/index.html">آپدیت</a>
-        
-        <a class="guide-nav-link" href="../domains/index.html">دامنه و HTTPS</a>
-        
-        <a class="guide-nav-link" href="../appearance/index.html">ظاهر و برند پنل</a>
-        
-        <a class="guide-nav-link" href="../security/index.html">رمز و امنیت</a>
-        
-        <a class="guide-nav-link" href="../assistant/index.html">دستیار هوشمند</a>
-        
-        <a class="guide-nav-link" href="../proxy/index.html">پروکسی خروجی</a>
-        
-        <a class="guide-nav-link" href="../tools/index.html">ابزار و پاکسازی</a>
-        
-        <a class="guide-nav-link" href="../service-cleanup/index.html">پاکسازی سرویس‌ها</a>
-        
-        <a class="guide-nav-link" href="../staff-actions/index.html">گزارش کارکنان</a>
-        
-        <a class="guide-nav-link" href="../bot-dashboard/index.html">نمای کلی فروشگاه</a>
-        
-        <a class="guide-nav-link" href="../connection-status/index.html">تست اتصال سرویس</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">پنل و سرور</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../settings-panel/index.html">تنظیمات</a>
+          
+          <a class="guide-nav-link" href="../bot-connection/index.html">اتصال ربات و پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../backup/index.html">بکاپ و ریستور</a>
+          
+          <a class="guide-nav-link" href="../update/index.html">آپدیت</a>
+          
+          <a class="guide-nav-link" href="../domains/index.html">دامنه و HTTPS</a>
+          
+          <a class="guide-nav-link" href="../appearance/index.html">ظاهر و برند پنل</a>
+          
+          <a class="guide-nav-link" href="../security/index.html">رمز و امنیت</a>
+          
+          <a class="guide-nav-link" href="../assistant/index.html">دستیار هوشمند</a>
+          
+          <a class="guide-nav-link" href="../proxy/index.html">پروکسی خروجی</a>
+          
+          <a class="guide-nav-link" href="../tools/index.html">ابزار و پاکسازی</a>
+          
+          <a class="guide-nav-link" href="../service-cleanup/index.html">پاکسازی سرویس‌ها</a>
+          
+          <a class="guide-nav-link" href="../staff-actions/index.html">گزارش کارکنان</a>
+          
+          <a class="guide-nav-link" href="../bot-dashboard/index.html">نمای کلی فروشگاه</a>
+          
+          <a class="guide-nav-link" href="../connection-status/index.html">تست اتصال سرویس</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">پاسارگارد</p>
-        
-        <a class="guide-nav-link" href="../pg-overview/index.html">پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-users/index.html">کاربران پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-nodes/index.html">نودها</a>
-        
-        <a class="guide-nav-link" href="../pg-groups/index.html">گروه‌ها</a>
-        
-        <a class="guide-nav-link" href="../pg-hosts/index.html">هاست‌ها</a>
-        
-        <a class="guide-nav-link" href="../pg-templates/index.html">قالب‌های کاربر</a>
-        
-        <a class="guide-nav-link" href="../pg-inbounds/index.html">اینباندها</a>
-        
-        <a class="guide-nav-link" href="../pg-admins/index.html">ادمین‌های پاسارگارد</a>
-        
-        <a class="guide-nav-link" href="../pg-roles/index.html">نقش ادمین‌ها</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">پاسارگارد</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../pg-overview/index.html">پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../pg-nodes/index.html">نودها</a>
+          
+          <a class="guide-nav-link" href="../pg-groups/index.html">گروه‌ها</a>
+          
+          <a class="guide-nav-link" href="../pg-hosts/index.html">هاست‌ها</a>
+          
+          <a class="guide-nav-link" href="../pg-templates/index.html">قالب‌های کاربر</a>
+          
+          <a class="guide-nav-link" href="../pg-inbounds/index.html">اینباندها</a>
+          
+          <a class="guide-nav-link" href="../pg-admins/index.html">ادمین‌های پاسارگارد</a>
+          
+          <a class="guide-nav-link" href="../pg-roles/index.html">نقش ادمین‌ها</a>
+          
+        </div>
+      </section>
       
-      <div class="guide-nav-group">
-        <p class="guide-nav-group-title">کمک</p>
-        
-        <a class="guide-nav-link" href="../troubleshooting/index.html">ربات یا پنل کار نمی‌کند</a>
-        
-        <a class="guide-nav-link" href="../deploy-docs/index.html">راهنما روی دامنهٔ خودتان</a>
-        
-      </div>
+      <section class="guide-nav-group">
+        <h2 class="guide-nav-group-title">کمک</h2>
+        <div class="guide-nav-list">
+          
+          <a class="guide-nav-link" href="../troubleshooting/index.html">ربات یا پنل کار نمی‌کند</a>
+          
+          <a class="guide-nav-link" href="../deploy-docs/index.html">راهنما روی دامنهٔ خودتان</a>
+          
+        </div>
+      </section>
       
     </nav>
     <main class="guide-main">
       
 <article class="guide-article">
   <header class="guide-head">
-    <div class="guide-head-row">
-      <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7.5" r="3.4"/><path d="M3.5 19.5a6.5 6.5 0 0 1 10-5.5"/><path d="M18 13l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg></span>
-      <span class="guide-kicker">نمایندگان</span>
-    </div>
-    <h1 class="guide-title">نمایندگان</h1>
+    <span class="guide-tile guide-tile--violet" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7.5" r="3.4"/><path d="M3.5 19.5a6.5 6.5 0 0 1 10-5.5"/><path d="M18 13l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg></span>
     <p class="guide-lead">ساختن نماینده، پلنش، دسترسی‌هایش و ربات خودش.</p>
     
     <a class="guide-btn" href="/resellers" data-panel-path="/resellers"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>باز کردن در پنل</span></a>
@@ -223,19 +244,27 @@
   </header>
   
   <nav class="guide-toc" aria-label="بخش‌های این صفحه">
-    <a class="guide-chip" href="#ساختن-نماینده">ساختن نماینده</a><a class="guide-chip" href="#مثال">مثال</a><a class="guide-chip" href="#زیرنماینده">زیرنماینده</a><a class="guide-chip" href="#نکتهها">نکته‌ها</a><a class="guide-chip" href="#خطاهای-رایج">خطاهای رایج</a>
+    <a class="guide-chip" href="#ساختن-نماینده">ساختن نماینده</a><a class="guide-chip" href="#مثال">مثال</a><a class="guide-chip" href="#زیرمجموعه">زیرمجموعه</a><a class="guide-chip" href="#تغییر-پلن-نماینده">تغییر پلن نماینده</a><a class="guide-chip" href="#نکتهها">نکته‌ها</a><a class="guide-chip" href="#خطاهای-رایج">خطاهای رایج</a>
   </nav>
   
   <div class="guide-content">
     <section class="guide-card"><h2 id="ساختن-نماینده">ساختن نماینده</h2>
 <ol><li>اول در «فروشگاه › پلن‌ها › پلن نماینده» یک پلن بسازید.</li><li>در «مشتری‌ها › نمایندگان» دکمهٔ «نماینده» را بزنید.</li><li>آیدی عددی یا یوزرنیم تلگرامش را بنویسید. او باید یک بار ربات شما را استارت کرده باشد.</li><li>پلن را انتخاب کنید و «دسترسی‌های نماینده» را ببینید.</li><li>«ذخیره و ارسال اطلاعات» را بزنید. نشانی و رمز پنل در تلگرام برایش می‌رود.</li><li>بگویید ربات خودش را از @BotFather بسازد و توکنش را در پنلش وارد کند.</li></ol>
-<figure class="guide-shot"><img src="../img/resellers.webp" alt="فهرست نماینده‌ها" width="780" height="284" loading="lazy" decoding="async"><figcaption>فهرست نماینده‌ها</figcaption></figure></section>
+<figure class="guide-shot"><img src="../img/resellers.webp" alt="فهرست نماینده‌ها" width="780" height="460" loading="lazy" decoding="async"><figcaption>فهرست نماینده‌ها</figcaption></figure></section>
 <section class="guide-card guide-card--example"><h2 id="مثال"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z"/><path d="M18.5 16v4.5M16.25 18.25h4.5"/></svg>مثال</h2>
 <p>رضا می‌خواهد نماینده شود. آیدی عددی‌اش و پلن «۵۰۰ گیگ» را وارد می‌کنید و «ذخیره و ارسال اطلاعات» را می‌زنید. نشانی پنل و رمز در تلگرامش می‌رسد.</p></section>
-<section class="guide-card"><h2 id="زیرنماینده">زیرنماینده</h2>
-<p>نماینده‌ای که «اجازهٔ ساخت زیرنماینده» دارد، در پنل خودش زیرنماینده می‌سازد. حجم زیرنماینده از بستهٔ همان نماینده کم می‌شود.</p></section>
+<section class="guide-card"><h2 id="زیرمجموعه">زیرمجموعه</h2>
+<p>نماینده‌ای که پلنش «اجازهٔ ساخت زیرمجموعه» دارد، در پنل خودش زیرمجموعه می‌سازد. حجم زیرمجموعه از پلن همان نماینده کم می‌شود.</p>
+<p>اجازه و «حداکثر تعداد زیرمجموعه» فقط در پلن نمایندگی تعیین می‌شود و روی همهٔ نماینده‌های آن پلن اثر دارد. با خاموش کردنش، ساخت تازه بسته می‌شود و زیرمجموعه‌های فعلی می‌مانند. نماینده‌ای که از قبل این اجازه را داشته و پلنش ندارد، تا تغییر پلن بعدی آن را نگه می‌دارد و بالای فهرست نماینده‌ها نامش دیده می‌شود.</p>
+<p>در کارت هر زیرمجموعه «زمان» را می‌توان جدا تعیین کرد. با رسیدن پایان، فروشش همان لحظه بسته می‌شود و سرویس مشتریانش سه روز بعد قطع می‌شود؛ زمان دادن همه را برمی‌گرداند. با تمدید پلن نماینده، مصرف زیرمجموعه‌ها هم از نو شروع می‌شود؛ اگر پاسارگارد جواب ندهد، ربات خودش تکرار می‌کند.</p>
+<p>نماینده زیرمجموعه‌هایش را در وب‌پنل، ربات خودش و مینی‌اپ یکسان مدیریت می‌کند: ساخت، حجم و زمان، گروه و دسترسی، رمز تازه، غیرفعال کردن و حذف. با حذف، مشتری‌ها و حجم باقی‌مانده به خود نماینده برمی‌گردد. هر تغییر را ربات به زیرمجموعه خبر می‌دهد.</p>
+<p>نماینده در «زیرمجموعه‌ها ← پلن‌های زیرمجموعه» پلن خودش را می‌سازد: حجم، سقف کاربر، مدت، قیمت، گروه‌ها و دسترسی‌ها. زیرمجموعهٔ تازه را با یکی از این پلن‌ها یا با حجم دلخواه می‌سازد. خاموش کردن پلن فقط آن را از پلن‌های تازه برمی‌دارد؛ زیرمجموعه‌ای که آن را دارد همچنان با آن تمدید می‌شود.</p>
+<p>نماینده‌ای که پلنش اجازهٔ ساخت زیرمجموعه دارد، می‌تواند این پلن‌ها را در ربات خودش هم بفروشد؛ فروش از اول روشن است و خودش می‌تواند در «زیرمجموعه‌ها ← تنظیمات» خاموشش کند. برای بستن فروش همهٔ نماینده‌ها، «فروش پلن زیرمجموعه» را در «نمایندگان ← چرخ‌دنده ← پلن و تمدید» خاموش کنید (در ربات: «فروش پنل توسط نماینده»). پول هر درخواست مثل بقیهٔ خریدهای آن ربات به نماینده می‌رسد و خود او درخواست را تأیید یا رد می‌کند.</p>
+<p>دسترسی‌ها، نقش و گروه‌های زیرمجموعه هیچ‌وقت از نمایندهٔ بالادستش بیشتر نیست. اگر دسترسی یا پلن نماینده را محدودتر کنید، زیرمجموعه‌هایش هم خودکار محدود می‌شوند و هر دو خبر می‌گیرند.</p></section>
+<section class="guide-card"><h2 id="تغییر-پلن-نماینده">تغییر پلن نماینده</h2>
+<p>نماینده خودش می‌تواند پلنش را عوض کند. در «نمایندگان ← چرخ‌دنده ← پلن و تمدید» تعیین می‌کنید تغییر وسط دوره و انتخاب پلن دورهٔ بعد برایش باز باشد یا نه، و چند روز قبل از پایان اشتراک خبر بگیرد. تغییری که خودتان انجام می‌دهید به این کلیدها وابسته نیست.</p></section>
 <section class="guide-card"><h2 id="نکتهها">نکته‌ها</h2>
-<ul><li>مصرف و سقف هر نماینده روی ردیفش دیده می‌شود.</li><li>نام کاربری نماینده بعد از ساخت عوض نمی‌شود.</li><li>«ساخت نقش امن نماینده» نقشی در پاسارگارد می‌سازد که فقط کاربران خود نماینده را می‌بیند.</li><li>«حذف نمایندگی» او را به کاربر عادی برمی‌گرداند. «حذف کامل کاربر» همهٔ سوابق را هم پاک می‌کند و برگشت ندارد.</li></ul></section>
+<ul><li>مصرف و سقف هر نماینده روی ردیفش دیده می‌شود.</li><li>نام کاربری نماینده بعد از ساخت عوض نمی‌شود.</li><li>«ساخت نقش امن نماینده» در تنظیمات همین صفحه است و نقشی در پاسارگارد می‌سازد که فقط کاربران خود نماینده را می‌بیند.</li><li>«حذف نمایندگی» او را به کاربر عادی برمی‌گرداند. «حذف کامل کاربر» همهٔ سوابق را هم پاک می‌کند و برگشت ندارد.</li></ul></section>
 <section class="guide-card guide-card--errors"><h2 id="خطاهای-رایج"><svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg>خطاهای رایج</h2><details class="guide-qa" id="نماینده-بخشی-را-نمیبیند"><summary>نماینده بخشی را نمی‌بیند<svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="guide-answer">
 <p>ویرایشش را باز کنید و کلید همان بخش را در «دسترسی‌های نماینده» روشن کنید.</p></div></details><details class="guide-qa" id="اطلاعات-ورود-به-دستش-نرسید"><summary>اطلاعات ورود به دستش نرسید<svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="guide-answer">
 <p>ربات را استارت نکرده یا مسدود کرده است. از ویرایش نماینده، ورود را دوباره بسازید و خودتان برایش بفرستید.</p></div></details><details class="guide-qa" id="هنوز-پلن-نمایندگی-فعالی-ندارید"><summary>هنوز پلن نمایندگی فعالی ندارید<svg class="guide-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="guide-answer">

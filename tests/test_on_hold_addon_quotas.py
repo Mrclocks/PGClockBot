@@ -31,6 +31,7 @@ class OnHoldAddonQuotaTests(unittest.IsolatedAsyncioTestCase):
         svc = cls(
             id=1,
             pg_user_id=9,
+            pg_username="u9",
             plan_id=7,
             quota_expire_at=None,
             quota_data_limit_bytes=None,

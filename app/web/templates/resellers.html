@@ -1,24 +1,28 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import person_tag, switch, oversell_create_switch, children_right_field, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
-{% from "_ds.html" import ds_fragment_modal, ds_modal_head, ds_perm_groups, ds_sec, ds_switch %}
+{% from "_own_price_fields.html" import own_price_fields %}
+{% from "macros.html" import person_tag, switch, oversell_create_switch, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links, list_pager, server_sort %}
+{% from "_ds.html" import ds_fragment_modal, ds_perm_groups %}
 {% from "_edit_window.html" import edit_window, edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag %}
+{#- The address of this list with some of its search, filters, order and page changed; empty ones are left out. -#}
+{% macro list_href(changes) -%}
+{%- set address = dict({'q': q or '', 'color': color_filter or '', 'level': wanted.level or '', 'state': wanted.state or '', 'sort': '' if sort == 'n' else sort | default('')}, **changes) -%}
+{%- set kept = {} -%}
+{%- for key, value in address.items() if value %}{% set _ = kept.update({key: value}) %}{% endfor -%}
+/resellers{{ '?' if kept }}{{ kept | urlencode }}
+{%- endmacro %}
+{% macro col_sort(code, label, direction, order) -%}
+{{ server_sort(list_href({'sort': '' if sort == code else code}), sort == code, label, direction, order) }}
+{%- endmacro %}
+{% set wanted = wanted | default({}) %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', help='resellers', own_search=true) %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', settings=nav.settings_of('resellers') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
-  {%- elif slot == 'more' %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-reseller-settings">{{ icon('settings', 'more-ico') }}تنظیمات نمایندگی</button>
-  <form method="post" action="/resellers/roles/safe"
-        data-confirm="یک نقش آماده به نام «نماینده» در پاسارگارد ساخته شود؟ این نقش فقط به کاربران خود نماینده دسترسی دارد."
-        data-confirm-title="ساخت نقش امن نماینده" data-confirm-label="ساخت نقش">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <button type="submit" class="btn btn-ghost">{{ icon('shield-check', 'more-ico') }}ساخت نقش امن نماینده</button>
-  </form>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
@@ -40,7 +44,7 @@
 
 {% if uncapped_children %}
 <div class="flash warn"><p class="flash-copy">
-  این زیرنماینده‌ها سقف حجم ندارند؛ برای محدود کردن رویشان بزنید:
+  این زیرمجموعه‌ها سقف حجم ندارند؛ برای محدود کردن رویشان بزنید:
   {% for c in uncapped_children %}
   <button type="button" class="ds-link-btn" data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
           data-modal-load-target="modal-sub-rep-card-body"><bdi dir="ltr">{{ c.username }}</bdi> (زیر <bdi dir="ltr">{{ c.parent_username }}</bdi>)</button>{% if not loop.last %}، {% endif %}
@@ -48,8 +52,20 @@
 </p></div>
 {% endif %}
 
-{% if oversold_shop_ids %}
-<div class="flash warn"><p class="flash-copy">حجم این نماینده‌ها از سقف بیشتر است: {% for sid in oversold_shop_ids %} <a href="/resellers/{{ sid }}/edit">{{ sid | fa }}</a>{% if not loop.last %}، {% endif %} {% endfor %}</p></div>
+{% if children_right_keepers %}
+<div class="flash warn"><p class="flash-copy">
+  این نماینده‌ها از قبل اجازهٔ ساخت زیرمجموعه دارند ولی پلنشان ندارد؛ با تغییر پلن برداشته می‌شود:
+  {% for k in children_right_keepers %}<a href="/resellers/{{ k.user_id }}/edit"><bdi dir="ltr">{{ k.username }}</bdi></a>{% if not loop.last %}، {% endif %}{% endfor %}
+</p></div>
+{% endif %}
+
+{% if oversold_named %}
+<div class="flash warn"><div class="flash-copy">
+  <p>حجم فروخته‌شدهٔ این نماینده‌ها از سقفشان بیشتر است: {% for shop_id, name in oversold_named %}<a href="/resellers/{{ shop_id }}/edit"><bdi>{{ name }}</bdi></a>{% if not loop.last %}، {% endif %}{% endfor %}{% if oversold_shop_ids | length > oversold_named | length %} و {{ (oversold_shop_ids | length - oversold_named | length) | num }} نفر دیگر{% endif %}</p>
+  {% if oversold_shop_ids | length > oversold_named | length and wanted.state != 'oversold' %}
+  <a class="btn btn-sm" href="/resellers?state=oversold">دیدن همه</a>
+  {% endif %}
+</div></div>
 {% endif %}
 
 {% if identity_issues %}
@@ -61,44 +77,57 @@
 <div class="card card-flush">
   <h2 class="sr-only">لیست نمایندگان</h2>
   <form method="get" action="/resellers" class="search-bar">
-    {% if color_filter %}
-    <input type="hidden" name="color" value="{{ color_filter }}" />
-    {% endif %}
+    {% for key, value in [('color', color_filter), ('level', wanted.level), ('state', wanted.state), ('sort', '' if sort == 'n' else sort | default(''))] if value %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}" />
+    {% endfor %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام یا آیدی…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام یا آیدی…" autocomplete="off"
+             aria-label="جستجوی نماینده با نام، تلگرام، نام ورود یا ربات" />
     </label>
     {{ search_submit() }}
+    {% set level_options = [
+      {'label': 'همه', 'href': list_href({'level': '', 'state': ''}), 'active': not wanted.level and not wanted.state},
+      {'label': 'نماینده', 'href': list_href({'level': '1'}), 'active': wanted.level == '1'},
+      {'label': 'زیرمجموعه', 'href': list_href({'level': '2'}), 'active': wanted.level == '2'},
+      {'label': 'بیشتر از سقف حجم', 'href': list_href({'state': 'oversold'}), 'active': wanted.state == 'oversold'},
+    ] %}
+    {% set filter_groups = [{'title': 'نوع', 'options': level_options}] %}
     {% if color_tags is defined and color_tags %}
-    {% set q_part = ('q=' ~ (q | urlencode)) if q else '' %}
-    {% set tag_options = [{'label': 'همه', 'href': '/resellers' ~ (('?' ~ q_part) if q else ''), 'active': not color_filter}] %}
-    {% for t in color_tags %}{% set _ = tag_options.append({'label': t.title_fa, 'href': '/resellers?color=' ~ t.key ~ (('&' ~ q_part) if q else ''), 'active': color_filter == t.key}) %}{% endfor %}
-    {{ filter_menu([{'title': 'برچسب', 'options': tag_options}], 'فیلتر برچسب') }}
+    {% set tag_options = [{'label': 'همهٔ برچسب‌ها', 'href': list_href({'color': ''}), 'active': not color_filter}] %}
+    {% for t in color_tags %}{% set _ = tag_options.append({'label': t.title_fa, 'href': list_href({'color': t.key}), 'active': color_filter == t.key}) %}{% endfor %}
+    {% set _ = filter_groups.append({'title': 'برچسب', 'options': tag_options}) %}
     {% endif %}
+    {{ filter_menu(filter_groups, 'فیلتر نمایندگان') }}
   </form>
   {{ table_bulk_bar('/resellers/bulk-action', [
     {'key': 'grant_miniapp', 'label': 'دادن دسترسی مینی‌اپ', 'confirm': 'به {n} نماینده دسترسی مینی‌اپ داده شود؟', 'confirm_title': 'دادن دسترسی مینی‌اپ', 'confirm_label': 'دادن دسترسی'},
-    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی حذف شوند؟ ادمین پاسارگارد متصل هم حذف می‌شود.', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
+    {'key': 'delete_reseller', 'label': 'حذف نمایندگی', 'class': 'btn-danger', 'confirm': '{n} نمایندگی و ادمین پاسارگاردشان حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش).', 'confirm_title': 'حذف نمایندگی گروهی', 'confirm_label': 'حذف نمایندگی', 'danger': true, 'reason': true, 'reason_label': 'علت حذف نمایندگی'},
     {'key': 'delete_user', 'label': 'حذف کاربر', 'class': 'btn-danger', 'confirm': '{n} کاربر کامل حذف شوند؟ برگشت‌ناپذیر است.', 'confirm_title': 'حذف کامل گروهی', 'confirm_label': 'حذف کامل', 'danger': true, 'reason': true, 'reason_label': 'علت حذف کامل'},
   ]) }}
   <div class="table-wrap">
   <table class="table-compact table-list-sm li-tap" data-sortable data-bulk-select>
     <thead>
       <tr>
-        {{ table_select_head() }}
-        <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="3">کاربر</th>
-        <th class="col-hide-sm" data-sort-type="num">تلگرام</th>
-        <th class="col-hide-sm" data-sort-type="text">نقش</th>
-        <th data-sort-type="text">نوع پلن</th>
-        <th data-sort-type="text">وضعیت</th>
-        <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین کاربر" data-list-sort-dir="descending" data-list-sort-order="1">کاربران</th>
-        <th class="reseller-quota-th" data-sort-type="num" data-list-sort-label="بیشترین مصرف" data-list-sort-dir="descending" data-list-sort-order="2">حجم</th>
-        <th class="col-hide-sm" data-sort-type="text">وب</th>
-        <th class="col-hide-sm" data-sort-type="text">ربات</th>
-        <th class="col-hide-sm" data-sort-type="text">راه‌اندازی</th>
+        {{ table_select_head('انتخاب این صفحه' if pager and pager.pages > 1 else 'انتخاب همه') }}
+        <th {{ col_sort('a', 'نام', 'ascending', 3) }}>کاربر</th>
+        <th class="col-hide-sm">تلگرام</th>
+        <th class="col-hide-sm">نقش</th>
+        <th>نوع پلن</th>
+        <th>وضعیت</th>
+        <th class="reseller-quota-th" {{ col_sort('u', 'بیشترین کاربر', 'descending', 1) }}>کاربران</th>
+        <th class="reseller-quota-th" {{ col_sort('t', 'بیشترین مصرف', 'descending', 2) }}>حجم</th>
+        <th class="col-hide-sm">وب</th>
+        <th class="col-hide-sm">ربات</th>
+        <th class="col-hide-sm">راه‌اندازی</th>
         <th class="col-actions"></th>
         <th class="li-head" scope="col">
-          <span class="li-count" data-select-count>{{ rows | length | num }} نماینده</span>
-          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
+          <span class="li-count" data-select-count="نماینده">{{ (pager.total if pager else rows | length) | num }} نماینده</span>
+          {% if wanted.is_narrowed %}
+          <a class="li-tool li-clear" href="{{ list_href({'color': '', 'level': '', 'state': ''}) }}" aria-label="برداشتن فیلتر">{{ icon('close') }}<span>برداشتن فیلتر</span></a>
+          {% endif %}
+          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{% if rows %}{{ list_select_button() }}{% endif %}</th>
+        {#- The default order has no column of its own. #}
+        <th hidden {{ server_sort(list_href({'sort': ''}), sort | default('n') == 'n', 'جدیدترین', 'descending', 0) }}>جدیدترین</th>
       </tr>
     </thead>
     <tbody>
@@ -109,21 +138,21 @@
       {% set telegram_text = u.telegram_id if u.telegram_id > 0 else 'بدون تلگرام' %}
       <tr data-bulk-ops="grant_miniapp,delete_reseller,delete_user">
         {{ table_select_cell(u.id) }}
-        <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
+        <td class="li-title">
           {{ user_card_link(u.id, u.full_name or u.username or u.telegram_id, 'resellers', title=true, context='این نماینده') }}{{ person_tag((person_tags or {}).get(u.id)) }}
         </td>
-        <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi>{{ telegram_text }}</bdi></td>
-        <td class="col-hide-sm" data-sort-value="{{ u.role }}">
+        <td class="mono col-hide-sm"><bdi>{{ telegram_text }}</bdi></td>
+        <td class="col-hide-sm">
           {{ role_tag(u) }}
         </td>
-        <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
+        <td class="li-sub">
           {#- On phones line two: what is wrong with the shop, how many users it has, its bot. -#}
           {% if oversold %}<span class="badge rejected">تجاوز از سقف حجم</span>{% endif %}
-          <span class="li-hide">{{ 'PAYG' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
+          <span class="li-hide">{{ 'مصرفی' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
           {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | fa }}</bdi> کاربر</span>{% endif %}
           <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text | string | fa }}{% endif %}</bdi>
         </td>
-        <td class="li-hide" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
+        <td class="li-hide">
           {% if shop_holds.get(u.id) %}
           <span class="badge rejected">غیرفعال</span>
           {% elif p.billing_suspended_at %}
@@ -134,16 +163,16 @@
           <span class="badge neutral">غیرفعال</span>
           {% endif %}
         </td>
-        <td class="li-wide mono reseller-quota-cell" title="مصرف / سقف کاربران" data-sort-value="{{ usage.get('users_used') if usage.get('users_used') is not none else usage.get('users_text') or '' }}">
+        <td class="li-wide mono reseller-quota-cell" title="مصرف / سقف کاربران">
           <span class="reseller-quota-line" dir="ltr">{{ usage.get('users_text') or '—' }}</span>
         </td>
-        <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}" data-sort-value="{{ usage.get('traffic_used') if usage.get('traffic_used') is not none else usage.get('traffic_text') or '' }}">
+        <td class="mono reseller-quota-cell li-value" title="مصرف / سقف حجم{% if usage.get('lifetime_text') %} · lifetime {{ usage.get('lifetime_text') }}{% endif %}">
           <span class="reseller-quota-line byte-size">{{ usage.get('traffic_text') or '' }}</span>
-          {% if usage.get('lifetime_text') %}<small class="muted reseller-quota-life byte-size li-hide">Σ {{ usage.get('lifetime_text') }}</small>{% endif %}
+          {% if usage.get('lifetime_text') %}<small class="muted reseller-quota-life byte-size li-hide">جمع {{ usage.get('lifetime_text') }}</small>{% endif %}
         </td>
-        <td class="li-wide mono col-hide-sm" data-sort-value="{{ p.web_username or '' }}"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
-        <td class="mono col-hide-sm" data-sort-value="{{ p.bot_username or '' }}"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
-        <td class="li-wide col-hide-sm" data-sort-value="{% if p.setup_completed_at %}2{% elif p.web_username %}1{% else %}0{% endif %}">{% if p.setup_completed_at %}<span class="badge approved">کامل</span>{% elif p.web_username %}<span class="badge pending">بدون ربات</span>{% else %}—{% endif %}</td>
+        <td class="li-wide mono col-hide-sm"><bdi dir="ltr">{{ p.web_username or '—' }}</bdi></td>
+        <td class="mono col-hide-sm"><bdi dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}—{% endif %}</bdi></td>
+        <td class="li-wide col-hide-sm">{% if p.setup_completed_at %}<span class="badge approved">کامل</span>{% elif p.web_username %}<span class="badge pending">بدون ربات</span>{% else %}—{% endif %}</td>
         <td class="col-actions">
           {% call row_actions() %}
             <button type="button" class="btn btn-ghost btn-sm"
@@ -151,8 +180,8 @@
                     data-modal-load="/resellers/{{ u.id }}/edit?fragment=1"
                     data-modal-load-target="reseller-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/resellers/{{ u.id }}/delete"
-                  data-confirm="نمایندگی حذف شود؟ ادمین پاسارگارد متصل هم حذف می‌شود و علت برای کاربر ارسال می‌گردد. حساب بات، سفارش‌ها و کیف پول کاربر باقی می‌ماند مگر «حذف کاربر» را بزنید."
-                  data-confirm-title="حذف نمایندگی (+ ادمین پاسارگارد)"
+                  data-confirm="نمایندگی و ادمین پاسارگاردش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
+                  data-confirm-title="حذف نمایندگی"
                   data-confirm-danger="1"
                   data-confirm-reason="1"
                   data-confirm-reason-label="علت حذف نمایندگی"
@@ -162,8 +191,8 @@
               <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف نمایندگی</button>
             </form>
             <form method="post" action="/resellers/{{ u.id }}/delete-user"
-                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}کاربر، نمایندگی، ادمین پاسارگارد، تمام سفارش‌ها، سرویس‌ها و پرداخت‌ها کامل حذف شوند؟ برگشت‌ناپذیر است. توجه: اگر دوباره به ربات پیام بدهد، حساب جدید (خالی) برای همان تلگرام ساخته می‌شود."
-                  data-confirm-title="حذف کامل (+ ادمین پاسارگارد)"
+                  data-confirm="{% if (u.wallet_balance or 0) > 0 %}هشدار: موجودی کیف پول {{ u.wallet_balance | money }} تومان از بین می‌رود. {% endif %}خود این شخص، نمایندگی و ادمین پاسارگاردش، و خریدهای شخصی‌اش کامل حذف شوند؟ برگشت‌ناپذیر است. مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
+                  data-confirm-title="حذف کامل"
                   data-confirm-danger="1"
                   {% if (u.wallet_balance or 0) > 0 %}data-confirm-warn="1"{% endif %}
                   data-confirm-reason="1"
@@ -176,7 +205,7 @@
           {% if u.id in child_links %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-card"
                     data-modal-load="/resellers/children/{{ child_links[u.id].principal_id }}"
-                    data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرنماینده</button>
+                    data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرمجموعه</button>
           {% endif %}
           {% if can_hold_shops %}
             {{ shop_hold_actions(u.id, shop_holds.get(u.id)) }}
@@ -189,11 +218,18 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('نماینده‌ای نیست', 'resellers', colspan=13) }}
+      {% if q %}
+      {{ empty_state('چیزی با «' ~ q ~ '» پیدا نشد', 'search', colspan=13, undo_label='پاک کردن جستجو', undo_href=list_href({'q': ''})) }}
+      {% elif wanted.is_narrowed %}
+      {{ empty_state('نماینده‌ای در این فیلتر نیست', 'filter', colspan=13, undo_label='برداشتن فیلتر', undo_href=list_href({'color': '', 'level': '', 'state': ''})) }}
+      {% else %}
+      {{ empty_state('نماینده‌ای نیست', 'resellers', hint='نماینده با پنل و ربات خودش از شما سرویس می‌فروشد.', colspan=13) }}
+      {% endif %}
     {% endfor %}
     </tbody>
   </table>
   </div>
+  {% if pager %}{{ list_pager(pager, 'نماینده', 'صفحه‌بندی نمایندگان', list_href({'page': pager.page - 1}), list_href({'page': pager.page + 1})) }}{% endif %}
 </div>
 
 <div class="ui-modal ds" id="modal-reseller-create" hidden>
@@ -212,7 +248,7 @@
       <div class="flash warn">هنوز پلن نمایندگی فعالی ندارید — ابتدا از بخش پلن‌ها یک پلن نماینده بسازید.</div>
       {% endif %}
       <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
-        <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
+        <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789" />
         <small class="muted">باید یک بار ربات را استارت کرده باشد.</small>
       </label>
       <label class="form-field">نام کاربری نماینده (اختیاری)
@@ -220,21 +256,21 @@
         <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود. خالی: نام خودکار</small>
       </label>
       <label class="form-field">پلن نمایندگی
-        <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
+        <select name="plan_id" id="create-reseller-plan" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
           {% endfor %}
         </select>
       </label>
-      {% if can_set_children_right %}{{ children_right_field() }}{% endif %}
+      {{ own_price_fields(own_price_plans, select='create-reseller-plan') }}
 
       {% if color_tags is defined and color_tags %}
       <div class="form-field">
         <span class="form-label">تگ ریسک</span>
         {% set selected_color = 'green' %}
         {% include "_color_tag_picker.html" %}
-        <small class="muted">دیفالت «مطمئن» — فقط کارکنان می‌بینند</small>
+        <small class="muted">پیش‌فرض «مطمئن»؛ فقط کارکنان می‌بینند</small>
       </div>
       {% endif %}
 
@@ -258,7 +294,7 @@
             <small class="muted">بدون نقش: نقش آمادهٔ نماینده</small>
           </label>
           <div class="ui-switch-list">
-            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
+            {{ switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
           </div>
           </div>
         </details></div>
@@ -283,62 +319,8 @@
 {{ edit_window('reseller', 'reseller-edit', 'ویرایش نماینده') }}
 {% if open_edit %}{{ edit_window_start('reseller', open_edit, flash_ok, flash_err) }}{% endif %}
 
-<div class="ui-modal ds" id="modal-reseller-settings" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-reseller-settings-title">
-    {{ ds_modal_head('settings', 'تنظیمات نمایندگی', 'modal-reseller-settings-title') }}
-    <div class="ds-body form-stack">
-    <form method="post" action="/resellers/panel-url" class="form-stack" id="reseller-urls-form">
-      {% call ds_sec('درخواست و آدرس‌ها', extra_class='ds-sec-first') %}
-        <div class="ds-rows">
-          {{ ds_switch('show_reseller_apply', 'نمایش درخواست نمایندگی', checked=(show_reseller_apply in ['1','true','yes','on']),
-                       help='در منوی ربات اصلی') }}
-        </div>
-        <label class="form-field">آدرس وب‌پنل ربات (نماینده)
-          <input name="reseller_panel_base_url" value="{{ custom_panel_url or '' }}" placeholder="{{ default_panel_url }}" dir="ltr" />
-          <small class="muted field-hint-stack url-in-use">
-            <span>
-              {% if using_custom_panel_url %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %}
-              <code dir="ltr">{{ panel_url }}</code>
-            </span>
-            {% if using_custom_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_panel_url }}</code></span>{% endif %}
-          </small>
-        </label>
-        <label class="form-field">آدرس پنل پاسارگارد
-          <input name="reseller_pg_panel_base_url" value="{{ custom_pg_panel_url or '' }}" placeholder="{{ default_pg_panel_url }}" dir="ltr" />
-          <small class="muted field-hint-stack url-in-use">
-            <span>
-              {% if using_custom_pg_panel_url %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %}
-              <code dir="ltr">{{ pg_panel_url or '—' }}</code>
-            </span>
-            {% if using_custom_pg_panel_url %}<span>پیش‌فرض: <code dir="ltr">{{ default_pg_panel_url or '— تنظیم نشده —' }}</code></span>{% endif %}
-          </small>
-        </label>
-        <small class="muted">در پیام تأیید نمایندگی می‌آید. خالی: پیش‌فرض</small>
-      {% endcall %}
-      <div class="actions">
-        <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
-        {% if custom_panel_url or custom_pg_panel_url %}
-        <button class="btn btn-ghost" type="button" data-clear-fields="reseller_panel_base_url,reseller_pg_panel_base_url"
-                data-clear-and-submit>{{ icon('refresh', 'btn-ico') }}بازگشت آدرس‌ها به پیش‌فرض</button>
-        {% endif %}
-      </div>
-    </form>
-    <form method="post" action="/resellers/repair-capacity" class="form-stack"
-          data-confirm="ظرفیت نمایندگانی که صفر ثبت شده دوباره از پاسارگارد خوانده شود؟ چیزی در پاسارگارد تغییر نمی‌کند."
-          data-confirm-title="همگام‌سازی ظرفیت" data-confirm-label="همگام‌سازی">
-      {% call ds_sec('همگام‌سازی ظرفیت از پاسارگارد') %}
-        <p class="muted">ظرفیت نماینده‌های بدون سقف، دوباره از پاسارگارد خوانده می‌شود. چیزی در پاسارگارد عوض نمی‌شود.</p>
-      {% endcall %}
-      <div class="actions">
-        <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی ظرفیت</button>
-      </div>
-    </form>
-    </div>
-  </div>
-</div>
 {{ user_card_modals(return_page='resellers') }}
-{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرنماینده', tone='brand') }}
+{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرمجموعه', tone='brand') }}
 
 {{ ds_fragment_modal('modal-reseller-color', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

@@ -15,9 +15,10 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import UserService
+from app.services.numbers import to_fa_digits
 
 DISPLAY_NAME_MAX = 32
-NAME_TOO_LONG = f"نام سرویس حداکثر {DISPLAY_NAME_MAX} نویسه است"
+NAME_TOO_LONG = f"نام سرویس حداکثر {to_fa_digits(DISPLAY_NAME_MAX)} نویسه است"
 SERVICE_GONE = "این سرویس دیگر در حساب شما نیست"
 # Control and format characters (bidi overrides, zero-width joiners kept apart below) never belong in a label.
 _HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})

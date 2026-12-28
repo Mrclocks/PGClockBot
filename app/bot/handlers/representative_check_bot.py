@@ -26,6 +26,7 @@ from app.services.pasarguard import PasarGuardError, get_pg
 from app.services.pg_role_admin import RoleRefused
 from app.services.pg_role_ceiling import RoleCeilingError
 from app.services.representative_role import add_safe_role
+from app.services.representative_rights import Keeper, keepers
 from app.services.representative_warnings import RiskyRole, UncappedChild, make_role_safe, risky_roles, uncapped_children
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,9 @@ def _names(names: list[str]) -> str:
     return shown + (f" و {format_number(len(names) - SHOWN)} نفر دیگر" if len(names) > SHOWN else "")
 
 
-def check_text(roles: list[RiskyRole] | None, children: list[UncappedChild], note: str = "") -> str:
+def check_text(
+    roles: list[RiskyRole] | None, children: list[UncappedChild], note: str = "", *, kept: Sequence[Keeper] = (),
+) -> str:
     lines = ["🛡 <b>بررسی نمایندگان</b>", ""]
     if roles is None:
         lines += [PANEL_SILENT, ""]
@@ -56,11 +59,17 @@ def check_text(roles: list[RiskyRole] | None, children: list[UncappedChild], not
         lines += [f"⚠️ نقش «{html.escape(role.name)}» امن نیست: {risks}.", f"نماینده‌ها: {_names(role.usernames)}", ""]
     if children:
         lines += [
-            "ℹ️ این زیرنماینده‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. برای محدود کردن "
+            "ℹ️ این زیرمجموعه‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. برای محدود کردن "
             "فروششان، روی هر کدام بزنید و حجم بدهید:",
             _names([child.username for child in children]), "",
         ]
-    if roles == [] and not children:
+    if kept:
+        lines += [
+            "ℹ️ این نماینده‌ها از قبل اجازهٔ ساخت زیرمجموعه دارند ولی پلنشان ندارد؛ با تغییر پلن برداشته می‌شود. "
+            "برای ماندن آن، «ساخت زیرمجموعه» را در پلنشان روشن کنید:",
+            _names([keeper.username for keeper in kept]), "",
+        ]
+    if roles == [] and not children and not kept:
         lines += [ALL_GOOD, ""]
     return "\n".join([*lines, note]).strip()
 
@@ -94,7 +103,7 @@ async def _show(callback: CallbackQuery, session: AsyncSession, note: str = "") 
     children = await uncapped_children(session)
     if callback.message:
         markup = check_markup(roles, children)
-        await safe_edit_text(callback.message, check_text(roles, children, note), reply_markup=markup)
+        await safe_edit_text(callback.message, check_text(roles, children, note, kept=await keepers(session)), reply_markup=markup)
 
 
 @router.callback_query(F.data == CHECK_CALLBACK)

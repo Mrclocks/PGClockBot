@@ -24,6 +24,7 @@ from app.db.models import (
 )
 from app.services.pasarguard import PasarGuardError
 from app.services.resellers import PanelAdminNotRemoved, create_application, revoke_reseller
+from tests.closing_panel import empty_panel
 from tests.postgres_support import scoped_async_engine
 
 SHOP_TG = 970001
@@ -120,8 +121,7 @@ class ReapplyAfterRevokeTests(unittest.IsolatedAsyncioTestCase):
             (await session.get(ResellerProfile, self.profile_id)).pg_admin_username = "pgshop"
             await session.commit()
         stale = await self._add_application(self.shop_id, ResellerApplicationStatus.AWAITING_APPROVAL)
-        pg = AsyncMock()
-        pg.delete_admin = AsyncMock(side_effect=PasarGuardError("no", 403))
+        pg = empty_panel(AsyncMock(side_effect=PasarGuardError("no", 403)))
         with (
             patch("app.services.pasarguard.get_pg", return_value=pg),
             patch("app.services.resellers.assert_platform_may_delete_pg_admins", new=AsyncMock()),

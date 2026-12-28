@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
 from aiogram import Bot
+from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.api.app import create_api_app
@@ -39,6 +41,13 @@ logger = logging.getLogger("pgclock")
 # must never land in journald.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+# Two lines for every run of every timer job, more than a line a second; failed, late and skipped runs are warnings.
+logging.getLogger("apscheduler.executors").setLevel(logging.WARNING)
+
+# Telegram keeps its delivery connection open between updates. With uvicorn's default of 5 seconds nearly every
+# tap after a short pause paid for a new TCP and TLS handshake first. Longer than nginx's 60 seconds, so a proxy
+# in front closes an idle connection before this server does.
+HTTP_KEEP_ALIVE_SECONDS = 75
 
 
 async def seed_demo_plan() -> None:
@@ -109,6 +118,16 @@ def announce_panel_entry(creds: dict, entry: str) -> None:
         )
 
 
+def settle_startup_objects() -> None:
+    """Exempt what startup created from later garbage collections.
+
+    Modules, models and handlers live as long as the process. Walking hundreds of thousands of them again in
+    every full collection stopped all bots and pages for up to half a second.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 async def attach_bot(bot: Bot) -> None:
     """Once Telegram answers: the menu button and the jobs that send messages."""
     try:
@@ -123,6 +142,21 @@ async def attach_bot(bot: Bot) -> None:
         # The bot's jobs were just added on their own timers.
         await run_lite_mode_apply()
         await run_catch_up()
+
+
+def serve_panel(api: FastAPI, ssl_kwargs: dict[str, str]) -> None:
+    """Run the web server until the process is told to stop."""
+    settings = get_settings()
+    uvicorn.run(
+        api,
+        host=settings.web_host,
+        port=settings.web_port,
+        log_level="info",
+        # uvicorn's own logging config would bypass the English formatter; its loggers propagate to root.
+        log_config=None,
+        timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS,
+        **ssl_kwargs,
+    )
 
 
 def main() -> None:
@@ -216,6 +250,7 @@ def main() -> None:
         except OSError:
             logger.warning("could not drop the undo copies of the last restore", exc_info=True)
 
+        settle_startup_objects()
         try:
             yield
         finally:
@@ -314,15 +349,7 @@ def main() -> None:
 
     announce_panel_entry(creds, entry)
 
-    uvicorn.run(
-        api,
-        host=settings.web_host,
-        port=settings.web_port,
-        log_level="info",
-        # uvicorn's own logging config would bypass the English formatter; its loggers propagate to root.
-        log_config=None,
-        **ssl_kwargs,
-    )
+    serve_panel(api, ssl_kwargs)
 
 
 if __name__ == "__main__":

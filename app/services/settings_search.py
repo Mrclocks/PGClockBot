@@ -13,6 +13,8 @@ FUZZY_MIN_RATIO = 0.75
 
 _ARABIC_TO_PERSIAN = str.maketrans({"ي": "ی", "ك": "ک", "ۀ": "ه", "ة": "ه"})
 _DIGITS_TO_LATIN = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+# Words people still type for something the panel now calls by one name.
+_WORD_ALIASES = {"payg": "مصرفی"}
 _STRIPPED_CHARS = "\u200c\u200f\u200e\u0640"
 
 
@@ -67,7 +69,7 @@ def search_settings(
     limit: int = SEARCH_RESULT_LIMIT,
 ) -> list[SettingsSearchEntry]:
     """Entries matching every word of the query; exact hits first, then near misses."""
-    words = normalize_search_text(query[:SEARCH_QUERY_MAX_LEN]).split()
+    words = [_WORD_ALIASES.get(word, word) for word in normalize_search_text(query[:SEARCH_QUERY_MAX_LEN]).split()]
     if not words:
         return []
     hits: list[tuple[int, int, SettingsSearchEntry]] = []

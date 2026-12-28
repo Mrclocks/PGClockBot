@@ -9,29 +9,42 @@ entry points callers use, right before their panel call.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import ResellerProfile, UserService
 from app.services.billing import BillingError, assert_billing_allows_provision
 from app.services.db_safe import rollback_quiet
+from app.services.panel_identity import still_on_panel
 from app.services.pg_quota import (
     PgQuotaError,
+    PgQuotaUnreadable,
+    PgUserBoundError,
+    QuotaRefusal,
     assert_can_create_user,
     assert_can_modify_user,
     assert_can_mutate_owned_users,
     assert_reseller_can_deliver,
     assert_reseller_can_renew,
 )
+from app.services.pg_read_cache import uncached_reads
+from app.services.pg_user_scope import pg_user_owner_username
 from app.services.shop_scope import shop_owner_id
+from app.services.switched_off import is_switched_off
 from app.services.volume_allocation import (
+    CUSTOMER_UNAVAILABLE_MSG,
     HOLD_TTL,
     Audience,
     HeldVolume,
     VolumeAllocationError,
+    grant_volume_hold,
     hold_volume,
     is_hard_panel_rejection,
     record_service_limit,
@@ -41,23 +54,42 @@ from app.services.volume_allocation import (
 
 logger = logging.getLogger(__name__)
 
-# A create that leaves no local service row is counted by its hold until the panel sync sees it.
-PANEL_ONLY_HOLD_TTL = timedelta(hours=1)
+USER_UNREADABLE = "حجم و مصرف این کاربر از پاسارگارد خوانده نشد؛ چیزی تغییر نکرد. کمی بعد دوباره تلاش کنید"
 
 
 class ProvisionError(Exception):
-    """Unified provision failure (quota or billing)."""
+    """Unified provision failure (quota or billing).
 
-    def __init__(self, message: str):
+    ``refusal`` is set when the shop's panel account refused; billing and volume limits alert their staff themselves.
+    """
+
+    def __init__(self, message: str, *, refusal: QuotaRefusal | None = None):
         self.message = message
+        self.refusal = refusal
         super().__init__(message)
 
 
+class ProvisionUnreadable(ProvisionError):
+    """The panel did not answer, so the quota is unknown; the operation itself was not refused."""
+
+
+class ProvisionBoundError(ProvisionError):
+    """The chosen volume or period is outside the role's bounds for one user; a buyer may read it."""
+
+
+class ShopCannotDeliver(ValueError):
+    """The shop's own panel account refuses the delivery; the message is for its staff, not the buyer."""
+
+
 def _wrap(exc: Exception) -> ProvisionError:
+    if isinstance(exc, PgQuotaUnreadable):
+        return ProvisionUnreadable(exc.message)
+    if isinstance(exc, PgUserBoundError):
+        return ProvisionBoundError(exc.message, refusal=exc.refusal)
     if isinstance(exc, VolumeAllocationError):
         return ProvisionError(exc.user_message())
     if isinstance(exc, (PgQuotaError, BillingError, ProvisionError)):
-        return ProvisionError(getattr(exc, "message", str(exc)))
+        return ProvisionError(getattr(exc, "message", str(exc)), refusal=getattr(exc, "refusal", None))
     return ProvisionError(str(exc))
 
 
@@ -256,36 +288,116 @@ async def hold_create_volume(
         raise _wrap(e) from e
 
 
-async def hold_limit_change(
-    session: AsyncSession,
-    *,
-    shop_id: int | None,
-    current_limit: int | None,
-    new_limit: int | None,
-    key: str,
-    audience: Audience = "admin",
-    ttl: timedelta = HOLD_TTL,
-) -> HeldVolume | None:
-    """Hold the increase of one user's limit (decreases and unchanged limits hold nothing).
+@dataclass(frozen=True, slots=True)
+class VolumeNow:
+    """A panel user's limit and use; a zero limit is unlimited."""
 
-    ``new_limit`` None is unknown and 0 a switch to unlimited; both are refused while gated.
-    An unlimited current limit counts as 0, so a switch to a finite limit is held in full.
-    """
-    if new_limit is None or isinstance(new_limit, bool):
-        delta = None
-    elif int(new_limit) <= 0:
-        delta = 0
-    else:
-        delta = int(new_limit) - max(int(current_limit or 0), 0)
+    limit: int
+    used: int
+
+    @property
+    def left(self) -> int:
+        return max(0, self.limit - self.used)
+
+    def gain(self, *, new_limit: int, resets_usage: bool = False) -> int:
+        """How much more the customer may use afterwards; negative when it is less."""
+        return VolumeNow(new_limit, 0 if resets_usage else self.used).left - self.left
+
+
+def volume_now(info: Mapping[str, Any]) -> VolumeNow:
+    return VolumeNow(_positive(info.get("data_limit")), _positive(info.get("used_traffic")))
+
+
+def _positive(raw: Any) -> int:
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 0
+
+
+async def _hold_change(
+    session: AsyncSession, now: VolumeNow, *, shop_id: int, new_limit: int | None, resets_usage: bool, key: str,
+    audience: Audience,
+) -> HeldVolume | None:
+    """``new_limit`` None is unknown and 0 a switch to unlimited; both are refused while gated."""
+    delta = new_limit
+    if new_limit is not None and new_limit > 0:
+        delta = now.gain(new_limit=new_limit, resets_usage=resets_usage)
         if delta <= 0:
-            return None
+            # Nothing is added. If an earlier try with this key is still held, the panel already has its volume.
+            earlier = HeldVolume(shop_id=shop_id, key=key[:96])
+            await grant_volume_hold(session, earlier)
+            return earlier
     try:
-        return await hold_volume(
-            session, shop_id=shop_id, delta_bytes=delta, key=key, audience=audience,
-            allow_unlimited=False, ttl=ttl,
-        )
+        return await hold_volume(session, shop_id=shop_id, delta_bytes=delta, key=key, audience=audience)
     except VolumeAllocationError as e:
         raise _wrap(e) from e
+
+
+async def hold_user_change(
+    session: AsyncSession, pg: Any, pg_user_id: int, *, shop_id: int | None, new_limit: int | None,
+    resets_usage: bool = False, key: str, audience: Audience = "admin",
+) -> HeldVolume | None:
+    """Hold what a new limit, or usage set back to zero, lets one customer use on top of what it has left.
+
+    It is worked out from the user on the panel as it is now, so an earlier try that did reach the
+    panel is not held twice. A change that leaves the customer with less holds nothing.
+    """
+    if not shop_id:
+        return None
+    try:
+        with uncached_reads():
+            info = await pg.get_user_by_id(int(pg_user_id))
+    except Exception:
+        logger.warning("volume gate: user %s is unreadable", pg_user_id, exc_info=True)
+        info = None
+    if not isinstance(info, Mapping):
+        if await shop_is_gated(session, int(shop_id)):
+            raise ProvisionError(CUSTOMER_UNAVAILABLE_MSG if audience == "customer" else USER_UNREADABLE)
+        info = {}
+    return await _hold_change(
+        session, volume_now(info), shop_id=int(shop_id), new_limit=new_limit, resets_usage=resets_usage, key=key,
+        audience=audience,
+    )
+
+
+async def shop_of_user(session: AsyncSession, staff: Mapping[str, Any] | None, info: Mapping[str, Any]) -> int | None:
+    """The shop whose limit a panel user counts against: the staff's own, or for the platform the user's owner's."""
+    own = reseller_id_from_staff(dict(staff or {}))
+    if own:
+        return int(own)
+    return await session.scalar(
+        select(ResellerProfile.user_id)
+        .where(func.lower(ResellerProfile.pg_admin_username) == (pg_user_owner_username(info) or None)).limit(1)
+    )
+
+
+async def hold_reenable(session: AsyncSession, info: Mapping[str, Any], *, shop_id: int | None, key: str) -> HeldVolume | None:
+    """Hold what a cancelled customer may use again when staff switch it on; anyone else is still counted."""
+    now = volume_now(info)
+    if not shop_id or not now.left or not is_switched_off(info):
+        return None
+    is_cancelled = await session.scalar(
+        select(UserService.id).where(
+            UserService.shop_id == int(shop_id), UserService.pg_user_id == int(info.get("id") or 0),
+            UserService.is_cancelled.is_(True), still_on_panel(),
+        ).limit(1)
+    )
+    if is_cancelled is None:
+        return None
+    try:
+        return await hold_volume(session, shop_id=int(shop_id), delta_bytes=now.left, key=key)
+    except VolumeAllocationError as e:
+        raise _wrap(e) from e
+
+
+async def hold_usage_reset(
+    session: AsyncSession, info: Mapping[str, Any], *, shop_id: int | None, key: str
+) -> HeldVolume | None:
+    """Hold what a user gets back when its usage is set to zero; an unlimited user gets nothing."""
+    now = volume_now(info)
+    if not shop_id or not now.limit:
+        return None
+    return await _hold_change(
+        session, now, shop_id=int(shop_id), new_limit=now.limit, resets_usage=True, key=key, audience="admin"
+    )
 
 
 async def template_limit_if_gated(session: AsyncSession, shop_id: int, pg: Any, template_id: int) -> int | None:
@@ -349,27 +461,27 @@ async def settle_failed_hold(
 async def hold_staff_create(
     session: AsyncSession, staff: dict | None, *, pg: Any, template_id: int | None, data_limit: int | None
 ) -> HeldVolume | None:
-    """Hold a panel-page create of the staff's shop; it has no local service row to carry it."""
+    """Hold a panel-page create of the staff's shop."""
     return await hold_plan_create(
         session, shop_id=reseller_id_from_staff(staff), pg=pg, template_id=template_id,
-        data_limit=data_limit, key=new_hold_key("pg-create"), ttl=PANEL_ONLY_HOLD_TTL,
+        data_limit=data_limit, key=new_hold_key("pg-create"),
     )
 
 
 async def hold_staff_edit(
-    session: AsyncSession, staff: dict | None, *, current_limit: int | None, new_limit: int | None
+    session: AsyncSession, staff: dict | None, current: Mapping[str, Any], *, pg: Any, new_limit: int | None
 ) -> HeldVolume | None:
-    """Hold a panel-page limit increase of the staff's shop before the panel write."""
-    return await hold_limit_change(
-        session, shop_id=reseller_id_from_staff(staff), current_limit=current_limit,
-        new_limit=new_limit, key=new_hold_key("pg-edit"), ttl=PANEL_ONLY_HOLD_TTL,
+    """Hold a panel-page volume change of ``current`` before the panel write."""
+    return await hold_user_change(
+        session, pg, int(current["id"]), shop_id=await shop_of_user(session, staff, current), new_limit=new_limit,
+        key=new_hold_key("pg-edit"),
     )
 
 
 async def finish_staff_edit(session: AsyncSession, hold: HeldVolume | None, *, pg_user_id: int, data_limit: int) -> None:
-    """Move an edit's volume from its hold to the shop's local service row, when there is one."""
+    """Write an edit's new limit into the shop's local service row, when there is one."""
     if hold is None:
         return
-    if await record_service_limit(session, shop_id=hold.shop_id, pg_user_id=pg_user_id, data_limit=data_limit):
-        await release_volume_hold(session, hold)
+    await record_service_limit(session, shop_id=hold.shop_id, pg_user_id=pg_user_id, data_limit=data_limit)
+    await grant_volume_hold(session, hold)
     await session.commit()

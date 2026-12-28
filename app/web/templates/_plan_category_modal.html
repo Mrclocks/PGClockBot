@@ -1,0 +1,39 @@
+{# The window a category of a plans list is made or edited in; plan-categories.js fills it for the list and row it was
+   opened from. ``category_style_options`` are the colours of its bot button. #}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import modal_title %}
+<div class="ui-modal ds" id="modal-plan-categories" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="plan-categories-title">
+    <div class="ui-modal-head ds-head">
+      <div class="ds-head-row">
+        {{ modal_title('plans', 'دستهٔ پلن', tone='brand', heading_id='plan-categories-title') }}
+        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
+      </div>
+    </div>
+    <form method="post" action="/plans/categories" class="form-stack ds-body plan-cat-form" id="plan-category-form" data-create-action="/plans/categories">
+      {# Whose plans the category is for: the list it was opened from says so (plan-categories.js). #}
+      <input type="hidden" name="audience" id="plan-category-audience" value="users" />
+      <section class="ds-sec ds-sec-first"><div class="ds-card">
+      <div class="settings-grid">
+        <label class="form-field">نام دسته
+          <input name="name" id="plan-category-name" required maxlength="128" placeholder="مثلاً ویژه / اقتصادی" />
+        </label>
+        <label class="form-field">توضیح (اختیاری)
+          <input name="description" id="plan-category-desc" maxlength="255" placeholder="نمایش در ربات" />
+        </label>
+        {% set plan_button_style = 'inherit' %}
+        {% set button_style_name = 'button_style' %}
+        {% set plan_style_options = category_style_options %}
+        {% set plan_color_hint = '«ارث»: رنگ پیش‌فرض رنگ‌بندی' %}
+        <div class="form-field plan-cat-color-field" id="plan-category-color-field">
+          {% include "_plan_button_style_field.html" %}
+        </div>
+      </div>
+      </div></section>
+      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
+        <button class="btn" type="submit" id="plan-category-submit">{{ icon('plus', 'btn-ico') }}<span>ساخت دسته</span></button>
+      </div></div>
+    </form>
+  </div>
+</div>

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.numbers import to_fa_digits
 from app.services.users import set_settings_bulk
 
 ENABLED_KEY = "campaign_optout_button_enabled"
@@ -50,7 +51,7 @@ def clean_label(raw: str) -> str:
     """One line of at most ``LABEL_LIMIT`` characters; blank keeps the default text."""
     label = " ".join(str(raw or "").split())
     if len(label) > LABEL_LIMIT:
-        raise ValueError(f"متن دکمه حداکثر {LABEL_LIMIT} نویسه باشد")
+        raise ValueError(f"متن دکمه حداکثر {to_fa_digits(LABEL_LIMIT)} نویسه باشد")
     return label
 
 

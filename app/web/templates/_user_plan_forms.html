@@ -294,7 +294,7 @@
     {% call ds_sec('پله‌های تخفیف', sid='uws-sec-tiers') %}
       <p class="ds-desc">مثلاً از ۵ عدد ۱۰٪ و از ۲۰ عدد ۲۰٪.</p>
       <div id="wholesale-tiers" class="form-stack"></div>
-      <button type="button" class="ds-link-btn" id="wholesale-add-tier">{{ ico('plus') }}افزودن پلهٔ تخفیف</button>
+      <button type="button" class="ds-add" id="wholesale-add-tier">{{ ico('plus') }}افزودن پلهٔ تخفیف</button>
       <input type="hidden" name="wholesale_tiers" id="wholesale_tiers_json" value="{{ values.get('wholesale_tiers','[]') }}" />
     {% endcall %}
     {% call ds_sec('نمایش در ربات', sid='uws-sec-bot', fold='متن دکمه') %}

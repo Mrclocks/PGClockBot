@@ -13,6 +13,7 @@ from app.api.pg_route_support import PANEL_FAILURES, back_to, panel_error_text
 from app.services import pg_bulk_jobs as jobs
 from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.formatting import PG_USER_STATUS_FA
+from app.services.pg_bulk_volume import room_warning
 from app.services.pg_user_list import STATUS_TABS
 from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.pg_user_sort import PG_USERS_PATH
@@ -34,10 +35,12 @@ async def _page_context(session: AsyncSession) -> dict:
     context = {
         "job": job, "progress": jobs.progress(job) if job else None, "draft": draft, "history": history,
         "uncertain_ids": await jobs.uncertain_user_ids(session, history[0].id) if history else [],
-        "choices": None, "flash_err": "",
+        "choices": None, "flash_err": "", "room_warning": "",
         "statuses": [(key, PG_USER_STATUS_FA[key]) for key in STATUS_TABS],
     }
     await session.commit()  # The panel is read next; no transaction stays open meanwhile.
+    if draft is not None:
+        context["room_warning"] = await room_warning(session, pg_page_common.get_pg(), draft)
     if job is None and draft is None:
         try:
             context["choices"] = await jobs.load_choices(pg_page_common.get_pg())

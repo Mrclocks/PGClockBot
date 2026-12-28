@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import BotUser, BotUserShop, Plan, ResellerCharge, Role, UserService, WalletTransaction
 from app.services.account_hold_guard import defer_reenable_to_holds
+from app.services.panel_identity import for_service, mark_replaced_services
 from app.services.service_hold_guard import assert_service_not_admin_held
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
@@ -41,7 +42,8 @@ from app.services.formatting import (
     time_remaining_label,
 )
 from app.services.numbers import normalize_number_text
-from app.services.service_period import clear_period_start
+from app.services.fresh_period import RESET_DENIED, FreshPeriod, fresh_period
+from app.services.service_period import period_view, record_period_start
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -66,10 +68,11 @@ from app.services.service_scope import assert_service_in_shop, service_shop_id, 
 from app.services.shop_membership import ensure_member
 from app.services.provision_gate import (
     ProvisionError,
-    hold_limit_change,
+    hold_user_change,
     new_hold_key,
+    settle_failed_hold,
 )
-from app.services.volume_allocation import HeldVolume, is_hard_panel_rejection, release_volume_hold
+from app.services.volume_allocation import HeldVolume, grant_volume_hold, is_hard_panel_rejection, release_volume_hold
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     charge_shop_changes,
@@ -79,7 +82,6 @@ from app.services.payg_gate import (
     settle_failed_charges,
     shop_charges_at_creation,
 )
-from app.services.payg_pricing import ChargeEvent
 from app.services.service_connection_info import ConnectionRow, connection_lines_html, connection_rows, with_first_connection
 
 logger = logging.getLogger(__name__)
@@ -90,6 +92,8 @@ MAX_ADMIN_WALLET_DEBIT = MAX_ADMIN_WALLET_CREDIT
 MIN_ADMIN_WALLET_ADJUST = 1_000  # absolute toman floor for manual adjust UI/API
 MAX_EXTEND_DAYS = 3650
 MAX_EXTEND_GB = 10_000
+UNLIMITED_HAS_NO_BALANCE = "حجم این سرویس نامحدود است؛ اضافه یا کم کردن حجم، آن را محدود می‌کند و انجام نشد"
+REMOVES_WHOLE_VOLUME = "این مقدار از کل حجم سرویس بیشتر یا با آن برابر است؛ برای قطع کردن، سرویس را غیرفعال کنید"
 MIN_TELEGRAM_ID = 1
 # Live service status: one panel read is cut off after this, and a few run at once.
 SNAPSHOT_TIMEOUT_SECONDS = 3.0
@@ -232,8 +236,8 @@ async def _pg_client_for_bot_service(
     if rid:
         from app.services.pasarguard import get_pg_for_reseller
 
-        return await get_pg_for_reseller(session, rid)
-    return get_pg()
+        return for_service(await get_pg_for_reseller(session, rid), service)
+    return for_service(get_pg(), service)
 
 
 def _user_services_filter(bot_user_id: int, shop_id: int | None) -> tuple[Any, ...]:
@@ -611,8 +615,8 @@ async def admin_provision_service(
             user, plan, created, username=username, remark=f"manual:{actor_label}", shop_id=shop_rid
         )
         session.add(service)
+        await mark_replaced_services(session, service.pg_user_id, service.pg_username)
         await ensure_member(session, int(user.id), shop_rid)
-        await release_volume_hold(session, created.hold)
         await finish_charge(session, created.charge, commit=False)
         await session.commit()
         await session.refresh(service)
@@ -972,9 +976,12 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
 
 async def _charge_quota_edit(
     session: AsyncSession, pg: Any, service: UserService, hold: HeldVolume | None,
-    *, renew: bool, data_limit_bytes: int | None, expire_ts: int | None, reset: bool,
+    *, period: FreshPeriod | None, data_limit_bytes: int | None, expire_ts: int | None,
 ) -> list[ResellerCharge]:
-    """Charge a staff edit of a shop user from its live panel values; frees the hold when refused."""
+    """Charge a staff edit of a shop user from its live panel values; frees the hold when refused.
+
+    A renewal (``period``) sells the volume of its new period, not the higher limit written to the panel.
+    """
     shop_rid = service.shop_id
     if not shop_rid or not await shop_charges_at_creation(session, int(shop_rid)):
         return []
@@ -985,12 +992,12 @@ async def _charge_quota_edit(
         raise ValueError("کاربر پاسارگارد یافت نشد")
     current_expire = parse_expire(info.get("expire") or info.get("expire_date"))
     changes = service_edit_changes(
-        renew=renew,
+        renew=period is not None,
         current_limit=int(info.get("data_limit") or 0),
-        new_limit=data_limit_bytes,
+        new_limit=period.volume_bytes if period else data_limit_bytes,
         current_expire=int(current_expire.timestamp()) if current_expire else None,
         new_expire=expire_ts,
-        reset=reset,
+        reset=False,
         now_ts=int(time.time()),
     )
     try:
@@ -1005,37 +1012,16 @@ async def _charge_quota_edit(
         raise ValueError(e.message) from e
 
 
-async def _reset_usage(
-    session: AsyncSession, pg: Any, service: UserService, charges: list[ResellerCharge]
-) -> tuple[list[ResellerCharge], bool]:
-    """Reset the panel usage; a failure keeps the quota edit going and settles the reset charge."""
-    try:
-        await pg.reset_user_by_id(int(service.pg_user_id))
-    except Exception as exc:
-        logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
-        return await _settle_failed_reset(session, charges, exc), False
-    return charges, True
-
-
-async def _settle_failed_reset(
-    session: AsyncSession, charges: list[ResellerCharge], exc: BaseException
-) -> list[ResellerCharge]:
-    """A failed reset is not sold: settle its charge as failed and keep the others."""
-    resets = [c for c in charges if c.event == ChargeEvent.RESET]
-    await settle_failed_charges(session, resets, exc, panel_touched=True)
-    return [c for c in charges if c.event != ChargeEvent.RESET]
-
-
 async def _hold_quota_change(
-    session: AsyncSession, service: UserService, data_limit_bytes: int | None
+    session: AsyncSession, pg: Any, service: UserService, data_limit_bytes: int | None, *, resets_usage: bool
 ) -> HeldVolume | None:
     """Hold a staff quota increase in the shop's volume ceiling before the panel write."""
     if data_limit_bytes is None or service.shop_id is None:
         return None
     try:
-        return await hold_limit_change(
-            session, shop_id=int(service.shop_id), current_limit=service.quota_data_limit_bytes,
-            new_limit=int(data_limit_bytes), key=new_hold_key("svc-quota"),
+        return await hold_user_change(
+            session, pg, int(service.pg_user_id), shop_id=int(service.shop_id), new_limit=int(data_limit_bytes),
+            resets_usage=resets_usage, key=new_hold_key("svc-quota"),
         )
     except ProvisionError as e:
         raise ValueError(e.message) from e
@@ -1060,14 +1046,13 @@ async def admin_set_service_quota(
     *,
     data_limit_bytes: int | None = None,
     expire_ts: int | None = None,
-    reset_traffic: bool = False,
     activate: bool = True,
     staff: dict | None = None,
-    renew: bool = False,
+    period: FreshPeriod | None = None,
 ) -> ServiceSnapshot:
     """Set absolute quota on the linked PG user and refresh local link + list cache.
 
-    ``renew`` prices a PAYG shop's edit as a new period instead of as its parts.
+    ``period`` marks a renewal: a PAYG shop pays for the new period instead of for the parts of the edit.
     """
     if not service.pg_user_id:
         raise ValueError("سرویس به پاسارگارد وصل نیست")
@@ -1075,20 +1060,14 @@ async def admin_set_service_quota(
     # The hold saved the time left; a quota written now would be overwritten at release.
     await assert_service_not_admin_held(session, int(service.id))
     pg = await _pg_client_for_bot_service(session, service)
-    hold = await _hold_quota_change(session, service, data_limit_bytes)
-    # Reset is a separate PG ACL (users.reset_usage). Without it, still allow
-    # quota update — never use Owner token to bypass a missing reset right.
-    do_reset = bool(reset_traffic)
-    if do_reset and staff is not None:
-        from app.services.pg_access import staff_user_actions
-
-        if not staff_user_actions(staff).get("reset_usage"):
-            do_reset = False
-    charges = await _charge_quota_edit(
-        session, pg, service, hold, renew=renew, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
-        reset=do_reset,
+    hold = await _hold_quota_change(
+        session, pg, service, data_limit_bytes, resets_usage=period is not None and period.resets_usage
     )
-    charges, reset_done = await _reset_usage(session, pg, service, charges) if do_reset else (charges, False)
+    charges = await _charge_quota_edit(
+        session, pg, service, hold, period=period, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
+    )
+    if period is not None and period.resets_usage:
+        await _reset_periodic_usage(session, pg, service, hold, charges)
     # A held account keeps the user off; the hold's release turns it on with the new quota.
     if activate and await defer_reenable_to_holds(session, [int(service.pg_user_id)]):
         activate = False
@@ -1097,52 +1076,73 @@ async def admin_set_service_quota(
         expire_ts=expire_ts,
         status="active" if activate else None,
     )
-    if not payload and not reset_traffic:
+    if not payload:
         raise ValueError("تغییری برای اعمال نیست")
-    info: dict | None = None
-    if payload:
-        try:
-            info = await _modify_with_hold(session, pg, service, payload, hold)
-        except Exception as exc:
-            await settle_failed_charges(session, charges, exc, panel_touched=True)
-            raise
-        if isinstance(info, dict):
-            live = user_subscription_url(info)
-            if live:
-                service.subscription_url = live
-                from app.services.pasarguard import extract_sub_token
-
-                tok = extract_sub_token(live)
-                if tok:
-                    service.subscription_token = tok
-            sync_service_quota_cache(service, info)
-        # Absolute values we just wrote win when PG GET/modify is laggy or partial
-        if expire_ts is not None or data_limit_bytes is not None:
-            sync_service_quota_cache(
-                service,
-                expire_ts=expire_ts,
-                data_limit_bytes=data_limit_bytes,
-            )
-    else:
-        # Traffic reset only — refresh cache from live PG when possible
-        try:
-            live_info = await pg.get_user_by_id(int(service.pg_user_id))
-            if isinstance(live_info, dict):
-                sync_service_quota_cache(service, live_info)
-        except Exception:
-            logger.debug("quota cache refresh failed uid=%s", service.pg_user_id, exc_info=True)
-    if renew or reset_done:
-        # A staff renewal writes absolute numbers and a reset zeroes usage: raw is the period now.
-        clear_period_start(service)
+    try:
+        info = await _modify_with_hold(session, pg, service, payload, hold)
+    except Exception as exc:
+        await settle_failed_charges(session, charges, exc, panel_touched=True)
+        raise
+    if isinstance(info, dict):
+        live = user_subscription_url(info)
+        if live:
+            service.subscription_url = live
+            tok = extract_sub_token(live)
+            if tok:
+                service.subscription_token = tok
+        sync_service_quota_cache(service, info)
+    # Absolute values we just wrote win when PG GET/modify is laggy or partial
+    if expire_ts is not None or data_limit_bytes is not None:
+        sync_service_quota_cache(
+            service,
+            expire_ts=expire_ts,
+            data_limit_bytes=data_limit_bytes,
+        )
+    if period is not None:
+        record_period_start(
+            service, used=0 if period.resets_usage else period.used_bytes, lifetime=period.lifetime_bytes,
+            finite_limit=period.volume_bytes > 0,
+        )
     service.notified_expire = False
     service.notified_traffic = False
-    await release_volume_hold(session, hold)
+    await grant_volume_hold(session, hold)
     await finish_charges(session, charges, commit=False)
     await session.commit()
     snap = await service_snapshot(session, service)
     # Persist any cache refresh from the live snapshot read
     await session.commit()
     return snap
+
+
+async def _reset_periodic_usage(
+    session: AsyncSession, pg: Any, service: UserService, hold: HeldVolume | None, charges: list[ResellerCharge]
+) -> None:
+    """Reset the usage before the new limit; a failure stops the renewal with nothing else written."""
+    try:
+        await pg.reset_user_by_id(int(service.pg_user_id))
+    except Exception as exc:
+        await settle_failed_hold(session, hold, exc, panel_touched=True)
+        await settle_failed_charges(session, charges, exc, panel_touched=True)
+        raise
+
+
+async def _staff_period(
+    session: AsyncSession, service: UserService, volume_bytes: int | None, staff: dict | None
+) -> FreshPeriod:
+    """The period a staff renewal opens; without a volume of its own the plan repeats the current one."""
+    if not service.pg_user_id:
+        raise ValueError("سرویس به پاسارگارد وصل نیست")
+    assert_staff_pg_user_action(staff, "update")
+    pg = await _pg_client_for_bot_service(session, service)
+    info = await pg.get_user_by_id(int(service.pg_user_id))
+    if not isinstance(info, dict):
+        raise ValueError("کاربر پاسارگارد یافت نشد")
+    if volume_bytes is None:
+        volume_bytes = int(period_view(info, service).get("data_limit") or 0)
+    period = fresh_period(info, volume_bytes)
+    if period.resets_usage and staff is not None and not staff_user_actions(staff).get("reset_usage"):
+        raise ValueError(RESET_DENIED)
+    return period
 
 
 async def admin_renew_service(
@@ -1152,14 +1152,12 @@ async def admin_renew_service(
     days: int | None = None,
     data_limit_gb: float | None = None,
     plan: Plan | None = None,
-    reset_traffic: bool = True,
     staff: dict | None = None,
 ) -> ServiceSnapshot:
     """Admin renew: always a fresh period from now (does not follow plan carry).
 
     Customer paid renewals, Mini App and automation use the plan's volume/time carry switches.
-    Staff renew from the users page stays the historical start-from-now + optional
-    traffic reset so operators are not surprised after an upgrade.
+    A staff renewal starts from now and gives the full volume, whatever was left of the old one.
     """
     next_plan_id: int | None = None
     if plan is not None:
@@ -1189,15 +1187,15 @@ async def admin_renew_service(
     # Apply plan_id only after the panel write succeeds. ``_modify_with_hold`` may
     # commit on a hard rejection; mutating beforehand could persist a plan change
     # without the renew.
+    period = await _staff_period(session, service, data_limit_bytes, staff)
     snap = await admin_set_service_quota(
         session,
         service,
-        data_limit_bytes=data_limit_bytes,
+        data_limit_bytes=period.data_limit,
         expire_ts=expire_ts,
-        reset_traffic=reset_traffic,
         activate=True,
         staff=staff,
-        renew=True,
+        period=period,
     )
     if next_plan_id is not None and service.plan_id != next_plan_id:
         service.plan_id = next_plan_id
@@ -1255,19 +1253,17 @@ async def admin_extend_service(
         except (TypeError, ValueError):
             cur_lim = 0
         if cur_lim <= 0:
-            if gb_n < 0:
-                raise ValueError("حجم نامحدود است")
-            # Unlimited (0) → start from purchased extra only
-            data_limit_bytes = int(gb_n * GB)
-        else:
-            data_limit_bytes = max(0, cur_lim + int(gb_n * GB))
+            raise ValueError(UNLIMITED_HAS_NO_BALANCE)
+        data_limit_bytes = cur_lim + int(gb_n * GB)
+        # Zero is unlimited in PasarGuard, so taking away everything would give everything.
+        if data_limit_bytes <= 0:
+            raise ValueError(REMOVES_WHOLE_VOLUME)
 
     return await admin_set_service_quota(
         session,
         service,
         data_limit_bytes=data_limit_bytes,
         expire_ts=expire_ts,
-        reset_traffic=False,
         activate=True,
         staff=staff,
     )

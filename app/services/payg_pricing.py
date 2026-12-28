@@ -29,7 +29,7 @@ BASIS_USER_TRAFFIC = "user_traffic"
 PAYG_BASES = frozenset({BASIS_TRAFFIC, BASIS_USER, BASIS_USER_TRAFFIC})
 
 UNLIMITED_FORBIDDEN_MESSAGE = (
-    "ساخت کاربر نامحدود در این پکیج مجاز نیست؛ حجم و مدت مشخص وارد کنید"
+    "ساخت کاربر نامحدود در این پلن مجاز نیست؛ حجم و مدت مشخص وارد کنید"
 )
 RESET_EXPLANATION = (
     "ریست ترافیک یعنی کل حجم این کاربر دوباره قابل مصرف می‌شود؛ "
@@ -150,9 +150,9 @@ def rates_from_plan(plan: Any) -> PaygRates:
 def assert_billable_rates(rates: PaygRates) -> None:
     """Refuse a PAYG package that would bill nothing for what it sells."""
     if rates.basis in (BASIS_TRAFFIC, BASIS_USER_TRAFFIC) and rates.price_per_gb <= 0:
-        raise PaygPriceError("نرخ هر گیگ این پکیج PAYG باید بیشتر از صفر باشد")
+        raise PaygPriceError("نرخ هر گیگ این پلن مصرفی باید بیشتر از صفر باشد")
     if rates.charges_users and rates.user_price <= 0:
-        raise PaygPriceError("قیمت هر کاربر این پکیج PAYG باید بیشتر از صفر باشد")
+        raise PaygPriceError("قیمت هر کاربر این پلن مصرفی باید بیشتر از صفر باشد")
 
 
 def _ceil_div(numerator: int, denominator: int) -> int:

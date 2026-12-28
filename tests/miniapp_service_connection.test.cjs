@@ -42,12 +42,12 @@ test("a service the panel said nothing about shows its error, not a page of dash
   const card = serviceDetailHtml(unknown, {}).split("</section>")[0];
   assert.ok(card.includes("لینک ثبت نشده") && serviceDetailHtml(unknown, {}).includes("نامعلوم"));
   for (const html of [card, serviceRowHtml(unknown)]) assert.ok(!html.includes("—"), html);
-  assert.ok(!card.includes("left-bar") && !card.includes("نامحدود"));
+  assert.ok(!card.includes("ring") && !card.includes("نامحدود"));
 });
 
 test("an unlimited service still says how much was used", () => {
   const html = render().serviceDetailHtml(service({ traffic: "210 گیگ", traffic_pct: null, traffic_left: "" }), {});
-  assert.match(html, /حجم مانده[^]*نامحدود[^]*>مصرف<[^]*۲۱۰ گیگ/);
+  assert.match(html, /نامحدود[^]*حجم مانده[^]*>مصرف<[^]*۲۱۰ گیگ/);
 });
 
 test("a hostile client name is escaped", () => {

@@ -13,14 +13,6 @@ from app.db.models import (
     Ticket,
 )
 
-RISK_FLAG_LABELS = {
-    "multi_trial": "چند تست",
-    "repeat_reject": "رد مکرر",
-    "many_tickets": "تیکت زیاد",
-    "manual": "دستی",
-}
-
-
 def parse_risk_flags(raw: str | None) -> list[str]:
     if not raw:
         return []

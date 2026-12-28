@@ -24,7 +24,7 @@ DEV_ANSWER = {
     "update_info": {"update_available": False, "remote_version": "0.9.0", "checked": True},
     "migration_preflight": {}, "channel_check_tone": "ok",
     "changelog": {"title": "تغییرات نسخه 0.9.0", "has_notes": True, "blocks": [
-        {"version": "0.9.0", "items": [{"topic": "<b>x</b>", "text": "<img src=x>", "refs": ["#1"], "tone": "fix", "icon": "shield"}]}]},
+        {"version": "0.9.0", "items": [{"topic": "<b>x</b>", "text": "<img src=x>", "tone": "fix", "icon": "shield"}]}]},
 }
 STUB = """(answer) => {
   window.__calls = [];
@@ -66,7 +66,7 @@ class UpdatePageScriptTests(unittest.TestCase):
         browser = _launch(playwright)
         page = browser.new_page()
         page.goto(page_file.as_uri())
-        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "panel-update.css"):
+        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "state-card.css", "dial.css", "panel-update.css"):
             # The sheet begins with a byte order mark, which would void its first rule when it is put inline.
             page.add_style_tag(content=(STATIC / sheet).read_text(encoding="utf-8-sig"))
         page.evaluate(STUB, DEV_ANSWER)
@@ -136,7 +136,7 @@ class UpdatePageScriptTests(unittest.TestCase):
             "failed": {"available": True, "state": "error", "message": "خطای بلند " * 60},
         }
         measure = """() => { const card = document.getElementById('upd-hero'), box = card.getBoundingClientRect();
-          const inside = [...card.querySelectorAll(':scope > :not(.upd-waves)')].filter((el) => el.offsetHeight);
+          const inside = [...card.querySelectorAll(':scope > :not(.state-waves)')].filter((el) => el.offsetHeight);
           return [box.height, inside.every((el) => el.getBoundingClientRect().bottom <= box.bottom - 8)]; }"""
         with _browser() as (playwright, tmp):
             for width in (320, 1280):
@@ -150,11 +150,36 @@ class UpdatePageScriptTests(unittest.TestCase):
                     self.assertEqual(len({height for height, _fits in heights.values()}), 1, heights)
                     self.assertTrue(all(fits for _height, fits in heights.values()), heights)
 
+    def test_the_running_clock_stands_in_the_middle_of_its_card(self) -> None:
+        # The note about an unread channel is told before the install, not beside its clock.
+        note = {"tone": "warn", "label": "بررسی مایگریشن کانال ناموفق", "message": "فهرست خوانده نشد"}
+        room = """() => { const card = document.getElementById('upd-hero').getBoundingClientRect();
+          const clock = document.getElementById('upd-ops').getBoundingClientRect();
+          return [clock.top - card.top, card.bottom - clock.bottom]; }"""
+        is_told = "() => document.getElementById('upd-migration-flash').checkVisibility()"
+        with _browser() as (playwright, tmp):
+            for width in (320, 390, 1280):
+                browser, page = self._open(playwright, tmp, available=True, preflight=note)
+                try:
+                    page.set_viewport_size({"width": width, "height": 800})
+                    told = page.evaluate(is_told)
+                    page.evaluate(STUB, {"ok": True, "state": "running", "percent": 5, "step_key": "fetch",
+                                         "status": {"state": "running", "percent": 5, "step_key": "fetch"}})
+                    page.click("#upd-start")
+                    page.wait_for_function("document.getElementById('upd-ops').checkVisibility()")
+                    above, below = page.evaluate(room)
+                    with self.subTest(width=width):
+                        self.assertAlmostEqual(above, below, delta=1)
+                        self.assertGreaterEqual(above, 20)
+                        self.assertEqual((told, page.evaluate(is_told)), (True, False))
+                finally:
+                    browser.close()
+
     def test_the_clock_never_turns_back_and_a_failure_stops_it(self) -> None:
         clock = """() => ({ now: document.getElementById('upd-fill').getAttribute('aria-valuenow'),
           stages: [...document.querySelectorAll('#upd-stages [data-state]')].map((row) => row.dataset.state).join(),
           tone: document.getElementById('upd-hero').dataset.tone, start: document.getElementById('upd-start').textContent.trim(),
-          reason: document.querySelector('#upd-version-flash [data-text]').textContent, clock: document.querySelector('.upd-dial').checkVisibility() })"""
+          reason: document.querySelector('#upd-version-flash [data-text]').textContent, clock: document.querySelector('.dial').checkVisibility() })"""
         with _browser() as (playwright, tmp):
             browser, page = self._open(playwright, tmp, available=True)
             def report(**status: object) -> None:

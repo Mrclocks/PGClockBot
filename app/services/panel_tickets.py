@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.config import DATA_DIR
 from app.db.models import (
@@ -427,18 +428,27 @@ async def mark_viewed(
     staff: dict,
     ticket: PanelTicket,
 ) -> bool:
-    """Clear unread flags on an already-loaded ticket. Returns True if changed."""
+    """Clear the viewer's unread mark on an already-loaded ticket; True when there was one.
+
+    Reading is not news: the ticket keeps the time of its last message, so it does not move in the list. The time is
+    written explicitly, because the column's own ``onupdate`` would also leave it unloaded for the page being built.
+    """
     actor = actor_from_staff(staff)
-    changed = False
     if actor["is_owner"] and ticket.owner_unread:
-        ticket.owner_unread = False
-        changed = True
+        mark = "owner_unread"
     elif actor["is_opener"] and ticket.answered_unread:
-        ticket.answered_unread = False
-        changed = True
-    if changed:
-        await session.commit()
-    return changed
+        mark = "answered_unread"
+    else:
+        return False
+    await session.execute(
+        update(PanelTicket)
+        .where(PanelTicket.id == ticket.id)
+        .values({mark: False, "updated_at": PanelTicket.updated_at})
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    set_committed_value(ticket, mark, False)
+    return True
 
 
 def unread_from_tickets(tickets: list[PanelTicket], staff: dict) -> int:

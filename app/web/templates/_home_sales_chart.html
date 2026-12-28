@@ -2,16 +2,17 @@
    above it, so the card only names its range and the change. Expects: trend, chart_days (7 or 30), and
    numbers_above when the page already says the change. #}
 {% from "macros.html" import card_title %}
+{% from "_sales_chart_state.html" import chart_change, chart_empty_class %}
 {% set tr = trend if trend is defined and trend else none %}
 {% set span = 30 if chart_days | default(7) == 30 else 7 %}
-<section class="card home-sales-card" aria-label="نمودار فروش" data-sales-chart data-endpoint="/home/sales-trend" data-initial-days="{{ span }}"{% if tr %} data-trend='{{ tr | tojson }}'{% endif %}>
+<section class="card home-sales-card{{ chart_empty_class(tr) }}" aria-label="نمودار فروش" data-sales-chart data-endpoint="/home/sales-trend" data-initial-days="{{ span }}"{% if tr %} data-trend='{{ tr | tojson }}'{% endif %}>
   <div class="home-sales-head">
     {{ card_title('sales', 'فروش') }}
     <span class="muted sales-range">{{ span | num }} روز اخیر</span>
   </div>
   {%- if not (numbers_above | default(false)) %}
   <div class="sales-total">
-    <span class="sales-delta flat" data-delta></span>
+    {{ chart_change(tr, span) }}
   </div>
   {%- endif %}
   <div class="sales-plot-wrap"><div class="sales-plot" data-plot tabindex="0" role="img" aria-label="نمودار فروش {{ span | num }} روز اخیر"></div></div>

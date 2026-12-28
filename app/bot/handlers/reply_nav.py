@@ -18,17 +18,21 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.reply_keyboards import CHILD_ACTIONS
+from app.bot.reseller_catalog import apply_home
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
+from app.bot.form_wizard import BotContext
 from app.bot.handlers.cardpay_pay import pay_cardpay_cb
+from app.bot.handlers.reseller_reps import child_manager
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
+from app.bot.plans_audience_tabs import SHOP_PLANS_CALLBACK, shop_plans_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.soft_callback import SoftCallback as _SoftCallback
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
-from app.services.button_icons import icon_kwargs
 from app.services.admin_counters import platform_pending_counts
 from app.services.admin_home_summary import payments_blocked, shop_home_lines
 from app.services.authz import shop_feature_allowed
@@ -57,7 +61,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="reply_nav")
 
 _RESELLER_HUB_BACK = "nv:res:home"
-PAYG_REVIEW_LINE = "🧾 هزینهٔ PAYG در انتظار بازبینی: {count}"
+PAYG_REVIEW_LINE = "🧾 هزینهٔ مصرف در انتظار بازبینی: {count}"
 PG_UNAVAILABLE_TEXT = "پاسارگارد در دسترس نیست؛ وضعیت اتصال را بررسی کنید."
 
 # Prompts whose answer is a free-form message: only labels of the visible main keyboard
@@ -594,7 +598,6 @@ async def open_support_home(
     from app.services.support_contacts import (
         active_support_contacts,
         parse_support_contacts,
-        support_chat_url,
     )
     from app.services.rich_text import outbound_setting_text
 
@@ -606,23 +609,13 @@ async def open_support_home(
         ui.get("support_text") or default_support,
         title_raw=screen_title_raw(ui, "c.support"),
     )
-    contact_rows: list[list[InlineKeyboardButton]] = []
-    for c in contacts:
-        url = support_chat_url(c.get("telegram") or "")
-        title = c.get("title") or "پشتیبان"
-        if url:
-            icon = icon_kwargs(c)
-            label = f"گفتگو با {title}" if icon else f"💬 گفتگو با {title}"
-            contact_rows.append(
-                [InlineKeyboardButton(text=label[:64], url=url, **icon)]
-            )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SUPPORT, push=push)
     await present_inline_only(
         message,
         text=text,
         inline=support_hub_keyboard(
-            ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+            ui, contact_rows=kb.support_contact_rows(contacts, ui) or None, show_faq=await current_shop_has_faq(session)
         ),
         **send_kw,
     )
@@ -724,10 +717,14 @@ async def open_reseller_apply(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    from app.bot.handlers.reseller import (
-        _resapply_home_keyboard,
-        _resapply_picker_copy,
-    )
+    if is_reseller_bot and reseller_owner_id:
+        from app.bot.handlers.child_apply_bot import show_child_home
+
+        if state is not None:
+            await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
+        await show_child_home(message, session, db_user, reseller_owner_id)
+        return
+    from app.bot.handlers.reseller_open_application import show_open_application
     from app.bot.menu_nav import build_main_reply_keyboard
     from app.services.resellers import list_active_reseller_plans
 
@@ -748,6 +745,8 @@ async def open_reseller_apply(
     if db_user.role == Role.ADMIN.value:
         await message.answer("ادمین نیاز به درخواست ندارد.", reply_markup=main_kb)
         return
+    if await show_open_application(message, session, db_user):
+        return
     all_plans = await list_active_reseller_plans(session)
     if not all_plans:
         await message.answer(
@@ -758,11 +757,9 @@ async def open_reseller_apply(
             reply_markup=main_kb,
         )
         return
-    title, body, _use_cats = await _resapply_picker_copy(session)
-    text = format_message(title, body)
+    text, inline = await apply_home(session, ui)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
-    inline = await _resapply_home_keyboard(session, ui)
     from app.bot.nav_inline import present_inline_only
 
     await present_inline_only(message, text=text, inline=inline)
@@ -1389,6 +1386,8 @@ async def open_reseller_plans_hub(
     combined = InlineKeyboardMarkup(
         inline_keyboard=hub_rows + [list(r) for r in list_kb.inline_keyboard]
     )
+    if await child_manager(session, BotContext(db_user, is_reseller_bot, reseller_owner_id)):
+        combined = shop_plans_keyboard(combined, SHOP_PLANS_CALLBACK)
     await present_nav_panel(
         message,
         text=f"{hub_text}\n\n📦 <b>لیست</b>\n{list_body}",
@@ -2495,7 +2494,6 @@ async def reply_main_nav(
         "adm_st_notify",
         "adm_st_texts",
         "adm_st_trial",
-        "adm_st_loyalty",
         "adm_st_resellers",
         kb.REPLY_ACTION_REV_OK,
         kb.REPLY_ACTION_REV_NO,
@@ -2738,7 +2736,7 @@ async def reply_main_nav(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-    elif action == kb.REPLY_ACTION_RESELLER_APPLY:
+    elif action == kb.REPLY_ACTION_RESELLER_APPLY or action in CHILD_ACTIONS:
         await open_reseller_apply(
             message,
             session,

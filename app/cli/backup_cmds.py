@@ -154,3 +154,34 @@ def cmd_restore_check(ctx: CliContext, *, name: str) -> int:
         return BLOCKED_EXIT
     ok("Ready to restore.")
     return 0
+
+
+async def _finish_review() -> None:
+    from app.db.session import SessionLocal
+    from app.services.restore_decisions import end_review
+
+    async with SessionLocal() as session:
+        await end_review(session)
+
+
+def cmd_restore_review(ctx: CliContext, *, finish: bool) -> int:
+    """Show whether sales wait for the review after a restore; ``finish`` starts them."""
+    import asyncio
+
+    header("review after restore")
+    _bind_paths(ctx)
+    from app.services.restore_review import read_review
+
+    review = read_review()
+    if review is None:
+        ok("no restore waits for a review")
+        return 0
+    kv("panel answered", "no" if review.get("panel_down") else "yes")
+    for item in review.get("questions") or []:
+        kv(item["kind"], item["name"] or f"{len(item['rows'])} open orders or tasks")
+    if not finish:
+        info("Answer them in the web panel (/restore-review), or start work now with --finish.")
+        return 0
+    asyncio.run(_finish_review())
+    ok("sales and background work start again")
+    return 0

@@ -2,6 +2,8 @@
 const assert = require("node:assert/strict");
 require("../app/web/static/miniapp/core.js");
 require("../app/web/static/miniapp/rows.js");
+require("../app/web/static/wheel-face.js");
+require("../app/web/static/bank-names.js");
 require("../app/web/static/miniapp/render.js");
 
 const topup = {
@@ -12,8 +14,8 @@ const topup = {
 };
 const html = globalThis.PGMini.render.topupPayHtml(topup);
 assert.match(html, /۱۰۹٬۷۳۹/);
-// The amount to pay stands in the figures card, the card number can be copied.
-assert.match(html, /class="card list-card"[^]*مبلغ[^]*۱۰۹٬۷۳۹[^]*شمارهٔ کارت/);
+// The card to pay to is drawn above the figures card, its number in fours; a touch copies it.
+assert.match(html, /class="bank-card"[^]*1234 5678 1234 5678[^]*class="card list-card"[^]*مبلغ[^]*۱۰۹٬۷۳۹/);
 assert.match(html, /data-action="copy-value" data-value="1234567812345678"/);
 assert.match(html, /Ali &lt;bank&gt;/);
 assert.match(html, /data-action="atlas-receipt"/);

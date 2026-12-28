@@ -54,8 +54,12 @@ RECEIPTS = HubEntry("btn_adm_payments", "adm:payments", "🧾 رسیدها")
 TICKETS = HubEntry("btn_adm_tickets", "adm:tickets", "🎫 تیکت‌ها")
 CONNECTION_STATUS = HubEntry("btn_connection_status_admin", "cma:home:0", "📡 وضعیت اتصال")
 
+# Settings that belong to one menu open from it (``settings_groups.SECTION_MENUS`` and ``SUB_MENUS``).
+RESELLER_SETTINGS = HubEntry("btn_adm_st_resellers", "adm:st:sec:resellers", "⚙️ تنظیمات نمایندگان")
+INVITE_SETTINGS = HubEntry("btn_adm_invite_settings", "adm:st:sub:loyalty:invite", "🤝 پاداش و متن دعوت")
+
 # Leaves of the former system hub, now under settings.
-BACKUP = HubEntry("btn_adm_st_backup", BACKUP_HUB_CALLBACK, "💾 بکاپ و نگهداری")
+BACKUP = HubEntry("btn_adm_st_backup", BACKUP_HUB_CALLBACK, "💾 بکاپ")
 BACKUP_SETTINGS = HubEntry(BACKUP_SETTINGS_LABEL_KEY, BACKUP_SETTINGS_CALLBACK, "⚙️ تنظیمات بکاپ")
 EDIT_MODE = HubEntry("btn_adm_edit_mode", "ed:a:h", "✏️ حالت ویرایش منوها")
 USER_PREVIEW = HubEntry("btn_adm_preview", "nv:adm:preview", "👁 پیش‌نمایش منوی کاربر")

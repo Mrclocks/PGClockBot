@@ -20,8 +20,9 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, WalletTransaction
-from app.services.shop_scope import payment_shop_clause
 from app.services.jalali_date import gregorian_to_jalali
+from app.services.numbers import to_fa_digits
+from app.services.shop_scope import payment_shop_clause
 
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
 PAGE_SIZE = 2000
@@ -194,7 +195,7 @@ def parse_export_request(
     if after_last <= first:
         raise ValueError("تاریخ پایان باید بعد از تاریخ شروع باشد")
     if after_last - first > timedelta(days=MAX_RANGE_DAYS):
-        raise ValueError(f"بازهٔ خروجی حداکثر {MAX_RANGE_DAYS} روز است")
+        raise ValueError(f"بازهٔ خروجی حداکثر {to_fa_digits(MAX_RANGE_DAYS)} روز است")
     if first > now:
         raise ValueError("تاریخ شروع در آینده است")
     return ExportRequest(chosen, shop_id, first, after_last, file_format)

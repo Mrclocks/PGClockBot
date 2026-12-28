@@ -14,7 +14,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, ServiceCancellation, ServiceEmergency, Ticket
-from app.services.authz import authz_from_staff, can_shop
+from app.services.authz import AuthzContext, authz_from_staff, can_shop
 from app.services.finance_payment_list import count_of, payment_list_query
 from app.services.finance_tabs import EMERGENCY_PERMISSION
 from app.services.operator_queues import delivery_order_ids
@@ -47,7 +47,7 @@ class WorkCounts:
 NO_WORK = WorkCounts()
 
 
-def _count_queries(shop_id: int | None) -> dict[str, tuple[str, Select[tuple[int]]]]:
+def count_queries(shop_id: int | None) -> dict[str, tuple[str, Select[tuple[int]]]]:
     """Kind of work to the permission it needs and its count, for one shop (``None`` = the platform)."""
     ids = delivery_order_ids(shop_id)
     return {
@@ -68,8 +68,12 @@ async def read_work_counts(session: AsyncSession, staff: Mapping[str, Any]) -> W
         shop_id = resolve_shop_scope_id(dict(staff))
     except ShopScopeError:
         return NO_WORK
-    authz = authz_from_staff(dict(staff))
-    queries = {kind: query for kind, (need, query) in _count_queries(shop_id).items() if can_shop(authz, need)}
+    return await work_counts_for(session, shop_id, authz_from_staff(dict(staff)))
+
+
+async def work_counts_for(session: AsyncSession, shop_id: int | None, authz: AuthzContext) -> WorkCounts:
+    """The open work of one shop (``None`` = the platform) that ``authz`` may handle, in one statement."""
+    queries = {kind: query for kind, (need, query) in count_queries(shop_id).items() if can_shop(authz, need)}
     if not queries:
         return NO_WORK
     row = (await session.execute(select(*(query.scalar_subquery().label(kind) for kind, query in queries.items())))).one()

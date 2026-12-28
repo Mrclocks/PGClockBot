@@ -19,27 +19,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.form_wizard import BotContext, start_callback, start_wizard
+from app.bot.handlers.child_renewal_bot import renewal_wizard
 from app.bot.handlers.reseller_reps import (
     CREATE_WIZARD,
+    END_WIZARD,
     GROUPS_WIZARD,
+    PERMISSIONS_WIZARD,
+    REMOVE_WIZARD,
     SHARE_WIZARD,
-    assert_groups_choosable,
+    assert_form_opens,
+    child_manager,
     child_staff,
     login_text,
     telegram_text,
 )
 from app.bot.hold_buttons import shop_hold_button
+from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, pager_row
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
-from app.bot.sub_representative_entries import CHILD_PREFIX, PANEL_CALLBACK
+from app.bot.sub_representative_entries import (
+    CHILD_PREFIX,
+    PACKAGES_CALLBACK,
+    PANEL_CALLBACK,
+    REQUESTS_CALLBACK,
+    SALES_CALLBACK,
+)
 from app.db.models import BotUser
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops
+from app.services.child_application_desk import own_waiting_count
+from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.principal_lifecycle import PrincipalLifecycleError
+from app.services.representative_rights import CreationState, staff_may_manage_children
 from app.services.representative_shares import Share
-from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 
@@ -49,15 +63,14 @@ router = Router(name="sub_representatives_bot")
 NO_ACCESS = "مدیریت زیرمجموعه برای این حساب فعال نیست"
 FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
 EMPTY = "هنوز زیرمجموعه‌ای نساخته‌اید."
-SWITCH_IS_OFF = "اجازهٔ ساخت زیرمجموعهٔ تازه روشن نیست؛ از مالک بخواهید آن را روشن کند."
 APPLYING = " پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود."
-BUTTON_LIMIT = 40
+PAGE_SIZE = 10
 
 # What a tap needs confirmed first: the question and the label of the «yes» button.
 CONFIRMATIONS = {
-    "back": ("حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ شما برگردد؟ سرویس مشتریانش تغییر نمی‌کند.",
+    "back": ("حجم و کاربری که این زیرمجموعه نفروخته و مصرف نکرده به پلن شما برگردد؟ سرویس مشتریانش تغییر نمی‌کند.",
              "↩️ پس گرفتن حجم"),
-    "login": ("رمز فعلی این نماینده از کار می‌افتد و رمز تازه همین‌جا نشان داده می‌شود.", "🔑 ساخت رمز تازه"),
+    "login": ("رمز فعلی این زیرمجموعه از کار می‌افتد و رمز تازه همین‌جا نشان داده می‌شود.", "🔑 ساخت رمز تازه"),
     # Its effect depends on the sub-representative (``ChildCard.turn_off_effect``).
     "off": (None, "⛔ غیرفعال کردن"),
     "share": (None, "📦 ادامه و تعیین حجم"),
@@ -83,7 +96,7 @@ def package_lines(package: desk.OwnPackage | None) -> list[str]:
         return []
     total, given = package.total, package.passed_on
     lines = [
-        f"کل بستهٔ شما: <b>{_amount(total)}</b>",
+        f"کل پلن شما: <b>{_amount(total)}</b>",
         f"داده‌شده: <b>{format_number(given.gb)} گیگ · {format_number(given.users)} کاربر</b>",
     ]
     if total.gb:
@@ -92,23 +105,33 @@ def package_lines(package: desk.OwnPackage | None) -> list[str]:
     return [*lines, ""]
 
 
-def list_text(children: list[desk.ChildCard], *, may_create: bool, package: desk.OwnPackage | None = None) -> str:
-    lines = ["👥 <b>زیرمجموعه‌های من</b>", "", *package_lines(package)]
+def list_text(
+    page: Page[desk.ChildCard], *, creation: CreationState, package: desk.OwnPackage | None = None
+) -> str:
+    lines = ["🤝 <b>زیرمجموعه‌ها</b>", "", *package_lines(package)]
     lines += [
         f"• <code>{html.escape(c.username)}</code> — {_volume(c)}، فروخته {format_number(c.sold_gb)} — {c.status[1]}"
-        for c in children[:BUTTON_LIMIT]
+        for c in page.items
     ] or [EMPTY]
-    if len(children) > BUTTON_LIMIT:
-        lines.append(f"و {format_number(len(children) - BUTTON_LIMIT)} نفر دیگر در وب‌پنل")
-    if not may_create:
-        lines += ["", SWITCH_IS_OFF]
-    return "\n".join(lines)
+    if creation.refusal:
+        lines += ["", creation.refusal]
+    elif creation.limit:
+        lines += ["", f"تعداد: {format_number(creation.made)} از {format_number(creation.limit)}"]
+    return "\n".join(lines) + page_line(page)
 
 
-def list_markup(children: list[desk.ChildCard], ui: dict[str, str], *, may_create: bool) -> InlineKeyboardMarkup:
-    rows = kb.pack_long_list([_button(c.username[:40], "view", c.principal_id) for c in children[:BUTTON_LIMIT]])
+def list_markup(page: Page[desk.ChildCard], ui: dict[str, str], *, may_create: bool, waiting: int = 0) -> InlineKeyboardMarkup:
+    rows = kb.pack_long_list([_button(c.username[:40], "view", c.principal_id) for c in page.items])
+    if pager := pager_row(page, PANEL_CALLBACK):
+        rows.append(pager)
     if may_create:
         rows.append([InlineKeyboardButton(text="➕ زیرمجموعهٔ تازه", callback_data=start_callback(CREATE_WIZARD))])
+    rows.append([InlineKeyboardButton(text="📦 پلن‌های زیرمجموعه", callback_data=PACKAGES_CALLBACK)])
+    requests = f"🤝 درخواست‌ها ({format_number(waiting)})" if waiting else "🤝 درخواست‌ها"
+    rows.append([
+        InlineKeyboardButton(text=requests, callback_data=REQUESTS_CALLBACK),
+        InlineKeyboardButton(text="⚙️ تنظیمات زیرمجموعه", callback_data=SALES_CALLBACK),
+    ])
     rows.append([kb.back_button(ui, back_callback_for("res_child_pricing"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -124,6 +147,12 @@ def card_text(card: desk.ChildCard) -> str:
         f"سقف کاربر: <b>{users}</b>",
         f"تلگرام: {'وصل است' if card.has_telegram else 'وصل نیست'}",
     ]
+    if card.package_name:
+        lines.append(f"پلن: <b>{html.escape(card.package_name)}</b>")
+    if card.period_gb:
+        lines.append(f"فقط برای این دوره: <b>{format_number(card.period_gb)} گیگ</b>")
+    if card.ends_at:
+        lines.append(f"پایان زمان: <b>{format_date(card.ends_at)}</b>")
     if card.earlier_note:
         lines += ["", f"ℹ️ {card.earlier_note}"]
     if card.refusal:
@@ -134,7 +163,9 @@ def card_text(card: desk.ChildCard) -> str:
 def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboardMarkup:
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
-    rows.append([_button("🧩 گروه‌ها", "groups", pid)])
+    if card.in_family:
+        rows.append([_button("🔄 تمدید", "renew", pid), _button("⏳ زمان", "end", pid)])
+    rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
     if card.is_on:
@@ -142,23 +173,28 @@ def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboa
         rows.append([_button("⛔ غیرفعال کردن", "ask_off", pid)])
     else:
         rows.append([_button("✅ فعال کردن", "on", pid)])
+    rows.append([_button("🗑 حذف زیرمجموعه", "remove", pid)])
     if may_hold:
         rows.append([shop_hold_button(card.shop_id)])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def _show_list(message: Message, session: AsyncSession, state: FSMContext | None, staff: dict[str, Any]) -> None:
-    children = await desk.list_children(session, staff)
-    may_create = staff_may_create_children(staff)
-    markup = list_markup(children, await get_all_settings(session), may_create=may_create)
-    text = list_text(children, may_create=may_create, package=await desk.own_package_of(session, staff))
+async def _show_list(
+    message: Message, session: AsyncSession, state: FSMContext | None, staff: dict[str, Any], index: int = 0
+) -> None:
+    listing = await desk.children_page(session, staff, page=index + 1, size=PAGE_SIZE)
+    pager = listing.pager
+    page = Page(items=listing.cards, index=pager["page"] - 1, count=pager["pages"], total=pager["total"])
+    creation = await desk.own_creation_state(session, staff)
+    markup = list_markup(page, await get_all_settings(session), may_create=creation.refusal is None, waiting=await own_waiting_count(session, staff))
+    text = list_text(page, creation=creation, package=await desk.own_package_of(session, staff))
     await present_nav_panel(message, text=text, inline=markup, state=state)
 
 
 async def open_sub_representatives(
     message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext | None = None,
-    *, is_reseller_bot: bool = False, reseller_owner_id: int | None = None, push: bool = True,
+    *, is_reseller_bot: bool = False, reseller_owner_id: int | None = None, push: bool = True, index: int = 0,
 ) -> None:
     """Shop hub leaf (callback or reply navigation)."""
     _ = push
@@ -168,10 +204,10 @@ async def open_sub_representatives(
         return
     if state is not None:
         await state.clear()
-    await _show_list(message, session, state, staff)
+    await _show_list(message, session, state, staff, index)
 
 
-@router.callback_query(F.data == PANEL_CALLBACK)
+@router.callback_query(F.data.regexp(rf"^{PANEL_CALLBACK}({PAGE_SUFFIX}\d{{1,5}})?$"))
 async def open_list_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
@@ -180,7 +216,7 @@ async def open_list_cb(
     if callback.message is not None:
         await open_sub_representatives(
             callback.message, session, db_user, state,
-            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id, index=page_number(callback.data),
         )
 
 
@@ -233,6 +269,12 @@ async def _ask(callback: CallbackQuery, session: AsyncSession, staff: dict, pid:
     await present_nav_panel(callback.message, text=text, inline=markup)
 
 
+# Actions that open a form; each form checks the sub-representative again when it is saved.
+RENEW_WIZARD = renewal_wizard("kidren", child_manager, lambda _staff: PANEL_CALLBACK)
+FORMS = {
+    "share": SHARE_WIZARD, "groups": GROUPS_WIZARD, "end": END_WIZARD, "perms": PERMISSIONS_WIZARD, "remove": REMOVE_WIZARD,
+    "renew": RENEW_WIZARD,
+}
 Action = Callable[[CallbackQuery, AsyncSession, dict, int], Awaitable[None]]
 ACTIONS: dict[str, Action] = {
     "view": _show_card, "back": _take_back, "login": _login, "link": _link, "off": _off, "on": _on,
@@ -242,19 +284,16 @@ ACTIONS: dict[str, Action] = {
 async def _run(
     callback: CallbackQuery, session: AsyncSession, state: FSMContext, staff: dict, action: str, pid: int
 ) -> None:
-    if action == "share":
-        await desk.managed_family(session, staff, pid)
-        await start_wizard(callback, state, session, wizard=SHARE_WIZARD, actor=staff, initial={"principal_id": pid})
-    elif action == "groups":
-        await assert_groups_choosable(session, staff, pid)
-        await start_wizard(callback, state, session, wizard=GROUPS_WIZARD, actor=staff, initial={"principal_id": pid})
+    if action in FORMS:
+        await assert_form_opens(session, staff, action, pid)
+        await start_wizard(callback, state, session, wizard=FORMS[action], actor=staff, initial={"principal_id": pid})
     elif action.startswith("ask_"):
         await _ask(callback, session, staff, pid, action.removeprefix("ask_"))
     else:
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|groups|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|renew|end|groups|perms|remove|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

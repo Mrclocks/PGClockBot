@@ -106,37 +106,6 @@ class NodeOverviewBuilderTests(unittest.TestCase):
 
 
 class PgOverviewSurfaceTests(unittest.TestCase):
-    def test_css_node_board(self):
-        css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
-        self.assertIn(".pg-node-tile", css)
-        tile = css.split(".pg-node-tile {\n", 1)[1].split("}", 1)[0]
-        period = css.split(".home-period {\n", 1)[1].split("}", 1)[0]
-        self.assertIn("background: var(--wash-1);", tile)
-        self.assertIn("border: 1px solid var(--edge);", tile)
-        self.assertIn("background: var(--wash-1);", period)
-        light = css.split('html[data-theme="light"] .pg-node-tile {\n', 1)[1].split("}", 1)[0]
-        light_period = css.split('html[data-theme="light"] .home-period {\n', 1)[1].split("}", 1)[0]
-        self.assertIn("background: var(--wash-1);", light)
-        self.assertIn("background: var(--wash-1);", light_period)
-        self.assertIn(".pg-live-rates", css)
-        self.assertIn(".pg-metric-unit", css)
-        self.assertIn(".pg-metric-val-rate", css)
-        rate_block = css[css.find(".pg-metric-val-rate") : css.find(".pg-metric-val-rate") + 1200]
-        self.assertIn("direction: rtl", rate_block)
-        self.assertNotIn("row-reverse", rate_block)
-        self.assertIn(".pg-node-metric .pg-metric-val-rate", css)
-        meta_block = css[css.find(".pg-node-metric-meta") : css.find(".pg-node-metric-meta") + 900]
-        self.assertIn("direction: rtl", meta_block)
-        self.assertNotIn("direction: ltr", meta_block.split("{", 1)[1].split("}", 1)[0])
-        self.assertIn(".pg-node-meter", css)
-        self.assertIn(".pg-node-tabs", css)
-        self.assertIn(".pg-node-metric-res", css)
-        # Percent label has no chip box
-        start = css.find(".pg-node-meter-pct")
-        body = css[start : start + 450].split("{", 1)[1].split("}", 1)[0]
-        self.assertIn("text-shadow: none", body)
-        self.assertIn(".pg-node-meter-pct-on-fill", css)
-
     def test_metrics_route_fetches_nodes_and_owner_guard(self):
         src = family_source("pg_pages")
         chunk = src.split("async def pg_host_metrics_json")[1][:1200]

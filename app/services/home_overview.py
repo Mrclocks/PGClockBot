@@ -26,6 +26,7 @@ from app.db.models import (
 )
 from app.services.bot_link import no_token_status, read_bot_identity
 from app.services.demo_users import non_demo_customer
+from app.services.host_gauges import empty_host_gauges
 from app.services.link_errors import TELEGRAM_ERRORS, link_fault, pasarguard_error_text
 from app.services.pg_read_cache import (
     DASHBOARD_COUNT_MAX_AGE_SEC,
@@ -299,22 +300,6 @@ async def pg_home_bundle(*, include_nodes: bool = True) -> tuple[dict[str, Any],
     return summary, nodes_status
 
 
-def _empty_host() -> dict[str, Any]:
-    return {
-        "ok": False,
-        "cpu_percent": None,
-        "cpu_cores": None,
-        "memory_percent": None,
-        "memory_used": None,
-        "memory_total": None,
-        "memory_used_text": "—",
-        "memory_total_text": "—",
-        "memory_ratio_text": "—",
-        "cpu_tone": "neutral",
-        "mem_tone": "neutral",
-    }
-
-
 def _empty_bot() -> dict[str, Any]:
     return {"ok": False, "error": None, "username": None, "name": None}
 
@@ -477,7 +462,7 @@ def _empty_nodes() -> dict[str, Any]:
 def empty_home_overview() -> dict[str, Any]:
     """Fail-soft shell so ``home.html`` never sees missing keys / Undefined."""
     return {
-        "host": _empty_host(),
+        "host": empty_host_gauges(),
         "bot": _empty_bot(),
         "nodes": _empty_nodes(),
         "bot_summary": _empty_bot_summary(),

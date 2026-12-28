@@ -7,6 +7,7 @@ from app.services.guide_catalog import TOPICS
 # The longest matching path prefix wins.
 _PATHS: dict[str, str] = {
     "/home": "home",
+    "/restore-review": "backup",
     "/inbox": "inbox",
     "/dashboard": "bot-dashboard",
     "/users": "users",
@@ -16,6 +17,7 @@ _PATHS: dict[str, str] = {
     "/outage-reports": "outage-reports",
     "/finance": "finance",
     "/finance/payg": "payg",
+    "/finance/packages": "reseller-plans",
     "/payg": "payg",
     "/reservations": "customer-services",
     "/emergency": "customer-services",
@@ -53,6 +55,7 @@ _PATHS: dict[str, str] = {
     "/faq": "faq",
     "/security": "security",
     "/tools": "tools",
+    "/tools/retrial": "trial-users",
     "/service-cleanup": "service-cleanup",
     "/connection-status": "connection-status",
     "/staff-actions": "staff-actions",

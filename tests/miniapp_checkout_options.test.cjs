@@ -40,6 +40,15 @@ async function shop(checkout, overrides) {
   return env;
 }
 
+const KEY = /^[0-9a-f]{32}$/;
+
+/** What was sent besides the request key, which is random and must always be there. */
+function sent(call) {
+  const { request_key: key, ...rest } = call.body;
+  assert.match(key, KEY);
+  return rest;
+}
+
 const buys = (env) => env.calls.filter((c) => c.method === "POST" && c.url === "/api/mini/buy");
 
 /** «ادامه پرداخت» opens the confirm sheet; its button sends the purchase. */
@@ -76,12 +85,12 @@ test("the checkout card shows the name field and free button only when the serve
   assert.ok(!full.includes(HOSTILE), "the typed name is escaped");
 });
 
-test("the code field follows the shop's discount code switch", () => {
+test("the code row follows the shop's discount code switch", () => {
   const { render } = loadMiniApp({ routes: router({}) }).mini;
   const plan = PLANS.plans[0];
-  const form = 'data-form="discount"';
+  const form = 'data-action="discount-open"';
   assert.ok(render.checkoutHtml(plan, 500000, {}, { discountCode: true }).includes(form));
-  assert.ok(!render.checkoutHtml(plan, 500000, {}, { discountCode: false }).includes(form), "off hides the field");
+  assert.ok(!render.checkoutHtml(plan, 500000, {}, { discountCode: false }).includes(form), "off hides the row");
   assert.ok(!render.checkoutHtml({ ...plan, is_trial: true }, 500000, {}, { discountCode: true }).includes(form));
   assert.ok(!render.checkoutHtml(plan, 500000, { gift: false }, { discountCode: true }).includes(form));
 });
@@ -96,14 +105,14 @@ test("a required name blocks the purchase until it is valid, then is sent", asyn
   assert.equal(buys(env).length, 0, "an invalid name is refused before the request");
   env.mini.app.state.serviceName = "Ali";
   await buy(env, 1);
-  assert.deepEqual(buys(env)[0].body, { plan_id: 1, price: 100000, service_name: "ali" });
+  assert.deepEqual(sent(buys(env)[0]), { plan_id: 1, price: 100000, service_name: "ali" });
   assert.equal(env.mini.app.state.serviceName, "", "the name is cleared after the purchase");
 });
 
 test("without a required name nothing extra is sent", async () => {
   const env = await shop({ service_name_required: false, staff_free: false });
   await buy(env, 1);
-  assert.deepEqual(buys(env)[0].body, { plan_id: 1, price: 100000 });
+  assert.deepEqual(sent(buys(env)[0]), { plan_id: 1, price: 100000 });
 });
 
 test("the random button fills a valid name", async () => {
@@ -118,12 +127,83 @@ test("staff free sends the free mode once per tap, and only for staff", async ()
   await Promise.all([env.mini.app.ACTIONS["buy-free"](t), env.mini.app.ACTIONS["buy-free"](t)]);
   await settle();
   assert.equal(buys(env).length, 1);
-  assert.deepEqual(buys(env)[0].body, { plan_id: 1, price: 100000, mode: "staff_free" });
+  assert.deepEqual(sent(buys(env)[0]), { plan_id: 1, price: 100000, mode: "staff_free" });
   assert.equal(env.mini.app.state.view, "services");
 
   const customer = await shop({ service_name_required: false, staff_free: false });
   await customer.mini.app.ACTIONS["buy-free"](trigger({ "data-id": 1 }));
   assert.equal(buys(customer).length, 0);
+});
+
+/** Answers each purchase in turn: a function runs, so it can throw like a lost connection. */
+function answers(...list) {
+  return [[/POST \/api\/mini\/buy/, () => list.shift()()]];
+}
+const lost = () => { throw new Error("response lost"); };
+const refused = (status) => () => ({ status, body: { detail: "نشد" } });
+const bought = () => ({ status: 200, body: { ok: true, order_id: 9, wallet: 0, message: "ok" } });
+const keys = (env) => buys(env).map((c) => c.body.request_key);
+
+async function buyAgain(env) {
+  env.mini.app.go("shop");
+  await settle();
+  await buy(env, 1);
+}
+
+test("a purchase with a lost answer is asked again with its key, and the next one has another", async () => {
+  const repeated = () => ({ status: 200, body: { ...bought().body, repeated: true } });
+  const env = await shop({ service_name_required: false }, answers(lost, refused(502), refused(409), repeated, bought));
+  await buy(env, 1);
+  assert.equal(env.mini.app.state.view, "services", "the buyer sees whether it was delivered");
+  for (let i = 0; i < 4; i += 1) await buyAgain(env);
+  const [first, second, third, fourth, next] = keys(env);
+  assert.deepEqual([second, third, fourth], [first, first, first]);
+  assert.notEqual(next, first);
+});
+
+test("a lost purchase keeps its key when only the typed name changes", async () => {
+  const env = await shop({ service_name_required: true }, answers(lost, bought));
+  env.mini.app.state.serviceName = "ali";
+  await buy(env, 1);
+  env.mini.app.state.serviceName = "reza";
+  await buyAgain(env);
+  assert.equal(keys(env)[1], keys(env)[0]);
+});
+
+test("a refusal that says nothing about the lost purchase keeps its key", async () => {
+  const env = await shop({ service_name_required: false }, answers(lost, refused(429), refused(403), bought, bought));
+  await buy(env, 1);
+  for (let i = 0; i < 4; i += 1) await buyAgain(env);
+  const [first, second, third, fourth, next] = keys(env);
+  assert.deepEqual([second, third, fourth], [first, first, first]);
+  assert.notEqual(next, first);
+});
+
+test("a refused purchase ends its key", async () => {
+  const env = await shop({ service_name_required: false }, answers(refused(400), bought));
+  await buy(env, 1);
+  await buyAgain(env);
+  assert.notEqual(keys(env)[0], keys(env)[1]);
+});
+
+test("a purchase still being delivered shows the services", async () => {
+  const env = await shop({ service_name_required: false }, answers(refused(409)));
+  await buy(env, 1);
+  assert.equal(env.mini.app.state.view, "services");
+  assert.equal(buys(env).length, 1);
+});
+
+test("a free and a paid purchase of one plan never share a key", async () => {
+  const env = await shop({ staff_free: true }, answers(lost, lost, bought));
+  const free = async () => { await env.mini.app.ACTIONS["buy-free"](trigger({ "data-id": 1 })); await settle(); };
+  await free();
+  await buyAgain(env);
+  env.mini.app.go("shop");
+  await settle();
+  await free();
+  const [first, paid, again] = keys(env);
+  assert.equal(again, first);
+  assert.notEqual(paid, first);
 });
 
 test("the discounted checkout pays with the required name", async () => {

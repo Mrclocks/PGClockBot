@@ -10,22 +10,28 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.owner_package_pages import package_door
 from app.api.pg_panel_access_pages import access_target_from_form
 from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _feature_perms_from_form, _q, _shop_miniapp_may_open
+from app.api.shop_payg_price_pages import own_price_context
 from app.db.models import BotUser, ResellerProfile, Role
 from app.services.account_hold_guard import shop_hold_open
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.miniapp_shop import (
     shop_miniapp_state,
 )
+from app.services.payg_cap_state import is_cut_by_cap
 from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
+from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.person_tags import representative_tags
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
-from app.services.representative_rights import children_switch_state, set_may_create_children
+from app.services.representative_permissions import permission_groups_of
+from app.services.representative_role_follow import follow_family_now
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
+from app.services.shop_closing import assert_may_close, handed_over_note, with_note
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.resellers import (
     FEATURE_PERMS,
@@ -84,8 +90,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         from app.services.billing import (
             is_payg,
             list_billing_transactions,
-            rate_context_for_profile,
-            resolve_price_per_gb,
+            usage_price_per_gb,
         )
         from app.services.formatting import format_toman
 
@@ -123,8 +128,8 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             wallet_txs = await list_wallet_txs(
                 session, int(user_id), limit=15, shop_id=None
             )
-            billing_rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
-            if profile.billing_suspended_at is not None:
+            billing_rate = await usage_price_per_gb(session, profile)
+            if profile.billing_suspended_at is not None and not is_cut_by_cap(profile):
                 from app.services.billing_suspend import min_topup_to_unsuspend
 
                 min_unsuspend = await min_topup_to_unsuspend(session)
@@ -184,6 +189,9 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "is_payg": is_payg(profile),
             "billing_txs": billing_txs,
             "billing_rate": billing_rate,
+            "package_door": await package_door(session, profile, staff),
+            "can_see_payg_usage": is_payg(profile) and is_explicit_owner_staff(staff),
+            "own_prices": await own_price_context(session, profile, staff),
             "wallet_balance": wallet_balance,
             "wallet_txs": wallet_txs,
             "pg_limits": pg_limits,
@@ -198,7 +206,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
-            "children_switch": await children_switch_state(session, profile) if is_explicit_owner_staff(staff) else None,
+            "perm_groups": permission_groups_of(profile),
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
             if is_payg(profile)
             else None,
@@ -324,6 +332,16 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         ).scalar_one_or_none()
         if not user or not profile:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
+        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {"1", "on", "true", "yes"}
+        new_api_key = ""
+        if not clear_api_key:
+            target_admin = str(form.get("pg_admin_username") or "").strip() or profile.pg_admin_username
+            # The panel is asked before anything of the form is applied, outside a transaction.
+            await session.commit()
+            try:
+                new_api_key = await verify_admin_api_key(str(form.get("pg_api_key") or ""), target_admin)
+            except PgConnectionError as e:
+                return _redirect_reseller_edit(user_id, err=str(e))
         perms = _feature_perms_from_form(form)
         miniapp_before = _shop_miniapp_may_open(profile)
         was_active = bool(profile.is_active)
@@ -394,13 +412,6 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 return _redirect_reseller_edit(user_id, err=str(e))
             if profile.web_username and not profile.setup_completed_at:
                 profile.setup_completed_at = datetime.now(timezone.utc)
-        clear_api_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {
-            "1",
-            "on",
-            "true",
-            "yes",
-        }
-        new_api_key = str(form.get("pg_api_key") or "").strip()
         if clear_api_key or new_api_key:
             from app.services.resellers import apply_reseller_pg_api_key
 
@@ -433,11 +444,8 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
             await sync_reseller_bot_runtime(profile)
         _resync_menu_if_miniapp_changed(profile, miniapp_before)
-        if form.get("children_switch_shown") and await children_switch_state(session, profile) is not None:
-            await set_may_create_children(
-                session, int(profile.id), allow=bool(form.get("can_create_children")),
-                actor_is_owner=is_explicit_owner_staff(staff),
-            )
+        if new_pg_role_id is not None:
+            await follow_family_now(session, get_pg(), profile.pg_admin_username)
         access_warning = await apply_access_after_save(session, profile, target=pg_access_target)
         if access_warning:
             return _redirect_reseller_edit(user_id, err=access_warning)
@@ -589,6 +597,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
         user = await session.get(BotUser, user_id)
         notified = False
+        moved = with_note("", handed_over_note(info))
         if user:
             notified = await notify_reseller_revoked(
                 int(info["telegram_id"]),
@@ -611,7 +620,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                     "(ممکن است از قبل نبوده باشد)"
                 )
         return RedirectResponse(
-            f"/resellers?ok={_q(f'نمایندگی {label} حذف شد{note}{pg_note}')}",
+            f"/resellers?ok={_q(f'نمایندگی {label} حذف شد{moved}{note}{pg_note}')}",
             status_code=303,
         )
 
@@ -666,8 +675,9 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 )
             else:
                 await notify_reseller_revoked(int(info["telegram_id"]), reason)
+            done = with_note("نقش به کاربر عادی تغییر کرد و اطلاع داده شد", handed_over_note(info))
             return RedirectResponse(
-                f"/resellers?ok={_q('نقش به کاربر عادی تغییر کرد و اطلاع داده شد')}",
+                f"/resellers?ok={_q(done)}",
                 status_code=303,
             )
 
@@ -724,6 +734,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         except ShopScopeError as e:
             return RedirectResponse(f"/resellers?err={_q(e.message)}", status_code=303)
         try:
+            await assert_may_close(session, user_id)
             await notify_account_edit(
                 session,
                 user=user,
@@ -743,7 +754,8 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                 f"/resellers?err={_q(friendly_user_delete_error(e))}", status_code=303
             )
         label = info.get("name") or info.get("telegram_id")
+        done = with_note(f"کاربر {label} کامل حذف شد", handed_over_note(info))
         return RedirectResponse(
-            f"/resellers?ok={_q(f'کاربر {label} کامل حذف شد')}",
+            f"/resellers?ok={_q(done)}",
             status_code=303,
         )

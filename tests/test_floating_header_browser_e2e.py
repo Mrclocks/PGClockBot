@@ -27,7 +27,7 @@ PHONE = {"width": 390, "height": 844}
 DOCK_H = 54
 GAP = 8
 # The glass is thin enough to see the blurred page through it, and thick enough to stay a surface (--dock-glass-bg).
-GLASS_ALPHA = (0.3, 0.65)
+GLASS_ALPHA = (0.18, 0.45)
 # Text on the glass keeps this contrast, whatever colour slides under it.
 READABLE = 7
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
@@ -55,8 +55,7 @@ BOX = """(sel) => {
 }"""
 
 
-SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head .page-back",
-          ".page-head .page-title", ".page-more-btn",
+SHAPES = [".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".page-head-main", ".page-more-btn",
           ".page-head-actions > .btn", ".bottom-dock-bar"]
 # Brightest minus darkest pixel along a short row near the bottom of each visible shape, in a screenshot.
 SPREAD = """async ([src, sels]) => {
@@ -316,21 +315,6 @@ class FloatingHeaderTests(unittest.TestCase):
             for value in rows["edge"]:
                 self.assertAlmostEqual(value, rows["page"], delta=1, msg=f"{theme}: {rows}")
 
-    def test_the_folded_brand_keeps_a_whole_circle_edge(self) -> None:
-        def probe(page):
-            page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
-            page.wait_for_timeout(50)
-            return (page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.topbar-brand'), '::after');"
-                                  " return { opacity: cs.opacity, border: cs.borderTopWidth, width: cs.width,"
-                                  " radius: cs.borderTopLeftRadius, clip: cs.clipPath }; }"),
-                    page.evaluate(BOX, ".topbar-brand"))
-
-        # One whole ring draws the circle's edge; the capsule's own edge, which would leave the right half bare and
-        # run into the circle at the top and bottom, steps aside.
-        ring, brand = self._run(probe)
-        self.assertEqual(ring, {"opacity": "1", "border": "0px", "width": f"{DOCK_H}px", "radius": "50%", "clip": "none"})
-        self.assertEqual(_alpha(brand["border"]), 0)
-
     def test_a_page_about_to_be_pictured_wears_solid_glass_equal_to_the_live_glass_over_the_page(self) -> None:
         # Moving shapes wear the colour the live glass has over the bare page, so nothing changes when the live
         # glass comes back after a page transition.
@@ -439,20 +423,23 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertGreater(name["scroll"], name["client"])
         self.assertEqual(name["overflow"], "ellipsis")
 
-    def test_a_page_with_a_title_keeps_its_search_folded_and_its_shapes_float_apart(self) -> None:
+    def test_a_page_with_a_title_keeps_the_search_circle_beside_one_title_capsule(self) -> None:
         def probe(page):
             page.evaluate(ACTIONS)
             return {sel: page.evaluate(BOX, sel) for sel in
                     (".topbar", ".topbar-search", ".topbar-search-glass", ".topbar-brand", ".topbar-inbox",
-                     ".page-head .page-back", ".page-head .page-title", ".page-head-actions")}
+                     ".page-head .page-back", ".page-head-main", ".page-head-actions")}
 
         got = self._run(probe, dashboard=False)
-        for sel in (".topbar-search-glass", ".topbar-brand", ".topbar-inbox"):
+        for sel in (".topbar-brand", ".topbar-inbox"):
             self.assertEqual(got[sel]["display"], "none", f"{sel} is the dashboard's")
         self.assertEqual(got[".topbar-search"]["left"], got[".topbar"]["left"])
-        header, back, title, actions = got[".topbar"], got[".page-head .page-back"], got[".page-head .page-title"], got[".page-head-actions"]
-        self.assertEqual((back["right"], back["width"], back["height"]), (header["right"], DOCK_H, DOCK_H))
-        self.assertEqual(title["right"], back["left"] - GAP)
+        header, search, back = got[".topbar"], got[".topbar-search-glass"], got[".page-head .page-back"]
+        title, actions = got[".page-head-main"], got[".page-head-actions"]
+        self.assertEqual((search["right"], search["width"], search["height"]), (header["right"], DOCK_H, DOCK_H))
+        self.assertEqual(title["right"], search["left"] - GAP)
+        self.assertEqual(back["right"], title["right"], "the arrow starts the capsule")
+        self.assertEqual((_alpha(back["background"]), back["blur"]), (0, "none"), "and has no shape of its own")
         self.assertEqual(title["height"], DOCK_H)
         self.assertEqual(actions["left"], header["left"])
         self.assertEqual(actions["height"], DOCK_H)
@@ -461,7 +448,7 @@ class FloatingHeaderTests(unittest.TestCase):
         def probe(page):
             page.evaluate(ACTIONS)
             return [page.evaluate(BOX, sel) for sel in
-                    (".page-more-btn", ".page-head-actions > .btn", ".page-more", ".page-head .page-title")]
+                    (".page-more-btn", ".page-head-actions > .btn", ".page-more", ".page-head-main")]
 
         more, primary, rest, title = self._run(probe, dashboard=False)
         for shape in (more, primary):
@@ -473,40 +460,47 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertEqual(more["left"] - primary["right"], GAP, "two shapes, not one capsule")
         self.assertEqual(rest["display"], "none")
 
-    def test_scrolling_folds_the_brand_into_its_logo_circle(self) -> None:
+    def test_scrolling_leaves_the_brand_and_the_bar_as_they_are(self) -> None:
         def probe(page):
-            page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
-            page.wait_for_timeout(50)
-            brand = page.evaluate(BOX, ".topbar-brand")
-            text = page.evaluate("() => getComputedStyle(document.querySelector('.topbar-brand-text')).opacity")
-            visible = page.evaluate("() => { const b = document.querySelector('.topbar-brand').getBoundingClientRect();"
-                                    " const hit = document.elementFromPoint(b.left + 30, b.top + 30);"
-                                    " const past = document.elementFromPoint(b.left + 90, b.top + 30);"
-                                    " return { logo: !!hit.closest('.topbar-brand'),"
-                                    " past: !!(past && past.closest('.topbar-brand')) }; }")
-            shadow = page.evaluate("() => getComputedStyle(document.querySelector('.topbar'), '::before').opacity")
-            return brand, text, visible, shadow
+            page.add_style_tag(content=".main-body { min-height: 3000px }")
+            seen = []
+            for top in (0, 900):
+                page.evaluate("(top) => window.scrollTo(0, top)", top)
+                page.wait_for_timeout(450)
+                names = page.evaluate("() => ['.topbar-brand-text', '.bottom-dock-label']"
+                                      ".map((sel) => getComputedStyle(document.querySelector(sel)).opacity)")
+                seen.append((page.evaluate("() => window.scrollY"), names,
+                             page.evaluate(BOX, ".topbar-brand"), page.evaluate(BOX, ".bottom-dock-bar")))
+            return seen
 
-        brand, text, visible, shadow = self._run(probe)
-        self.assertIn("round 27px", brand["clip"])
-        self.assertEqual(text, "0")
-        self.assertTrue(visible["logo"], "the logo circle stays tappable")
-        self.assertFalse(visible["past"], "the folded part neither shows nor takes taps")
-        self.assertEqual(shadow, "1", "the folded circle keeps a shadow of its own")
+        before, after = self._run(probe, motion="no-preference")
+        self.assertEqual((before[0], after[0]), (0, 900))
+        self.assertEqual(after[1:], before[1:])
+        self.assertEqual(before[1], ["1", "1"])
 
-    def test_keyboard_focus_opens_the_folded_brand_so_its_focus_ring_shows(self) -> None:
+    def test_the_compact_bar_is_one_square_per_icon_beside_the_assistant_and_keeps_its_height(self) -> None:
+        sheet = (STATIC / "assistant-button.css").as_uri()
+
         def probe(page):
-            page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
-            page.evaluate("() => document.querySelector('.topbar-brand').focus({ focusVisible: true })")
-            page.wait_for_timeout(50)
-            return (page.evaluate("() => document.activeElement.matches('.topbar-brand:focus-visible')"),
-                    page.evaluate(BOX, ".topbar-brand"),
-                    page.evaluate("() => getComputedStyle(document.querySelector('.topbar-brand-text')).opacity"))
+            page.add_style_tag(url=sheet)
+            page.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<button class=\"asst-btn\"></button>')")
+            full = page.evaluate(BOX, ".bottom-dock-bar")
+            page.evaluate("() => document.querySelector('.bottom-dock').classList.add('is-compact')")
+            page.wait_for_timeout(450)
+            taps = page.evaluate("() => [...document.querySelectorAll('.bottom-dock-item')]"
+                                 ".map((el) => el.getBoundingClientRect()).map((box) => Math.min(box.width, box.height))")
+            name = page.evaluate("() => { const el = document.querySelector('.bottom-dock-label');"
+                                 " return [getComputedStyle(el).opacity, el.textContent.trim().length > 0, getComputedStyle(el).display]; }")
+            return full, page.evaluate(BOX, ".bottom-dock-bar"), taps, name
 
-        focused, brand, text = self._run(probe)
-        self.assertTrue(focused)
-        self.assertNotIn("round 27px", brand["clip"])
-        self.assertEqual(text, "1")
+        for width in (320, 390):
+            with self.subTest(width=width):
+                full, compact, taps, name = self._run(probe, viewport={"width": width, "height": 844})
+                self.assertEqual((compact["height"], compact["right"]), (full["height"], full["right"]))
+                self.assertLessEqual(compact["width"], full["width"])
+                self.assertGreaterEqual(round(min(taps)), 44)
+                self.assertEqual(name[:2], ["0", True], "the name stays for a screen reader")
+                self.assertNotEqual(name[2], "none")
 
     def test_the_loading_clock_dims_the_page_but_not_the_header_or_the_bar(self) -> None:
         # While the next page loads, the header and the bar stay as bright as before, so a page transition starts
@@ -572,9 +566,9 @@ class FloatingHeaderTests(unittest.TestCase):
         dashboard = self._run(names, motion="no-preference")
         detail = self._run(lambda page: (page.evaluate(ACTIONS), names(page))[1], dashboard=False, motion="no-preference")
         # The bottom bar is named only while pictured: named for good, iOS Safari could leave it halfway up the screen.
-        self.assertEqual(dashboard, ["hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
+        self.assertEqual(dashboard, ["hdr-actions", "hdr-glass", "hdr-search", "hdr-title"])
         # So is the box of a page's action circles: named for good, their glass would stop blurring the page.
-        self.assertEqual(detail, ["hdr-back", "hdr-title"])
+        self.assertEqual(detail, ["hdr-glass", "hdr-search", "hdr-title"])
 
         def pictured(page):
             page.evaluate(ACTIONS)
@@ -582,7 +576,7 @@ class FloatingHeaderTests(unittest.TestCase):
             return names(page)
 
         self.assertEqual(self._run(pictured, dashboard=False, motion="no-preference"),
-                         ["dock-bar", "hdr-actions", "hdr-back", "hdr-title"])
+                         ["dock-bar", "hdr-actions", "hdr-glass", "hdr-search", "hdr-title"])
         # Reduced motion keeps plain page changes: nothing is named.
         self.assertEqual(self._run(names), [])
 

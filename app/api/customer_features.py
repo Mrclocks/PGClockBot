@@ -11,7 +11,7 @@ from app.services.campaigns import (
     AUDIENCES,
     RECIPIENT_LIMIT,
     audience_count,
-    campaign_progress,
+    campaign_progress_map,
     change_campaign_state,
     create_campaign,
 )
@@ -127,7 +127,8 @@ def register_customer_features(app, *, render, require_staff, get_db):
             ).all()
         )
         # Progress only for campaigns already scoped to this shop — never by bare id.
-        history = [(row, await campaign_progress(session, row.id)) for row in rows]
+        progress = await campaign_progress_map(session, [row.id for row in rows])
+        history = [(row, progress[int(row.id)]) for row in rows]
         return render(
             request,
             "customer_features.html",

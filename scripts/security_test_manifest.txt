@@ -4,6 +4,7 @@
 tests/test_connection_monitor_catalog.py
 tests/test_connection_monitor_subscription.py
 tests/test_connection_monitor_subscription_migration.py
+tests/test_panel_identity.py
 tests/test_connection_monitor_config.py
 tests/test_xray_probe.py
 tests/test_connection_probe.py
@@ -251,6 +252,7 @@ tests/test_service_import_notify.py
 tests/test_service_import_assign.py
 tests/test_service_import_assign_bot.py
 tests/test_reseller_capacity_snapshot.py
+tests/test_reseller_settings_page.py
 tests/test_reseller_capacity_view.py
 tests/test_random_payment_card.py
 tests/test_panel_alert_notifications.py
@@ -302,6 +304,8 @@ tests/test_chat_message_ledger.py
 tests/test_replaceable_notices.py
 tests/test_risk_mark.py
 tests/test_overview_redesign.py
+tests/test_share_card.py
+tests/test_page_shown_once_browser_e2e.py
 tests/test_backup_retention_telegram.py
 tests/test_backup_archive_safety.py
 tests/test_backup_schedule.py
@@ -309,7 +313,9 @@ tests/test_reseller_wallet_debit.py
 tests/test_py_compat.py
 tests/test_bbc_https_requirement.py
 tests/test_volume_allocation.py
-tests/test_volume_allocation_external.py
+tests/test_volume_count.py
+tests/test_volume_gate_check.py
+tests/test_volume_gate_paths.py
 tests/test_volume_allocation_cascade.py
 tests/test_paid_order_undelivered.py
 tests/test_manual_approve_undelivered.py
@@ -550,6 +556,16 @@ tests/test_sub_representative_purchases.py
 tests/test_sub_representative_pages.py
 tests/test_representative_warnings.py
 tests/test_representative_access.py
+tests/test_miniapp_children.py
+tests/test_miniapp_child_packages.py
+tests/test_child_packages.py
+tests/test_child_packages_bot.py
+tests/test_child_applications.py
+tests/test_child_applications_bot.py
+tests/test_child_request_pages.py
+tests/test_sub_representative_journey.py
+tests/test_representative_catalog_bot.py
+tests/test_child_sales_outages.py
 tests/test_representative_creation.py
 tests/test_prepaid_shares.py
 tests/test_representative_groups.py
@@ -593,7 +609,6 @@ tests/test_magic_links_bot_token.py
 tests/test_mobile_bar.py
 tests/test_settings_hub.py
 tests/test_marketing_list.py
-tests/test_area_settings_pages.py
 tests/test_empty_state.py
 tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py
@@ -815,6 +830,9 @@ tests/test_customer_alerts_tab.py
 tests/test_miniapp_club_extras.py
 tests/test_wheel_segments_wallet_floor.py
 tests/test_miniapp_staff_desk.py
+tests/test_miniapp_staff_customers.py
+tests/test_miniapp_staff_finance.py
+tests/test_miniapp_staff_store.py
 # Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
 tests/test_shop_chosen_username.py
 tests/test_shop_username_requests.py
@@ -887,6 +905,9 @@ tests/test_bot_token_status_redaction.py
 tests/test_trial_claim_release.py
 # A wallet purchase interrupted before the payment row keeps the customer's balance.
 tests/test_wallet_pay_crash.py
+# A failed panel action shows staff a safe message, and an ended pay-as-you-go suspension follows the saved money.
+tests/test_staff_pages_safe_errors.py
+tests/test_payg_return_after_commit.py
 # Owner-only menu entries render for the Owner only.
 tests/test_panel_owner_menu.py
 # The reseller access card shows login details only to the shop's owner or an active reseller.
@@ -938,6 +959,7 @@ tests/test_ssl_env_paths.py
 tests/test_server_ssl_restore_cli.py
 tests/test_pgclock_restore_menu.py
 tests/test_member_join_notify.py
+tests/test_reseller_review_cards.py
 tests/test_notify_bot.py
 tests/test_first_connect.py
 tests/test_service_connection_info.py
@@ -1048,6 +1070,7 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+tests/test_pg_user_quick_renewal.py
 # Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
@@ -1083,6 +1106,8 @@ tests/test_finance_desks.py
 tests/test_representative_cascade.py
 tests/test_representative_passwords.py
 tests/test_representative_shares.py
+tests/test_family_periods.py
+tests/test_family_permissions.py
 tests/test_representative_tickets.py
 tests/test_shop_access_retry.py
 tests/test_ended_shop_renews.py
@@ -1115,6 +1140,7 @@ tests/test_assistant_pages.py
 tests/test_assistant_bot.py
 tests/test_assistant_window.py
 tests/test_plan_children_right.py
+tests/test_reseller_open_application.py
 
 # «منتظر» in «مالی»: only this shop's receipts, orders and wallet top-ups alike, counted by the home page's rule.
 tests/test_finance_waiting_receipts.py
@@ -1126,3 +1152,56 @@ tests/test_link_fault_messages.py
 tests/test_keep_place.py
 # The tag behind a customer's name: a shop's private risk tag and trust never reach another shop.
 tests/test_person_tags.py
+# Customers in the panel search: only the signed-in shop's own, only with the customers list.
+tests/test_panel_search_customers.py
+# One order, two requests or two operators at once: no refund of a delivered order, no delivery of a rejected one.
+tests/test_order_payment_races.py
+# Discount codes on plan reservations and codes limited to plan categories.
+tests/test_reservation_discount.py
+tests/test_gift_code_category_limit.py
+# Automatic renewal onto another category.
+tests/test_auto_renew_other_category.py
+# The home page shortcuts: per person, per permission.
+tests/test_home_shortcuts.py
+# Staff renewals sell the full volume, switched-off accounts are not sold to, and nothing is charged twice.
+tests/test_staff_renewal_volume.py
+tests/test_switched_off_by_hand.py
+# Customers counted on each club level: a shop's own only.
+tests/test_loyalty_tier_counts.py
+# The panel's live limit decides; hand-added volume is kept, never priced, and a silent panel charges nothing.
+tests/test_hand_added_limits.py
+tests/test_carry_unused_volume.py
+tests/test_owner_capacity_budget.py
+tests/test_restore_review.py
+tests/test_shop_closing.py
+tests/test_restore_review_page.py
+tests/test_staff_approval_undelivered.py
+tests/test_sale_readiness.py
+tests/test_refused_sales.py
+tests/test_representative_list.py
+tests/test_miniapp_purchase_key.py
+tests/test_reseller_apply_switch.py
+tests/test_package_fit.py
+tests/test_payg_rate_changes.py
+tests/test_shop_payg_prices.py
+tests/test_package_upgrade.py
+tests/test_owner_package_change.py
+tests/test_service_plan_change.py
+tests/test_package_schedule.py
+tests/test_package_change_report.py
+tests/test_first_own_prices.py
+tests/test_payg_rate_notices.py
+tests/test_payg_runway.py
+tests/test_payg_usage_report.py
+tests/test_payg_usage_cap.py
+tests/test_payg_forgive.py
+tests/test_representative_plan_settings.py
+tests/test_staff_plan_change.py
+tests/test_staff_plan_screens.py
+tests/test_representative_settings_in_bot.py
+tests/test_pg_api_key_dashboard_address.py
+tests/test_hide_shop_button.py
+tests/test_shop_subscriptions.py
+# Lucky wheel: the daily free spins are given once a day, in full, and each shop's stay its own.
+tests/test_wheel_daily_free_spins.py
+tests/test_subscription_creation.py

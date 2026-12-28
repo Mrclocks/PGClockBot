@@ -512,7 +512,7 @@ class Product2NavigationTests(unittest.TestCase):
     def test_representatives_link_needs_the_permission(self) -> None:
         from tests.sidebar_view import sidebar
 
-        self.assertNotIn("نمایندگان من", [label for label, _ in sidebar("principal", perms=("dashboard",))["shop"]])
+        self.assertNotIn("زیرمجموعه‌ها", [label for label, _ in sidebar("principal", perms=("dashboard",))["shop"]])
 
     def test_l2_nav_not_shown_for_l2_kind(self) -> None:
         from tests.sidebar_view import sidebar

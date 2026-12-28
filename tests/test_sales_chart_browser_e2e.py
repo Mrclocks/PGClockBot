@@ -1,4 +1,4 @@
-"""Dashboard sales chart in a real browser: axis labels, hover dot, guide and tooltip line up with the data.
+"""Dashboard sales chart in a real browser: axis labels, marked bar and tooltip line up with the data.
 
 The chart card is rendered from the shipped template and drawn by Chromium with the shipped
 panel.css and sales-chart.js. Skipped when Playwright is not installed.
@@ -58,7 +58,7 @@ class SalesChartBrowserTests(unittest.TestCase):
                 browser = _launch(p)
                 page = browser.new_page(viewport=DESKTOP)
                 page.goto(f"http://127.0.0.1:{server.port}/chart")
-                page.wait_for_selector(".sc-dot")
+                page.wait_for_selector(".sc-bar.is-shown")
                 check(page)
                 browser.close()
         finally:
@@ -91,25 +91,37 @@ class SalesChartBrowserTests(unittest.TestCase):
 
         def check(page) -> None:
             box = page.locator("[data-plot]").bounding_box()
-            step = box["width"] / (len(days) - 1)
+            step = box["width"] / len(days)
             for index, day in enumerate(days):
-                # Oldest day at the right edge, today at the left edge.
-                pointer_x = box["width"] - index * step
-                page.mouse.move(box["x"] + min(max(pointer_x, 1), box["width"] - 1), box["y"] + box["height"] / 2)
+                # Oldest day at the right, today at the left, each in the middle of its share.
+                pointer_x = box["width"] - (index + 0.5) * step
+                page.mouse.move(box["x"] + pointer_x, box["y"] + box["height"] / 2)
                 spot = page.evaluate(
                     """() => {
                       const plot = document.querySelector('[data-plot]').getBoundingClientRect();
                       const centre = el => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 - plot.left; };
                       const tip = document.querySelector('.sc-tip');
-                      return { dot: centre(document.querySelector('.sc-dot')),
-                               guide: document.querySelector('.sc-guide').getBoundingClientRect().left - plot.left,
+                      const shown = document.querySelectorAll('.sc-bar.is-shown');
+                      return { shown: shown.length, bar: centre(shown[0]),
                                tip: tip.textContent };
                     }"""
                 )
                 with self.subTest(day=day["weekday"]):
-                    self.assertAlmostEqual(spot["dot"], pointer_x, delta=2)
-                    self.assertAlmostEqual(spot["guide"], pointer_x, delta=2)
+                    self.assertEqual(spot["shown"], 1)
+                    self.assertAlmostEqual(spot["bar"], pointer_x, delta=2)
                     self.assertIn(day["weekday"], spot["tip"])
+
+        self._with_chart(check)
+
+    def test_today_is_marked_until_another_day_is_pointed_at(self) -> None:
+        def check(page) -> None:
+            marked = "Array.from(document.querySelectorAll('.sc-bar')).findIndex(b => b.classList.contains('is-shown'))"
+            self.assertEqual(page.evaluate(marked), 6)
+            box = page.locator("[data-plot]").bounding_box()
+            page.mouse.move(box["x"] + box["width"] - 5, box["y"] + 20)
+            self.assertEqual(page.evaluate(marked), 0)
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] - 200)
+            self.assertEqual(page.evaluate(marked), 6)
 
         self._with_chart(check)
 

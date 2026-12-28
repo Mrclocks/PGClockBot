@@ -7,7 +7,7 @@
 {% block content %}
 <div class="ds ds-settings">
 {% set area_base = settings_base|default('/settings') %}
-{{ settings_area_header(tab_nav, 'variables', area_base, 'تنظیمات ربات' if area_base == '/settings' else 'تنظیمات فروشگاه', 'bot-settings', help='message-variables') }}
+{{ settings_area_header(tab_nav, 'variables', area_base, 'تنظیمات ربات' if area_base == '/settings' else 'تنظیمات فروشگاه', 'bot-settings') }}
 
 <div class="fold-list">
   {% for g in groups %}

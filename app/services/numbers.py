@@ -46,6 +46,20 @@ def parse_int(text: str | None, *, default: int | None = None) -> int:
     return int(raw)
 
 
+def parse_bounded_int(raw: str, low: int, high: int) -> int:
+    """Whole number in ``[low, high]``; rejects decimals, NaN, infinity, exponents and out-of-range values."""
+    text = normalize_number_text(raw)
+    if not text or text in {".", "-", "+"} or any(ch in text for ch in ".eE"):
+        raise ValueError("not an integer")
+    try:
+        value = int(text)
+    except ValueError:
+        raise ValueError("not an integer") from None
+    if value < low or value > high:
+        raise ValueError("out of range")
+    return value
+
+
 def _finite(raw: str) -> float:
     """``float`` accepts "nan" and "inf", and every later range check lets NaN through."""
     value = float(raw)

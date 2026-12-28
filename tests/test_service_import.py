@@ -167,6 +167,14 @@ class ScopeTests(ImportCase):
         self.assertEqual(await self.refused(6, "tok-plat-0000001", shop_id=5), GENERIC_REFUSAL)
         self.assertEqual(await self.rows(), [])
 
+    async def test_an_added_service_brings_its_volume(self):
+        for user in self.platform_users.values():
+            user["data_limit"] = 20 * 1024**3
+        await self.run_import(6, "tok-shop-0000001", shop_id=5)
+        async with self.Session() as session:
+            held = await session.scalar(select(UserService.quota_data_limit_bytes).where(UserService.shop_id == 5))
+        self.assertEqual(held, 20 * 1024**3)
+
     async def test_a_shop_customer_adds_a_service_of_the_shop_admin(self):
         result = await self.run_import(6, "tok-shop-0000001", shop_id=5)
         self.assertEqual(result.service.bot_user_id, 6)
@@ -240,7 +248,7 @@ class OwnershipTests(ImportCase):
     async def test_a_stale_check_cannot_let_two_customers_win(self):
         await self.run_import(1, "tok-plat-0000001")
 
-        async def stale(_session, _pg_user_id, _token):
+        async def stale(_session, _verified):
             return []
 
         with patch.object(si, "existing_rows", stale):

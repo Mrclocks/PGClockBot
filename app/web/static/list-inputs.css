@@ -30,8 +30,10 @@
   text-align: start;
   cursor: pointer;
 }
-.list-editor-toggle:hover {
-  background: var(--control-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+  .list-editor-toggle:hover {
+    background: var(--control-bg-hover);
+  }
 }
 .list-editor-toggle:focus-visible,
 .list-editor.is-open > .list-editor-toggle {
@@ -137,7 +139,6 @@
 }
 .list-editor-row .list-editor-actions > .icon-btn { color: var(--muted-fg); }
 .list-editor-row .list-editor-actions > .icon-btn.icon-remove { color: var(--destructive-fg); }
-.list-editor-row .list-editor-actions > .icon-btn.icon-add { color: var(--ok-fg); }
 .list-editor .icon-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

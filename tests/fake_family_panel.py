@@ -23,6 +23,7 @@ class FakeFamilyPanel:
         # The bot's own panel account.
         self.account: dict[str, Any] = {"username": "root", "role": {"id": 1, "name": "owner", "is_owner": True}}
         self.writes: list[tuple[str, dict[str, Any]]] = []
+        self.customers: list[dict[str, Any]] = []
 
     def add(self, username: str, *, gb: int = 0, users: int = 0, used_gb: int = 0, user_count: int = 0) -> None:
         self.admins[username] = {
@@ -36,6 +37,90 @@ class FakeFamilyPanel:
         limits = [admin["data_limit"] for admin in self.admins.values()]
         total = 10**9 if any(limit is None for limit in limits) else sum(limits) // GB
         self.highest_family_gb = max(self.highest_family_gb, total)
+
+    def add_customer(self, admin: str, user_id: int, *, gb: int, used_gb: int = 0, status: str = "active") -> None:
+        self.customers.append({
+            "id": user_id, "username": f"u{user_id}", "admin": admin, "status": status, "data_limit": gb * GB,
+            "used_traffic": used_gb * GB,
+        })
+
+    async def get_users(self, *, admin: str, limit: int, offset: int) -> dict[str, Any]:
+        if admin in self.unreadable:
+            raise PasarGuardError("timeout")
+        rows = [dict(user) for user in self.customers if user["admin"] == admin]
+        return {"users": rows[offset:offset + limit], "total": len(rows)}
+
+    async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> dict[str, Any]:
+        return await self.get_users(admin=username, limit=limit, offset=offset)
+
+    async def list_users_by_ids(self, ids: list[int]) -> dict[str, Any]:
+        return {"users": [dict(user) for user in self.customers if user["id"] in ids]}
+
+    async def set_owner_by_id(self, user_id: int, admin_username: str) -> dict[str, Any]:
+        """Like PasarGuard: what the user used moves between the owners' counters, unless nobody owned them."""
+        if admin_username in self.refuse:
+            raise self.refuse[admin_username]
+        await self.get_user_by_id(user_id)
+        user = self.customer(user_id)
+        old = user["admin"]
+        if old in self.admins and old != admin_username:
+            self.admins[old]["used_traffic"] -= user["used_traffic"]
+        if old and old != admin_username and admin_username in self.admins:
+            self.admins[admin_username]["used_traffic"] += user["used_traffic"]
+        user["admin"] = admin_username
+        return dict(user)
+
+    async def set_owner_in_bulk(self, user_ids: list[int], admin_username: str) -> None:
+        if any(user_id not in {user["id"] for user in self.customers} for user_id in user_ids):
+            raise PasarGuardError("User not found", 404)
+        for user_id in user_ids:
+            await self.set_owner_by_id(user_id, admin_username)
+
+    async def delete_admin(self, username: str) -> None:
+        if f"delete {username}" in self.refuse:
+            raise self.refuse[f"delete {username}"]
+        if self.admins.pop(username, None) is None:
+            raise PasarGuardError("Admin not found", 404)
+        for user in self.customers:
+            if user["admin"] == username:
+                user["admin"] = None
+
+    def customer(self, user_id: int) -> dict[str, Any]:
+        return next(user for user in self.customers if user["id"] == int(user_id))
+
+    def use(self, user_id: int, gb: int) -> None:
+        """The customer uses traffic; the admin's own counter grows with it and never shrinks."""
+        user = self.customer(user_id)
+        user["used_traffic"] += gb * GB
+        self.admins[user["admin"]]["used_traffic"] += gb * GB
+
+    async def get_user_by_id(self, user_id: int, **_kwargs: Any) -> dict[str, Any]:
+        found = [dict(user) for user in self.customers if user["id"] == int(user_id)]
+        if not found:
+            raise PasarGuardError("User not found", 404)
+        if found[0]["admin"] in self.unreadable:
+            raise PasarGuardError("timeout")
+        return found[0]
+
+    async def _write_customer(self, user_id: int, values: dict[str, Any]) -> dict[str, Any]:
+        """``refuse`` and ``lose_answer`` hold the errors of a customer's writes under ``u<id>``."""
+        name = f"u{user_id}"
+        if name in self.refuse:
+            raise self.refuse[name]
+        self.customer(user_id).update(values)
+        self.writes.append((name, dict(values)))
+        if name in self.lose_answer:
+            raise self.lose_answer.pop(name)
+        return dict(self.customer(user_id))
+
+    async def modify_user_by_id(self, user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._write_customer(user_id, payload)
+
+    async def reset_user_by_id(self, user_id: int) -> dict[str, Any]:
+        return await self._write_customer(user_id, {"used_traffic": 0, "status": "active"})
+
+    async def set_disabled_by_id(self, user_id: int, disabled: bool) -> dict[str, Any]:
+        return await self._write_customer(user_id, {"status": "disabled" if disabled else "active"})
 
     def gb(self, username: str) -> int:
         return int(self.admins[username]["data_limit"] or 0) // GB

@@ -28,7 +28,7 @@ from app.services.reseller_shop_gates import (
 )
 
 NO_PACK = "این بسته پیدا نشد یا برای پلن شما در دسترس نیست"
-PACK_NOT_FOR_PAYG = "خرید بسته برای پلن PAYG فعال نیست"
+PACK_NOT_FOR_PAYG = "خرید بسته برای پلن مصرفی فعال نیست"
 PACK_NEEDS_SUBSCRIPTION = "اول یک پلن نمایندگی (اشتراک) بخرید"
 # Stable aliases for callers/tests that imported the pack-module names.
 PACK_NEEDS_ACTIVE = SUB_NEEDS_ACTIVE

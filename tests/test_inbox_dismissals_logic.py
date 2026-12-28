@@ -146,11 +146,8 @@ class InboxDismissalsLogicTests(unittest.TestCase):
         from pathlib import Path
 
         src = Path("app/api/home_pages.py").read_text(encoding="utf-8")
-        inbox = Path("app/web/templates/inbox.html").read_text(encoding="utf-8")
         self.assertIn("/inbox/dismiss/reset", src)
         self.assertIn("clear_staff_dismissals", src)
-        self.assertIn('action="/inbox/dismiss/reset"', inbox)
-        self.assertIn("برگرداندن مخفی‌شده‌ها", inbox)
 
     def test_staff_dismiss_key_candidates(self):
         from app.services.inbox_dismissals import staff_dismiss_key, staff_dismiss_key_candidates

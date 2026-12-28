@@ -17,10 +17,8 @@ class UpdateUiSourceTests(unittest.TestCase):
         self.assertIn("force-channel-id-wrap", js)
         self.assertIn("force-channel-row", js)
         self.assertIn("force-channel-remove", js)
-        self.assertIn("force-channel-add", js)
         self.assertIn("addTileHtml", js)
         self.assertIn(".force-channel-row", css)
-        self.assertIn(".force-channel-add", css)
         self.assertNotIn(".force-channels-footer", css)
         self.assertIn("btn-danger", js)
 

@@ -85,16 +85,12 @@ class ItemButtonStyleTests(unittest.TestCase):
         from pathlib import Path
 
         html = Path("app/web/templates/_settings_colors.html").read_text(encoding="utf-8")
-        css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn("data-colors-subtabs", html)
         self.assertIn("section-tabs", html)
         self.assertIn("colors_page_sections", html)
         self.assertNotIn("btn-color-chip", html)
         self.assertIn("colors-groups-stack", html)
-        self.assertIn("colors-group-summary-inner", html)
-        self.assertIn("colors-group-summary-inner", css)
-        self.assertIn("display: block !important", css)
-        self.assertIn("colors-chevron-ico", html)
+        self.assertIn('class="ds-fold"', html)
         self.assertIn("colors-dynamic-list", html)
         settings = Path("app/web/templates/settings.html").read_text(encoding="utf-8")
         self.assertNotIn("'colors','daily_report'", settings)
@@ -116,7 +112,7 @@ class ItemButtonStyleTests(unittest.TestCase):
         from app.services.button_styles import CATALOG_BY_ID
 
         self.assertIn("پلن ثابت", CATALOG_BY_ID["shop_kind_fixed"]["label"])
-        self.assertIn("PAYG", CATALOG_BY_ID["plan_res_payg"]["label"])
+        self.assertIn("پلن مصرفی", CATALOG_BY_ID["plan_res_payg"]["label"])
         self.assertNotIn("زیرمنو هم همین رنگ", CATALOG_BY_ID["shop_kind_fixed"]["label"])
 
     def test_colors_page_grouped_sections(self):

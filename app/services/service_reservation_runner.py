@@ -37,6 +37,7 @@ from app.services.bot_user_admin import sync_service_quota_cache
 from app.services.customer_notice_queue import add_notice
 from app.services.formatting import parse_expire
 from app.services.orders import _claim_payable_order, apply_renewal
+from app.services.panel_identity import for_service
 from app.services.pasarguard import failure_text
 from app.services.service_automation import (
     _queue_failed_order,
@@ -47,6 +48,7 @@ from app.services.service_automation import (
 )
 from app.services.service_cancellations import lock_service_mutation
 from app.services.service_freeze_guard import is_frozen
+from app.services.service_reservation_discounts import hand_code_to_order
 from app.services.service_renewals import assert_service_quota_available, terms_carry
 from app.services.service_reservation_settings import (
     CLOSED_OWNER_CHANGED,
@@ -64,6 +66,7 @@ from app.services.service_reservation_settings import (
 )
 from app.services.service_reservations import PANEL_ERRORS, _panel_for_shop, refund_reservation
 from app.services.service_scope import service_shop_id
+from app.services.switched_off import is_switched_off
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -161,7 +164,7 @@ async def _activate_if_due(
     policy = reservation_policy(ui)
     terms = json.loads(row.terms)
     await session.commit()
-    pg = await _panel_for_shop(session, row.shop_id)
+    pg = for_service(await _panel_for_shop(session, row.shop_id), service)
     try:
         info = await pg.get_user_by_id(int(service.pg_user_id))
     except PANEL_ERRORS:
@@ -172,6 +175,9 @@ async def _activate_if_due(
     sync_service_quota_cache(service, info)
     await session.commit()
     now = datetime.now(timezone.utc)
+    if is_switched_off(info):
+        # Off by staff: the paid period starts when they turn the service on again.
+        return
     if not is_due(info, terms, policy, now):
         await _remind(session, row, service, payer, info, policy, now)
         return
@@ -234,10 +240,11 @@ async def _move_to_order(
         user_id=int(row.user_id), plan_id=int(plan.id), amount=int(row.amount), status=OrderStatus.PENDING.value,
         # ``:auto``: this module reports the result to the customer, and it is not a manual renewal.
         note=f"renew:{int(service.id)}:auto", service_id=int(service.id), reseller_id=row.shop_id,
-        renewal_snapshot=row.terms,
+        renewal_snapshot=row.terms, discount_code=row.discount_code, discount_amount=int(row.discount_amount or 0),
     )
     session.add(order)
     await session.flush()
+    await hand_code_to_order(session, row, order)
     await _claim_payable_order(session, order, payment_method=PaymentMethod.WALLET.value)
     session.add(Payment(
         order_id=order.id, user_id=int(row.user_id), amount=int(row.amount), method=PaymentMethod.WALLET.value,

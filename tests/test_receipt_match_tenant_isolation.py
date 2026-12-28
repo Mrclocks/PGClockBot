@@ -1,4 +1,4 @@
-"""Regression test for a cross-shop leak in ``suggest_receipt_matches``.
+"""Regression test for a cross-shop leak in ``receipt_matches``.
 
 Previously, when called with a reseller's ``reseller_id``, the tenant filter
 branch contained a no-op ``pass`` instead of ``continue`` (and the query had
@@ -83,7 +83,7 @@ class ReceiptMatchTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
         return p
 
     async def test_reseller_never_sees_other_shops_pending_payments(self):
-        from app.services.receipt_matching import suggest_receipt_matches
+        from app.services.receipt_matching import receipt_matches
 
         async with self.Session() as session:
             shop_a_owner = await self._make_user(session, tid=1001)
@@ -105,9 +105,7 @@ class ReceiptMatchTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
                 session, user_id=buyer_b.id, amount=50000, order_id=order_b.id
             )
 
-            matches = await suggest_receipt_matches(
-                session, payment=seed, reseller_id=shop_a_owner.id
-            )
+            matches = (await receipt_matches(session, [seed.id], window_minutes=120, shop_id=shop_a_owner.id)).get(seed.id, [])
 
             leaked_ids = {m["id"] for m in matches}
             self.assertNotIn(
@@ -117,7 +115,7 @@ class ReceiptMatchTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_reseller_sees_own_shop_matches(self):
-        from app.services.receipt_matching import suggest_receipt_matches
+        from app.services.receipt_matching import receipt_matches
 
         async with self.Session() as session:
             shop_owner = await self._make_user(session, tid=1003)
@@ -138,15 +136,13 @@ class ReceiptMatchTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
                 session, user_id=buyer2.id, amount=70000, order_id=order2.id
             )
 
-            matches = await suggest_receipt_matches(
-                session, payment=seed, reseller_id=shop_owner.id
-            )
+            matches = (await receipt_matches(session, [seed.id], window_minutes=120, shop_id=shop_owner.id)).get(seed.id, [])
 
             matched_ids = {m["id"] for m in matches}
             self.assertIn(same_shop_payment.id, matched_ids)
 
     async def test_platform_scope_excludes_reseller_shop_payments(self):
-        from app.services.receipt_matching import suggest_receipt_matches
+        from app.services.receipt_matching import receipt_matches
 
         async with self.Session() as session:
             shop_owner = await self._make_user(session, tid=1004)
@@ -167,7 +163,7 @@ class ReceiptMatchTenantIsolationTests(unittest.IsolatedAsyncioTestCase):
                 session, user_id=shop_buyer.id, amount=90000, order_id=shop_order.id
             )
 
-            matches = await suggest_receipt_matches(session, payment=seed, reseller_id=None)
+            matches = (await receipt_matches(session, [seed.id], window_minutes=120, shop_id=None)).get(seed.id, [])
 
             leaked_ids = {m["id"] for m in matches}
             self.assertNotIn(shop_payment.id, leaked_ids)

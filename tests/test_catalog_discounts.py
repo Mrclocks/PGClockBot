@@ -30,7 +30,7 @@ from app.db.models import (
     Order, Plan, PlanCategory, ServiceAddonPack, TargetedCampaign, UserService,
 )
 from app.services.campaigns import campaign_send_delay, process_campaign
-from app.services.catalog_discounts import DiscountInput, create_discount, pause_expired_announcements, stop_discount
+from app.services.catalog_discounts import DiscountInput, create_discount, discount_dashboard, pause_expired_announcements, stop_discount
 from app.services.catalog_pricing import PriceTarget, active_discounts, displayed_quote, price_html, quote_price, quote_product
 from app.services.formatting import format_expire_short, format_money, format_number
 from app.services.gift_codes import expiry_input
@@ -294,6 +294,12 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         prices = next(url for url in parser.sources if urlsplit(url).path == "/static/catalog_price.js")
         self.assertEqual(parse_qs(urlsplit(core).query).get("discounts"), ["1"])
         self.assertLess(parser.sources.index(prices), parser.sources.index(core))
+
+    async def test_the_list_shows_the_end_as_the_panel_writes_dates(self) -> None:
+        row = await self.create(SHOP, notify=False)
+        row.ends_at = datetime(2026, 12, 27, 18, 3, tzinfo=timezone.utc)
+        data = await discount_dashboard(self.session, SHOP)
+        self.assertEqual(data.deadlines, {row.id: "۱۴۰۵/۱۰/۰۶ ۲۱:۳۳"})
 
     async def test_management_page_escapes_titles_and_rejects_other_shop_stop(self) -> None:
         row = await self.create(SHOP, title="<img src=x onerror=alert(1)>", notify=False)

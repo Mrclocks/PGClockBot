@@ -23,10 +23,8 @@ assert.equal(page.factRows({ include_env: false, note: "<b>x</b>" }).pop()[1], "
 assert.equal(page.channelLabel("dev"), "توسعه");
 assert.equal(page.channelLabel("nope"), "پایدار");
 
-assert.equal(page.stepState("db", "tools"), "done");
-assert.equal(page.stepState("db", "db"), "current");
-assert.equal(page.stepState("db", "restart"), "");
-assert.equal(page.stepState("", "db"), "");
+assert.deepEqual([0, 1, 2, 3, 4].map((stage) => page.stageState("db", stage)), ["done", "done", "now", "next", "next"]);
+assert.equal(page.stageState("", 0), "", "a step of no stage shows no stages");
 assert.equal(page.faDigits(42), "۴۲");
 assert.equal(page.parseJson("<html>403</html>"), null);
 assert.equal(page.parseJson(""), null);

@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from app.services.panel_identity import for_panel_user
 from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ async def service_has_wireguard(*, pg_user_id: int | None, username: str | None)
     The public subscription ``/info`` route hides ``proxy_settings`` (it carries the peer keys),
     so only the admin user record can tell. A failed read counts as "no WireGuard".
     """
-    pg = get_pg()
+    pg = for_panel_user(get_pg(), pg_user_id, username)
     if pg_user_id:
         call = pg.get_user_by_id(int(pg_user_id))
     elif (username or "").strip():

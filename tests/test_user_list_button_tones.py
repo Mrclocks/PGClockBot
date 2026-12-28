@@ -21,7 +21,7 @@ class BlockButtonToneTests(RoutesHarness):
             ])
             await session.commit()
         is_red = [
-            "card-row--danger" in BLOCK_BUTTON.search((await self.call(OWNER_SESSION, "GET", f"/users/{uid}/card")).text)[1]
+            "btn-danger" in BLOCK_BUTTON.search((await self.call(OWNER_SESSION, "GET", f"/users/{uid}/card")).text)[1]
             for uid in (1, 2)
         ]
         self.assertEqual(is_red, [True, False])

@@ -26,11 +26,6 @@
     if (d.memory_used_text && d.memory_total_text) return numbers.faNumber(d.memory_used_text + ' / ' + d.memory_total_text);
     return null;
   }
-  function partsText(parts) {
-    var p = parts || {};
-    var num = p.num != null && p.num !== '' ? numbers.faNumber(p.num) : '—';
-    return p.unit ? num + ' ' + p.unit : num;
-  }
   function pushSample(buffer, value, size) {
     var next = buffer.slice(-(size - 1));
     next.push(typeof value === 'number' && isFinite(value) && value > 0 ? value : 0);
@@ -68,13 +63,6 @@
       : n >= 100 ? n.toFixed(0) : n >= 10 ? String(Number(n.toFixed(1))) : String(Number(n.toFixed(2)));
     return numbers.faNumber(text) + ' ' + unit[1] + '/ثانیه';
   }
-  function badgeClass(kind) {
-    if (kind === 'ok') return 'badge connected';
-    if (kind === 'warn') return 'badge connecting';
-    if (kind === 'err') return 'badge danger';
-    return 'badge neutral';
-  }
-
   function setText(el, text) {
     if (el) el.textContent = text;
   }
@@ -132,17 +120,15 @@
     if (typeof live.rate_up === 'number' || typeof live.rate_down === 'number') record(live.rate_up, live.rate_down);
     drawChart(card);
   }
+  function isLoadKnown(n) { return n.status_kind === 'ok' && (clampPct(n.cpu_percent) !== null || clampPct(n.mem_percent) !== null); }
+  /* A node row: its state at the end, and its load under the name only while it is connected. */
   function applyNode(row, n) {
-    var st = row.querySelector('[data-node-status]');
-    if (st) {
-      st.textContent = n.status || '—';
-      st.className = badgeClass(n.status_kind);
-    }
+    row.setAttribute('data-state', n.status_kind || 'neutral');
+    setText(row.querySelector('[data-node-status]'), n.status || '—');
     applyMeter(row.querySelector('[data-meter="cpu"]'), n.cpu_percent, faText(n.cpu_text), n.cpu_tone);
     applyMeter(row.querySelector('[data-meter="mem"]'), n.mem_percent, faText(n.mem_text), n.mem_tone);
-    row.querySelectorAll('[data-node-f]').forEach(function (el) {
-      el.textContent = partsText(n[el.getAttribute('data-node-f')]);
-    });
+    var load = row.querySelector('[data-node-load]');
+    if (load) load.hidden = !isLoadKnown(n);
   }
   function applyNodes(list, nodes) {
     if (!list || !Array.isArray(nodes)) return;
@@ -210,8 +196,8 @@
     });
   }
 
-  var api = { clampPct: clampPct, fmtPct: fmtPct, faText: faText, memHint: memHint, partsText: partsText,
-    pushSample: pushSample, sparkPoints: sparkPoints, areaPoints: areaPoints, fmtRate: fmtRate, badgeClass: badgeClass, SAMPLES: SAMPLES,
+  var api = { clampPct: clampPct, fmtPct: fmtPct, faText: faText, memHint: memHint,
+    pushSample: pushSample, sparkPoints: sparkPoints, areaPoints: areaPoints, fmtRate: fmtRate, applyNode: applyNode, SAMPLES: SAMPLES,
     backoffDelay: backoffDelay, POLL_MS: POLL_MS, MAX_BACKOFF_MS: MAX_BACKOFF_MS };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -5,7 +5,7 @@
 {% block title %}افزودن مدل{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('spark', 'افزودن مدل', help='assistant', back='/settings/assistant', back_label='دستیار هوشمند') }}
+{{ page_header('spark', 'افزودن مدل', back='/settings/assistant', back_label='دستیار هوشمند') }}
 <form method="post" action="/settings/assistant/models" class="form-stack ds-page-form" autocomplete="off" data-assistant-model>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('سرویس', extra_class='ds-sec-first') %}

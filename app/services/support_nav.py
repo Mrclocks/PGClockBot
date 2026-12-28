@@ -14,8 +14,6 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.panel_tickets import can_access_panel_tickets
 from app.services.shop_scope import is_platform_admin
 
-SUPPORT_TITLE = "پشتیبانی"
-TICKETS_PAGE = "/tickets"
 OUTAGE_PAGE = "/outage-reports"
 OUTAGE_PERMISSION = "outage_reports"
 

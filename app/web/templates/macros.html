@@ -1,5 +1,5 @@
 {# Shared Persian labels — works even if Python filters are not registered yet #}
-{% from "_icons.html" import icon, icon_tile, label_icon %}
+{% from "_icons.html" import icon, icon_tile, label_icon, ICON_ALIASES, ICON_TONES %}
 
 {# Capsule numeric stepper: [ − ] [ input ] [ + ] (dir=ltr). Negatives allowed unless min set. #}
 {% macro num_stepper(name, value=0, step=1, min=None, max=None, inputmode='numeric', aria_label='', class_name='') -%}
@@ -92,18 +92,6 @@
 {{ switch('allow_volume_oversell', 'اجازه فروش بیش از سقف حجم', checked=false, help='خاموش: تا سقف حجم اشتراکش می‌فروشد') }}
 {%- endmacro %}
 
-{# The owner's choice for one new representative; empty follows its package. ``show_when``: _ds.html. #}
-{% macro children_right_field(show_when='') -%}
-<label class="form-field"{% if show_when %} data-ds-show-when="{{ show_when }}" hidden{% endif %}>اجازهٔ ساخت زیرنماینده
-  <select name="children_right">
-    <option value="">طبق پلن (پیشنهادی)</option>
-    <option value="on">دارد</option>
-    <option value="off">ندارد</option>
-  </select>
-  <small class="muted">حجم زیرنماینده‌ها از همین بسته یا کیف پول کم می‌شود.</small>
-</label>
-{%- endmacro %}
-
 {% macro switch_chip(name, label, checked=false, value='1') -%}
 <label class="ui-switch-chip">
   <span class="ui-switch-copy"><strong dir="auto">{{ label }}</strong></span>
@@ -130,14 +118,6 @@
 </div>
 {%- endmacro %}
 
-{% macro inbox_dismiss_btn(alert_key, entity_id='') -%}
-<button type="button"
-        class="btn btn-sm btn-ghost inbox-dismiss-btn"
-        data-inbox-dismiss="{{ alert_key }}"
-        {% if entity_id %}data-inbox-entity="{{ entity_id }}"{% endif %}
-        >{{ icon('eye-off', 'btn-ico') }}پنهان کن</button>
-{%- endmacro %}
-
 {# The one filter control of a list: a capsule with the filter in effect, opening the panel's popup menu. ``groups`` is a
    list of ``{title, options}``; the first option of a group is its «همه». An option is ``{label, href, active, count}``.
    The page keeps its filters as links, so it also works without a script (DESIGN_SYSTEM.md §۵). #}
@@ -159,17 +139,25 @@
 </div>
 {%- endmacro %}
 
-{# Rows that lead to a neighbour page, above a list («گزارش قطعی» on the tickets page): never a second tab strip.
-   ``rows`` are dicts with label, href, icon and an optional value shown at the end of the row. #}
+{# Rows above a list that lead somewhere: to a neighbour page («گزارش قطعی» on the tickets page) or to a window about
+   the same list. Never a second tab strip, never a «⋯» with one option. ``rows`` are dicts with label, icon, an
+   optional value shown at the end of the row, and href or modal (the id of the window). #}
 {% macro page_links(rows) -%}
 {%- if rows %}
 <div class="ds page-links"><div class="hub-list">
   {%- for row in rows %}
-  <a class="hub-row" href="{{ row.href }}">{{ icon_tile(row.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
-    {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></a>
+  {%- set tag = 'button' if row.modal else 'a' %}
+  <{{ tag }} class="hub-row"{% if row.modal %} type="button" data-modal-open="{{ row.modal }}"{% else %} href="{{ row.href }}"{% endif %}>{{ icon_tile(row.icon, class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ row.label }}</span></span>
+    {%- if row.value %}<span class="hub-value">{{ row.value }}</span>{% endif %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span></{{ tag }}>
   {%- endfor %}
 </div></div>
 {%- endif %}
+{%- endmacro %}
+
+{# The row under a list for the one job done to all of it («اتصال مجدد» of every node): what it is about, and its
+   button. Used inside the form it sends: ``<form class="ds page-act">``. #}
+{% macro page_act(icon_name, label, button) -%}
+<div class="hub-list"><div class="hub-row">{{ icon_tile(icon_name, 'gray', 'hub-ico') }}<span class="hub-text"><span class="hub-label">{{ label }}</span></span><button type="submit" class="btn btn-sm btn-ghost">{{ button }}</button></div></div>
 {%- endmacro %}
 
 {# Search and «روشن / خاموش» for a list that is already whole on the page (list-find.js). ``target`` is the id of the
@@ -191,26 +179,34 @@
 </div>
 {%- endmacro %}
 
-{# «روشن / خاموش» of anything the shop can switch: green and grey, the same words everywhere. #}
-{% macro on_off(is_on) -%}
-<span class="badge {{ 'active' if is_on else 'neutral' }}">{{ 'روشن' if is_on else 'خاموش' }}</span>
-{%- endmacro %}
-
-{# An empty list (DESIGN_SYSTEM.md §6-3): the icon of its subject in a tinted square, one sentence saying why it is
-   empty, and the page's own create action when the viewer may use it (``action_modal`` opens a modal,
-   ``action_href`` follows a link). A search or a filter that found nothing offers ``undo_label`` instead: the way back
-   to the whole list. With ``colspan`` it is the table's one row; a table whose only row is this one
-   hides its column headers and «انتخاب همه». #}
-{% macro empty_state(text, icon_name='inbox', colspan=None, action_label=None, action_modal=None, action_href=None, undo_label=None, undo_href=None) -%}
+{# An empty list (DESIGN_SYSTEM.md §6-3). ``kind`` says why it is empty, by itself where it can: «start» nothing was made yet
+   (the subject's icon on coloured cards, ``hint`` in one sentence, the page's create action when the viewer may use it),
+   «search» a search or a filter found nothing (gray cards and ``undo_label``, the way back to the whole list), «done» nothing
+   waits (a green tick). ``small`` is a part of a longer page: the icon and one sentence. ``action_modal`` opens a window,
+   ``action_href`` follows a link. With ``colspan`` it is the table's one row; a table whose only row is this one hides its
+   column headers and «انتخاب همه». #}
+{% set EMPTY_BACK_TONES = {'violet': ('pink', 'green'), 'orange': ('red', 'blue'), 'green': ('cyan', 'orange'), 'red': ('orange', 'violet'),
+  'blue': ('orange', 'green'), 'pink': ('violet', 'orange'), 'cyan': ('blue', 'green'), 'gray': ('blue', 'orange')} %}
+{% macro empty_state(text, icon_name='inbox', colspan=None, action_label=None, action_modal=None, action_href=None, undo_label=None, undo_href=None, hint=None, kind=None, small=False) -%}
+{%- set kind = kind or ('search' if undo_label else 'start') -%}
+{%- set front = {'search': 'gray', 'done': 'green'}.get(kind) or ICON_TONES.get(ICON_ALIASES.get(icon_name, icon_name), 'blue') -%}
+{%- set backs = EMPTY_BACK_TONES[front] if kind == 'start' else ('gray', 'gray') -%}
 {%- set body -%}
-<div class="empty-state">
+<div class="empty-state" data-kind="{{ 'small' if small else kind }}">
+  {%- if small %}
   <span class="empty-state-ico" aria-hidden="true">{{ icon(icon_name) }}</span>
-  <p class="empty-state-text">{{ text }}</p>
+  {%- else %}
+  <span class="upload-art empty-state-art" aria-hidden="true"><i class="tile--{{ backs[0] }}"></i><i class="tile--{{ backs[1] }}"></i><i class="tile--{{ front }}">{{ icon({'search': 'search', 'done': 'check'}.get(kind, icon_name)) }}</i></span>
+  {%- endif %}
+  <p class="empty-state-text">{{ (text | string).rstrip('. ') }}</p>
+  {%- if hint %}
+  <p class="empty-state-hint">{{ hint }}</p>
+  {%- endif %}
   {%- if action_label and action_modal %}
   <button type="button" class="btn" data-modal-open="{{ action_modal }}">{{ label_icon(action_label, fallback='plus') }}{{ action_label }}</button>
   {%- elif action_label and action_href %}
   <a class="btn" href="{{ action_href }}">{{ label_icon(action_label, fallback='plus') }}{{ action_label }}</a>
-  {%- elif undo_label %}
+  {%- elif undo_label and undo_href %}
   <a class="btn btn-ghost" href="{{ undo_href }}">{{ undo_label }}</a>
   {%- endif %}
 </div>
@@ -220,7 +216,7 @@
 
 {# In the place of a list that could not be read (docs/DESIGN_SYSTEM.md ۶-۳): never «هنوز … نیست» during an outage. #}
 {% macro load_failed(reason, retry_href) -%}
-<div class="empty-state" role="alert">
+<div class="empty-state" data-kind="small" role="alert">
   <span class="empty-state-ico" aria-hidden="true">{{ icon('warn') }}</span>
   <p class="empty-state-text">{{ reason }}</p>
   <a class="btn btn-ghost" href="{{ retry_href }}">{{ icon('refresh', 'btn-ico') }}تلاش دوباره</a>
@@ -248,12 +244,26 @@
 </td>
 {%- endmacro %}
 
-{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important tag, with the count of the
-   others inside the same capsule. ``words`` comes from services/person_tags.py; an ordinary customer has none. #}
+{# Who the person is, right behind the name (docs/DESIGN_SYSTEM.md §5): the most important state with the count of the
+   others inside the same capsule, then the risk tag and the trust score. ``words`` comes from services/person_tags.py;
+   a blocked or stopped customer is not called «مطمئن» beside it. #}
+{% macro _tag(word, title='', mark='') -%}
+<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if mark %} data-tag="{{ mark }}"{% endif %}{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
+{%- endmacro %}
 {% macro person_tag(words) -%}
-{%- if words -%}
-<span class="person-tag{% if words[0].tone in ('warn', 'danger') %} person-tag--{{ words[0].tone }}{% endif %}"{% if words | length > 1 %} title="{{ words | map(attribute='text') | join('، ') }}"{% endif %}>{{ words[0].text }}{% if words | length > 1 %} <bdi>+{{ (words | length - 1) | fa }}</bdi>{% endif %}</span>
+{%- set words = words or [] -%}
+{%- set states = words | selectattr('kind', 'equalto', 'state') | list -%}
+{%- if states -%}
+{%- call _tag(states[0], states | map(attribute='text') | join('، ') if states | length > 1 else '') -%}
+{{ states[0].text }}{% if states | length > 1 %} <bdi>+{{ (states | length - 1) | fa }}</bdi>{% endif %}
+{%- endcall -%}
 {%- endif -%}
+{%- for word in words if word.kind == 'risk' and not (word.tone == 'ok' and states and states[0].tone == 'danger') -%}
+{%- call _tag(word, 'ریسک: ' ~ word.text, mark='risk') -%}{{ word.text }}{%- endcall -%}
+{%- endfor -%}
+{%- for word in words if word.kind == 'trust' -%}
+{%- call _tag(word, word.text ~ ' از ۱۰۰') -%}{{ icon('shield-check', 'person-tag-ico') }}<span class="sr-only">اعتماد </span>{{ word.short }}{%- endcall -%}
+{%- endfor -%}
 {%- endmacro %}
 
 {# The state of a row: the word that matters most is written, the others wait for the card. ``words`` are
@@ -265,7 +275,7 @@
 {# Every tag of one person, centred under the name of their card. #}
 {% macro person_tag_line(words) -%}
 {%- if words -%}
-<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}">{{ word.text }}</span>{% endfor %}</p>
+<p class="person-tags">{% for word in words %}<span class="person-tag{% if word.tone in ('ok', 'warn', 'danger') %} person-tag--{{ word.tone }}{% endif %}"{% if word.kind == 'risk' %} data-tag="risk"{% endif %}>{{ word.text }}</span>{% endfor %}</p>
 {%- endif -%}
 {%- endmacro %}
 
@@ -318,68 +328,66 @@
 </h2>
 {%- endmacro %}
 
+{# What is still on its way (DESIGN_SYSTEM.md §6-3): a grey bar in the place and size of the words, and whole rows of a
+   list. Never a zero or a sentence that is not known yet. #}
+{% macro wait_bar(size='') -%}
+<span class="wait{% if size %} wait--{{ size }}{% endif %}" aria-hidden="true"></span>
+{%- endmacro %}
+
+{% macro wait_rows(count) -%}
+{% for _ in range(count) %}
+<div class="hub-row" aria-hidden="true"><span class="tile hub-ico wait-tile"></span><span class="hub-text"><span class="hub-label">{{ wait_bar() }}</span><small class="muted">{{ wait_bar('long') }}</small></span></div>
+{% endfor %}
+{%- endmacro %}
+
 {# The title of a group of the page: small and grey above its card; what stands at the other end comes from the caller. #}
 {% macro group_head(text) -%}
 <header class="group-head"><h2 class="hub-group-title">{{ text }}</h2>{% if caller is defined %}{{ caller() }}{% endif %}</header>
 {%- endmacro %}
 
-{% macro page_title(name, text, tone='brand', help=None, note='') -%}
+{% macro page_title(name, text, tone='brand', note='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
   <h1>{{ text }}</h1>
   {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
-  {% if help %}
-  {% set topic = (guide_topics or {}).get(help) %}
-  {% if topic %}
-  <a class="page-help-btn" href="{{ topic.href }}" aria-label="راهنمای {{ text }}" title="راهنما">
-    {{ icon('help') }}
-  </a>
-  {% endif %}
-  {% endif %}
 </div>
 {%- endmacro %}
 
 {# The page header (DESIGN_SYSTEM.md §7). One markup for both layouts: a title row on desktop and, on phones, the
-   content of the capsule header (the title, and at most two circles at the far end: search or «⋯», then the primary).
+   content of the capsule header: beside the search circle, which stands at the same place on every page (base.html),
+   the title with its back arrow, and at most two circles at the far end («⋯», then the primary).
    Actions come from a call block so permission checks, forms and CSRF stay in the page:
-     {% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}
+     {% call(slot) page_header('plans', 'پلن‌ها') %}
        {% if slot == 'primary' %}<button type="button" class="btn" data-modal-open="m">{{ icon('plus', 'btn-ico') }}افزودن پلن</button>{% endif %}
-       {% if slot == 'more' %}<button type="button" class="btn btn-ghost" data-modal-open="c">{{ icon('tag', 'more-ico') }}برچسب دسته</button>{% endif %}
+       {% if slot == 'more' %}<button type="button" class="btn btn-ghost" data-modal-open="c">{{ icon('tag', 'more-ico') }}دسته‌ها</button>{% endif %}
      {% endcall %}
    «primary» holds at most one action; everything in «more» sits beside it on desktop and in the «⋯» window on phones.
    The page's guide is the link at its end; «؟» beside the title is only for a page without that link.
-   ``back`` turns the page into a detail page: a round back button replaces the icon. A header has no caption line
+   ``back`` turns the page into a detail page: a back arrow at the start of the title capsule replaces the icon. A header has no caption line
    under its title (DESIGN_SYSTEM.md §7); a page's place is shown by the back button.
-   ``note`` is one short word group beside the title (the date on «امروز»).
-   ``own_search`` says the page has a search of its own, so the header shows no second magnifier (§7).
-   ``phone=false`` keeps the header off phones, where «امروز» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', help=None, back=None, back_label=None, capsule=true, note='', phone=true, own_search=false) -%}
+   ``settings`` is the address of the section's own settings: a gear between «⋯» and the primary action, on every section
+   that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
+   ``note`` is one short word group beside the title (the date on «خانه»).
+   ``phone=false`` keeps the header off phones, where «خانه» has the brand in its place. #}
+{% macro page_header(icon_name, title, tone='brand', back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
 {%- set has_more = more|trim|length > 0 -%}
-{%- set search_in_more = capsule and (own_search or (has_primary and has_more)) -%}
 <div class="page-head{% if back %} page-head--detail{% endif %}" data-page-head="{{ 'capsule' if capsule else 'flow' }}"{% if not phone %} data-phone-brand{% endif %}>
   <div class="page-head-main">
     {%- if back %}
     <a class="page-back" href="{{ back }}" aria-label="بازگشت به {{ back_label or 'صفحهٔ قبل' }}">{{ icon('back') }}</a>
     {%- endif %}
-    {{ page_title(icon_name, title, tone, help, note) }}
+    {{ page_title(icon_name, title, tone, note) }}
   </div>
-  {#- A capsule header takes the phone header's place, so it carries the panel search the phone header has on «امروز». -#}
-  {%- if has_primary or has_more or capsule %}
-  <div class="page-head-actions{% if not (has_primary or has_more) %} page-head-actions--search{% endif %}">
-    {#- One magnifier per page: beside a list's own search, and where «+» and «⋯» already fill the two circles, the
-        panel search is a row of «⋯». -#}
-    {%- if capsule and not search_in_more %}
-    <button type="button" class="page-search-btn" aria-label="جستجو در پنل" data-panel-search-open>{{ icon('search') }}</button>
-    {%- endif %}
-    {%- if has_more or search_in_more %}
+  {%- if has_primary or has_more or settings %}
+  <div class="page-head-actions">
+    {%- if has_more %}
     <div class="page-more" id="page-more" data-page-more>
       {{ more }}
-      {%- if search_in_more %}
-      <button type="button" class="btn btn-ghost page-more-search" data-panel-search-open>{{ icon('search', 'more-ico') }}جستجو در همهٔ پنل</button>
-      {%- endif %}
+      {#- The narrowest phones have no room for a third circle: there the gear is a row of this window. -#}
+      {%- if settings and has_primary %}<a class="btn btn-ghost page-settings-row" href="{{ settings }}">{{ icon('settings', 'more-ico') }}{{ settings_label }}</a>{% endif %}
     </div>
     <button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر" aria-haspopup="dialog"
             data-modal-open="modal-page-more">{{ icon('dots') }}</button>
@@ -394,10 +402,38 @@
       </div>
     </div>
     {%- endif %}
+    {%- if settings %}
+    <a class="btn btn-ghost page-act-icon page-settings" href="{{ settings }}" aria-label="{{ settings_label }}" title="{{ settings_label }}">{{ act_label('تنظیمات', icon_name='settings') }}</a>
+    {%- endif %}
     {{ primary }}
   </div>
   {%- endif %}
 </div>
+{%- endmacro %}
+
+{# The pager under a list that shows one page of its rows. ``pager`` has page, pages, total, has_prev and has_next;
+   ``prev`` and ``next`` are the addresses of the neighbours, with the search, filters and order of this page. #}
+{% macro list_pager(pager, noun, label, prev='', next='') -%}
+{%- if pager and (pager.has_prev or pager.has_next) %}
+<nav class="list-pager" aria-label="{{ label }}">
+  <p class="list-pager-meta">صفحه {{ pager.page | fa }} از {{ pager.pages | fa }} <span aria-hidden="true">·</span> {{ pager.total | num }} {{ noun }}</p>
+  <div class="list-pager-actions">
+    {%- for has, href, mark, text in [(pager.has_prev, prev, 'back', 'قبلی'), (pager.has_next, next, 'chev', 'بعدی')] %}
+    {%- if has %}
+    <a class="btn btn-ghost btn-sm" href="{{ href }}">{{ icon(mark, 'btn-ico') }}{{ text }}</a>
+    {%- else %}
+    <span class="btn btn-ghost btn-sm" aria-disabled="true">{{ icon(mark, 'btn-ico') }}{{ text }}</span>
+    {%- endif %}
+    {%- endfor %}
+  </div>
+</nav>
+{%- endif %}
+{%- endmacro %}
+
+{# A column the server sorts by, over every row and not only this page. #}
+{% macro server_sort(href, is_active, label, direction, order) -%}
+data-sort-type="server" data-sort-href="{{ href }}" {% if is_active %}aria-sort="{{ direction }}" {% endif -%}
+data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 
 {# The submit button of a list search: the same round magnifier as the search in the header. #}

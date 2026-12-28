@@ -1,9 +1,10 @@
+{% from "_plan_category_field.html" import plan_category_field %}
 {% from "_icons.html" import icon as btn_icon %}
 {# Reseller plan create form inside the unified plan modal (design language: panel-ds.css).
    Field names and element ids are the ones /resellers/plans and the plans.html script expect. #}
-{% from "macros.html" import switch %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_perm_groups, ds_foot_warn, ico %}
 {% from "_payg_pricing_fields.html" import payg_pricing_fields %}
+{% from "_reseller_plan_pg_fields.html" import reseller_plan_pg_fields %}
 <form method="post" action="/resellers/plans" class="form-stack ds-body" id="reseller-plan-form" data-ds-form novalidate>
   <input type="hidden" name="billing_mode" id="reseller-billing-mode" value="fixed" />
   <input type="hidden" name="plan_kind" id="reseller-plan-kind" value="subscription" />
@@ -34,7 +35,7 @@
         <button type="button" role="radio" data-value="0">نامحدود</button>
         <button type="button" role="radio" data-ds-other>دلخواه</button>
       </div>
-      <span class="ds-unit" id="reseller-duration-custom" hidden><input name="duration_days" id="reseller-duration-days" type="number" min="0" value="0" inputmode="numeric" dir="ltr" aria-label="مدت اشتراک (روز)" /><span class="ds-unit-label">روز</span></span>
+      <span class="ds-unit" id="reseller-duration-custom" hidden><input name="duration_days" id="reseller-duration-days" type="number" min="0" value="0" required data-ds-label="مدت اشتراک" inputmode="numeric" dir="ltr" aria-label="مدت اشتراک (روز)" /><span class="ds-unit-label">روز</span></span>
     </div>
     <div class="ds-grid-2" id="reseller-included-fields">
       {{ ds_unlimited('حجم پایه', 'included_gb', 'reseller-included-gb', 'گیگ') }}
@@ -68,7 +69,9 @@
         <small class="muted">۰ = همان قیمت ورود پلن</small>
       </label>
       <div class="ds-rows" id="reseller-renew-carry-block">
-        {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
+        {{ ds_switch('carry_remaining_period', 'انتقال زمان مانده', 'خاموش: دوره از همین الان شروع می‌شود', true) }}
+        {{ ds_switch('carry_unused_volume', 'انتقال حجم مانده', 'خاموش: فقط حجم همین پلن') }}
+        {{ ds_switch('charge_entry_on_upgrade', 'گرفتن تفاوت هزینهٔ ورود در ارتقا', 'خاموش: در ارتقا به این پلن فقط تفاوت قیمت تمدید گرفته می‌شود') }}
         {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
         {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه', 'خاموش: با تمدید پاک می‌شود', true) }}
       </div>
@@ -76,7 +79,7 @@
 
   <div id="reseller-subscription-extras">
     {% call ds_sec('فروش حجم و کاربر اضافه', sid='reseller-buy-extra-block', fold='قیمت هر گیگ و هر کاربر، بسته‌ها') %}
-        {{ ds_switch('allow_buy_extra', 'نماینده بتواند ظرفیت اضافه بخرد', 'فقط برای خریداران همین پلن', false, id='reseller-allow-buy-extra') }}
+        {{ ds_switch('allow_buy_extra', 'نماینده بتواند حجم و کاربر اضافه بخرد', 'فقط برای خریداران همین پلن', false, id='reseller-allow-buy-extra') }}
         <div class="ds-grid-2" id="reseller-extra-prices" hidden>
           <label class="form-field">قیمت هر گیگ
             <span class="ds-unit"><input name="extra_gb_price" id="reseller-extra-gb-price" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
@@ -92,69 +95,22 @@
     {% endcall %}
 
     {% call ds_sec('اتصال پاسارگارد', sid='rp-sec-pg', fold='گروه‌ها، نقش، ورود به پنل') %}
-      <div class="form-field" id="reseller-groups">
-        <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
-        <div class="ds-tags" data-ds-require-one data-ds-label="گروه‌های پاسارگارد">
-          {% for g in groups %}
-          <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}" />{{ ico('check') }}<bdi>{{ g.get('name') or g.get('id') }}</bdi></label>
-          {% else %}
-          <span class="muted">گروه‌ها نیامد؛ اتصال پاسارگارد را بررسی کنید.</span>
-          {% endfor %}
-        </div>
-      </div>
-      <div class="ds-rows">
-        {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'خاموش: همهٔ گروه‌های مجاز نقش', true) }}
-        {% if can_set_children_right %}
-        <input type="hidden" name="children_right_shown" value="1" />
-        {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', 'برای نماینده‌های تازه؛ حجم از بستهٔ خودشان کم می‌شود', false) }}
-        {% endif %}
-      </div>
-      <details class="ds-acc" id="reseller-pg-more">
-        <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ btn_icon('chev', 'ds-chev') }}</summary>
-        <div class="form-stack">
-        <label class="form-field" id="reseller-role-field"><span class="ds-label-text">نقش ادمین</span>
-          <select name="pg_role_id" id="reseller-pg-role">
-            <option value="ready" selected>نقش آمادهٔ نماینده (پیشنهادی)</option>
-            {% for r in pg_roles %}
-            <option value="{{ r.id }}">{{ r.label }}</option>
-            {% endfor %}
-          </select>
-          <small class="muted">نقش آماده فقط به کاربران خود نماینده دسترسی دارد.</small>
-          <small class="muted">{{ role_capacity_hint }}</small>
-          <small class="muted">{{ role_capacity_hint_payg }}</small>
-        </label>
-        <div class="ds-rows" id="reseller-provision-switches">
-          {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: صفحه‌های پاسارگارد برایش پنهان می‌شود', true) }}
-          {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', false) }}
-          {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'وقتی ورود به پاسارگارد روشن است', false) }}
-        </div>
-        </div>
-      </details>
+      {{ reseller_plan_pg_fields('reseller', groups, pg_roles, hint=role_capacity_hint, hint_payg=role_capacity_hint_payg) }}
     {% endcall %}
 
     {% call ds_sec('دسترسی‌های نماینده', sid='reseller-perms-section', fold='چه کارهایی در پنل و ربات بکند', flush=true) %}
       <div id="reseller-perms-box" data-ds-perms>
         <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span>
-          <button type="button" class="ds-link-btn" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
+          <button type="button" class="li-tool" data-ds-perms-reset="#reseller-perms-box">{{ btn_icon('refresh') }}پیشنهادی</button></div>
         {{ ds_perm_groups(feature_perm_groups()) }}
       </div>
     {% endcall %}
   </div>
 
-  {% call ds_sec('نمایش در ربات', sid='rp-sec-show', fold='توضیح، دسته، رنگ و ترتیب') %}
+  {% call ds_sec('نمایش در ربات', sid='rp-sec-show', fold='دسته، توضیح، رنگ و ترتیب') %}
+    {{ plan_category_field(plan_categories, reseller_category_tones or {}, field_id='reseller-plan-category', style_options=category_style_options or [], audience='resellers') }}
     <label class="form-field">توضیح
       <textarea name="description" rows="2"></textarea>
-    </label>
-    <div class="ds-rows">{{ ds_switch('is_active', 'پلن فعال باشد', 'خاموش: در ربات نمایش داده نمی‌شود', true) }}</div>
-    <label class="form-field" id="reseller-category-field">برچسب دسته
-      <select name="category_id" data-plan-category-select data-category-audience="resellers">
-        <option value="">بدون برچسب</option>
-        {% for c in plan_categories or [] %}
-          {% if c.is_active and (c.audience or 'users') == 'resellers' %}
-          <option value="{{ c.id }}">{{ c.name }}</option>
-          {% endif %}
-        {% endfor %}
-      </select>
     </label>
     <div class="ds-grid-2">
       {% set plan_button_style = 'inherit' %}
@@ -168,14 +124,14 @@
         <small class="muted">عدد کمتر، بالاتر</small>
       </label>
     </div>
+    <div class="ds-rows">{{ ds_switch('is_active', 'پلن فعال باشد', 'خاموش: در ربات نمایش داده نمی‌شود', true) }}</div>
   {% endcall %}
 
   <div class="ui-modal-sticky-save ds-foot" data-ds-form="reseller-plan-form">
     {{ ds_foot_warn() }}
     <p class="ds-summary" id="reseller-plan-summary" aria-live="polite"></p>
     <div class="ds-foot-btns">
-      <button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ساختن</button>
-
+      <button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ساخت پلن</button>
     </div>
   </div>
 </form>

@@ -6,10 +6,11 @@ The web form shows one «فاصلهٔ بین دو چرخش» with a unit; it is 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.db.models import LuckyWheelPrize
 from app.services.lucky_wheel_settings import (
     MAX_COOLDOWN,
     MAX_DAILY_LIMIT,
@@ -26,6 +27,9 @@ from app.services.lucky_wheel_settings import (
     SETTING_WHEEL_ENABLED,
 )
 from app.services.numbers import normalize_number_text, to_fa_digits
+
+# More slices than this are too thin to read; the prizes are then shown as a list.
+WHEEL_SEGMENT_LIMIT = 16
 
 GAP_SECONDS = {"minutes": 60, "hours": 3600, "days": 86_400}
 GAP_UNIT_LABELS = {"minutes": "دقیقه", "hours": "ساعت", "days": "روز"}
@@ -139,3 +143,10 @@ def chance_label(percent: float) -> str:
 def prize_chance_labels(prizes: Iterable[Any]) -> dict[int, str]:
     """``prize_chances`` ready to show next to each prize."""
     return {prize_id: chance_label(percent) for prize_id, percent in prize_chances(prizes).items()}
+
+
+def wheel_segments(pool: Sequence[LuckyWheelPrize]) -> list[dict[str, Any]]:
+    """The slices of the drawn wheel in prize order; empty when the pool is too large to draw."""
+    if len(pool) > WHEEL_SEGMENT_LIMIT:
+        return []
+    return [{"id": int(p.id), "label": p.label, "empty": p.prize_type == "none"} for p in pool]

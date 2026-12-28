@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order
-from app.services.db_safe import rollback_quiet
+from app.services.db_safe import rollback_and_reload
 from app.services.users import get_setting, on
 from app.services.funnel_metrics import record_funnel_event
 
@@ -39,7 +39,8 @@ async def record_order_funnel(session: AsyncSession, order: Order, step: str, *,
         await session.commit()
     except SQLAlchemyError:
         logger.warning("funnel step %s not recorded for order %s", step, order.id, exc_info=True)
-        await rollback_quiet(session)
+        # The caller goes on with the order, which the rollback expires.
+        await rollback_and_reload(session, order)
     except Exception:
         # Analytics must never fail a payment or a delivery that already succeeded; nothing was
         # written, so the caller's objects are left as they are.

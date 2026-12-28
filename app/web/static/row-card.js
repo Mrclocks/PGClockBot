@@ -8,6 +8,7 @@
   var CARD_ID = 'modal-item-card';
   var MAX_BUTTONS = 2;
   var NUMBER_LABEL = 'شماره';
+  var STATE_LABEL = 'وضعیت';
   var EMPTY = ['', '—', '-', '–'];
 
   /** «۱۱۶ سفارش» or «۷ از ۵۳ کاربر» names one thing: «سفارش», «کاربر». */
@@ -15,13 +16,12 @@
     return String(countText || '').replace(/[\d۰-۹٬,.]+/g, ' ').replace(/(^|\s)از(?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
-  /** Two buttons at most, the other harmless actions as rows, and what hurts last. */
+  /** Two buttons at most at the top; the rest stand together at the end, what hurts after the others. */
   function arrange(actions) {
     var safe = actions.filter(function (action) { return !action.isDanger; });
     return {
       buttons: safe.slice(0, MAX_BUTTONS),
-      rows: safe.slice(MAX_BUTTONS),
-      danger: actions.filter(function (action) { return action.isDanger; }),
+      rest: safe.slice(MAX_BUTTONS).concat(actions.filter(function (action) { return action.isDanger; })),
     };
   }
 
@@ -43,8 +43,15 @@
     return after || now.find(function (one) { return before.indexOf(one) < 0; }) || null;
   }
 
+  /** What a column is called in the card. The list's own header cell (count, «انتخاب») stands over the state. */
+  function labelOf(text, isListHead) {
+    if (isListHead) return STATE_LABEL;
+    var label = text.trim();
+    return label === '#' ? NUMBER_LABEL : label;
+  }
+
   if (typeof module === 'object' && module.exports) {
-    module.exports = { nounOf: nounOf, arrange: arrange, isEmptyText: isEmptyText, split: split, nextOf: nextOf };
+    module.exports = { nounOf: nounOf, arrange: arrange, isEmptyText: isEmptyText, split: split, nextOf: nextOf, labelOf: labelOf };
     return;
   }
 
@@ -52,6 +59,7 @@
   var CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
   var NEXT_KEY = 'panel-card-rows';
   var LONG_TEXT = 40;
+  var DELETE = /^\s*حذف/;
   var borrowed = [];
   var customers = new WeakMap();
 
@@ -162,13 +170,12 @@
   }
 
   function factOf(cell, head) {
-    var label = head ? head.textContent.trim() : '';
-    if (label === '#') label = NUMBER_LABEL;
-    if (!label || cell.matches('.li-title, .col-select, .col-actions, .li-more, .li-go')) return null;
+    var label = head ? labelOf(head.textContent, head.matches('.li-head')) : '';
+    if (!label || cell.matches('.li-title, .col-select, .col-actions, .li-more, .li-go, [data-in-hero]')) return null;
     var copy = cell.cloneNode(true);
     var hasOwnText = copy.querySelector('.li-hide') || copy.matches('.li-sub');
     if (hasOwnText) copy.querySelectorAll('.li-only').forEach(function (el) { el.remove(); });
-    copy.querySelectorAll('.person-tag').forEach(function (el) { el.remove(); });
+    copy.querySelectorAll('.person-tag, [data-in-hero]').forEach(function (el) { el.remove(); });
     if (isEmptyText(copy.textContent)) return null;
     if (copy.matches('.li-sub')) separate(copy);
     return lineOf(label, copy);
@@ -196,6 +203,18 @@
     var list = make('div', className);
     rows.forEach(function (row) { list.appendChild(row); });
     box.appendChild(list);
+    return box;
+  }
+
+  /** What can be done, last in the card: two capsules in a row at most, «حذف» in a row of its own. */
+  function capsules(actions) {
+    var box = make('div', 'card-actions');
+    actions.forEach(function (action) {
+      if (!action.isDanger) action.button.classList.add('btn-ghost');
+      action.button.classList.remove('btn-ok');
+      if (DELETE.test(action.button.textContent)) action.button.setAttribute('data-apart', '');
+      box.appendChild(action.el);
+    });
     return box;
   }
 
@@ -271,7 +290,10 @@
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
 
+  /** The name of the row, or what the row keeps for its card instead of it: a ticket, a dial. */
   function headOf(row, control) {
+    var hero = row.querySelector('template[data-card-hero]');
+    if (hero) return hero.content.cloneNode(true);
     var head = make('header', 'person-head');
     head.appendChild(make('h3', 'person-name', titleOf(control)));
     head.lastChild.setAttribute('dir', 'auto');
@@ -330,7 +352,7 @@
       return false;
     }).map(borrow);
     var decision = isDecided ? split(actions) : { decide: [], rest: actions };
-    var parts = isDecided ? { buttons: [], rows: decision.rest, danger: [] } : arrange(actions);
+    var parts = isDecided ? { buttons: [], rest: decision.rest } : arrange(actions);
     doc.getElementById('item-card-title').textContent = isDecided ? placeOf(table, control, noun) : noun;
     body.replaceChildren(headOf(row, control));
     if (photo) body.appendChild(photo);
@@ -349,8 +371,7 @@
     row.querySelectorAll('[data-card-facts]').forEach(function (source) { facts = facts.concat(factsOf(source)); });
     if (facts.length) body.appendChild(group(facts, 'card-rows'));
     row.querySelectorAll('[data-card-list]').forEach(function (source) { body.appendChild(listOf(source)); });
-    if (parts.rows.length) body.appendChild(group(parts.rows.map(function (action) { return action.el; }), 'card-rows page-more-rows'));
-    if (parts.danger.length) body.appendChild(group(parts.danger.map(function (action) { return action.el; }), 'card-rows page-more-rows'));
+    if (parts.rest.length) body.appendChild(capsules(parts.rest));
     if (isDecided) keepRows(table);
     return decision.decide.length ? decideFoot(decision.decide) : null;
   }

@@ -26,13 +26,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.models import MessageButtonPreset, Plan, ResellerProfile
 from app.services.button_styles import STYLE_OPTIONS, normalize_style
+from app.services.miniapp_shop import shop_menu_url
 from app.services.notice_links import notice_open_data
+from app.services.numbers import to_fa_digits
 from app.services.resellers import has_bot_perm
 from app.services.rich_text import button_display_text, button_icon_custom_emoji_id
-from app.config import get_settings
-from app.services.miniapp_shop import shop_menu_url
 from app.services.users import get_all_settings
 
 KIND_SCREEN = "screen"
@@ -168,7 +169,7 @@ def _clean_label(raw: str, default: str) -> str:
     if not label:
         raise ValueError("متن دکمه را بنویسید")
     if len(label) > LABEL_MAX:
-        raise ValueError(f"متن دکمه حداکثر {LABEL_MAX} نویسه است")
+        raise ValueError(f"متن دکمه حداکثر {to_fa_digits(LABEL_MAX)} نویسه است")
     return label
 
 
@@ -224,7 +225,7 @@ def make_buttons(items: Iterable[ButtonInput], rules: ButtonRules) -> list[Butto
     """Validated buttons in order; rows left without a target are skipped. At most ``BUTTONS_MAX``."""
     chosen = [item for item in items if (item.target or "").strip()]
     if len(chosen) > BUTTONS_MAX:
-        raise ValueError(f"حداکثر {BUTTONS_MAX} دکمه زیر هر پیام")
+        raise ValueError(f"حداکثر {to_fa_digits(BUTTONS_MAX)} دکمه زیر هر پیام")
     return [make_button(item, rules) for item in chosen]
 
 
@@ -507,7 +508,7 @@ async def save_preset(
     )
     if row is None:
         if len(await list_presets(session, shop_id)) >= PRESETS_PER_SHOP:
-            raise ValueError(f"حداکثر {PRESETS_PER_SHOP} قالب دکمه مجاز است")
+            raise ValueError(f"حداکثر {to_fa_digits(PRESETS_PER_SHOP)} قالب دکمه مجاز است")
         row = MessageButtonPreset(shop_key=key, name=clean_name)
         session.add(row)
     row.buttons = dump_buttons(buttons) or "[]"

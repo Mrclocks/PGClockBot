@@ -31,6 +31,7 @@ from app.services.pg_role_ceiling import (
     permission_level,
 )
 from app.services.pg_staff_access import access_by_pg_username, resolve_existing_web_access
+from app.services.representative_role_follow import follow_family_now
 
 BYTES_PER_GB = 1024**3
 MAX_BYTES = 2**63 - 1
@@ -277,6 +278,7 @@ async def save_admin_edit(session: AsyncSession, client: Any, username: str, for
     invalidate_capability_cache()
     if "role_id" in payload:
         await _remember_role(session, target.username, payload["role_id"])
+        await follow_family_now(session, client, target.username)
     return saved
 
 

@@ -26,6 +26,7 @@ from app.db.models import (
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.link_errors import pasarguard_error_text
 from app.services.numbers import parse_float
+from app.services.package_changes import waiting_for
 from app.services.pasarguard import as_list, get_pg, is_pg_permission_denied
 from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
 from app.services.plan_hwid import plan_device_limit
@@ -673,6 +674,7 @@ async def reseller_plan_reference_counts(
         "applications": await _count_where(
             session, ResellerApplication, ResellerApplication.plan_id, pid
         ),
+        "next_period": await waiting_for(session, pid),
     }
 
 
@@ -683,12 +685,15 @@ def format_reseller_plan_delete_blocked(
     n_prof = int(refs.get("profiles") or 0)
     n_sub = int(refs.get("subscriptions") or 0)
     n_app = int(refs.get("applications") or 0)
+    n_next = int(refs.get("next_period") or 0)
     if n_prof:
         parts.append(f"{n_prof} نماینده")
     if n_sub:
         parts.append(f"{n_sub} اشتراک پاسارگارد")
     if n_app:
         parts.append(f"{n_app} درخواست نمایندگی")
+    if n_next:
+        parts.append(f"{n_next} انتخاب برای دورهٔ بعد")
     label = f"پلن نمایندگی «{plan_name}»" if plan_name else "این پلن نمایندگی"
     if not parts:
         return (

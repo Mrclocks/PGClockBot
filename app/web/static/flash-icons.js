@@ -13,7 +13,7 @@
   };
 
   function toneOf(flash) {
-    return Object.keys(PATHS).find((tone) => flash.classList.contains(tone)) || "";
+    return Object.keys(PATHS).find((tone) => flash.classList.contains(tone)) || "info";
   }
 
   function buildIcon(doc, tone) {
@@ -44,7 +44,7 @@
       if (!drawn || drawn === tone) return;
       current.remove();
     }
-    if (tone) flash.insertBefore(buildIcon(flash.ownerDocument, tone), flash.firstChild);
+    flash.insertBefore(buildIcon(flash.ownerDocument, tone), flash.firstChild);
   }
 
   function drawWithin(node) {
@@ -64,6 +64,8 @@
     module.exports = { drawIcon, drawWithin, onMutations };
     return;
   }
+  // For a message that is not a notice box: the same mark (settings-autosave.js, the upload answer of panel.js).
+  window.panelFlashIcon = (tone) => buildIcon(document, tone);
   drawWithin(document.documentElement);
   new MutationObserver(onMutations).observe(document.documentElement, {
     childList: true, subtree: true, attributes: true, attributeFilter: ["class"],

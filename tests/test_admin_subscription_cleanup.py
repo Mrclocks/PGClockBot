@@ -13,6 +13,7 @@ from app.db.models import Base, BotUser, PgAdminSubscription, PgStaffAccess, Res
 from app.services.admin_subscription_cleanup import delete_unheld_subscription, prune_leftover_subscriptions
 from app.services.pasarguard import PasarGuardError
 from app.services.resellers import revoke_reseller
+from tests.closing_panel import empty_panel
 from tests.postgres_support import scoped_async_engine
 
 ALLOW_CHECK = "app.services.resellers.assert_platform_may_delete_pg_admins"
@@ -67,8 +68,7 @@ class CleanupHarness(unittest.IsolatedAsyncioTestCase):
 
 class RevokeRemovesSubscriptionTests(CleanupHarness):
     async def _revoke(self, user_id: int, *, delete_pg_admin: bool, delete_admin: AsyncMock | None = None) -> None:
-        pg = AsyncMock()
-        pg.delete_admin = delete_admin or AsyncMock(return_value=None)
+        pg = empty_panel(delete_admin)
         with patch("app.services.pasarguard.get_pg", return_value=pg), patch(ALLOW_CHECK, new=AsyncMock()):
             async with self.Session() as session:
                 await revoke_reseller(session, user_id, delete_pg_admin=delete_pg_admin, reason="test")

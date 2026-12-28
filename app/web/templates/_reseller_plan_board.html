@@ -1,0 +1,124 @@
+{# «پلن نماینده»: the packages grouped by their categories, as «درخواست نمایندگی» shows them in the bot, and under them
+   the packs of extra volume and users. #}
+{% from "_plan_category_rows.html" import category_head, category_add_row, category_rest_head %}
+<div data-plans-panel="resellers" role="tabpanel"{% if plans_tab != 'resellers' %} hidden{% endif %}>
+{% set board = reseller_plan_board %}
+{% set packs = reseller_plans | selectattr('plan_kind', 'in', ['addon_volume', 'addon_users']) | list %}
+{% set packages = reseller_plans | rejectattr('plan_kind', 'in', ['addon_volume', 'addon_users']) | list %}
+
+{% macro plan_actions(p, confirm) %}
+  {% call row_actions() %}
+    <a class="btn btn-ghost btn-sm" href="/resellers/plans/{{ p.id }}/edit">{{ btn_icon('edit', 'btn-ico') }}ویرایش</a>
+    {% if not p.is_system %}
+    <form method="post" action="/resellers/plans/{{ p.id }}/toggle">
+      <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if p.is_active %}خاموش{% else %}روشن{% endif %}</button>
+    </form>
+    <form method="post" action="/resellers/plans/{{ p.id }}/delete"
+          data-confirm="{{ confirm }}"
+          data-confirm-title="تأیید حذف"
+          data-confirm-danger="1"
+          data-confirm-label="حذف">
+      <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+    </form>
+    {% endif %}
+  {% endcall %}
+{% endmacro %}
+
+{% macro package_row(p, tone='') %}
+{% set is_system_plan = p.is_system or p.plan_kind == 'current_capacity' %}
+<tr data-bulk-ops="{% if not p.is_system %}toggle,delete{% endif %}" data-state="{{ 'on' if p.is_active else 'off' }}"{% if tone %} data-tone="{{ tone }}"{% endif %}>
+  {{ table_select_cell(p.id) }}
+  <td class="li-title"><span dir="auto">{{ p.name }}</span></td>
+  <td class="li-value">{% if p.price %}{{ p.price | money }} تومان{% else %}رایگان{% endif %}</td>
+  <td class="li-sub"><span>
+    {%- if is_system_plan %}سیستمی · برای ادمین موجود پاسارگارد
+    {%- elif p.billing_mode == 'payg' %}مصرفی · {% if p.price_per_gb %}هر گیگ {{ p.price_per_gb | money }} تومان{% else %}بدون نرخ{% endif %}
+    {%- else %}{% if p.included_gb %}{{ p.included_gb | gb }}{% else %}حجم نامحدود{% endif %} · {% if p.duration_days %}{{ p.duration_days | fa }} روز{% else %}بدون پایان{% endif %}{% endif -%}
+  </span></td>
+  <td class="li-badge">{% if p.is_active %}<span class="badge active">روشن</span>{% else %}<span class="badge neutral">خاموش</span>{% endif %}</td>
+  <td class="col-actions">{{ plan_actions(p, 'این پلن نمایندگی حذف شود؟') }}</td>
+</tr>
+{% endmacro %}
+
+<div class="card card-flush" id="reseller-plans">
+  <h2 class="sr-only">پلن‌های نمایندگان</h2>
+  {% if reseller_plans_err %}
+  <div class="flash warn">{{ reseller_plans_err }}</div>
+  {% endif %}
+  {% if packages | length > 3 %}{{ list_find('reseller-category-board', 'نام پلن') }}{% endif %}
+  {{ table_bulk_bar('/resellers/plans/bulk-action', [
+    {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن نمایندگی تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
+  ]) }}
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
+    <thead>
+      <tr>
+        {{ table_select_head() }}
+        <th>نام</th>
+        <th>قیمت ورود</th>
+        <th>چه می‌دهد</th>
+        <th>وضعیت</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ packages | length | num }} پلن</span>{{ list_select_button() }}</th>
+      </tr>
+    </thead>
+    <tbody id="reseller-category-board">
+    {% if not packages and not (board and board.has_categories) %}
+      {{ empty_state('هنوز پلن نمایندگی نساخته‌اید.', 'plans', hint='حجم، مدت و قیمت را بنویسید تا در «درخواست نمایندگی» فروخته شود.', colspan=6, action_label='افزودن پلن', action_modal='modal-plan-unified') }}
+      {{ category_add_row('resellers', 6) }}
+    {% elif board and board.has_categories %}
+      {% for g in board.groups %}
+        {{ category_head(g, loop.first, loop.last, delete_texts=reseller_category_delete_texts or {}, audience='resellers', colspan=6) }}
+        {% for p in g.plans %}{{ package_row(p, g.tone) }}{% endfor %}
+      {% endfor %}
+      {{ category_add_row('resellers', 6) }}
+      {% if board.other_plans %}
+        {{ category_rest_head(board, 'reseller-cat-other', 6) }}
+        {% for p in board.other_plans %}{{ package_row(p) }}{% endfor %}
+      {% endif %}
+    {% else %}
+      {% for p in packages %}{{ package_row(p) }}{% endfor %}
+      {{ category_add_row('resellers', 6) }}
+    {% endif %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if packs %}
+  <h3 id="reseller-plans-addons">حجم و کاربر اضافه</h3>
+  {{ table_bulk_bar('/resellers/plans/bulk-action', [
+    {'key': 'toggle', 'label': 'روشن/خاموش', 'confirm': 'وضعیت {n} پلن نمایندگی تغییر کند؟', 'confirm_title': 'تغییر وضعیت گروهی', 'confirm_label': 'اعمال'},
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} پلن نمایندگی حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
+  ]) }}
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-bulk-select>
+    <thead>
+      <tr>
+        {{ table_select_head() }}
+        <th>نام</th>
+        <th>قیمت</th>
+        <th>مقدار</th>
+        <th>وضعیت</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ packs | length | num }} بسته</span>{{ list_select_button() }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p in packs %}
+      {% set category = (reseller_plan_category_map or {}).get(p.category_id) %}
+      <tr data-bulk-ops="toggle,delete">
+        {{ table_select_cell(p.id) }}
+        <td class="li-title"><span dir="auto">{{ p.name }}</span></td>
+        <td class="li-value">{{ p.price | money }} تومان</td>
+        <td class="li-sub"><span>{% if p.plan_kind == 'addon_users' %}{{ (p.addon_users or 0) | fa }} کاربر{% else %}{{ (p.addon_gb or 0) | gb }}{% endif %}{% if category %} · <bdi>{{ category.name }}</bdi>{% endif %}</span></td>
+        <td class="li-badge">{% if p.is_active %}<span class="badge active">روشن</span>{% else %}<span class="badge neutral">خاموش</span>{% endif %}</td>
+        <td class="col-actions">{{ plan_actions(p, 'این بسته حذف شود؟') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<span id="reseller-plans-addons" hidden></span>{% endif %}
+</div>
+</div>

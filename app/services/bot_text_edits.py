@@ -15,6 +15,7 @@ from aiogram.types import MessageEntity
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.bot_texts import BUTTON, GROUPS_BY_ID, BotText, BotTextGroup
+from app.services.numbers import to_fa_digits
 from app.services.screen_editor import EditorActor
 from app.services.screen_titles import stored_text
 from app.services.users import set_setting
@@ -25,7 +26,7 @@ _PLACEHOLDER = re.compile(r"\{([^{}\s]*)\}")
 TEXT_UNKNOWN = "این متن دیگر قابل ویرایش نیست؛ دوباره باز کنید."
 TEXT_EMPTY = "متن نمی‌تواند خالی باشد؛ برای متن پیش‌فرض، «متن پیش‌فرض» را بزنید."
 TEXT_ONE_LINE = "این متن باید یک خط باشد."
-TEXT_TOO_MANY_LINES = f"این متن حداکثر {LINE_MAX_LINES} خط است."
+TEXT_TOO_MANY_LINES = f"این متن حداکثر {to_fa_digits(LINE_MAX_LINES)} خط است."
 TEXT_TOO_LONG = "این متن حداکثر {limit} کاراکتر است."
 TEXT_BAD_PLACEHOLDER = "متغیر {name} در این متن پشتیبانی نمی‌شود."
 

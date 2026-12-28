@@ -10,20 +10,12 @@ from fastapi import Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.bounded_body import bounded_body
 from app.db.models import SettlementStatus
 from app.services.payment_settlement import deliver_psp_once
 from app.services.variza_webhook import MAX_BODY_BYTES, WebhookOutcome, handle_webhook, valid_token
 
 logger = logging.getLogger(__name__)
-
-
-async def _bounded_body(request: Request) -> bytes | None:
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BODY_BYTES:
-            return None
-        body.extend(chunk)
-    return bytes(body)
 
 
 def register_variza_webhook(app: Any, get_db: Callable[..., Any]) -> None:
@@ -33,7 +25,7 @@ def register_variza_webhook(app: Any, get_db: Callable[..., Any]) -> None:
     ) -> JSONResponse:
         if not valid_token(tenant_key, token):
             return JSONResponse({"received": False}, status_code=404)
-        body = await _bounded_body(request)
+        body = await bounded_body(request, MAX_BODY_BYTES)
         if body is None:
             return JSONResponse({"received": False}, status_code=413)
         signature = request.headers.get("x-webhook-signature") or ""

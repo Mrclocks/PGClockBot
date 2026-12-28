@@ -10,18 +10,18 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-
 import httpx
 from fastapi import Depends, FastAPI, Request
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.services.finance_tabs import finance_tab_access
 from app.api.panel_brand_pages import MAX_BODY_BYTES, register_panel_brand_pages
 from app.db import Base
 from app.db.models import BotUser, ResellerSetting, Role
 from app.services import panel_brand
+from app.services.finance_tabs import finance_tab_access
+from app.services.numbers import to_fa_digits
 from app.services.panel_brand import (
     BRAND_PRESET_CSS,
     DEFAULT_BRAND,
@@ -115,7 +115,7 @@ class NameTests(unittest.TestCase):
         self.assertEqual(clean_brand_name(None), "")
 
     def test_too_long_names_are_refused_with_a_safe_message(self) -> None:
-        with self.assertRaisesRegex(BrandError, str(NAME_MAX)):
+        with self.assertRaisesRegex(BrandError, to_fa_digits(NAME_MAX)):
             clean_brand_name("x" * (NAME_MAX + 1))
         self.assertEqual(len(clean_brand_name("x" * NAME_MAX)), NAME_MAX)
 

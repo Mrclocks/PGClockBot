@@ -2,11 +2,11 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_my_account_tabs.html" import my_account_tabs %}
-{% from "_subscription_card.html" import subscription_status, renew_action, package_box, extra_form %}
+{% from "_subscription_card.html" import subscription_status, renew_action, package_box, extra_form, waiting_note %}
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('payments', 'اشتراک من', help='for-resellers', back='/panel-settings', back_label='تنظیمات') }}
+{{ page_header('payments', 'اشتراک من', back='/panel-settings', back_label='تنظیمات') }}
 
 {{ my_account_tabs('subscription') }}
 
@@ -17,11 +17,12 @@
 {% set current = ov.choices | selectattr('relation', 'equalto', 'current') | first %}
 {% set others = ov.choices | rejectattr('relation', 'equalto', 'current') | list %}
 {% if not ov.usage %}
-<div class="flash warn">مصرف خوانده نشد؛ بستهٔ کوچک‌تر هنگام خرید بررسی می‌شود.</div>
+<div class="flash warn">مصرف خوانده نشد؛ پلن کوچک‌تر هنگام خرید بررسی می‌شود.</div>
 {% endif %}
+{% if ov.waiting %}{{ waiting_note(ov.waiting, ov.waiting_amount, card.expires_at_iso, wallet, csrf_token) }}{% endif %}
 <div class="sub-top">
   <section class="card sub-stack" aria-labelledby="sub-status-title">
-    <h2 id="sub-status-title">{{ ov.current.name if ov.current else 'بستهٔ شما' }}</h2>
+    <h2 id="sub-status-title">{{ ov.current.name if ov.current else 'پلن شما' }}</h2>
     {{ subscription_status(card) }}
     {% if current %}{{ renew_action(current, wallet, ov.generation, csrf_token, primary=true) }}{% endif %}
   </section>
@@ -49,11 +50,11 @@
 
 {% if others %}
 <section class="card sub-stack" aria-labelledby="sub-packs-title">
-  <h2 id="sub-packs-title">بسته‌های دیگر</h2>
-  <ul class="sub-packs">{% for choice in others %}{{ package_box(choice, wallet, ov.generation, csrf_token) }}{% endfor %}</ul>
+  <h2 id="sub-packs-title">پلن‌های دیگر</h2>
+  <ul class="sub-packs">{% for choice in others %}{{ package_box(choice, wallet, ov.generation, csrf_token, starts=card.expires_at_iso, waiting=ov.waiting) }}{% endfor %}</ul>
 </section>
 {% endif %}
-<p class="muted">هزینه از کیف پول کم و مصرف بسته صفر می‌شود. سرویس مشتری‌ها تغییر نمی‌کند.</p>
+<p class="page-intro">هزینه از کیف پول کم می‌شود. سرویس مشتری‌ها تغییر نمی‌کند.{% if ov.waiting %} هر تمدید یا ارتقای زودتر، پلن دورهٔ بعد را لغو می‌کند.{% endif %}</p>
 {% endif %}
 </div>
 {% endblock %}

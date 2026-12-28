@@ -1,17 +1,21 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label, page_links %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
 {% from "_upload_box.html" import upload_face %}
+{% from "_dial.html" import dial_css %}
+{% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% block title %}پیام گروهی{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('broadcast', 'پیام گروهی', help='broadcast', back='/store', back_label='فروشگاه') %}
+{# Without a neighbour page or a history, the templates would stand alone behind «⋯». #}
+{% set has_menu = campaigns_page or channels_page or history %}
+{% call(slot) page_header('broadcast', 'پیام گروهی', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید') }}</button>
-  {%- elif slot == 'more' %}
+  {%- elif slot == 'more' and has_menu %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-msg-presets">{{ icon('template', 'more-ico') }}قالب‌های دکمه</button>
   {% if campaigns_page %}<a class="btn btn-ghost" href="{{ campaigns_page }}">{{ icon('megaphone', 'more-ico') }}کمپین‌ها</a>{% endif %}
   {% if channels_page %}<a class="btn btn-ghost" href="{{ channels_page }}">{{ icon('telegram', 'more-ico') }}کانال‌ها</a>{% endif %}
@@ -26,6 +30,7 @@
   {% endif %}
   {%- endif %}
 {% endcall %}
+{% if not has_menu %}{{ page_links([{'label': 'قالب‌های دکمه', 'icon': 'template', 'modal': 'modal-msg-presets'}]) }}{% endif %}
 
 <div class="card card-flush" id="bc-history">
   <h2 class="sr-only">پیام‌های فرستاده‌شده</h2>
@@ -46,15 +51,16 @@
       {% set scheduled_for = (schedule_labels or {}).get(row.id) %}
       <tr{% if is_platform %} data-bulk-ops="delete"{% endif %}>
         {% if is_platform %}{{ table_select_cell(row.id) }}{% endif %}
-        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id }}</bdi></td>
+        <td class="mono cell-tight"><bdi dir="ltr">{{ row.id | fa }}</bdi></td>
         <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi></td>
         <td class="col-hide-sm li-sub">
           {#- On phones line two: audience · time · sender. -#}
           {% if row.retry_of_id %}<span>ارسال دوباره به ناموفق‌های {{ row.retry_of_id | fa }} ·</span> {% endif %}<span dir="auto">{{ (history_labels or {}).get(row.id, row.audience) }}</span>
           <span class="li-only"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi>{% if row.created_by %} · <bdi dir="auto">{{ row.created_by }}</bdi>{% endif %}</span>
         </td>
-        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span></td>
-        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide">{% if row.fail_count %} · ناموفق {{ row.fail_count | num }}{% endif %}{% if row.review_count %} · نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% elif row.status in ['queued', 'running', 'cancelled', 'failed'] %}<small class="muted text-block">{{ status_labels.get(row.status, row.status) }}</small>{% endif %}</td>
+        <td class="broadcast-snippet li-title">{% set media_tag = (media_labels|default({})).get(row.id) %}{% if media_tag %}<span class="badge">{{ media_tag }}</span> {% endif %}<span dir="auto">{{ row.text[:120] }}{% if row.text|length > 120 %}…{% endif %}</span>
+          <template data-card-hero>{{ sent_result(row) }}{{ sent_bubble(row.text[:600] ~ ('…' if row.text | length > 600 else '')) }}</template></td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr" data-in-hero>{{ row.ok_count | fa }}/{{ row.total | fa }}</bdi><span class="li-hide"><span data-in-hero>{% if row.fail_count or row.review_count %} · {% endif %}</span>{% if row.fail_count %}<span{% if row.status == 'done' and not row.review_count %} data-in-hero{% endif %}>ناموفق {{ row.fail_count | num }}</span>{% endif %}{% if row.review_count %}{% if row.fail_count %} · {% endif %}نامشخص {{ row.review_count | num }}{% endif %}</span>{% if scheduled_for %}<small class="muted text-block">زمان‌بندی‌شده برای {{ scheduled_for }}</small>{% endif %}</td>
         <td class="li-wide muted col-hide-sm"><bdi dir="auto">{{ row.created_by or '—' }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}
@@ -78,10 +84,10 @@
           {% endif %}
           {% endcall %}
         </td>
-        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
+        <td class="li-only-cell li-badge">{% if scheduled_for %}<span class="badge pending">زمان‌بندی‌شده</span>{% elif row.status in ['queued', 'running'] %}<span class="badge pending">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.status in ['cancelled', 'failed'] %}<span class="badge rejected">{{ status_labels.get(row.status, row.status) }}</span>{% elif row.fail_count %}<span class="badge rejected">{{ row.fail_count | num }} ناموفق</span>{% else %}<span class="badge ok">موفق</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}
+      {{ empty_state('هنوز پیامی نفرستاده‌اید.', 'broadcast', hint='یک پیام برای همهٔ مشتری‌ها یا گروهی از آن‌ها.', colspan=9, action_label='پیام جدید', action_modal='modal-bc-new') }}
     {% endfor %}
     </tbody>
   </table>
@@ -207,12 +213,12 @@
   </div>
 
   <aside class="bc-side ds-page-stack">
-    {% call ds_sec('پیش‌نمایش در تلگرام') %}
-      <div class="bc-media-preview" data-bc-media-preview hidden>
+    {% set media_preview %}<div class="bc-media-preview" data-bc-media-preview hidden>
         <img alt="پیش‌نمایش عکس" data-bc-media-img hidden />
         <video muted playsinline controls preload="metadata" aria-label="پیش‌نمایش ویدیو" data-bc-media-video hidden></video>
-      </div>
-      {{ message_preview('#bc-text', id='bc-preview') }}
+      </div>{% endset %}
+    {% call ds_sec('پیش‌نمایش در تلگرام', flush=true) %}
+      {{ message_preview('#bc-text', id='bc-preview', media=media_preview) }}
     {% endcall %}
     <div class="bc-send">
       <button class="btn bc-send-btn" type="submit" data-bc-send>{{ icon('send', 'btn-ico') }}ارسال پیام</button>

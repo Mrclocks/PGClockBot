@@ -108,7 +108,7 @@
     "⏱ بسته حجم/زمان": "adm_plans_addons",
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "adm_plans_categories",
+    "🏷 دسته‌ها": "adm_plans_categories",
     "📦 پلن‌های کاربران": "adm_plans_aud_users",
     "🤝 پلن‌های نمایندگان": "adm_plans_aud_resellers"
   },
@@ -118,7 +118,7 @@
     "➕ افزودن پلن": "adm_plans_add",
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "adm_plans_categories"
+    "🏷 دسته‌ها": "adm_plans_categories"
   },
   "admin.plans_kind_users": {
     "⏱ بسته حجم و زمان": "adm_plans_addons",
@@ -126,7 +126,7 @@
     "➕ افزودن پلن": "adm_plans_add",
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "adm_plans_categories"
+    "🏷 دسته‌ها": "adm_plans_categories"
   },
   "admin.preview": {
     "⭐ باشگاه مشتریان": "adm_loyalty",
@@ -222,7 +222,7 @@
     "➕ پلن جدید": "res_plan_add",
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
-    "🏷 برچسب دسته": "res_plan_categories"
+    "🏷 دسته‌ها": "res_plan_categories"
   },
   "reseller.settings": {
     "آموزش اتصال": "res_st_guides",
@@ -259,6 +259,7 @@
     "🔤 متن دکمه‌ها": "res_st_labels",
     "🔧 امکانات سرویس مشتری": "res_st_access",
     "🛒 خرید": "res_st_buy",
+    "🤖 اتصال ربات": "res_st_bot",
     "🤖 ربات": "res_st_bot",
     "🧪 اکانت تست": "res_st_trial",
     "🧾 قوانین خرید": "res_st_buy"

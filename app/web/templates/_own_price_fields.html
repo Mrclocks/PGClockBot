@@ -1,0 +1,14 @@
+{# The owner's own PAYG prices for a new representative; empty follows its package. ``plans`` holds, per price, the
+   packages that bill it (shop_payg_prices.plans_by_price). With ``select`` (the id of the package field) only the
+   chosen package's fields show; with ``plan_id`` the package is known and the rest is not written at all. #}
+{% macro own_price_fields(plans, select='', plan_id=none) -%}
+{% for name, label in [('price_per_gb', 'هر گیگ'), ('user_price', 'هر کاربر'), ('unlimited_price', 'کاربر نامحدود')] %}
+{% set ids = (plans or {}).get(name) or [] %}
+{% if ids and (plan_id is none or plan_id in ids) %}
+<label class="form-field"{% if select %} data-ds-show-when="#{{ select }}:{{ ids | join(',') }}" hidden{% endif %}>نرخ اختصاصی {{ label }}
+  <span class="ds-unit"><input name="own_{{ name }}" type="number" data-money min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+  <small class="muted">خالی: قیمت پلن</small>
+</label>
+{% endif %}
+{% endfor %}
+{%- endmacro %}

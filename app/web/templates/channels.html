@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, page_header, empty_state, act_label %}
+{% from "macros.html" import row_actions, page_header, empty_state, act_label, page_links %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ds_modal_head, ds_foot, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
@@ -7,16 +7,18 @@
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('telegram', 'کانال‌ها', help='channels', back='/store', back_label='فروشگاه') %}
+{% set broadcast_page = '/broadcast' if is_platform else '/shop-broadcast' %}
+{% call(slot) page_header('telegram', 'کانال‌ها', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   {% if active_channels %}<button type="button" class="btn" data-modal-open="modal-chn-post">{{ act_label('پست جدید') }}</button>
   {% else %}<button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال') }}</button>{% endif %}
-  {%- elif slot == 'more' %}
-  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>{% endif %}
-  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>{% endif %}
-  <a class="btn btn-ghost" href="{{ '/broadcast' if is_platform else '/shop-broadcast' }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
+  {%- elif slot == 'more' and active_channels %}
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-chn-add">{{ icon('telegram', 'more-ico') }}افزودن کانال</button>
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>
+  <a class="btn btn-ghost" href="{{ broadcast_page }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
   {%- endif %}
 {% endcall %}
+{% if not active_channels %}{{ page_links([{'label': 'پیام گروهی', 'icon': 'broadcast', 'href': broadcast_page}]) }}{% endif %}
 
 <div class="card card-flush" id="chn-list">
   <div class="card-flush-head"><h2>کانال‌های متصل</h2></div>
@@ -54,7 +56,7 @@
         <td class="li-only-cell li-badge">{% if channel.status == 'active' %}<span class="badge ok">فعال</span>{% elif channel.status == 'pending' %}<span class="badge pending">منتظر اتصال</span>{% else %}<span class="badge rejected">بدون دسترسی</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
+      {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', hint='ربات در کانال پست دکمه‌دار می‌گذارد یا عضویت را اجباری می‌کند.', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
     {% endfor %}
     </tbody>
   </table>
@@ -87,7 +89,7 @@
         <td class="li-only-cell li-badge">{% if row.status == 'sent' %}<span class="badge ok">{{ row.status_label }}</span>{% elif row.status in ['sending', 'review', 'scheduled'] %}<span class="badge pending">{{ row.status_label }}</span>{% else %}<span class="badge rejected">{{ row.status_label }}</span>{% endif %}</td>
       </tr>
     {% else %}
-      {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', colspan=7) }}
+      {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', small=true, colspan=7) }}
     {% endfor %}
     </tbody>
   </table>
@@ -167,7 +169,7 @@
   </div>
 
   <aside class="bc-side ds-page-stack">
-    {% call ds_sec('پیش‌نمایش در کانال') %}
+    {% call ds_sec('پیش‌نمایش در کانال', flush=true) %}
       {{ message_preview('#chn-text', id='chn-preview', empty='متن پست اینجا دیده می‌شود.') }}
     {% endcall %}
     <div class="bc-send">

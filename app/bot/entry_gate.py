@@ -48,7 +48,9 @@ from app.services.entry_approval_notify import (
     CUSTOMER_RETRY_CALLBACK,
     RETRY_BUTTON,
     notify_admins,
+    settle_if_decided,
 )
+from app.services.member_join_notify import claim_join_notice
 from app.services.reseller_access import effective_menu_role
 from app.services.rich_text import outbound_setting_text
 from app.services.support_button import support_row
@@ -150,8 +152,15 @@ async def notify_if_due(
     """Tell the admins about a new request, once (the claim makes a repeat a no-op)."""
     if bot is None or not state.needs_notice or state.approval_id is None:
         return
-    if await claim_admin_notice(session, state.approval_id):
-        await notify_admins(bot, session, user=db_user, approval_id=state.approval_id, shop_key=shop_key, phone=phone)
+    if not await claim_admin_notice(session, state.approval_id):
+        return
+    reached = await notify_admins(
+        bot, session, user=db_user, approval_id=state.approval_id, shop_key=shop_key, phone=phone
+    )
+    if reached and shop_key == shop_key_of(db_user.reseller_id):
+        # The request card introduced this person; «عضو جدید» must not follow it after the approval.
+        await claim_join_notice(session, int(db_user.id))
+    await settle_if_decided(session, bot, state.approval_id)
 
 
 def _event_parts(event: TelegramObject) -> tuple[Message | None, CallbackQuery | None]:

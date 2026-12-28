@@ -51,10 +51,11 @@ class PanelOutagePageTests(RoutesHarness):
             "_pg_dash_body.html", staff={"pg_is_owner": True}, view=view, host_gauges=None, counts=unknown,
             flash_err="x", pg_perms=["pg_users", "pg_nodes"], nodes=[], nodes_overview=None,
         )
-        self.assertIn("<dt>ادمین‌ها</dt><dd>—</dd>", page)
-        self.assertIn("<dt>نودها</dt><dd>—</dd>", page)
-        self.assertEqual(page.count("<strong>—</strong>"), 4)
-        self.assertNotIn("کاربری ثبت نشده", page)
+        self.assertIn("<span>— ادمین</span>", page)
+        self.assertIn("<span>— نود</span>", page)
+        users = page.split('aria-label="کاربران پاسارگارد"', 1)[1].split("</section>", 1)[0]
+        self.assertEqual(users.count("—"), 6, "the total and its five states")
+        self.assertNotIn("۰", users)
 
 
 class OverviewCountTests(RoutesHarness):

@@ -1,5 +1,5 @@
 /* Where an open menu goes (DESIGN_SYSTEM.md, «منوی بازشو»): one rule for lists, «⋯» menus and the calendar.
-   It opens 8 under its button. When it does not fit there it opens above; when it fits on neither side it takes the
+   It opens 8 under its button, on the button's opening side and flush with its edge. When it does not fit there it opens above; when it fits on neither side it takes the
    roomier one and scrolls inside. It never leaves the visible part of the screen. */
 (function (root) {
   'use strict';
@@ -13,11 +13,10 @@
 
   /**
    * Pure. ``anchor`` {left, right, top, bottom}, ``size`` {width, height}, ``view`` {left, top, right, bottom} (the
-   * visible part), all in the same coordinates. ``align`` is the edge shared with the button: "right" or "left";
-   * the other edge is taken when the menu would leave the screen. ``limit`` is the tallest the menu may be.
+   * visible part), all in the same coordinates. The menu shares the left edge of its button, where the opening mark is
+   * in a right-to-left page; the right edge only when it would leave the screen. ``limit`` is the tallest it may be.
    */
   function menuBox(anchor, size, view, options) {
-    var align = (options && options.align) || 'right';
     var limit = (options && options.limit) || Infinity;
     var width = Math.min(size.width, view.right - view.left - 2 * PAD);
     var wanted = Math.min(size.height, limit);
@@ -27,12 +26,12 @@
     var height = Math.min(wanted, Math.max(MIN_HEIGHT, up ? above : below));
     var fromRight = anchor.right - width;
     var fits = function (left) { return left >= view.left + PAD && left + width <= view.right - PAD; };
-    var left = align === 'right' ? fromRight : anchor.left;
-    if (!fits(left)) left = align === 'right' ? anchor.left : fromRight;
+    var atRight = !fits(anchor.left) && fits(fromRight);
+    var left = atRight ? fromRight : anchor.left;
     left = Math.max(view.left + PAD, Math.min(left, view.right - PAD - width));
     var top = up ? anchor.top - GAP - height : anchor.bottom + GAP;
     top = Math.max(view.top + PAD, Math.min(top, view.bottom - PAD - height));
-    return { left: Math.round(left), top: Math.round(top), width: width, height: height, up: up, scrolls: height < size.height };
+    return { left: Math.round(left), top: Math.round(top), width: width, height: height, up: up, atRight: atRight, scrolls: height < size.height };
   }
 
   function hasMoved(from, to) {
@@ -80,6 +79,7 @@
     }
     // The opening motion grows from the button's side (CSS).
     menu.toggleAttribute('data-drop-up', box.up);
+    menu.toggleAttribute('data-from-right', box.atRight);
     return box;
   }
 

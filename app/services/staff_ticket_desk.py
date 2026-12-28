@@ -15,13 +15,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from aiogram import Bot
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Role, Ticket, TicketMessage, TicketStatus
-from app.services.formatting import bot_user_panel_label, ticket_status_fa
+from app.services.formatting import customer_name, ticket_status_fa
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.notifications import notify_ticket_message
+from app.services.numbers import to_fa_digits
 from app.services.resellers import get_reseller_profile, has_bot_perm
 from app.services.ticket_answer_message import StaffAnswer
 from app.services.ticket_canned import fill_canned, list_canned
@@ -109,11 +110,11 @@ async def has_staff_desk(session: AsyncSession, user: BotUser, *, shop_scope_id:
 
 def _ticket_row(ticket: Ticket, customer: BotUser | None) -> dict[str, Any]:
     return {
-        "id": int(ticket.id),
+        "id": int(ticket.id), "customer_id": int(ticket.user_id),
         "subject": ticket.subject or "",
         "status": ticket.status,
         "status_fa": ticket_status_fa(ticket.status),
-        "customer": bot_user_panel_label(customer, fallback_id=int(ticket.user_id)),
+        "customer": customer_name(customer, fallback_id=int(ticket.user_id)),
         "updated_at": _iso(ticket.updated_at or ticket.created_at),
     }
 
@@ -125,10 +126,11 @@ async def desk_tickets(
     status = DESK_TABS.get(tab)
     if status is None:
         raise DeskError("فهرست نامعتبر است")
+    wanted = (ticket_shop_clause(desk.shop_id), Ticket.status == status)
     query = (
         select(Ticket, BotUser)
         .join(BotUser, BotUser.id == Ticket.user_id, isouter=True)
-        .where(ticket_shop_clause(desk.shop_id), Ticket.status == status)
+        .where(*wanted)
         .order_by(Ticket.id.desc())
         .limit(DESK_PAGE + 1)
     )
@@ -139,6 +141,8 @@ async def desk_tickets(
     return {
         "items": [_ticket_row(ticket, customer) for ticket, customer in page],
         "next_before": int(page[-1][0].id) if len(rows) > DESK_PAGE else None,
+        # The number over the list is read with its first page only.
+        "total": None if before_id else int(await session.scalar(select(func.count(Ticket.id)).where(*wanted)) or 0),
     }
 
 
@@ -181,7 +185,7 @@ def clean_reply(value: object) -> str:
     if not text:
         raise DeskError("متن پاسخ خالی است")
     if len(text) > REPLY_MAX:
-        raise DeskError(f"متن پاسخ حداکثر {REPLY_MAX} نویسه است")
+        raise DeskError(f"متن پاسخ حداکثر {to_fa_digits(REPLY_MAX)} نویسه است")
     return text
 
 

@@ -26,6 +26,7 @@ from app.services.guide_media import (
     MAX_VIDEO_BYTES,
     check_upload,
 )
+from app.services.numbers import to_fa_digits
 
 BROADCAST_MEDIA_DIR = DATA_DIR / "broadcast_media"
 CAPTION_MAX = 1024
@@ -33,7 +34,7 @@ MEDIA_KINDS = (KIND_PHOTO, KIND_VIDEO)
 MAX_UPLOAD_BYTES = max(MAX_PHOTO_BYTES, MAX_VIDEO_BYTES)
 UNUSED_FILE_GRACE_SEC = 10 * 60
 MEDIA_LABELS = {KIND_PHOTO: "🖼 عکس", KIND_VIDEO: "🎬 ویدیو"}
-CAPTION_TOO_LONG = f"متن همراه عکس یا ویدیو حداکثر {CAPTION_MAX} نویسه است"
+CAPTION_TOO_LONG = f"متن همراه عکس یا ویدیو حداکثر {to_fa_digits(CAPTION_MAX)} نویسه است"
 
 _STORED_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp|mp4)$")
 

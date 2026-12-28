@@ -37,6 +37,7 @@ from app.services.formatting import customer_name
 from app.services.gift_plans import not_gift_order
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
 from app.services.service_scope import customer_may_use_service
+from app.services.plan_change_notes import is_plan_change
 from app.services.prize_gifts import (
     PRIZE_KINDS,
     PRIZE_SERVICE,
@@ -876,7 +877,7 @@ async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> b
 async def on_order_delivered(session: AsyncSession, order: Order) -> None:
     """Award purchase / referral points after successful delivery. Idempotent."""
     note = (order.note or "").strip()
-    if note.startswith(("reseller_app:", "res_cap:", "res_pkg:")):
+    if note.startswith(("reseller_app:", "res_cap:", "res_pkg:")) or is_plan_change(note):
         return
     # Prefer already-loaded relationships; never trigger async lazy-load (xd2s).
     user = order.__dict__.get("user")
@@ -1528,7 +1529,9 @@ async def reserve_loyalty_discount(
     order_rid = int(order.reseller_id) if order.reseller_id else None
     if ent_rid != order_rid:
         raise ValueError("این تخفیف برای این فروشگاه نیست")
-    if ent.status == "reserved" and ent.reserved_order_id == int(order.id):
+    # None: a plan reservation takes the coupon before its order exists (service_reservation_discounts).
+    order_id = int(order.id) if order.id is not None else None
+    if ent.status == "reserved" and order_id is not None and ent.reserved_order_id == order_id:
         return int(ent.discount_amount or 0), ent.code
     if ent.status != "available":
         raise ValueError("این تخفیف قبلاً استفاده شده")
@@ -1552,7 +1555,7 @@ async def reserve_loyalty_discount(
         )
         .values(
             status="reserved",
-            reserved_order_id=int(order.id),
+            reserved_order_id=order_id,
             reserved_at=datetime.now(timezone.utc),
             original_amount=int(base_amount),
             discount_amount=int(discount),
@@ -1579,8 +1582,25 @@ async def release_loyalty_discount_for_order(session: AsyncSession, order: Order
             )
         )
     ).scalar_one_or_none()
-    if not ent:
-        return
+    if ent:
+        await _return_coupon(session, ent)
+
+
+async def release_loyalty_hold(session: AsyncSession, *, code: str, user_id: int) -> None:
+    """Return the coupon a refunded plan reservation held without an order."""
+    ent = await session.scalar(
+        select(LoyaltyDiscountEntitlement).where(
+            LoyaltyDiscountEntitlement.code == code,
+            LoyaltyDiscountEntitlement.user_id == int(user_id),
+            LoyaltyDiscountEntitlement.status == "reserved",
+            LoyaltyDiscountEntitlement.reserved_order_id.is_(None),
+        )
+    )
+    if ent:
+        await _return_coupon(session, ent)
+
+
+async def _return_coupon(session: AsyncSession, ent: LoyaltyDiscountEntitlement) -> None:
     if _entitlement_expired(ent):
         ent.status = "void"
     else:

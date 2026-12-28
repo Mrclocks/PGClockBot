@@ -13,9 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, ResellerProfile, ShopStaffAction
-from app.services import maintenance
+from app.services import assistant_settings, maintenance
 from app.services.updates import local_version
 from app.services import users as users_service
+from app.services.users import set_setting
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 
@@ -65,11 +66,11 @@ class MaintenancePageTests(MaintenanceHarness):
         self.assertIn('data-confirm-title="پاک کردن کش‌ها"', page)
         self.assertIn('href="/tools/maintenance"', (await self.call(OWNER_SESSION, "GET", "/tools")).text)
 
-    async def test_the_repair_dialog_shows_the_current_version_large(self) -> None:
+    async def test_the_repair_dialog_names_the_version_it_installs_again(self) -> None:
         with patch.object(maintenance, "get_reseller_bot_manager", return_value=SimpleNamespace(running_count=lambda: 0)):
             page = (await self.call(OWNER_SESSION, "GET", "/tools/maintenance")).text
         dialog = page[page.index('id="modal-repair"'):]
-        version = re.search(r'<div class="upd-ver">\s*<small[^>]*>نسخهٔ فعلی</small>\s*<strong>v([^<]+)</strong>', dialog)
+        version = re.search(r'نسخهٔ <bdi dir="ltr">v([^<]+)</bdi> دوباره نصب می‌شود', dialog)
         self.assertIsNotNone(version)
         self.assertEqual(version.group(1), local_version())
 
@@ -95,6 +96,16 @@ class ClearCachesTests(MaintenanceHarness):
         self.assertEqual(users_service._SETTINGS_CACHE, {})
         self.assertEqual(await self.actions(), ["پاک کردن کش‌های پنل"])
 
+    async def test_clearing_makes_the_next_page_read_the_assistant_switch_again(self) -> None:
+        self.addCleanup(assistant_settings.invalidate_cache)
+        async with self.Session() as session:
+            assistant_settings.invalidate_cache()
+            self.assertFalse(await assistant_settings.button_visible(session))
+            await set_setting(session, assistant_settings.ENABLED_KEY, "1")
+            await session.commit()
+            maintenance.clear_caches()
+            self.assertTrue(await assistant_settings.button_visible(session))
+
     async def test_a_post_without_the_csrf_token_clears_nothing(self) -> None:
         users_service._SETTINGS_CACHE[0] = (0.0, {"k": "v"})
         self.addCleanup(users_service._SETTINGS_CACHE.clear)
@@ -108,6 +119,25 @@ class ClearCachesTests(MaintenanceHarness):
         with patch.object(maintenance, "CACHE_CLEARERS", (broken, cleared)):
             self.assertEqual(maintenance.clear_caches(), 1)
         cleared.assert_called_once_with()
+
+
+class RepairOnUpdatePageTests(MaintenanceHarness):
+    async def page(self, status: dict) -> str:
+        context = {"update_info": {"update_available": False, "remote_version": "1.0.0", "checked": True}, "status": status,
+                   "local_version": "1.0.0", "changelog": {}}
+        with patch("app.services.panel_update.update_page_context", AsyncMock(return_value=context)):
+            response = await self.call(OWNER_SESSION, "GET", "/settings?tab=update")
+        self.assertEqual(response.status_code, 200)
+        return response.text
+
+    async def test_the_update_page_offers_the_same_repair_and_not_while_an_update_runs(self) -> None:
+        idle = await self.page({"state": "idle"})
+        self.assertIn(f'action="{maintenance.REPAIR_PATH}"', idle)
+        self.assertIn('data-confirm-phrase="تعمیر"', idle)
+        self.assertIn('id="modal-repair"', idle)
+        self.assertIn('href="/panel-settings" aria-label="بازگشت به تنظیمات"', idle)
+        self.assertIn('id="modal-repair"', await self.page({"state": "error", "message": "x"}), "a failed install can be repaired")
+        self.assertNotIn('id="modal-repair"', await self.page({"state": "running", "percent": 5, "step_key": "fetch"}))
 
 
 class ReconnectTests(MaintenanceHarness):

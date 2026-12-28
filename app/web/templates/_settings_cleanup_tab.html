@@ -26,12 +26,12 @@
         <strong><bdi dir="ltr">{{ purge.last_run.at | datetime }}</bdi></strong>
         <span>{{ purge.last_run.kind }} · {{ purge.last_run.orders | num }} سفارش · {{ purge.last_run.payments | num }} پرداخت</span>
         {% else %}
-        <strong>—</strong>
-        <span>هنوز اجرا نشده</span>
+        <strong>اجرا نشده</strong>
+        <span>هنوز چیزی حذف نشده</span>
         {% endif %}
       </div>
     </div>
-    <div class="cleanup-run-actions">
+    <div class="actions">
       <form method="post" action="{{ purge.run_action }}"
             data-confirm="{{ purge.ready.orders | num }} سفارش و {{ purge.ready.payments | num }} پرداخت برای همیشه از پایگاه داده حذف شوند؟ این کار برگشت‌ناپذیر است."
             data-confirm-title="حذف از پایگاه داده" data-confirm-label="حذف کامل" data-confirm-danger="1">
@@ -55,10 +55,10 @@
             <span class="ui-switch-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="form-field">مهلت پرداخت (ساعت)
-          <input name="expiry_hours" type="number" min="{{ purge.expiry.min_hours }}" max="{{ purge.expiry.max_hours }}"
+        <label class="form-field">مهلت پرداخت
+          <span class="ds-unit"><input name="expiry_hours" type="number" min="{{ purge.expiry.min_hours }}" max="{{ purge.expiry.max_hours }}"
                  value="{{ purge.expiry.hours }}" required dir="ltr" inputmode="numeric"
-                 aria-label="مهلت پرداخت سفارش به ساعت" />
+                 aria-label="مهلت پرداخت سفارش به ساعت" /><span class="ds-unit-label">ساعت</span></span>
         </label>
       </div>
     </div>
@@ -71,10 +71,10 @@
       <p class="muted update-card-caption">وضعیت‌های روشن برای همیشه حذف می‌شوند. سرویس مشتری دست نمی‌خورد.</p>
       {% for section in purge.sections %}
       <h3 class="order-purge-title">{{ section.title }}</h3>
-      <div class="order-purge-tags" role="group" aria-label="{{ section.title }}">
+      <div class="ds-rows" role="group" aria-label="{{ section.title }}">
         {% for row in section.rows %}
         {% set tag = row.tag %}
-        <label class="ui-switch-row order-purge-tag">
+        <label class="ui-switch-row">
           <span class="ui-switch-copy">
             <strong>{{ tag.label }}</strong>
             {% if tag.hint %}<small>{{ tag.hint }}</small>{% endif %}
@@ -105,10 +105,10 @@
             <span class="ui-switch-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="form-field">مهلت (روز)
-          <input name="days" type="number" min="{{ purge.min_days }}" max="{{ purge.max_days }}"
+        <label class="form-field">مهلت
+          <span class="ds-unit"><input name="days" type="number" min="{{ purge.min_days }}" max="{{ purge.max_days }}"
                  value="{{ purge.days }}" required dir="ltr" inputmode="numeric"
-                 aria-label="مهلت حذف از پایگاه به روز" />
+                 aria-label="مهلت حذف از پایگاه به روز" /><span class="ds-unit-label">روز</span></span>
         </label>
       </div>
     </div>

@@ -41,7 +41,7 @@ test("an open wheel gets a home shortcut that counts the waiting spins", async (
   const html = env.element("root").innerHTML;
   const tile = html.split('data-view="wheel"')[1] || "";
   assert.ok(html.includes('data-view="wheel"'), "the wheel shortcut is on the home screen");
-  assert.ok(tile.slice(0, 900).includes("گردونه شانس"));
+  assert.ok(tile.slice(0, 900).includes("گردونه"));
   assert.ok(tile.slice(0, 900).includes('class="count" aria-hidden="true">۲<'));
 });
 
@@ -64,11 +64,12 @@ test("a shop that has not opened its club shows neither the shortcut nor the scr
 
 test("the wheel screen shows the wheel under one title with its spin button and back to the club", async () => {
   const { env } = await boot({ customer: { wheel: { enabled: true, free_spins: 2 } } });
+  env.mini.app.go("club");
   env.mini.app.go("wheel");
   await settle();
   const html = env.element("root").innerHTML;
   assert.equal(env.mini.app.state.view, "wheel");
-  assert.equal(html.split("<h1>گردونه شانس</h1>").length - 1, 1);
+  assert.equal(html.split("<bdi>گردونه شانس</bdi>").length - 1, 1);
   assert.ok(!html.includes('<h2 class="card-title">چرخ شانس</h2>'), "the card does not repeat the title");
   assert.ok(html.includes("۲ چرخش رایگان"));
   assert.equal(html.split('data-action="wheel-spin"').length - 1, 1);

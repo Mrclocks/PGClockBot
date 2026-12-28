@@ -30,6 +30,8 @@ from app.services.menu_rows import catalog_columns
 from app.services.plan_panel_groups import plan_has_pg_link
 from app.config import get_settings
 from app.db.models import Plan, Role
+from app.services.main_menu_items import SHOW_SHOP_SETTING, with_shop_item
+from app.services.shop_menu_order import CHILD_ITEM, SHOW_CHILD_SETTING
 from app.services.support_contacts import (
     active_support_contacts,
     parse_support_contacts,
@@ -63,6 +65,8 @@ DEFAULT_MENU_ORDER = [
     "loyalty",
     "reseller_apply",
 ]
+# A shop's own bot can also sell its panels to customers.
+SHOP_MENU_ORDER = [*DEFAULT_MENU_ORDER, CHILD_ITEM]
 # Items active on a fresh install. The connection status and trial buttons stay in the catalog (the
 # web menu editor offers them from «مخزن») but are off until added; choosing the keyboard in the
 # trial plan settings adds the trial button.
@@ -289,15 +293,13 @@ def _menu_order(ui: dict | None) -> list[str]:
             continue
         migrated.append(p)
     parts = migrated
-    known = set(DEFAULT_MENU_ORDER)
+    known = set(SHOP_MENU_ORDER)
     ordered = [p for p in parts if p in known and p not in REMOVED_MENU_KEYS]
-    # shop always present
-    if "shop" not in ordered:
-        ordered.insert(0, "shop")
-    return ordered
+    return with_shop_item(ordered, _t(ui, SHOW_SHOP_SETTING))
 
 
 MENU_SHOW_KEYS = (
+    "shop",
     "wallet",
     "support",
     "loyalty",
@@ -328,7 +330,7 @@ def default_menu_layout_settings(*, for_shop: bool) -> dict[str, str]:
         "show_miniapp": "0",
     }
     if for_shop:
-        payload["show_reseller_apply"] = "0"
+        payload |= {"show_reseller_apply": "0", SHOW_CHILD_SETTING: "1"}
     return payload
 
 
@@ -808,6 +810,13 @@ def _plan_row_style(
     )
 
 
+def plan_color(ui: dict | None, plan: object, categories: dict[int, object] | None) -> str | None:
+    """Color of a plan's button in any list of plans: the plan's own, its category's, or the plan default."""
+    cid = getattr(plan, "category_id", None)
+    category = (categories or {}).get(int(cid)) if cid is not None else None
+    return _plan_row_style(ui, plan, category=category)
+
+
 def _category_button_label(cat: object) -> str:
     """Plain category name — never force a 📁 prefix (premium icon is separate)."""
     name = (getattr(cat, "name", None) or "").strip()
@@ -1091,6 +1100,37 @@ REPLY_ACTION_ADM_PLAN_CUSTOM = "adm_plan_custom"
 REPLY_ACTION_ADM_PLAN_TRIAL = "adm_plan_trial"
 
 
+def category_buttons(
+    ui: dict | None, categories: Sequence[object], *, prefix: str, include_uncategorized: bool
+) -> list[InlineKeyboardButton]:
+    """The categories of any plan list, each with its own colour and icon, and «سایر» for plans without one."""
+    buttons = [
+        _ikb(
+            _category_button_label(cat),
+            callback_data=f"{prefix}{int(cat.id)}",
+            style=resolve_category_button_style(ui, cat),
+            icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None),
+        )
+        for cat in categories
+    ]
+    if include_uncategorized:
+        buttons.append(_ikb("سایر", callback_data=f"{prefix}none", style=_style(ui, "shop_kind_fixed", fallback="primary")))
+    return buttons
+
+
+def category_rows(
+    ui: dict | None, categories: Sequence[object], *, prefix: str, include_uncategorized: bool
+) -> list[list[InlineKeyboardButton]]:
+    """``category_buttons`` in the rows of the shop's first step."""
+    buttons = category_buttons(ui, categories, prefix=prefix, include_uncategorized=include_uncategorized)
+    return _catalog_rows(buttons, ui, "c.shop", auto=lambda items: chunk_buttons(items, cols=2))
+
+
+def plan_rows(buttons: list[InlineKeyboardButton], ui: dict | None) -> list[list[InlineKeyboardButton]]:
+    """Plan buttons in the rows of the shop's plan lists."""
+    return _catalog_rows(buttons, ui, "c.shop.plans", auto=_pack_by_label_width)
+
+
 @editable_screen("c.shop")
 def shop_kind_keyboard(
     ui: dict | None = None,
@@ -1126,27 +1166,11 @@ def shop_kind_keyboard(
     cats = list(categories or [])
     # A category may sell only a custom plan, so the categories show even without fixed plans.
     if cats:
-        for cat in cats:
-            rows.append(
-                [
-                    _ikb(
-                        _category_button_label(cat),
-                        callback_data=f"shop:cat:{int(cat.id)}",
-                        style=resolve_category_button_style(ui, cat),
-                        icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None),
-                    )
-                ]
+        rows.extend(
+            [button] for button in category_buttons(
+                ui, cats, prefix="shop:cat:", include_uncategorized=include_uncategorized
             )
-        if include_uncategorized:
-            rows.append(
-                [
-                    _ikb(
-                        "سایر",
-                        callback_data="shop:cat:none",
-                        style=_style(ui, "shop_kind_fixed", fallback="primary"),
-                    )
-                ]
-            )
+        )
     elif fixed_on:
         rows.append(
             [
@@ -1215,14 +1239,14 @@ def admin_plan_kind_keyboard(
         rows = [
             [
                 _ikb(
-                    "اشتراک ثابت",
+                    "پلن ثابت",
                     callback_data="adm:plans:kind:resellers:fixed",
                     style=_style(ui, "plan_res_fixed", fallback="primary"),
                 )
             ],
             [
                 _ikb(
-                    "اشتراک PAYG",
+                    "پلن مصرفی",
                     callback_data="adm:plans:kind:resellers:payg",
                     style=_style(ui, "plan_res_payg", fallback="primary"),
                 )
@@ -1349,7 +1373,7 @@ def plans_keyboard(
                 )
             ]
         )
-    rows = _catalog_rows([row[0] for row in rows], ui, "c.shop.plans", auto=_pack_by_label_width)
+    rows = plan_rows([row[0] for row in rows], ui)
     rows = [*(leading_rows or []), *rows, *(extra_rows or [])]
     if not rows and empty_row:
         rows = [
@@ -1386,7 +1410,9 @@ def wholesale_plans_keyboard(
             _ikb(
                 f"{p.name} — {sale_price(p):,} ت".replace(",", "٬"),
                 callback_data=f"shop:wholesale:plan:{p.id}",
-                style=_plan_row_style(ui, p, kind="wholesale"),
+                style=_plan_row_style(
+                    ui, p, kind="wholesale", category=(categories or {}).get(getattr(p, "category_id", None))
+                ),
                 icon_custom_emoji_id=category_icon_for(p, categories),
             )
             for p in plans
@@ -1671,26 +1697,22 @@ def service_actions(service_id: int, ui: dict | None = None) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=[])
 
 
-def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> InlineKeyboardMarkup:
-    """URL contact rows only — ticket/back live on support_reply_keyboard."""
+def support_contact_rows(contacts: list[dict], ui: dict | None = None) -> list[list[InlineKeyboardButton]]:
+    """«گفتگو با …» rows of the support screen, each in its contact's own color and icon."""
     from app.services.button_styles import resolve_support_contact_style
 
-    buttons: list[InlineKeyboardButton] = []
-    for c in contacts:
-        url = support_chat_url(c.get("telegram") or "")
-        title = str(c.get("title") or "پشتیبان")
-        if url:
-            style = resolve_support_contact_style(ui, c)
-            icon = icon_kwargs(c)
-            # A premium icon replaces the default 💬 prefix.
-            text = title if icon else f"💬 {title}"
-            kwargs: dict = {"text": text[:64], "url": url, **icon}
-            if style:
-                kwargs["style"] = style
-            buttons.append(InlineKeyboardButton(**kwargs))
-    return InlineKeyboardMarkup(
-        inline_keyboard=chunk_buttons(buttons[:LIST_BUTTON_CAP], cols=2)
-    )
+    rows: list[list[InlineKeyboardButton]] = []
+    for contact in contacts:
+        url = support_chat_url(contact.get("telegram") or "")
+        if not url:
+            continue
+        icon = icon_kwargs(contact)
+        label = f"گفتگو با {contact.get('title') or 'پشتیبان'}"
+        text = label if icon else f"💬 {label}"
+        rows.append([
+            InlineKeyboardButton(text=text[:64], url=url, style=resolve_support_contact_style(ui, contact), **icon)
+        ])
+    return rows
 
 
 def admin_home(ui: dict | None = None) -> InlineKeyboardMarkup:
@@ -1874,13 +1896,13 @@ def admin_plans_add_type_keyboard(audience: str, ui: dict | None = None) -> Inli
             [
                 [
                     InlineKeyboardButton(
-                        text="اشتراک ثابت",
+                        text="پلن ثابت",
                         callback_data="adm:plans:add:resellers:fixed",
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="اشتراک PAYG",
+                        text="پلن مصرفی",
                         callback_data="adm:plans:add:resellers:payg",
                     )
                 ],
@@ -2070,16 +2092,20 @@ def admin_reseller_actions(
     has_shop_services: bool = False,
     color_tag: str | None = None,
     oversell: bool | None = None,
-    children: bool | None = None,
     pg_access: bool = False,
     child_principal_id: int | None = None,
+    own_prices: bool = False,
+    has_package: bool = False,
+    is_payg: bool = False,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
     ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
-    ``children`` is the switch for creating sub-representatives; None hides it as well.
     ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
     ``child_principal_id`` marks a sub-representative and opens its volume screen.
+    ``own_prices`` opens the PAYG prices the owner may set for this shop alone.
+    ``has_package`` opens the change to another package, for one that buys a package from the platform.
+    ``is_payg`` opens the usage report of one that pays by use.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2119,6 +2145,12 @@ def admin_reseller_actions(
             )
         ],
     ]
+    if has_package:
+        rows.append([InlineKeyboardButton(text="🔄 تغییر پلن", callback_data=f"rpc:l:{int(user_id)}")])
+    if is_payg:
+        rows.append([InlineKeyboardButton(text="📊 گزارش مصرف", callback_data=f"adm:resellers:usage:{user_id}")])
+    if own_prices:
+        rows.append([InlineKeyboardButton(text="💱 نرخ اختصاصی", callback_data=f"adm:resellers:rate:{user_id}")])
     if oversell is not None:
         rows.append(
             [
@@ -2128,14 +2160,9 @@ def admin_reseller_actions(
                 )
             ]
         )
-    if children is not None:
-        rows.append([InlineKeyboardButton(
-            text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}",
-            callback_data=f"adm:resellers:kids:{user_id}",
-        )])
     if child_principal_id is not None:
         rows.append([InlineKeyboardButton(
-            text="📦 حجم، کاربر و گروه زیرنماینده", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"
+            text="📦 حجم، کاربر و گروه زیرمجموعه", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"
         )])
     if pg_access:
         rows.append([InlineKeyboardButton(text="🔐 دسترسی پاسارگارد", callback_data=f"adm:resellers:pga:{user_id}")])
@@ -2467,6 +2494,7 @@ def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardM
     ids = f"{user_id}:{service_id}"
     actions = [
         InlineKeyboardButton(text="🔄 تمدید با پلن فعلی", callback_data=f"adm:users:svcrenew:{ids}"),
+        InlineKeyboardButton(text="🔀 تغییر پلن", callback_data=f"spc:a:l:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"adm:users:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),
     ]
@@ -2665,11 +2693,13 @@ def reseller_app_review(
     *,
     allow_approve: bool = True,
     user_id: int | None = None,
+    own_prices: bool = False,
 ) -> InlineKeyboardMarkup:
     """Message-scoped approve/reject (notifications). No nav chrome.
 
     ``allow_approve=False`` for unpaid (pending_payment) apps — reject only.
     Optional ``user_id`` adds a platform customer-card button under the review row.
+    ``own_prices`` adds approving with the applicant's own PAYG prices, for a usage package.
     """
     row: list[InlineKeyboardButton] = []
     if allow_approve:
@@ -2688,6 +2718,8 @@ def reseller_app_review(
         )
     )
     rows: list[list[InlineKeyboardButton]] = [row]
+    if allow_approve and own_prices:
+        rows.append([_ikb("💱 تأیید با نرخ اختصاصی", callback_data=f"adm:resapp:rate:{app_id}")])
     if user_id:
         rows.append(
             [

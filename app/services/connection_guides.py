@@ -28,6 +28,7 @@ from app.services.guide_media import (
     parse_media,
     stored_files,
 )
+from app.services.numbers import to_fa_digits
 from app.services.users import get_setting, set_setting
 
 SETTING_KEY = "connection_guides"
@@ -264,7 +265,7 @@ async def add_guide_media(
     items, guide = await _load_guide(session, guide_id, reseller_id=reseller_id)
     media = list(guide.get("media") or [])
     if len(media) >= MAX_MEDIA_PER_GUIDE:
-        raise GuideMediaError(f"هر آموزش حداکثر {MAX_MEDIA_PER_GUIDE} فایل دارد.")
+        raise GuideMediaError(f"هر آموزش حداکثر {to_fa_digits(MAX_MEDIA_PER_GUIDE)} فایل دارد.")
     entry: dict[str, Any] = {"id": new_media_id(), "kind": kind}
     if file_name:
         entry["file"] = file_name
@@ -348,7 +349,7 @@ async def create_guide(
 ) -> dict[str, Any]:
     items = await _load_items(session, reseller_id=reseller_id)
     if len(items) >= MAX_GUIDES:
-        raise GuideMediaError(f"حداکثر {MAX_GUIDES} آموزش می‌توانید داشته باشید.")
+        raise GuideMediaError(f"حداکثر {to_fa_digits(MAX_GUIDES)} آموزش می‌توانید داشته باشید.")
     if not _sanitize_title(title):
         raise GuideMediaError("تیتر آموزش را بفرستید.")
     guide = {
@@ -416,7 +417,7 @@ async def add_guide_link(
     guide = _find(items, guide_id)
     links = list(guide.get("links") or [])
     if len(links) >= MAX_LINKS_PER_GUIDE:
-        raise GuideMediaError(f"هر آموزش حداکثر {MAX_LINKS_PER_GUIDE} لینک دارد.")
+        raise GuideMediaError(f"هر آموزش حداکثر {to_fa_digits(MAX_LINKS_PER_GUIDE)} لینک دارد.")
     guide["links"] = [*links, normalize_link(label, url, icon=icon_custom_emoji_id)]
     saved = await save_connection_guides(session, items, reseller_id=reseller_id)
     return _find(saved, guide_id)

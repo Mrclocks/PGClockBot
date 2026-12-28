@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.services.button_styles import BUTTON_STYLE_CATALOG, STYLE_OPTIONS, colors_page_grouped_sections
+from app.services.button_styles import BUTTON_STYLE_CATALOG, SHOP_ONLY_STYLES, STYLE_OPTIONS, colors_page_grouped_sections
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
 from tests.postgres_support import scoped_sync_engine
@@ -50,6 +50,14 @@ class StoredColorReadTests(unittest.TestCase):
 
 
 class OwnerColorsPageTests(unittest.TestCase):
+    def test_a_colour_is_offered_only_for_a_button_the_bot_still_has(self) -> None:
+        offered = {item["id"] for item in BUTTON_STYLE_CATALOG}
+        self.assertFalse(offered & {"svc_qr_delete", "adm_plans_view"})
+
+    def test_a_colour_stored_for_a_removed_button_does_no_harm(self) -> None:
+        stored = {"btn_style_svc_qr_delete": "danger", "btn_style_adm_plans_view": "primary"}
+        self.assertEqual(refresh_retired_defaults(stored, DEFAULT_SETTINGS), stored)
+
     def test_each_colour_field_appears_once_on_the_owner_page(self) -> None:
         keys = [
             item["key"]
@@ -59,12 +67,12 @@ class OwnerColorsPageTests(unittest.TestCase):
         ]
         duplicated = sorted({key for key in keys if keys.count(key) > 1})
         self.assertEqual(duplicated, [])
-        self.assertEqual(set(keys), {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG})
+        self.assertEqual(set(keys), {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG if item["id"] not in SHOP_ONLY_STYLES})
 
 
 class ColorSaveRoundTripTests(CustomServiceNameHarness):
     async def test_owner_keeps_blue_on_the_buttons_that_used_to_be_blue_by_default(self) -> None:
-        keys = ("btn_style_adm_res_add", "btn_style_adm_command_center", "btn_style_adm_plans_view")
+        keys = ("btn_style_adm_res_add", "btn_style_adm_command_center", "btn_style_adm_plans_aud_users")
         response = await self.form(OWNER_SESSION, "/settings?tab=colors", {f"s_{key}": "primary" for key in keys})
         self.assertEqual(response.status_code, 303)
         stored = await self.stored(None)
@@ -153,7 +161,10 @@ class ColorDefaultsMigrationTests(unittest.TestCase):
             self.assertEqual((self._platform(conn), self._shops(conn)), before)
 
     def test_every_moved_key_lands_on_the_current_catalog_default(self) -> None:
-        for key, (old, new) in self.module.COLOR_MOVES.items():
+        # The buttons of these are gone, and their colours with them.
+        gone = {"btn_style_adm_plans_view", "btn_style_res_stats"}
+        moves = {key: move for key, move in self.module.COLOR_MOVES.items() if key not in gone}
+        for key, (old, new) in moves.items():
             with self.subTest(key=key):
                 self.assertEqual(DEFAULT_SETTINGS[key], new)
                 self.assertNotEqual(old, new)

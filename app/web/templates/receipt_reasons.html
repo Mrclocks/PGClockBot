@@ -52,7 +52,7 @@
 {% block title %}دلیل‌های رد رسید{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'دلیل‌های رد رسید', help='trust', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
+{% call(slot) page_header('payments', 'دلیل‌های رد رسید', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
   {%- if slot == 'primary' and can_add %}
   <button type="button" class="btn" data-modal-open="modal-reason-new">{{ act_label('دلیل جدید') }}</button>
   {%- endif %}

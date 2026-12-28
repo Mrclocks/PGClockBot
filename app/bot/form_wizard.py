@@ -35,7 +35,7 @@ from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
-from app.services.bot_setting_values import parse_bounded_int
+from app.services.numbers import parse_bounded_int
 from app.services.numbers import to_fa_digits
 from app.services.user_errors import domain_error_text
 
@@ -110,6 +110,8 @@ class Wizard:
     intro: str = ""
     # More text for the first question, read when the form opens (what is free now); empty when unknown.
     load_intro: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[str]] | None = None
+    # Values the steps read (and ``when`` skips by), worked out when the form opens, whichever button opened it.
+    load_initial: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[dict[str, Any]]] | None = None
     labels: dict[str, Callable[[Any], str]] = field(default_factory=dict)
     # More text above «ثبت», read when every question is answered (the price); it may add to the values.
     load_summary: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[str]] | None = None
@@ -244,7 +246,9 @@ async def _ask(
             for position, option in enumerate(options)
         ]
         extra = InlineKeyboardMarkup(inline_keyboard=kb.pack_long_list(buttons)) if buttons else None
-    intro = await _intro(session, wizard, actor, values) if index == _next_step(wizard, {}, 0) else ""
+    answered = {step.field for step in wizard.steps}
+    is_first = index == _next_step(wizard, {key: value for key, value in values.items() if key not in answered}, 0)
+    intro = await _intro(session, wizard, actor, values) if is_first else ""
     prompt = f"📝 <b>{html.escape(wizard.title)}</b>\n{intro}{html.escape(step.prompt)}"
     if step.is_choice and extra is None:
         prompt += f"\n\n{NOTHING_TO_PICK}"
@@ -298,6 +302,8 @@ async def start_wizard(
 ) -> None:
     """Open the first question; ``initial`` presets values the steps can read (and ``when`` can skip)."""
     values = {**(initial or {}), REQUEST_KEY: secrets.token_hex(16)}
+    if wizard.load_initial is not None:
+        values |= await wizard.load_initial(session, actor, values)
     await _advance(callback, state, session, wizard=wizard, actor=actor, values=values, after=0)
 
 

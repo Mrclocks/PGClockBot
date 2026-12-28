@@ -204,8 +204,7 @@ class ShopRoleAccessTests(PgRoleCase):
     async def test_a_shop_never_reaches_the_roles(self) -> None:
         self.use_role({"admins": {"read": True, "update": True}, "admin_roles": {"read": True, "create": True, "update": True}})
         for path in (ROLES, f"{ROLES}/new", EDIT):
-            self.assertEqual((await self.get(path)).status_code, 303, path)
+            self.assertEqual((await self.get(path)).status_code, 403, path)
         for path in (ROLES, EDIT, f"{ROLES}/5/delete"):
             answer = await self.post(path, {"name": "x", "reason": "cleanup"})
-            self.assertEqual(answer.status_code, 303)
-            self.assertNotIn(ROLES, answer.headers["location"])
+            self.assertEqual(answer.status_code, 403, path)

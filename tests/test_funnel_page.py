@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from app.api.funnel_pages import register_funnel_pages
 from app.services.funnel_access import funnel_shop_scope
+from app.services.funnel_metrics import biggest_drop, funnel_steps
 
 OWNER = {
     "role": "admin",
@@ -50,6 +51,19 @@ class FunnelScopeTests(unittest.TestCase):
         staff.update({"is_owner": True, "web_owner": True})
         with self.assertRaises(PermissionError):
             funnel_shop_scope(staff)
+
+
+class FunnelStepTests(unittest.TestCase):
+    def test_bars_are_measured_by_the_widest_step_and_the_worst_drop_is_named(self) -> None:
+        steps = funnel_steps({"shop_open": 0, "plan_view": 80, "pay_start": 100, "receipt": 40, "delivered": 33})
+        self.assertEqual([step.share for step in steps], [0, 80, 100, 40, 33])
+        drop = biggest_drop(steps)
+        self.assertEqual((drop.before, drop.after, drop.lost), ("رفت برای پرداخت", "رسید فرستاد", 60))
+
+    def test_an_empty_shop_has_no_drop(self) -> None:
+        steps = funnel_steps({})
+        self.assertEqual({step.share for step in steps}, {0})
+        self.assertIsNone(biggest_drop(steps))
 
 
 class FunnelPageTests(unittest.IsolatedAsyncioTestCase):

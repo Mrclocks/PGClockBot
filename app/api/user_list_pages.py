@@ -17,18 +17,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.user_pages import redirect_to_opener
 from app.db.models import BotUser, Role
-from app.services.service_hold_access import may_hold_services
+from app.services.account_block import set_account_block
+from app.services.service_holds import count_held_services
 from app.services.account_hold_actions import customer_hold_rows
-from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
 from app.services.color_tags import color_tag_meta
 from app.services.customer_marks import marks_for
 from app.services.customer_row import CustomerRow, customer_row, person_marks
 from app.services.customer_trust import trust_for_staff
 from app.services.list_query import normalize_search_q, parse_record_id
-from app.services.new_shop_children import choice_from_form
+from app.api.shop_payg_price_pages import first_prices_from_form
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
+from app.services.shop_scope import ShopScopeError
+from app.services.shop_closing import assert_may_close, handed_over_note, with_note
+from app.services.shop_closing_errors import ShopNotClosed
 from app.services.users_ops import UserOpsRow
 
 logger = logging.getLogger(__name__)
@@ -69,7 +72,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         session: AsyncSession = Depends(get_db),
     ):
         from app.services.platform_identity import is_explicit_owner_staff
-        from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
+        from app.services.shop_scope import resolve_shop_scope_id
         from app.api.user_link_search_pages import link_search_redirect
         from app.services.bot_user_admin import customer_service_actions
         from app.services.subscription_lookup import link_token
@@ -145,7 +148,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
                 "can_manage_users": is_explicit_owner_staff(staff),
-                "can_hold_services": may_hold_services(staff),
+                "held_services": await count_held_services(session, staff),
                 # Shop scope ∧ PasarGuard users.* ACL (same axis as /pg/users).
                 "can_pg_create": bool(pg_acts.get("create")),
                 "can_pg_update": bool(pg_acts.get("update")),
@@ -173,7 +176,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_msg("/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+        from app.services.shop_scope import assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
@@ -210,7 +213,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     web_permissions=perms,
                     bot_permissions=perms,
                     panel_base_url=await get_reseller_panel_base_url(session),
-                    may_create_children=choice_from_form(form, staff),
+                    first_prices=first_prices_from_form(form, plan, staff),
                 )
             except Exception as e:
                 return redirect_msg("/users", err=user_safe_error(e, fallback="تغییر نقش ناموفق بود"))
@@ -242,11 +245,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         else:
             # Demoting a reseller must tear down profile / PG admin / shop bot
             if user.role == Role.RESELLER.value and role != Role.RESELLER.value:
-                from app.services.resellers import (
-                    PanelAdminNotRemoved,
-                    notify_reseller_revoked,
-                    revoke_reseller,
-                )
+                from app.services.resellers import notify_reseller_revoked, revoke_reseller
 
                 try:
                     info = await revoke_reseller(
@@ -255,8 +254,8 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                         delete_pg_admin=True,
                         reason=reason,
                     )
-                except PanelAdminNotRemoved as e:
-                    # The shop and its role stay as they are while its admin is still in PasarGuard.
+                except ShopNotClosed as e:
+                    # The shop and its role stay as they are.
                     return redirect_msg("/users", err=str(e))
                 except ValueError:
                     user.role = role
@@ -299,34 +298,18 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.notifications import actor_label_from_staff, notify_account_edit
-        from app.services.users import is_protected_admin
-
         form = await request.form()
-        reason = str(form.get("reason") or "").strip()
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
-
         try:
-            assert_bot_user_in_scope(staff, user)
-        except ShopScopeError as e:
-            return redirect_to_opener(form, "/users", err=e.message)
-        if is_protected_admin(user):
-            return redirect_to_opener(form, "/users", err="مسدود کردن ادمین مجاز نیست")
-        will_block = not user.is_blocked
-        if not will_block and await customer_hold_open(session, int(user.id), None):
-            return redirect_to_opener(form, "/users", err=UNBLOCK_REFUSAL)
-        user.is_blocked = will_block
-        await session.commit()
-        await notify_account_edit(
-            session,
-            user=user,
-            event="block" if will_block else "unblock",
-            reason=reason or None,
-            actor=actor_label_from_staff(staff),
-        )
+            await set_account_block(
+                session, staff, user, blocked=not user.is_blocked, reason=str(form.get("reason") or "")
+            )
+        except ShopScopeError as exc:
+            return redirect_to_opener(form, "/users", err=exc.message)
+        except (PermissionError, ValueError) as exc:
+            return redirect_to_opener(form, "/users", err=str(exc))
         return redirect_to_opener(form, "/users", ok="وضعیت مسدودی تغییر کرد")
 
     @app.post("/users/{user_id}/delete")
@@ -365,20 +348,21 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         user = await session.get(BotUser, user_id)
         if not user:
             return redirect_to_opener(form, "/users", err="کاربر یافت نشد")
-        from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+        from app.services.shop_scope import assert_bot_user_in_scope
 
         try:
             assert_bot_user_in_scope(staff, user)
         except ShopScopeError as e:
             return redirect_to_opener(form, "/users", err=e.message)
-        await notify_account_edit(
-            session,
-            user=user,
-            event="user_delete",
-            reason=reason,
-            actor=actor_label_from_staff(staff),
-        )
         try:
+            await assert_may_close(session, user_id)
+            await notify_account_edit(
+                session,
+                user=user,
+                event="user_delete",
+                reason=reason,
+                actor=actor_label_from_staff(staff),
+            )
             info = await delete_bot_user(
                 session,
                 user_id,
@@ -389,4 +373,4 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
         except Exception as e:
             return redirect_to_opener(form, "/users", err=friendly_user_delete_error(e))
         label = info.get("name") or info.get("telegram_id")
-        return redirect_to_opener(form, "/users", ok=f"کاربر {label} حذف شد")
+        return redirect_to_opener(form, "/users", ok=with_note(f"کاربر {label} حذف شد", handed_over_note(info)))

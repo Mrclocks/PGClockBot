@@ -23,8 +23,11 @@ from app.services.org_principals import (
 from app.services.org_scope import visible_principal_ids
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_creation import ChildProvisionError
+from app.services.representative_permissions import first_permissions
 from app.services.representative_rights import staff_may_manage_children
-from app.services.resellers import DEFAULT_FEATURE_PERMS
+from app.services.shop_payg_prices import drop_own_prices
+
+HAS_A_SHOP = "این شخص همین حالا نماینده یا ادمین است و نمی‌تواند زیرمجموعه شود"
 
 
 class RepresentativeUnifyError(Exception):
@@ -68,7 +71,7 @@ def assert_staff_can_manage_representatives(staff: Mapping[str, Any] | None) -> 
         raise RepresentativeUnifyError("احراز هویت نشده", code="unauthenticated")
     if staff_is_sub_representative(staff):
         raise RepresentativeUnifyError(
-            "زیرنماینده نمی‌تواند نماینده بسازد",
+            "زیرمجموعه نمی‌تواند زیرمجموعه بسازد",
             code="sub_representative_forbidden",
         )
     if not staff_can_manage_representatives(staff):
@@ -103,17 +106,37 @@ async def assert_live_parent_for_child(
     return parent
 
 
+async def _shop_above(session: AsyncSession, child: OrgPrincipal) -> ResellerProfile | None:
+    """The shop of the representative above a sub-representative; None for level 1."""
+    parent = await session.get(OrgPrincipal, int(child.parent_id)) if int(child.depth) == DEPTH_TWO else None
+    return await session.get(ResellerProfile, int(parent.reseller_profile_id)) if parent and parent.reseller_profile_id else None
+
+
+async def _customer_without_shop(session: AsyncSession, user_id: int) -> BotUser:
+    """The locked account of somebody who may still get a first shop."""
+    from app.services.reseller_access import is_representative  # import cycle
+
+    user = await session.scalar(
+        select(BotUser).where(BotUser.id == int(user_id)).with_for_update().execution_options(populate_existing=True)
+    )
+    if user is None or user.role == Role.ADMIN.value or await is_representative(session, user):
+        raise ChildProvisionError(HAS_A_SHOP, code="buyer_has_shop")
+    return user
+
+
 async def attach_shop_package_to_principal(
     session: AsyncSession,
     child: OrgPrincipal,
     *,
     pg_username: str,
+    owner_id: int | None = None,
 ) -> ResellerProfile:
     """Independent shop/bot package for a Representative or Sub-Representative.
 
     PG secret stays on the Principal. Shop row points at the same PG username
     so delivery uses ``get_pg_for_principal`` via the reseller client router.
     Web login remains OrgPrincipalWebIdentity (no second username).
+    ``owner_id`` is the customer who asked for it: their own account, with its history, becomes the shop's owner.
     """
     try:
         depth = int(child.depth) if child is not None else -1
@@ -124,9 +147,12 @@ async def attach_shop_package_to_principal(
     if str(child.status) != STATUS_ACTIVE:
         raise ChildProvisionError("Principal فرزند فعال نیست", code="inactive_child")
 
-    from app.services.resellers import get_or_create_pg_linked_bot_user, normalize_feature_perms
+    from app.services.resellers import get_or_create_pg_linked_bot_user
 
-    user = await get_or_create_pg_linked_bot_user(session, pg_username)
+    if owner_id is None:
+        user = await get_or_create_pg_linked_bot_user(session, pg_username)
+    else:
+        user = await _customer_without_shop(session, owner_id)
     user.role = Role.RESELLER.value
     user.full_name = user.full_name or f"نماینده {pg_username}"
 
@@ -135,7 +161,7 @@ async def attach_shop_package_to_principal(
             select(ResellerProfile).where(ResellerProfile.user_id == int(user.id))
         )
     ).scalar_one_or_none()
-    perms = normalize_feature_perms(DEFAULT_FEATURE_PERMS)
+    perms = first_permissions(await _shop_above(session, child))
     if existing is None:
         profile = ResellerProfile(
             user_id=int(user.id),
@@ -150,6 +176,7 @@ async def attach_shop_package_to_principal(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        await drop_own_prices(session, int(user.id))
         await session.flush()
     else:
         profile = existing

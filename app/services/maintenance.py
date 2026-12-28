@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ResellerProfile
 from app.db.session import SessionLocal
 from app.runtime import BOOT_AT
+from app.services.assistant_settings import invalidate_cache as clear_assistant_switch_cache
 from app.services.backup import restore_in_progress
 from app.services.bot_overview import clear_bot_status_cache
 from app.services.dashboard_trend import clear_trend_cache
@@ -76,6 +77,7 @@ CACHE_CLEARERS: tuple[Callable[[], None], ...] = (
     clear_settings_cache,
     invalidate_brand_cache,
     invalidate_bar_cache,
+    clear_assistant_switch_cache,
     invalidate_inbox_sidebar_cache,
     clear_sidebar_counts,
     clear_trend_cache,
@@ -247,6 +249,11 @@ def _lite_line(enabled: bool) -> HealthItem:
                           action=LITE_OFF_PATH, confirm=LITE_OFF_CONFIRM, confirm_title="خاموش کردن حالت سبک")
     return HealthItem("lite", "حالت سبک", "time", "", "خاموش؛ همهٔ کارها با فاصلهٔ عادی",
                       action=LITE_ON_PATH, confirm=LITE_ON_CONFIRM, confirm_title="روشن کردن حالت سبک")
+
+
+async def repair_group() -> HealthGroup:
+    """«تعمیر نصب» alone, for the update page: the same row, window and rules as on «نگهداری سرور»."""
+    return HealthGroup("تعمیر نصب", (_repair_line(blocked=bool(await restart_blocker())),))
 
 
 async def maintenance_group(session: AsyncSession) -> HealthGroup:

@@ -1,0 +1,31 @@
+{% from "_icons.html" import icon, icon_tile %}
+{% from "macros.html" import wait_bar %}
+{# A figure and what it is made of (DESIGN_SYSTEM.md §6-9): the number like «فروش امروز», one bar with the share of each part,
+   and the usual rows under it. The tile of a row has the colour of its piece of the bar, so the bar needs no legend.
+   rows: list of {icon, tone, label, value, note?, href?, weight?}; a row without ``weight`` has no piece in the bar.
+   meter: {pct, tone, label} instead of pieces, for how much of one limit is used. The caller adds what stands under the rows. #}
+{% macro share_card(title, value, unit='', rows=[], note='', note_tone='', side='', meter=none, pending=false) -%}
+{% set parts = rows | selectattr('weight', 'defined') | selectattr('weight') | list %}
+{% set whole = parts | sum(attribute='weight') %}
+<section class="ds share-card" aria-label="{{ title }}">
+  <div class="hub-list">
+    <header class="share-top">
+      <span class="home-head"><h2 class="home-today-title">{{ title }}</h2>{% if side %}<span class="muted sales-range">{{ side }}</span>{% endif %}</span>
+      <strong class="home-today-sum">{% if pending %}{{ wait_bar('short') }}{% else %}<bdi>{{ value }}</bdi>{% if unit %} <i>{{ unit }}</i>{% endif %}{% endif %}</strong>
+      {% if note or pending %}<span class="share-note"{% if note_tone and not pending %} data-tone="{{ note_tone }}"{% endif %}>{{ wait_bar() if pending else note }}</span>{% endif %}
+      {% if meter %}
+      <span class="share-bar" role="meter" aria-label="{{ meter.label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ meter.pct }}">{% if meter.pct %}<i class="tile--{{ meter.tone }}" style="--w: {{ meter.pct }}"></i>{% endif %}</span>
+      {% elif pending or rows | selectattr('weight', 'defined') | list %}
+      <span class="share-bar{% if parts %} is-split{% endif %}" role="img" aria-label="{% if parts and not pending %}سهم هر بخش: {% for r in parts %}{{ r.label }} {{ (r.weight * 100 / whole) | round | int | fa }}٪{% if not loop.last %}، {% endif %}{% endfor %}{% else %}هنوز سهمی نیست{% endif %}">
+        {%- if not pending %}{% for r in parts %}<i class="tile--{{ r.tone }}" style="--w: {{ r.weight }}"></i>{% endfor %}{% endif -%}
+      </span>
+      {% endif %}
+    </header>
+    {%- for r in rows %}
+    {%- set tag = 'a' if r.href and not pending else 'div' %}
+    <{{ tag }} class="hub-row"{% if tag == 'a' %} href="{{ r.href }}"{% endif %}>{{ icon_tile(r.icon, r.tone, 'hub-ico') }}<span class="hub-text"><span class="hub-label">{{ r.label }}</span>{% if r.note %}<small class="muted">{{ r.note }}</small>{% endif %}</span><span class="hub-value">{{ wait_bar('short') if pending else r.value }}</span>{% if r.href %}<span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>{% endif %}</{{ tag }}>
+    {%- endfor %}
+    {%- if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+</section>
+{%- endmacro %}

@@ -8,9 +8,13 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, DeliveryFailure, Order, Payment, Plan, Ticket
+from app.db.models import (
+    BotUser, DeliveryFailure, Order, Payment, Plan, ServiceCancellation, ServiceEmergency, Ticket, UserService,
+)
 from app.services import panel_sidebar_counts
+from app.services.inbox_entries import inbox_entries
 from app.services.nav_work_counts import NO_WORK, WorkCounts, read_work_counts
+from app.services.panel_inbox import build_inbox_context
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, peek_work_counts, sidebar_cache_key, store_sidebar_counts
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
@@ -64,6 +68,34 @@ class WorkCountTests(RoutesHarness):
         self.assertEqual(await self.counts(shop_staff("dashboard")), NO_WORK)
         self.assertEqual(await self.counts({**shop_staff("orders", "payments"), "bot_user_id": None}), NO_WORK)
         self.assertEqual(await self.counts({"role": "pg_staff", "permissions": []}), NO_WORK)
+
+    async def waiting_titles(self, staff: dict) -> list[str]:
+        """The finance rows of «منتظر شما» for this person."""
+        async with self.sessions() as session:
+            rows = inbox_entries(await build_inbox_context(session, None, staff))
+        keys = {"ac:pending", "ac:delivery", "ac:cancellations", "ac:emergency"}
+        return [row.title for row in rows if row.dismiss_key in keys]
+
+    async def test_home_tells_all_the_work_the_finance_number_counts(self) -> None:
+        async with self.sessions() as session:
+            # Paid, but the customer never got the service and nothing recorded a failure.
+            session.add(Order(id=14, user_id=2, plan_id=1, amount=99_000, status="paid", reseller_id=None))
+            for number, shop in ((31, None), (32, None), (33, SHOP)):
+                session.add(UserService(id=number, bot_user_id=2, pg_user_id=number, pg_username=f"s{number}", remark="", shop_id=shop))
+            await session.flush()
+            session.add_all([
+                ServiceCancellation(service_id=31, user_id=2, reseller_id=None, reason="x", pg_user_id=31),
+                ServiceEmergency(service_id=32, user_id=2, shop_id=None, gb=1, hours=2),
+                ServiceEmergency(service_id=33, user_id=2, shop_id=SHOP, gb=1, hours=2),
+            ])
+            await session.commit()
+        self.assertEqual(await self.counts(OWNER), WorkCounts(waiting=2, delivery=2, cancellations=1, emergency=1, tickets=1))
+        self.assertEqual(await self.waiting_titles(OWNER),
+                         ["۲ رسید در انتظار", "۲ تحویل ناموفق", "۱ درخواست لغو", "۱ سرویس اضطراری"])
+        # A shop sees its own only, and a person without the access is not told about emergencies.
+        shop = {**shop_staff("orders", "payments", "emergency_service"), "username": "a"}
+        self.assertEqual(await self.waiting_titles(shop), ["۱ رسید در انتظار", "۱ تحویل ناموفق", "۱ سرویس اضطراری"])
+        self.assertNotIn("۱ سرویس اضطراری", await self.waiting_titles(shop_staff("orders", "payments")))
 
     async def test_the_menu_the_tab_and_the_list_say_the_same_number(self) -> None:
         store_sidebar_counts(sidebar_cache_key(OWNER), 0, 0, work=WorkCounts(waiting=9))  # an out-of-date count

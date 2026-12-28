@@ -43,6 +43,7 @@ from app.bot.nav_inline import present_inline_only
 from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
+from app.services.renewal_carry import plan_carries_unused
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
     PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS,
@@ -69,7 +70,6 @@ PLANS_OVERVIEW_PAGE_SIZE = 10
 RESELLER_PLANS_PAGE_SIZE = 10
 # Audience hub («مشاهده پلن‌ها» / افزودن / کاتالوگ)
 # Re-open a specific kind list/detail screen
-BACK_USERS_FIXED_LIST = "adm:plans:kind:users:fixed"
 
 class AdminPlansStates(StatesGroup):
     edit_value = State()
@@ -298,7 +298,7 @@ async def resellers_plans_overview_view(
     ).inline_keyboard
     text = (
         f"{_audience_heading(ui, 'resellers')}\n\n"
-        f"اشتراک ثابت: <b>{len(by_kind['fixed'])}</b> · PAYG: <b>{len(by_kind['payg'])}</b>"
+        f"پلن ثابت: <b>{len(by_kind['fixed'])}</b> · مصرفی: <b>{len(by_kind['payg'])}</b>"
         f" · بسته: <b>{len(by_kind['addon'])}</b>\n"
         "برای ویرایش، روی پلن بزنید. برای پلن تازه «افزودن پلن» را بزنید."
         + page_line(page)
@@ -528,7 +528,7 @@ async def reseller_plans_list_view(
         add_callback = f"adm:plans:add:resellers:{kind}"
     else:
         plans = [p for p in all_plans if reseller_plan_mode_of(p) == kind and is_subscription_plan(p)]
-        label = "PAYG" if kind == "payg" else "ثابت"
+        label = "مصرفی" if kind == "payg" else "ثابت"
         heading = f"🤝 <b>پلن‌های نماینده — {label}</b>"
         empty = "هنوز پلنی در این دسته نیست."
         add_callback = f"adm:resplan:add:{kind}"
@@ -604,7 +604,7 @@ async def open_add_kind_action(
         )
         return
     if audience == "resellers" and kind in {"fixed", "payg"}:
-        label = "اشتراک PAYG" if kind == "payg" else "اشتراک ثابت"
+        label = "پلن مصرفی" if kind == "payg" else "پلن ثابت"
         await state.update_data(res_plan_mode=kind, res_plan_kind="subscription")
         from app.bot.nav_input import ask_text
 
@@ -1567,7 +1567,7 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         [
             [InlineKeyboardButton(text="✏️ توضیح", callback_data=f"adm:resplan:edit:desc:{pid}")],
             [InlineKeyboardButton(text="🔐 دسترسی‌ها", callback_data=f"adm:resplan:perms:{pid}")],
-            [InlineKeyboardButton(text="💳 PAYG و دسترسی پاسارگارد", callback_data=f"adm:rpg:{pid}")],
+            [InlineKeyboardButton(text="💳 پلن مصرفی و دسترسی پاسارگارد", callback_data=f"adm:rpg:{pid}")],
             [
                 InlineKeyboardButton(
                     text="🎨 رنگ دکمه",
@@ -1589,6 +1589,22 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
                     text=("✅ " if getattr(plan, "carry_remaining_period", True) else "⬜️ ")
                     + "انتقال زمان مانده",
                     callback_data=f"adm:resplan:flag:carryperiod:{pid}",
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=("✅ " if plan_carries_unused(plan) else "⬜️ ") + "انتقال حجم مانده",
+                    callback_data=f"adm:resplan:flag:{CARRY_VOLUME_FLAG}:{pid}",
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=("✅ " if plan.charge_entry_on_upgrade else "⬜️ ") + "تفاوت هزینهٔ ورود در ارتقا",
+                    callback_data=f"adm:resplan:flag:{ENTRY_DIFFERENCE_FLAG}:{pid}",
                 )
             ]
         )
@@ -1687,12 +1703,20 @@ async def resplan_toggle(callback: CallbackQuery, session: AsyncSession, db_user
             reply_markup=_resplan_detail_keyboard(plan),
         )
 
+CARRY_VOLUME_FLAG = "carryvolume"
+ENTRY_DIFFERENCE_FLAG = "entrydiff"
+# Toggle code in callback data -> its switch on the package, and why a PAYG package has none.
+PERIOD_FLAGS = {
+    "carryperiod": ("carry_remaining_period", "انتقال زمان فقط برای پلن ثابت است"),
+    CARRY_VOLUME_FLAG: ("carry_unused_volume", "انتقال حجم فقط برای پلن ثابت است"),
+    ENTRY_DIFFERENCE_FLAG: ("charge_entry_on_upgrade", "ارتقا فقط برای پلن ثابت است"),
+}
 # Toggle code in callback data -> extra kind whose «keep on renew» switch it flips.
 KEEP_EXTRA_FLAGS = {"keepgb": "gb", "keepusers": "users"}
 
 
 @router.callback_query(
-    F.data.regexp(r"^adm:resplan:flag:(sharepg|buyextra|carryperiod|keepgb|keepusers):\d+$")
+    F.data.regexp(r"^adm:resplan:flag:(sharepg|buyextra|carryperiod|carryvolume|keepgb|keepusers):\d+$")
 )
 @require_bot_owner_handler
 async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -1712,7 +1736,7 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
         return
     if flag == "buyextra":
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("خرید حجم/کاربر اضافه فقط برای اشتراک ثابت است", show_alert=True)
+            await callback.answer("خرید حجم/کاربر اضافه فقط برای پلن ثابت است", show_alert=True)
             return
         plan.allow_buy_extra = not bool(plan.allow_buy_extra)
         if plan.allow_buy_extra:
@@ -1723,14 +1747,15 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
         else:
             plan.extra_gb_price = 0
             plan.extra_user_price = 0
-    elif flag == "carryperiod":
+    elif flag in PERIOD_FLAGS:
+        column, refusal = PERIOD_FLAGS[flag]
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("انتقال زمان فقط برای اشتراک ثابت است", show_alert=True)
+            await callback.answer(refusal, show_alert=True)
             return
-        plan.carry_remaining_period = not bool(getattr(plan, "carry_remaining_period", True))
+        setattr(plan, column, not getattr(plan, column))
     elif flag in KEEP_EXTRA_FLAGS:
         if not is_subscription_plan(plan) or reseller_plan_mode_of(plan) == "payg":
-            await callback.answer("حفظ اضافه فقط برای اشتراک ثابت است", show_alert=True)
+            await callback.answer("حفظ اضافه فقط برای پلن ثابت است", show_alert=True)
             return
         kind = KEEP_EXTRA_FLAGS[flag]
         set_plan_keeps_extra(plan, kind, not plan_keeps_extra(plan, kind))
@@ -1844,7 +1869,7 @@ async def resplan_edit_ask(
         return
     if field in {"extra_gb", "extra_user"}:
         if is_addon_plan(plan) or mode == "payg" or not is_subscription_plan(plan):
-            await callback.answer("فقط برای اشتراک ثابت با خرید اضافه", show_alert=True)
+            await callback.answer("فقط برای پلن ثابت با خرید اضافه", show_alert=True)
             return
     if field == "addon_gb" and kind != "addon_volume":
         await callback.answer("فقط برای بسته حجم", show_alert=True)
@@ -2403,7 +2428,7 @@ async def _show_resplan_add_groups(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     selected = [int(x) for x in (data.get("res_plan_groups") or [])]
     mode = data.get("res_plan_mode") or "fixed"
-    label = "PAYG" if mode == "payg" else "ثابت"
+    label = "مصرفی" if mode == "payg" else "ثابت"
     try:
         groups = await get_pg().get_groups_simple()
     except Exception:
@@ -2578,7 +2603,7 @@ async def resplan_add_color(
                 pg_group_ids=",".join(str(int(x)) for x in (data.get("res_plan_groups") or [])),
                 button_style=style,
             )
-            saved_label = "PAYG" if mode == "payg" else "ثابت"
+            saved_label = "مصرفی" if mode == "payg" else "ثابت"
     except Exception:
         await callback.answer("ذخیره انجام نشد. دوباره تلاش کنید.", show_alert=True)
         return
@@ -2725,4 +2750,3 @@ async def _save_reseller_plan(
     await _persist(session)
     await session.refresh(plan)
     return plan
-

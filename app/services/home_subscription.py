@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ResellerProfile
 from app.services.billing import is_payg
 from app.services.db_safe import rollback_quiet
+from app.services.hand_added import LiveLimits
 from app.services.pg_admin_subscription import get_subscription
 from app.services.representative_desk import own_share
 from app.services.reseller_package import AdminUsage, PackageOverview, assert_buys_from_the_platform
@@ -41,7 +42,10 @@ def _usage(limits: Mapping[str, Any] | None) -> AdminUsage | None:
     traffic, users = (limits or {}).get("traffic"), (limits or {}).get("users")
     if not traffic or not users:
         return None
-    return AdminUsage(users=int(users["used"]), used_bytes=int(traffic["used"]))
+    return AdminUsage(
+        users=int(users["used"]), used_bytes=int(traffic["used"]),
+        limits=LiveLimits(int(traffic.get("limit") or 0), int(users.get("limit") or 0)),
+    )
 
 
 async def _package_line(

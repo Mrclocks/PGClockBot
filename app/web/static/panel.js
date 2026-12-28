@@ -11,6 +11,11 @@ function escapeHtml(value) {
 
 /* The colour a bot button's select shows. The stored style comes from saved or imported settings,
    so only a known tone reaches the data-tone attribute; anything else ("inherit", "") is "default". */
+/** «+ افزودن» at the end of a list in a form, the same capsule as the templates' «ds-add» (DESIGN_SYSTEM.md §9). */
+function addRowButton(label, attributes) {
+  return '<button type="button" class="ds-add" ' + attributes + '>' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' + label + '</button>';
+}
 const BUTTON_TONES = ['default', 'primary', 'success', 'danger'];
 function buttonTone(value) {
   return BUTTON_TONES.indexOf(value) >= 0 ? value : 'default';
@@ -428,8 +433,9 @@ function readCsrfToken() {
     (function(){
       const KEY = 'panel-theme';
       const root = document.documentElement;
-      /* The choice itself is a row of the settings page (panel_settings.html); every page applies it. */
+      /* The choice itself is the round button of the settings page (panel_settings.html); every page applies it. */
       const menu = document.getElementById('theme-menu');
+      const toggle = document.querySelector('[data-theme-toggle]');
       function resolve(pref){
         if (pref === 'light' || pref === 'dark') return pref;
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -441,10 +447,10 @@ function readCsrfToken() {
         root.setAttribute('data-theme', resolve(pref));
         if (menu) {
           menu.querySelectorAll('[data-theme-pref]').forEach(b => {
-            const chosen = b.getAttribute('data-theme-pref') === pref;
-            b.classList.toggle('on', chosen);
-            b.setAttribute('aria-checked', chosen ? 'true' : 'false');
+            if (b.getAttribute('data-theme-pref') === pref) b.setAttribute('aria-current', 'true');
+            else b.removeAttribute('aria-current');
           });
+          toggle?.setAttribute('data-theme-toggle', pref);
         }
         const dark = resolve(pref) === 'dark';
         const metaColor = document.getElementById('meta-theme-color');
@@ -457,7 +463,9 @@ function readCsrfToken() {
       if (menu) {
         menu.addEventListener('click', (e) => {
           const b = e.target.closest('[data-theme-pref]');
-          if (b) apply(b.getAttribute('data-theme-pref'));
+          if (!b) return;
+          apply(b.getAttribute('data-theme-pref'));
+          closeRowActions();
         });
       }
       try {
@@ -613,7 +621,7 @@ function readCsrfToken() {
       menu.dataset.owner = wrap.dataset.raId;
       if (menu.parentNode === document.body) {
         /* Already open: only follow the button. Taking it out and in again would restart its motion. */
-        window.panelMenus.place(menu, anchor, { align: 'left' });
+        window.panelMenus.place(menu, anchor);
         return;
       }
       /* Hide until final coords are set — avoids 0,0 flash and in-cell ghost paint.
@@ -634,7 +642,7 @@ function readCsrfToken() {
       });
       menu.style.setProperty('z-index', String(raZ), 'important');
 
-      window.panelMenus.place(menu, anchor, { align: 'left' });
+      window.panelMenus.place(menu, anchor);
       menu.style.visibility = '';
       openMenuAt = anchor.getBoundingClientRect();
     }
@@ -701,7 +709,7 @@ function readCsrfToken() {
       set('max-width', 'calc(100vw - 16px)');
       set('width', 'max-content');
       set('min-width', minW + 'px');
-      const box = window.panelMenus.place(menu, toggle, { align: 'right', limit: UI_SELECT_MAX });
+      const box = window.panelMenus.place(menu, toggle, { limit: UI_SELECT_MAX });
       wrap.classList.toggle('drop-up', box.up);
       openMenuAt = rect;
     }
@@ -1139,6 +1147,12 @@ function readCsrfToken() {
       });
     }
 
+    function formOfModalSave(save){
+      /* A window with several forms keeps its footer outside them; the main button names its form. */
+      const main = save.querySelector('button[type="submit"][form]');
+      return save.closest('form') || (main && main.form);
+    }
+
     /* Lift the visible primary save out of the scrollport into a real panel
        footer. Avoids mid-form sticky gaps and keeps bottom content padded. */
     function pinModalStickySave(modal){
@@ -1148,7 +1162,7 @@ function readCsrfToken() {
       const active = Array.from(panel.querySelectorAll('.ui-modal-sticky-save'))
         .find((save) => isVisibleModalSave(save, panel));
       if (!active) return;
-      const form = active.closest('form');
+      const form = formOfModalSave(active);
       if (!form) return;
       if (!form.id) {
         form.id = 'ui-modal-form-' + Math.random().toString(36).slice(2, 10);
@@ -1159,7 +1173,7 @@ function readCsrfToken() {
       slot.setAttribute('data-ui-modal-save-slot', '1');
       active.replaceWith(slot);
       active.querySelectorAll('button[type="submit"], button.btn').forEach((btn) => {
-        btn.setAttribute('form', form.id);
+        if (!btn.hasAttribute('form')) btn.setAttribute('form', form.id);
       });
       active.setAttribute('data-save-home', slot.id);
       active.setAttribute('data-save-form', form.id);
@@ -1778,6 +1792,7 @@ function readCsrfToken() {
         toast.className = 'upload-toast';
         toast.setAttribute('role', 'status');
         toast.textContent = msg;
+        if (window.panelFlashIcon) toast.appendChild(window.panelFlashIcon("ok"));
         document.body.appendChild(toast);
         /* Same lifetime as page-level .flash.ok (panel_ok_flash.js). */
         const dismissMs = (window.PGClockPanelOkFlash && window.PGClockPanelOkFlash.DISMISS_MS) || 2800;
@@ -1915,12 +1930,7 @@ function readCsrfToken() {
         );
       }
       function addTileHtml(){
-        return (
-          '<button type="button" class="force-channel-add" data-force-channels-add aria-label="افزودن کانال">' +
-            '<span class="force-channel-add-plus" aria-hidden="true">+</span>' +
-            '<span>افزودن کانال</span>' +
-          '</button>'
-        );
+        return addRowButton('افزودن کانال', 'data-force-channels-add');
       }
       function sync(root){
         const hidden = root.querySelector('[data-force-channels-json]');
@@ -2377,7 +2387,8 @@ function readCsrfToken() {
       function finish(result){
         const r = resolver;
         resolver = null;
-        clearExtraFields();
+        /* Its field stays while the window fades out; emptied here, the question shrank to its two buttons for a
+           moment before it was gone. The next question starts from an empty slot (panelConfirm). */
         if (modal.classList.contains('open')) closeModal(modal);
         /* Cancel / Escape must clear any stray nav clock (e.g. older builds
            that armed on the intercepted submit). Confirmed path arms in
@@ -2987,7 +2998,7 @@ function readCsrfToken() {
         const keyHint = item.has_secret ? savedHint : 'وارد کنید';
         const webhookHint = item.has_webhook_secret ? savedHint : 'اختیاری';
         return (
-          '<div class="pay-dest-row" data-pay-dest-row' + saved + ' data-pay-dest-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="درگاه" data-pay-dest-row' + saved + ' data-pay-dest-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields">' +
               '<label>نام درگاه<input type="text" class="pay-dest-psp-name" maxlength="64" value="' + escapeHtml(item.name) + '" autocomplete="off" /></label>' +
               '<label>ارائه‌دهنده<select class="pay-dest-psp-provider" id="' + escapeHtml(selectId) + '">' +
@@ -3036,21 +3047,9 @@ function readCsrfToken() {
         }
         const id = (item && item.id) || uid();
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
-        if (kind === 'cards') {
-          return (
-            '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
-              '<div class="pay-dest-fields">' +
-                '<label>شماره کارت<input type="text" class="pay-dest-card-number" dir="ltr" value="' + escapeHtml(item.number) + '" autocomplete="off" /></label>' +
-                '<label>صاحب کارت<input type="text" class="pay-dest-card-holder" value="' + escapeHtml(item.holder) + '" autocomplete="off" /></label>' +
-                styleHtml +
-              '</div>' +
-              '<button type="button" class="ds-del pay-dest-remove pay-dest-remove-btn" aria-label="حذف"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>' +
-            '</div>'
-          );
-        }
         if (kind === 'gateways') {
           return (
-            '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
+            '<div class="pay-dest-row" data-box="درگاه" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
               '<div class="pay-dest-fields">' +
                 '<label>نام درگاه<input type="text" class="pay-dest-gw-name" value="' + escapeHtml(item.name) + '" autocomplete="off" /></label>' +
                 '<label>لینک<input type="text" class="pay-dest-gw-link" dir="ltr" value="' + escapeHtml(item.link) + '" autocomplete="off" /></label>' +
@@ -3061,7 +3060,7 @@ function readCsrfToken() {
           );
         }
         return (
-          '<div class="pay-dest-row" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="کیف پول" data-pay-dest-row data-pay-dest-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields">' +
               '<label>رمزارز<input type="text" class="pay-dest-cr-asset" value="' + escapeHtml(item.asset || 'USDT') + '" autocomplete="off" /></label>' +
               '<label>شبکه<input type="text" class="pay-dest-cr-network" value="' + escapeHtml(item.network || 'TRC20') + '" autocomplete="off" /></label>' +
@@ -3073,7 +3072,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-pay-dest-add><span aria-hidden="true">+</span><span>افزودن</span></button>';
+        return addRowButton('افزودن', 'data-pay-dest-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-pay-dest-json]');
@@ -3085,12 +3084,7 @@ function readCsrfToken() {
           const rowId = row.getAttribute('data-pay-dest-id') || uid();
           row.setAttribute('data-pay-dest-id', rowId);
           const stylePatch = rowStylePatch(row);
-          if (kind === 'cards') {
-            const number = String((row.querySelector('.pay-dest-card-number') || {}).value || '').replace(/\D/g, '');
-            const holder = String((row.querySelector('.pay-dest-card-holder') || {}).value || '').trim();
-            if (!number) return;
-            entries.push(Object.assign({ id: rowId, number: number, holder: holder, enabled: true, sort: idx }, stylePatch));
-          } else if (kind === 'psp') {
+          if (kind === 'psp') {
             const entry = pspEntry(row, rowId, idx);
             if (entry) entries.push(entry);
           } else if (kind === 'gateways') {
@@ -3207,7 +3201,7 @@ function readCsrfToken() {
           ? true
           : !!item.enabled;
         return (
-          '<div class="pay-dest-row" data-supports-row data-supports-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="پشتیبان" data-supports-row data-supports-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields supports-fields-grid">' +
               '<label>عنوان<input type="text" class="supports-title" maxlength="80" value="' + escapeHtml(item && item.title) + '" placeholder="مثلاً پشتیبان ربات" autocomplete="off" /></label>' +
               '<label>آیدی / یوزرنیم تلگرام<input type="text" class="supports-telegram" dir="ltr" value="' + escapeHtml(item && item.telegram) + '" placeholder="@username یا 123456789" autocomplete="off" /></label>' +
@@ -3226,7 +3220,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-supports-add><span aria-hidden="true">+</span><span>افزودن</span></button>';
+        return addRowButton('افزودن', 'data-supports-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-supports-json]');
@@ -3337,8 +3331,8 @@ function readCsrfToken() {
         const item = link || {};
         return (
           '<div class="guides-link-row" data-guides-link>' +
-            '<label>متن دکمه<input type="text" class="guides-link-label" maxlength="48" value="' + escapeHtml(item.label) + '" placeholder="▶️ دیدن ویدیو" autocomplete="off" /></label>' +
-            '<label>لینک<input type="url" class="guides-link-url" dir="ltr" maxlength="512" value="' + escapeHtml(item.url) + '" placeholder="https://youtu.be/…" autocomplete="off" /></label>' +
+            '<label class="form-field">متن دکمه<input type="text" class="guides-link-label" maxlength="48" value="' + escapeHtml(item.label) + '" placeholder="▶️ دیدن ویدیو" autocomplete="off" /></label>' +
+            '<label class="form-field">لینک<input type="url" class="guides-link-url" dir="ltr" maxlength="512" value="' + escapeHtml(item.url) + '" placeholder="https://youtu.be/…" autocomplete="off" /></label>' +
             '<button type="button" class="icon-btn icon-remove guides-link-remove" aria-label="حذف این لینک" title="حذف این لینک">' +
               '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>' +
             '</button>' +
@@ -3346,9 +3340,7 @@ function readCsrfToken() {
         );
       }
       function linkAddHtml(count) {
-        return '<button type="button" class="pay-dest-add-row guides-link-add" data-guides-link-add' +
-          (count >= GUIDE_LINK_SLOTS ? ' hidden' : '') +
-          '><span aria-hidden="true">+</span><span>افزودن لینک</span></button>';
+        return addRowButton('افزودن لینک', 'data-guides-link-add' + (count >= GUIDE_LINK_SLOTS ? ' hidden' : ''));
       }
       function linksHtml(links) {
         // Saved links, or one empty row; more rows come from «افزودن لینک».
@@ -3370,7 +3362,7 @@ function readCsrfToken() {
         const deep = !!(item && item.deep_link);
         const style = item && item.style != null ? item.style : (item && item.button_style != null ? item.button_style : 'primary');
         return (
-          '<div class="pay-dest-row" data-guides-row data-guides-id="' + escapeHtml(id) + '">' +
+          '<div class="pay-dest-row" data-box="راهنما" data-guides-row data-guides-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields supports-fields-grid">' +
               '<label>عنوان دکمه<input type="text" class="guides-title" maxlength="64" value="' + escapeHtml(item && item.title) + '" placeholder="مثلاً V2Box" autocomplete="off" /></label>' +
               '<label>مخاطب<select class="guides-audience">' +
@@ -3402,7 +3394,7 @@ function readCsrfToken() {
         );
       }
       function addBtnHtml() {
-        return '<button type="button" class="pay-dest-add-row" data-guides-add><span aria-hidden="true">+</span><span>افزودن آموزش</span></button>';
+        return addRowButton('افزودن آموزش', 'data-guides-add');
       }
       function sync(root) {
         const hidden = root.querySelector('[data-guides-json]');
@@ -4000,12 +3992,11 @@ const root = document.getElementById('upd-root');
 
   function noteRow(item, index){
     const tag = item.topic ? '<span class="hub-label upd-tag">' + escapeHtml(item.topic) + '</span>' : '';
-    const refs = (item.refs || []).length ? ' <bdi dir="ltr">' + escapeHtml(item.refs.join(' ')) + '</bdi>' : '';
     const known = noteIcons ? [...noteIcons.content.children] : [];
     const tile = known.find(function (el) { return el.dataset.icon === item.icon; }) || known[0];
     return '<div class="hub-row upd-note-row" data-tone="' + escapeHtml(item.tone || 'topic') + '"' +
       (index >= NOTE_LIMIT ? ' data-more hidden' : '') + '>' + (tile ? tile.innerHTML : '') +
-      '<span class="hub-text">' + tag + '<p>' + escapeHtml(item.text) + refs + '</p></span></div>';
+      '<span class="hub-text">' + tag + '<p>' + escapeHtml(item.text) + '</p></span></div>';
   }
 
   function renderChangelog(cl, upgrading){
@@ -4378,65 +4369,6 @@ const root = document.getElementById('upd-root');
     document.addEventListener('DOMContentLoaded', boot);
   } else {
     boot();
-  }
-})();
-
-/* Risk-color tag picker — reliable radio selection inside fragment modals
-   (WebKit previously dropped zero-size radios so saves looked like no-ops). */
-(function () {
-  function syncPicker(picker) {
-    if (!picker) return;
-    picker.querySelectorAll('.color-tag-option').forEach(function (opt) {
-      var input = opt.querySelector('input[type="radio"]');
-      opt.classList.toggle('is-selected', !!(input && input.checked));
-    });
-  }
-  function bindPicker(picker) {
-    if (!picker || picker.dataset.boundColorTag === '1') return;
-    picker.dataset.boundColorTag = '1';
-    picker.querySelectorAll('.color-tag-option').forEach(function (opt) {
-      opt.addEventListener('click', function () {
-        var input = opt.querySelector('input[type="radio"]');
-        if (!input) return;
-        input.checked = true;
-        syncPicker(picker);
-      });
-    });
-    picker.addEventListener('change', function (e) {
-      if (e.target && e.target.matches('input[type="radio"]')) syncPicker(picker);
-    });
-    syncPicker(picker);
-  }
-  function bindAll(root) {
-    var scope = root && root.querySelectorAll ? root : document;
-    scope.querySelectorAll('[data-color-tag-picker]').forEach(bindPicker);
-  }
-  function bootPickers() {
-    bindAll(document);
-    document.addEventListener('panel:dom-ready', function (e) {
-      bindAll((e && e.detail && e.detail.root) || document);
-    });
-    try {
-      var mo = new MutationObserver(function (mutations) {
-        for (var i = 0; i < mutations.length; i++) {
-          var nodes = mutations[i].addedNodes || [];
-          for (var j = 0; j < nodes.length; j++) {
-            var node = nodes[j];
-            if (!node || node.nodeType !== 1) continue;
-            if (node.matches && node.matches('[data-color-tag-picker]')) bindPicker(node);
-            if (node.querySelectorAll) {
-              node.querySelectorAll('[data-color-tag-picker]').forEach(bindPicker);
-            }
-          }
-        }
-      });
-      mo.observe(document.documentElement, { childList: true, subtree: true });
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootPickers);
-  } else {
-    bootPickers();
   }
 })();
 

@@ -3,10 +3,13 @@ routes open, and a row's state counts only the viewer's own shop."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Plan, ResellerApplication, ResellerApplicationStatus, ResellerPlan
-from app.services.nav_areas import PG_STRUCTURE_HREF, SETTINGS_LIST_HREF, STORE_HREF
+from app.services.nav_areas import PG_STRUCTURE_HREF, SETTINGS_LIST_HREF, STORE_HREF, build_areas, store_sections
+from app.services.panel_nav import CHILD_PLANS_HREF, NavItem, NavSection, build_sidebar, viewer_from_context
 from app.services.resellers import count_waiting_applications
 from tests.test_tools_area import ROW_HREF, ToolsAreaHarness
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
@@ -62,6 +65,16 @@ class ListPageTests(ToolsAreaHarness):
             page = (await self.get(payload, STORE_HREF)).text
             row = page.split('<a class="hub-row" href="/plans">', 1)[1].split("</a>", 1)[0]
             self.assertIn(f'<span class="hub-value">{value}</span>', row)
+
+    async def test_the_plans_for_sub_representatives_need_the_right_and_the_plans_permission(self) -> None:
+        nav = build_areas((NavSection("", "", "", (NavItem("plans", "پلن‌ها", "/plans", "plans", False),)),))
+        for child_plans in (True, False):
+            rows = [row.href for section in store_sections(nav, (), child_plans=child_plans) for row in section.rows]
+            self.assertEqual(CHILD_PLANS_HREF in rows, child_plans)
+        for permissions, lit in ((["dashboard", "plans"], "plans"), (["dashboard"], "my_resellers")):
+            viewer = replace(viewer_from_context({"role": "principal", "permissions": permissions}, {}, is_owner=False), can_add_representative=True)
+            sections = build_sidebar(viewer, path=CHILD_PLANS_HREF)
+            self.assertEqual([item.key for section in sections for item in section.items if item.active], [lit])
 
     async def test_only_requests_that_wait_are_counted(self) -> None:
         async with async_sessionmaker(self.engine)() as session:

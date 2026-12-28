@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.catalog_pricing import quote_product
 from app.db.models import Plan
 from app.services.orders import list_active_plans
+from app.services.panel_identity import for_service
 from app.services.plan_categories import shop_categories_for_menu
 from app.services.plan_hwid import renewal_device_payload, renewal_device_summary, renewal_device_terms
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
@@ -29,6 +30,7 @@ from app.services.renewal_category import (
     offered_plans,
 )
 from app.services.renewal_category_settings import allows_other_category
+from app.services.switched_off import assert_service_switched_on
 from app.services.users import get_all_settings
 from app.services.formatting import (
     format_bytes, format_expire_short, hold_duration_from_info, is_on_hold_status,
@@ -369,6 +371,12 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
         raise ValueError("پلن تست برای تمدید مجاز نیست")
     if plan.owner_reseller_id != shop_id:
         raise ValueError("این پلن در این فروشگاه موجود نیست")
+    await assert_service_may_renew(session, user_id=user_id, service=service, shop_id=shop_id)
+    return await selection_terms(session, service=service, plan=plan, shop_id=shop_id)
+
+
+async def assert_service_may_renew(session: AsyncSession, *, user_id: int, service: Any, shop_id: int | None) -> None:
+    """Refuse a renewal, or a plan change, of a service that is not this customer's or may not change now."""
     if service.bot_user_id != user_id:
         raise ValueError("سرویس متعلق به شما نیست")
     if not service.pg_user_id or (service.remark or "").strip() == "linked":
@@ -380,7 +388,6 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
     await assert_service_quota_available(session, service.id)
-    return await selection_terms(session, service=service, plan=plan, shop_id=shop_id)
 
 
 async def preview_renewal(session, *, user_id, service, plan) -> dict:
@@ -390,8 +397,12 @@ async def preview_renewal(session, *, user_id, service, plan) -> dict:
     terms = await validate_renewal_selection(
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_id,
     )
-    pg = await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg()
-    result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), terms)
+    pg = for_service(
+        await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg(), service
+    )
+    info = await pg.get_user_by_id(service.pg_user_id)
+    assert_service_switched_on(info)
+    result = calculate_renewal(info, terms)
     result.pop("payload")
     result.pop("period_start")
     if terms_group_ids(terms):

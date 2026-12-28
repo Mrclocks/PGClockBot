@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.pg_page_common import _load_failure, _pg_ctx, _pg_err, _q
+from app.api.pg_route_support import panel_error_text
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import (
@@ -28,9 +29,11 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
+from app.services.package_fit import assert_not_a_shops_package_change
+from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.pg_role_ceiling import roles_within_creator
-from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.shop_closing import handed_over_note
 from app.services.redact import user_safe_error
 from app.services.volume_allocation import apply_create_form_oversell
 
@@ -280,7 +283,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 note=note or "auto reseller from create admin",
                 web_permissions=reseller_perms,
                 share_pg_panel_url=share_pg,
-                may_create_children=choice_from_form(form, staff),
             )
             if werr:
                 return RedirectResponse(
@@ -368,7 +370,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         try:
             admin = await get_pg().get_admin(pg_u)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         if not admin:
             return RedirectResponse(
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد یافت نشد')}",
@@ -379,6 +381,12 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد غیرفعال است — ابتدا فعالش کنید')}",
                 status_code=303,
             )
+
+        if new_api_key and not clear_api_key:
+            try:
+                new_api_key = await verify_admin_api_key(new_api_key, pg_u)
+            except PgConnectionError as e:
+                return RedirectResponse(f"/pg/admins?err={_q(str(e))}", status_code=303)
 
         existing = await access_by_pg_username(session, pg_u)
         if existing:
@@ -487,6 +495,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             )
         try:
             sub = await get_or_create_subscription(session, pg_u)
+            await assert_not_a_shops_package_change(session, sub, plan)
             result = await renew_subscription(
                 session,
                 sub=sub,
@@ -498,7 +507,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         except ValueError as e:
             return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         exp = result.get("expires_at")
         exp_s = format_date(exp) if exp is not None else "بدون انقضا"
         return RedirectResponse(
@@ -535,7 +544,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
         try:
             admin = await get_pg().get_admin(pg_u)
         except Exception as e:
-            return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
+            return RedirectResponse(f"/pg/admins?err={_q(panel_error_text(e))}", status_code=303)
         if not admin:
             return RedirectResponse(
                 f"/pg/admins?err={_q('این ادمین در پاسارگارد یافت نشد')}",
@@ -555,7 +564,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             plan_id=int(plan_raw),
             note=note,
             confirm_mode_change=bool(form.get("confirm_billing_mode_change")),
-            may_create_children=choice_from_form(form, staff),
         )
         if err:
             return RedirectResponse(f"/pg/admins?err={_q(err)}", status_code=303)
@@ -600,7 +608,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             plan_id=int(plan_raw),
             password=web_password,
             note=note,
-            may_create_children=choice_from_form(form, staff),
         )
         if err:
             return RedirectResponse(f"/pg/admins?err={_q(err)}", status_code=303)
@@ -716,6 +723,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                     reason=reason,
                 )
                 notes.append("نمایندگی/ربات فروشگاه هم حذف شد")
+                notes.extend(filter(None, [handed_over_note(info)]))
                 panel_deleted = await _delete_revoked_shop_admin(pg_u, info, notes)
                 tg = info.get("telegram_id")
                 if tg:

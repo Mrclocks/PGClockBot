@@ -124,6 +124,7 @@ class BuildMainReplyTenancyTests(unittest.IsolatedAsyncioTestCase):
                 "app.bot.menu_nav.user_has_services",
                 new=AsyncMock(return_value=False),
             ),
+            patch("app.bot.menu_nav.child_menu", new=AsyncMock(return_value=None)),
             patch(
                 "app.services.reseller_access.load_reseller_my_service_profile",
                 new=AsyncMock(return_value=None),

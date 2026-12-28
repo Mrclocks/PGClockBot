@@ -5,7 +5,7 @@
 <span class="ds-label-row"><span class="ds-label-text">{{ label }}</span>
   <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="{{ target }}" data-ds-empty-is-unlimited data-ds-default="{{ default }}"{% if hide %} data-ds-unlimited-hide="{{ hide }}"{% endif %}>نامحدود</button></span>
 {% endmacro %}
-{% macro gift_code_fields(c=none, details={}, plans=[], expiry_bounds={}) %}
+{% macro gift_code_fields(c=none, details={}, plans=[], categories=[], expiry_bounds={}) %}
 {% set kind = c.kind if c else 'wallet' %}
 {% set uid = 'gift-' ~ (c.id if c else 'new') %}
 <div class="settings-grid">
@@ -76,16 +76,28 @@
     </div>
     <small class="muted">بدون انتخاب: همهٔ خریدها</small>
   </div>
+  {% if categories %}
+  {% set chosen_categories = (c.category_ids or '').split(',') if c else [] %}
+  <div class="form-field">
+    <span class="ds-label-text">فقط برای این دسته‌ها</span>
+    <div class="ui-switch-grid">
+      {% for category_id, name, active in categories %}
+      {{ switch_chip('category_ids', name if active else name ~ ' (غیرفعال)', checked=category_id|string in chosen_categories, value=category_id) }}
+      {% endfor %}
+    </div>
+    <small class="muted">پلن‌هایی که بعداً به دسته اضافه شوند هم شامل کد می‌شوند.</small>
+  </div>
+  {% endif %}
   {% if plans %}
   {% set chosen = (c.plan_ids or '').split(',') if c else [] %}
   <div class="form-field">
-    <span class="ds-label-text">فقط برای این پلن‌ها</span>
+    <span class="ds-label-text">{{ 'و این پلن‌ها' if categories else 'فقط برای این پلن‌ها' }}</span>
     <div class="ui-switch-grid">
       {% for plan_id, name, active in plans %}
       {{ switch_chip('plan_ids', name if active else name ~ ' (غیرفعال)', checked=plan_id|string in chosen, value=plan_id) }}
       {% endfor %}
     </div>
-    <small class="muted">بدون انتخاب: همهٔ پلن‌ها</small>
+    <small class="muted">بدون انتخاب{{ ' دسته و پلن' if categories else '' }}: همهٔ پلن‌ها</small>
   </div>
   {% endif %}
 </div>

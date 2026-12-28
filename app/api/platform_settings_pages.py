@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,12 +12,15 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.bot_view import bot_view
+from app.api.first_lists import first_lists
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view
 from app.api.notify_bot_pages import notify_bot_context
 from app.api.safe_next import safe_internal_next
 from app.config import DATA_DIR, get_settings, normalize_pg_base_url, normalize_pg_subscription_path
 from app.services.alert_thresholds import normalize_threshold_form
+from app.services.backup_schedule import nightly_backup_slot
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.bot_link import settings_bot_status
@@ -26,6 +30,8 @@ from app.services.connection_guides import prune_guide_media, serialize_submitte
 from app.services.crypto_rate_rules import normalize_rules_form
 from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
+from app.services.main_menu_items import SHOW_SHOP_SETTING, TEXT_SHOP_HIDDEN_MEANS, check_menu_order, with_shop_item
+from app.services.maintenance import REPAIR_PATH, REPAIR_STATUS_PATH, repair_group
 from app.services.miniapp_main_app import platform_main_app_guide
 from app.services.mobile_bar import load_bar_form
 from app.services.numbers import to_fa_digits
@@ -35,6 +41,7 @@ from app.services.panel_brand import (
 from app.services.pg_connection_form import (
     PgConnectionError,
     check_web_port,
+    connection_changed,
     resolve_pg_credentials,
     verify_pg_login,
 )
@@ -52,6 +59,7 @@ from app.services.service_actions_page import (
 from app.services.settings_hub import (
     SYSTEM_LIST_TAB,
 )
+from app.services.settings_button_labels import SHOP_ONLY_GROUP
 from app.services.settings_tab_groups import (
     area_page_tab,
     group_settings_tabs,
@@ -66,6 +74,8 @@ from app.services.setup_wizard import (
     resolve_bot_update_mode,
     update_env_keys,
 )
+from app.services.state_cards import backup_card, bot_link_card, certificate_card
+from app.services.system_health import check_pasarguard
 from app.services.users import (
     PANEL_SETTINGS_KEYS,
     PANEL_SETTINGS_TABS,
@@ -77,8 +87,9 @@ from app.services.users import (
     get_all_settings,
     set_settings_bulk,
 )
+from app.services.user_errors import domain_error_text
 from app.services.variza_webhook import webhook_url as variza_webhook_url
-from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES, last_webhook_health, verify_main_bot_token
+from app.services.webhook_watch import SUGGEST_POLLING, WEBHOOK_CHECK_MINUTES, last_webhook_health, verify_main_bot_token
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +105,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        form = await request.form()
-        await _save_menu_layout(session, form)
-        return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
+        return await _menu_layout_answer(session, await request.form())
 
     def _menu_tab_context(values: dict) -> dict:
         from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
@@ -104,11 +113,10 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         order_raw = values.get("menu_order") or ",".join(DEFAULT_ACTIVE_MENU_ORDER)
         order = [p.strip() for p in order_raw.split(",") if p.strip()]
         order = [k for k in order if k in DEFAULT_MENU_ORDER]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        order = with_shop_item(order, values.get(SHOW_SHOP_SETTING))
         catalog_meta = {
             "connection_status": {"label": "وضعیت اتصال", "required": False},
-            "shop": {"label": "خرید سرویس", "required": True},
+            "shop": {"label": "خرید سرویس", "required": False},
             "trial": {"label": "دریافت تست", "required": False},
             "services": {"label": "سرویس‌های من", "required": False},
             "wallet": {"label": "کیف پول", "required": False},
@@ -134,7 +142,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
         pool = []
         for key in DEFAULT_MENU_ORDER:
-            if key not in order and key != "shop":
+            if key not in order:
                 meta = catalog_meta.get(key)
                 if not meta:
                     continue
@@ -145,7 +153,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order)}
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
 
     async def _save_menu_layout(session: AsyncSession, form, *, reseller_id: int | None = None) -> None:
         from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
@@ -154,8 +162,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         order = [k for k in order if k in DEFAULT_MENU_ORDER]
         if reseller_id is not None:
             order = [k for k in order if k != "reseller_apply"]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        check_menu_order(order)
         layout = str(form.get("menu_layout") or "compact").strip()
         payload = {"menu_order": ",".join(order)}
         if layout in {"classic", "compact"}:
@@ -172,6 +179,13 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         await set_settings_bulk(session, payload, reseller_id=reseller_id)
         if reseller_id is None:
             schedule_shop_menu_sync()
+
+    async def _menu_layout_answer(session: AsyncSession, form) -> RedirectResponse:
+        try:
+            await _save_menu_layout(session, form)
+        except ValueError as exc:
+            return RedirectResponse("/settings?tab=menu&err=" + quote(domain_error_text(exc)), status_code=303)
+        return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
 
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(  # noqa: C901 - moved unchanged; simplifying it is separate work
@@ -207,7 +221,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             tab = "welcome"
 
         values = await get_all_settings(session)
-        tab_groups = TAB_SETTING_GROUPS.get(tab, [])
+        tab_groups = [name for name in TAB_SETTING_GROUPS.get(tab, []) if name != SHOP_ONLY_GROUP]
         groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
         # Texts edited in the bot may be packed with premium emoji; fields show their plain text.
         from app.services.rich_text import prepare_settings_values_for_web
@@ -267,6 +281,9 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         if request.query_params.get("err"):
             ctx["flash_err"] = request.query_params.get("err")
 
+        ctx.update(await first_lists(session, staff, tab))
+        if tab in {"menu", "welcome"}:
+            ctx["bot_view"] = bot_view(values, for_shop=False)
         if tab == "menu":
             ctx.update(_menu_tab_context(values))
         elif tab in {"terms", "limits", "guides"}:
@@ -333,6 +350,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             if request.query_params.get("ok"):
                 clear_idle_status()
             ctx.update(await update_page_context(force_check=True))
+            ctx |= {"repair_groups": (await repair_group(),), "repair_path": REPAIR_PATH, "repair_status_path": REPAIR_STATUS_PATH}
         elif tab == "pwa":
             from app.services.pwa import load_pwa_settings
 
@@ -353,6 +371,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             if request.query_params.get("ok"):
                 clear_idle_restore_status()
             ctx["backups"] = list_backups()
+            now = datetime.now(timezone.utc)
+            ctx["card"] = backup_card(ctx["backups"], nightly=nightly_backup_slot(values, now), now=now)
             ctx["restore_status"] = resolve_stale_restore_status()
             ctx["restore_warnings"] = read_restore_notice()
             ctx["restore_confirm_phrase"] = RESTORE_CONFIRM_PHRASE
@@ -385,6 +405,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
             ctx["webhook_full_url"] = (wh_base + wh_path) if wh_base else ""
             ctx["webhook_health"] = last_webhook_health()
+            ctx["card"] = bot_link_card(ctx["bot_status"], await check_pasarguard(), ctx["webhook_health"])
+            ctx["webhook_trouble_text"] = SUGGEST_POLLING
             ctx["webhook_check_minutes"] = to_fa_digits(WEBHOOK_CHECK_MINUTES)
         elif tab == "links":
             from app.services.quick_links import build_magic_links_context
@@ -403,6 +425,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     host = urlparse(pub if "://" in pub else f"https://{pub}").hostname or ""
                     st["domain"] = normalize_domain(host)
             ctx["ssl"] = st
+            ctx["card"] = certificate_card(st, datetime.now(timezone.utc))
         elif tab == "miniapp":
             ctx["miniapp_url"] = get_settings().miniapp_url
             ctx["main_app"] = await platform_main_app_guide()
@@ -645,8 +668,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     # Asked when the address changes; a clash the operator already accepted is not asked again.
                     check_web_port(int(web_port), pg_base, allow_same_port=form.get("allow_same_port"))
                 pg_user = pg_credentials.username
-                if not pg_user:
-                    # An API key without a username: the panel names the key's admin.
+                if not pg_user or connection_changed(pg_credentials, pg_base, current):
+                    # A login the panel refuses never replaces a working one; a key's admin is named by the panel.
                     pg_user = await verify_pg_login(pg_credentials, base_url=pg_base)
             except PgConnectionError as exc:
                 return _bot_err(str(exc), confirm=exc.confirm)
@@ -885,8 +908,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                 "/settings?tab=menu&saved=1&msg=" + quote("چیدمان منو به پیش‌فرض برگشت."), status_code=303
             )
         if tab == "menu" or form.get("menu_layout_save"):
-            await _save_menu_layout(session, form)
-            return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
+            return await _menu_layout_answer(session, form)
 
         known = keys_for_tab(tab)
         if tab == "menu":

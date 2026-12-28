@@ -97,7 +97,8 @@ class ClubPageRouteTests(RoutesHarness):
         expected = {
             "settings": 'action="/loyalty/settings"',
             "rules": "/loyalty/rules/",
-            "wheel": 'action="/loyalty/wheel/settings"',
+            "wheel": 'action="/loyalty/wheel/prizes/create"',
+            "wheel-settings": 'action="/loyalty/wheel/settings"',
             "tiers": "/loyalty/tiers/",
         }
         for tab, marker in expected.items():
@@ -177,7 +178,7 @@ class ClubSettingsSaveTests(unittest.IsolatedAsyncioTestCase):
                 lucky_wheel_daily_limit="5", lucky_wheel_gap_value="0", lucky_wheel_gap_unit="hours",
                 lucky_wheel_free_spins_daily="0", lucky_wheel_min_wallet="0",
             )
-            self.assertEqual(response.headers["location"], "/loyalty?tab=wheel&saved=1")
+            self.assertEqual(response.headers["location"], "/loyalty?tab=wheel-settings&saved=1")
             self.assertEqual((await self.stored(session, SHOP))[SETTING_SUBMENU_ORDER], "loy_history")
 
 

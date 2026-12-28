@@ -32,13 +32,18 @@ assert.equal(normalizeQuery("x".repeat(80)).length, 60);
   const doc = fakeDoc();
   const box = doc.createElement("div");
   const n = renderHits(doc, box, [
-    { label: "<img src=x onerror=1>", where: "تنظیمات", href: "/settings" },
-    { label: "bad", where: "x", href: "javascript:alert(1)" },
+    { label: "<img src=x onerror=1>", where: "<b>w</b>", href: "/settings", group: "تنظیم‌ها", tile: "<span></span>" },
+    { label: "bad", where: "x", href: "javascript:alert(1)", group: "تنظیم‌ها", tile: "" },
+    { label: "پلن", where: "فروشگاه", href: "/plans", group: "تنظیم‌ها", tile: "" },
+    { label: "پلن‌ها", where: "فروشگاه", href: "/plans", group: "صفحه‌ها", tile: "" },
   ]);
-  assert.equal(n, 1);
-  assert.equal(box.children.length, 1);
-  assert.equal(box.children[0].children[0].textContent, "<img src=x onerror=1>");
-  assert.equal(box.children[0].href, "/settings");
+  assert.equal(n, 3);
+  assert.deepEqual(box.children.map((el) => el.className),
+    ["side-search-group", "side-search-hit", "side-search-hit", "side-search-group", "side-search-hit"], "one heading for each kind");
+  const [tile, words] = box.children[1].children;
+  assert.equal(tile.innerHTML, "<span></span>", "only the server's own icon is markup");
+  assert.deepEqual(words.children.map((el) => el.textContent), ["<img src=x onerror=1>", "<b>w</b>"], "names stay text");
+  assert.equal(box.children[1].href, "/settings");
 }
 {
   const doc = fakeDoc();

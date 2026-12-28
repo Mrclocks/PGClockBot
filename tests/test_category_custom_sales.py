@@ -103,8 +103,8 @@ class CategoryCustomSalesTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def _wholesale(self, *, plan_id: int, quantity: int) -> Order:
-        settings, _gate, contact = self._patches()
-        with settings, contact, patch("app.services.orders._assert_plan_volume_available", AsyncMock()), patch(
+        settings, gate, contact = self._patches()
+        with settings, gate, contact, patch("app.services.orders._assert_plan_volume_available", AsyncMock()), patch(
             "app.services.orders._assert_shop_can_afford_plan", AsyncMock()
         ):
             return await create_wholesale_order(self.session, user_id=1, plan_id=plan_id, quantity=quantity)

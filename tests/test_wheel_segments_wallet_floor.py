@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.api.miniapp_club_extras import WHEEL_SEGMENT_LIMIT
 from app.db.models import BotUser, LuckyWheelPrize, ShopPoints, ShopWallet
 from app.services.lucky_wheel import spin
+from app.services.lucky_wheel_config import WHEEL_SEGMENT_LIMIT
 from app.services.lucky_wheel_settings import SETTING_MIN_WALLET
 from app.services.users import clear_settings_cache, set_setting
 from tests.test_miniapp_club_extras import CUSTOMER, SHOP, ExtrasCase

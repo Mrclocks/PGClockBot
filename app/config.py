@@ -161,6 +161,8 @@ class Settings(BaseSettings):
     webhook_secret_token: str = Field(default="", alias="WEBHOOK_SECRET_TOKEN")
     # Opt-in: shop bots receive updates by webhook too (needs WEBHOOK_URL); off keeps them polling.
     shop_bot_webhook: bool = Field(default=False, alias="SHOP_BOT_WEBHOOK")
+    # Escape hatch: build every Telegram type while starting, as aiogram does on its own (app.aiogram_loading).
+    telegram_schemas_at_start: bool = Field(default=False, alias="TELEGRAM_SCHEMAS_AT_START")
     public_base_url: str = Field(default="", alias="PUBLIC_BASE_URL")
     # The certificate the panel serves over HTTPS; written when HTTPS is turned on (ssl_certs).
     ssl_certfile: str = Field(default="", alias="SSL_CERTFILE")
@@ -237,7 +239,7 @@ class Settings(BaseSettings):
 
         return normalize_channel(value)
 
-    @field_validator("trust_proxy", "allow_settlement_mock", mode="before")
+    @field_validator("trust_proxy", "allow_settlement_mock", "telegram_schemas_at_start", mode="before")
     @classmethod
     def parse_trust_proxy(cls, value: object) -> bool:
         if isinstance(value, bool):

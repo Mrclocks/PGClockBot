@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, Order, Plan, ResellerSetting
 from app.services.orders import create_custom_order
-from app.services.provision_gate import ProvisionError
+from app.services.provision_gate import ProvisionBoundError
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
 
@@ -45,7 +45,7 @@ class CustomPlanShopLimitTests(unittest.IsolatedAsyncioTestCase):
             return await create_custom_order(self.session, user_id=1, data_limit_gb=100, duration_days=90)
 
     async def test_size_over_panel_role_limit_is_refused_without_creating_order(self) -> None:
-        gate = AsyncMock(side_effect=ProvisionError("حجم کاربر نمی‌تواند بیشتر از 50 GB باشد"))
+        gate = AsyncMock(side_effect=ProvisionBoundError("حجم کاربر نمی‌تواند بیشتر از 50 GB باشد"))
         with self.assertRaisesRegex(ValueError, "50 GB"):
             await self._create(gate)
         self.assertEqual(await self.session.scalar(select(func.count(Order.id))), 0)

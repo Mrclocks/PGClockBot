@@ -17,11 +17,13 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+
+from app.api.app import templates
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "app/web/static/panel.js"
 CSS = ROOT / "app/web/static/panel.css"
-USER_EDIT = ROOT / "app/web/templates/_user_edit_body.html"
 BASE = ROOT / "app/web/templates/base.html"
 
 
@@ -117,10 +119,9 @@ class ModalConfirmStackStaticTests(unittest.TestCase):
         self.assertIn("z-index: 4600", css)
 
     def test_delete_from_user_edit_still_requires_reason(self):
-        html = USER_EDIT.read_text(encoding="utf-8")
-        delete = html.split('action="/users/{{ user.id }}/delete"', 1)[1].split(
-            "</form>", 1
-        )[0]
+        module = templates.env.get_template("_user_card_actions.html").make_module({})
+        delete = str(module.delete_user(SimpleNamespace(id=5), 0))
+        self.assertIn('action="/users/5/delete"', delete)
         self.assertIn('data-confirm-reason="1"', delete)
         self.assertIn('name="reason"', delete)
         base = BASE.read_text(encoding="utf-8")

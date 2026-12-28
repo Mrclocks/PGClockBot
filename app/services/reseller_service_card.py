@@ -64,7 +64,7 @@ async def load_reseller_service_card(session: AsyncSession, profile) -> Reseller
     card.add(ACCOUNT, "🛡", "ادمین پاسارگارد", uname, verbatim=True, code=bool(uname))
     if plan is not None:
         card.add(ACCOUNT, "💎", "پلن", plan.name, verbatim=True)
-    card.add(ACCOUNT, "💳", "حالت صورتحساب", "PAYG" if is_payg(profile) else "اشتراک ثابت")
+    card.add(ACCOUNT, "💳", "حالت صورتحساب", "مصرفی" if is_payg(profile) else "پلن ثابت")
     _add_overview(card, overview)
     if sub is not None:
         _add_subscription(card, sub, plan)
@@ -96,15 +96,21 @@ def _add_overview(card: ResellerServiceCard, overview: dict) -> None:
 def _add_subscription(card: ResellerServiceCard, sub, plan) -> None:
     base = int(getattr(sub, "base_gb", 0) or 0)
     extra = int(getattr(sub, "extra_gb_purchased", 0) or 0)
+    carried = int(getattr(sub, "carried_gb", 0) or 0)
     plan_included = int(getattr(plan, "included_gb", 0) or 0) if plan is not None else 0
-    total = subscription_ceiling_gb(base_gb=base, extra_gb=extra, plan_included_gb=plan_included)
+    total = subscription_ceiling_gb(base_gb=base, extra_gb=extra + carried, plan_included_gb=plan_included)
     if total:
         card.add(SUBSCRIPTION, "🗂", "سقف اشتراک", f"{total} گیگ")
-        if extra:
+        if extra or carried:
             shown_base = base if base > 0 else plan_included
             if shown_base > 0:
                 card.add(SUBSCRIPTION, "📌", "سقف پایه", f"{shown_base} گیگ")
+        if extra:
             card.add(SUBSCRIPTION, "➕", "حجم اضافه خریداری‌شده", f"{extra} گیگ")
+        if carried > 0:
+            card.add(SUBSCRIPTION, "↪️", "حجم منتقل‌شده از دورهٔ قبل", f"{carried} گیگ")
+        elif carried:
+            card.add(SUBSCRIPTION, "↪️", "مصرف زیرمجموعهٔ حذف‌شده در این دوره", f"{-carried} گیگ")
     expires_at = getattr(sub, "expires_at", None)
     if expires_at is not None:
         card.add(SUBSCRIPTION, "🗓", "انقضای اشتراک", format_expire_short(expires_at))

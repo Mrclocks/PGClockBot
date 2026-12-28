@@ -27,6 +27,7 @@ from app.services.receipt_texts import texts_of
 from app.services.payment_settlement import notify_after_settlement
 from app.services.redact import operator_error
 from app.services.staff_audit import actor_from_staff
+from app.services.undelivered_orders import UndeliveredOrder, deliver_or_report
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,12 @@ async def _approve(session: AsyncSession, staff: dict, shop_id: int | None, paym
     review = await load_review(session, shop_id, payment_id)
     if not review.is_waiting:
         raise DepositError(NOT_WAITING)
-    order = await approve_payment(session, review.payment, reviewer_tg=0, actor=actor, reuse=reuse)
+    payment = review.payment
+    order = await deliver_or_report(
+        session,
+        int(payment.order_id) if payment.order_id else None,
+        lambda attempt: approve_payment(session, payment, reviewer_tg=0, actor=actor, reuse=reuse, attempt=attempt),
+    )
     await _tell_customer(session, payment_id, order)
 
 
@@ -111,6 +117,9 @@ def register_deposit_review_pages(
         except Exception as exc:  # noqa: BLE001 - the approval already recorded its own state; staff see why
             logger.warning("deposit review refused payment=%s", payment_id, exc_info=not isinstance(exc, ValueError))
             await rollback_quiet(session)
+            if isinstance(exc, UndeliveredOrder):
+                # The receipt is decided; its page has nothing left to do.
+                return RedirectResponse("/finance?tab=payments&err=" + quote(str(exc)), status_code=303)
             text = str(exc) if isinstance(exc, DepositError) else operator_error(exc)
             return await review_page(request, session, staff, payment_id, error=text, typed=typed)
         return RedirectResponse("/finance?tab=payments&ok=" + quote("پرداخت تأیید شد"), status_code=303)

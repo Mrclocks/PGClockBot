@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.services.device_limit import DeviceLimit, device_limit_from_panel
-from app.services.numbers import parse_float
+from app.services.numbers import parse_float, to_fa_digits
 from app.services.pasarguard import as_list
 from app.services.pg_form_numbers import (
     BYTES_PER_GB,
@@ -83,7 +83,7 @@ def template_values(template: Mapping[str, Any]) -> TemplateValues:
 
 def _name(text: str) -> str:
     if not text or len(text) > NAME_MAX:
-        raise ValueError(NAME_MSG if not text else f"نام قالب حداکثر {NAME_MAX} نویسه است")
+        raise ValueError(NAME_MSG if not text else f"نام قالب حداکثر {to_fa_digits(NAME_MAX)} نویسه است")
     return text
 
 

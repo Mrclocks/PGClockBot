@@ -553,6 +553,9 @@ class OwnerEnvApiKeyTests(unittest.IsolatedAsyncioTestCase):
                 self.base_url = "https://pg.example.com"
                 self._client = MagicMock()
 
+            async def use_base(self, base):
+                self.base_url = base
+
             async def ensure_token(self):
                 return "__apikey__"
 

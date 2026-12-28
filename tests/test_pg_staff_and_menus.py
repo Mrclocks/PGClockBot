@@ -54,7 +54,7 @@ class SidebarMenuOrderTests(unittest.TestCase):
         self.assertEqual(nav["shop"][0][1], "/dashboard")
         self.assertNotIn("تیکت‌ها", labels(nav["shop"]))
         self.assertEqual(labels(nav["system"]),
-                         ["امروز", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
+                         ["خانه", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
 
     def test_pg_sidebar_order_and_labels(self):
         from tests.sidebar_view import labels, owner_sidebar

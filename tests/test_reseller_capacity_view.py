@@ -28,7 +28,7 @@ GB = 1024**3
 
 def sub_of(base_gb=0, base_users=0, extra_gb=0, extra_users=0):
     return SimpleNamespace(
-        base_gb=base_gb, base_users=base_users, extra_gb_purchased=extra_gb, extra_users_purchased=extra_users
+        base_gb=base_gb, base_users=base_users, extra_gb_purchased=extra_gb, added_gb=extra_gb, extra_users_purchased=extra_users
     )
 
 

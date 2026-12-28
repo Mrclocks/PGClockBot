@@ -73,8 +73,8 @@ class CspNonceInjectionTests(unittest.TestCase):
                 with self.subTest(template=path.name, tag=tag[:60]):
                     self.assertIn("nonce", tag)
 
-    def test_no_inline_onclick_in_resellers_template(self):
-        html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
+    def test_no_inline_onclick_in_reseller_settings(self):
+        html = (ROOT / "app/web/templates/reseller_settings.html").read_text(encoding="utf-8")
         self.assertNotIn("onclick=", html)
         self.assertIn("data-clear-and-submit", html)
         self.assertIn("data-clear-fields", html)

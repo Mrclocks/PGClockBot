@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 from aiogram.types import MessageEntity
 
+from app.services.numbers import to_fa_digits
 from app.services.rich_text import (
     SCREEN_TEXT_KEY_PREFIXES,
     custom_emoji_html,
@@ -47,9 +48,9 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "a.settings.bot": "🎨 ظاهر و متن‌ها",
     "a.settings.sale": "💳 فروش و پرداخت",
     "a.settings.customer": "👥 مشتری و سرویس",
-    "a.settings.system": "🖥 سیستم و نمایندگان",
+    "a.settings.system": "🖥 سیستم و نگهداری",
     "a.look": "🎨 ظاهر و دکمه‌ها",
-    "a.backup": "💾 بکاپ و نگهداری",
+    "a.backup": "💾 بکاپ",
     "a.broadcast": "📢 پیام گروهی",
     "a.broadcast.new": "✍️ پیام جدید",
     "a.plans": "📦 فروش و پلن‌ها",
@@ -59,7 +60,6 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "r.settings": "⚙️ تنظیمات سریع فروشگاه",
     "r.plans": "💎 پلن‌های فروش",
     "r.customers": "👥 مشتریان",
-    "r.reps": "🤝 نمایندگان",
     "r.sales": "📦 فروش و پلن‌ها",
     "r.rewards": "🎁 تخفیف و جوایز",
     "r.reports": "📊 گزارش‌ها",
@@ -111,12 +111,11 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
         "بخش را از دکمه‌های زیر انتخاب کنید.\n"
         f"فقط محدودهٔ همین فروشگاه — بدون تنظیمات پلتفرم.\n{_WEB_ONLY_SETTINGS}"
     ),
-    "r.plans": "پلن تازه بسازید، یا برچسب دسته و بسته‌های حجم/زمان را مدیریت کنید.",
+    "r.plans": "پلن تازه بسازید، یا دسته‌ها و بسته‌های حجم/زمان را مدیریت کنید.",
     "r.customers": "مشتریان فروشگاه و تیکت‌های آن‌ها.",
-    "r.reps": "نمایندگان زیرمجموعه و قیمت فروش به آن‌ها.",
     "r.sales": "پلن‌های فروش، سفارش‌ها و رسیدهای پرداخت.",
     "r.rewards": "تخفیف‌ها، کد هدیه، کش‌بک، باشگاه مشتریان و کمپین‌ها.",
-    "r.reports": "داشبورد، گزارش مالی، آمار، رفتار کاربران و کار کارکنان.",
+    "r.reports": "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.",
     "r.account": "اطلاعات ورود، کیف پول، تمدید و بسته‌های حجم/کاربر.",
     "r.broadcast": "مخاطبان پیام را انتخاب کنید:",
 }
@@ -207,7 +206,7 @@ def validate_screen_title(text: str) -> str:
         raise ValueError("تیتر باید یک خط باشد.")
     title = " ".join(raw.split())
     if len(title) > TITLE_MAX_LENGTH:
-        raise ValueError(f"تیتر حداکثر {TITLE_MAX_LENGTH} کاراکتر است.")
+        raise ValueError(f"تیتر حداکثر {to_fa_digits(TITLE_MAX_LENGTH)} کاراکتر است.")
     if _FORBIDDEN_CHARS & set(title):
         raise ValueError("تیتر نمی‌تواند < یا > یا & داشته باشد.")
     return title
@@ -219,9 +218,9 @@ def validate_screen_caption(text: str) -> str:
     if not caption:
         raise ValueError("توضیح نمی‌تواند خالی باشد؛ برای پنهان کردن، دکمهٔ «نمایش نده» را بزنید.")
     if len(caption) > CAPTION_MAX_LENGTH:
-        raise ValueError(f"توضیح حداکثر {CAPTION_MAX_LENGTH} کاراکتر است.")
+        raise ValueError(f"توضیح حداکثر {to_fa_digits(CAPTION_MAX_LENGTH)} کاراکتر است.")
     if caption.count("\n") >= CAPTION_MAX_LINES:
-        raise ValueError(f"توضیح حداکثر {CAPTION_MAX_LINES} خط است.")
+        raise ValueError(f"توضیح حداکثر {to_fa_digits(CAPTION_MAX_LINES)} خط است.")
     return caption
 
 
@@ -242,7 +241,7 @@ _AUDIENCE_GROUPS = (
     ("a.", "تیتر و توضیح منوهای ادمین"),
     ("r.", "تیتر و توضیح منوهای نماینده"),
 )
-_TITLE_HINT = "یک خط، حداکثر 64 حرف."
+_TITLE_HINT = "یک خط، حداکثر ۶۴ حرف."
 _CAPTION_HINT = "برای پنهان شدن فقط «-» بنویسید."
 
 

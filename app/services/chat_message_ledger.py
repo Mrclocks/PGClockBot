@@ -4,7 +4,7 @@
 Changes are queued and written in small batches by one background task with its own short
 session, never inside a handler's transaction, so a menu tap does not wait on the database and
 a failed write only means a message stays in the chat. After a restart a chat's list is read
-back once, on its first cleanup.
+back once, on its first update.
 """
 
 from __future__ import annotations

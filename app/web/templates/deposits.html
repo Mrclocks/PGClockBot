@@ -5,7 +5,7 @@
 {% block title %}واریزها{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('receipt', 'واریزها', help='deposits', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی', own_search=true) %}
+{% call(slot) page_header('receipt', 'واریزها', back='/finance?tab=payments', back_label='پرداخت‌ها') %}
   {%- if slot == 'primary' %}<a class="btn" href="/deposits/new">{{ act_label('فروش دستی') }}</a>{%- endif %}
 {% endcall %}
 
@@ -39,7 +39,7 @@
         <td class="cell-tight li-badge">{{ deposit_badge(r) }}</td>
       </tr>
     {% else %}
-      {{ empty_state('با این جستجو واریزی پیدا نشد' if (q or kind) else 'هنوز واریزی ثبت نشده است', 'receipt', colspan=4) }}
+      {{ empty_state('با این جستجو واریزی پیدا نشد' if (q or kind) else 'هنوز واریزی ثبت نشده است', 'receipt', undo_label=('نمایش همه' if (q or kind) else none), undo_href='/deposits', colspan=4) }}
     {% endfor %}
     </tbody>
   </table></div>

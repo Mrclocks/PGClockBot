@@ -21,6 +21,10 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 ADMIN_USER = "uiadmin"
 ADMIN_PASSWORD = "Ui-Regression-Only-9f3c2b"
@@ -83,7 +87,7 @@ def sample_rows() -> list[object]:
         for n in range(1, 9)
     ]
     rows.append(ResellerProfile(id=1, user_id=2, is_active=True, allow_pg_panel_access=False,
-                                allow_volume_oversell=False, external_allocated_bytes=0))
+                                allow_volume_oversell=False))
     plan_flags = dict(carry_remaining_quota=False, carry_remaining_volume=False, carry_remaining_time=False,
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows += [
@@ -115,6 +119,7 @@ def sample_rows() -> list[object]:
 def list_rows() -> list[object]:
     """One or two rows for every other list, so that no list is only ever checked empty."""
     from app.db.models import (
+        BotUser,
         BroadcastLog,
         CashbackRule,
         ChannelPost,
@@ -129,7 +134,10 @@ def list_rows() -> list[object]:
         PointsTransaction,
         RandomDiscount,
         ResellerApplication,
+        ResellerBillingTransaction,
+        PlanCategory,
         ResellerPlan,
+        ResellerProfile,
         RewardGrant,
         ServiceHold,
         ShopChannel,
@@ -137,14 +145,39 @@ def list_rows() -> list[object]:
         UserService,
     )
 
+    from app.services.secret_box import encrypt_secret
+    from app.services.web_auth import hash_password
+
+    password_hash = hash_password(ADMIN_PASSWORD)
     plan_flags = dict(carry_remaining_quota=False, carry_remaining_volume=False, carry_remaining_time=False,
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows: list[object] = [
-        ResellerPlan(id=90, name="نمایندگی برنزی", price=2_000_000, is_active=True),
+        PlanCategory(id=40, name="نمایندگی ثابت", audience="resellers", button_style="success", is_active=True),
+        ResellerPlan(id=90, name="نمایندگی برنزی", category_id=40, price=2_000_000, included_gb=500,
+                     can_create_children=True, is_active=True),
+        ResellerPlan(id=91, name="نمایندگی مصرفی", billing_mode="payg", price_per_gb=1000, is_active=True),
+        BotUser(id=3, telegram_id=700000003, username="shop_payg", full_name="فروشگاه مصرفی", role="reseller",
+                wallet_balance=180_000, referral_code="UISHOP02", created_at=at(-45)),
+        ResellerProfile(id=2, user_id=3, plan_id=91, is_active=True, billing_mode="payg", pg_admin_username="shop_payg",
+                        web_username="uishoppayg", web_password_hash=password_hash, setup_completed_at=at(-45),
+                        allow_pg_panel_access=False, allow_volume_oversell=False),
+        BotUser(id=4, telegram_id=700000004, username="shop_fixed", full_name="فروشگاه پلن ثابت", role="reseller",
+                wallet_balance=900_000, referral_code="UISHOP03", created_at=at(-44)),
+        ResellerProfile(id=3, user_id=4, plan_id=90, is_active=True, pg_admin_username="shop_fixed",
+                        pg_admin_password_enc=encrypt_secret("ui-panel-password"),
+                        web_username="uishopfixed", web_password_hash=password_hash, setup_completed_at=at(-44),
+                        allow_pg_panel_access=False, allow_volume_oversell=False),
+        ResellerPlan(id=92, name="نمایندگی نقره‌ای", price=3_000_000, included_gb=500, is_active=True),
+        *(ResellerBillingTransaction(reseller_user_id=3, kind="usage", amount=-4_000 * n, bytes_delta=4 * n * 1024**3,
+                                     rate_per_gb=1000, balance_after=180_000, idempotency_key=f"ui-fixture-usage-{n}",
+                                     created_at=at(-1, n)) for n in range(1, 9)),
         ResellerApplication(id=1, user_id=15, plan_id=90, status="awaiting_approval", created_at=at(-2)),
+        ResellerApplication(id=3, user_id=18, plan_id=91, status="awaiting_approval", created_at=at(-1)),
         ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
         Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
              sort_order=9, **plan_flags),
+        Plan(id=91, name="سه‌ماهه ویژه ۱۰۰ گیگ با پشتیبانی شبانه‌روزی", price=420_000, duration_days=90, data_limit_gb=100,
+             is_active=True, sort_order=1, owner_reseller_id=4, **plan_flags),
         CustomerTrustEvent(user_id=13, kind="reject", delta=-40, title="رسید جعلی", actor="مدیر نمونه", created_at=at(-4)),
         CustomerTrustEvent(user_id=12, kind="reject", delta=-5, title="تصویر ناخوانا", actor="مدیر نمونه", created_at=at(-3)),
         OutageIncident(id=1, pg_host_id=1, host_name="آلمان ۱", status="open", opened_at=at(-1), last_report_at=at(-1, 5)),
@@ -182,6 +215,60 @@ def list_rows() -> list[object]:
     return rows
 
 
+async def add_family(session: AsyncSession) -> None:
+    """A representative with a sub-representative and packages for it, so that their pages are not only checked empty."""
+    from app.db.models import BotUser, ChildPackage, Order, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile, ResellerSetting, UserService
+    from app.services.org_principals import create_principal, ensure_owner_principal
+    from app.services.secret_box import encrypt_secret
+    from app.services.web_auth import hash_password
+
+    owner = await ensure_owner_principal(session)
+    parent = await create_principal(
+        session, parent_id=owner.id, depth=1, pg_username="shop_fixed", reseller_profile_id=3, bot_user_id=4,
+    )
+    rows = [
+        PlanCategory(id=41, name="همکاری ماهانه", audience="children", owner_reseller_id=4, button_style="primary", is_active=True),
+        ChildPackage(id=1, owner_shop_id=4, category_id=41, name="نقره‌ای", price=450_000, gb=50, users=20, duration_days=30),
+        ChildPackage(id=2, owner_shop_id=4, name="طلایی با نام بلند برای دیدن شکستن خط در موبایل", price=1_250_000, gb=150,
+                     is_active=False),
+        PgAdminSubscription(pg_username="shop_fixed", plan_id=90, base_gb=500, started_at=at(-10)),
+        BotUser(id=5, telegram_id=700000005, username="shop_child", full_name="زیرمجموعهٔ نمونه", role="reseller",
+                referral_code="UISHOP04", created_at=at(-8)),
+        ResellerProfile(id=4, user_id=5, is_active=True, pg_admin_username="shop_child", shares_parent_package=True,
+                        pg_admin_password_enc=encrypt_secret("ui-panel-password"), web_username="uishopchild",
+                        web_password_hash=hash_password(ADMIN_PASSWORD), setup_completed_at=at(-8),
+                        allow_pg_panel_access=False, allow_volume_oversell=False),
+        PgAdminSubscription(pg_username="shop_child", child_package_id=1, base_gb=50, base_users=20, carried_gb=10,
+                            started_at=at(-8), renew_generation=1),
+        BotUser(id=61, telegram_id=700000061, username="shiraz_net", full_name="خریدار نمونه", reseller_id=4,
+                referral_code="UIBUY061", created_at=at(-6)),
+        BotUser(id=62, telegram_id=700000062, full_name="فروشگاه با نام خیلی بلند برای دیدن شکستن خط در موبایل", reseller_id=4,
+                referral_code="UIBUY062", created_at=at(-6)),
+        UserService(id=95, bot_user_id=61, plan_id=1, pg_user_id=901, pg_username="ali_home", shop_id=4,
+                    shop_needs_review=False, created_at=at(-5)),
+        UserService(id=96, bot_user_id=61, plan_id=1, pg_user_id=903, pg_username="reza.office", shop_id=4,
+                    shop_needs_review=False, created_at=at(-4)),
+        Order(id=81, user_id=61, amount=450_000, status="paid", reseller_id=4, created_at=at(-1)),
+        ResellerApplication(id=11, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="awaiting_approval", requested_username="shiraz_shop", order_id=81,
+                            last_error="حجم آزاد شما کم است.", created_at=at(-1)),
+        ResellerApplication(id=12, user_id=62, shop_id=4, child_package_id=2, agreed_name="طلایی با نام بلند برای دیدن شکستن خط در موبایل",
+                            agreed_gb=150, status="awaiting_approval", created_at=at(-2)),
+        # Closed ones stay in the list below the open ones.
+        ResellerApplication(id=8, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="rejected", created_at=at(-20)),
+        ResellerApplication(id=9, user_id=62, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="cancelled", created_at=at(-12)),
+        ResellerSetting(reseller_user_id=4, key="child_sales_on", value="1"),
+    ]
+    for row in rows:
+        session.add(row)
+        await session.flush()
+    await create_principal(
+        session, parent_id=parent.id, depth=2, pg_username="shop_child", reseller_profile_id=4, bot_user_id=5,
+    )
+
+
 async def seed() -> None:
     from sqlalchemy import text
 
@@ -197,12 +284,13 @@ async def seed() -> None:
         for row in list_rows():
             session.add(row)
             await session.flush()
+        await add_family(session)
         await session.commit()
         # Rows were inserted with fixed ids: move each sequence past them so the app can add more.
         for table in ("bot_users", "reseller_profiles", "plans", "orders", "payments", "user_services", "tickets",
                       "ticket_messages", "reseller_plans", "reseller_applications", "cashback_rules", "discount_rules",
                       "random_discounts", "outage_incidents", "broadcast_logs", "shop_channels", "channel_posts",
-                      "charge_codes"):
+                      "charge_codes", "plan_categories", "child_packages"):
             await session.execute(text(
                 f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table}))"
             ))

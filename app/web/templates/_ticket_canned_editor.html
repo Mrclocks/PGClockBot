@@ -13,7 +13,7 @@
   {% endfor %}
 {% endcall %}
   {% else %}
-  <div class="card">{{ empty_state('هنوز پاسخ آماده‌ای ندارید.', 'message') }}</div>
+  <div class="card">{{ empty_state('هنوز پاسخ آماده‌ای ندارید.', 'message', hint='جواب‌های پرتکرار را یک بار بنویسید و با یک لمس بفرستید.') }}</div>
   {% endif %}
 {% call ds_modal('modal-canned-new', 'message', 'پاسخ جدید') %}
 <form method="post" action="/tickets/canned/add" class="form-stack ds-body">

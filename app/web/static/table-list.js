@@ -148,6 +148,17 @@
   /* After a fragment lands, panel:fragment-loaded tells page scripts which button opened it (ok is false on failure). */
   var LOAD_LIMIT_MS = 20000;
   var loads = new WeakMap();
+  var ON_ITS_WAY = '<p class="sr-only">در حال بارگذاری…</p><div class="wait-lines" aria-hidden="true">' +
+    '<span class="wait"></span><span class="wait wait--long"></span>'.repeat(4) + '</div>';
+
+  /* The window opens as tall as this kind of card was last time, so its answer does not move it. */
+  function lastHeightKey(target) { return 'panel-window-height:' + target.id; }
+  function readLastHeight(target) {
+    try { return Number(window.sessionStorage.getItem(lastHeightKey(target))) || 0; } catch (error) { return 0; }
+  }
+  function keepHeight(target) {
+    try { window.sessionStorage.setItem(lastHeightKey(target), String(target.offsetHeight)); } catch (error) { /* storage is off: the usual height is used */ }
+  }
   async function loadFragment(url, target, button) {
     // Only the last load of a window may fill it: a slow first answer must not cover the second.
     var turn = (loads.get(target) || 0) + 1;
@@ -155,7 +166,9 @@
     target.setAttribute('data-loading', '');
     var limit = new AbortController();
     var timer = setTimeout(function () { limit.abort(); }, LOAD_LIMIT_MS);
-    target.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
+    var height = readLastHeight(target);
+    target.style.minHeight = height ? height + 'px' : '';
+    target.innerHTML = ON_ITS_WAY;
     var ok = false;
     try {
       var resp = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: limit.signal });
@@ -172,6 +185,8 @@
       clearTimeout(timer);
     }
     target.removeAttribute('data-loading');
+    target.style.minHeight = '';
+    if (ok) keepHeight(target);
     target.dispatchEvent(new CustomEvent('panel:fragment-loaded', { bubbles: true, detail: { ok: ok, button: button || null } }));
   }
 

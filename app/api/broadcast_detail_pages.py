@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.broadcast_pages import BroadcastPage, history_labels, redirect, schedule_labels, staff_actor
 from app.services.broadcast_failures import FAILURE_KINDS, KIND_UNKNOWN, broadcast_report
-from app.services.broadcast_queue import STATUS_LABELS
+from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS
 from app.services.broadcast_retry import queue_retry, retry_offer
 from app.services.redact import user_safe_error
 
@@ -45,6 +45,7 @@ def register_broadcast_detail_routes(
                 "report": report,
                 "audience_label": history_labels([report.log])[int(report.log.id)],
                 "status_labels": STATUS_LABELS,
+                "is_sending": report.log.status in ACTIVE_STATUSES,
                 "unknown_kind": FAILURE_KINDS[KIND_UNKNOWN],
                 "retry": await retry_offer(session, report.log),
                 "scheduled_for": schedule_labels([report.log]).get(int(report.log.id), ""),

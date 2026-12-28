@@ -78,7 +78,7 @@ class DiscountsPageDesignTests(unittest.TestCase):
         self.assertIn("دائمی", html)
 
     def test_empty_history_shows_empty_state(self) -> None:
-        self.assertIn("هنوز تخفیفی نساخته‌اید.", _render(discounts=[]))
+        self.assertIn("هنوز تخفیفی نساخته‌اید<", _render(discounts=[]))
 
 
 if __name__ == "__main__":

@@ -35,24 +35,6 @@ class UserCounts:
     on_hold: int
 
 
-@dataclass(frozen=True, slots=True)
-class Segment:
-    key: str
-    label: str
-    count: int
-    pct: float
-
-
-# Order and labels of the share bar; online users are a subset of active ones, so not a segment.
-SEGMENTS = (
-    ("active", "فعال"),
-    ("expired", "منقضی"),
-    ("limited", "اتمام حجم"),
-    ("on_hold", "در انتظار"),
-    ("disabled", "غیرفعال"),
-)
-
-
 def _count(raw: Mapping[str, Any], keys: tuple[str, ...]) -> int:
     for key in keys:
         value = raw.get(key)
@@ -80,15 +62,6 @@ def owned_user_counts(user_stats: Mapping[str, Any] | None) -> UserCounts:
     """Counts of a reseller's or staff member's own users (``_owned_user_stats``)."""
     raw = user_stats or {}
     return UserCounts(**{field: _count(raw, (field,)) for field in UserCounts.__slots__})
-
-
-def segments(counts: UserCounts) -> list[Segment]:
-    """The share bar: each status as a share of the users counted in it; empty when none."""
-    values = [(key, label, int(getattr(counts, key))) for key, label in SEGMENTS]
-    whole = sum(value for _key, _label, value in values)
-    if whole <= 0:
-        return []
-    return [Segment(key=k, label=lbl, count=v, pct=round(v * 100 / whole, 1)) for k, lbl, v in values if v > 0]
 
 
 def panel_version(system_stats: Mapping[str, Any] | None) -> str | None:
@@ -127,7 +100,6 @@ def overview_view(
         "counts": counts,
         # False when the panel did not answer: the zeros above then mean nothing.
         "counts_known": (system_stats if owner else user_stats) is not None,
-        "segments": segments(counts),
         "version": panel_version(system_stats) if owner else None,
         "nodes_connected": health.connected,
         "nodes_total": health.active,

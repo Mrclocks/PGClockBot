@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store
 from app.services.db_safe import rollback_quiet
-from app.services.miniapp_auth import load_mini_user
+from app.services.miniapp_auth import assert_recent_launch, load_mini_user
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import (
     Reviewer,
@@ -73,9 +73,12 @@ async def _reviewer(session: AsyncSession, request: Request) -> Reviewer:
 
 def register_miniapp_review(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/review")
-    async def mini_review_queue(request: Request, session: AsyncSession = Depends(get_db)):
+    async def mini_review_queue(
+        request: Request, q: str = Query("", max_length=128), after: int = Query(0, ge=0, le=_ID_MAX),
+        session: AsyncSession = Depends(get_db),
+    ):
         reviewer = await _reviewer(session, request)
-        return _no_store(await review_queue(session, reviewer))
+        return _no_store(await review_queue(session, reviewer, search=q, after_id=after))
 
     @app.get("/api/mini/review/{payment_id}/receipt")
     async def mini_review_receipt(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
@@ -93,6 +96,7 @@ def register_miniapp_review(app: FastAPI, *, get_db) -> None:
     @app.post("/api/mini/review/{payment_id}/approve")
     async def mini_review_approve(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
         reviewer = await _reviewer(session, request)
+        assert_recent_launch(request)
         try:
             message = await approve_receipt(session, reviewer, _valid_id(payment_id))
         except ReviewError as exc:
@@ -105,6 +109,7 @@ def register_miniapp_review(app: FastAPI, *, get_db) -> None:
         payment_id: int, body: RejectBody, request: Request, session: AsyncSession = Depends(get_db)
     ):
         reviewer = await _reviewer(session, request)
+        assert_recent_launch(request)
         try:
             await reject_receipt(session, reviewer, _valid_id(payment_id), body.reason)
         except ReviewError as exc:

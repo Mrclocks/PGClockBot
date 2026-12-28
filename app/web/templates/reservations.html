@@ -4,9 +4,9 @@
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
 {% from "_waiting_empty.html" import waiting_empty %}
-{% block title %}رزرو بسته{% endblock %}
+{% block title %}رزرو پلن{% endblock %}
 {% block content %}
-{{ page_header('coins', 'مالی', help='customer-services') }}
+{{ page_header('coins', 'مالی') }}
 {{ finance_tabs('reservations', finance_access, counts=work_counts) }}
 {{ waiting_tools('reservations', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
@@ -16,7 +16,7 @@
   <div class="table-wrap">
   <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list">
     <thead><tr>
-      <th>کاربر</th><th>بسته</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
+      <th>کاربر</th><th>پلن</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
       <th class="li-head" scope="col"><span class="li-count">{{ rows | length | fa }} رزرو</span></th>
     </tr></thead>
     <tbody>
@@ -26,7 +26,7 @@
     {% set closed = closed_labels.get(r.closed_reason) if r.closed_reason else none %}
     <tr>
       <td class="li-title">{{ user_card_link(u.id if u else none, (u.full_name or u.username or u.telegram_id) if u else 'رزرو ' ~ (r.id | fa), 'finance') }}{{ person_tag((person_tags or {}).get(r.user_id)) }}</td>
-      <td class="li-sub"><span>{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %}</span>{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
+      <td class="li-sub"><span>{{ r.plan_name }}{% if r.other_category %} (از دستهٔ دیگر){% endif %}</span>{% if r.discount_code %}<span>با کد <bdi dir="ltr">{{ r.discount_code }}</bdi></span>{% endif %}{% if s %}<span class="li-only"><bdi dir="ltr">{{ s.pg_username }}</bdi></span>{% endif %}</td>
       <td class="li-wide">{% if s %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% endif %}</td>
       <td class="li-wide">{% if r.order_id %}{{ r.order_id | fa }}{% endif %}</td>
       <td class="li-value">{{ r.amount | money }} تومان</td>
@@ -34,9 +34,9 @@
       <td class="col-actions">
         {% if r.status == 'reserved' %}
         {% call row_actions() %}
-    <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
+    <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو پلن" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}لغو و برگشت مبلغ</button>
+      <button class="btn btn-danger" type="submit">{{ icon('cancel', 'btn-ico') }}لغو و برگشت مبلغ</button>
     </form>
         {% endcall %}
         {% endif %}

@@ -4,16 +4,21 @@
    opens (the ones inside «⋯» menus and the ones filled from the server too, such as a user's card), at each width, and
    reports what the design rules forbid. scripts/ui_audit_page.cjs holds the measurements:
      SCROLL horizontal scroll · LABEL a button label spilling or on two lines · CENTRE label off the middle
-     HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side
+     HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side · NAME a field's name too close to its box
+     FOLD a closed section of another height · ALONE a lone button short of its line on a phone
+     OPENED the box under a choice · MIDDLE a name off the middle of its row · NOTE a settings row that says nothing
+     MENU a single action behind «⋯» · INK a button without a colour of its own
      CONTRAST text under 4.5, in light and dark · WINDOW a control that opened nothing
+     JUMP a page that moved while it was loading
    Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...'
-            [--widths 320,390,820,1280] [--themes light,dark] [--jobs 4] [--pages /users,/plans] [--motion reduce|no-preference]
+            [--shops shop_a,shop_b] [--widths 320,390,820,1280] [--themes light,dark] [--jobs 4] [--pages /users,/plans] [--motion reduce|no-preference]
             [--json out.json]
    scripts/ui_audit.sh starts a throwaway panel with sample data and runs this against it.
+   --shops also signs in as these representatives (same password) and measures their own pages.
    It only opens things: no form is submitted. Exits 1 on a finding, 2 when it could not look. */
 const fs = require('node:fs');
 const { chromium } = require('playwright');
-const { measureLayout, measureContrast } = require('./ui_audit_page.cjs');
+const { measureLayout, measureContrast, watchJumps, measureJumps } = require('./ui_audit_page.cjs');
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']);
@@ -23,7 +28,13 @@ const WIDTHS = (args.widths || '320,390,820,1280').split(',').map(Number);
 const THEMES = (args.themes || 'light,dark').split(',');
 const JOBS = Number(args.jobs || 4);
 const START = ['/home', '/dashboard', '/users', '/resellers', '/tickets', '/finance', '/orders', '/payments', '/plans',
-  '/marketing', '/settings', '/pg', '/connection-status', '/security', '/update', '/help'];
+  '/marketing', '/settings', '/pg', '/connection-status', '/security', '/update', '/help', '/finance/payg/3', '/resellers/3/edit',
+  '/resellers/4/edit', '/resellers/4/package', '/resellers/plans/90/edit', '/users/11/services/1/plan'];
+/** The pages a representative sees of their own subscription; the owner never opens them. */
+const SHOP_PAGES = ['/home', '/my-subscription', '/my-subscription/wallet', '/my-subscription/credit', '/my-subscription/charges',
+  '/my-subscription/usage'];
+/** Only for a representative that may have sub-representatives; the owner's «/resellers» is another page. */
+const FAMILY_PAGES = ['/resellers', '/resellers/child-plans', '/resellers/child-requests', '/resellers/child-sales'];
 const SKIP = /logout|export|csv|download|delete|remove|purge|reset|restart|\/run|setup|\/media\//i;
 const MAX_PAGES = 400;
 
@@ -31,13 +42,13 @@ const MAX_PAGES = 400;
 const kind = (url) => url.replace(/\d+/g, 'N');
 
 /** Signs in with the form's own request, without following it: the panel may answer with its public address. */
-async function signIn(browser) {
+async function signIn(browser, username) {
   const context = await browser.newContext();
   const form = await (await context.request.get(BASE + '/login')).text();
   const token = (form.match(/name="csrf_token"[^>]*value="([^"]*)"/) || [])[1] || '';
   const reply = await context.request.post(BASE + '/login', { maxRedirects: 0, headers: { origin: BASE },
-    form: { csrf_token: token, username: args.user || 'admin', password: args.pass || '' } });
-  if (reply.status() !== 303 || /\/login/.test(reply.headers().location || '')) throw new Error(`sign-in answered ${reply.status()}`);
+    form: { csrf_token: token, username, password: args.pass || '' } });
+  if (reply.status() !== 303 || /\/login/.test(reply.headers().location || '')) throw new Error(`sign-in of ${username} answered ${reply.status()}`);
   const state = await context.storageState();
   await context.close();
   return state;
@@ -50,8 +61,9 @@ async function findPages(browser, state) {
   const queue = [...START], seen = new Set(), pages = [];
   while (queue.length && pages.length < MAX_PAGES) {
     const url = queue.shift();
-    if (seen.has(kind(url))) continue;
-    seen.add(kind(url));
+    // Two pages of one kind in the start list are both wanted: a usage plan and a fixed one show different sections.
+    if (seen.has(START.includes(url) ? url : kind(url))) continue;
+    seen.add(url); seen.add(kind(url));
     const reply = await context.request.get(BASE + url).catch(() => null);
     if (!reply || !reply.ok() || !/text\/html/.test(reply.headers()['content-type'] || '') || /\/login/.test(reply.url())) continue;
     pages.push(url);
@@ -65,8 +77,18 @@ async function findPages(browser, state) {
   return pages;
 }
 
+/** What a representative's own pages are, with those of its sub-representatives where it has them. */
+async function shopPages(browser, state) {
+  const context = await browser.newContext({ storageState: state });
+  const reply = await context.request.get(BASE + FAMILY_PAGES[0], { maxRedirects: 0 });
+  await context.close();
+  return reply.ok() ? [...SHOP_PAGES, ...FAMILY_PAGES] : SHOP_PAGES;
+}
+
 async function measure(page, where, width, report) {
   const add = (theme, list) => { for (const { rule, text } of list) report.push({ width, theme, where, rule, text }); };
+  // What is inside a closed section is measured too.
+  await page.evaluate(() => document.querySelectorAll('details.ds-fold').forEach((fold) => { fold.open = true; }));
   add('', await page.evaluate(measureLayout));
   for (const theme of THEMES) {
     await page.evaluate((name) => { document.documentElement.dataset.theme = name; }, theme);
@@ -113,24 +135,32 @@ async function visit(page, url, width, shared, report) {
   // The home page draws its body a second time when its figures arrive (_panel_widgets_defer.html).
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-panel-widgets-pending')
     && !document.querySelector('#main [aria-busy="true"], #main .skeleton'), null, { timeout: 3000 }).catch(() => null);
+  for (const { rule, text } of await page.evaluate(measureJumps)) report.push({ width, theme: '', where: url, rule, text });
   await measure(page, url, width, report);
   await openWindows(page, url, width, shared, report);
 }
 
 async function main() {
   const started = Date.now(), browser = await chromium.launch(), report = [];
-  const state = await signIn(browser), pages = await findPages(browser, state);
-  const work = WIDTHS.flatMap((width) => pages.map((url) => ({ width, url })));
+  const state = await signIn(browser, args.user || 'admin'), pages = await findPages(browser, state);
+  const shops = args.shops && !args.pages ? await Promise.all(args.shops.split(',').map(async (name) => {
+    const who = await signIn(browser, name);
+    return { who, urls: await shopPages(browser, who) };
+  })) : [];
+  const signedOut = args.pages ? [] : [{ who: undefined, urls: ['/login'] }];
+  const work = WIDTHS.flatMap((width) => [...signedOut, { who: state, urls: pages }, ...shops]
+    .flatMap(({ who, urls }) => urls.map((url) => ({ width, url, who }))));
   const shared = { windows: new Set(), opened: 0, address: (url) => BASE + url };
   await Promise.all(Array.from({ length: JOBS }, async () => {
-    let page = null, at = 0;
+    let page = null, at = 0, as = null;
     for (let job = work.shift(); job; job = work.shift()) {
-      if (at !== job.width) {
+      if (at !== job.width || as !== job.who) {
         if (page) await page.context().close();
         const phone = job.width < 900;
-        const context = await browser.newContext({ storageState: state, viewport: { width: job.width, height: phone ? 844 : 1000 },
+        const context = await browser.newContext({ storageState: job.who, viewport: { width: job.width, height: phone ? 844 : 1000 },
           isMobile: phone, hasTouch: phone, reducedMotion: args.motion || 'reduce', colorScheme: 'light', locale: 'fa-IR', timezoneId: 'Asia/Tehran' });
-        page = await context.newPage(); at = job.width;
+        await context.addInitScript(watchJumps);
+        page = await context.newPage(); at = job.width; as = job.who;
         page.on('dialog', (dialog) => dialog.dismiss());
       }
       await visit(page, job.url, job.width, shared, report).catch((error) => report.push({ width: job.width, theme: '', where: job.url, rule: 'WINDOW', text: `could not measure: ${error.message.split('\n')[0]}` }));

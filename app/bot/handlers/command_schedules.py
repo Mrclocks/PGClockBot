@@ -14,7 +14,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.command_panel import SCENARIOS_CALLBACK, TIMED_CALLBACK, clock, needs_confirmation
+from app.bot.command_panel import SCENARIOS_CALLBACK, TIMED_CALLBACK, clock
 from app.bot.handlers.command_switches import (
     SwitchViewer,
     load_revert_views,
@@ -26,6 +26,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.numbers import to_fa_digits
+from app.services.quick_switches import needs_confirmation
 from app.services.switch_schedule import (
     DURATIONS,
     SCENARIOS,

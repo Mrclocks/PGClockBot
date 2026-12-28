@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, select, union
+from sqlalchemy import ColumnElement, func, select, true, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, BotUserShop, Order, OrderStatus, Role
+from app.db.models import BotUser, BotUserShop, Order, OrderStatus, ResellerProfile, Role
 from app.services.customer_list import SortOption
+from app.services.representative_list import reseller_search_clause
 
 SORT_NEWEST = "n"
 SORT_CUSTOMERS = "c"
@@ -122,6 +123,16 @@ def _row(sort: str, user: BotUser, value: int | None) -> ResellerRow:
     return ResellerRow(user=user, sales=int(value or 0))
 
 
+def _found_by(search: str) -> ColumnElement[bool]:
+    """The resellers a search finds, by the person or by the shop, as in the panel's list."""
+    clause = reseller_search_clause(search)
+    if clause is None:
+        return true()
+    return BotUser.id.in_(
+        select(BotUser.id).join(ResellerProfile, ResellerProfile.user_id == BotUser.id).where(clause)
+    )
+
+
 async def reseller_page(
     session: AsyncSession,
     *,
@@ -129,10 +140,11 @@ async def reseller_page(
     page: int,
     size: int,
     now: datetime | None = None,
+    search: str = "",
 ) -> ResellerPage:
     """Page ``page`` (0-based) of the resellers in ``sort`` order; a page past the end shows the last."""
     sort = parse_reseller_sort(sort)
-    is_reseller = BotUser.role == Role.RESELLER.value
+    is_reseller = (BotUser.role == Role.RESELLER.value) & _found_by(search)
     total = int(await session.scalar(select(func.count()).select_from(BotUser).where(is_reseller)) or 0)
     count = max(1, -(-total // size))
     index = min(max(0, int(page)), count - 1)
@@ -146,3 +158,17 @@ async def reseller_page(
         plain = select(BotUser).where(is_reseller).order_by(*_plain_order(sort, newest))
         rows = [ResellerRow(user=user) for user in await session.scalars(plain.offset(index * size).limit(size))]
     return ResellerPage(rows=rows, index=index, count=count, total=total, sort=sort)
+
+
+@dataclass(frozen=True, slots=True)
+class ResellerFigures:
+    customers: int
+    sales: int
+
+
+async def reseller_figures(session: AsyncSession, shop_id: int, *, now: datetime | None = None) -> ResellerFigures:
+    """The two numbers of one reseller, counted as the sorted list counts them."""
+    people, sales = _customer_counts(), _sales(now or datetime.now(timezone.utc))
+    customers = await session.scalar(select(people.c.customers).where(people.c.shop_id == int(shop_id)))
+    amount = await session.scalar(select(sales.c.sales).where(sales.c.shop_id == int(shop_id)))
+    return ResellerFigures(int(customers or 0), int(amount or 0))

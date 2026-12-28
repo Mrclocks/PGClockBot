@@ -16,7 +16,7 @@ from app.services.formatting import (
     format_number,
 )
 from app.services.pasarguard import PasarGuardClient, PasarGuardError, get_pg, is_pg_transport_failure
-from app.services.pg_quota import extract_admin_capacity
+from app.services.pg_quota import _as_int, _format_duration_fa, extract_admin_capacity
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE
 
 logger = logging.getLogger(__name__)
@@ -25,41 +25,6 @@ ADMIN_READS_AT_ONCE = 5
 _ADMIN_USAGE_FIELDS = (
     "used_traffic", "traffic_used", "lifetime_used_traffic", "total_users", "users_count", "data_limit", "max_users",
 )
-_SERVER_STAT_KEYS = {
-    "version",
-    "started_at",
-    "uptime",
-    "uptime_seconds",
-    "system_uptime",
-    "mem_total",
-    "mem_used",
-    "mem_free",
-    "memory_total",
-    "memory_used",
-    "memory_free",
-    "disk_total",
-    "disk_used",
-    "disk_free",
-    "cpu_usage",
-    "cpu_cores",
-    "cpu",
-    "incoming_bandwidth",
-    "outgoing_bandwidth",
-    "incoming_bandwidth_speed",
-    "outgoing_bandwidth_speed",
-    "speed",
-    "load",
-    "load_avg",
-}
-
-
-def _as_int(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return None
 
 
 def admin_usage_snapshot(admin: dict | None, role: dict | None = None) -> dict[str, Any]:
@@ -209,28 +174,6 @@ def users_meter(used: int | None, limit: int | None) -> dict[str, Any]:
     )
 
 
-def _format_duration(seconds: float | int | None) -> str:
-    if seconds is None:
-        return "—"
-    try:
-        s = int(max(0, float(seconds)))
-    except (TypeError, ValueError):
-        return "—"
-    days, rem = divmod(s, 86400)
-    hours, rem = divmod(rem, 3600)
-    mins, _ = divmod(rem, 60)
-    parts: list[str] = []
-    if days:
-        parts.append(f"{days} روز")
-    if hours:
-        parts.append(f"{hours} ساعت")
-    if mins and not days:
-        parts.append(f"{mins} دقیقه")
-    if not parts:
-        return "کمتر از یک دقیقه"
-    return " و ".join(parts[:2])
-
-
 def _time_meter(expire_raw: Any, created_raw: Any = None) -> dict[str, Any] | None:
     """Legacy helper kept for tests; admin-account time is not shown in UI."""
     from datetime import datetime, timezone
@@ -265,11 +208,11 @@ def _time_meter(expire_raw: Any, created_raw: Any = None) -> dict[str, Any] | No
         "has_limit": True,
         "expire_text": expire_text,
         "total_sec": total_sec,
-        "total_text": _format_duration(total_sec) if total_sec is not None else expire_text,
+        "total_text": _format_duration_fa(total_sec) if total_sec is not None else expire_text,
         "remain_sec": remain_sec,
-        "remain_text": _format_duration(remain_sec) if remain_sec > 0 else "منقضی",
+        "remain_text": _format_duration_fa(remain_sec) if remain_sec > 0 else "منقضی",
         "used_sec": used_sec,
-        "used_text": _format_duration(used_sec) if used_sec is not None else "—",
+        "used_text": _format_duration_fa(used_sec) if used_sec is not None else "—",
         "pct": pct,
         "used_label": "مصرف‌شده",
         "remain_label": "باقی‌مانده",
@@ -317,9 +260,9 @@ def _role_constraint_boxes(limits: dict) -> list[dict[str, Any]]:
     if dmax is not None and dmax > 0:
         boxes.append(_constraint_box("حداکثر حجم کاربر", format_bytes(dmax)))
     if emin is not None and emin > 0:
-        boxes.append(_constraint_box("حداقل مدت کاربر", _format_duration(emin)))
+        boxes.append(_constraint_box("حداقل مدت کاربر", _format_duration_fa(emin)))
     if emax is not None and emax > 0:
-        boxes.append(_constraint_box("حداکثر مدت کاربر", _format_duration(emax)))
+        boxes.append(_constraint_box("حداکثر مدت کاربر", _format_duration_fa(emax)))
     if hmin is not None and hmin > 0:
         boxes.append(_constraint_box("حداقل HWID", format_number(hmin)))
     if hmax is not None and hmax > 0:

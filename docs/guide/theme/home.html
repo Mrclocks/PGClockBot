@@ -7,10 +7,6 @@
 </a>
 {% endmacro %}
 {% block main %}
-<header class="guide-head">
-  <h1 class="guide-title">راهنما</h1>
-  <div class="guide-lead">{{ body_html | safe }}</div>
-</header>
 <nav class="guide-chips" aria-label="پرکاربردها">
   {% for item in featured %}
   <a class="guide-chip" href="{{ root }}{{ item.slug }}/index.html">{{ item.icon_svg }}{{ item.title }}</a>

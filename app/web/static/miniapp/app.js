@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  const { core, render: R, home: H, onboarding: O } = root.PGMini;
+  const { core, render: R, home: H, staff: S, onboarding: O } = root.PGMini;
   const doc = root.document;
 
   const SEARCH_DEBOUNCE_MS = 350;
@@ -11,8 +11,11 @@
   const ACTIVITY_PAGE = 20;
   const ACTIVITY_MORE = 50;
   // Links saved before the redesign keep working.
-  const LEGACY_VIEWS = new Map([["wallet", "account"]]);
+  const LEGACY_VIEWS = new Map([["wallet", "account"], ["ops", "store"], ["review", "finance"], ["desk", "customers"]]);
   const UNKNOWN_OUTCOME = "نتیجهٔ درخواست مشخص نشد. پیش از تلاش دوباره، سرویس‌ها و تراکنش‌ها را بررسی کنید.";
+  const BUY_UNKNOWN_OUTCOME = "نتیجهٔ خرید مشخص نشد؛ سرویس‌ها را ببینید. اگر انجام نشده بود دوباره بخرید؛ همان خرید دو بار انجام نمی‌شود.";
+  const ALREADY_BOUGHT = "خرید قبلی شما انجام شده بود و مبلغی کم نشد. برای یک سرویس دیگر دوباره بخرید.";
+  const PLAN_CHANGE_UNKNOWN_OUTCOME = "نتیجهٔ تغییر پلن مشخص نشد. دوباره پرداخت را بزنید؛ این تغییر فقط یک بار انجام می‌شود.";
   const RENEW_UNKNOWN_OUTCOME = "نتیجهٔ تمدید مشخص نشد. دوباره «تأیید» را بزنید؛ این تمدید فقط یک بار انجام می‌شود.";
   const ADDON_UNKNOWN_OUTCOME = "نتیجهٔ افزایش مشخص نشد. دوباره «تأیید» را بزنید؛ این خرید فقط یک بار انجام می‌شود.";
 
@@ -21,6 +24,8 @@
     me: null,
     // Typed service name, kept across checkout re-renders until a purchase finishes.
     serviceName: "",
+    // The request key of each purchase whose result is not known yet, by payment way and plan.
+    openPurchases: new Map(),
     view: "home",
     serviceId: null,
     ticketId: null,
@@ -50,6 +55,8 @@
     // Staff ticket desk: the list tab, its pages, and the open ticket with its load state.
     desk: null,
     deskTab: "waiting",
+    // Which screen each one below a tab was opened from, so Back returns there.
+    openedFrom: new Map(),
     deskTicketId: null,
     deskTicket: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
@@ -57,7 +64,6 @@
     onboardingCode: "",
     // The person tapped «افزودن به صفحهٔ اصلی»; Telegram's "added" then gets a confirmation.
     homeScreenAsked: false,
-    reviewImage: null,
     sheet: null,
     sheetSeq: 0,
     // The screen the page shows now; a redraw of it does not replay the slide-in.
@@ -142,32 +148,60 @@
     return nav.length ? nav[0].id : "home";
   }
 
-  // Screens below a tab: where Back goes, its label, and which tab stays highlighted.
+  // Screens below a tab: where Back goes when the screen was not opened from another one, and the tab that stays lit.
   const SUB_VIEWS = new Map([
-    ["service", { parent: "services", tab: "services", label: "سرویس‌ها" }],
-    ["subscription", { parent: "home", tab: "home", label: "خانه" }],
-    ["support", { parent: "account", tab: "account", label: "حساب" }],
-    ["club", { parent: "account", tab: "account", label: "حساب" }],
-    ["wheel", { parent: "club", tab: "account", label: "باشگاه" }],
-    ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
-    ["orders", { parent: "account", tab: "account", label: "حساب" }],
-    ["servers", { parent: "support", tab: "account", label: "پشتیبانی" }],
+    ["service", { parent: "services", tab: "services" }],
+    ["support", { parent: "account", tab: "account" }],
+    ["club", { parent: "account", tab: "account" }],
+    ["wheel", { parent: "club", tab: "account" }],
+    ["ticket", { parent: "support", tab: "account" }],
+    ["orders", { parent: "account", tab: "account" }],
+    ["servers", { parent: "support", tab: "account" }],
   ]);
 
-  // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["wheel", "club"], ["orders", "activity"], ["servers", "support"]]);
+  // A shop's owner is a customer too: those screens sit below «تنظیمات», and the desk's below «مشتری‌ها».
+  const STAFF_SUB_VIEWS = new Map([
+    ["subscription", { parent: "settings", tab: "settings" }],
+    ["services", { parent: "settings", tab: "settings" }],
+    ["shop", { parent: "settings", tab: "settings" }],
+    ["account", { parent: "settings", tab: "settings" }],
+    ["desk-ticket", { parent: "customers", tab: "customers" }],
+    ...Object.keys(root.PGMini.STORE_VIEWS).map((view) => [view, { parent: "store", tab: "store" }]),
+    ["nodes", { parent: "settings", tab: "settings" }],
+  ]);
+  const VIEW_NAMES = { home: "خانه", customers: "مشتری‌ها", finance: "مالی", store: "فروشگاه", settings: "تنظیمات",
+    services: "سرویس‌ها", shop: "خرید سرویس", account: "حساب", support: "پشتیبانی", club: "باشگاه", wheel: "گردونه",
+    orders: "سفارش‌ها", servers: "وضعیت سرورها", subscription: "اشتراک نمایندگی", ...root.PGMini.STORE_VIEWS };
+  const OWN_VIEWS = new Set(["services", "shop", "account"]);
 
-  /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
-  function reviewSubView() {
-    return persona() === "admin"
-      ? { parent: "home", tab: "home", label: "داشبورد" }
-      : { parent: "ops", tab: "ops", label: "فروشگاه" };
+  // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["wheel", "club"], ["orders", "activity"], ["servers", "support"], ["shop", "shop"]]);
+
+  /** An admin or a shop's owner: their tabs are the panel's areas, not the customer's. */
+  function isStaff() {
+    return ((state.me && state.me.nav) || []).some((n) => n.id === "settings");
   }
 
   function subView(view) {
-    if (view === "review" || view === "desk") return reviewSubView();
-    if (view === "desk-ticket") return { parent: "desk", tab: reviewSubView().tab, label: "تیکت‌ها" };
-    return SUB_VIEWS.get(view);
+    if (!isStaff()) return SUB_VIEWS.get(view);
+    const own = SUB_VIEWS.get(view);
+    return STAFF_SUB_VIEWS.get(view) || (own && { parent: own.parent, tab: "settings" });
+  }
+
+  /** Where Back leads: the screen this one was opened from, else its place in the menu; "" on a tab. */
+  function backView(view) {
+    const sub = subView(view);
+    if (!sub) return "";
+    const from = state.openedFrom.get(view);
+    return from && viewAllowed(from) ? from : sub.parent;
+  }
+
+  /** Remember where a screen below a tab was opened from. One that needs an id cannot be opened again by its name. */
+  function rememberOrigin(from, next) {
+    if (!state.viewSeq || from === next || !subView(next)) return;
+    if (state.openedFrom.get(from) === next || subView(from)?.parent === next) return;
+    if (VIEW_NAMES[from]) state.openedFrom.set(next, from);
+    else state.openedFrom.delete(next);
   }
 
   function navTab(view) {
@@ -175,12 +209,22 @@
     return sub ? sub.tab : view;
   }
 
+  /** The reseller's own package is bought on the platform, never inside the shop's Mini App. */
+  function hasSubscription() {
+    return persona() === "reseller" && commerce() && !(state.me && state.me.shop);
+  }
+
+  /** A page of «فروشگاه»; the server says what each person sees on it. */
+  function isStoreView(view) {
+    return Object.prototype.hasOwnProperty.call(root.PGMini.STORE_VIEWS, view);
+  }
+
   function viewAllowed(view) {
-    // The server decides who reviews; the screen shows its answer (including a refusal).
-    if (view === "review" || view === "desk" || view === "desk-ticket") return persona() === "admin" || persona() === "reseller";
-    if (view === "subscription") return persona() === "reseller" && commerce();
+    // The server decides who answers tickets; the screen shows its answer (including a refusal).
+    if (view === "desk-ticket" || isStoreView(view)) return isStaff();
+    if (view === "subscription") return hasSubscription();
     if (VIEW_SECTIONS.has(view) && !can(VIEW_SECTIONS.get(view))) return false;
-    if (SUB_VIEWS.has(view)) return commerce();
+    if (SUB_VIEWS.has(view) || (isStaff() && OWN_VIEWS.has(view))) return commerce();
     return ((state.me && state.me.nav) || []).some((n) => n.id === view);
   }
 
@@ -215,7 +259,6 @@
     wheel: () => core.api("/api/mini/club/wheel"),
     cashback: () => core.api("/api/mini/cashback"),
     gifts: () => core.api("/api/mini/gifts"),
-    review: () => core.api("/api/mini/review"),
     resub: () => core.api("/api/mini/reseller/subscription"),
   };
 
@@ -286,17 +329,11 @@
     renderNav();
   }
 
-  /** The platform admin's dashboard already holds every shortcut, so it needs no tab bar. */
-  function hasTabbar() {
-    return persona() !== "admin";
-  }
-
   /** Draw the tab bar only when the tabs or the current tab change; the old tab animates out. */
   function renderNav() {
-    const show = hasTabbar();
-    els.nav.hidden = !show;
-    doc.body.classList.toggle("no-tabbar", !show);
-    const nav = (show && state.me && state.me.nav) || [];
+    const nav = (state.me && state.me.nav) || [];
+    els.nav.hidden = !nav.length;
+    doc.body.classList.toggle("no-tabbar", !nav.length);
     const active = navTab(state.view);
     const key = JSON.stringify(nav);
     if (key === state.nav.key && active === state.nav.active) return;
@@ -334,6 +371,7 @@
     const next = viewAllowed(view) ? view : homeViewId();
     closeSheet();
     if (state.view === "shop" && next !== "shop") dropCheckout();
+    if (!options.isBack) rememberOrigin(state.view, next);
     state.view = next;
     state.serviceId = next === "service" ? Number(options.serviceId) || null : null;
     // The detail screen always shows live usage, so each visit reads it again.
@@ -345,12 +383,14 @@
     // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
     if (next === "orders") state.orders = null;
     if (next === "servers") state.servers = null;
-    if (next === "desk") state.desk = null;
+    if (next === "customers") state.desk = null;
+    if (next === "customers" || next === "finance" || next === "store") desk.reset();
+    if (next === "desk-ticket") desk.showSupport();
     state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
     state.deskTicket = null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
-    if (next === "desk-ticket" && !state.deskTicketId) state.view = "desk";
+    if (next === "desk-ticket" && !state.deskTicketId) state.view = "customers";
     const hash = state.view === "service" ? "service/" + state.serviceId
       : state.view === "ticket" ? "ticket/" + state.ticketId
         : state.view === "desk-ticket" ? "desk-ticket/" + state.deskTicketId : state.view;
@@ -371,7 +411,7 @@
 
   function closeOpenOverlays() {
     if (!state.sheet) return false;
-    closeSheet();
+    leaveSheet();
     return true;
   }
 
@@ -391,14 +431,14 @@
     } catch (_) {}
   }
 
+  function goBack() {
+    const target = backView(state.view) || homeViewId();
+    if (state.view !== target) go(target, { isBack: true });
+  }
+
   function onTelegramBack() {
     if (closeOpenOverlays()) return;
-    const sub = subView(state.view);
-    if (sub) {
-      go(sub.parent);
-      return;
-    }
-    if (state.view !== homeViewId()) go(homeViewId());
+    goBack();
   }
 
   function bindTelegramBackButton() {
@@ -424,6 +464,8 @@
     els.sheetBody.innerHTML = bodyHtml;
     setPopTone(ctx && ctx.pop);
     els.sheet.hidden = false;
+    // A window opened from another starts at its top, wherever the last one was scrolled to.
+    if (els.sheetBody.parentElement) els.sheetBody.parentElement.scrollTop = 0;
     doc.body.classList.add("has-sheet");
     // Focus goes to the close button, never a field: a field would raise the keyboard while the
     // sheet slides in, and the resize makes the opening stutter.
@@ -442,6 +484,13 @@
     else delete els.sheet.dataset.pop;
   }
 
+  /** The person's own way out of a window: one step back when another window opened it, else closed. */
+  function leaveSheet() {
+    const back = state.sheet && state.sheet.back;
+    if (back) back();
+    else closeSheet();
+  }
+
   /** Replace the sheet body only if the same sheet is still open. */
   function setSheetBody(seq, html) {
     if (seq !== state.sheetSeq || !state.sheet) return false;
@@ -458,7 +507,7 @@
     state.addonPreview = null;
     state.topupCurrent = null;
     state.wheelResult = null;
-    dropReviewImage();
+    desk.windowClosed();
     els.sheet.hidden = true;
     els.sheetBody.innerHTML = "";
     setPopTone("");
@@ -468,37 +517,15 @@
 
   /* ---------- views ---------- */
 
-  function viewHead(title, subtitle, { subtitleLtr } = {}) {
-    const sub = subtitle
-      ? `<span class="muted sm"${subtitleLtr ? ' dir="ltr"' : ""}>${core.esc(subtitle)}</span>`
-      : "";
-    return `<header class="view-head"><div>${sub}<h1>${core.esc(title)}</h1></div></header>`;
+  /** The screen's header; below a tab its title is the way back. ``endHtml``: round buttons of ``R.headButtonHtml``. */
+  function viewHead(title, endHtml) {
+    return R.headHtml({ title, back: VIEW_NAMES[backView(state.view)] || "", endHtml });
   }
 
   function settled(r, rows, retry) {
     if (r.status === "loading") return R.loadingHtml(rows);
     if (r.status === "error") return R.errorHtml(r.error, retry);
     return null;
-  }
-
-  /** ``withSupport`` adds the support circle, with its count, when this Mini App has support open. */
-  function brandHeaderHtml({ withSupport = false } = {}) {
-    const badges = customer().badges || {};
-    return R.brandHeaderHtml(brand(), { support: withSupport && can("support") ? { count: badges.support } : null });
-  }
-
-  const SHOP_PEEK_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"]];
-
-  /** The reseller's own shop on their home: what waits, two counts, and the way to the rest. */
-  function shopPeekHtml() {
-    const r = resource("ops");
-    const more = [
-      R.rowHtml({ title: "فروشگاه من", tile: "store", action: "goto", attrs: { view: "ops" } }),
-      R.rowHtml({ title: "اشتراک نمایندگی", tile: "receipt", action: "goto", attrs: { view: "subscription" } }),
-    ];
-    if (r.status === "error") return R.errorHtml(r.error, "retry") + R.listHtml("فروشگاه من", more);
-    if (r.status !== "ready") return R.listHtml("فروشگاه من", more);
-    return attentionCard(r.data) + R.statsHtml(r.data.stats, SHOP_PEEK_STATS, "فروشگاه من") + R.listHtml("", more, "بخش‌های فروشگاه");
   }
 
   /** The service the home opens on: the running one that ends first, else the latest. */
@@ -526,21 +553,21 @@
     return Number.isInteger(n) && n > 0 ? n : 0;
   }
 
-  /** «کد هدیه و دعوت»: the club takes the code too; without the club the row opens the code form itself. */
-  function rewardsSection() {
+  /** «جایزه‌ها»: the club takes the gift code too; without the club the tile opens the code form itself. */
+  function rewardsShortcut() {
     const { gift, club } = features();
     const badges = customer().badges || {};
-    if (club) return { action: "goto", attrs: { view: "club" }, icon: "gift", label: gift ? "کد هدیه و دعوت" : "دعوت و جوایز", badge: badges.club };
-    return gift && { action: "gift-code", icon: "gift", label: "کد هدیه" };
+    if (club) return { action: "goto", attrs: { view: "club" }, tile: "gift", label: "جایزه‌ها", count: badges.club };
+    return gift && { action: "gift-code", tile: "gift", label: "کد هدیه" };
   }
 
-  /** Home sections, only those this Mini App has opened. */
-  function customerSections(service) {
+  /** The home's shortcuts, only those this Mini App has opened. */
+  function customerShortcuts(service) {
     return [
-      features().shop && { action: "goto", attrs: { view: "shop" }, icon: "shop", label: service ? "خرید سرویس تازه" : "خرید سرویس" },
-      can("guides") && { action: "guides", attrs: { id: service ? Number(service.id) || 0 : 0 }, icon: "book", label: "آموزش اتصال" },
-      rewardsSection(),
-      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, icon: "wheel", label: "گردونه شانس", badge: wheelBadge() },
+      features().shop && { action: "goto", attrs: { view: "shop" }, tile: "shop", label: "خرید" },
+      can("guides") && { action: "guides", attrs: { id: service ? Number(service.id) || 0 : 0 }, tile: "book", label: "آموزش" },
+      rewardsShortcut(),
+      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, tile: "wheel", label: "گردونه", count: wheelBadge() },
     ];
   }
 
@@ -548,83 +575,73 @@
     const c = customer();
     const home = c.home || {};
     const service = primaryService(home);
-    return brandHeaderHtml({ withSupport: true }) + H.homeHtml({
+    const support = can("support") ? R.headButtonHtml("chat", "پشتیبانی", "goto", { attrs: { view: "support" }, count: (c.badges || {}).support }) : "";
+    return R.brandHeaderHtml(brand(), support) + H.homeHtml({
       customer: c, home, live: primaryLive(service), features: features(), notice: brand().notice,
-      sections: customerSections(service), buyCta: buyCta("خرید اولین سرویس"),
-      shopHtml: persona() === "reseller" ? shopPeekHtml() : "",
+      shortcuts: customerShortcuts(service), buyCta: buyCta("خرید اولین سرویس"),
     });
   }
 
-  const ADMIN_STATS = [["users", "کاربران"], ["resellers", "نمایندگان"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"]];
-  const RESELLER_STATS = [["users", "کاربران"], ["orders", "سفارش‌ها"], ["services", "سرویس‌ها"], ["plans", "پلن‌ها"]];
-  const ATTENTION = [
-    ["pending", "رسیدهای در انتظار تأیید", "finance", "review", "receipt"],
-    ["tickets", "تیکت‌های باز", "tickets", "desk", "headset"],
-  ];
+  /* ---------- staff: the panel's areas ---------- */
 
-  function inAppAttention(ops) {
-    const views = [];
-    if (ops && ops.can_review) views.push("review");
-    if (ops && ops.can_tickets) views.push("desk");
-    return new Set(views);
+  /** A staff screen under its header, once the desk's data is there. */
+  function staffView(head, body) {
+    const r = resource("ops");
+    return head + (settled(r, 3, "retry") || body(r.data));
   }
 
-  function attentionCard(ops) {
-    return R.attentionListHtml(ops.stats, ops.panel_links, ATTENTION, inAppAttention(ops));
+  function staffHomeHtml() {
+    const ops = state.resources.ops;
+    const count = S.workCount(ops && ops.status === "ready" ? ops.data : null);
+    const bell = R.headButtonHtml("bell", "منتظر شما", "staff-work", { count });
+    const ownPackage = hasSubscription() ? resource("resub") : null;
+    return staffView(R.brandHeaderHtml(brand(), bell, desk.searchButtonHtml()), (data) => S.homeHtml({
+      ops: data, capacity: ownPackage && ownPackage.status === "ready" ? ownPackage.data : null,
+    }));
   }
 
-  /** In-app operations, each only when the server says this account may use it here; what waits is counted above. */
-  function opsSections(ops) {
+  /** The areas' header: the search of the whole shop at the right of the title, ``endHtml`` at the other side. */
+  function areaHead(title, iconName, endHtml) {
+    return R.headHtml({ title, iconName, startHtml: desk.searchButtonHtml(), endHtml });
+  }
+
+  function customersViewHtml() {
+    return staffView(areaHead("مشتری‌ها", "users", desk.addButtonHtml()), (ops) =>
+      desk.customersHtml(ops, () => pagedBodyHtml("desk", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab, state.desk.total))));
+  }
+
+  function financeViewHtml() {
+    return staffView(areaHead("مالی", "coins"), (ops) => desk.financeHtml(ops, S.otherWorkHtml(ops)));
+  }
+
+  function storeViewHtml() {
+    return staffView(areaHead("فروشگاه", "shop"), () => desk.storeHtml());
+  }
+
+  function storePageViewHtml() {
+    const { view } = state;
+    return staffView(R.headHtml({ title: VIEW_NAMES[view], back: VIEW_NAMES[backView(view)] || "", endHtml: desk.storeAddHtml(view) }), () => desk.storePageHtml(view));
+  }
+
+  /** What a shop's owner has here as a customer of their own; the platform admin buys nothing in the Mini App. */
+  function ownAccountRows() {
+    if (!commerce()) return [];
+    const c = customer();
     return [
-      ops.can_review && { action: "goto", attrs: { view: "review" }, icon: "receipt", label: "بررسی رسیدها" },
-      ops.can_tickets && { action: "goto", attrs: { view: "desk" }, icon: "headset", label: "پاسخ به تیکت‌ها" },
+      { title: "کیف پول", tile: "wallet", valueHtml: R.moneyHtml(c.wallet), attrs: { view: "account" } },
+      hasSubscription() && { title: "اشتراک نمایندگی", tile: ["card", "orange"], attrs: { view: "subscription" } },
+      { title: "سرویس‌های من", tile: "svc", value: core.num((c.home || {}).service_count || 0), attrs: { view: "services" } },
+      can("shop") && { title: "خرید سرویس", tile: "shop", attrs: { view: "shop" } },
     ].filter(Boolean);
   }
 
-  function opsSectionsHtml(ops) {
-    return R.panelSectionsHtml(ops.panel_links, { leading: opsSections(ops) });
+  function settingsViewHtml() {
+    return staffView(areaHead("تنظیمات", "gear"), (ops) => S.settingsHtml(ops, ownAccountRows(), desk.settingsHtml()));
   }
 
-  function adminHomeHtml() {
-    const r = resource("ops");
-    const body = settled(r, 3, "retry");
-    if (body) return brandHeaderHtml() + body;
-    const ops = r.data;
-    const s = ops.stats || {};
-    return brandHeaderHtml()
-      + R.todayCardHtml(ops.today)
-      + attentionCard(ops)
-      + opsSectionsHtml(ops)
-      + R.statsHtml(s, [["revenue", "درآمد پلتفرم", true], ...ADMIN_STATS], "نمای کلی");
-  }
-
-  function resellerFactsHtml(ops) {
-    const shop = ops.shop || {};
-    const billing = shop.billing;
-    const credit = billing ? R.rowHtml({
-      title: "اعتبار فروشگاه", sub: "پرداخت به‌ازای مصرف", valueHtml: R.moneyHtml(billing.balance), fact: true,
-      word: billing.suspended ? "مسدود" : "", wordTone: "danger" }) : "";
-    const stopped = shop.active ? "" : R.rowHtml({ title: "ربات فروشگاه", word: "خاموش", wordTone: "danger", fact: true });
-    return R.listHtml("", [stopped, credit], "وضعیت فروشگاه");
-  }
-
-  function resellerOpsHtml(ops) {
-    const shop = ops.shop || {};
-    return viewHead("فروشگاه")
-      + (shop.bot_username ? R.whoHtml(`@${shop.bot_username}`, { dir: "ltr" }) : "")
-      + resellerFactsHtml(ops)
-      + R.todayCardHtml(ops.today)
-      + attentionCard(ops)
-      + opsSectionsHtml(ops)
-      + R.statsHtml(ops.stats, [["revenue", "درآمد فروشگاه", true], ...RESELLER_STATS], "آمار فروشگاه");
-  }
-
-  function opsViewHtml() {
-    const r = resource("ops");
-    const title = persona() === "admin" ? "بخش‌ها" : "فروشگاه";
-    const body = settled(r, 3, "retry");
-    if (body) return viewHead(title) + body;
-    return persona() === "reseller" ? resellerOpsHtml(r.data) : viewHead(title) + opsSectionsHtml(r.data);
+  function showWaitingWork() {
+    const ops = state.resources.ops;
+    if (ops && ops.status === "ready") openSheet("work", "منتظر شما", S.allWorkHtml(ops.data), { reopen: showWaitingWork });
   }
 
   function servicesViewHtml() {
@@ -643,8 +660,8 @@
       ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 18)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
-        ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
-        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
+        ? R.emptyHtml(["search", "gray"], "سرویسی با این نام پیدا نشد.")
+        : R.emptyHtml("svc", "هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${R.icon("more", 18)}${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
@@ -702,7 +719,8 @@
     }
     if (row.status === "loading") return viewHead("سرویس") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("سرویس") + R.errorHtml(row.error, "retry");
-    return R.serviceDetailHtml(row.data, features());
+    const refresh = R.headButtonHtml("refresh", "به‌روزرسانی اطلاعات از پنل", "refresh-service", { attrs: { id } });
+    return viewHead("سرویس", refresh) + R.serviceDetailHtml(row.data, features());
   }
 
   async function loadDetail(id) {
@@ -723,7 +741,7 @@
     const head = viewHead("خرید سرویس");
     if (body) return head + body;
     if (!r.data.wallet_pay_enabled) {
-      return head + R.emptyHtml("پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
+      return head + R.emptyHtml("wallet", "پرداخت با کیف پول خاموش است؛ خرید را از داخل ربات انجام دهید.");
     }
     const plans = r.data.plans || [];
     const offers = r.data.custom_plans || [];
@@ -731,8 +749,26 @@
       const firstPaid = plans.find((p) => !p.is_trial) || plans[0];
       state.selectedPlanId = firstPaid ? firstPaid.id : offers.length ? R.customKey(offers[0]) : null;
     }
-    return head + R.planOptionsHtml(plans, state.selectedPlanId, offers)
-      + `<div id="checkout">${checkoutCardHtml()}</div>`;
+    const tabs = R.planTabs(plans, offers);
+    if (!tabs.length) return head + R.planOptionsHtml(plans, state.selectedPlanId, offers) + checkoutHostHtml();
+    const tab = R.isCustomKey(state.selectedPlanId) ? "custom" : R.planGroup(selectedPlan() || {});
+    return head + R.tabsHtml(tabs, tab, "plan-tab", "مدت پلن")
+      + R.planOptionsHtml(plans.filter((p) => R.planGroup(p) === tab), state.selectedPlanId, tab === "custom" ? offers : [])
+      + checkoutHostHtml();
+  }
+
+  function checkoutHostHtml() {
+    return `<div id="checkout">${checkoutCardHtml()}</div>`;
+  }
+
+  /** A length's tab opens on its first plan, so the amount under the list is always of a plan on show. */
+  function openPlanTab(tab) {
+    const data = (state.resources.plans || {}).data || {};
+    const first = tab === "custom" ? (data.custom_plans || [])[0] : (data.plans || []).find((p) => R.planGroup(p) === tab);
+    if (!first) return;
+    state.selectedPlanId = tab === "custom" ? R.customKey(first) : first.id;
+    dropCheckout();
+    renderView();
   }
 
   function checkoutCardHtml() {
@@ -944,7 +980,7 @@
     const topups = can("topup") ? resource("topup") : null;
     return viewHead("حساب") + H.accountHtml({
       user: state.me.user, customer: customer(), features: features(), can,
-      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("هنوز تراکنشی ندارید.")),
+      activity: body || (items.length ? `<div class="card list-card">${R.activityHtml(items)}</div>` : R.emptyHtml("coins", "هنوز تراکنشی ندارید.")),
       ordersCount: body ? null : r.data.orders_count,
       topupsHtml: topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent, topups.data.receipt_mode) : "",
       cashbackHtml: cashbackHtml(), addHome: core.canAddToHomeScreen(),
@@ -959,23 +995,26 @@
     desk: { url: () => "/api/mini/desk/tickets?tab=" + encodeURIComponent(state.deskTab), param: "before", items: "items", cursor: "next_before" },
   };
 
-  function pagedViewHtml(key, title, render) {
+  function pagedBodyHtml(key, render) {
     const page = state[key];
     if (!page) {
       loadPage(key, true);
-      return viewHead(title) + R.loadingHtml(3);
+      return R.loadingHtml(3);
     }
-    if (page.status === "error" && !page.items.length) return viewHead(title) + R.errorHtml(page.error, "retry");
-    if (page.status === "loading" && !page.items.length) return viewHead(title) + R.loadingHtml(3);
-    return viewHead(title) + render(page.items, page.next != null);
+    if (page.status === "error" && !page.items.length) return R.errorHtml(page.error, "retry");
+    if (page.status === "loading" && !page.items.length) return R.loadingHtml(3);
+    return render(page.items, page.next != null);
   }
 
+  // The staff desk's list is part of «مشتری‌ها»; every other list is a screen of its own.
+  const PAGE_VIEWS = { desk: "customers" };
+
   function ordersViewHtml() {
-    return pagedViewHtml("orders", "سفارش‌های من", R.ordersHtml);
+    return viewHead("سفارش‌های من") + pagedBodyHtml("orders", R.ordersHtml);
   }
 
   function serversViewHtml() {
-    return pagedViewHtml("servers", "وضعیت سرورها", R.serversHtml);
+    return viewHead("وضعیت سرورها") + pagedBodyHtml("servers", R.serversHtml);
   }
 
   /** First page (``fresh``) or the next one; a newer visit drops the answer of an older request. */
@@ -984,33 +1023,38 @@
     const prev = fresh ? null : state[key];
     if (prev && (prev.status === "loading" || prev.next == null)) return;
     const seq = ((state[key] && state[key].seq) || 0) + 1;
-    state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
+    state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, total: prev ? prev.total : 0, status: "loading", seq };
     const base = typeof spec.url === "function" ? spec.url() : spec.url;
     const query = prev ? `${base.includes("?") ? "&" : "?"}${spec.param}=` + encodeURIComponent(prev.next) : "";
     let next;
     try {
       const data = await core.api(base + query);
-      next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, status: "ready", seq };
+      next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, total: data.total ?? (prev ? prev.total : 0), status: "ready", seq };
     } catch (err) {
       next = { ...state[key], status: "error", error: err.message };
       if (prev) core.toast(err.message, "err");
     }
     if (!state[key] || state[key].seq !== seq) return;
     state[key] = next;
-    if (state.view === key) renderView();
+    if (state.view === (PAGE_VIEWS[key] || key)) renderView();
   }
 
   /* ---------- staff ticket desk ---------- */
 
-  function deskViewHtml() {
-    return pagedViewHtml("desk", "تیکت‌های پشتیبانی", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab));
+  function openDeskFilter() {
+    openSheet("desk-filter", "فیلتر تیکت‌ها", R.deskFilterHtml(state.deskTab), { reopen: openDeskFilter });
   }
 
   function switchDeskTab(tab) {
+    closeSheet();
     if (!["waiting", "answered"].includes(tab) || tab === state.deskTab) return;
     state.deskTab = tab;
     state.desk = null;
     renderView();
+  }
+
+  function ticketHead(id, refreshAction) {
+    return viewHead(`تیکت ${core.num(id)}`, R.headButtonHtml("refresh", "به‌روزرسانی گفتگو", refreshAction, { attrs: { id } }));
   }
 
   function deskTicketViewHtml() {
@@ -1018,11 +1062,11 @@
     const row = state.deskTicket;
     if (!row || row.id !== id) {
       loadDeskTicket(id);
-      return R.loadingHtml(3);
+      return viewHead("تیکت") + R.loadingHtml(3);
     }
-    if (row.status === "loading") return R.loadingHtml(3);
+    if (row.status === "loading") return viewHead("تیکت") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("تیکت") + R.errorHtml(row.error, "retry");
-    return R.deskThreadHtml(row.data);
+    return ticketHead(id, "desk-refresh") + R.deskThreadHtml(row.data);
   }
 
   /** A newer load of the same or another ticket drops the answer of an older one. */
@@ -1130,12 +1174,7 @@
     const body = settled(r, 4, "retry");
     if (body) return viewHead("گردونه شانس") + body;
     const card = R.wheelCardHtml(r.data, { titled: false });
-    return viewHead("گردونه شانس") + (card || R.emptyHtml("گردونه شانس الان فعال نیست."));
-  }
-
-  function reviewViewHtml() {
-    const r = resource("review");
-    return viewHead("رسیدهای در انتظار تأیید") + (settled(r, 3, "retry") || R.reviewQueueHtml(r.data));
+    return viewHead("گردونه شانس") + (card || R.emptyHtml("wheel", "گردونه شانس الان فعال نیست."));
   }
 
   function ticketViewHtml() {
@@ -1143,11 +1182,11 @@
     const row = state.tickets.get(id);
     if (!row) {
       loadTicket(id);
-      return R.loadingHtml(3);
+      return viewHead("تیکت") + R.loadingHtml(3);
     }
-    if (row.status === "loading") return R.loadingHtml(3);
+    if (row.status === "loading") return viewHead("تیکت") + R.loadingHtml(3);
     if (row.status === "error") return viewHead("تیکت") + R.errorHtml(row.error, "retry");
-    return R.ticketThreadHtml(row.data);
+    return ticketHead(id, "refresh-ticket") + R.ticketThreadHtml(row.data);
   }
 
   async function loadTicket(id) {
@@ -1185,7 +1224,7 @@
   }
 
   /** Confirm, then POST one purchase carrying the generation the screen was loaded with. */
-  async function resellerPurchase(key, trigger, { question, path, body, done }) {
+  async function resellerPurchase(key, trigger, { question, path, body, done, closes }) {
     const data = resubData();
     if (!data || persona() !== "reseller") return;
     await guarded(key, trigger, async () => {
@@ -1196,6 +1235,8 @@
       } catch (err) {
         core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
       }
+      // The prices in the window belong to the state before this purchase.
+      if (closes) closeSheet();
       await refreshSubscription();
     });
   }
@@ -1221,42 +1262,120 @@
     });
   }
 
+  function showResellerPlans() {
+    const data = resubData();
+    if (data) openSheet("res-plans", "تغییر پلن", R.resellerPlansHtml(data.plans));
+  }
+
+  function resellerPlan(planId) {
+    const data = resubData();
+    return (data && (data.plans || []).find((one) => one.id === planId)) || null;
+  }
+
+  function pickResellerPlan(planId) {
+    const plan = resellerPlan(planId);
+    if (plan) setSheetBody(state.sheetSeq, R.resellerPlanWaysHtml(plan));
+    else showResellerPlans();
+  }
+
+  /** Where each way is paid or chosen, and what it asks first. */
+  function resellerPlanRequest(plan, offer) {
+    const body = { plan_id: plan.id, amount: offer.amount };
+    const price = core.money(offer.amount);
+    if (offer.way === "next_period") {
+      return { path: "/api/mini/reseller/next", body, done: "پلن دورهٔ بعد انتخاب شد",
+        question: `در پایان همین دوره پلن شما «${plan.name}» شود و ${price} از کیف پول کم شود؟ تا آن موقع چیزی عوض نمی‌شود.` };
+    }
+    const question = `${price} از کیف پول کم و پلن شما همین حالا «${plan.name}» شود؟`;
+    return offer.way === "renew"
+      ? { path: "/api/mini/reseller/move", body, question, done: "پلن عوض شد" }
+      : { path: "/api/mini/reseller/upgrade", body: { ...body, way: offer.way }, question, done: "پلن ارتقا یافت" };
+  }
+
+  function confirmResellerPlan(planId, way, trigger) {
+    const plan = resellerPlan(planId);
+    const offer = plan && plan.ways.find((one) => one.way === way);
+    if (!offer) return Promise.resolve();
+    return resellerPurchase("resplan", trigger, { ...resellerPlanRequest(plan, offer), closes: true });
+  }
+
+  function cancelNextPackage(trigger) {
+    const data = resubData();
+    if (!data || !data.waiting) return Promise.resolve();
+    return resellerPurchase("resnext", trigger, {
+      question: `پلن دورهٔ بعد («${data.waiting.name}») لغو شود؟ در پایان دوره خودکار تمدید نمی‌شود.`,
+      path: "/api/mini/reseller/next/cancel", body: { change_id: data.waiting.id }, done: "پلن دورهٔ بعد لغو شد",
+    });
+  }
+
+  let usage = null;
+
+  function showUsageCap() {
+    if (usage && usage.cap) openSheet("res-cap", "سقف مصرف", R.usageCapHtml(usage.cap), { reopen: showUsageCap, back: showResellerUsage });
+  }
+
+  /** ``gb`` null removes the cap; the report opens again with the new state. */
+  async function saveUsageCap(gb, trigger) {
+    if (gb !== null && !gb) return core.toast("سقف را با عدد گیگ بنویسید", "err");
+    if (gb === null && !(await core.confirmAction("سقف مصرف برداشته شود؟"))) return undefined;
+    return guarded("res-cap", trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/reseller/usage-cap", { method: "POST", body: { gb } });
+        core.toast(res.message);
+        await showResellerUsage();
+      } catch (err) {
+        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  async function showResellerUsage() {
+    const seq = openSheet("res-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: showResellerUsage });
+    try {
+      usage = await core.api("/api/mini/reseller/usage");
+      setSheetBody(seq, R.usageReportHtml(usage, true));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message, "res-usage"));
+    }
+  }
+
   function renewResellerPackage(trigger) {
     const data = resubData();
     if (!data || data.renew_total === null || data.renew_total === undefined) return Promise.resolve();
     return resellerPurchase("resrenew", trigger, {
-      question: `تمدید اشتراک نمایندگی به مبلغ ${core.money(data.renew_total)} از کیف پول؟ مدت اضافه و مصرف ادمین صفر می‌شود؛ مصرف مشتریان دست‌نخورده می‌ماند.`,
+      question: `تمدید اشتراک نمایندگی به مبلغ ${core.money(data.renew_total)} از کیف پول؟ مدت اضافه و مصرف ادمین صفر می‌شود؛ مصرف مشتریان دست‌نخورده می‌ماند.${data.renew_note ? ` ${data.renew_note}` : ""}`,
       path: "/api/mini/reseller/renew", body: {}, done: "تمدید انجام شد",
     });
   }
 
   const VIEW_RENDERERS = {
-    home: () => (commerce() ? customerHomeHtml() : adminHomeHtml()),
+    home: () => (isStaff() ? staffHomeHtml() : customerHomeHtml()),
+    customers: customersViewHtml,
+    finance: financeViewHtml,
+    store: storeViewHtml,
+    settings: settingsViewHtml,
     services: servicesViewHtml,
     service: serviceViewHtml,
     shop: shopViewHtml,
     account: accountViewHtml,
-    ops: opsViewHtml,
     support: supportViewHtml,
     club: clubViewHtml,
-    review: reviewViewHtml,
     ticket: ticketViewHtml,
     subscription: subscriptionViewHtml,
     orders: ordersViewHtml,
     servers: serversViewHtml,
     wheel: wheelViewHtml,
-    desk: deskViewHtml,
     "desk-ticket": deskTicketViewHtml,
+    ...Object.fromEntries(Object.keys(root.PGMini.STORE_VIEWS).map((view) => [view, storePageViewHtml])),
   };
 
   function renderView() {
     if (!state.me) return;
     const renderer = VIEW_RENDERERS[state.view] || VIEW_RENDERERS.home;
-    const sub = subView(state.view);
     // A redraw of the screen already on show keeps still; only a newly opened one slides in.
     const entering = state.shownView !== state.view;
     state.shownView = state.view;
-    els.root.innerHTML = `<div class="view${entering ? " is-entering" : ""}" data-view="${core.esc(state.view)}">${sub ? R.backBarHtml(sub.label) : ""}${renderer()}</div>`;
+    els.root.innerHTML = `<div class="view${entering ? " is-entering" : ""}" data-view="${core.esc(state.view)}">${renderer()}</div>`;
     syncWheelTurn();
     if (state.view === "services" && !state.services) loadServices(true);
   }
@@ -1317,7 +1436,7 @@
     state.renewChoices = { serviceId: id, data };
     setSheetBody(seq, data.wallet_pay_enabled
       ? R.renewChoicesHtml(data, id)
-      : R.emptyHtml("پرداخت با کیف پول غیرفعال است."));
+      : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
   }
 
   /** A category of the open renewal sheet, from the choices already loaded for that service. */
@@ -1362,6 +1481,49 @@
         // Keep the preview: a retry re-sends its request key, which the server
         // applies at most once, so a lost response can never renew twice.
         core.toast(err.status === 0 ? RENEW_UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  /** Dearer plans the service can move to now; opened again after every change of mind, so prices stay fresh. */
+  async function showPlanChange(id) {
+    const seq = openSheet("plan-change", "تغییر پلن", R.loadingHtml(2), { serviceId: id });
+    state.planChange = null;
+    try {
+      const data = await core.api(`/api/mini/service/${id}/plan-change`);
+      if (seq !== state.sheetSeq) return;
+      state.planChange = { serviceId: id, plans: data.plans || [] };
+      setSheetBody(seq, data.wallet_pay_enabled ? R.planChangeListHtml(data, id) : R.emptyHtml("wallet", "پرداخت با کیف پول غیرفعال است."));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  function plannedChange(id, planId) {
+    const kept = state.planChange;
+    return kept && kept.serviceId === id ? kept.plans.find((p) => p.id === planId) || null : null;
+  }
+
+  function pickPlanChange(id, planId) {
+    const plan = plannedChange(id, planId);
+    if (plan) setSheetBody(state.sheetSeq, R.planChangeWaysHtml(plan, id));
+    else showPlanChange(id);
+  }
+
+  async function confirmPlanChange(id, planId, way, trigger) {
+    const plan = plannedChange(id, planId);
+    const offer = plan && plan.offers.find((o) => o.way === way);
+    if (!offer || !commerce()) return;
+    await guarded("plan-change:" + id, trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/plan-change", {
+          method: "POST",
+          body: { service_id: id, plan_id: planId, way, amount: offer.amount, request_key: offer.request_key },
+        });
+        await afterPurchase(res.message || "پلن سرویس تغییر کرد", { serviceId: id });
+      } catch (err) {
+        // The offer keeps its key, so a repeat after a lost answer finds the same order.
+        core.toast(err.status === 0 ? PLAN_CHANGE_UNKNOWN_OUTCOME : err.message, "err");
       }
     });
   }
@@ -1662,7 +1824,7 @@
   }
 
   async function showReservation(id) {
-    const seq = openSheet("reservation", "رزرو بسته", R.loadingHtml(2), { serviceId: id });
+    const seq = openSheet("reservation", "رزرو پلن", R.loadingHtml(2), { serviceId: id });
     try {
       const data = await core.api(`/api/mini/service/${id}/reservation`);
       state.reservation = { serviceId: id, data };
@@ -1678,16 +1840,38 @@
     setSheetBody(state.sheetSeq, R.reservationConfirmHtml(saved, id, planId));
   }
 
+  async function quoteReservation(form) {
+    const id = intAttr(form, "data-id");
+    const planId = intAttr(form, "data-plan");
+    const code = textField(form, "code");
+    const saved = state.reservation && state.reservation.serviceId === id ? state.reservation.data : null;
+    if (!saved || !planId) return;
+    if (!code) {
+      core.toast("کد تخفیف را بنویسید", "err");
+      return;
+    }
+    await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const quote = await core.api(`/api/mini/service/${id}/reservation/quote`, { method: "POST", body: { plan_id: planId, code } });
+        core.haptic("ok");
+        if (state.sheet && state.sheet.kind === "reservation") setSheetBody(state.sheetSeq, R.reservationConfirmHtml(saved, id, planId, quote));
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
   async function submitReservation(form) {
     const id = intAttr(form, "data-id");
     const planId = intAttr(form, "data-plan");
     const price = Number(form.getAttribute("data-price"));
+    const code = form.getAttribute("data-code") || "";
     if (!id || !planId || !Number.isInteger(price) || price < 0) return;
     await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
       const ok = await core.confirmAction("مبلغ همین حالا از کیف پول کم شود و این پلن برای بعد از تمام شدن سرویس رزرو شود؟");
       if (!ok) return;
       try {
-        await core.api(`/api/mini/service/${id}/reservation`, { method: "POST", body: { plan_id: planId, price } });
+        await core.api(`/api/mini/service/${id}/reservation`, { method: "POST", body: code ? { plan_id: planId, price, code } : { plan_id: planId, price } });
         core.toast("رزرو شد");
         if (state.sheet && state.sheet.kind === "reservation") showReservation(id);
       } catch (err) {
@@ -2021,6 +2205,31 @@
     openSheet("buy-confirm", title, R.buyConfirmHtml(plan), { planId });
   }
 
+  // Refusals that say nothing about an earlier try: signed out, no access now, too many requests.
+  const PURCHASE_STILL_OPEN = new Set([401, 403, 409, 429]);
+
+  /**
+   * Send one purchase. Until its result is known its plan keeps the key, so buying that plan again asks for
+   * the same purchase and the server does it once. A clear answer ends it: the next one is a new purchase.
+   */
+  async function sendPurchase(body, doneText) {
+    const slot = `${body.mode || "wallet"}:${body.plan_id}`;
+    const key = state.openPurchases.get(slot) || core.newRequestKey();
+    state.openPurchases.set(slot, key);
+    try {
+      const res = await core.api("/api/mini/buy", { method: "POST", body: { ...body, request_key: key } });
+      state.openPurchases.delete(slot);
+      state.serviceName = "";
+      await afterPurchase(res.repeated ? ALREADY_BOUGHT : doneText || res.message || "خرید انجام شد", { view: "services" });
+    } catch (err) {
+      const isLost = err.status === 0;
+      const isRunning = err.status === 409;
+      if (!isLost && !PURCHASE_STILL_OPEN.has(err.status) && err.status < 500) state.openPurchases.delete(slot);
+      core.toast(isLost ? BUY_UNKNOWN_OUTCOME : err.message, "err");
+      if (isLost || isRunning) await showFreshState({ view: "services" });
+    }
+  }
+
   async function confirmBuy(planId, trigger) {
     const plan = selectedPlan();
     const sheet = state.sheet;
@@ -2030,15 +2239,8 @@
     const serviceName = serviceNameForPurchase();
     if (serviceName === null) return;
     await guarded("buy", trigger, async () => {
-      try {
-        const body = { plan_id: planId, price: plan.price, service_name: serviceName };
-        const res = await core.api("/api/mini/buy", { method: "POST", body });
-        state.serviceName = "";
-        await afterPurchase(res.message || "خرید انجام شد", { view: "services" });
-      } catch (err) {
-        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
-        if (err.status === 0) await showFreshState({ view: "services" });
-      }
+      const body = { plan_id: planId, price: plan.price, service_name: serviceName };
+      await sendPurchase(body);
     });
   }
 
@@ -2051,15 +2253,8 @@
     await guarded("buy-free", trigger, async () => {
       const ok = await core.confirmAction(`دریافت رایگان «${plan.name}» برای خودتان؟`);
       if (!ok) return;
-      try {
-        const body = { plan_id: planId, price: plan.price, mode: "staff_free", service_name: serviceName };
-        await core.api("/api/mini/buy", { method: "POST", body });
-        state.serviceName = "";
-        await afterPurchase("سرویس تحویل شد", { view: "services" });
-      } catch (err) {
-        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
-        if (err.status === 0) await showFreshState({ view: "services" });
-      }
+      const body = { plan_id: planId, price: plan.price, mode: "staff_free", service_name: serviceName };
+      await sendPurchase(body, "سرویس تحویل شد");
     });
   }
 
@@ -2339,7 +2534,7 @@
       if (res) {
         core.haptic("success");
         core.toast(res.message || "جایزه دریافت شد");
-        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code));
+        if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code, reward.type === "discount_percent" ? reward.value : 0));
       }
       if (!res || reward.type === "wallet_credit" || reward.needs_service) await refreshAfterChange();
       if (state.view === "club") renderView();
@@ -2407,81 +2602,6 @@
     });
   }
 
-  /* ---------- receipt review ---------- */
-
-  function dropReviewImage() {
-    if (state.reviewImage && root.URL && root.URL.revokeObjectURL) root.URL.revokeObjectURL(state.reviewImage);
-    state.reviewImage = null;
-  }
-
-  function findReviewItem(id) {
-    const r = state.resources.review;
-    return r && r.status === "ready" ? (r.data.items || []).find((item) => item.id === id) || null : null;
-  }
-
-  async function openReview(id) {
-    const item = findReviewItem(id);
-    if (!item) return;
-    const seq = openSheet("review", `رسید #${core.num(id)}`, R.reviewSheetHtml(item, "", ""), { paymentId: id });
-    if (item.has_photo === false) return;
-    let url = "";
-    let error = "";
-    try {
-      const blob = await core.api(`/api/mini/review/${id}/receipt`, { blob: true });
-      url = root.URL.createObjectURL(blob);
-    } catch (err) {
-      error = err.message;
-    }
-    if (seq !== state.sheetSeq) {
-      if (url) root.URL.revokeObjectURL(url);
-      return;
-    }
-    state.reviewImage = url || null;
-    setSheetBody(seq, R.reviewSheetHtml(item, url, error));
-  }
-
-  function approveReview(id, trigger) {
-    const confirm = "این پرداخت تأیید شود؟ مبلغ به حساب مشتری منظور یا سفارش تحویل داده می‌شود.";
-    return reviewAction({ kind: "approve", id, trigger, confirm, done: "پرداخت تأیید شد", body: {} });
-  }
-
-  function reviewReasons() {
-    const r = state.resources.review;
-    return (r && r.status === "ready" && r.data.reasons) || [];
-  }
-
-  function pickRejectReason(id) {
-    if (!findReviewItem(id)) return;
-    openSheet("review-reject", `رد رسید #${core.num(id)}`, R.rejectReasonsHtml(id, reviewReasons()), { paymentId: id });
-  }
-
-  function rejectReview(id, ref, trigger) {
-    const reason = reviewReasons().find((r) => r.ref === ref);
-    if (!reason) return undefined;
-    const warning = reason.confirm ? " این دلیل در سابقهٔ مشتری می‌ماند." : "";
-    const confirm = `پرداخت با دلیل «${reason.title}» رد شود؟${warning}`;
-    return reviewAction({ kind: "reject", id, trigger, confirm, done: "پرداخت رد شد", body: { reason: ref } });
-  }
-
-  /** One request per tap and no automatic retry: the queue is read again either way. */
-  async function reviewAction({ kind, id, trigger, confirm, done, body }) {
-    if (!findReviewItem(id)) return;
-    if (!(await core.confirmAction(confirm))) return;
-    await guarded("review:" + id, trigger, async () => {
-      try {
-        const res = await core.api(`/api/mini/review/${id}/${kind}`, { method: "POST", body });
-        core.haptic("ok");
-        core.toast(res.message || done);
-      } catch (err) {
-        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ فهرست رسیدها دوباره خوانده شد." : err.message, "err");
-      }
-      closeSheet();
-      invalidate("review");
-      invalidate("ops");
-      if (state.view === "review") renderView();
-    });
-  }
-
   /* ---------- discount and gift codes ---------- */
 
   const PAY_UNKNOWN_OUTCOME = "نتیجهٔ پرداخت مشخص نشد. دوباره «پرداخت» را بزنید؛ مبلغ فقط یک بار کسر می‌شود.";
@@ -2499,6 +2619,7 @@
         const res = await core.api("/api/mini/checkout", { method: "POST", body: { plan_id: plan.id, price: plan.price, code } });
         state.checkout = { ...res.checkout, planId: plan.id };
         core.haptic("ok");
+        closeSheet();
         renderCheckout();
       } catch (err) {
         core.toast(err.message, "err");
@@ -2607,17 +2728,32 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
-    } else if (state.view === "orders" || state.view === "servers" || state.view === "desk") {
+    } else if (state.view === "orders" || state.view === "servers") {
       state[state.view] = null;
     } else if (state.view === "desk-ticket") {
       state.deskTicket = null;
     } else {
+      if (state.desk && state.desk.status === "error") state.desk = null;
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
       }
     }
     renderView();
   }
+
+  // The staff's customers and money (staff-desk.js) draw on this page and this window.
+  const desk = root.PGMini.createStaffDesk({
+    doc, state, go, guarded, openSheet, setSheetBody, closeSheet, render: renderView,
+    ops: () => (state.resources.ops && state.resources.ops.status === "ready" ? state.resources.ops.data : null),
+    changed: () => {
+      // The page keeps the counts it shows until the new ones land.
+      const shown = state.resources.ops;
+      invalidate("ops");
+      ensure("ops");
+      if (shown && shown.status === "ready") state.resources.ops = shown;
+      renderView();
+    },
+  });
 
   const ACTIONS = {
     goto: (el) => {
@@ -2634,6 +2770,9 @@
     "renew-category": (el) => showRenewCategory(intAttr(el, "data-id"), el.getAttribute("data-cat")),
     "renew-groups": (el) => showRenewGroups(intAttr(el, "data-id")),
     "preview-renew": (el) => previewRenew(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "plan-change": (el) => showPlanChange(intAttr(el, "data-id")),
+    "plan-change-pick": (el) => pickPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan")),
+    "confirm-plan-change": (el) => confirmPlanChange(intAttr(el, "data-id"), intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
     "confirm-renew": (el) => confirmRenew(intAttr(el, "data-id"), intAttr(el, "data-plan"), el),
     addons: (el) => showAddons(intAttr(el, "data-id"), el.getAttribute("data-kind")),
     "preview-addon": (el) => previewAddon(intAttr(el, "data-id"), intAttr(el, "data-pack")),
@@ -2650,12 +2789,24 @@
     "random-service-name": () => fillRandomServiceName(),
     "res-pack-buy": (el) => buyResellerPack(intAttr(el, "data-pack"), el),
     "res-extra-buy": (el) => buyResellerExtra(el.getAttribute("data-kind"), intAttr(el, "data-amount"), el),
+    "res-next-cancel": (el) => cancelNextPackage(el),
+    "res-plans": () => showResellerPlans(),
+    "res-plan-pick": (el) => pickResellerPlan(intAttr(el, "data-plan")),
+    "res-plan-confirm": (el) => confirmResellerPlan(intAttr(el, "data-plan"), el.getAttribute("data-way"), el),
+    "res-usage": () => showResellerUsage(),
+    "res-cap": () => showUsageCap(),
+    "res-cap-set": (el) => saveUsageCap(intAttr(el, "data-gb"), el),
+    "res-cap-off": (el) => saveUsageCap(null, el),
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
     "orders-more": () => loadPage("orders", false),
     "servers-more": () => loadPage("servers", false),
-    "desk-tab": (el) => switchDeskTab(el.getAttribute("data-tab")),
+    "staff-work": () => showWaitingWork(),
+    "plan-tab": (el) => openPlanTab(el.getAttribute("data-tab")),
+    "discount-open": () => openSheet("discount", "کد تخفیف", R.discountFormHtml()),
+    "desk-filter": () => openDeskFilter(),
+    "desk-tab": (el) => switchDeskTab(el.getAttribute("data-id")),
     "desk-more": () => loadPage("desk", false),
     "open-desk-ticket": (el) => go("desk-ticket", { ticketId: intAttr(el, "data-id") }),
     "desk-refresh": (el) => loadDeskTicket(intAttr(el, "data-id")),
@@ -2691,7 +2842,7 @@
       invalidate("activity");
       renderView();
     },
-    "close-sheet": () => closeSheet(),
+    "close-sheet": () => leaveSheet(),
     back: () => onTelegramBack(),
     topup: () => openTopup(),
     "topup-receipt": (el) => openReceiptSheet(intAttr(el, "data-id"), el.getAttribute("data-mode")),
@@ -2707,10 +2858,6 @@
     "open-guide-link": (el) => openGuideLink(el.getAttribute("data-guide"), Number(el.getAttribute("data-index"))),
     "send-guide": (el) => sendGuide(el.getAttribute("data-guide"), el),
     "share-invite": () => shareInvite(),
-    "open-review": (el) => openReview(intAttr(el, "data-id")),
-    "review-approve": (el) => approveReview(intAttr(el, "data-id"), el),
-    "review-reject": (el) => pickRejectReason(intAttr(el, "data-id")),
-    "review-reject-with": (el) => rejectReview(intAttr(el, "data-id"), el.getAttribute("data-ref"), el),
     "redeem-reward": (el) => chooseReward(intAttr(el, "data-id"), el),
     "redeem-reward-service": (el) => {
       const reward = findReward(intAttr(el, "data-id"));
@@ -2736,6 +2883,7 @@
     "ticket-close": (el) => closeTicket(intAttr(el, "data-id"), el),
     "open-contact": (el) => openContact(Number(el.getAttribute("data-index"))),
     retry: () => retryCurrentView(),
+    ...desk.actions,
   };
 
   function onClick(event) {
@@ -2782,16 +2930,18 @@
     const picked = el.getAttribute("data-id");
     state.selectedPlanId = R.isCustomKey(picked) ? picked : intAttr(el, "data-id");
     core.haptic("select");
-    doc.querySelectorAll(".plan-option").forEach((label) => {
+    doc.querySelectorAll(".plan-card").forEach((label) => {
       label.classList.toggle("is-selected", label.contains(el));
     });
     dropCheckout();
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService,
+    "res-cap": (form) => saveUsageCap(core.parseAmount(textField(form, "gb")), form.querySelector("button[type=submit]")),
+    automation: saveAutomation, "reservation-code": quoteReservation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
-    "custom-plan": submitCustomPlan };
+    "custom-plan": submitCustomPlan, ...desk.forms };
 
   function formHandler(form) {
     const kind = form.getAttribute && form.getAttribute("data-form");
@@ -2812,6 +2962,11 @@
 
   function onInput(event) {
     const el = event.target;
+    const kind = el.getAttribute && el.getAttribute("data-input");
+    if (kind && Object.prototype.hasOwnProperty.call(desk.inputs, kind)) {
+      desk.inputs[kind](el);
+      return;
+    }
     if (el.matches && el.matches("[data-input=service-name]")) {
       state.serviceName = String(el.value || "");
       return;
@@ -2848,7 +3003,7 @@
     doc.addEventListener("submit", onSubmit);
     doc.addEventListener("input", onInput);
     els.sheet.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeSheet();
+      if (event.key === "Escape") leaveSheet();
     });
     root.addEventListener("hashchange", () => {
       if (!state.me) return;
@@ -3045,6 +3200,7 @@
     state.servers = null;
     state.desk = null;
     state.deskTicket = null;
+    desk.reset();
     try {
       await reloadMe();
       core.haptic("ok");
@@ -3063,6 +3219,23 @@
     });
   }
 
+  // The strips that split a whole screen; a strip inside a window or a page only answers a tap.
+  const SWIPED_TABS = ["customers-tab", "finance-tab", "plan-tab"].map((action) => `.view > .seg > [data-action="${action}"]`).join();
+
+  function attachTabSwipe() {
+    if (!root.TabSwipe) return;
+    root.TabSwipe.attach({
+      area: doc.documentElement, ownDrag: ".seg, .view-head, .wheel-win, .pay-bar, .tabbar, .toast", canStart: () => !!state.me && !state.sheet,
+      find() {
+        const first = els.root.querySelector(SWIPED_TABS);
+        if (!first) return null;
+        const strip = first.parentElement;
+        const tabs = Array.from(strip.children);
+        return { page: strip.parentElement, strip, tabs, active: tabs.findIndex((tab) => tab.getAttribute("aria-pressed") === "true") };
+      },
+    });
+  }
+
   function start() {
     els.root = doc.getElementById("root");
     els.nav = doc.getElementById("nav");
@@ -3075,6 +3248,7 @@
     core.onHomeScreenChange(onHomeScreenChange);
     bindEvents();
     attachPullToRefresh();
+    attachTabSwipe();
     boot();
   }
 

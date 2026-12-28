@@ -37,6 +37,7 @@ from app.services.person_tags import tags_of
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.service_import_assign import may_assign_existing_services
 from app.services.resellers import list_active_reseller_plans
+from app.services.shop_payg_prices import plans_by_price
 from app.services.shop_membership import assert_customer_in_staff_scope
 from app.services.shop_scope import (
     ShopScopeError,
@@ -107,6 +108,12 @@ def _list_return_from_form(form) -> tuple[str, str | None]:
     fk = normalize_users_filter(str(form.get("return_filter") or form.get("filter") or "all"))
     q = str(form.get("return_q") or form.get("q") or "").strip() or None
     return fk, q
+
+
+def _renewed_text(plan_name: str, username: str | None) -> str:
+    """The plan of the renewed service and, on a line of its own, which account it is: several may have one plan."""
+    done = f"سرویس {plan_name} تمدید شد" if plan_name and plan_name != username else "سرویس تمدید شد"
+    return f"{done}\n{username}" if username else done
 
 
 def _redirect_list_form(
@@ -347,6 +354,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             session, int(user_id), limit=20, shop_id=shop_scope
         )
         plans = await list_catalog_plans(session, staff, include_trial=False)
+        reseller_plans = await list_active_reseller_plans(session) if is_explicit_owner_staff(staff) else []
         pg_acts = customer_service_actions(staff)
         can_pg_create = bool(pg_acts.get("create"))
         can_pg_update = bool(pg_acts.get("update"))
@@ -378,10 +386,8 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             **(await shop_block_form_context(session, staff, user)),
             **(await customer_hold_form_context(session, staff, user)),
             "plans": plans,
-            "can_set_children_right": is_explicit_owner_staff(staff),
-            "reseller_plans": (
-                await list_active_reseller_plans(session) if is_explicit_owner_staff(staff) else []
-            ),
+            "reseller_plans": reseller_plans,
+            "own_price_plans": plans_by_price(reseller_plans),
             "format_toman": format_toman,
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
@@ -723,9 +729,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             action="service_renew",
             reason=reason,
         )
-        return _redirect_list_form(
-            form, ok=f"سرویس {label} تمدید شد", uid=user_id
-        )
+        return _redirect_list_form(form, ok=_renewed_text(label, svc.pg_username), uid=user_id)
 
     @app.post("/users/bulk-message")
     async def users_bulk_message(
@@ -831,7 +835,6 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
                 days=None,
                 data_limit_gb=None,
                 plan=plan,
-                reset_traffic=True,
                 staff=staff,
             )
         except ValueError as e:
@@ -842,7 +845,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             session, staff, action="service_renew", target_type="service", target_id=service_id, reason=reason
         )
         await notify_customers(session, [target], action="service_renew", reason=reason)
-        return _redirect_user(user_id, ok=f"سرویس #{service_id} تمدید شد")
+        return _redirect_user(user_id, ok=_renewed_text("", svc.pg_username))
 
     @app.post("/users/{user_id}/services/{service_id}/extend")
     async def user_service_extend(

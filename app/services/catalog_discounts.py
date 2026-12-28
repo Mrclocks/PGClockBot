@@ -16,8 +16,10 @@ from app.db.models import (
 )
 from app.services.authz import authz_from_staff, can_shop
 from app.services.catalog_pricing import MAX_ACTIVE_DISCOUNTS, MAX_PRICE
+from app.services.date_display import format_date
 from app.services.formatting import format_number, format_toman
 from app.services.gift_codes import expiry_input
+from app.services.numbers import to_fa_digits
 from app.services.shop_scope import resolve_shop_scope_id
 
 SCOPES = {"plan": "یک سرویس / پلن", "category": "یک دسته‌بندی", "fixed": "همهٔ پلن‌های ثابت", "all": "همهٔ بخش‌های فروشگاه"}
@@ -236,5 +238,5 @@ async def discount_dashboard(session: AsyncSession, staff: dict, *, before: int 
     statuses = dict((await session.execute(select(TargetedCampaign.id, TargetedCampaign.status).where(
         TargetedCampaign.id.in_(campaign_ids), TargetedCampaign.reseller_id == shop_id,
     ).limit(50))).all())
-    deadlines = {row.id: expiry_input(row.ends_at) for row in rows}
+    deadlines = {row.id: to_fa_digits(format_date(row.ends_at, with_time=True)) for row in rows if row.ends_at}
     return DiscountDashboard(rows, plans, categories, statuses, next_before, deadlines)

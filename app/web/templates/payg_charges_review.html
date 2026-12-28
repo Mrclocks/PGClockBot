@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, empty_state %}
-{% block title %}بازبینی هزینه‌های PAYG{% endblock %}
+{% block title %}بازبینی هزینه‌های مصرف{% endblock %}
 {% set events = {'create': 'ساخت', 'renew': 'تمدید', 'add_volume': 'افزایش حجم', 'add_days': 'افزایش روز', 'reset': 'ریست ترافیک', 'reactivate': 'فعال‌سازی دوباره', 'child_share': 'حجم زیرمجموعه'} %}
 {% block content %}
-{{ page_header('receipt', 'بازبینی هزینه‌های PAYG', 'neutral', help='payg', back='/finance?tab=payg', back_label='مالی') }}
+{{ page_header('receipt', 'بازبینی هزینه‌های مصرف', 'neutral', back='/finance?tab=payg', back_label='مالی') }}
 
 <p class="muted page-intro">پاسخ پنل معلوم نیست؛ مبلغ فعلاً نگه داشته شده.</p>
 <div class="card card-flush">
@@ -55,7 +55,7 @@
           </td>
         </tr>
       {% else %}
-        {{ empty_state('هزینه‌ای در انتظار بازبینی نیست', 'payg', colspan=6) }}
+        {{ empty_state('هزینه‌ای در انتظار بازبینی نیست', 'payg', kind='done', colspan=6) }}
       {% endfor %}
       </tbody>
     </table>

@@ -6,9 +6,9 @@ Every read and write is scoped by the shop resolved from the signed-in staff
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -17,8 +17,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import DiscountRule
 from app.services.authz import authz_from_staff, can_shop
-from app.services.discount_rules import AUDIENCE_EARLY_RENEWAL, AUDIENCE_REPEAT, AUDIENCE_RETURNING, AUDIENCES, BPS, EVENTS, MAX_REDUCTION_BPS, RULE_LIMIT
+from app.services.discount_rules import (
+    AUDIENCE_EARLY_RENEWAL,
+    AUDIENCE_REPEAT,
+    AUDIENCE_RETURNING,
+    AUDIENCES,
+    BPS,
+    EVENTS,
+    MAX_REDUCTION_BPS,
+    RULE_LIMIT,
+)
 from app.services.gift_codes import check_code_plans
+from app.services.numbers import to_fa_digits
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 DISCOUNT_RULES_PERMISSION = "discount_rules"
@@ -127,7 +137,7 @@ async def save_rule(session: AsyncSession, shop_id: int | None, data: RuleInput,
     if rule_id is None:
         count = await session.scalar(select(func.count()).select_from(DiscountRule).where(_shop_scope(shop_id)))
         if int(count or 0) >= RULE_LIMIT:
-            raise ValueError(f"حداکثر {RULE_LIMIT} قانون تخفیف مجاز است")
+            raise ValueError(f"حداکثر {to_fa_digits(RULE_LIMIT)} قانون تخفیف مجاز است")
         rule = DiscountRule(shop_id=shop_id, enabled=True, used_count=0, name=data.name)
         session.add(rule)
     else:

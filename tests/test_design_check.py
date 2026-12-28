@@ -55,6 +55,12 @@ class TemplateRuleTests(unittest.TestCase):
     def test_inline_styles_are_found(self) -> None:
         self.assertEqual(rules(template_findings('<p style="margin-top: 7px">x</p>')), ["inline-style"])
 
+    def test_a_hint_of_two_directions_in_a_left_to_right_field_is_found(self) -> None:
+        self.assertEqual(rules(template_findings('<input dir="ltr" placeholder="کلید API از پنل">')), ["mixed-placeholder"])
+        self.assertEqual(rules(template_findings('<input dir="ltr" placeholder="{% if x %}اختیاری{% else %}@username یا شماره{% endif %}">')), ["mixed-placeholder"])
+        self.assertEqual(template_findings('<input dir="ltr" placeholder="{% if x %}اختیاری{% else %}123456789{% endif %}">'), [])
+        self.assertEqual(template_findings('<input placeholder="مثلاً ۳۰ GB">'), [])
+
     def test_a_left_to_right_table_cell_is_found_and_an_isolated_value_is_not(self) -> None:
         self.assertEqual(rules(template_findings('<td class="mono" dir="ltr">{{ u.username }}</td>')), ["cell-direction"])
         self.assertEqual(rules(template_findings('<th dir="auto">x</th>')), ["cell-direction"])
@@ -132,8 +138,8 @@ class StylesheetRuleTests(unittest.TestCase):
         allowed = (":root { --glow: radial-gradient(red, blue); }\n.x { -webkit-mask-image: linear-gradient(var(--a), transparent); }\n"
                    ".y { background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent), transparent); }")
         self.assertEqual(rules(css_findings(allowed)), [])
-        card = ".upd-hero { background: linear-gradient(var(--a), var(--b)); }"
-        self.assertEqual(findings_for("app/web/static/panel-update.css", card), [])
+        card = ".state-card { background: linear-gradient(var(--a), var(--b)); }"
+        self.assertEqual(findings_for("app/web/static/state-card.css", card), [])
 
     def test_glass_is_found_outside_the_files_that_float_at_the_edge(self) -> None:
         self.assertEqual(rules(css_findings(".card { backdrop-filter: blur(9px); }")), ["raw-glass"])
@@ -165,6 +171,35 @@ class StylesheetRuleTests(unittest.TestCase):
     def test_tokens_and_comments_may_hold_colours(self) -> None:
         css = ":root {\n  --brand: #f97316;\n}\n/* was #000 */\n.x { color: var(--brand); }"
         self.assertEqual(css_findings(css), [])
+
+
+class WindowAndFoldTests(unittest.TestCase):
+    def test_a_setting_in_a_window_is_found_and_an_item_is_not(self) -> None:
+        page = "app/web/templates/x.html"
+        self.assertEqual(rules(findings_for(page, "{% call ds_modal('modal-wheel-settings', 'gear', 'x') %}")), ["settings-window"])
+        self.assertEqual(rules(findings_for(page, '<div class="ui-modal ds" id="modal-reseller-settings"></div>')), ["settings-window"])
+        self.assertEqual(findings_for(page, "{% call ds_modal('modal-reward-new', 'gift', 'x') %}"), [])
+
+    def test_a_dangerous_form_inside_a_fold_is_found(self) -> None:
+        form = '<form action="/users/1/delete" data-confirm="?" data-confirm-danger="1"></form>'
+        page = "app/web/templates/x.html"
+        self.assertEqual(rules(findings_for(page, f'<details class="ds-fold"><div class="edit-section-body">{form}</div></details>')),
+                         ["danger-in-fold"])
+        in_a_row = f'<details class="ds-fold"><div class="edit-section-body"><div class="svc-item">{form}</div></div></details>'
+        self.assertEqual(findings_for(page, in_a_row), [])
+
+    def test_a_hover_that_would_stay_after_a_tap_is_found(self) -> None:
+        sheet = "app/web/static/x.css"
+        self.assertEqual(rules(findings_for(sheet, "tr:hover td { color: inherit; }")), ["sticky-hover"])
+        self.assertEqual(rules(findings_for(sheet, "@media (max-width: 9px) {\n  .a:hover { opacity: 1; }\n}")), ["sticky-hover"])
+        pointer = "@media (hover: hover) and (pointer: fine) {\n  .a { gap: 0; }\n  .a:hover { opacity: 1; }\n}\n.b { gap: 0; }"
+        self.assertEqual(findings_for(sheet, pointer), [])
+
+    def test_a_box_with_a_scrollbar_of_its_own_is_found(self) -> None:
+        sheet = "app/web/static/x.css"
+        self.assertEqual(rules(findings_for(sheet, ".a { scrollbar-width: thin; }")), ["scrollbar"])
+        self.assertEqual(rules(findings_for(sheet, ".a { scrollbar-color: red var(--fill); }")), ["scrollbar"])
+        self.assertEqual(findings_for(sheet, ".a { scrollbar-width: none; }"), [])
 
 
 class ScopeTests(unittest.TestCase):

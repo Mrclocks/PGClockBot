@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from app.py_compat import TIMEOUT_ERRORS
 from app.services.backup import create_backup
 from app.services.backup_postgres import BackupDatabaseError
 from app.services.panel_update import start_update
@@ -92,7 +93,7 @@ async def _repair(run: RepairRun, created_by: str) -> None:
     try:
         try:
             await asyncio.wait_for(_assert_nothing_newer(), timeout=CHECK_TIMEOUT_SECONDS)
-        except TimeoutError:
+        except TIMEOUT_ERRORS:
             raise RepairRefused(CHECK_TIMED_OUT) from None
         run.step = "backup"
         await asyncio.to_thread(create_backup, note="پیش از تعمیر نصب", include_env=False, created_by=created_by)

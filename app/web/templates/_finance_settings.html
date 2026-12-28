@@ -1,5 +1,5 @@
 {# «تنظیمات مالی» as pages of /finance: the list of the sections this role may open (?settings=list), or one of them
-   (?settings=payment|billing|export|cleanup) with a way back to the list (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). #}
+   (?settings=payment|cleanup) with a way back to the list (DESIGN_SYSTEM.md, «صفحه، مودال، پیام»). #}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header %}
 {% from "_settings_hub.html" import area_section_rows, area_section, area_section_title %}
@@ -7,19 +7,15 @@
 {% set here = area ~ '&' %}
 {% set open_settings = (open_finance_settings or '')|string %}
 {% set rows = [] %}
-{% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
-{% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'پلن مصرفی', 'icon': 'payg', 'href': here ~ 'settings=billing'}] %}{% endif %}
-{% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
-{% if can_use_deposits %}{% set rows = rows + [{'key': 'deposits', 'page': true, 'label': 'واریزها', 'icon': 'receipt', 'href': '/deposits'}] %}{% endif %}
-{% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'page': true, 'label': 'اعتماد مشتریان', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
-{% if export_datasets %}{% set rows = rows + [{'key': 'export', 'label': 'خروجی اکسل', 'icon': 'download', 'href': here ~ 'settings=export'}] %}{% endif %}
-{% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'icon': 'trash', 'href': here ~ 'settings=cleanup'}] %}{% endif %}
+{% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'description': 'کارت، درگاه، ارز دیجیتال و قانون‌ها', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
+{% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'description': 'متن آماده برای مشتری', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
+{% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'description': 'لغو و حذف سفارش‌های مانده', 'icon': 'trash', 'href': here ~ 'settings=cleanup'}] %}{% endif %}
 {% set shown = area_section(rows, open_settings) %}
 <div class="ds ds-settings">
 {% if shown and rows|length > 1 %}
-{{ page_header('coins', area_section_title(rows, shown, 'تنظیمات مالی'), help='finance', back=here ~ 'settings=list', back_label='تنظیمات مالی') }}
+{{ page_header('coins', area_section_title(rows, shown, 'تنظیمات مالی'), back=here ~ 'settings=list', back_label='تنظیمات مالی') }}
 {% else %}
-{{ page_header('coins', 'تنظیمات مالی', help='finance', back=area, back_label='مالی') }}
+{{ page_header('coins', 'تنظیمات مالی', back=area, back_label='مالی') }}
 {% endif %}
 {% if soft_cancel_retired_notice %}
 <div class="flash warn">لغو خودکار خاموش است. مهلت را از «پاکسازی» بگذارید.</div>
@@ -36,13 +32,6 @@
   {% set tab_groups = payment_tab_groups %}
   {% set groups = payment_groups %}
   {% include "_domain_settings_form.html" %}
-{% elif shown == 'billing' %}
-  {% set settings_form_action = billing_settings_action %}
-  {% set tab_groups = billing_tab_groups %}
-  {% set groups = billing_groups %}
-  {% include "_domain_settings_form.html" %}
-{% elif shown == 'export' %}
-  {% include "_finance_export_form.html" %}
 {% elif shown == 'cleanup' %}
   {% include "_settings_cleanup_tab.html" %}
 {% endif %}

@@ -79,7 +79,7 @@ async def risky_roles(
 async def uncapped_children(session: AsyncSession) -> list[UncappedChild]:
     """Sub-representatives without a volume: made before shares existed, so nothing limits what they sell."""
     query, child = children_query()
-    total = func.coalesce(PgAdminSubscription.base_gb, 0) + func.coalesce(PgAdminSubscription.extra_gb_purchased, 0)
+    total = func.coalesce(PgAdminSubscription.base_gb, 0) + PgAdminSubscription.added_gb
     capped = select(PgAdminSubscription.pg_username).where(total > 0)
     rows = (await session.execute(
         query.where(

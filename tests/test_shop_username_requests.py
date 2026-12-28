@@ -280,7 +280,7 @@ class CustomerNameStepTests(ShopUsernameCase):
         async with self.Session() as session:
             user = await session.get(BotUser, 9)
             with patch("app.bot.handlers.reseller.safe_edit_text", AsyncMock()):
-                await step.requested_username_confirmed(callback, state=state, session=session, db_user=user)
+                await step.requested_username_chosen(callback, state=state, session=session, db_user=user)
         async with self.Session() as session:
             app = await session.scalar(select(ResellerApplication).where(ResellerApplication.user_id == 9))
         self.assertEqual(app.requested_username, "xcel_ali")
@@ -293,7 +293,7 @@ class CustomerNameStepTests(ShopUsernameCase):
         callback = SimpleNamespace(data=f"{CONFIRM_PREFIX}2", answer=AsyncMock(), message=None)
         async with self.Session() as session:
             user = await session.get(BotUser, 9)
-            await step.requested_username_confirmed(callback, state=state, session=session, db_user=user)
+            await step.requested_username_chosen(callback, state=state, session=session, db_user=user)
             count = await session.scalar(select(sa.func.count()).select_from(ResellerApplication))
         self.assertEqual(count, 0)
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
@@ -330,7 +330,7 @@ class ApplyButtonOpensNameStepTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_apply_button_asks_for_a_username_and_opens_nothing_yet(self) -> None:
         from app.bot.handlers import reseller
 
-        plan = SimpleNamespace(id=3, name="p")
+        plan = SimpleNamespace(id=3, name="p", price=0)
         ask, create = AsyncMock(), AsyncMock()
         callback = SimpleNamespace(data="resapply:buy:3", answer=AsyncMock(), message=SimpleNamespace())
         with patch.multiple(
@@ -340,6 +340,7 @@ class ApplyButtonOpensNameStepTests(unittest.IsolatedAsyncioTestCase):
             list_active_reseller_plans=AsyncMock(return_value=[plan]),
             get_all_settings=AsyncMock(return_value={}),
             ask_requested_username=ask,
+            show_open_application=AsyncMock(return_value=False),
             create_application=create,
         ), patch("app.bot.handlers.terms.prompt_terms_if_needed", AsyncMock(return_value=False)):
             await reseller.resapply_buy(callback, AsyncMock(), SimpleNamespace(id=7, role="user"), AsyncMock())
