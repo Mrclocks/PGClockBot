@@ -280,7 +280,7 @@ class CustomerNameStepTests(ShopUsernameCase):
         async with self.Session() as session:
             user = await session.get(BotUser, 9)
             with patch("app.bot.handlers.reseller.safe_edit_text", AsyncMock()):
-                await step.requested_username_confirmed(callback, state=state, session=session, db_user=user)
+                await step.requested_username_chosen(callback, state=state, session=session, db_user=user)
         async with self.Session() as session:
             app = await session.scalar(select(ResellerApplication).where(ResellerApplication.user_id == 9))
         self.assertEqual(app.requested_username, "xcel_ali")
@@ -293,7 +293,7 @@ class CustomerNameStepTests(ShopUsernameCase):
         callback = SimpleNamespace(data=f"{CONFIRM_PREFIX}2", answer=AsyncMock(), message=None)
         async with self.Session() as session:
             user = await session.get(BotUser, 9)
-            await step.requested_username_confirmed(callback, state=state, session=session, db_user=user)
+            await step.requested_username_chosen(callback, state=state, session=session, db_user=user)
             count = await session.scalar(select(sa.func.count()).select_from(ResellerApplication))
         self.assertEqual(count, 0)
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
