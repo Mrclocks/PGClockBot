@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import select, update
 
 from app.db.models import BotUser, DepositRecord, Plan, ResellerCharge, ResellerPlan, ResellerProfile, UserService
-from app.services.deposit_delivery import CHECK, DELIVERED, DELIVERING
+from app.services.deposit_delivery import CHECK, DELIVERED, DELIVERING, allow_retry
 from app.services.hand_sale import AccountSale, SaleNotDelivered
 from app.services.pasarguard import PasarGuardError
 from app.services.payg_charges import ChargeStatus, resolve_review_charge
-from tests.test_deposit_ledger import BUYER, OTHER, SHOP
+from tests.test_deposit_ledger import ACTOR, BUYER, OTHER, SHOP
 from tests.test_hand_sale import PLAN, HandSaleCase
 
 START_BALANCE = 1_000_000
@@ -42,12 +42,12 @@ class ChargedSaleCase(HandSaleCase):
             await session.execute(update(BotUser).where(BotUser.id == SHOP).values(wallet_balance=START_BALANCE))
             await session.commit()
 
-    async def lose(self, sale: AccountSale = AccountSale(PLAN), *, is_late: bool = True) -> int:
+    async def lose(self, sale: AccountSale = AccountSale(PLAN), *, is_late: bool = True, **deposit: str) -> int:
         """Sell while the panel's answer is lost; ``is_late`` means the panel did the work."""
         call = "create" if sale.account_id is None else "modify"
         self.panel.fail, self.panel.is_late = {call: TimeoutError()}, is_late
         with self.assertRaises(SaleNotDelivered) as lost:
-            await self.sell(sale)
+            await self.sell(sale, **deposit)
         self.panel.fail = {}
         return lost.exception.record_id
 
@@ -97,6 +97,23 @@ class NewAccountChargeTests(ChargedSaleCase):
             await session.commit()
         self.assertTrue(await self.check(record_id))
         await self.assert_charges(ChargeStatus.SETTLED)
+
+    async def test_the_parents_half_of_the_charge_is_closed_with_it(self) -> None:
+        record_id = await self.lose()
+        (charge,) = await self.charges()
+        async with self.Session() as session:
+            parent = ResellerCharge(
+                shop_id=OTHER, event="create", status=ChargeStatus.REVIEW, request_key=charge.request_key, amount=1,
+                idempotency_key="parent",
+            )
+            session.add(parent)
+            await session.flush()
+            await session.execute(
+                update(ResellerCharge).where(ResellerCharge.id == charge.id).values(linked_charge_id=parent.id)
+            )
+            await session.commit()
+        self.assertTrue(await self.check(record_id))
+        await self.assert_charges(ChargeStatus.SETTLED, ChargeStatus.SETTLED)
 
     async def test_two_open_charges_of_one_sale_are_left_to_the_owner(self) -> None:
         record_id = await self.lose(is_late=False)
@@ -148,6 +165,22 @@ class RenewalChargeTests(ChargedSaleCase):
         await self.assert_charges(ChargeStatus.REVIEW)
         self.assertTrue(await self.check(record_id))
         await self.assert_charges(ChargeStatus.SETTLED)
+
+    async def test_a_renewal_tried_again_on_a_persons_word_is_charged_anew(self) -> None:
+        for is_customer in (False, True):
+            with self.subTest(is_customer=is_customer):
+                if is_customer:
+                    await self.add_service()
+                before = len(await self.charges())
+                record_id = await self.lose(
+                    AccountSale(PLAN, ACCOUNT), request="ab"[is_customer], tracking=f"55555{int(is_customer)}"
+                )
+                async with self.Session() as session:
+                    await allow_retry(session, SHOP, record_id, reason="در پنل نبود", actor=ACTOR)
+                with patch("app.services.deposit_delivery.notify_customers", AsyncMock()):
+                    await self.again(record_id, AccountSale(PLAN, ACCOUNT))
+                statuses = [charge.status for charge in (await self.charges())[before:]]
+                self.assertEqual(statuses, [ChargeStatus.REVIEW, ChargeStatus.SETTLED])
 
     async def test_a_bot_customers_renewal_tried_again_is_charged_once(self) -> None:
         await self.add_service()

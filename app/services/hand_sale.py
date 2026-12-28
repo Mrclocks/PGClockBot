@@ -209,15 +209,16 @@ async def _name_of_earlier_try(session: AsyncSession, shop_id: int | None, recor
 async def _write_to_panel(
     session: AsyncSession, sale: PreparedSale, record_id: int, target: DeliveryTarget, actor: StaffActor
 ) -> int | None:
-    charge_key = delivery.charge_key(record_id, sale.plan.id)
     if sale.account is not None:
+        charge_key = await delivery.renewal_charge_key(session, sale.shop_id, record_id, sale.plan.id)
         await accounts.renew_account(session, accounts.Renewal(
             sale.account, sale.plan, sale.shop_id, sale.staff, target.renews_until, charge_key
         ))
         return sale.account.user_id
     return await accounts.create_account(session, PlanUserOrder(
         plan=sale.plan, shop_id=sale.shop_id, staff=sale.staff, username=str(target.panel_username),
-        note=f"{sale_note(record_id)} by {actor.label[:64]}", charge_key=charge_key,
+        note=f"{sale_note(record_id)} by {actor.label[:64]}",
+        charge_key=delivery.charge_key(record_id, sale.plan.id),
     ))
 
 

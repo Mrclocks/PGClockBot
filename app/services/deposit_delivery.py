@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, DepositRecord, Plan, UserService
+from app.db.models import BotUser, DepositRecord, Plan, ShopStaffAction, UserService
 from app.services.bot_user_admin import (
     admin_provision_service,
     admin_renew_service,
@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 DELIVERED, CHECK = "delivered", "check"
 DELIVERY_LABELS = {DELIVERING: "در حال تحویل", DELIVERED: "تحویل شد", CHECK: "نیاز به بررسی"}
+RETRY_ALLOWED = "deposit_delivery_reset"
 CUSTOMER_CHOICES = 8
 SERVICE_CHOICES = 30
 RENEW_REASON = "پرداخت شما ثبت شد"
@@ -165,6 +166,20 @@ def charge_key(record_id: int, plan_id: int) -> str:
     return f"{charge_key_prefix(record_id)}{int(plan_id)}"
 
 
+async def renewal_charge_key(session: AsyncSession, shop_id: int | None, record_id: int, plan_id: int) -> str:
+    """``charge_key`` for a renewal, new after every try a person allowed without proof from the panel.
+
+    The earlier renewal may have been applied after all, so its charge is not reused and stays for the owner.
+    """
+    allowed_tries = await session.scalar(select(func.count()).select_from(ShopStaffAction).where(
+        ShopStaffAction.shop_id.is_(None) if shop_id is None else ShopStaffAction.shop_id == int(shop_id),
+        ShopStaffAction.action == RETRY_ALLOWED, ShopStaffAction.target_type == "deposit",
+        ShopStaffAction.target_id == int(record_id),
+    ))
+    key = charge_key(record_id, plan_id)
+    return f"{key}:retry{int(allowed_tries)}" if allowed_tries else key
+
+
 def renewal_end(plan: Plan) -> datetime | None:
     """When a renewal made now ends; None for a plan without an end."""
     return datetime.now(timezone.utc) + timedelta(days=int(plan.duration_days)) if plan.duration_days else None
@@ -205,7 +220,8 @@ async def deliver(
             panel_username = created.pg_username
         else:
             service_id, panel_user_id, panel_username = int(service.id), service.pg_user_id, service.pg_username
-            await admin_renew_service(session, service, plan=plan, staff=staff, charge_key=charge_key(record_id, plan.id))
+            key = await renewal_charge_key(session, shop_id, record_id, plan.id)
+            await admin_renew_service(session, service, plan=plan, staff=staff, charge_key=key)
     except Exception as exc:
         logger.warning("deposit delivery failed record=%s", record_id, exc_info=True)
         await rollback_quiet(session)
@@ -252,6 +268,6 @@ async def allow_retry(
     if cleared.rowcount != 1:
         raise DepositError("این تحویل منتظر بررسی نیست")
     add_staff_action(
-        session, actor, action="deposit_delivery_reset", target_type="deposit", target_id=int(record_id), reason=reason
+        session, actor, action=RETRY_ALLOWED, target_type="deposit", target_id=int(record_id), reason=reason
     )
     await session.commit()
