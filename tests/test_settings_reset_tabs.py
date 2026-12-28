@@ -34,19 +34,20 @@ class ResetTabsTests(RoutesHarness):
                 select(ResellerSetting.value).where(ResellerSetting.reseller_user_id == shop, ResellerSetting.key == key)
             )
 
-    async def test_welcome_reset_brings_back_the_text_and_keeps_the_shop_name(self) -> None:
-        await self.request(OWNER_SESSION, "POST", "/settings?tab=welcome", {"s_shop_title": "فروشگاه من", "s_welcome_text": "سلام"})
-        page = await self.request(OWNER_SESSION, "GET", "/settings?tab=welcome")
+    async def test_messages_reset_brings_back_the_texts_and_keeps_the_shop_name(self) -> None:
+        await self.request(OWNER_SESSION, "POST", "/settings?tab=welcome", {"s_shop_title": "فروشگاه من"})
+        await self.request(OWNER_SESSION, "POST", "/settings?tab=messages", {"s_welcome_text": "سلام", "s_shop_empty_text": "خالی"})
+        page = await self.request(OWNER_SESSION, "GET", "/settings?tab=messages")
         self.assertIn("بازگردانی همه به پیش‌فرض", page.text)
-        reset = await self.request(OWNER_SESSION, "POST", "/settings?tab=welcome", {"reset_defaults": "1"})
+        reset = await self.request(OWNER_SESSION, "POST", "/settings?tab=messages", {"reset_defaults": "1"})
         self.assertIn("saved=1", reset.headers["location"])
         self.assertEqual(await self.stored("welcome_text"), DEFAULT_SETTINGS["welcome_text"])
+        self.assertEqual(await self.stored("shop_empty_text"), DEFAULT_SETTINGS["shop_empty_text"])
         self.assertEqual(await self.stored("shop_title"), "فروشگاه من")
 
-    async def test_messages_reset_brings_back_the_texts(self) -> None:
-        await self.request(OWNER_SESSION, "POST", "/settings?tab=messages", {"s_shop_empty_text": "خالی"})
-        await self.request(OWNER_SESSION, "POST", "/settings?tab=messages", {"reset_defaults": "1"})
-        self.assertEqual(await self.stored("shop_empty_text"), DEFAULT_SETTINGS["shop_empty_text"])
+    async def test_the_shop_name_page_offers_no_reset(self) -> None:
+        page = await self.request(OWNER_SESSION, "GET", "/settings?tab=welcome")
+        self.assertNotIn("بازگردانی همه به پیش‌فرض", page.text)
 
     async def test_menu_reset_restores_the_order_and_layout(self) -> None:
         await self.request(OWNER_SESSION, "POST", "/settings?tab=menu", {"menu_order": "wallet,shop", "menu_layout": "classic"})

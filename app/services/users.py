@@ -2603,7 +2603,7 @@ def keys_for_tab(tab: str) -> set[str]:
 
 
 # Tabs whose texts and colors the web panel can put back to the shipped defaults in one step.
-RESETTABLE_SETTINGS_TABS = frozenset({"welcome", "messages", "buttons", "colors", "menu", SCREEN_TEXT_TAB})
+RESETTABLE_SETTINGS_TABS = frozenset({"messages", "buttons", "colors", "menu", SCREEN_TEXT_TAB})
 # A reset brings back the shipped texts, never a placeholder shop name.
 RESET_KEEPS_KEYS = frozenset({"shop_title"})
 

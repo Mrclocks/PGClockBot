@@ -87,13 +87,13 @@ class BotViewPageTests(RoutesHarness):
         def steps(page: Page) -> list[str]:
             words = page.locator("[data-bot-view-text]")
             first = words.inner_text()
-            for name, value in (("s_shop_title", "فروشگاه نو"), ("s_welcome_text", "<b>{user_name}</b> &lt;i&gt; در {shop_title}")):
+            for name, value in (("s_welcome_text", "<b>{user_name}</b> &lt;i&gt; در {shop_title}"),):
                 page.evaluate("""([name, value]) => { const field = document.querySelector(`[name="${name}"]`);
                   field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); }""", [name, value])
             return [first, words.inner_text()]
 
         html = await self.page("messages", shop_title="کلاک", welcome_text="سلام {name}، به {shop_title} خوش آمدید")
-        self.assertEqual(await asyncio.to_thread(_drive, html, steps), ["سلام علی، به کلاک خوش آمدید", "علی <i> در فروشگاه نو"])
+        self.assertEqual(await asyncio.to_thread(_drive, html, steps), ["سلام علی، به کلاک خوش آمدید", "علی <i> در کلاک"])
 
 
 if __name__ == "__main__":
