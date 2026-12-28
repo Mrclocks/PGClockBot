@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import re
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -202,6 +203,12 @@ class RenewWindowTests(PgRoleCase):
             self.assertIn(f'data-value="{days}"', window)
         self.assertIn('name="keep_days"', window)
         self.assertNotIn('name="notify"', window)  # nobody in the bot has it
+
+    async def test_an_empty_box_of_days_does_not_stop_a_renewal_by_plan_in_the_browser(self) -> None:
+        self.use_user(self.ROLE)
+        [box] = re.findall(r'<input name="days"[^>]*>', (await self.get("/pg/users/1/renew")).text)
+        for limit in (" required", " min=", " max="):
+            self.assertNotIn(limit, box)
 
     async def test_a_subscription_that_is_off_says_so(self) -> None:
         self.use_user(self.ROLE, status="disabled")

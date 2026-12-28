@@ -36,7 +36,8 @@
         {% for days in day_choices %}<button type="button" role="radio" data-value="{{ days }}">{{ days | num }} روز</button>{% endfor %}
         <button type="button" role="radio" data-ds-other>دلخواه</button>
       </div>
-      <span class="ds-unit" id="pg-renew-days-other" hidden><input name="days" id="pg-renew-days" type="number" required min="1" max="36500" inputmode="numeric" dir="ltr" value="{{ day_choices[0] }}" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
+      {#- No limits here: with «پلن» chosen this box is hidden, and a browser silently refuses to send a form over a hidden box. -#}
+      <span class="ds-unit" id="pg-renew-days-other" hidden><input name="days" id="pg-renew-days" type="number" step="any" inputmode="numeric" dir="ltr" value="{{ day_choices[0] }}" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
       <small class="muted">حجم اشتراک همان می‌ماند{{ ' و مصرف صفر می‌شود' if resets_usage else '' }}.</small>
     </div>
     <div class="ds-rows">
