@@ -22,9 +22,12 @@ from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
 
 # These lead to a page of the web panel; every other one has its screen in the Mini App.
-WEB_ONLY = frozenset({"sale", "pg_users", "backup"})
+WEB_ONLY = frozenset({
+    "sale", "pg_users", "pg_user_new", "backup", "update", "inbox", "trial_users", "campaigns", "club", "channels",
+    "pg_overview", "pg_nodes", "bot_settings", "payment_settings", "staff_actions",
+})
 # A tile is narrow, and «پلن جدید» starts here from the list of plans.
-_LABELS = {"plan": "پلن‌ها", "pg_users": "پاسارگارد", "reports": "گزارش", "discount": "تخفیف"}
+_LABELS = {"plan": "پلن‌ها", "reports": "گزارش", "discount": "تخفیف"}
 
 
 def shortcut_items(shortcuts: Iterable[Shortcut]) -> list[dict[str, str]]:

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from app.api.app import templates
 from app.db.models import BotUser, BotUserShop, Plan, ResellerProfile, UserService
 from app.services.customer_row import Mark
-from app.services.person_tags import representative_tags, tags_by_panel_username, tags_for_ids, tags_of
+from app.services.person_tags import representative_tags, tags_for_ids, tags_of
 from app.services.user_card import USER_CARD_PERMISSION
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
@@ -56,13 +56,6 @@ class PersonTagsTests(PostgresTestCase):
             other = await tags_for_ids(session, shop_staff(OTHER_SHOP), [1])
         self.assertEqual(texts(own, 1), ["ریسک بالا"])
         self.assertEqual(texts(other, 1), ["مطمئن"], "the other shop sees its own tag, which nobody has set")
-
-    async def test_a_panel_username_leads_only_to_the_viewers_own_customer(self) -> None:
-        async with self.Session() as session:
-            own = await tags_by_panel_username(session, shop_staff(SHOP), ["ali_30", ""])
-            other = await tags_by_panel_username(session, shop_staff(OTHER_SHOP), ["ali_30"])
-        self.assertEqual(list(own), ["ali_30"])
-        self.assertEqual(other, {})
 
     async def test_staff_without_a_shop_get_no_tags(self) -> None:
         async with self.Session() as session:

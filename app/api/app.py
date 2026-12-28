@@ -923,7 +923,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             )
 
             user = await require_staff(request, session)
-            if is_pg_panel_blocked(user):
+            if is_pg_panel_blocked(user) and not staff_may_pg_page(user, perm):
                 raise NotAdmin(redirect="/home")
             ctx = authz_from_staff(user)
             if is_level1_principal_staff(user):
