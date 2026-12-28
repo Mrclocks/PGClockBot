@@ -8,11 +8,11 @@ from app.services.plan_category_board import build_plan_board
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 
 
-def render(*, admin: bool, tab: str | None = None, plans_: list | None = None, board=None, **params: str) -> str:
+def render(*, admin: bool, tab: str | None = None, children: bool = False, plans_: list | None = None, board=None, **params: str) -> str:
     request = NS(url=NS(path="/plans"), query_params=({"tab": tab} if tab else {}) | params, state=NS(), cookies={}, headers={})
     return templates.env.get_template("plans.html").render(
         request=request, staff={"role": "admin"}, is_platform_admin=admin, values={}, plans=[], reseller_plans=plans_ or [],
-        reseller_plan_board=board,
+        reseller_plan_board=board, sells_to_children=children,
         csp_nonce="n", csrf_token="T", pg_limit_cards=[], service_addon_packs=[],
         trial_placement_labels=TRIAL_PLACEMENT_LABELS,
     )
@@ -57,6 +57,11 @@ class PlansPageTabsTests(unittest.TestCase):
             self.assertIsNone(panel_tag(html, "resellers"))
             self.assertNotIn("hidden", panel_tag(html, "users"))
             self.assertNotIn('id="reseller-plans"', html)
+
+    def test_a_representative_with_the_right_gets_the_tab_of_its_sub_representatives(self):
+        self.assertEqual(strip(render(admin=False, children=True)), [
+            ("/plans", "پلن‌ها"), ("/resellers/child-plans", "زیرمجموعه"), ("/plans?tab=packs", "حجم و زمان"),
+        ])
 
     def test_packs_are_a_tab_of_their_own(self):
         for admin in (True, False):

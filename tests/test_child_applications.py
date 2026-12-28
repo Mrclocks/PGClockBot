@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import func, inspect, select, text, update
+from sqlalchemy import delete, func, inspect, select, text, update
 
 from app.db.models import (
     BotUser,
@@ -25,6 +25,7 @@ from app.db.models import (
     ResellerPlan,
     ResellerProfile,
     Role,
+    Setting,
 )
 from app.services.child_application_decisions import NOT_FINISHED, NOT_YOURS, approve, reject, settle_applications
 from app.services.child_application_holds import held_for_applications
@@ -78,6 +79,16 @@ class AskTests(SalesCase):
             async with self.Session() as session:
                 await set_setting(session, key, "1", reseller_id=shop_id)
         self.assertTrue(await self.ask())
+
+    async def test_sales_are_open_until_the_owner_closes_them_and_only_for_packages_with_children(self) -> None:
+        async with self.Session() as session:
+            await session.execute(delete(Setting).where(Setting.key == CHILD_SALES_KEY))
+            await session.commit()
+        self.assertTrue(await self.ask())
+        await self.put(ResellerPlan, (await self.shop_of(self.parent.shop_id)).plan_id, can_create_children=False)
+        await self.put(ResellerProfile, (await self.shop_of(self.parent.shop_id)).id, can_create_children=False)
+        with self.assertRaisesRegex(ValueError, SALES_CLOSED):
+            await self.ask(await self.customer(777))
 
     async def test_a_shop_cannot_open_sales_by_itself(self) -> None:
         async with self.Session() as session:

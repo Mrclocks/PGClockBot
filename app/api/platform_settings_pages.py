@@ -30,6 +30,7 @@ from app.services.connection_guides import prune_guide_media, serialize_submitte
 from app.services.crypto_rate_rules import normalize_rules_form
 from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
+from app.services.main_menu_items import SHOW_SHOP_SETTING, TEXT_SHOP_HIDDEN_MEANS, check_menu_order, with_shop_item
 from app.services.maintenance import REPAIR_PATH, REPAIR_STATUS_PATH, repair_group
 from app.services.miniapp_main_app import platform_main_app_guide
 from app.services.mobile_bar import load_bar_form
@@ -58,6 +59,7 @@ from app.services.service_actions_page import (
 from app.services.settings_hub import (
     SYSTEM_LIST_TAB,
 )
+from app.services.settings_button_labels import SHOP_ONLY_GROUP
 from app.services.settings_tab_groups import (
     area_page_tab,
     group_settings_tabs,
@@ -85,6 +87,7 @@ from app.services.users import (
     get_all_settings,
     set_settings_bulk,
 )
+from app.services.user_errors import domain_error_text
 from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.services.webhook_watch import SUGGEST_POLLING, WEBHOOK_CHECK_MINUTES, last_webhook_health, verify_main_bot_token
 
@@ -102,9 +105,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
-        form = await request.form()
-        await _save_menu_layout(session, form)
-        return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
+        return await _menu_layout_answer(session, await request.form())
 
     def _menu_tab_context(values: dict) -> dict:
         from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
@@ -112,11 +113,10 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         order_raw = values.get("menu_order") or ",".join(DEFAULT_ACTIVE_MENU_ORDER)
         order = [p.strip() for p in order_raw.split(",") if p.strip()]
         order = [k for k in order if k in DEFAULT_MENU_ORDER]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        order = with_shop_item(order, values.get(SHOW_SHOP_SETTING))
         catalog_meta = {
             "connection_status": {"label": "وضعیت اتصال", "required": False},
-            "shop": {"label": "خرید سرویس", "required": True},
+            "shop": {"label": "خرید سرویس", "required": False},
             "trial": {"label": "دریافت تست", "required": False},
             "services": {"label": "سرویس‌های من", "required": False},
             "wallet": {"label": "کیف پول", "required": False},
@@ -142,7 +142,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             )
         pool = []
         for key in DEFAULT_MENU_ORDER:
-            if key not in order and key != "shop":
+            if key not in order:
                 meta = catalog_meta.get(key)
                 if not meta:
                     continue
@@ -153,7 +153,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order)}
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
 
     async def _save_menu_layout(session: AsyncSession, form, *, reseller_id: int | None = None) -> None:
         from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
@@ -162,8 +162,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         order = [k for k in order if k in DEFAULT_MENU_ORDER]
         if reseller_id is not None:
             order = [k for k in order if k != "reseller_apply"]
-        if "shop" not in order:
-            order.insert(0, "shop")
+        check_menu_order(order)
         layout = str(form.get("menu_layout") or "compact").strip()
         payload = {"menu_order": ",".join(order)}
         if layout in {"classic", "compact"}:
@@ -180,6 +179,13 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         await set_settings_bulk(session, payload, reseller_id=reseller_id)
         if reseller_id is None:
             schedule_shop_menu_sync()
+
+    async def _menu_layout_answer(session: AsyncSession, form) -> RedirectResponse:
+        try:
+            await _save_menu_layout(session, form)
+        except ValueError as exc:
+            return RedirectResponse("/settings?tab=menu&err=" + quote(domain_error_text(exc)), status_code=303)
+        return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
 
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(  # noqa: C901 - moved unchanged; simplifying it is separate work
@@ -215,7 +221,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             tab = "welcome"
 
         values = await get_all_settings(session)
-        tab_groups = TAB_SETTING_GROUPS.get(tab, [])
+        tab_groups = [name for name in TAB_SETTING_GROUPS.get(tab, []) if name != SHOP_ONLY_GROUP]
         groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
         # Texts edited in the bot may be packed with premium emoji; fields show their plain text.
         from app.services.rich_text import prepare_settings_values_for_web
@@ -902,8 +908,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                 "/settings?tab=menu&saved=1&msg=" + quote("چیدمان منو به پیش‌فرض برگشت."), status_code=303
             )
         if tab == "menu" or form.get("menu_layout_save"):
-            await _save_menu_layout(session, form)
-            return RedirectResponse("/settings?tab=menu&saved=1", status_code=303)
+            return await _menu_layout_answer(session, form)
 
         known = keys_for_tab(tab)
         if tab == "menu":

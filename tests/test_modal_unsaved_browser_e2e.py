@@ -15,7 +15,7 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8" /
 <div class="ui-modal" id="modal-x" hidden><div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog"><button id="close" type="button" data-modal-close>بستن</button>
   <form method="post" action="/x"><input id="name" name="name" value="نقره‌ای" /></form></div></div>
-<div class="ui-modal" id="modal-confirm" hidden><div class="ui-modal-backdrop" data-confirm-cancel></div>
+<div class="ui-modal" id="modal-confirm" hidden><div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog"><h2 id="confirm-title">تأیید</h2>
   <form id="confirm-form" action="#" method="post" data-panel-validate="0" novalidate>
     <p id="confirm-message"></p><div id="confirm-reason-slot" hidden></div>
@@ -88,6 +88,25 @@ class ModalUnsavedE2E(unittest.TestCase):
         self.page.fill("#name", "نقره‌ای")
         self.page.click("#close")
         self.assertFalse(self.is_open("modal-x"))
+
+    def test_a_question_keeps_its_field_until_it_is_gone_and_the_next_one_starts_empty(self) -> None:
+        ask = "options => { window.panelConfirm(options); }"
+        self.page.emulate_media(reduced_motion="no-preference")
+        for options in ({"requireReason": True}, {"confirmPhrase": "repair"}):
+            with self.subTest(options=options):
+                self.page.evaluate(ask, options)
+                field = "#confirm-reason-slot input, #confirm-reason-slot textarea"
+                self.page.wait_for_selector(field)
+                fields_while_closing = self.page.evaluate(
+                    """field => { document.querySelector('#modal-confirm [data-modal-close]').click();
+                       return [document.querySelector('#modal-confirm').classList.contains('is-closing'),
+                               document.querySelectorAll(field).length]; }""", field)
+                self.assertEqual(fields_while_closing, [True, 1])
+                self.page.wait_for_function("document.getElementById('modal-confirm').hidden")
+                self.page.evaluate(ask, {})
+                self.assertEqual(self.page.locator(field).count(), 0)
+                self.page.click("#confirm-submit")
+                self.page.wait_for_function("document.getElementById('modal-confirm').hidden")
 
 
 if __name__ == "__main__":

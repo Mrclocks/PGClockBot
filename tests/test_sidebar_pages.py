@@ -44,7 +44,7 @@ class SidebarPagesTests(unittest.TestCase):
 
     def test_the_open_page_is_the_only_lit_row(self) -> None:
         for path, tab, label in (
-            ("/users", "", "کاربران"), ("/tickets", "", "پشتیبانی"),
+            ("/users", "", "کاربران"), ("/pg/users", "", "پاسارگارد"), ("/tickets", "", "پشتیبانی"),
             ("/finance", "", "منتظر"), ("/finance", "delivery", "منتظر"), ("/finance", "orders", "سفارش‌ها"),
             ("/finance/payg", "", "گزارش"), ("/emergency", "", "منتظر"),
             ("/plans", "", "پلن‌ها"), ("/plans", "packs", "حجم و زمان"), ("/resellers/plans/3", "", "پلن نماینده"),

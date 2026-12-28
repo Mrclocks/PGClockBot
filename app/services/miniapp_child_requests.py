@@ -73,8 +73,7 @@ def _sales(state: sales.SalesState) -> dict[str, Any]:
     return {
         "on": state.is_on, "auto": state.values[AUTO_KEY] == "1", "warn": int(state.values[WARN_KEY]), "terms": state.terms,
         "warn_choices": [{"id": int(value), "label": label} for value, label in warn.choices], "terms_max": sales.TERMS_MAX,
-        "note": f"{sales.NOT_ALLOWED_YET}." if not state.is_allowed else "",
-        "is_hidden": state.is_allowed and state.is_on and not state.is_open,
+        "note": f"{state.gap}." if state.gap else "",
     }
 
 

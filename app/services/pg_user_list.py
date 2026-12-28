@@ -6,7 +6,7 @@ first page. Ownership is checked again on what comes back.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -28,6 +28,7 @@ from app.services.pg_user_sort import DEFAULT_SORT, PG_USERS_PATH, get_sorted_us
 STATUS_TABS: tuple[str, ...] = ("active", "on_hold", "limited", "expired", "disabled")
 ADMIN_NAME_MAX = 128
 MAX_GROUP_ID = 2**31 - 1
+IdsByName = Callable[[str], Awaitable[list[int]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,21 +120,33 @@ def _with_row_fields(user: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _search(pg: Any, params: dict[str, Any], query: PgUserQuery) -> Any:
-    """The panel searches username and note; a number nobody has in either is also tried as a user id."""
+def _found_any(data: Any) -> bool:
+    """Whether the search matched somebody, also when the page asked for lies past the last one."""
+    return bool(as_list(data, "users") or (isinstance(data, dict) and extract_list_total(data)))
+
+
+async def _search(pg: Any, params: dict[str, Any], query: PgUserQuery, ids_by_name: IdsByName | None) -> Any:
+    """The panel searches username and note; what nobody has in either is also tried as a user id and a customer's name."""
     text = normalize_search_q(query.q)
     if not text:
         return await get_sorted_users(pg, params, query.sort)
     data = await get_sorted_users(pg, {**params, "search": text}, query.sort)
-    if text.isascii() and text.isdecimal() and len(text) < 10 and not as_list(data, "users"):
-        return await get_sorted_users(pg, {**params, "ids": [int(text)]}, query.sort)
+    if _found_any(data):
+        return data
+    if text.isascii() and text.isdecimal() and len(text) < 10:
+        data = await get_sorted_users(pg, {**params, "ids": [int(text)]}, query.sort)
+    if not _found_any(data) and ids_by_name is not None and (ids := await ids_by_name(text)):
+        data = await get_sorted_users(pg, {**params, "ids": ids}, query.sort)
     return data
 
 
-async def read_user_page(pg: Any, staff: Mapping[str, Any], query: PgUserQuery, page: int) -> PgUserPage:
+async def read_user_page(
+    pg: Any, staff: Mapping[str, Any], query: PgUserQuery, page: int, *, ids_by_name: IdsByName | None = None
+) -> PgUserPage:
+    """One page of the list; ``ids_by_name`` finds the panel users of the customers a searched name belongs to."""
     size = DEFAULT_LIST_PAGE_SIZE
     params = {"offset": list_offset(page, size), "limit": size, **_panel_params(staff, query)}
-    data = await _search(pg, params, query)
+    data = await _search(pg, params, query, ids_by_name)
     fetched = as_list(data, "users")
     users = filter_pg_users_for_staff(fetched, staff)
     pager = build_list_pager(

@@ -145,6 +145,7 @@ def list_rows() -> list[object]:
         UserService,
     )
 
+    from app.services.secret_box import encrypt_secret
     from app.services.web_auth import hash_password
 
     password_hash = hash_password(ADMIN_PASSWORD)
@@ -163,6 +164,7 @@ def list_rows() -> list[object]:
         BotUser(id=4, telegram_id=700000004, username="shop_fixed", full_name="فروشگاه پلن ثابت", role="reseller",
                 wallet_balance=900_000, referral_code="UISHOP03", created_at=at(-44)),
         ResellerProfile(id=3, user_id=4, plan_id=90, is_active=True, pg_admin_username="shop_fixed",
+                        pg_admin_password_enc=encrypt_secret("ui-panel-password"),
                         web_username="uishopfixed", web_password_hash=password_hash, setup_completed_at=at(-44),
                         allow_pg_panel_access=False, allow_volume_oversell=False),
         ResellerPlan(id=92, name="نمایندگی نقره‌ای", price=3_000_000, included_gb=500, is_active=True),
@@ -213,8 +215,10 @@ def list_rows() -> list[object]:
 
 async def add_family(session: AsyncSession) -> None:
     """A representative with a sub-representative and packages for it, so that their pages are not only checked empty."""
-    from app.db.models import BotUser, ChildPackage, Order, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile, ResellerSetting
+    from app.db.models import BotUser, ChildPackage, Order, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile, ResellerSetting, UserService
     from app.services.org_principals import create_principal, ensure_owner_principal
+    from app.services.secret_box import encrypt_secret
+    from app.services.web_auth import hash_password
 
     owner = await ensure_owner_principal(session)
     parent = await create_principal(
@@ -229,6 +233,8 @@ async def add_family(session: AsyncSession) -> None:
         BotUser(id=5, telegram_id=700000005, username="shop_child", full_name="زیرمجموعهٔ نمونه", role="reseller",
                 referral_code="UISHOP04", created_at=at(-8)),
         ResellerProfile(id=4, user_id=5, is_active=True, pg_admin_username="shop_child", shares_parent_package=True,
+                        pg_admin_password_enc=encrypt_secret("ui-panel-password"), web_username="uishopchild",
+                        web_password_hash=hash_password(ADMIN_PASSWORD), setup_completed_at=at(-8),
                         allow_pg_panel_access=False, allow_volume_oversell=False),
         PgAdminSubscription(pg_username="shop_child", child_package_id=1, base_gb=50, base_users=20, carried_gb=10,
                             started_at=at(-8), renew_generation=1),
@@ -236,6 +242,10 @@ async def add_family(session: AsyncSession) -> None:
                 referral_code="UIBUY061", created_at=at(-6)),
         BotUser(id=62, telegram_id=700000062, full_name="فروشگاه با نام خیلی بلند برای دیدن شکستن خط در موبایل", reseller_id=4,
                 referral_code="UIBUY062", created_at=at(-6)),
+        UserService(id=95, bot_user_id=61, plan_id=1, pg_user_id=901, pg_username="ali_home", shop_id=4,
+                    shop_needs_review=False, created_at=at(-5)),
+        UserService(id=96, bot_user_id=61, plan_id=1, pg_user_id=903, pg_username="reza.office", shop_id=4,
+                    shop_needs_review=False, created_at=at(-4)),
         Order(id=81, user_id=61, amount=450_000, status="paid", reseller_id=4, created_at=at(-1)),
         ResellerApplication(id=11, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
                             agreed_days=30, status="awaiting_approval", requested_username="shiraz_shop", order_id=81,

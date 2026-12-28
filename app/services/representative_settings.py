@@ -11,14 +11,14 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.main_menu_items import ORDER_SETTING, order_with_item
+from app.services.main_menu_items import ORDER_SETTING, SHOW_SHOP_SETTING, order_with_item, with_shop_item
 from app.services.representative_addresses import PANEL_KEY, PG_PANEL_KEY, clean_panel_address, clean_pg_panel_address
 from app.services.resellers import default_reseller_panel_base_url, reseller_pg_panel_url
 from app.services.users import DEFAULT_SETTINGS, get_setting_values, set_settings_bulk
 
 APPLY_KEY = "show_reseller_apply"
 APPLY_ITEM = "reseller_apply"
-_MENU_DEFAULTS = {ORDER_SETTING: DEFAULT_SETTINGS[ORDER_SETTING], APPLY_KEY: DEFAULT_SETTINGS[APPLY_KEY]}
+_MENU_DEFAULTS = {key: DEFAULT_SETTINGS[key] for key in (ORDER_SETTING, APPLY_KEY, SHOW_SHOP_SETTING)}
 
 SETTINGS_PATH = "/resellers/settings"
 
@@ -64,7 +64,8 @@ class RepresentativeUrls:
 
 
 def _menu_order(stored: dict[str, str]) -> list[str]:
-    return [key.strip() for key in stored[ORDER_SETTING].split(",") if key.strip()]
+    order = [key.strip() for key in stored[ORDER_SETTING].split(",") if key.strip()]
+    return with_shop_item(order, stored[SHOW_SHOP_SETTING])
 
 
 def _shows_apply(stored: dict[str, str]) -> bool:

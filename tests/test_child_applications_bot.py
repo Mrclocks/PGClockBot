@@ -13,7 +13,7 @@ from app.bot.handlers import child_apply_bot as buyer
 from app.bot.handlers import child_requests_bot as seller
 from app.bot.handlers import reseller_open_application as open_screen
 from app.bot.menu_nav import build_main_reply_keyboard
-from app.bot.reply_keyboards import BTN_CHILD_APPLY, BTN_CHILD_OWN, REPLY_ACTION_RESELLER_APPLY, reply_action_map
+from app.bot.reply_keyboards import BTN_CHILD_APPLY, BTN_CHILD_OWN, CHILD_ACTIONS, reply_action_map
 from app.bot.reseller_apply_name_step import AUTO_PREFIX, ResellerApplyNameStates
 from app.db.models import BotUser, PgAdminSubscription, PlanCategory
 from app.services.child_applications import SALES_CLOSED
@@ -74,7 +74,7 @@ class BuyerTests(BotSalesCase):
             session.add(category)
             await session.commit()
             category_id = int(category.id)
-        inside = await self.package(PackageValues(name="الف", gb=5, price=1, category_id=category_id))
+        inside = await self.package(PackageValues(name="الف", gb=5, users=5, price=1, category_id=category_id))
         await self.home()
         self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:0", "menu:home"])
         async with self.Session() as session:
@@ -188,7 +188,7 @@ class BuyerTests(BotSalesCase):
         self.assertNotIn(BTN_CHILD_APPLY, own)
         self.assertNotIn(BTN_CHILD_APPLY, await labels(self.parent, await self.customer(777)))
         for text in (BTN_CHILD_APPLY, BTN_CHILD_OWN):
-            self.assertEqual(reply_action_map("user", ui={}, is_reseller_bot=True)[text], REPLY_ACTION_RESELLER_APPLY)
+            self.assertIn(reply_action_map("user", ui={}, is_reseller_bot=True)[text], CHILD_ACTIONS)
         self.assertNotIn(BTN_CHILD_APPLY, reply_action_map("user", ui={}, is_reseller_bot=False))
 
     async def test_the_screens_answer_only_in_a_shops_bot(self) -> None:

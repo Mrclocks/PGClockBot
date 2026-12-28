@@ -4,7 +4,7 @@
 {% set _supports_json = support_contacts_json if support_contacts_json is defined else '[]' %}
 <form method="post" action="{{ supports_save }}" class="settings-form" data-supports-editor>
   <div class="card settings-card">
-    <p class="muted update-card-caption">یک پشتیبان: مشتری مستقیم به چت او می‌رود. چند پشتیبان: خودش انتخاب می‌کند. بدون پشتیبان: تیکت.</p>
+    <p class="muted update-card-caption">مشتری با زدن «پشتیبانی»، برای هر پشتیبان دکمهٔ «گفتگو با …» را می‌بیند و رنگ هر ردیف، رنگ همان دکمه است. بدون پشتیبان: فقط تیکت.</p>
     <div class="pay-dest-list supports-editor-list">
       <input type="hidden" name="support_contacts" value="{{ _supports_json }}" data-supports-json />
       <div class="pay-dest-rows" data-supports-list></div>

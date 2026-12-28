@@ -49,7 +49,7 @@
   }
 
   function salesHtml(page, draft) {
-    return `<form data-form="staff-child-sales">${page.note ? R.noteHtml(page.note) : ""}${page.is_hidden ? R.noteHtml("به مشتری نشان داده نمی‌شود؛ دست‌کم یک پلن را روشن کنید.") : ""}
+    return `<form data-form="staff-child-sales">${page.note ? R.noteHtml(page.note) : ""}
       <div class="form-card">${P.checkHtml("on", "فروش پلن زیرمجموعه در ربات", draft.on)}${P.checkHtml("auto", "تأیید خودکار بعد از پرداخت قطعی", draft.auto)}</div>
       ${rows.choicesHtml("یادآوری پایان", page.warn_choices, draft.warn, "staff-child-sales-warn")}
       <div class="form-card"><label class="form-field"><span>قوانین</span><textarea name="terms" rows="5" maxlength="${Number(page.terms_max) || 3000}" data-input="staff-form">${esc(draft.terms)}</textarea>

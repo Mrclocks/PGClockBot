@@ -11,7 +11,7 @@ import json
 from aiogram.types import MessageEntity
 
 from app.bot.handlers.guides import guide_detail_keyboard, guides_list_keyboard
-from app.bot.keyboards import support_contacts_keyboard
+from app.bot.keyboards import support_contact_rows
 from app.services.button_icons import ICON_KEY, clean_icon_id, split_label_and_icon
 from app.services.connection_guides import (
     add_guide_link,
@@ -85,13 +85,13 @@ class SupportContactIconTests(PostgresTestCase):
 
     async def test_the_contact_button_shows_the_premium_icon_without_the_default_prefix(self) -> None:
         await self.add(icon=ICON)
-        [button] = buttons(support_contacts_keyboard(await self.contacts()))
-        self.assertEqual((button.text, button.icon_custom_emoji_id), ("فروش", ICON))
+        [button] = [b for row in support_contact_rows(await self.contacts()) for b in row]
+        self.assertEqual((button.text, button.icon_custom_emoji_id), ("گفتگو با فروش", ICON))
 
     async def test_a_contact_without_an_icon_keeps_the_default_prefix(self) -> None:
         await self.add(icon=None)
-        [button] = buttons(support_contacts_keyboard(await self.contacts()))
-        self.assertEqual((button.text, button.icon_custom_emoji_id), ("💬 فروش", None))
+        [button] = [b for row in support_contact_rows(await self.contacts()) for b in row]
+        self.assertEqual((button.text, button.icon_custom_emoji_id), ("💬 گفتگو با فروش", None))
 
     async def test_toggling_keeps_the_icon_and_renaming_without_one_clears_it(self) -> None:
         item = await self.add(icon=ICON)

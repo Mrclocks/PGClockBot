@@ -102,6 +102,7 @@ class ReservationChoice:
     price: int
     category_id: int | None
     other_category: bool
+    button_style: str | None = None
 
 
 @dataclass(slots=True)
@@ -227,6 +228,7 @@ async def reservable_choices(
             choices.append(ReservationChoice(
                 plan_id=int(plan.id), name=str(plan.name), price=sale_price(plan),
                 category_id=int(plan.category_id) if plan.category_id is not None else None, other_category=other,
+                button_style=plan.button_style,
             ))
     return choices
 

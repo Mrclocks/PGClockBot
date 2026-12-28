@@ -18,7 +18,7 @@ const CHILD_REQUEST = { id: 31, name: HOSTILE, handle: "@a", plan: HOSTILE, rene
   state: "منتظر تأیید", problem: HOSTILE, cost: 700, created_at: null, can_approve: true, can_reject: true };
 const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
 const PAGES = {
-  store: { counts: { plans: 1, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
+  store: { counts: { plans: 1, child_plans: 0, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
   plans: { items: [PLAN, { ...PLAN, id: 4, is_trial: true, category: "" }] },
   "gift-codes": { items: [{ id: 5, code: HOSTILE, kind: "wallet", amount: 500, percent: 0, used: 0, note: HOSTILE, on: true, state: "" }] },
@@ -32,7 +32,7 @@ const PAGES = {
   "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
   "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
   "child-requests": { items: [CHILD_REQUEST, { ...CHILD_REQUEST, id: 32, can_approve: false, price: 0, cost: 0 }], total: 45, page: 1, pages: 3 },
-  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "", is_hidden: false },
+  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
   "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },

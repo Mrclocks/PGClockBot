@@ -22,6 +22,7 @@ from app.db.models import (
     ResellerProfile,
 )
 from app.services.billing import shop_bills_usage, tick_reseller_usage
+from app.services.formatting import format_toman
 from app.services.orders import deliver_order
 from app.services.pasarguard import PasarGuardError
 from app.services.payg_gate import (
@@ -32,6 +33,7 @@ from app.services.payg_gate import (
     template_volume,
 )
 from app.services.payg_pricing import GB, ChargeEvent
+from app.services.pg_user_renewal import renew_pg_user
 from app.services.provision_gate import ProvisionError
 from tests.postgres_support import scoped_async_engine
 
@@ -206,6 +208,43 @@ class ResetTests(DeliveryCase):
             await reset_with_charge(session, {"role": "admin"}, pg=panel, pg_user_id=901, now_ts=1)
         panel.reset_user_by_id.assert_awaited_once_with(901)
         self.assertEqual(await self.wallet_now(), 50_000)
+
+
+class RenewalWithResetTests(DeliveryCase):
+    """The edit window with «صفر کردن مصرف»: the edit and the reset together sell the new volume once."""
+
+    wallet = 500_000
+
+    async def renew(self, before: int, form: dict) -> tuple[int, str]:
+        user = {"id": 901, "username": "c1", "data_limit": before * GB, "used_traffic": 0, "status": "active"}
+
+        async def modify(_user_id: int, payload: dict) -> dict:
+            user.update(payload)
+            return user
+
+        panel = SimpleNamespace(
+            get_user_by_id=AsyncMock(side_effect=lambda _id: dict(user)), modify_user_by_id=AsyncMock(side_effect=modify),
+            reset_user_by_id=AsyncMock(return_value=user), get_groups_simple=AsyncMock(return_value=[]),
+        )
+        staff = {"role": "reseller", "bot_user_id": SHOP, "username": "shop",
+                 "pg_user_actions": {"update": True, "reset_usage": True}}
+        paid_before = await self.wallet_now()
+        async with self.Session() as session:
+            with (
+                patch("app.services.pg_user_write.assert_provision_modify", AsyncMock()),
+                patch("app.services.pg_user_write._writable_groups", AsyncMock(return_value=(None, set()))),
+                patch("app.services.pg_user_renewal.assert_can_mutate_owned_users", AsyncMock()),
+            ):
+                renewed = await renew_pg_user(session, panel, staff, dict(user), {**form, "reset_usage": "1"})
+        self.assertEqual(renewed.reset_error, "")
+        return paid_before - await self.wallet_now(), renewed.message
+
+    async def test_the_new_volume_is_paid_once_and_the_message_names_all_of_it(self) -> None:
+        for before, after in ((50, 100), (100, 50), (50, 50), (0, 40)):
+            with self.subTest(before=before, after=after):
+                paid, message = await self.renew(before, {"data_limit_gb": str(after)})
+                self.assertEqual(paid, after * 1_000)
+                self.assertIn(format_toman(after * 1_000), message)
 
 
 class UsageTickTests(DeliveryCase):

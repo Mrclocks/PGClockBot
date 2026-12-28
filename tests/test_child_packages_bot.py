@@ -110,6 +110,23 @@ class ScreenTests(PackagesCase):
         await self.press(f"rkpk:view:{package_id}")
         self.assertIn("20 گیگ", self.text())
 
+    async def test_both_plan_lists_have_the_tabs_of_the_other(self) -> None:
+        from app.bot.handlers.reply_nav import open_reseller_plans_hub
+
+        await self.press("rkpk")
+        first = self.shown.await_args.kwargs["inline"].inline_keyboard[0]
+        self.assertEqual([b.callback_data for b in first], ["res:plans", "rkpk"])
+        for member, tabs in ((self.parent, ["res:plans", "rkpk"]), (self.child, [])):
+            shown = AsyncMock()
+            async with self.Session() as session:
+                user = await session.get(BotUser, member.shop_id)
+                with patch("app.bot.nav_inline.present_nav_panel", shown):
+                    await open_reseller_plans_hub(
+                        MagicMock(answer=AsyncMock()), session, user, self.state, is_reseller_bot=True, reseller_owner_id=member.shop_id
+                    )
+            row = shown.await_args.kwargs["inline"].inline_keyboard[0]
+            self.assertEqual([b.callback_data for b in row if b.callback_data in ("res:plans", "rkpk")], tabs)
+
     async def test_switching_and_deleting(self) -> None:
         package_id = await self.add()
         await self.press(f"rkpk:off:{package_id}")

@@ -10,13 +10,14 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, ResellerApplication, ResellerProfile
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE
 from app.services.pasarguard import get_pg, parse_group_ids
 from app.services.plan_categories import AUDIENCE_CHILDREN, list_shop_categories, resolve_category_for_plan_write
@@ -47,6 +48,8 @@ DAYS_INVALID = "مدت پلن باید بین ۰ تا ۳۶۵۰ روز باشد"
 TOO_MANY = "حداکثر ۱۰۰ پلن می‌توانید داشته باشید"
 IN_USE = "زیرمجموعه‌ای این پلن را دارد؛ به جای حذف، خاموشش کنید"
 HAS_REQUEST = "برای این پلن درخواست باز هست؛ اول تکلیف آن را روشن کنید یا پلن را خاموش کنید"
+ORDER_INVALID = "ترتیب نمایش باید عددی از ۰ تا ۱۰۰۰۰۰ باشد"
+MAX_ORDER = 100_000
 IS_OFF = "این پلن خاموش است"
 GROUPS_GONE = "گروه‌های این پلن دیگر در دسترس شما نیست؛ پلن را ویرایش کنید"
 GROUP_NOT_OFFERED = "یکی از گروه‌های انتخاب‌شده در دسترس شما نیست؛ صفحه را تازه کنید"
@@ -65,6 +68,8 @@ class PackageValues:
     category_id: int | str | None = None
     group_ids: tuple[int, ...] | None = None
     permissions: tuple[str, ...] | None = None
+    # Lower stands higher in the bot; None keeps the place.
+    sort_order: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +107,15 @@ class PackageList:
     packages: list[ChildPackage]
     # How many sub-representatives have each package.
     holders: dict[int, int] = field(default_factory=dict)
+
+
+BulkWork = Literal["toggle", "delete"]
+
+
+@dataclass(frozen=True, slots=True)
+class BulkResult:
+    done: int
+    refusals: tuple[str, ...]
 
 
 def values_of(package: ChildPackage) -> PackageValues:
@@ -247,6 +261,8 @@ async def save_package(
     shop_id, parent_admin = int(profile.user_id), str(profile.pg_admin_username)
     if package is None and len(await packages_of(session, shop_id)) >= PACKAGES_MAX:
         raise ShareError(TOO_MANY)
+    if values.sort_order is not None:
+        fields["sort_order"] = _whole(values.sort_order, MAX_ORDER, ORDER_INVALID)
     if values.permissions is not None:
         fields["permissions"] = _permission_text(values.permissions, profile)
     if values.group_ids is not None:
@@ -284,6 +300,26 @@ async def delete_package(session: AsyncSession, staff: Mapping[str, Any] | None,
     await session.delete(package)
     await session.commit()
     return name
+
+
+async def change_many(
+    session: AsyncSession, staff: Mapping[str, Any] | None, package_ids: Collection[int], work: BulkWork
+) -> BulkResult:
+    """Turn packages on or off, or remove them, one by one; a refused one leaves the others changed."""
+    await own_profile(session, staff)
+    done, refusals = 0, []
+    for package_id in package_ids:
+        try:
+            if work == "delete":
+                await delete_package(session, staff, package_id)
+            else:
+                is_on = (await own_package(session, staff, package_id)).is_active
+                await switch_package(session, staff, package_id, on=not is_on)
+            done += 1
+        except ShareError as exc:
+            await rollback_quiet(session)
+            refusals.append(str(exc))
+    return BulkResult(done, tuple(refusals))
 
 
 async def terms_of(session: AsyncSession, parent: ResellerProfile, package: ChildPackage, pg: Any) -> PackageTerms:

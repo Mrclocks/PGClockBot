@@ -20,11 +20,17 @@ from app.services.home_shortcuts import (
 )
 from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
+from app.services.pg_access import PG_FEATURE_KEYS
+from app.services.representative_rights import attach_family_rights
 
 # These lead to a page of the web panel; every other one has its screen in the Mini App.
-WEB_ONLY = frozenset({"sale", "pg_users", "backup"})
+WEB_ONLY = frozenset({
+    "sale", "pg_users", "pg_user_new", "backup", "update", "inbox", "trial_users", "campaigns", "club", "channels",
+    "pg_overview", "pg_nodes", "my_subscription", "bot_settings", "payment_settings",
+    "staff_actions",
+})
 # A tile is narrow, and «پلن جدید» starts here from the list of plans.
-_LABELS = {"plan": "پلن‌ها", "pg_users": "پاسارگارد", "reports": "گزارش", "discount": "تخفیف"}
+_LABELS = {"plan": "پلن‌ها", "reports": "گزارش", "discount": "تخفیف"}
 
 
 def shortcut_items(shortcuts: Iterable[Shortcut]) -> list[dict[str, str]]:
@@ -34,8 +40,20 @@ def shortcut_items(shortcuts: Iterable[Shortcut]) -> list[dict[str, str]]:
     ]
 
 
+async def shortcut_viewer(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
+    """The caller with the rights the list of shortcuts reads; ``StaffDenied`` when they hold no office.
+
+    The owner's PasarGuard pages open in the web panel, which checks them again; the PasarGuard rights of a shop are
+    not read here, because that asks the VPN panel on every visit of the home.
+    """
+    record = await attach_family_rights(session, await desk_staff(session, who))
+    if who.shop_id is None:
+        record |= {"pg_permissions": list(PG_FEATURE_KEYS), "pg_user_actions": {"create": True}}
+    return record
+
+
 async def shortcut_choice(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
-    found = await load_home_shortcuts(session, await desk_staff(session, who), MINIAPP_HOME)
+    found = await load_home_shortcuts(session, await shortcut_viewer(session, who), MINIAPP_HOME)
     return {
         "chosen": shortcut_items(found.chosen), "others": shortcut_items(found.others),
         "limit": MAX_SHORTCUTS,
@@ -44,4 +62,4 @@ async def shortcut_choice(session: AsyncSession, who: MiniStaff) -> dict[str, An
 
 async def choose_shortcuts(session: AsyncSession, who: MiniStaff, keys: Iterable[str]) -> None:
     """Store the choice in its order; ``ValueError`` for one this person may not open, or too many."""
-    await save_home_shortcuts(session, await desk_staff(session, who), keys, MINIAPP_HOME)
+    await save_home_shortcuts(session, await shortcut_viewer(session, who), keys, MINIAPP_HOME)

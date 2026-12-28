@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerProfile, UserService
+from app.db.models import BotUser, ResellerProfile
 from app.services.account_hold_actions import customer_hold_rows
 from app.services.color_tags import color_tag_meta
 from app.services.customer_marks import marks_for, marks_scope
@@ -62,24 +62,6 @@ async def people_by_id(session: AsyncSession, user_ids: Iterable[int | None]) ->
     if not ids:
         return {}
     return {int(user.id): user for user in (await session.scalars(select(BotUser).where(BotUser.id.in_(ids)))).all()}
-
-
-async def tags_by_panel_username(session: AsyncSession, staff: dict, usernames: Iterable[str]) -> dict[str, list[Mark]]:
-    """The tags of the customers behind PasarGuard users, by lower-case username; one shop sees only its own services."""
-    names = {name.strip().lower() for name in usernames if name and name.strip()}
-    if not names:
-        return {}
-    try:
-        scope = marks_scope(staff)
-    except PermissionError:
-        return {}
-    column = func.lower(UserService.pg_username)
-    query = select(column, UserService.bot_user_id).where(column.in_(names))
-    if scope is not None:
-        query = query.where(UserService.shop_id == scope)
-    owners = {name: int(user_id) for name, user_id in (await session.execute(query)).all()}
-    tags = await tags_for_ids(session, staff, owners.values())
-    return {name: tags[user_id] for name, user_id in owners.items() if tags.get(user_id)}
 
 
 async def representative_tags(

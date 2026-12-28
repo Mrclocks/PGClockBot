@@ -18,17 +18,20 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.reply_keyboards import CHILD_ACTIONS
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
+from app.bot.form_wizard import BotContext
 from app.bot.handlers.cardpay_pay import pay_cardpay_cb
+from app.bot.handlers.reseller_reps import child_manager
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
+from app.bot.plans_audience_tabs import SHOP_PLANS_CALLBACK, shop_plans_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.soft_callback import SoftCallback as _SoftCallback
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
-from app.services.button_icons import icon_kwargs
 from app.services.admin_counters import platform_pending_counts
 from app.services.admin_home_summary import payments_blocked, shop_home_lines
 from app.services.authz import shop_feature_allowed
@@ -594,7 +597,6 @@ async def open_support_home(
     from app.services.support_contacts import (
         active_support_contacts,
         parse_support_contacts,
-        support_chat_url,
     )
     from app.services.rich_text import outbound_setting_text
 
@@ -606,23 +608,13 @@ async def open_support_home(
         ui.get("support_text") or default_support,
         title_raw=screen_title_raw(ui, "c.support"),
     )
-    contact_rows: list[list[InlineKeyboardButton]] = []
-    for c in contacts:
-        url = support_chat_url(c.get("telegram") or "")
-        title = c.get("title") or "پشتیبان"
-        if url:
-            icon = icon_kwargs(c)
-            label = f"گفتگو با {title}" if icon else f"💬 گفتگو با {title}"
-            contact_rows.append(
-                [InlineKeyboardButton(text=label[:64], url=url, **icon)]
-            )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SUPPORT, push=push)
     await present_inline_only(
         message,
         text=text,
         inline=support_hub_keyboard(
-            ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+            ui, contact_rows=kb.support_contact_rows(contacts, ui) or None, show_faq=await current_shop_has_faq(session)
         ),
         **send_kw,
     )
@@ -1399,6 +1391,8 @@ async def open_reseller_plans_hub(
     combined = InlineKeyboardMarkup(
         inline_keyboard=hub_rows + [list(r) for r in list_kb.inline_keyboard]
     )
+    if await child_manager(session, BotContext(db_user, is_reseller_bot, reseller_owner_id)):
+        combined = shop_plans_keyboard(combined, SHOP_PLANS_CALLBACK)
     await present_nav_panel(
         message,
         text=f"{hub_text}\n\n📦 <b>لیست</b>\n{list_body}",
@@ -2748,7 +2742,7 @@ async def reply_main_nav(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-    elif action == kb.REPLY_ACTION_RESELLER_APPLY:
+    elif action == kb.REPLY_ACTION_RESELLER_APPLY or action in CHILD_ACTIONS:
         await open_reseller_apply(
             message,
             session,

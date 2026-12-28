@@ -8,7 +8,7 @@ END_WARN_KEY = "reseller_end_warn_days"
 # Whether representatives may sell sub-representation in their own bots at all.
 CHILD_SALES_KEY = "child_sales_allowed"
 
-REPRESENTATIVE_PLAN_DEFAULTS: dict[str, str] = {CHANGE_KEY: "1", NEXT_KEY: "1", END_WARN_KEY: "3", CHILD_SALES_KEY: "0"}
+REPRESENTATIVE_PLAN_DEFAULTS: dict[str, str] = {CHANGE_KEY: "1", NEXT_KEY: "1", END_WARN_KEY: "3", CHILD_SALES_KEY: "1"}
 END_WARN_CHOICES: tuple[tuple[str, str], ...] = (
     ("0", "خاموش"), ("1", "۱ روز مانده"), ("3", "۳ روز مانده"), ("5", "۵ روز مانده"), ("7", "۷ روز مانده"),
 )

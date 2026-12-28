@@ -69,7 +69,24 @@ def _reseller_staff() -> dict:
 
 
 class SessionClampTests(unittest.TestCase):
-    def test_closed_shop_session_has_no_pasarguard_page_or_action(self) -> None:
+    def test_closed_shop_session_keeps_only_its_own_subscriptions(self) -> None:
+        manager = dict(_reseller_staff(), permissions=["dashboard", "customer_services"])
+        staff = apply_pg_panel_access(manager, SimpleNamespace(allow_pg_panel_access=False))
+        ctx = authz_from_staff(staff)
+        self.assertEqual([key for key in PG_FEATURE_KEYS if can_pg_page(ctx, key)], ["pg_users"])
+        self.assertTrue(can_pg_user_action(ctx, "create"))
+        self.assertEqual((staff["pg_actions"], staff["pg_writes"]), ({"users": {"create": True}}, {"users": True}))
+        self.assertNotIn("pg_role", staff)
+        self.assertTrue(is_pg_panel_blocked(staff))
+
+    def test_a_closed_shop_gains_nothing_its_panel_role_lacks(self) -> None:
+        for role in ({"pg_permissions": ["pg_nodes"]}, {"pg_user_actions": {}, "pg_actions": {}, "pg_writes": {}}):
+            manager = dict(_reseller_staff(), permissions=["dashboard", "customer_services"], **role)
+            ctx = authz_from_staff(apply_pg_panel_access(manager, SimpleNamespace(allow_pg_panel_access=False)))
+            self.assertFalse(can_pg_page(ctx, "pg_nodes"))
+            self.assertFalse(can_pg_user_action(ctx, "create"))
+
+    def test_closed_shop_without_customer_services_has_no_pasarguard_page_or_action(self) -> None:
         staff = apply_pg_panel_access(_reseller_staff(), SimpleNamespace(allow_pg_panel_access=False))
         ctx = authz_from_staff(staff)
         for key in PG_FEATURE_KEYS:
@@ -355,7 +372,7 @@ class ApiKeyWarningTests(DbCase):
 
 
 class PrincipalSessionTests(DbCase):
-    async def test_principal_linked_to_a_closed_shop_loses_pasarguard_capabilities(self) -> None:
+    async def test_principal_linked_to_a_closed_shop_keeps_only_its_subscriptions(self) -> None:
         async with self.Session() as session:
             row = await self.profile(session)
             row.allow_pg_panel_access = False
@@ -363,7 +380,8 @@ class PrincipalSessionTests(DbCase):
             await session.commit()
             principal = OrgPrincipal(id=40, depth=1, reseller_profile_id=1, status="active")
             staff = await _attach_linked_shop_package(session, _reseller_staff(), principal)
-        self.assertEqual(staff["pg_permissions"], [])
+        self.assertEqual(staff["pg_permissions"], ["pg_users"])
+        self.assertEqual(set(staff["pg_actions"]), {"users"})
         self.assertTrue(is_pg_panel_blocked(staff))
 
     async def test_principal_linked_to_an_open_shop_keeps_them(self) -> None:

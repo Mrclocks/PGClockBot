@@ -27,6 +27,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message, format_toman
 from app.services.numbers import to_fa_digits
 from app.services.orders import get_catalog_plan, pay_with_wallet
+from app.services.plan_categories import shop_category_map
 from app.services.plan_change_notes import WAY_DIFFERENCE, WAY_FRESH
 from app.services.redact import user_safe_error
 from app.services.service_plan_change import (
@@ -86,14 +87,17 @@ async def plan_change_list(callback: CallbackQuery, session: AsyncSession, db_us
     if service is None or (plans := await _plans(callback, session, db_user, service)) is None:
         return
     await callback.answer()
+    ui = await get_all_settings(session)
+    categories = await shop_category_map(session)
     rows = [
         [InlineKeyboardButton(
             text=f"{row.plan.name} — {_money(row.offers[0].amount)}",
             callback_data=f"svc:pcp:{int(service.id)}:{int(row.plan.id)}",
+            style=kb.plan_color(ui, row.plan, categories),
         )]
         for row in plans
     ]
-    rows.append([kb.back_button(await get_all_settings(session), f"svc:renew:{int(service.id)}")])
+    rows.append([kb.back_button(ui, f"svc:renew:{int(service.id)}")])
     if callback.message:
         await safe_edit_text(
             callback.message, format_message(TITLE, LIST_TEXT), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)

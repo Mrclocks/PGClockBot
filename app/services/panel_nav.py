@@ -9,7 +9,7 @@ state and unread dots the sidebar shows.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.services.org_principals import DEPTH_TWO
@@ -198,6 +198,10 @@ class _ItemSpec:
     short: str = ""
 
 
+# What a representative offers its sub-representatives.
+CHILD_PLANS_HREF = "/resellers/child-plans"
+
+
 def _starts(*prefixes: str) -> ActiveRule:
     return lambda loc: any(loc.path.startswith(p) for p in prefixes)
 
@@ -288,7 +292,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations", "/emergency", "/reservations",
                       "/receipt-reasons", "/trust", "/deposits"), DOT_CANCEL),
-    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans")),
+    _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans", CHILD_PLANS_HREF)),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
               lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets", "/outage-reports"), DOT_TICKETS),
     # A shop's staff with only the outage permission still reach «پشتیبانی», on its outage tab.
@@ -327,6 +331,9 @@ def _items(specs: Iterable[_ItemSpec], viewer: NavViewer, loc: NavLocation) -> l
                 items.append(item)
         elif spec.visible(viewer):
             items.append(NavItem(spec.key, spec.label, spec.href, spec.icon, bool(spec.active(loc)), spec.dot, spec.short))
+    if loc.path.startswith(CHILD_PLANS_HREF) and any(item.key == "plans" for item in items):
+        # A tab of «پلن‌ها»; only a representative without that page finds it under «زیرمجموعه‌ها».
+        items = [replace(item, active=False) if item.key == "my_resellers" else item for item in items]
     return items
 
 

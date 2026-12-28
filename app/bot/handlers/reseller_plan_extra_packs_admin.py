@@ -105,7 +105,7 @@ def _kind_list_kb(
     pid = int(plan.id)
     rows: list[list[InlineKeyboardButton]] = []
     for pack in packs:
-        style = resolve_extra_pack_button_style(pack.button_style, plan)
+        style = resolve_extra_pack_button_style(pack.button_style, plan, ui=ui)
         unit = "گیگ" if kind == KIND_GB else "کاربر"
         rows.append(
             [

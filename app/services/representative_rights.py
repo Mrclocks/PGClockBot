@@ -29,6 +29,7 @@ MAY_CREATE = "can_create_children"
 HAS_CHILDREN = "has_children"
 
 NOT_IN_PACKAGE = "پلن شما اجازهٔ ساخت زیرمجموعهٔ تازه ندارد؛ با تغییر پلن باز می‌شود"
+NO_GB_PRICE = "پلن مصرفی شما برای زیرمجموعه قیمت هر گیگ ندارد؛ از مدیر اصلی بخواهید تعیینش کند"
 PACKAGE_IS_FULL = "پلن شما تا {limit} زیرمجموعه دارد و همه ساخته شده‌اند"
 KEEPERS_LISTED = 50
 
@@ -82,8 +83,24 @@ async def _package_of(session: AsyncSession, profile: ResellerProfile) -> Resell
 
 async def may_create_children(session: AsyncSession, profile: ResellerProfile) -> bool:
     """The right of a level-1 shop, from its package or kept from before; the number is checked apart."""
-    allowed = package_lets_children(await _package_of(session, profile)) or bool(profile.can_create_children)
-    return allowed and await _can_give_volume(session, profile)
+    return await creation_refusal(session, profile) is None
+
+
+async def level_one_may_create(session: AsyncSession, shop_id: int) -> bool:
+    """Whether this shop is an active level-1 representative with that right."""
+    profile = await session.scalar(
+        select(ResellerProfile).join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id).where(
+            ResellerProfile.user_id == int(shop_id), OrgPrincipal.depth == DEPTH_ONE, OrgPrincipal.status == STATUS_ACTIVE,
+        ).limit(1)
+    )
+    return profile is not None and await may_create_children(session, profile)
+
+
+async def creation_refusal(session: AsyncSession, profile: ResellerProfile) -> str | None:
+    """Why this level-1 shop may not have sub-representatives at all; ``None`` when it may."""
+    if not (package_lets_children(await _package_of(session, profile)) or profile.can_create_children):
+        return NOT_IN_PACKAGE
+    return None if await _can_give_volume(session, profile) else NO_GB_PRICE
 
 
 async def creation_state(session: AsyncSession, principal_id: int) -> CreationState:
@@ -96,8 +113,9 @@ async def creation_state(session: AsyncSession, principal_id: int) -> CreationSt
         select(func.count()).select_from(OrgPrincipal)
         .where(OrgPrincipal.parent_id == int(principal_id), OrgPrincipal.depth == DEPTH_TWO)
     ) or 0)
-    if profile is None or not await may_create_children(session, profile):
-        return CreationState(made, ANY_NUMBER, NOT_IN_PACKAGE)
+    refusal = await creation_refusal(session, profile) if profile is not None else NOT_IN_PACKAGE
+    if refusal is not None:
+        return CreationState(made, ANY_NUMBER, refusal)
     limit = package_children_limit(await _package_of(session, profile))
     is_full = limit != ANY_NUMBER and made >= limit
     return CreationState(made, limit, PACKAGE_IS_FULL.format(limit=to_fa_digits(limit)) if is_full else None)

@@ -18,7 +18,7 @@ from app.db.models import BotUser, Order, Role, Setting, UserService
 from app.services.qrcode_gen import QR_SIZE_CHOICES
 from app.services.button_styles import default_settings as button_style_defaults
 from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, screen_text_setting_groups
-from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
+from app.services.settings_button_labels import appearance_button_subs, shop_button_subs, shop_only_button_subs
 from app.services.button_styles import setting_group_fields as button_style_setting_fields
 from app.services.connection_status_texts import MONITOR_TEXT_DEFAULTS, readable_monitor_texts
 from app.services.service_import_config import (
@@ -67,6 +67,7 @@ from app.services.payg_settings import (
     WEB_FIELDS as PAYG_NOTICE_FIELDS,
 )
 from app.services.child_sales_fields import CHILD_SALES_DEFAULTS
+from app.services.shop_menu_order import CHILD_MENU_DEFAULTS, SHOW_CHILD_SETTING, shop_menu_order
 from app.services.representative_plan_fields import (
     GROUP_TITLE as REPRESENTATIVE_PLAN_GROUP,
     REPRESENTATIVE_PLAN_DEFAULTS,
@@ -1076,6 +1077,7 @@ DEFAULT_SETTINGS = {
     "btn_loy_wheel": "🎡 چرخ شانس",
     "btn_loy_history": "📜 تاریخچه",
     "btn_reseller_apply": "🤝 درخواست نمایندگی",
+    **CHILD_MENU_DEFAULTS,
     "btn_miniapp": "📱 مینی‌اپ",
     # Internal: previous reply-keyboard labels → action (JSON). Not shown in UI.
     "reply_btn_label_aliases": "{}",
@@ -1297,6 +1299,7 @@ DEFAULT_SETTINGS = {
     "show_referral": "1",
     "show_loyalty": "1",
     "show_reseller_apply": "1",
+    "show_shop": "1",
     "show_wallet": "1",
     "show_support": "1",
     "show_miniapp": "1",
@@ -2463,7 +2466,9 @@ def _remaining_button_label_groups(groups: dict[str, list]) -> dict[str, list[tu
     """Every bot button label the «متن دکمه‌ها» tab does not list yet, in the bot's own categories."""
     seen = {field[0] for field in groups[BUTTON_LABELS_GROUP]}
     extra: dict[str, list[tuple[str, str, str, str]]] = {}
-    for _sub_id, title, fields in (*shop_button_subs(include_platform=True), *appearance_button_subs()):
+    for _sub_id, title, fields in (
+        *shop_button_subs(include_platform=True), *shop_only_button_subs(), *appearance_button_subs()
+    ):
         rest = [(key, label, "text", "") for key, label, *_ in fields if key not in seen]
         seen.update(field[0] for field in rest)
         if rest:
@@ -2662,14 +2667,7 @@ async def get_all_settings(
         # Reseller bots never show platform apply / admin buttons / miniapp (platform WebApp)
         data["show_reseller_apply"] = "0"
         data["show_miniapp"] = "0"
-        order = [
-            p.strip()
-            for p in str(data.get("menu_order") or "").split(",")
-            if p.strip() and p.strip() not in {"reseller_apply", "miniapp"}
-        ]
-        if "shop" not in order:
-            order.insert(0, "shop")
-        data["menu_order"] = ",".join(order)
+        data["menu_order"] = ",".join(shop_menu_order(data.get("menu_order"), data.get(SHOW_CHILD_SETTING)))
         from app.services.payment_destinations import enrich_payment_settings
 
         data = enrich_payment_settings(refresh_retired_defaults(readable_monitor_texts(data), DEFAULT_SETTINGS))

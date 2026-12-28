@@ -15,6 +15,7 @@ from app.db.models import (
 from app.services.connection_guides import serialize_submitted_guides
 from app.services.plan_hwid import device_limit_export, device_limit_from_import, set_plan_device_limit
 from app.services.plan_start import check_start_for_staff, set_plan_start, start_export, start_from_import
+from app.services.shop_menu_order import SHOW_CHILD_SETTING
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, psp_gateways_without_credentials
 
 # Credentials never leave the server in a downloadable settings file.
@@ -82,7 +83,7 @@ def shop_bundle_allowed_setting_keys() -> set[str]:
     )
     from app.services.users import PLATFORM_ONLY_SETTING_KEYS, keys_for_tab
 
-    keys: set[str] = {"menu_order"}
+    keys: set[str] = {"menu_order", "show_shop", SHOW_CHILD_SETTING}
     for tab, _label in RESELLER_SETTINGS_TABS:
         keys |= keys_for_tab(tab)
     for tab in SHOP_SETTINGS_DOMAIN_POST_TABS:
