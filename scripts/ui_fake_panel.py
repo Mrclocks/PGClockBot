@@ -56,18 +56,23 @@ SHOP_USERS = [
     _user(904, "shop_fixed", "sara-tv", "disabled", 0, 0, None),
     _user(911, "shop_child", "child_user_1", "active", 2, 10, 25),
 ]
+# What the owner's account reads: a user of its own, made straight on the panel, and those of every shop.
+OWNER_USERS = [_user(921, "ui-regression", "clk_8f3a2", "active", 4, 40, 12), *SHOP_USERS]
+
+
+def _users_answer(users: list[dict[str, object]], path: str) -> tuple[int, object] | None:
+    if path == "/api/users":
+        return 200, {"users": users, "total": len(users)}
+    if path.startswith("/api/user/by-id/"):
+        return next(((200, user) for user in users if path.endswith(f"/{user['id']}")), None)
+    return None
 
 
 def _shop_answer(admin: str, path: str) -> tuple[int, object] | None:
     """What a representative's own panel account reads: itself and its own users."""
-    own = [user for user in SHOP_USERS if user["admin"] == {"username": admin}]
     if path == "/api/admin":
         return 200, next(row for row in SHOP_ADMINS if row["username"] == admin)
-    if path == "/api/users":
-        return 200, {"users": own, "total": len(own)}
-    if path.startswith("/api/user/by-id/"):
-        return next(((200, user) for user in own if path.endswith(f"/{user['id']}")), None)
-    return None
+    return _users_answer([user for user in SHOP_USERS if user["admin"] == {"username": admin}], path)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -81,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
             body = {"access_token": TOKEN_PREFIX + name, "token_type": "bearer"}
         elif bearer.startswith(TOKEN_PREFIX):
             status, body = (self.command == "GET" and _shop_answer(bearer.removeprefix(TOKEN_PREFIX), path)) or (status, body)
+        elif self.command == "GET":
+            status, body = _users_answer(OWNER_USERS, path) or (status, body)
         payload = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("content-type", "application/json")
