@@ -62,12 +62,13 @@
   text-align: center;
   white-space: nowrap;
 }
-/* A strip that carries a number still shows every tab on a phone: the tabs share the width instead of scrolling. */
+/* A strip that carries a number, or the four pages of an area, still shows every tab on a phone: the tabs share the width
+   instead of scrolling. */
 @media (max-width: 430px) {
-  .main.ds .section-tabs:has(.nav-count) a { padding-inline: var(--space-1); }
+  .main.ds .section-tabs:is(:has(.nav-count), .area-tabs:has(a:nth-child(4))) a { padding-inline: var(--space-1); }
 }
-@media (max-width: 359px) {
-  .main.ds .section-tabs:has(.nav-count) a { padding-inline: var(--space-0); }
+@media (max-width: 379px) {
+  .main.ds .section-tabs:is(:has(.nav-count), .area-tabs:has(a:nth-child(4))) a { padding-inline: var(--space-0); }
 }
 /* The area's pages open under it; the grey pill marks one thing, so an area whose page is lit gives it up. */
 .area-group { position: relative; }
