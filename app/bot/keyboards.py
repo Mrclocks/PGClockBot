@@ -1100,7 +1100,6 @@ REPLY_ACTION_ADM_PLAN_CUSTOM = "adm_plan_custom"
 REPLY_ACTION_ADM_PLAN_TRIAL = "adm_plan_trial"
 
 
-@editable_screen("c.shop")
 def category_buttons(
     ui: dict | None, categories: Sequence[object], *, prefix: str, include_uncategorized: bool
 ) -> list[InlineKeyboardButton]:
@@ -1132,6 +1131,7 @@ def plan_rows(buttons: list[InlineKeyboardButton], ui: dict | None) -> list[list
     return _catalog_rows(buttons, ui, "c.shop.plans", auto=_pack_by_label_width)
 
 
+@editable_screen("c.shop")
 def shop_kind_keyboard(
     ui: dict | None = None,
     *,
