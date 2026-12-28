@@ -11,8 +11,8 @@
   /* ---------- the web panel's pages ---------- */
 
   const PAGE_TILES = {
-    resellers: ["users", "orange"], plans: "plans", gift_codes: "gift", broadcast: "megaphone", nodes: "nodes",
-    payment: "card", texts: "pencil", backup: "download",
+    resellers: "reseller", plans: "plans", gift_codes: "gift", broadcast: "megaphone", nodes: "nodes",
+    payment: "card", texts: "chat", backup: "download",
   };
 
   /** One area's pages that open in the web panel; the arrow out of the box says so. */
@@ -131,13 +131,18 @@
     gift_code: { tile: "gift", action: "staff-code-new" },
     discount: { tile: "discounts", action: "staff-discount-new" },
     my_subscription: { tile: "card" },
-    resellers: { tile: ["store", "orange"], action: "customers-tab", attrs: ({ rights }) => ({ tab: rights && rights.resellers ? "resellers" : "children" }) },
-    sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, pg_user_new: { tile: ["account", "green"] },
-    pg_overview: { tile: "nodes" }, pg_nodes: { tile: "nodes" }, inbox: { tile: "alert" }, trial_users: { tile: ["timer", "orange"] },
-    campaigns: { tile: ["megaphone", "violet"] }, club: { tile: ["gift", "pink"] }, channels: { tile: ["megaphone", "cyan"] },
-    bot_settings: { tile: "gear" }, payment_settings: { tile: "card" }, staff_actions: { tile: ["receipt", "gray"] },
+    resellers: { tile: "reseller", action: "customers-tab", attrs: ({ rights }) => ({ tab: rights && rights.resellers ? "resellers" : "children" }) },
+    sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, pg_user_new: { tile: "phone" },
+    pg_overview: { tile: "server" }, pg_nodes: { tile: "nodes" }, inbox: { tile: "bell" }, trial_users: { tile: ["timer", "orange"] },
+    campaigns: { tile: "spark" }, club: { tile: "loyalty" }, channels: { tile: "telegram" },
+    bot_settings: { tile: "bot" }, payment_settings: { tile: "card" }, staff_actions: { tile: "monitor" },
     backup: { tile: "download" }, update: { tile: ["refresh", "green"] },
   };
+
+  /** The square of a shortcut, the same on the home and in the window that chooses it. */
+  function shortcutTile(id) {
+    return SHORTCUTS[id] ? SHORTCUTS[id].tile : "external";
+  }
 
   /** The tiles this person chose, in their order. */
   function shortcuts(ops) {
@@ -175,5 +180,5 @@
     return own + (hereHtml || "") + webPagesHtml("در پنل وب باز می‌شود", (ops.pages || {}).settings) || R.emptyHtml("gear", NO_PANEL);
   }
 
-  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, webPageHtml, settingsHtml });
+  root.PGMini.staff = Object.freeze({ homeHtml, allWorkHtml, workCount, otherWorkHtml, webPageHtml, settingsHtml, shortcutTile });
 })(typeof window === "object" ? window : globalThis);

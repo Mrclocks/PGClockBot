@@ -1,4 +1,5 @@
-"""The Mini App's lucky wheel measured in Chromium with every stylesheet the page loads: the hub sits on the wheel's centre."""
+"""The Mini App's lucky wheel measured in Chromium with every stylesheet the page loads: the hub sits on the wheel's
+centre, a turning wheel leaves the page's width alone, and the chosen service of a prize is marked inside its card."""
 
 from __future__ import annotations
 
@@ -25,21 +26,51 @@ MEASURE = """async (ready) => {
            inner: Math.min(...spans.map((s) => s[0])), outer: Math.max(...spans.map((s) => s[1])), hub: hub.width / stage.width * 100 };
 }"""
 
+TURNED = """() => {
+  document.querySelector('.wheel-disc').style.setProperty('--wheel-turn', '45deg');
+  return document.documentElement.scrollWidth - innerWidth;
+}"""
+PICKED = """() => {
+  document.getElementById('view').innerHTML = `<div class="sheet is-pop" data-pop="won"><section class="sheet-panel"><div class="sheet-body">${
+    PGMini.render.wheelResultHtml({ won: true, prize_label: '10 گیگ', prize_type: 'traffic_gb', gift: true, gift_id: 1 }, {},
+      { status: 'ready', picked: 2, services: [{ id: 1, name: 'one' }, { id: 2, name: 'two' }] })}</div></section></div>`;
+  const row = document.querySelector('[role=radio][aria-checked=true]'), other = document.querySelector('[role=radio][aria-checked=false]');
+  const mark = (el) => getComputedStyle(el.querySelector('.pick-mark')).backgroundColor;
+  return { outline: getComputedStyle(row).boxShadow, same: mark(row) === mark(other), chosen: mark(row) };
+}"""
+
 
 class MiniAppWheelTests(unittest.TestCase):
-    def test_the_hub_is_on_the_centre_and_no_name_runs_under_it_or_over_the_rim(self) -> None:
+    def setUp(self) -> None:
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
             raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        self.playwright = sync_playwright
         server = _Pages({"/wheel": PAGE})
         server.start()
         self.addCleanup(server.stop)
-        with sync_playwright() as driver:
+        self.url = f"http://127.0.0.1:{server.port}/wheel"
+
+    def test_a_turning_wheel_does_not_widen_the_page_and_a_pick_is_a_filled_circle(self) -> None:
+        with self.playwright() as driver:
+            browser = _launch(driver)
+            page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+            page.goto(self.url)
+            page.evaluate(MEASURE, True)
+            self.assertEqual(page.evaluate(TURNED), 0)
+            picked = page.evaluate(PICKED)
+            browser.close()
+        self.assertEqual(picked["outline"], "none", "an outline would be cut by the card's round corners")
+        self.assertFalse(picked["same"])
+        self.assertNotIn(picked["chosen"], ("rgba(0, 0, 0, 0)", "transparent"))
+
+    def test_the_hub_is_on_the_centre_and_no_name_runs_under_it_or_over_the_rim(self) -> None:
+        with self.playwright() as driver:
             browser = _launch(driver)
             for width in (320, 390, 820):
                 page = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
-                page.goto(f"http://127.0.0.1:{server.port}/wheel")
+                page.goto(self.url)
                 for ready in (True, False):
                     with self.subTest(width=width, ready=ready):
                         got = page.evaluate(MEASURE, ready)

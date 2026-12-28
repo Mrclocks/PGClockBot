@@ -75,6 +75,8 @@ test("picking a service and pressing «اعمال» sends that service once and 
   const { env, calls } = await boot(result(), servicesRoute(TWO, () => ({ status: 200, body: { review: false, message: "۵ گیگ به سرویس اضافه شد" } })));
   env.mini.app.ACTIONS["wheel-gift-pick"](trigger({ "data-service": "9" }));
   assert.ok(/aria-checked="true" data-action="wheel-gift-pick" data-service="9"/.test(body(env)));
+  assert.equal(body(env).match(/aria-checked="true"/g).length, 1);
+  assert.ok(env.element("sheet").classList.contains("is-still"), "the prize does not celebrate again for a pick");
   env.mini.app.ACTIONS["wheel-gift-apply"](trigger({}));
   env.mini.app.ACTIONS["wheel-gift-apply"](trigger({}));
   await settle();
