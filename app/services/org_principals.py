@@ -143,8 +143,11 @@ async def ensure_owner_principal(session: AsyncSession) -> OrgPrincipal:
     )
     orphans = list(any_owner.scalars().all())
     if orphans:
-        # Disabled/inactive Owner is a deny — never silent reactivation.
-        if len(orphans) == 1 and str(orphans[0].status) != STATUS_ACTIVE:
+        if len(orphans) == 1:
+            if str(orphans[0].status) == STATUS_ACTIVE:
+                # Another request made it between the two reads.
+                return orphans[0]
+            # Disabled/inactive Owner is a deny — never silent reactivation.
             raise OrgPrincipalError("Owner principal is not active")
         raise OrgPrincipalError("Owner principal conflict; resolve manually")
 

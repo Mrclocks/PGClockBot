@@ -22,7 +22,7 @@ from app.db.models import (
 )
 from app.services import reseller_application_notify as notify
 from app.services.orders import fulfill_paid_order
-from app.services.org_principals import bind_reseller_profile_principal
+from app.services.org_principals import bind_reseller_profile_principal, ensure_owner_principal
 from app.services.resellers import create_application, reject_application
 from tests.postgres_support import scoped_async_engine
 
@@ -141,6 +141,14 @@ class ConcurrencyTests(ApplicationCase):
         async with self.Session() as session:
             self.assertEqual(await session.scalar(select(func.count(ResellerApplication.id))), 1)
             self.assertEqual(await session.scalar(select(func.count(Order.id))), 1)
+
+    async def test_an_owner_made_between_the_two_reads_is_used(self) -> None:
+        async with self.Session() as session:
+            owner_id = int((await ensure_owner_principal(session)).id)
+            await session.commit()
+        async with self.Session() as session:
+            with patch("app.services.org_principals.get_active_owner", AsyncMock(return_value=None)):
+                self.assertEqual(int((await ensure_owner_principal(session)).id), owner_id)
 
     async def test_the_first_requests_of_a_shop_share_one_principal(self) -> None:
         async with self.Session() as session:
