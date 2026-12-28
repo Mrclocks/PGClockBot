@@ -1297,6 +1297,7 @@ DEFAULT_SETTINGS = {
     "show_referral": "1",
     "show_loyalty": "1",
     "show_reseller_apply": "1",
+    "show_shop": "1",
     "show_wallet": "1",
     "show_support": "1",
     "show_miniapp": "1",
@@ -2667,8 +2668,6 @@ async def get_all_settings(
             for p in str(data.get("menu_order") or "").split(",")
             if p.strip() and p.strip() not in {"reseller_apply", "miniapp"}
         ]
-        if "shop" not in order:
-            order.insert(0, "shop")
         data["menu_order"] = ",".join(order)
         from app.services.payment_destinations import enrich_payment_settings
 

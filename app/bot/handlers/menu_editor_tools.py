@@ -33,7 +33,7 @@ from app.bot.screen_registry import SCREENS
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
-from app.services.main_menu_items import MAIN_MENU_SCREENS, menu_items, set_menu_item_shown
+from app.services.main_menu_items import MAIN_MENU_SCREENS, TEXT_SHOP_HIDDEN_MEANS, menu_items, set_menu_item_shown
 from app.services.menu_reset import MenuLook, reset_menu_look
 from app.services.screen_editor import EditorActor, can_edit_label, edit_mode_store, is_editor_enabled
 from app.services.user_errors import domain_error_text
@@ -53,7 +53,8 @@ MARK_SHOWN = "✅"
 MARK_HIDDEN = "⬜️"
 TEXT_VISIBILITY = (
     "👁 <b>دکمه‌های منوی اصلی</b>\n"
-    "روی هر دکمه بزنید تا نمایش داده شود یا پنهان شود. «خرید» همیشه نمایش داده می‌شود.\n"
+    "روی هر دکمه بزنید تا نمایش داده شود یا پنهان شود.\n"
+    f"{TEXT_SHOP_HIDDEN_MEANS}\n"
     "منوی اصلی ادمین و مشتری یکی است."
 )
 TEXT_LOYALTY_OFF = "باشگاه مشتریان خاموش است؛ دکمه‌اش تا روشن شدن باشگاه دیده نمی‌شود."

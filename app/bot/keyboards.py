@@ -30,6 +30,7 @@ from app.services.menu_rows import catalog_columns
 from app.services.plan_panel_groups import plan_has_pg_link
 from app.config import get_settings
 from app.db.models import Plan, Role
+from app.services.main_menu_items import SHOW_SHOP_SETTING, with_shop_item
 from app.services.support_contacts import (
     active_support_contacts,
     parse_support_contacts,
@@ -291,13 +292,11 @@ def _menu_order(ui: dict | None) -> list[str]:
     parts = migrated
     known = set(DEFAULT_MENU_ORDER)
     ordered = [p for p in parts if p in known and p not in REMOVED_MENU_KEYS]
-    # shop always present
-    if "shop" not in ordered:
-        ordered.insert(0, "shop")
-    return ordered
+    return with_shop_item(ordered, _t(ui, SHOW_SHOP_SETTING))
 
 
 MENU_SHOW_KEYS = (
+    "shop",
     "wallet",
     "support",
     "loyalty",
@@ -806,6 +805,13 @@ def _plan_row_style(
     return resolve_plan_button_style(
         ui, plan, kind=kind, audience=audience, category=category
     )
+
+
+def plan_color(ui: dict | None, plan: object, categories: dict[int, object] | None) -> str | None:
+    """Color of a plan's button in any list of plans: the plan's own, its category's, or the plan default."""
+    cid = getattr(plan, "category_id", None)
+    category = (categories or {}).get(int(cid)) if cid is not None else None
+    return _plan_row_style(ui, plan, category=category)
 
 
 def _category_button_label(cat: object) -> str:
@@ -1386,7 +1392,9 @@ def wholesale_plans_keyboard(
             _ikb(
                 f"{p.name} — {sale_price(p):,} ت".replace(",", "٬"),
                 callback_data=f"shop:wholesale:plan:{p.id}",
-                style=_plan_row_style(ui, p, kind="wholesale"),
+                style=_plan_row_style(
+                    ui, p, kind="wholesale", category=(categories or {}).get(getattr(p, "category_id", None))
+                ),
                 icon_custom_emoji_id=category_icon_for(p, categories),
             )
             for p in plans
@@ -1671,26 +1679,22 @@ def service_actions(service_id: int, ui: dict | None = None) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=[])
 
 
-def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> InlineKeyboardMarkup:
-    """URL contact rows only — ticket/back live on support_reply_keyboard."""
+def support_contact_rows(contacts: list[dict], ui: dict | None = None) -> list[list[InlineKeyboardButton]]:
+    """«گفتگو با …» rows of the support screen, each in its contact's own color and icon."""
     from app.services.button_styles import resolve_support_contact_style
 
-    buttons: list[InlineKeyboardButton] = []
-    for c in contacts:
-        url = support_chat_url(c.get("telegram") or "")
-        title = str(c.get("title") or "پشتیبان")
-        if url:
-            style = resolve_support_contact_style(ui, c)
-            icon = icon_kwargs(c)
-            # A premium icon replaces the default 💬 prefix.
-            text = title if icon else f"💬 {title}"
-            kwargs: dict = {"text": text[:64], "url": url, **icon}
-            if style:
-                kwargs["style"] = style
-            buttons.append(InlineKeyboardButton(**kwargs))
-    return InlineKeyboardMarkup(
-        inline_keyboard=chunk_buttons(buttons[:LIST_BUTTON_CAP], cols=2)
-    )
+    rows: list[list[InlineKeyboardButton]] = []
+    for contact in contacts:
+        url = support_chat_url(contact.get("telegram") or "")
+        if not url:
+            continue
+        icon = icon_kwargs(contact)
+        label = f"گفتگو با {contact.get('title') or 'پشتیبان'}"
+        text = label if icon else f"💬 {label}"
+        rows.append([
+            InlineKeyboardButton(text=text[:64], url=url, style=resolve_support_contact_style(ui, contact), **icon)
+        ])
+    return rows
 
 
 def admin_home(ui: dict | None = None) -> InlineKeyboardMarkup:

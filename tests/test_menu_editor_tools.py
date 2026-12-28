@@ -16,7 +16,7 @@ from app.services.button_styles import CATALOG_BY_ID, normalize_style
 from app.services.main_menu_items import menu_items, order_with_item
 from app.services.menu_reset import MenuLook, menu_reset_values
 from app.services.screen_editor import EditorActor, edit_mode_store, set_editor_enabled
-from app.services.users import DEFAULT_SETTINGS, clear_settings_cache, set_setting
+from app.services.users import DEFAULT_SETTINGS, clear_settings_cache, get_all_settings, set_setting
 from tests.postgres_support import add_shop_users, scoped_async_engine
 from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 
@@ -42,10 +42,15 @@ class MainMenuOrderTests(unittest.TestCase):
         hidden = order_with_item(once, CATALOG, key="support", shown=False, for_shop=False)
         self.assertEqual(order_with_item(hidden, CATALOG, key="support", shown=False, for_shop=False), hidden)
 
-    def test_shop_is_always_shown_and_cannot_be_chosen(self) -> None:
-        with self.assertRaises(ValueError):
-            order_with_item(["shop"], CATALOG, key="shop", shown=False, for_shop=False)
-        self.assertEqual(order_with_item(["wallet"], CATALOG, key="wallet", shown=False, for_shop=False), ["shop"])
+    def test_shop_is_hidden_and_shown_like_the_others(self) -> None:
+        hidden = order_with_item(["shop", "wallet"], CATALOG, key="shop", shown=False, for_shop=False)
+        self.assertEqual(hidden, ["wallet"])
+        self.assertEqual(order_with_item(hidden, CATALOG, key="shop", shown=True, for_shop=False), ["shop", "wallet"])
+
+    def test_the_last_button_every_customer_sees_cannot_be_hidden(self) -> None:
+        for key in ("shop", "wallet", "support"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                order_with_item([key, "services", "loyalty"], CATALOG, key=key, shown=False, for_shop=False)
 
     def test_a_shop_never_offers_the_reseller_request(self) -> None:
         with self.assertRaises(ValueError):
@@ -158,6 +163,29 @@ class MenuToolFlowTests(unittest.IsolatedAsyncioTestCase):
         order = (await self._platform("menu_order")).split(",")
         self.assertEqual(order.count("wallet"), 1)
         self.assertEqual(await self._platform("show_wallet"), "1")
+
+    async def test_a_hidden_shop_button_stays_hidden_in_the_bot_until_it_is_shown_again(self) -> None:
+        await self._owner("edx:a:s:c.main:shop:0")
+        self.assertEqual(await self._platform("show_shop"), "0")
+        self.assertNotIn("خرید", await self._home_labels(None))
+        # Moving on in the same settings from another place keeps the choice.
+        await self._owner("edx:a:s:c.main:loyalty:0")
+        self.assertNotIn("خرید", await self._home_labels(None))
+        self.assertIn("خرید", await self._home_labels(SHOP_A))
+        await self._owner("edx:a:s:c.main:shop:1")
+        self.assertIn("خرید", await self._home_labels(None))
+
+    async def test_a_shop_hides_shop_only_in_its_own_bot(self) -> None:
+        await self._shop("edx:r:s:c.main:shop:0")
+        self.assertNotIn("خرید", await self._home_labels(SHOP_A))
+        self.assertIn("خرید", await self._home_labels(SHOP_B))
+        self.assertIn("خرید", await self._home_labels(None))
+
+    async def _home_labels(self, shop_id: int | None) -> str:
+        clear_settings_cache()
+        async with self.Session() as session:
+            ui = await get_all_settings(session, reseller_id=shop_id or 0)
+        return " ".join(b.text for row in kb.main_reply_keyboard("user", ui=ui).keyboard for b in row)
 
     async def test_shop_owner_changes_only_their_own_main_menu(self) -> None:
         await self._shop("edx:r:s:c.main:wallet:0")

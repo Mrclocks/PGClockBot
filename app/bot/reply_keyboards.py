@@ -1013,6 +1013,10 @@ def reply_action_map(
     if is_reseller_bot:
         mapping[BTN_CHILD_APPLY] = mapping[BTN_CHILD_OWN] = REPLY_ACTION_RESELLER_APPLY
 
+    # «خرید» on a keyboard sent before the owner hid it still opens the shop.
+    if shop_label := (_t(ui, "btn_shop") or "").strip():
+        mapping[shop_label] = REPLY_ACTION_SHOP
+
     # Platform admin tools only on the main (non-reseller) bot
     platform_admin = (
         role == Role.ADMIN.value and not as_user and not is_reseller_bot
