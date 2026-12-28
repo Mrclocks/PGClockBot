@@ -31,6 +31,7 @@ from app.services.plan_panel_groups import plan_has_pg_link
 from app.config import get_settings
 from app.db.models import Plan, Role
 from app.services.main_menu_items import SHOW_SHOP_SETTING, with_shop_item
+from app.services.shop_menu_order import CHILD_ITEM, SHOW_CHILD_SETTING
 from app.services.support_contacts import (
     active_support_contacts,
     parse_support_contacts,
@@ -64,6 +65,8 @@ DEFAULT_MENU_ORDER = [
     "loyalty",
     "reseller_apply",
 ]
+# A shop's own bot can also sell its panels to customers.
+SHOP_MENU_ORDER = [*DEFAULT_MENU_ORDER, CHILD_ITEM]
 # Items active on a fresh install. The connection status and trial buttons stay in the catalog (the
 # web menu editor offers them from «مخزن») but are off until added; choosing the keyboard in the
 # trial plan settings adds the trial button.
@@ -290,7 +293,7 @@ def _menu_order(ui: dict | None) -> list[str]:
             continue
         migrated.append(p)
     parts = migrated
-    known = set(DEFAULT_MENU_ORDER)
+    known = set(SHOP_MENU_ORDER)
     ordered = [p for p in parts if p in known and p not in REMOVED_MENU_KEYS]
     return with_shop_item(ordered, _t(ui, SHOW_SHOP_SETTING))
 
@@ -327,7 +330,7 @@ def default_menu_layout_settings(*, for_shop: bool) -> dict[str, str]:
         "show_miniapp": "0",
     }
     if for_shop:
-        payload["show_reseller_apply"] = "0"
+        payload |= {"show_reseller_apply": "0", SHOW_CHILD_SETTING: "1"}
     return payload
 
 

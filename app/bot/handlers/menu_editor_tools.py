@@ -33,8 +33,15 @@ from app.bot.screen_registry import SCREENS
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
-from app.services.main_menu_items import MAIN_MENU_SCREENS, TEXT_SHOP_HIDDEN_MEANS, menu_items, set_menu_item_shown
+from app.services.main_menu_items import (
+    MAIN_MENU_SCREENS,
+    TEXT_CHILD_MEANS,
+    TEXT_SHOP_HIDDEN_MEANS,
+    menu_items,
+    set_menu_item_shown,
+)
 from app.services.menu_reset import MenuLook, reset_menu_look
+from app.services.shop_menu_order import CHILD_ITEM
 from app.services.screen_editor import EditorActor, can_edit_label, edit_mode_store, is_editor_enabled
 from app.services.user_errors import domain_error_text
 from app.services.users import on
@@ -100,7 +107,7 @@ def _cb(actor: EditorActor, *parts: object) -> str:
 
 def visibility_view(actor: EditorActor, screen: EditorScreen) -> tuple[str, InlineKeyboardMarkup]:
     ui = screen.ui
-    items = menu_items(kb._menu_order(ui), kb.DEFAULT_MENU_ORDER, for_shop=actor.for_reseller)
+    items = menu_items(kb._menu_order(ui), screen.menu_catalog, for_shop=actor.for_reseller)
     rows = [
         [
             InlineKeyboardButton(
@@ -112,6 +119,8 @@ def visibility_view(actor: EditorActor, screen: EditorScreen) -> tuple[str, Inli
     ]
     rows.append([kb.back_button(None, f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:{screen.spec.id}")])
     text = TEXT_VISIBILITY
+    if any(item.key == CHILD_ITEM for item in items):
+        text = f"{text}\n\n{TEXT_CHILD_MEANS}"
     if any(item.key == "loyalty" and item.shown for item in items) and not on(ui.get("loyalty_enabled")):
         text = f"{text}\n\n{TEXT_LOYALTY_OFF}"
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
@@ -157,7 +166,7 @@ async def _step(
             key=request.key,
             shown=request.shown,
             current_order=kb._menu_order(screen.ui),
-            catalog=kb.DEFAULT_MENU_ORDER,
+            catalog=screen.menu_catalog,
             show_flags=kb.sync_show_flags_for_order,
         )
         edit_mode_store.extend(actor)

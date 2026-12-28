@@ -86,6 +86,16 @@ async def may_create_children(session: AsyncSession, profile: ResellerProfile) -
     return await creation_refusal(session, profile) is None
 
 
+async def level_one_may_create(session: AsyncSession, shop_id: int) -> bool:
+    """Whether this shop is an active level-1 representative with that right."""
+    profile = await session.scalar(
+        select(ResellerProfile).join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id).where(
+            ResellerProfile.user_id == int(shop_id), OrgPrincipal.depth == DEPTH_ONE, OrgPrincipal.status == STATUS_ACTIVE,
+        ).limit(1)
+    )
+    return profile is not None and await may_create_children(session, profile)
+
+
 async def creation_refusal(session: AsyncSession, profile: ResellerProfile) -> str | None:
     """Why this level-1 shop may not have sub-representatives at all; ``None`` when it may."""
     if not (package_lets_children(await _package_of(session, profile)) or profile.can_create_children):

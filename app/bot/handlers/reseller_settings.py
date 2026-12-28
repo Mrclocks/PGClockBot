@@ -13,7 +13,15 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
-from app.services.main_menu_items import ITEM_LABELS, TEXT_SHOP_HIDDEN_MEANS, menu_items, order_with_item
+from app.services.main_menu_items import (
+    ITEM_LABELS,
+    TEXT_CHILD_MEANS,
+    TEXT_SHOP_HIDDEN_MEANS,
+    menu_items,
+    order_with_item,
+    shop_catalog,
+)
+from app.services.shop_menu_order import CHILD_ITEM, child_flag
 from app.services.setting_value_preview import value_preview
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
@@ -432,6 +440,13 @@ def _preview(value: str | None, *, limit: int = 120) -> str:
     return text
 
 
+async def _shop_menu(session: AsyncSession, reseller_id: int) -> tuple[list[str], list[str]]:
+    """The shop's order and the buttons it may choose from."""
+    catalog = await shop_catalog(session, reseller_id, kb.SHOP_MENU_ORDER)
+    saved = kb._menu_order(await get_all_settings(session, reseller_id=reseller_id))
+    return [key for key in saved if key in catalog], catalog
+
+
 async def _render_menu_order(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -440,10 +455,8 @@ async def _render_menu_order(
     back: str,
 ) -> None:
     """The shop's main menu: a tap shows (⬜️) or hides (✅) a button, the arrows move it."""
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order
-
-    order = _menu_order(await get_all_settings(session, reseller_id=reseller_id))
-    items = menu_items(order, DEFAULT_MENU_ORDER, for_shop=True)
+    order, catalog = await _shop_menu(session, reseller_id)
+    items = menu_items(order, catalog, for_shop=True)
     shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
     for index, key in enumerate(order):
@@ -468,7 +481,7 @@ async def _render_menu_order(
             callback.message,
             "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
             "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
-            + TEXT_SHOP_HIDDEN_MEANS,
+            + "\n".join([TEXT_SHOP_HIDDEN_MEANS, *([TEXT_CHILD_MEANS] if CHILD_ITEM in catalog else [])]),
             reply_markup=_kb(rows),
         )
 
@@ -1058,12 +1071,12 @@ async def menu_order_edit(
     if err:
         await callback.answer(err, show_alert=True)
         return
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order, sync_show_flags_for_order
+    from app.bot.keyboards import sync_show_flags_for_order
     from app.services.users import set_settings_bulk
 
     parts = (callback.data or "").split(":")
     op = parts[3] if len(parts) > 3 else ""
-    order = _menu_order(await get_all_settings(session, reseller_id=profile.user_id))
+    order, catalog = await _shop_menu(session, profile.user_id)
     if op in {"up", "dn"}:
         try:
             idx = int(parts[4])
@@ -1079,11 +1092,11 @@ async def menu_order_edit(
         # «add» and «rm» carry the wanted state, so a repeated tap saves the same order.
         key = parts[4] if len(parts) > 4 else ""
         try:
-            order = order_with_item(order, DEFAULT_MENU_ORDER, key=key, shown=op == "add", for_shop=True)
+            order = order_with_item(order, catalog, key=key, shown=op == "add", for_shop=True)
         except ValueError as exc:
             await callback.answer(domain_error_text(exc), show_alert=True)
             return
-    payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order)}
+    payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order), **child_flag(order, catalog)}
     payload["show_reseller_apply"] = "0"
     await set_settings_bulk(session, payload, reseller_id=profile.user_id)
     await callback.answer(feedback.SAVED)

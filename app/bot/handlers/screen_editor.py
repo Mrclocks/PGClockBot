@@ -21,6 +21,7 @@ from __future__ import annotations
 import html
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from aiogram import F, Router
@@ -73,7 +74,7 @@ from app.services.button_color_editor import (
     shared_button_count,
 )
 from app.services.catalog_order import CATALOG_SCREENS, CatalogList, catalog_list, default_token, is_list_token
-from app.services.main_menu_items import MAIN_MENU_SCREENS
+from app.services.main_menu_items import MAIN_MENU_SCREENS, ORDER_SETTING, shop_catalog
 from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS, MenuOrder, catalog_columns, fingerprint, parse_layout
 from app.services.menu_rows import setting_key as rows_setting_key
 from app.services.resellers import get_reseller_profile
@@ -463,6 +464,8 @@ class EditorScreen:
     menu: MenuOrder | None = None
     # The shop's categories or one plan list, for the shop screens (``CATALOG_SCREENS``).
     catalog: CatalogList | None = None
+    # Which buttons «نمایش و پنهان» lists for this actor's main menu.
+    menu_catalog: Sequence[str] = tuple(kb.DEFAULT_MENU_ORDER)
 
     @property
     def state(self) -> str:
@@ -497,6 +500,13 @@ def _list_token(actor: EditorActor, screen_id: str, context: str) -> str:
     return _LIST_TOKENS.get(key) or default_token(screen_id)
 
 
+async def _narrow_shop_menu(session: AsyncSession, shop_id: int, ui: dict[str, str]) -> list[str]:
+    """The shop's menu catalog; a button it may not have also leaves the order in *ui*."""
+    catalog = await shop_catalog(session, shop_id, kb.SHOP_MENU_ORDER)
+    ui[ORDER_SETTING] = ",".join(key for key in kb._menu_order(ui) if key in catalog)
+    return catalog
+
+
 async def load_screen(session: AsyncSession, actor: EditorActor, screen_id: str, *, context: str = "") -> EditorScreen:
     """Rebuild the real menu for this actor, after checking they may edit it.
 
@@ -507,13 +517,16 @@ async def load_screen(session: AsyncSession, actor: EditorActor, screen_id: str,
         raise ValueError(feedback.INVALID)
     ui = await get_all_settings(session, reseller_id=actor.settings_scope)
     profile = await get_reseller_profile(session, actor.shop_id) if actor.for_reseller else None
+    menu_catalog: Sequence[str] = kb.DEFAULT_MENU_ORDER
+    if actor.shop_id is not None and screen_id in MAIN_MENU_SCREENS:
+        menu_catalog = await _narrow_shop_menu(session, actor.shop_id, ui)
     catalog = None
     if screen_id in CATALOG_SCREENS:
         catalog = await catalog_list(session, shop_id=actor.shop_id, token=_list_token(actor, screen_id, context))
     categories = list(catalog.categories) if catalog is not None and catalog.categories else None
     buttons, body = screen_view(screen_id, ScreenContext(ui=ui, profile=profile, categories=categories))
     menu = _menu_order(screen_id, body, ui) if body is not None else None
-    return EditorScreen(spec, buttons, ui, body, menu, catalog)
+    return EditorScreen(spec, buttons, ui, body, menu, catalog, tuple(menu_catalog))
 
 
 def panel_for(actor: EditorActor, screen: EditorScreen) -> tuple[str, InlineKeyboardMarkup]:

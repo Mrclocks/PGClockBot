@@ -36,9 +36,14 @@ STYLE_ALIASES: dict[str, str] = {
     "adm_plan_trial": "shop_kind_trial",
     # «دریافت تست» on the main keyboard takes the trial plan colour, like the home offer button.
     "trial": "shop_kind_trial",
+    # The customer's own panel sits where the buy button was, in its colour.
+    "child_own": "child_apply",
     # Legacy settings hub key (pre-8.2.1 «سرویس و دسترسی») → دسترسی
     "adm_st_service": "adm_st_access",
 }
+
+# Buttons of shops' bots alone: the platform's own colours do not list them.
+SHOP_ONLY_STYLES = frozenset({"child_apply"})
 
 # id must match reply action keys where applicable (shop, services, …).
 BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
@@ -80,6 +85,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "support", "label": "پشتیبانی", "group": "منوی اصلی", "default": "primary"},
     {"id": "loyalty", "label": "باشگاه مشتریان", "group": "منوی اصلی", "default": "success"},
     {"id": "reseller_apply", "label": "درخواست نمایندگی", "group": "منوی اصلی", "default": ""},
+    {"id": "child_apply", "label": "خرید پنل فروش", "group": "منوی اصلی", "default": ""},
     {"id": "reseller", "label": "پنل نماینده", "group": "منوی اصلی", "default": ""},
     {"id": "reseller_creds", "label": "اطلاعات ورود نماینده", "group": "منوی اصلی", "default": ""},
     {"id": "admin", "label": "پنل ادمین", "group": "منوی اصلی", "default": ""},
@@ -735,7 +741,7 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
 def allowed_style_setting_keys(*, for_reseller: bool = False) -> set[str]:
     """btn_style_* keys a role may persist — blocks admin-key smuggling into ResellerSetting."""
     if not for_reseller:
-        return {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG}
+        return {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG if item["id"] not in SHOP_ONLY_STYLES}
     return {
         f"btn_style_{item['id']}"
         for item in BUTTON_STYLE_CATALOG
@@ -749,6 +755,8 @@ def grouped_catalog(*, for_reseller: bool = False) -> list[tuple[str, list[dict[
     current_name = ""
     current_items: list[dict[str, str]] = []
     for item in BUTTON_STYLE_CATALOG:
+        if item["id"] in SHOP_ONLY_STYLES and not for_reseller:
+            continue
         if for_reseller and not catalog_item_allowed_for_reseller(item):
             continue
         g = item["group"]

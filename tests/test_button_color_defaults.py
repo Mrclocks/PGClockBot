@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.services.button_styles import BUTTON_STYLE_CATALOG, STYLE_OPTIONS, colors_page_grouped_sections
+from app.services.button_styles import BUTTON_STYLE_CATALOG, SHOP_ONLY_STYLES, STYLE_OPTIONS, colors_page_grouped_sections
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
 from tests.postgres_support import scoped_sync_engine
@@ -59,7 +59,7 @@ class OwnerColorsPageTests(unittest.TestCase):
         ]
         duplicated = sorted({key for key in keys if keys.count(key) > 1})
         self.assertEqual(duplicated, [])
-        self.assertEqual(set(keys), {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG})
+        self.assertEqual(set(keys), {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG if item["id"] not in SHOP_ONLY_STYLES})
 
 
 class ColorSaveRoundTripTests(CustomServiceNameHarness):

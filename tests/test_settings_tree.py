@@ -133,11 +133,13 @@ class ShopSettingsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_shop_cannot_show_the_platform_only_reseller_button(self) -> None:
         from app.bot.handlers import reseller_settings
+        from app.bot.keyboards import SHOP_MENU_ORDER
 
         callback = MagicMock(data="res:st:menu:add:reseller_apply", answer=AsyncMock())
         with (
             patch.object(reseller_settings, "_gate", AsyncMock(return_value=(SimpleNamespace(user_id=5), None))),
             patch.object(reseller_settings, "get_all_settings", AsyncMock(return_value={"menu_order": "shop,services"})),
+            patch.object(reseller_settings, "shop_catalog", AsyncMock(return_value=SHOP_MENU_ORDER)),
             patch("app.services.users.set_settings_bulk", AsyncMock()) as save,
         ):
             await reseller_settings.menu_order_edit(callback, MagicMock(), OWNER)

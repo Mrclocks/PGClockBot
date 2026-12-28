@@ -65,6 +65,13 @@ BTN_MAIN_MENU: list[Field] = [
     ("btn_wholesale", "فروش عمده", "text"),
 ]
 
+# Only a shop's bot sells sub-representation, so the platform's own settings do not list these.
+BTN_CHILDREN: list[Field] = [
+    ("btn_child_apply", "خرید پنل فروش", "text"),
+    ("btn_child_own", "پنل فروش من", "text"),
+]
+SHOP_ONLY_GROUP = "دکمه‌های فروش زیرمجموعه"
+
 BTN_WALLET_SUB: list[Field] = [
     ("btn_wallet_topup", "شارژ کیف پول", "text"),
     ("btn_wallet_tx", "تراکنش‌ها", "text"),
@@ -520,6 +527,11 @@ def feature_button_subs(*, include_platform: bool) -> list[tuple[str, str, list[
     return [sub for sub in subs if sub[2]]
 
 
+def shop_only_button_subs() -> list[tuple]:
+    """Button labels that exist in shops' bots alone."""
+    return [("btn_children", SHOP_ONLY_GROUP, BTN_CHILDREN)]
+
+
 def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     """Telegram shop-section subsections for button label editing."""
     pairs: list[tuple[str, str, list[Field]]] = [
@@ -598,7 +610,7 @@ def label_audience(sub_id: str) -> str:
 
 def button_label_subs(*, include_platform: bool) -> list[tuple[str, str, list[Field]]]:
     """Every button-label group of the bot settings (owner-only appearance groups included)."""
-    extra = appearance_button_subs() if include_platform else []
+    extra = appearance_button_subs() if include_platform else shop_only_button_subs()
     return [*shop_button_subs(include_platform=include_platform), *extra]
 
 
@@ -609,7 +621,8 @@ def label_subs_for(audience: str, subs: list[tuple[str, str, list[Field]]]) -> l
 def all_btn_field_keys(*, include_platform: bool) -> frozenset[str]:
     """Every btn_* label key exposed via shop_button_subs + pay button lists."""
     keys: set[str] = set()
-    for _, _, fields in shop_button_subs(include_platform=include_platform):
+    own = [] if include_platform else shop_only_button_subs()
+    for _, _, fields in (*shop_button_subs(include_platform=include_platform), *own):
         keys.update(f[0] for f in fields)
     for group in (
         BTN_PAY_WALLET_DISCOUNT,
