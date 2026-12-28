@@ -11,9 +11,8 @@ from sqlalchemy import func, select
 
 from app.api.trial_users_pages import register_trial_users_pages
 from app.db.models import Order, ShopStaffAction, TrialClaim, UserService
-from app.services.tools_nav import tool_sections
 from app.services.trial_user_actions import reset_trials, trial_shop_key
-from tests.trial_users_support import NOW, OWNER, TrialUsersTestCase, shop_staff
+from tests.trial_users_support import NOW, TrialUsersTestCase, shop_staff
 
 ENDED = NOW - timedelta(days=3)
 # The trial state is read against the real clock, so a running trial must end after today.
@@ -138,11 +137,10 @@ class RetrialPageTests(RetrialCase):
         for name in ("active", "buyer", "blocked"):
             self.assertNotIn("retrial", rows[self.ids[name]], name)
 
-
-class RetrialToolRowTests(RetrialCase):
-    def test_the_tools_list_offers_the_round_only_with_the_right(self) -> None:
-        hrefs = lambda staff: [s.href for s in tool_sections(staff)]  # noqa: E731 - tiny local reader
-        self.assertIn("/tools/retrial", hrefs(shop_staff(self.shop_a.id, ["trial_users", "trial_reset"])))
-        self.assertNotIn("/tools/retrial", hrefs(shop_staff(self.shop_a.id, ["trial_users"])))
-        self.assertNotIn("/tools/retrial", hrefs(shop_staff(self.shop_a.id, ["trial_reset"])))
-        self.assertIn("/tools/retrial", hrefs(OWNER))
+    async def test_the_trial_users_page_offers_the_group_reset_only_with_the_right(self) -> None:
+        for perms, offered in ((["trial_users", "trial_reset"], True), (["trial_users"], False)):
+            with self.subTest(perms=perms):
+                self.staff.clear()
+                self.staff.update(shop_staff(self.shop_a.id, perms))
+                page = (await self.client.get("/trial-users")).text
+                self.assertEqual('href="/tools/retrial"' in page, offered)

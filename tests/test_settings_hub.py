@@ -115,13 +115,13 @@ class SettingsPageTests(unittest.TestCase):
     def system_page(self, query: bytes, tab: str) -> str:
         return _page("settings.html", "/settings", OWNER, query=query, tabs=[], tab=tab, is_panel_settings=True, env_values={})
 
-    def test_system_settings_list_offers_every_system_page_and_security(self) -> None:
+    def test_system_settings_list_offers_every_system_page_but_not_the_password(self) -> None:
         html = self.system_page(b"tab=system", "general")
         hub = html.split('class="settings-hub', 1)[1].split("</main>", 1)[0]
         for key, _label in PANEL_SETTINGS_TABS:
             check = self.assertNotIn if key == "update" else self.assertIn
             check(f'href="/settings?tab={key}"', hub)
-        self.assertIn('href="/security"', hub)
+        self.assertNotIn('href="/security"', hub)
         self.assertNotIn('class="settings-layout"', html)
 
     def test_a_system_page_leads_back_to_the_system_list(self) -> None:
@@ -160,22 +160,21 @@ class OwnRowsTests(unittest.TestCase):
 
 
 class SystemSettingsListTests(unittest.TestCase):
-    def test_rows_follow_the_system_tabs_then_proxy_and_security(self) -> None:
+    def test_rows_follow_the_system_tabs_then_the_proxy(self) -> None:
         hrefs = [href for _label, href in rows(system_hub_sections())]
         self.assertEqual(
-            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS if key != "update"] + ["/settings/proxy", "/security"]
+            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS if key != "update"] + ["/settings/proxy"]
         )
         for section in system_hub_sections():
             for row in section.rows:
                 self.assertTrue(row.description and row.icon, row.label)
 
     def test_every_system_description_belongs_to_a_system_page(self) -> None:
-        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"assistant", "proxy", "security"}
+        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"assistant", "proxy"}
         self.assertLessEqual(set(SYSTEM_DESCRIPTIONS) | set(SYSTEM_ICONS), keys)
 
-    def test_security_is_placed_in_the_system_area(self) -> None:
-        place = settings_place(system_settings_groups("security"), "security")
-        self.assertEqual(place.tab.href, "/security")
+    def test_security_is_not_a_system_page(self) -> None:
+        self.assertIsNone(settings_place(system_settings_groups("security"), "security"))
 
     def test_the_proxy_page_is_placed_in_the_system_area(self) -> None:
         self.assertIn("/settings/proxy", [row.href for section in system_hub_sections() for row in section.rows])

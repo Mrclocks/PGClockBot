@@ -57,7 +57,11 @@ class SidebarPagesTests(unittest.TestCase):
 
     def test_a_finance_settings_page_is_none_of_the_finance_pages(self) -> None:
         self.assertEqual(lit(nav_of(OWNER, "/finance", SETTINGS_VIEW)), [])
-        self.assertEqual(lit(nav_of(OWNER, "/deposits")), [])
+
+    def test_the_deposits_and_the_trust_light_the_page_they_open_from(self) -> None:
+        for path in ("/deposits", "/trust/3"):
+            self.assertEqual(lit(nav_of(OWNER, path)), ["پرداخت‌ها"])
+        self.assertEqual(lit(nav_of({**SHOP, "permissions": ["orders", "deposits"]}, "/deposits")), ["گزارش"])
 
     def test_a_shop_gets_only_the_pages_its_permissions_open(self) -> None:
         full = nav_of(SHOP, "/finance")
