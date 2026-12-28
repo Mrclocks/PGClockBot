@@ -20,12 +20,12 @@ from app.services.pg_user_edit import days_prefill, volume_prefill
 from app.services.pg_user_write import (
     CUSTOM_MODE,
     TEMPLATE_MODE,
-    create_pg_user,
     edit_pg_user,
     must_use_template,
     offered_groups,
 )
 from app.services.plans_catalog import filter_templates_for_staff
+from app.services.subscription_creation import create_subscription, may_name_customer
 
 GROUP_PREFIX = "group_"
 NO_WAY_TO_CREATE = "نقش شما فقط ساخت از قالب را مجاز می‌داند و قالبی در دسترس شما نیست"
@@ -51,6 +51,10 @@ def _limit_fields(when: tuple[str, tuple[str, ...]] | None = None, *, no_days: s
     ]
 
 
+_CUSTOMER = Field(
+    "customer", "مشتری", empty="بدون مشتری", can_clear=True,
+    hint="اختیاری؛ آیدی عددی یا یوزرنیم تلگرام کسی که ربات را باز کرده است. ربات به او خبر می‌دهد",
+)
 _NOTE = Field("note", "یادداشت", can_clear=True, hint="فقط در پنل و ربات مدیریت دیده می‌شود")
 
 
@@ -83,7 +87,8 @@ async def _load_new(ctx: PgContext) -> FormView:
         Field("username", "نام کاربری", hint="۳ تا ۳۲ حرف انگلیسی، عدد یا _"),
         *_mode_field(modes),
         Field("template_id", "قالب", CHOICE, choices, empty="انتخاب نشده", when=_TEMPLATE_ONLY),
-        *_group_field(groups, _CUSTOM_ONLY), *_limit_fields(_CUSTOM_ONLY), _NOTE,
+        *_group_field(groups, _CUSTOM_ONLY), *_limit_fields(_CUSTOM_ONLY),
+        *([_CUSTOMER] if may_name_customer(staff) else []), _NOTE,
     )
     values = {"mode": modes[0], "template_id": choices[0].value if len(choices) == 1 else ""}
     back = PG_USERS_CALLBACK if staff_user_actions(staff)["read"] else PG_HUB_CALLBACK
@@ -126,13 +131,13 @@ async def _save_user(ctx: PgContext, user_id: int, values: dict[str, str]) -> Sa
         return Saved(f"کاربر {saved.username} ذخیره شد{saved.charged}" if saved.is_changed else NOTHING_CHANGED)
     gate = await ctx.user_gate("create")
     staff = gate.staff or {}
-    saved = await create_pg_user(
+    created = await create_subscription(
         ctx.session, gate.pg_client, staff, values, group_ids=groups,
         default_note=f"telegram admin · {ctx.db_user.telegram_id}",
     )
-    text = f"کاربر {saved.username} ساخته شد{saved.charged}"
-    if saved.user_id and staff_user_actions(staff)["read"]:
-        return Saved(text, user_card(saved.user_id), "👤 کارت کاربر")
+    text = f"{created.message}\n\n⚠️ {created.warning}" if created.warning else created.message
+    if created.saved.user_id and staff_user_actions(staff)["read"]:
+        return Saved(text, user_card(created.saved.user_id), "👤 کارت کاربر")
     return Saved(text)
 
 

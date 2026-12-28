@@ -17,6 +17,7 @@ from app.api.pg_user_customer_pages import register_pg_user_customer_pages
 from app.api.pg_user_device_pages import register_pg_user_device_pages
 from app.api.pg_user_filter_pages import register_pg_user_filter_pages
 from app.api.pg_user_owner_pages import register_pg_user_owner_pages
+from app.api.pg_user_renew_pages import register_pg_user_renew_pages
 
 REGISTRARS = (
     register_pg_admin_edit_pages,
@@ -24,6 +25,7 @@ REGISTRARS = (
     register_pg_user_owner_pages,
     register_pg_user_customer_pages,
     register_pg_user_filter_pages,
+    register_pg_user_renew_pages,
     register_pg_user_device_pages,
     register_pg_user_bulk_pages,
     register_pg_usage_pages,

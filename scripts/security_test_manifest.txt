@@ -1069,6 +1069,7 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+tests/test_pg_user_quick_renewal.py
 # Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
@@ -1202,3 +1203,4 @@ tests/test_hide_shop_button.py
 tests/test_shop_subscriptions.py
 # Lucky wheel: the daily free spins are given once a day, in full, and each shop's stay its own.
 tests/test_wheel_daily_free_spins.py
+tests/test_subscription_creation.py

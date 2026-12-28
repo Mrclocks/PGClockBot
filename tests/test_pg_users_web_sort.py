@@ -85,7 +85,7 @@ class PageTests(PgRoleCase):
             page = (await self.get("/pg/users")).text
         titled, free = re.findall(r"<tr data-bulk-ops.*?</tr>", page, re.S)[:2]
         self.assertRegex(titled, r'(?s)li-title.*?data-modal-load="/users/5/card\?from=subscriptions".*?علی &lt;b&gt;</button>')
-        self.assertRegex(titled, r'(?s)li-sub.*?۳ سرویس</span><bdi class="li-only" dir="ltr">user-1</bdi>')
+        self.assertRegex(titled, r'(?s)li-sub.*?۳ سرویس</span><span class="li-only"><bdi dir="ltr">user-1</bdi>')
         self.assertRegex(free, r'(?s)li-title.*?user-2')
 
 

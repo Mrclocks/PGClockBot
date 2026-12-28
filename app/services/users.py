@@ -1196,7 +1196,6 @@ DEFAULT_SETTINGS = {
     "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
-    "btn_adm_plans_view": "📋 مشاهده پلن‌ها",
     "btn_adm_gift_codes": "🎁 کدهای هدیه",
     "btn_adm_campaigns": "📣 کمپین‌ها",
     "btn_adm_cashback": "💸 کش‌بک",
