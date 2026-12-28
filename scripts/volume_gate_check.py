@@ -46,7 +46,7 @@ GATED = frozenset({
     "app/services/payg_gate.py::reset_and_charges",
     "app/services/pg_bulk_runner.py::_panel_call",
     "app/services/pg_user_write.py::_send_new_user",
-    "app/services/pg_user_write.py::edit_pg_user",
+    "app/services/pg_user_write.py::_write_change",
     "app/services/plan_user_create.py::_send",
     "app/services/service_addons.py::_write_pack",
     "app/services/service_emergency.py::_write_panel",

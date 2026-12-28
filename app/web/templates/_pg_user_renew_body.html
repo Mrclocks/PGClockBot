@@ -1,0 +1,48 @@
+{% from "_ds.html" import ds_sec, ds_foot, ds_switch, ico %}
+{#- Body of «تمدید» (pg_user_renew_pages.py): how long, or which plan; the rest is already set. -#}
+<form method="post" action="/pg/users/{{ user_id }}/renew" class="form-stack ds-body" id="pg-user-renew-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="request_key" value="{{ request_key }}" />
+  <input type="hidden" name="seen_end" value="{{ seen_end }}" />
+  {% if payg_rates %}
+  <div class="ds-note" role="note">{{ ico('info') }}<span>هزینهٔ این کار از کیف پول شما کم می‌شود:
+    {% for line in payg_rates.lines %}{{ line }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+  {% endif %}
+  {% call ds_sec('', extra_class='ds-sec-first') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>اشتراک</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ record.username }}</bdi></span></li>
+      <li><span class="bc-line-copy"><strong>زمان مانده</strong></span><span class="bc-line-value">{{ days_left | fa ~ ' روز' if days_left else 'تمام شده' }}</span></li>
+      <li><span class="bc-line-copy"><strong>مصرف</strong></span><span class="bc-line-value byte-size">{% if record.data_limit %}{{ (record.used_traffic or 0) | bytes_ratio(record.data_limit) }}{% else %}{{ (record.used_traffic or 0) | bytes }}{% endif %}</span></li>
+    </ul>
+  {% endcall %}
+  {% call ds_sec('دورهٔ تازه') %}
+    {% if plans %}
+    <div class="form-field"><span class="ds-label-text" id="pg-renew-by-label">تمدید با</span>
+      <select name="by" id="pg-renew-by" data-ui-select="1" hidden><option value="days" selected>مدت</option><option value="plan">پلن</option></select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="pg-renew-by-label" data-ds-choice data-ds-target="#pg-renew-by">
+        <button type="button" role="radio" aria-checked="true" data-value="days">مدت</button>
+        <button type="button" role="radio" aria-checked="false" data-value="plan">پلن</button>
+      </div>
+    </div>
+    <label class="form-field" data-ds-show-when="#pg-renew-by:plan" hidden>پلن
+      <select name="plan_id" class="select-block"><option value="">انتخاب پلن</option>
+        {% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }}</option>{% endfor %}</select>
+      <small class="muted">حجم و مدت پلن داده می‌شود؛ گروه‌ها همان می‌مانند.</small>
+    </label>
+    {% endif %}
+    <div class="form-field"{% if plans %} data-ds-show-when="#pg-renew-by:days"{% endif %}>
+      <span class="ds-label-text" id="pg-renew-days-label">مدت</span>
+      <div class="ds-chips" role="radiogroup" aria-labelledby="pg-renew-days-label" data-ds-choice data-ds-target="#pg-renew-days" data-ds-other-field="#pg-renew-days-other">
+        {% for days in day_choices %}<button type="button" role="radio" data-value="{{ days }}">{{ days | num }} روز</button>{% endfor %}
+        <button type="button" role="radio" data-ds-other>دلخواه</button>
+      </div>
+      <span class="ds-unit" id="pg-renew-days-other" hidden><input name="days" id="pg-renew-days" type="number" required min="1" max="36500" inputmode="numeric" dir="ltr" value="{{ day_choices[0] }}" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
+      <small class="muted">حجم اشتراک همان می‌ماند{{ ' و مصرف صفر می‌شود' if resets_usage else '' }}.</small>
+    </div>
+    <div class="ds-rows">
+      {% if days_left %}{{ ds_switch('keep_days', 'روزهای مانده اضافه شود', (days_left | fa) ~ ' روز مانده از دورهٔ فعلی', checked=true) }}{% endif %}
+      {% if has_customer %}{{ ds_switch('notify', 'پیام به مشتری', 'ربات می‌گوید سرویس تمدید شد', checked=true) }}{% endif %}
+    </div>
+  {% endcall %}
+  {{ ds_foot('تمدید') }}
+</form>

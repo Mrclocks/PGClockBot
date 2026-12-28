@@ -176,6 +176,8 @@ def list_rows() -> list[object]:
         ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
         Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
              sort_order=9, **plan_flags),
+        Plan(id=91, name="سه‌ماهه ویژه ۱۰۰ گیگ با پشتیبانی شبانه‌روزی", price=420_000, duration_days=90, data_limit_gb=100,
+             is_active=True, sort_order=1, owner_reseller_id=4, **plan_flags),
         CustomerTrustEvent(user_id=13, kind="reject", delta=-40, title="رسید جعلی", actor="مدیر نمونه", created_at=at(-4)),
         CustomerTrustEvent(user_id=12, kind="reject", delta=-5, title="تصویر ناخوانا", actor="مدیر نمونه", created_at=at(-3)),
         OutageIncident(id=1, pg_host_id=1, host_name="آلمان ۱", status="open", opened_at=at(-1), last_report_at=at(-1, 5)),

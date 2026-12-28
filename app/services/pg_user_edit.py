@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.formatting import data_limit_to_gb, hold_duration_from_info, is_on_hold_status, pg_expire_fields
+from app.services.formatting import data_limit_to_gb, hold_duration_from_info, is_on_hold_status, parse_expire, pg_expire_fields
 from app.services.numbers import normalize_number_text, parse_float, parse_int
 
 SECONDS_PER_DAY = 86400
@@ -28,6 +28,10 @@ INVALID_DURATION_MSG = "مدت نامعتبر است"
 HOLD_NEEDS_DURATION_MSG = (
     "این کاربر هنوز وصل نشده و پاسارگارد برای کاربر در انتظار اتصال مدت می‌خواهد؛ مدت را بیشتر از صفر وارد کنید."
 )
+
+IS_OFF = "این اشتراک غیرفعال است. اول فعالش کنید."
+NOT_STARTED = "این اشتراک هنوز وصل نشده و زمانش شروع نشده است. برای تغییر مدت، «ویرایش» را بزنید."
+NO_END = "این اشتراک پایان ندارد. برای صفر کردن مصرف، «ریست» را بزنید."
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +63,22 @@ def days_prefill(user: Mapping[str, Any]) -> str:
     """
     days = pg_expire_fields(dict(user))["days_left"]
     return str(days) if days else ""
+
+
+def end_timestamp(user: Mapping[str, Any]) -> int:
+    """When the user's time ends, in seconds; ``0`` without an end date."""
+    end = parse_expire(user.get("expire") or user.get("expire_date"))
+    return int(end.timestamp()) if end else 0
+
+
+def renewal_refusal(user: Mapping[str, Any]) -> str:
+    """Why this subscription has no period to renew, ``""`` when it has one."""
+    status = str(user.get("status") or "").strip().lower()
+    if status == "disabled" or user.get("is_disabled") or user.get("disabled"):
+        return IS_OFF
+    if is_on_hold_status(status):
+        return NOT_STARTED
+    return "" if end_timestamp(user) else NO_END
 
 
 def _is_changed(form: Mapping[str, Any], name: str, prefill: str) -> bool:
