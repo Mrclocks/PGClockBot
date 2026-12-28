@@ -187,7 +187,9 @@ def bot_routers() -> list[Router]:
         marketing_tools,
         cashback_tools,
         sub_representatives_bot,
-        child_packages_bot,
+        child_apply_bot,
+    child_packages_bot,
+    child_requests_bot,
         assistant,
         command_center,
         command_schedules,
@@ -329,6 +331,7 @@ def bot_routers() -> list[Router]:
         shop_marketing_bot.router,
         sub_representatives_bot.router,
         child_packages_bot.router,
+        child_requests_bot.router,
         shop_credit_bot.router,
         shop_payg_prices_bot.router,
         payg_usage_bot.owner_router,
@@ -352,6 +355,8 @@ def bot_routers() -> list[Router]:
         reward_gifts.router,
         service_gifts.router,
         custom_service_name.router,
+        # Before the platform's application screens: in a shop's bot the same buttons are a request to that shop.
+        child_apply_bot.router,
         # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
         reseller_apply_name.router,
         reseller_open_application.router,

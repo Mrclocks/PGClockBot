@@ -74,7 +74,7 @@ STAYS_WITH_SHOP = frozenset({
     "payg_panel_snapshots", "payment_settlements", "pg_bulk_jobs", "plan_categories", "points_rules",
     "points_transactions", "purchase_contacts", "random_discount_draws", "random_discount_reservations",
     "random_discounts", "receipt_reject_reasons", "reseller_billing_rates", "reseller_billing_transactions",
-    "reseller_charges", "reseller_settings", "service_addon_packs", "service_import_offer_dismissals",
+    "reseller_applications", "reseller_charges", "reseller_settings", "service_addon_packs", "service_import_offer_dismissals",
     "shop_broad_campaign_days", "shop_channels", "shop_credit_accounts", "shop_payg_prices", "shop_points", "shop_points_adjust_days",
     "shop_rate_notices",
     "shop_staff_actions", "shop_targeted_message_days", "shop_wallet_adjust_days", "switch_reverts",
@@ -188,6 +188,17 @@ async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
         .where(m.Order.reseller_id == shop_id, m.Order.status.in_(ORDERS_ON_THEIR_WAY))
     )
     return int(payments or 0), int(orders or 0)
+
+
+async def waiting_applications(session: AsyncSession, shop_id: int) -> int:
+    """Requests to this shop, or its own request for its next period, that somebody must still decide."""
+    app = m.ResellerApplication
+    return int(await session.scalar(
+        select(func.count()).select_from(app).where(
+            app.shop_id.is_not(None), or_(app.shop_id == shop_id, app.user_id == shop_id),
+            app.status.in_(("awaiting_approval", "provisioning")),
+        )
+    ) or 0)
 
 
 async def drop_unpaid(session: AsyncSession, shop_id: int) -> None:

@@ -86,6 +86,7 @@ from app.api.shop_wallet_pages import register_shop_wallet_pages
 from app.api.staff_audit_pages import register_staff_audit_pages
 from app.api.static_files import GuideStatic, PanelStatic
 from app.api.child_package_pages import register_child_package_pages
+from app.api.child_request_pages import register_child_request_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
 from app.api.support_settings_pages import register_support_settings_pages
 from app.api.ticket_canned_pages import register_ticket_canned_pages
@@ -1662,6 +1663,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_staff_desk import register_miniapp_staff_desk
     from app.api.miniapp_staff_finance import register_miniapp_staff_finance
     from app.api.miniapp_child_packages import register_miniapp_child_packages
+    from app.api.miniapp_child_requests import register_miniapp_child_requests
     from app.api.miniapp_children import register_miniapp_children
     from app.api.miniapp_staff_office import register_miniapp_staff_office
     from app.api.miniapp_staff_store import register_miniapp_staff_store
@@ -1691,6 +1693,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_staff_office(app, get_db=get_db)
     register_miniapp_children(app, get_db=get_db)
     register_miniapp_child_packages(app, get_db=get_db)
+    register_miniapp_child_requests(app, get_db=get_db)
     register_miniapp_staff_store(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
     register_miniapp_orders(app, get_db=get_db)
@@ -1752,6 +1755,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reservation_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_child_package_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_child_request_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_sub_representative_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)

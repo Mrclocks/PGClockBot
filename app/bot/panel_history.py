@@ -66,7 +66,7 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "adm:resellers:list:", "adm:resellers:view:", "adm:resellers:svcs:",
     "adm:order:", "adm:cancel:view:", "adm:resapp:view:",
     "res:users:", "res:user:", "res:cancel:view:",
-    "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
+    "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "srq:v:", "tru:l:", "saud:l:",
     "svc:auto:",
     # The customer's own order: paying and cancelling are buttons of their own.
     "myord:v:",

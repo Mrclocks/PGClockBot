@@ -32,7 +32,7 @@
 {% endmacro %}
 
 {% block content %}
-{% call(slot) page_header('plans', 'پلن‌های زیرمجموعه', back='/resellers', back_label='زیرمجموعه‌ها') %}
+{% call(slot) page_header('plans', 'پلن‌های زیرمجموعه', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/new" data-modal-load-target="modal-child-package-body">{{ act_label('افزودن پلن') }}</button>
   {%- endif %}

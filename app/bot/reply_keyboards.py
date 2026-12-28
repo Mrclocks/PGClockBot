@@ -107,6 +107,9 @@ REPLY_ACTION_PG_TEMPLATE = _k.REPLY_ACTION_PG_TEMPLATE
 REPLY_ACTION_PG_USERS = _k.REPLY_ACTION_PG_USERS
 REPLY_ACTION_RESELLER = _k.REPLY_ACTION_RESELLER
 REPLY_ACTION_RESELLER_APPLY = _k.REPLY_ACTION_RESELLER_APPLY
+# A shop's bot: the customer asks this shop for sub-representation, or sees the one they have.
+BTN_CHILD_APPLY = "🤝 خرید پنل فروش"
+BTN_CHILD_OWN = "🤝 پنل فروش من"
 REPLY_ACTION_RES_ADD_REP = _k.REPLY_ACTION_RES_ADD_REP
 REPLY_ACTION_RES_PREVIEW = _k.REPLY_ACTION_RES_PREVIEW
 REPLY_ACTION_RES_ST_PANEL = _k.REPLY_ACTION_RES_ST_PANEL
@@ -845,6 +848,7 @@ def main_reply_keyboard(
     can_manage_representatives: bool = True,
     preview_exit_action: str | None = None,
     show_trial: bool = False,
+    child_button: str | None = None,
 ) -> ReplyKeyboardMarkup:
     """Primary navigation reply keyboard (level 0, Option B).
 
@@ -875,6 +879,8 @@ def main_reply_keyboard(
         profile=None if as_user else profile,
         show_trial=show_trial,
     )
+    if child_button:
+        entries.append((REPLY_ACTION_RESELLER_APPLY, child_button))
     if as_user and preview_exit_action:
         exit_label = (
             _t(ui, "btn_adm_exit_preview") or "🛠 بازگشت به پنل ادمین"
@@ -1004,6 +1010,8 @@ def reply_action_map(
     mapping[BTN_RESTART] = REPLY_ACTION_HOME
     mapping["شروع مجدد"] = REPLY_ACTION_HOME
     mapping["🏠 شروع مجدد"] = REPLY_ACTION_HOME
+    if is_reseller_bot:
+        mapping[BTN_CHILD_APPLY] = mapping[BTN_CHILD_OWN] = REPLY_ACTION_RESELLER_APPLY
 
     # Platform admin tools only on the main (non-reseller) bot
     platform_admin = (

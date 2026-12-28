@@ -962,6 +962,9 @@ OPEN_APPLICATION_STATUSES = frozenset(
     }
 )
 
+# ``ResellerApplication.kind`` of a sub-representative that pays for its next period.
+RENEWAL_APPLICATION = "renewal"
+
 # What staff may still reject: during ``provisioning`` the panel admin may already exist.
 _DECIDABLE_APPLICATION_STATUSES = frozenset(
     {ResellerApplicationStatus.PENDING_PAYMENT.value, ResellerApplicationStatus.AWAITING_APPROVAL.value}
@@ -1060,7 +1063,7 @@ async def cancel_application_for_order(
     return app
 
 
-async def _check_requested_username(session: AsyncSession, raw: str | None) -> str | None:
+async def check_requested_username(session: AsyncSession, raw: str | None) -> str | None:
     """Refuse a name already used or asked for in another open application.
 
     The panel is asked too, but only approval needs it to answer: approval checks again.
@@ -1087,7 +1090,13 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
     return username
 
 
-async def _assert_no_open_application(session: AsyncSession, user_id: int) -> None:
+async def lock_applicant(session: AsyncSession, user_id: int) -> None:
+    """Two taps at once would open, and charge for, two applications: the second waits here and is refused."""
+    await session.execute(select(BotUser.id).where(BotUser.id == int(user_id)).with_for_update())
+    await assert_no_open_application(session, int(user_id))
+
+
+async def assert_no_open_application(session: AsyncSession, user_id: int) -> None:
     open_id = await session.scalar(
         select(ResellerApplication.id)
         .where(
@@ -1130,32 +1139,28 @@ async def create_application(
     # Clear orphan pending_payment rows (order cancelled/rejected) before the lock check.
     await release_stale_pending_payment_apps(session, user_id=int(user.id))
 
-    await _assert_no_open_application(session, int(user.id))
-    username = await _check_requested_username(session, requested_username)
-    # Two taps at once would open, and charge for, two applications: the second waits here.
-    await session.execute(select(BotUser.id).where(BotUser.id == int(user.id)).with_for_update())
-    await _assert_no_open_application(session, int(user.id))
+    await assert_no_open_application(session, int(user.id))
+    username = await check_requested_username(session, requested_username)
+    await lock_applicant(session, int(user.id))
+    app = ResellerApplication(user_id=user.id, plan_id=plan.id, requested_username=username, note=note)
+    return app, await save_application(session, app, amount=int(plan.price))
 
-    app = ResellerApplication(
-        user_id=user.id,
-        plan_id=plan.id,
-        requested_username=username,
-        note=note,
-        status=(
-            ResellerApplicationStatus.PENDING_PAYMENT.value
-            if plan.price > 0
-            else ResellerApplicationStatus.AWAITING_APPROVAL.value
-        ),
-    )
+
+async def save_application(session: AsyncSession, app: ResellerApplication, *, amount: int) -> Order | None:
+    """Store a new application with the order that pays for it, when it costs something. Commits."""
+    app.status = (
+        ResellerApplicationStatus.PENDING_PAYMENT if amount > 0 else ResellerApplicationStatus.AWAITING_APPROVAL
+    ).value
     session.add(app)
     await session.flush()
 
     order = None
-    if plan.price > 0:
+    if amount > 0:
         order = Order(
-            user_id=user.id,
+            user_id=app.user_id,
+            reseller_id=app.shop_id,
             plan_id=None,
-            amount=plan.price,
+            amount=amount,
             status=OrderStatus.PENDING.value,
             note=f"reseller_app:{app.id}",
         )
@@ -1167,17 +1172,18 @@ async def create_application(
     await session.refresh(app)
     if order:
         await session.refresh(order)
-    return app, order
+    return order
 
 
 async def get_application(session: AsyncSession, app_id: int) -> ResellerApplication | None:
+    """An application to the platform; one made to a shop is that shop's alone (``child_applications``)."""
     result = await session.execute(
         select(ResellerApplication)
         .options(
             selectinload(ResellerApplication.user),
             selectinload(ResellerApplication.plan),
         )
-        .where(ResellerApplication.id == app_id)
+        .where(ResellerApplication.id == app_id, ResellerApplication.shop_id.is_(None))
     )
     return result.scalar_one_or_none()
 
@@ -1195,6 +1201,7 @@ async def list_applications(
             selectinload(ResellerApplication.user),
             selectinload(ResellerApplication.plan),
         )
+        .where(ResellerApplication.shop_id.is_(None))
         .order_by(ResellerApplication.id.desc())
         .limit(limit)
     )
@@ -1228,6 +1235,8 @@ async def _refund_unservable_application(
     from app.services.stuck_order_resolution import refund_closed_application
 
     closed = app.status in _CLOSED_APPLICATION_STATUSES
+    if not closed and app.kind == RENEWAL_APPLICATION:
+        return False
     if not closed and app.status in _DECIDABLE_APPLICATION_STATUSES:
         profile = await get_reseller_profile(session, int(app.user_id))
         if profile is None or not profile.is_active or not (profile.pg_admin_username or "").strip():
@@ -1280,6 +1289,13 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
         app.status = ResellerApplicationStatus.AWAITING_APPROVAL.value
         await session.commit()
         await session.refresh(app)
+
+    if app.shop_id is not None:
+        # Local import: the sub-representative services import this module.
+        from app.services.child_application_decisions import carry_out_paid
+
+        await carry_out_paid(session, app, order)
+        return app
 
     if app.status == ResellerApplicationStatus.AWAITING_APPROVAL.value:
         try:
@@ -2532,7 +2548,7 @@ async def approve_application(
     ``first_prices`` are the applicant's own PAYG prices, chosen by the owner while approving.
     """
     user = await session.get(BotUser, app.user_id)
-    plan = await session.get(ResellerPlan, app.plan_id)
+    plan = await session.get(ResellerPlan, app.plan_id) if app.plan_id and app.shop_id is None else None
     if not user or not plan:
         raise ValueError("کاربر یا پلن یافت نشد")
     if (
@@ -2778,6 +2794,8 @@ async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: in
         update(ResellerApplication)
         .where(
             ResellerApplication.user_id == int(user_id),
+            # One made to a shop may be paid: it is refunded or carried out there, never closed without a word.
+            ResellerApplication.shop_id.is_(None),
             ResellerApplication.status.in_(_CLOSED_ON_REVOKE_STATUSES),
         )
         .values(
@@ -2967,4 +2985,5 @@ async def notify_reseller_revoked(
 async def count_waiting_applications(session: AsyncSession) -> int:
     """Requests to become a reseller that wait for a yes or a no."""
     waiting = ResellerApplication.status == ResellerApplicationStatus.AWAITING_APPROVAL.value
-    return int(await session.scalar(select(func.count(ResellerApplication.id)).where(waiting)) or 0)
+    to_platform = ResellerApplication.shop_id.is_(None)
+    return int(await session.scalar(select(func.count(ResellerApplication.id)).where(waiting, to_platform)) or 0)

@@ -33,6 +33,8 @@ const START = ['/home', '/dashboard', '/users', '/resellers', '/tickets', '/fina
 /** The pages a representative sees of their own subscription; the owner never opens them. */
 const SHOP_PAGES = ['/home', '/my-subscription', '/my-subscription/wallet', '/my-subscription/credit', '/my-subscription/charges',
   '/my-subscription/usage'];
+/** Only for a representative that may have sub-representatives; the owner's «/resellers» is another page. */
+const FAMILY_PAGES = ['/resellers', '/resellers/child-plans', '/resellers/child-requests', '/resellers/child-sales'];
 const SKIP = /logout|export|csv|download|delete|remove|purge|reset|restart|\/run|setup|\/media\//i;
 const MAX_PAGES = 400;
 
@@ -73,6 +75,14 @@ async function findPages(browser, state) {
   }
   await context.close();
   return pages;
+}
+
+/** What a representative's own pages are, with those of its sub-representatives where it has them. */
+async function shopPages(browser, state) {
+  const context = await browser.newContext({ storageState: state });
+  const reply = await context.request.get(BASE + FAMILY_PAGES[0], { maxRedirects: 0 });
+  await context.close();
+  return reply.ok() ? [...SHOP_PAGES, ...FAMILY_PAGES] : SHOP_PAGES;
 }
 
 async function measure(page, where, width, report) {
@@ -133,9 +143,12 @@ async function visit(page, url, width, shared, report) {
 async function main() {
   const started = Date.now(), browser = await chromium.launch(), report = [];
   const state = await signIn(browser, args.user || 'admin'), pages = await findPages(browser, state);
-  const shops = args.shops && !args.pages ? await Promise.all(args.shops.split(',').map((name) => signIn(browser, name))) : [];
+  const shops = args.shops && !args.pages ? await Promise.all(args.shops.split(',').map(async (name) => {
+    const who = await signIn(browser, name);
+    return { who, urls: await shopPages(browser, who) };
+  })) : [];
   const signedOut = args.pages ? [] : [{ who: undefined, urls: ['/login'] }];
-  const work = WIDTHS.flatMap((width) => [...signedOut, { who: state, urls: pages }, ...shops.map((who) => ({ who, urls: SHOP_PAGES }))]
+  const work = WIDTHS.flatMap((width) => [...signedOut, { who: state, urls: pages }, ...shops]
     .flatMap(({ who, urls }) => urls.map((url) => ({ width, url, who }))));
   const shared = { windows: new Set(), opened: 0, address: (url) => BASE + url };
   await Promise.all(Array.from({ length: JOBS }, async () => {

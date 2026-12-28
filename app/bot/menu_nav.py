@@ -9,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.edit_mode import with_text_edit_row
+from app.bot.reply_keyboards import BTN_CHILD_APPLY, BTN_CHILD_OWN
 from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
 from app.services.bot_texts import INVOICE
+from app.services.child_applications import MENU_BUY, MENU_OWN, child_menu
 from app.services.custom_service_name import needs_service_name
 from app.services.shop_ended import may_open_subscription
 from app.services.service_scope import shop_services_clause
@@ -30,6 +32,8 @@ PAY_ORDER_ID = "_pay_order_id"
 # nested shop/wallet taps that change NAV_LEVEL away from NAV_USER_PREVIEW).
 USER_PREVIEW_ACTIVE = "_user_preview_active"
 # Within-section step (reply Back restores this before popping the keyboard level)
+CHILD_BUTTONS = {MENU_BUY: BTN_CHILD_APPLY, MENU_OWN: BTN_CHILD_OWN}
+
 SHOP_STEP = "_shop_step"  # hub | plans | custom | wholesale
 LOY_STEP = "_loy_step"  # hub | referral | points | rewards | wheel | history
 
@@ -253,6 +257,9 @@ async def build_main_reply_keyboard(
         pg_features=pg_feats,
         can_manage_representatives=can_reps,
         show_trial=show_trial,
+        child_button=CHILD_BUTTONS.get(
+            await child_menu(session, db_user, reseller_owner_id if is_reseller_bot else None, is_preview=as_user) or ""
+        ),
     )
     return markup, ui, role
 

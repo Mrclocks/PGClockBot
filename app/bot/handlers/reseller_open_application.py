@@ -1,4 +1,8 @@
-"""«درخواست نمایندگی» for a customer whose application is still open: pay it, give it up, or see that it is reviewed."""
+"""A customer whose application is still open: pay it, give it up, or see that it is reviewed.
+
+The same screen serves an application to the platform and, in a shop's bot, a request to that shop; one made
+somewhere else is only said to exist.
+"""
 
 from __future__ import annotations
 
@@ -32,9 +36,18 @@ CANCELLED = "درخواست لغو شد"
 NO_PAYMENT_METHOD = "الان روش پرداختی فعال نیست؛ درخواستی ثبت نشد. با پشتیبانی تماس بگیرید."
 PAYMENT_CLOSED = "الان روش پرداختی فعال نیست؛ کمی بعد دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
 CONFIRM_TEXT = (
-    "درخواست نمایندگی لغو می‌شود. اگر مبلغ را کارت‌به‌کارت واریز کرده‌اید ولی رسیدش را نفرستاده‌اید، "
+    "درخواست لغو می‌شود. اگر مبلغ را کارت‌به‌کارت واریز کرده‌اید ولی رسیدش را نفرستاده‌اید، "
     "لغو نکنید و رسید را بفرستید."
 )
+
+
+ELSEWHERE = "یک درخواست دیگر شما هنوز باز است؛ اول آن را در همان رباتی که ثبت کرده‌اید تمام یا لغو کنید."
+
+
+def application_title(found: OpenApplication) -> str:
+    if found.shop_id is None:
+        return f"درخواست نمایندگی #{found.id}"
+    return f"{'تمدید' if found.is_renewal else 'درخواست'} پنل فروش #{found.id}"
 
 
 def application_text(found: OpenApplication) -> str:
@@ -47,7 +60,7 @@ def application_text(found: OpenApplication) -> str:
         lines += ["", "هنوز پرداخت نشده است."]
     else:
         lines += ["", "پرداخت آنلاین آن هنوز باز است؛ تا مشخص شدن نتیجه لغو نمی‌شود."]
-    return format_message(f"درخواست نمایندگی #{found.id}", "\n".join(lines))
+    return format_message(application_title(found), "\n".join(lines))
 
 
 def application_markup(found: OpenApplication, ui: dict[str, str]) -> InlineKeyboardMarkup:
@@ -60,14 +73,26 @@ def application_markup(found: OpenApplication, ui: dict[str, str]) -> InlineKeyb
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def show_open_application(message: Message | None, session: AsyncSession, db_user: BotUser) -> bool:
+async def show_open_application(
+    message: Message | None, session: AsyncSession, db_user: BotUser, *, shop_id: int | None = None
+) -> bool:
     """Show the open application instead of the plans; ``False`` when the customer has none."""
     found = await open_application(session, int(db_user.id))
     if found is None or message is None:
         return found is not None
     ui = await get_all_settings(session)
+    if found.shop_id != shop_id:
+        markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, "menu:home")]])
+        await present_inline_only(message, text=ELSEWHERE, inline=markup)
+        return True
     await present_inline_only(message, text=application_text(found), inline=application_markup(found, ui))
     return True
+
+
+async def _own_here(session: AsyncSession, db_user: BotUser, shop_id: int | None) -> OpenApplication | None:
+    """The open application when it was made in this bot."""
+    found = await open_application(session, int(db_user.id))
+    return found if found is not None and found.shop_id == shop_id else None
 
 
 @router.callback_query(F.data == PAY_CALLBACK)
@@ -75,7 +100,7 @@ async def pay_open_application(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    found = await open_application(session, int(db_user.id))
+    found = await _own_here(session, db_user, reseller_owner_id if is_reseller_bot else None)
     if found is None or found.order_id is None:
         await callback.answer(GONE if found is None else "این درخواست در حال بررسی است", show_alert=True)
         return
@@ -106,16 +131,19 @@ async def ask_to_cancel(callback: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data.regexp(rf"^{CONFIRM_PREFIX}\d{{1,12}}$"))
-async def confirm_cancel(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
+async def confirm_cancel(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
     """Give up exactly the application the customer saw; anything else of theirs is not cancelled here."""
     order_id = _order_id(callback.data)
-    found = await open_application(session, int(db_user.id))
+    shop_id = reseller_owner_id if is_reseller_bot else None
+    found = await _own_here(session, db_user, shop_id)
     if found is None or found.order_id != order_id:
         await callback.answer(GONE, show_alert=True)
         return
     try:
-        # An application is made to the platform, so its order belongs to no shop.
-        await cancel_customer_checkout(session, user_id=int(db_user.id), order_id=order_id, shop_id=None)
+        await cancel_customer_checkout(session, user_id=int(db_user.id), order_id=order_id, shop_id=shop_id)
     except ValueError as exc:
         await callback.answer(str(exc), show_alert=True)
         return

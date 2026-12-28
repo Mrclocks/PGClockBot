@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency, UserService
+from app.db.models import BotUser, Order, OrderStatus, Payment, ResellerApplication, ServiceEmergency, UserService
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
@@ -26,6 +26,7 @@ from app.services.payment_method_labels import payment_method_fa
 from app.services.plan_change_notes import renewal_label
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
+    format_number,
     format_bytes,
     format_bytes_ratio,
     format_expire,
@@ -1100,9 +1101,22 @@ def _plain_detail_rows(detail_html: str) -> list[NoticeRow]:
     return rows
 
 
+def child_request_rows(app: ResellerApplication) -> list[NoticeRow]:
+    """What a request to a shop asks for, as it was agreed."""
+    rows = [
+        NoticeRow("💎", "پلن", app.agreed_name or "—", verbatim=True),
+        NoticeRow("📊", "حجم", f"{format_number(app.agreed_gb)} گیگ"),
+        NoticeRow("👥", "سقف کاربر", format_number(app.agreed_users) if app.agreed_users else "نامحدود"),
+        NoticeRow("📅", "مدت", f"{format_number(app.agreed_days)} روز" if app.agreed_days else "بدون پایان جدا"),
+    ]
+    if app.requested_username:
+        rows.append(NoticeRow("🪪", "نام کاربری درخواستی", app.requested_username, code=True, ltr=True))
+    return rows
+
+
 async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[NoticeRow]:
     """Rows for a reseller application fee: the requested plan, its billing mode and terms."""
-    from app.db.models import ResellerApplication, ResellerPlan
+    from app.db.models import ResellerPlan
     from app.services.resellers import (
         format_reseller_plan_apply_detail,
         reseller_billing_mode_label,
@@ -1115,6 +1129,8 @@ async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[No
     except ValueError:
         app_id = 0
     app = await session.get(ResellerApplication, app_id) if app_id else None
+    if app is not None and app.shop_id is not None:
+        return child_request_rows(app)
     rplan = await session.get(ResellerPlan, app.plan_id) if app and app.plan_id else None
     if rplan is None:
         return [*rows, NoticeRow("💎", "پلن", "—")]
@@ -1165,7 +1181,8 @@ async def _pending_order_detail_rows(
         return addon_details
     note = (order.note or "").strip()
     if note.startswith("reseller_app:"):
-        return "درخواست نمایندگی", await _reseller_app_detail_rows(session, note)
+        kind = "درخواست پنل فروش" if order.reseller_id else "درخواست نمایندگی"
+        return kind, await _reseller_app_detail_rows(session, note)
     plan = await session.get(Plan, order.plan_id) if order.plan_id else None
     renewed = await renewal_service_label(session, order)
     return _plan_purchase_rows(order, plan, order_quantity(order), renewed_service=renewed)

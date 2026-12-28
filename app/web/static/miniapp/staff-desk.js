@@ -26,7 +26,10 @@
     },
     children: {
       view: "customers", url: BASE + "children", next: (list) => ({ page: list.page + 1 }), rows: root.PGMini.children.rowsHtml,
-      above: () => rows.listHtml("", [rows.rowHtml({ title: "پلن‌های زیرمجموعه", tile: "plans", action: "staff-child-plans" })], "پلن‌های زیرمجموعه"),
+      above: (data) => rows.listHtml("", [
+        rows.rowHtml({ title: "درخواست‌های زیرمجموعگی", tile: "receipt", value: data && data.waiting ? `${core.num(data.waiting)} منتظر` : "", action: "staff-child-requests" }),
+        rows.rowHtml({ title: "پلن‌های زیرمجموعه", tile: "plans", action: "staff-child-plans" }),
+      ], "پلن‌ها و درخواست‌ها"),
       icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید.", more: "زیرمجموعه‌های بیشتر",
     },
     waiting: {
@@ -124,7 +127,7 @@
       const most = list.data.limit ? ` از ${num(list.data.limit)}` : "";
       const line = COUNTED[name]
         ? rows.countLineHtml(`${num(list.total)}${most} ${COUNTED[name]}`, order && rows.toolHtml(order, "staff-sort", { iconName: "sort" })) : "";
-      const above = (list.data.closed ? R.noteHtml(list.data.closed) : "") + (spec.above ? spec.above() : "");
+      const above = (list.data.closed ? R.noteHtml(list.data.closed) : "") + (spec.above ? spec.above(list.data) : "");
       if (!list.items.length) return above + R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
       return above + `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
@@ -807,6 +810,7 @@
     const kit = { host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form };
     const children = root.PGMini.createChildrenDesk(kit);
     const childPlans = root.PGMini.createChildPlansDesk(kit);
+    const childRequests = root.PGMini.createChildRequestsDesk(kit);
     const store = root.PGMini.createStoreDesk({
       ...kit,
       webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
@@ -868,6 +872,7 @@
       "staff-cap-off": (el) => removeCap(el),
       ...children.actions,
       ...childPlans.actions,
+      ...childRequests.actions,
       ...store.actions,
     };
 
@@ -875,7 +880,7 @@
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
       "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-move": withButton(submitPlan), "staff-void": withButton(submitVoid),
-      ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms, ...childPlans.forms }).map(([name, submit]) => [name, withButton(submit)])),
+      ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms, ...childPlans.forms, ...childRequests.forms }).map(([name, submit]) => [name, withButton(submit)])),
     };
 
     const inputs = { "staff-search": typeSearch, "staff-form": typeForm };

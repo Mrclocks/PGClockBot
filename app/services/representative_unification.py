@@ -27,6 +27,8 @@ from app.services.representative_permissions import first_permissions
 from app.services.representative_rights import staff_may_manage_children
 from app.services.shop_payg_prices import drop_own_prices
 
+HAS_A_SHOP = "این شخص همین حالا نماینده یا ادمین است و نمی‌تواند زیرمجموعه شود"
+
 
 class RepresentativeUnifyError(Exception):
     def __init__(self, message: str, *, code: str = "denied"):
@@ -110,17 +112,31 @@ async def _shop_above(session: AsyncSession, child: OrgPrincipal) -> ResellerPro
     return await session.get(ResellerProfile, int(parent.reseller_profile_id)) if parent and parent.reseller_profile_id else None
 
 
+async def _customer_without_shop(session: AsyncSession, user_id: int) -> BotUser:
+    """The locked account of somebody who may still get a first shop."""
+    from app.services.reseller_access import is_representative  # import cycle
+
+    user = await session.scalar(
+        select(BotUser).where(BotUser.id == int(user_id)).with_for_update().execution_options(populate_existing=True)
+    )
+    if user is None or user.role == Role.ADMIN.value or await is_representative(session, user):
+        raise ChildProvisionError(HAS_A_SHOP, code="buyer_has_shop")
+    return user
+
+
 async def attach_shop_package_to_principal(
     session: AsyncSession,
     child: OrgPrincipal,
     *,
     pg_username: str,
+    owner_id: int | None = None,
 ) -> ResellerProfile:
     """Independent shop/bot package for a Representative or Sub-Representative.
 
     PG secret stays on the Principal. Shop row points at the same PG username
     so delivery uses ``get_pg_for_principal`` via the reseller client router.
     Web login remains OrgPrincipalWebIdentity (no second username).
+    ``owner_id`` is the customer who asked for it: their own account, with its history, becomes the shop's owner.
     """
     try:
         depth = int(child.depth) if child is not None else -1
@@ -133,7 +149,10 @@ async def attach_shop_package_to_principal(
 
     from app.services.resellers import get_or_create_pg_linked_bot_user
 
-    user = await get_or_create_pg_linked_bot_user(session, pg_username)
+    if owner_id is None:
+        user = await get_or_create_pg_linked_bot_user(session, pg_username)
+    else:
+        user = await _customer_without_shop(session, owner_id)
     user.role = Role.RESELLER.value
     user.full_name = user.full_name or f"نماینده {pg_username}"
 

@@ -45,7 +45,14 @@ from app.services.shop_closing_parent import (
     settle_closed,
     settle_kept,
 )
-from app.services.shop_closing_rows import MovedMoney, drop_unpaid, move_rows, move_wallets, open_work
+from app.services.shop_closing_rows import (
+    MovedMoney,
+    drop_unpaid,
+    move_rows,
+    move_wallets,
+    open_work,
+    waiting_applications,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +144,10 @@ async def _assert_nothing_waits(session: AsyncSession, shops: Iterable[_Shop]) -
         )
         if held is not None:
             raise ShopNotClosed(HELD_MSG)
+        if applications := await waiting_applications(session, shop.shop_id):
+            raise ShopNotClosed(
+                f"{applications:,} درخواست زیرمجموعه یا تمدید هنوز تعیین تکلیف نشده است؛ اول تأیید یا ردشان کنید، بعد حذف کنید."
+            )
         payments, orders = await open_work(session, shop.shop_id)
         if payments:
             raise ShopNotClosed(

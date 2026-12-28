@@ -724,6 +724,13 @@ async def open_reseller_apply(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
+    if is_reseller_bot and reseller_owner_id:
+        from app.bot.handlers.child_apply_bot import show_child_home
+
+        if state is not None:
+            await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
+        await show_child_home(message, session, db_user, reseller_owner_id)
+        return
     from app.bot.handlers.reseller import (
         _resapply_home_keyboard,
         _resapply_picker_copy,

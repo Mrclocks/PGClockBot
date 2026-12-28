@@ -2628,11 +2628,35 @@ class ResellerApplicationStatus(str, Enum):
 
 
 class ResellerApplication(Base):
+    """A request to become a representative of the platform, or, with ``shop_id``, a sub-representative of that shop.
+
+    A request to a shop names one of its ``ChildPackage`` offers instead of a ``ResellerPlan`` and keeps what was
+    agreed, so a later change of the offer never changes what somebody already paid for.
+    """
+
     __tablename__ = "reseller_applications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
-    plan_id: Mapped[int] = mapped_column(ForeignKey("reseller_plans.id"), index=True)
+    # NULL only for a request to a shop.
+    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("reseller_plans.id"), nullable=True, index=True)
+    # The representative it was made to; NULL: the platform.
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id"), nullable=True, index=True)
+    # new | renewal (of an existing sub-representative)
+    kind: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    child_package_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("child_packages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    agreed_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    agreed_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_users: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    agreed_days: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # What it keeps free in the representative's package; while unpaid only until ``held_until``.
+    held_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    held_users: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    held_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Why the last attempt to carry it out was refused.
+    last_error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), default=ResellerApplicationStatus.AWAITING_APPROVAL.value, index=True
     )
@@ -2648,7 +2672,7 @@ class ResellerApplication(Base):
     )
 
     user: Mapped["BotUser"] = relationship(foreign_keys=[user_id])
-    plan: Mapped["ResellerPlan"] = relationship()
+    plan: Mapped[Optional["ResellerPlan"]] = relationship()
 
 
 class Setting(Base):

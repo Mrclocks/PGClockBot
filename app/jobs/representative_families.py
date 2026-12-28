@@ -6,6 +6,7 @@ import logging
 from datetime import timedelta
 
 from app.db.session import SessionLocal
+from app.services.child_application_decisions import settle_applications
 from app.services.pasarguard import get_pg
 from app.services.period_refills import finish_pending_refills
 from app.services.representative_access import settle_logins
@@ -28,6 +29,11 @@ async def run_representative_families() -> None:
         await finish_pending_children(SessionLocal, get_pg())
     except Exception:
         logger.exception("pending sub-representatives pass failed")
+    try:
+        # After the creations: what a request waited for may just have been settled.
+        await settle_applications(SessionLocal)
+    except Exception:
+        logger.exception("sub-representative requests pass failed")
     try:
         await settle_creation_rights(SessionLocal, get_pg())
     except Exception:

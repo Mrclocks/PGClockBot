@@ -5,6 +5,7 @@ The web panel, the bot and the Mini App show the same card once; nothing of it i
 
 from __future__ import annotations
 
+import html
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -50,6 +51,7 @@ async def telegram_url(session: AsyncSession, staff: Mapping[str, Any], principa
 async def login_card(
     session: AsyncSession, staff: Mapping[str, Any], principal_id: int, login: tuple[str, str]
 ) -> LoginCard:
+    """The login a representative passes on, with the Telegram link until one is connected."""
     family = await desk.managed_family(session, staff, principal_id)
     child = await desk.child_card(session, family)
     profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == family.child_shop_id))
@@ -59,7 +61,23 @@ async def login_card(
             link = await telegram_url(session, staff, principal_id)
         except (OwnerLinkError, ValueError):
             logger.info("login card without a Telegram link principal=%s", principal_id, exc_info=True)
+    return await card_for(session, profile, login, telegram_url=link)
+
+
+async def card_for(
+    session: AsyncSession, profile: ResellerProfile | None, login: tuple[str, str], *, telegram_url: str = ""
+) -> LoginCard:
     return LoginCard(
         username=login[0], password=login[1], web_url=await get_reseller_panel_base_url(session) or "",
-        pg_url=(await get_reseller_pg_panel_base_url(session) or "") if pg_login_open(profile) else "", telegram_url=link,
+        pg_url=(await get_reseller_pg_panel_base_url(session) or "") if pg_login_open(profile) else "",
+        telegram_url=telegram_url,
     )
+
+
+def login_lines(card: LoginCard) -> list[str]:
+    """Addresses, name and password as Telegram HTML lines."""
+    lines = [f"وب‌پنل: {html.escape(card.web_url)}"] if card.web_url else []
+    lines += [f"پاسارگارد: {html.escape(card.pg_url)}"] if card.pg_url else []
+    return [
+        *lines, f"نام کاربری: <code>{html.escape(card.username)}</code>", f"رمز: <code>{html.escape(card.password)}</code>",
+    ]

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, person_tag, row_actions, empty_state, list_pager %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
+{#- What customers asked this representative for (child_request_pages.py). -#}
+{% block title %}درخواست‌های زیرمجموعگی{% endblock %}
+{% block content %}
+{{ page_header('applications', 'درخواست‌های زیرمجموعگی', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') }}
+
+<div class="card card-flush">
+  <h2 class="sr-only">درخواست‌های باز</h2>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap" data-item-list>
+    <thead>
+      <tr>
+        <th>خریدار</th>
+        <th>مبلغ</th>
+        <th>پلن</th>
+        <th>وضعیت</th>
+        <th>حجم</th>
+        <th>سقف کاربر</th>
+        <th>مدت</th>
+        <th>نام کاربری</th>
+        <th>تاریخ</th>
+        <th>هزینه برای شما</th>
+        <th>چرا انجام نشد</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ pager.total | num }} درخواست</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in requests %}
+      <tr>
+        <td class="li-title">{{ user_card_link(r.buyer_id, r.buyer_name, 'child_requests', context='درخواست ' ~ (r.id | num)) }}{{ person_tag((person_tags or {}).get(r.buyer_id)) }}</td>
+        <td class="li-value">{% if r.amount %}{{ r.amount | money }} <span class="li-only">تومان</span>{% else %}رایگان{% endif %}</td>
+        <td class="li-sub"><span class="li-only">{{ 'تمدید' if r.is_renewal else 'درخواست' }} {{ r.id | num }}</span><span dir="auto">{{ r.package }}</span></td>
+        <td class="li-badge"><span class="badge {{ 'neutral' if r.status == 'pending_payment' else 'pending' }}">{{ 'منتظر تأیید' if r.can_approve else r.status_label }}</span></td>
+        <td class="li-wide">{{ r.gb | num }} گیگ</td>
+        <td>{% if r.users %}{{ r.users | num }} کاربر{% else %}نامحدود{% endif %}</td>
+        <td class="li-wide">{% if r.days %}{{ r.days | num }} روز{% else %}تا پایان اشتراک شما{% endif %}</td>
+        <td>{% if r.wished_name %}<bdi dir="ltr">{{ r.wished_name }}</bdi>{% elif not r.is_renewal %}خودکار{% endif %}</td>
+        <td class="li-wide">{% if r.created_at %}{{ r.created_at | date }}{% endif %}</td>
+        <td>{% if r.cost %}{{ r.cost | money }} تومان{% endif %}</td>
+        <td>{{ r.problem }}</td>
+        <td class="col-actions">
+          {% if r.can_approve or r.can_reject %}
+          {% call row_actions() %}
+            {% if r.can_approve %}
+            <form method="post" action="/resellers/child-requests/{{ r.id }}/approve" data-confirm="{% if r.cost %}{{ r.cost | money }} تومان از کیف پول شما کم می‌شود و برنمی‌گردد. تأیید شود؟{% elif r.is_renewal %}این تمدید انجام شود؟{% else %}زیرمجموعه ساخته و اطلاعات ورودش برای خریدار فرستاده شود؟{% endif %}" data-confirm-title="تأیید درخواست" data-confirm-label="تأیید">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="expected_amount" value="{{ r.cost }}" />
+              <button class="btn btn-sm" type="submit">{{ icon('check', 'btn-ico') }}تأیید</button>
+            </form>
+            {% endif %}
+            {% if r.can_reject %}
+            <form method="post" action="/resellers/child-requests/{{ r.id }}/reject" data-confirm="{% if r.can_approve and r.amount %}درخواست رد شود؟ {{ r.amount | money }} تومان به کیف پول خریدار در ربات شما برمی‌گردد.{% else %}درخواست رد شود؟ خریدار می‌تواند دوباره درخواست بدهد.{% endif %}" data-confirm-title="رد درخواست" data-confirm-danger="1" data-confirm-label="رد">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
+            </form>
+            {% endif %}
+          {% endcall %}
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('درخواست بازی نیست', 'applications', kind='done', hint='درخواست‌های ربات شما اینجا می‌آید.', colspan=12) }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ list_pager(pager, 'درخواست', 'صفحه‌بندی درخواست‌ها', '/resellers/child-requests?page=' ~ (pager.page - 1), '/resellers/child-requests?page=' ~ (pager.page + 1)) }}
+</div>
+{{ user_card_modals(return_page='child_requests') }}
+{% endblock %}

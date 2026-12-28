@@ -39,7 +39,7 @@ from app.services.principal_child_provisioning import Level2ProvisionRequest, pr
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_child_period import MAX_DAYS
 from app.services.representative_groups import GroupsChanged
-from app.services.representative_login import LINK_MINUTES, login_card, telegram_url
+from app.services.representative_login import LINK_MINUTES, login_card, login_lines, telegram_url
 from app.services.representative_rights import NOT_IN_PACKAGE, staff_may_create_children, staff_may_manage_children
 from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
 from app.services.representative_shares import ShareError
@@ -93,17 +93,14 @@ async def telegram_text(session: AsyncSession, staff: Mapping[str, Any], princip
 def _link_text(url: str) -> str:
     return (
         f"🔗 لینک اتصال تلگرام (تا {format_number(LINK_MINUTES)} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
-        "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
+        "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این پنل فروش در تلگرام می‌شود."
     )
 
 
 async def login_text(session: AsyncSession, staff: Mapping[str, Any], principal_id: int, username: str, password: str) -> str:
     """The login card: addresses, name, password and, until Telegram is connected, the link for it."""
     card = await login_card(session, staff, principal_id, (username, password))
-    lines = ["🔑 <b>اطلاعات ورود</b>", ""]
-    lines += [f"وب‌پنل: {html.escape(card.web_url)}"] if card.web_url else []
-    lines += [f"پاسارگارد: {html.escape(card.pg_url)}"] if card.pg_url else []
-    lines += [f"نام کاربری: <code>{html.escape(username)}</code>", f"رمز: <code>{html.escape(password)}</code>", "", KEEP_SAFE]
+    lines = ["🔑 <b>اطلاعات ورود</b>", "", *login_lines(card), "", KEEP_SAFE]
     return "\n".join([*lines, "", _link_text(card.telegram_url)] if card.telegram_url else lines)
 
 

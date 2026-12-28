@@ -54,6 +54,7 @@ class DeliveryGuideAudienceTests(unittest.IsolatedAsyncioTestCase):
         order.id = 11
         order.user_id = 7
         order.note = "reseller_app:3"
+        order.reseller_id = None
         order.__dict__["_reseller_app_creds"] = {
             "username": "r1",
             "password": "x",
