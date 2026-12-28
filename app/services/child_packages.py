@@ -161,6 +161,11 @@ async def offered_groups(session: AsyncSession, shop_id: int) -> list[PackageGro
     return [*groups, PackageGroup(None, others)] if others else groups
 
 
+async def shown_packages(session: AsyncSession, shop_id: int) -> list[ChildPackage]:
+    """The packages customers can find in the bot: on, and not hidden with their category."""
+    return [package for group in await offered_groups(session, shop_id) for package in group.packages]
+
+
 async def package_list(session: AsyncSession, staff: Mapping[str, Any] | None) -> PackageList:
     shop_id = int((await own_profile(session, staff)).user_id)
     rows = await session.execute(

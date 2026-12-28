@@ -78,14 +78,15 @@ class BuyerTests(BotSalesCase):
         inside = await self.package(PackageValues(name="الف", gb=5, users=5, price=1, category_id=category_id))
         await self.home()
         self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:none", "menu:home"])
-        async with self.Session() as session:
-            callback = MagicMock(data=f"resapply:cat:{category_id}", answer=AsyncMock())
-            await buyer.category(callback, session, self.parent.shop_id)
+        await self.tap(buyer.category, f"resapply:cat:{category_id}")
         self.assertEqual(list(self.buttons()), [f"resapply:plan:{inside}", buyer.HOME])
 
     async def test_the_whole_way_to_the_payment(self) -> None:
         with patch.object(buyer.kb, "any_checkout_method_enabled", return_value=True):
-            await self.tap(buyer.child_buy, f"resapply:buy:{self.offer}", state=self.state)
+            asked = await self.tap(buyer.child_buy, f"resapply:buy:{self.offer}", state=self.state)
+        question = asked.message.answer.await_args.args[0]
+        self.assertIn("پنل فروش", question)
+        self.assertNotRegex(question, "نمایندگی|پاسارگارد")
         self.assertEqual(await self.state.get_state(), ResellerApplyNameStates.name.state)
         await self.tap(buyer.name_chosen, f"{AUTO_PREFIX}{self.offer}", state=self.state)
         self.assertEqual(self.pay.await_args.kwargs["reseller_owner_id"], self.parent.shop_id)

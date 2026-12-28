@@ -24,7 +24,7 @@ def _item(package: ChildPackage, category_names: dict[int, str], holders: dict[i
         "id": package.id, "name": package.name, "description": package.description or "", "gigabytes": int(package.gb),
         "users": int(package.users), "days": int(package.duration_days), "price": int(package.price), "on": bool(package.is_active),
         "category_id": package.category_id or 0, "category": category_names.get(package.category_id or 0, ""),
-        "holders": holders.get(int(package.id), 0),
+        "holders": holders.get(int(package.id), 0), "sort": int(package.sort_order or 0),
     }
 
 

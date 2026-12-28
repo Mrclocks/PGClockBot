@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile
 from app.services.child_offers import misfits, place_refusal
-from app.services.child_packages import own_profile, packages_of
+from app.services.child_packages import own_profile, packages_of, shown_packages
 from app.services.child_sales_fields import AUTO_KEY, CHILD_SALES_DEFAULTS, SALES_FIELDS, SELL_KEY
 from app.services.child_terms import SalesTerms, terms_of
 from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE
@@ -119,7 +119,7 @@ async def _gap(
         return SUBSCRIPTION_STOPPED
     if not is_on:
         return IS_TURNED_OFF
-    packages = await packages_of(session, int(profile.user_id), active_only=True)
+    packages = await shown_packages(session, int(profile.user_id))
     if not packages:
         return NO_PACKAGE_ON
     if (refusal := await place_refusal(session, profile)) is not None:

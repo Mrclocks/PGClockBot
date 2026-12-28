@@ -16,7 +16,7 @@ const CHILD = {
 };
 const CHILD_REQUEST = { id: 31, name: HOSTILE, handle: "@a", plan: HOSTILE, renewal: false, gigabytes: 20, users: 0, days: 30, price: 5000, username: HOSTILE,
   state: "منتظر تأیید", problem: HOSTILE, cost: 700, created_at: null, can_approve: true, can_reject: true };
-const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
+const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0, sort: 4 };
 const PAGES = {
   store: { counts: { plans: 1, child_plans: 0, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
@@ -199,8 +199,8 @@ test("a package is saved whole, and what the window could not show is left out",
   type(env, "gb", "12");
   await submit(env, "staff-child-plan");
   assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/", ""), JSON.stringify(body)]), [
-    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, category: 0, groups: [1], permissions: ["plans"] })],
-    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"category":0}'],
+    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, sort: 4, category: 0, groups: [1], permissions: ["plans"] })],
+    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"sort":0,"category":0}'],
   ]);
 });
 
