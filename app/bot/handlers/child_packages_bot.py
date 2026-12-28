@@ -34,6 +34,7 @@ from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, page_o
 from app.bot.nav_inline import present_nav_panel
 from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER, zero_answer
 from app.bot.plan_catalog_entries import OPEN_CATEGORIES_PREFIX
+from app.bot.plans_audience_tabs import shop_plans_keyboard
 from app.bot.sub_representative_entries import PACKAGES_CALLBACK, PANEL_CALLBACK, SALES_CALLBACK
 from app.db.models import ChildPackage
 from app.services import child_packages as packages
@@ -192,7 +193,9 @@ def list_markup(page: Page[ChildPackage], *, may_sort: bool, can_turn_on: bool =
     if may_sort:
         rows.append([InlineKeyboardButton(text="🏷 دسته‌ها", callback_data=f"{OPEN_CATEGORIES_PREFIX}{AUDIENCE_CHILDREN}")])
     rows.append([kb.back_button(None, PANEL_CALLBACK)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    markup = InlineKeyboardMarkup(inline_keyboard=rows)
+    # Whoever may not open the customers' plans has no second list to switch to.
+    return shop_plans_keyboard(markup, PACKAGES_CALLBACK) if may_sort else markup
 
 
 def _price(package: ChildPackage) -> str:

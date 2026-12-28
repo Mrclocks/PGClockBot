@@ -296,6 +296,45 @@ class PackageTests(PagesCase):
             self.assertEqual((await self.call(member, "GET", PLANS)).status_code, 403)
             self.assertEqual((await self.call(member, "POST", PLANS, name="x", gb="1")).status_code, 403)
 
+    async def test_the_place_in_the_bot_is_saved_and_kept_when_a_form_does_not_ask_it(self) -> None:
+        package = await self.package(sort_order="7")
+        await self.call(self.parent, "POST", f"{PLANS}/{package}", name="الف", gb="5")
+        async with self.Session() as session:
+            self.assertEqual((await session.get(ChildPackage, package)).sort_order, 7)
+        for wrong in ("-1", "x", "100001"):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", f"{PLANS}/{package}", name="الف", gb="5", sort_order=wrong)))
+
+    async def test_chosen_packages_change_together_and_a_held_one_stays(self) -> None:
+        first, held = await self.package(), await self.package(name="دوم")
+        async with self.Session() as session:
+            sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "sub"))
+            sub.child_package_id = held
+            await session.commit()
+
+        async def states() -> dict[int, bool]:
+            async with self.Session() as session:
+                return {row.id: row.is_active for row in await session.scalars(select(ChildPackage))}
+
+        both = {"ids": [str(first), str(held)]}
+        self.assertIn("err=", self.said(await self.call(self.stranger, "POST", f"{PLANS}/bulk-action", action="toggle", **both)))
+        self.assertEqual((await self.call(self.child, "POST", f"{PLANS}/bulk-action", action="toggle", **both)).status_code, 403)
+        self.assertEqual(await states(), {first: True, held: True})
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", action="toggle", **both)))
+        self.assertEqual(await states(), {first: False, held: False})
+        said = self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", action="delete", **both))
+        self.assertIn("۱ پلن حذف شد · ۱ پلن نه", said)
+        self.assertEqual(await states(), {held: False})
+        for form in ({"action": "drop", **both}, {"action": "delete"}):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", **form)))
+
+    async def test_it_is_a_tab_of_the_plans_only_for_whoever_may_open_them(self) -> None:
+        self.assertNotIn("plans-kinds", (await self.call(self.parent, "GET", PLANS)).text)
+        staff = await self.staff(self.parent)
+        with patch.object(self, "staff", AsyncMock(return_value=staff | {"permissions": ["dashboard", "plans"]})):
+            page = (await self.call(self.parent, "GET", PLANS)).text
+        self.assertIn(f'<a href="{PLANS}" class="active" aria-current="page">', page)
+        self.assertIn('href="/plans?tab=packs"', page)
+
     async def test_a_sub_representative_is_made_with_a_package_and_renewed(self) -> None:
         package = await self.package()
         self.assertIn(f'<option value="{package}">', (await self.call(self.parent, "GET", "/resellers/children/new")).text)

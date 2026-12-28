@@ -29,6 +29,7 @@ from app.services.nav_areas import (
 )
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.settings_hub import with_version
+from app.services.representative_rights import staff_may_manage_children
 from app.services.store_state import sells_to_resellers, store_values, with_values
 from app.services.tools_nav import tool_sections
 from app.services.updates import local_version, peek_update_cache
@@ -61,7 +62,8 @@ def register_nav_pages(app: FastAPI, *, render: Callable, require_staff: Callabl
     ) -> HTMLResponse:
         nav = nav_for_request(request, staff)
         hub = store_sections(
-            nav.areas, marketing_store_sections(marketing_sections(staff)), reseller_plans=sells_to_resellers(staff)
+            nav.areas, marketing_store_sections(marketing_sections(staff)),
+            reseller_plans=sells_to_resellers(staff), child_plans=staff_may_manage_children(staff),
         )
         if not hub:
             raise HTTPException(status_code=403, detail="دسترسی به فروشگاه ندارید")

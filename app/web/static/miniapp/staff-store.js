@@ -40,6 +40,7 @@
     const has = (key) => Object.prototype.hasOwnProperty.call(counts, key);
     const html = listHtml("چیزی که می‌فروشید", [
       has("plans") && pageRow("پلن‌ها", "plans", "plans", { value: onWord(counts.plans) }),
+      has("child_plans") && rowHtml({ title: "پلن زیرمجموعه", tile: "users", action: "staff-child-plans", value: onWord(counts.child_plans) }),
     ]) + listHtml("پیام و تخفیف", [
       broadcast && pageRow("پیام گروهی", "megaphone", "broadcasts"),
       has("discounts") && pageRow("تخفیف‌ها", "discounts", "discounts", { value: onWord(counts.discounts) }),

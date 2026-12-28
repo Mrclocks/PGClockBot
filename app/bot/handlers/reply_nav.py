@@ -20,9 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
+from app.bot.form_wizard import BotContext
 from app.bot.handlers.cardpay_pay import pay_cardpay_cb
+from app.bot.handlers.reseller_reps import child_manager
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
+from app.bot.plans_audience_tabs import SHOP_PLANS_CALLBACK, shop_plans_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.soft_callback import SoftCallback as _SoftCallback
@@ -1387,6 +1390,8 @@ async def open_reseller_plans_hub(
     combined = InlineKeyboardMarkup(
         inline_keyboard=hub_rows + [list(r) for r in list_kb.inline_keyboard]
     )
+    if await child_manager(session, BotContext(db_user, is_reseller_bot, reseller_owner_id)):
+        combined = shop_plans_keyboard(combined, SHOP_PLANS_CALLBACK)
     await present_nav_panel(
         message,
         text=f"{hub_text}\n\n📦 <b>لیست</b>\n{list_body}",

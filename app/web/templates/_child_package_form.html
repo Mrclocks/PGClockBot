@@ -12,20 +12,25 @@
     <label class="form-field">نام پلن
       <input name="name" required maxlength="128" placeholder="نقره‌ای" value="{{ package.name if package else '' }}" />
     </label>
-    {% if can_sort or categories %}{{ plan_category_field(categories, tones, selected=category_id, field_id='child-package-category', style_options=category_style_options if can_sort else [], audience='children') }}{% endif %}
     <label class="form-field">قیمت
       <span class="ds-unit"><input name="price" type="number" data-money min="0" inputmode="numeric" dir="ltr" value="{{ package.price if package else 0 }}" /><span class="ds-unit-label">تومان</span></span>
     </label>
+    <div class="form-field">
+      <span class="ds-label-text" id="child-package-days-label">مدت</span>
+      <div class="ds-chips" role="radiogroup" aria-labelledby="child-package-days-label" data-ds-choice data-ds-target="#child-package-days" data-ds-other-field="#child-package-days-other">
+        {% for days in (30, 90, 180) %}<button type="button" role="radio" data-value="{{ days }}">{{ days | num }} روز</button>{% endfor %}
+        <button type="button" role="radio" data-value="0">با پلن شما</button>
+        <button type="button" role="radio" data-ds-other>دلخواه</button>
+      </div>
+      <span class="ds-unit" id="child-package-days-other" hidden><input name="duration_days" id="child-package-days" type="number" required min="0" max="3650" inputmode="numeric" dir="ltr" value="{{ package.duration_days if package else 30 }}" aria-label="مدت (روز)" /><span class="ds-unit-label">روز</span></span>
+      <small class="muted">«با پلن شما»: تا پایان اشتراک خودتان.</small>
+    </div>
     <div class="ds-grid-2">
       <label class="form-field"><span class="ds-label-row"><span class="ds-label-text">حجم</span></span>
         <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" value="{{ package.gb if package else '' }}" /><span class="ds-unit-label">گیگ</span></span>
       </label>
       {{ ds_unlimited('تعداد کاربر', 'users', 'child-package-users', 'کاربر', value=package.users if package else 0) }}
     </div>
-    <label class="form-field">مدت
-      <span class="ds-unit"><input name="duration_days" type="number" min="0" max="3650" inputmode="numeric" dir="ltr" value="{{ package.duration_days if package else 30 }}" /><span class="ds-unit-label">روز</span></span>
-      <small class="muted">۰ یعنی تا پایان اشتراک خود شما.</small>
-    </label>
   {% endcall %}
   {% if choices.groups.is_choosable %}
   {% call ds_sec('گروه‌ها') %}
@@ -39,9 +44,15 @@
     {{ ds_perm_groups(choices.permissions.groups, checked_keys=choices.permissions.chosen) }}
   {% endcall %}
   {% endif %}
-  {% call ds_sec('توضیح', fold='زیر نام پلن در ربات') %}
+  {% call ds_sec('نمایش در ربات', fold='دسته، توضیح و ترتیب') %}
+    {% if can_sort or categories %}{{ plan_category_field(categories, tones, selected=category_id, field_id='child-package-category', style_options=category_style_options if can_sort else [], audience='children') }}{% endif %}
     <label class="form-field">توضیح
       <textarea name="description" rows="2" maxlength="255">{{ (package.description or '') if package else '' }}</textarea>
+      <small class="muted">زیر نام پلن در ربات دیده می‌شود.</small>
+    </label>
+    <label class="form-field">ترتیب نمایش
+      <input name="sort_order" type="number" min="0" max="100000" inputmode="numeric" dir="ltr" value="{{ package.sort_order if package else 0 }}" />
+      <small class="muted">عدد کمتر، بالاتر</small>
     </label>
   {% endcall %}
   {{ ds_foot('ذخیرهٔ پلن') }}
