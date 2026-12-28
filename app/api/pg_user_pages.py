@@ -47,7 +47,8 @@ from app.services.pg_quota import (
     PgQuotaError,
     assert_can_mutate_owned_users,
 )
-from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
+from app.services.pg_user_ending import ENDING_DAYS
+from app.services.pg_user_list import ENDING, PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
 from app.services.pg_user_owner import may_change_owner
 from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.pg_user_renewal import renew_pg_user
@@ -189,7 +190,9 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 q=query.q,
                 pager=shown.pager,
                 sort=query.sort,
-                sort_href=query.sort_href,
+                # The users that end soon are listed by their end date alone.
+                sort_href=None if query.status == ENDING else query.sort_href,
+                ending_days=ENDING_DAYS,
                 page_href=query.href,
                 flash_err=err or (load_err if shown.users else None),
                 load_err=load_err,

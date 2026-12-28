@@ -23,7 +23,7 @@ data-modal-open="modal-pg-user-edit"
 {#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
    ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
 {% macro server_sort(code, label, direction, order) -%}
-{%- if sort_href is defined -%}
+{%- if sort_href -%}
 data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == code %}aria-sort="{{ direction }}" {% endif %}
 {%- endif -%}
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
@@ -60,7 +60,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% if load_err and not users %}
   {{ load_failed(load_err, query.href()) }}
   {% elif not users %}
-  {{ empty_state(noun ~ 'ی با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز ' ~ noun ~ 'ی نیست.', 'users', undo_label=('نمایش همه' if (query.q or query.status or query.is_narrowed) else none), undo_href='/pg/users') }}
+  {{ empty_state(noun ~ 'ی نیست که تا ' ~ (ending_days | fa) ~ ' روز دیگر تمام شود.' if query.status == 'ending' and not (query.q or query.is_narrowed) else noun ~ 'ی با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز ' ~ noun ~ 'ی نیست.', 'users', undo_label=('نمایش همه' if (query.q or query.status or query.is_narrowed) else none), undo_href='/pg/users') }}
   {% else %}
   {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}
   {{ table_bulk_bar('/pg/users/bulk-action', [
@@ -127,7 +127,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% endif %}
         </td>
         <td class="mono reseller-quota-cell li-sub" data-sort-value="{{ u.get('used_traffic') if u.get('used_traffic') is not none else '' }}">
-          {% if by_name %}{% if customer.count_text %}<span class="li-only">{{ customer.count_text }}</span>{% endif %}<bdi class="li-only" dir="ltr">{{ u.get('username') }}</bdi>{% endif %}
+          {% if by_name %}{% if customer.count_text %}<span class="li-only">{{ customer.count_text }}</span>{% endif %}<span class="li-only"><bdi dir="ltr">{{ u.get('username') }}</bdi></span>{% endif %}
           <span class="byte-size reseller-quota-line">
           {% if u.get('data_limit') %}
             {{ (u.get('used_traffic') or 0) | bytes_ratio(u.get('data_limit')) }}
@@ -162,6 +162,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         {% endif %}
         <td class="col-actions">
           {% call row_actions() %}
+            {% if can_modify and uid and u.get('_can_renew') %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-renew"
+              data-modal-load="/pg/users/{{ uid }}/renew" data-modal-load-target="modal-pg-user-renew-body">{{ icon('refresh', 'btn-ico') }}تمدید</button>
+            {% endif %}
             {% if uid %}
             <button type="button" class="btn btn-ghost btn-sm"
               data-modal-open="modal-pg-user-link"
@@ -170,7 +174,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-sub="{{ sub }}">{{ icon('external', 'btn-ico') }}لینک</button>
             {% endif %}
             {% if can_modify and uid %}
-            <button type="button" class="btn btn-ghost btn-sm" {{ edit_opener(u, uid, gids) }}>{{ icon('edit', 'btn-ico') }}تمدید و ویرایش</button>
+            <button type="button" class="btn btn-ghost btn-sm" {{ edit_opener(u, uid, gids) }}>{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
             {% if uid and (u.get('username') or '') | trim | lower in linkable %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-customer"
@@ -345,12 +349,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 {% if can_see_devices %}{{ ds_fragment_modal('modal-pg-user-devices', 'device', 'دستگاه‌ها') }}{% endif %}
 {{ ds_fragment_modal('modal-pg-user-filter', 'sliders', 'فیلتر ' ~ ('اشتراک‌ها' if in_shop else 'کاربران')) }}
 {% if can_modify %}
+{{ ds_fragment_modal('modal-pg-user-renew', 'refresh', 'تمدید ' ~ noun, tone='brand') }}
 <div class="ui-modal ds" id="modal-pg-user-edit" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="pg-user-edit-title">
     <div class="ui-modal-head ds-head">
       <div class="ds-head-row">
-        {{ modal_title('users', 'تمدید و ویرایش', tone='brand', heading_id='pg-user-edit-title') }}
+        {{ modal_title('users', 'ویرایش ' ~ noun, tone='brand', heading_id='pg-user-edit-title') }}
         <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
@@ -382,7 +387,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         </label>
       </div>
       {% if can_reset %}
-      <div class="ds-rows">{{ ds_switch('reset_usage', 'صفر کردن مصرف', 'برای تمدید روشن کنید' ~ ('؛ ' ~ payg_rates.reset_note if payg_rates and payg_rates.reset_note else ''), id='pg-edit-reset') }}</div>
+      <div class="ds-rows">{{ ds_switch('reset_usage', 'صفر کردن مصرف', payg_rates.reset_note if payg_rates and payg_rates.reset_note else '', id='pg-edit-reset') }}</div>
       {% endif %}
       <label class="form-field">سقف دستگاه (HWID)
         <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً ۲" inputmode="numeric" />

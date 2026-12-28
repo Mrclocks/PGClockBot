@@ -252,6 +252,31 @@ async def edit_pg_user(
     change = await _read_change(session, client, staff, current, form, group_ids=group_ids, now_ts=now_ts)
     if not edits_something(change.payload):
         return PgUserSaved(username, user_id, is_changed=False)
+    return await _write_change(session, client, staff, current, change, now_ts=now_ts)
+
+
+async def save_quota(
+    session: AsyncSession, client: Any, staff: dict, current: Mapping[str, Any], quota: QuotaEdit, *, now_ts: int
+) -> PgUserSaved:
+    """Give ``current`` a new volume and end date and leave the rest, under the same limits and charges as an edit."""
+    if not staff_user_actions(staff)["update"]:
+        raise ValueError(EDIT_DENIED)
+    await assert_provision_modify(
+        session, staff, data_limit=quota.data_limit, expire_ts=quota.expire_ts,
+        data_limit_changed=quota.data_limit_changed, expire_changed=quota.expire_changed,
+    )
+    payload = build_user_modify_payload(
+        data_limit=quota.data_limit, expire_ts=quota.expire_ts, status=str(current.get("status") or "") or None
+    )
+    return await _write_change(session, client, staff, current, _UserChange(quota, None, payload), now_ts=now_ts)
+
+
+async def _write_change(
+    session: AsyncSession, client: Any, staff: dict, current: Mapping[str, Any], change: _UserChange, *, now_ts: int
+) -> PgUserSaved:
+    """Hold, charge, write, settle."""
+    user_id = int(current["id"])
+    username = str(current.get("username") or user_id)
     quota, hold, charges = change.quota, None, []
     try:
         if quota.data_limit is not None:

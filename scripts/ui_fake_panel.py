@@ -50,7 +50,7 @@ def _user(number: int, admin: str, name: str, status: str, used: int, limit: int
 
 # Subscriptions of the representatives: one of a bot customer, the others made straight on the panel.
 SHOP_USERS = [
-    _user(901, "shop_fixed", "ali_home", "active", 12, 30, 18),
+    _user(901, "shop_fixed", "ali_home", "active", 12, 30, 5),
     _user(902, "shop_fixed", "a_very_long_subscription_name_for_a_small_phone_2026", "limited", 50, 50, 6),
     _user(903, "shop_fixed", "reza.office", "expired", 8, 20, -3),
     _user(904, "shop_fixed", "sara-tv", "disabled", 0, 0, None),
@@ -60,34 +60,36 @@ SHOP_USERS = [
 OWNER_USERS = [_user(921, "ui-regression", "clk_8f3a2", "active", 4, 40, 12), *SHOP_USERS]
 
 
-def _users_answer(users: list[dict[str, object]], path: str) -> tuple[int, object] | None:
+def _users_answer(users: list[dict[str, object]], path: str, status: str = "") -> tuple[int, object] | None:
     if path == "/api/users":
+        users = [user for user in users if status in ("", user["status"])]
         return 200, {"users": users, "total": len(users)}
     if path.startswith("/api/user/by-id/"):
         return next(((200, user) for user in users if path.endswith(f"/{user['id']}")), None)
     return None
 
 
-def _shop_answer(admin: str, path: str) -> tuple[int, object] | None:
+def _shop_answer(admin: str, path: str, status: str) -> tuple[int, object] | None:
     """What a representative's own panel account reads: itself and its own users."""
     if path == "/api/admin":
         return 200, next(row for row in SHOP_ADMINS if row["username"] == admin)
-    return _users_answer([user for user in SHOP_USERS if user["admin"] == {"username": admin}], path)
+    return _users_answer([user for user in SHOP_USERS if user["admin"] == {"username": admin}], path, status)
 
 
 class Handler(BaseHTTPRequestHandler):
     def _answer(self) -> None:
         sent = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
+        asked = parse_qs(query).get("status", [""])[0]
         status, body = ANSWERS.get((self.command, path), NOT_FOUND)
         shops = {str(row["username"]) for row in SHOP_ADMINS}
         bearer = (self.headers.get("authorization") or "").removeprefix("Bearer ")
         if path == "/api/admin/token" and (name := parse_qs(sent).get("username", [""])[0]) in shops:
             body = {"access_token": TOKEN_PREFIX + name, "token_type": "bearer"}
         elif bearer.startswith(TOKEN_PREFIX):
-            status, body = (self.command == "GET" and _shop_answer(bearer.removeprefix(TOKEN_PREFIX), path)) or (status, body)
+            status, body = (self.command == "GET" and _shop_answer(bearer.removeprefix(TOKEN_PREFIX), path, asked)) or (status, body)
         elif self.command == "GET":
-            status, body = _users_answer(OWNER_USERS, path) or (status, body)
+            status, body = _users_answer(OWNER_USERS, path, asked) or (status, body)
         payload = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("content-type", "application/json")

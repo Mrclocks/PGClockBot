@@ -48,7 +48,7 @@ class PgUserRenewed:
         return f"{name} ویرایش شد{charged}" if self.saved.is_changed else f"{name}: چیزی تغییر نکرد"
 
 
-async def _reset_usage(
+async def reset_after_edit(
     session: AsyncSession, client: Any, staff: dict, user_id: int, *, limit_before: int
 ) -> tuple[list[ResellerCharge], str]:
     """Put the usage back to zero; returns what it cost and the safe words of a refusal, ``""`` when it is done."""
@@ -79,7 +79,7 @@ async def renew_pg_user(
     saved = await edit_pg_user(session, client, staff, current, form, group_ids=group_ids)
     if not wants_reset:
         return PgUserRenewed(saved)
-    charges, error = await _reset_usage(
+    charges, error = await reset_after_edit(
         session, client, staff, int(current["id"]), limit_before=int(current.get("data_limit") or 0)
     )
     return PgUserRenewed(saved, is_reset=not error, reset_charges=tuple(charges), reset_error=error)
