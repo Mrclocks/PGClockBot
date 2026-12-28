@@ -35,7 +35,7 @@ from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
-from app.services.bot_setting_values import parse_bounded_int
+from app.services.numbers import parse_bounded_int
 from app.services.numbers import to_fa_digits
 from app.services.user_errors import domain_error_text
 

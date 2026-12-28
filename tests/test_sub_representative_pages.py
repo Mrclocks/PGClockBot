@@ -327,17 +327,6 @@ class OwnerTests(PagesCase):
         self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
         self.assertNotIn("secret", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))
 
-    async def test_the_edit_form_carries_the_switch_only_where_it_can_be_on(self) -> None:
-        for member, shown in ((self.parent, True), (self.child, False)):
-            page = await self.call(None, "GET", f"/resellers/{member.shop_id}/edit?fragment=1")
-            self.assertEqual(page.status_code, 200)
-            self.assertEqual('name="can_create_children"' in page.text, shown)
-        async with self.Session() as session:
-            (await session.get(ResellerProfile, self.parent.profile_id)).billing_mode = "payg"
-            await session.commit()
-        page = await self.call(None, "GET", f"/resellers/{self.parent.shop_id}/edit?fragment=1")
-        self.assertNotIn('name="can_create_children"', page.text)
-
 
 class OwnShareTests(PagesCase):
     async def test_a_sub_representative_sees_its_share_and_no_purchase(self) -> None:

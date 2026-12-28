@@ -33,7 +33,7 @@ from app.services.payg_reconcile import sweep_stale_pending
 from app.services.principal_child_provisioning import ChildProvisionError, Level2ProvisionRequest, provision_level2_child
 from app.services.principal_l2_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import finish_pending_children
-from app.services.representative_rights import children_switch_state, set_may_create_children, staff_may_create_children
+from app.services.representative_rights import staff_may_create_children
 from app.services.representative_shares import ShareError, total_of
 from tests.representative_family import Member, add_member
 from tests.test_representative_creation import REFUSED, TIMEOUT, CreationCase
@@ -252,12 +252,6 @@ class WhoMayTests(PrepaidCase):
             with self.subTest(values=values):
                 await self.plan(**values)
                 self.assertEqual(staff_may_create_children(await self.staff(self.parent)), allowed)
-                async with self.Session() as session:
-                    profile = await session.get(ResellerProfile, self.parent.profile_id)
-                    self.assertEqual(await children_switch_state(session, profile), True if allowed else None)
-                    if not allowed:
-                        with self.assertRaises(ValueError):
-                            await set_may_create_children(session, profile.id, allow=True, actor_is_owner=True)
 
     async def test_without_a_price_only_the_owner_adds_volume(self) -> None:
         pid = (await self.make(50)).principal.id

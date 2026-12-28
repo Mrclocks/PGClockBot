@@ -32,7 +32,6 @@ from app.services.pg_admin_visibility import (
 from app.services.package_fit import assert_not_a_shops_package_change
 from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.pg_role_ceiling import roles_within_creator
-from app.services.new_shop_children import choice_from_form
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_closing import handed_over_note
 from app.services.redact import user_safe_error
@@ -284,7 +283,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 note=note or "auto reseller from create admin",
                 web_permissions=reseller_perms,
                 share_pg_panel_url=share_pg,
-                may_create_children=choice_from_form(form, staff),
             )
             if werr:
                 return RedirectResponse(
@@ -566,7 +564,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             plan_id=int(plan_raw),
             note=note,
             confirm_mode_change=bool(form.get("confirm_billing_mode_change")),
-            may_create_children=choice_from_form(form, staff),
         )
         if err:
             return RedirectResponse(f"/pg/admins?err={_q(err)}", status_code=303)
@@ -611,7 +608,6 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
             plan_id=int(plan_raw),
             password=web_password,
             note=note,
-            may_create_children=choice_from_form(form, staff),
         )
         if err:
             return RedirectResponse(f"/pg/admins?err={_q(err)}", status_code=303)

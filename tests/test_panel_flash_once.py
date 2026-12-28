@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from tests.test_billing_pages_design import OWNER, SHOP, L1, page
 from app.services.cashback_rules import CashbackSettings
+from app.services.representative_rights import CreationState
 
 
 class PageFlashOnceTests(unittest.TestCase):
@@ -53,7 +54,7 @@ class PageFlashOnceTests(unittest.TestCase):
             flash_ok="ذخیره شد",
             children=[],
             q="",
-            may_create=False,
+            creation=CreationState(0, 0, "پلن شما زیرمجموعه ندارد"),
             package=None,
         )
         self.assertEqual(html.count('<div class="flash ok">'), 1)

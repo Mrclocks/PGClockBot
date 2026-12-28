@@ -2070,7 +2070,6 @@ def admin_reseller_actions(
     has_shop_services: bool = False,
     color_tag: str | None = None,
     oversell: bool | None = None,
-    children: bool | None = None,
     pg_access: bool = False,
     child_principal_id: int | None = None,
     own_prices: bool = False,
@@ -2080,7 +2079,6 @@ def admin_reseller_actions(
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
     ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
-    ``children`` is the switch for creating sub-representatives; None hides it as well.
     ``pg_access`` shows the door to the PasarGuard switches, for one that has a PasarGuard admin.
     ``child_principal_id`` marks a sub-representative and opens its volume screen.
     ``own_prices`` opens the PAYG prices the owner may set for this shop alone.
@@ -2140,11 +2138,6 @@ def admin_reseller_actions(
                 )
             ]
         )
-    if children is not None:
-        rows.append([InlineKeyboardButton(
-            text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}",
-            callback_data=f"adm:resellers:kids:{user_id}",
-        )])
     if child_principal_id is not None:
         rows.append([InlineKeyboardButton(
             text="📦 حجم، کاربر و گروه زیرنماینده", callback_data=f"{CHILD_VOLUME_PREFIX}:view:{int(child_principal_id)}"

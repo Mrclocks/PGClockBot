@@ -16,14 +16,14 @@ SWITCH = re.compile(r'name="(limit_to_groups|allow_pg_panel_access|pg_login_allo
 
 def pg_fields(**values: object) -> str:
     source = """{% from "_reseller_plan_pg_fields.html" import reseller_plan_pg_fields %}
-    {{ reseller_plan_pg_fields('x', [{'id': 1, 'name': '<b>VIP</b>'}], [], 'hint', 'payg', children_right=true, plan=plan, group_ids=ids) }}"""
+    {{ reseller_plan_pg_fields('x', [{'id': 1, 'name': '<b>VIP</b>'}], [], 'hint', 'payg', plan=plan, group_ids=ids) }}"""
     return templates.env.from_string(source).render(**values)
 
 
 class PasarGuardFieldTests(unittest.TestCase):
     def test_creating_and_editing_a_plan_ask_the_same_things_in_the_same_order(self) -> None:
         saved = SimpleNamespace(pg_role_id=None, billing_mode="fixed", limit_to_groups=False, allow_pg_panel_access=False,
-                                pg_login_allowed=True, share_pg_panel_url=False, can_create_children=True)
+                                pg_login_allowed=True, share_pg_panel_url=False, can_create_children=True, max_children=3)
         create, edit = pg_fields(plan=None, ids=()), pg_fields(plan=saved, ids=("1",))
         self.assertEqual(len(SWITCH.findall(create)), 5)
         self.assertEqual(SWITCH.findall(create), SWITCH.findall(edit))
@@ -31,7 +31,7 @@ class PasarGuardFieldTests(unittest.TestCase):
 
     def test_the_edit_page_keeps_the_saved_choices(self) -> None:
         saved = SimpleNamespace(pg_role_id=9, billing_mode="payg", limit_to_groups=False, allow_pg_panel_access=False,
-                                pg_login_allowed=True, share_pg_panel_url=False, can_create_children=False)
+                                pg_login_allowed=True, share_pg_panel_url=False, can_create_children=False, max_children=0)
         html = pg_fields(plan=saved, ids=("1",))
         switched_on = {name for name in SWITCH.findall(html)
                        if re.search(rf'<input(?=[^>]*name="{name}")(?=[^>]*\bchecked\b)[^>]*>', html)}

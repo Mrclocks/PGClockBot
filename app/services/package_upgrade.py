@@ -34,6 +34,7 @@ from app.services.pg_admin_subscription import (
     _assert_owner_capacity_budget,
     _claim_renewal,
     _move_profile_to_plan,
+    put_profile_back,
     _push_capacity,
     _RenewRefused,
     _RenewSnapshot,
@@ -127,9 +128,9 @@ async def raise_in_period(
     await mark_order_applied(session, order_id)
     snapshot = _RenewSnapshot.of(sub)
     _raise_base(sub, target, amount)
-    old_plan = await _move_profile_to_plan(session, uname, int(target.id))
+    before_move = await _move_profile_to_plan(session, uname, int(target.id))
     change = await record_change(
-        session, sub, from_plan_id=old_plan or snapshot.plan_id, target=target, way=WAY_DIFFERENCE, amount=amount,
+        session, sub, from_plan_id=before_move.plan_id if before_move else snapshot.plan_id, target=target, way=WAY_DIFFERENCE, amount=amount,
     )
     await session.commit()
 
@@ -138,8 +139,7 @@ async def raise_in_period(
     try:
         await _push_capacity(session, sub, warnings, lifted=lifted, added=added)
     except _RenewRefused:
-        if old_plan is not None:
-            await _move_profile_to_plan(session, uname, old_plan)
+        await put_profile_back(session, uname, before_move)
         await undo_change(session, change)
         await unmark_order_applied(session, order_id)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)

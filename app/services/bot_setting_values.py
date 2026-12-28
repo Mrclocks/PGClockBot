@@ -24,7 +24,7 @@ from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
-from app.services.numbers import normalize_number_text, to_fa_digits
+from app.services.numbers import parse_bounded_int, to_fa_digits
 from app.services.payment_providers import cardpay
 from app.services.service_import_config import (
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
@@ -175,20 +175,6 @@ def number_range_hint(key: str) -> str:
     low, high = NUMBER_BOUNDS[key]
     hint = f"یک عدد صحیح بین {low} و {high} بفرستید"
     return hint + (f" یا «{UNLIMITED_LABEL}»." if key in NUMBER_UNLIMITED_VALUES else ".")
-
-
-def parse_bounded_int(raw: str, low: int, high: int) -> int:
-    """Whole number in ``[low, high]``; rejects decimals, NaN, infinity, exponents and out-of-range values."""
-    text = normalize_number_text(raw)
-    if not text or text in {".", "-", "+"} or any(ch in text for ch in ".eE"):
-        raise ValueError("not an integer")
-    try:
-        value = int(text)
-    except ValueError:
-        raise ValueError("not an integer") from None
-    if value < low or value > high:
-        raise ValueError("out of range")
-    return value
 
 
 def parse_number_setting(key: str, text: str) -> str:

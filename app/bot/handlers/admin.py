@@ -63,7 +63,6 @@ from app.services.redact import user_safe_error
 from app.services.undelivered_orders import assert_outcome_known, deliver_or_report
 from app.services.subscription_lookup import link_token
 from app.services.representative_desk import sub_representative_links
-from app.services.representative_rights import children_switch_state
 from app.services.owner_package_change import may_have_package
 from app.services.shop_payg_prices import FirstPrices, may_have_prices
 from app.services.reseller_plan_payg import is_payg_plan
@@ -2391,7 +2390,6 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         has_shop_services=int(shop_svc_count) > 0,
         color_tag=effective_color_tag(user),
         oversell=_oversell_button_state(profile),
-        children=await children_switch_state(session, profile),
         pg_access=bool(profile and (profile.pg_admin_username or "").strip()),
         child_principal_id=child.principal_id if child else None,
         own_prices=profile is not None and may_have_prices(profile),

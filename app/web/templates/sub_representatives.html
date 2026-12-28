@@ -16,15 +16,15 @@
 {% block title %}نمایندگان من{% endblock %}
 {% block content %}
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'نمایندگان من') %}
-  {%- if slot == 'primary' and may_create %}
+  {%- if slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن نماینده') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 
-{% if not may_create %}
-<div class="flash warn">اجازهٔ ساخت نمایندهٔ تازه ندارید.</div>
+{% if creation.refusal %}
+<div class="flash warn">{{ creation.refusal }}</div>
 {% endif %}
 
 {% if package %}
@@ -35,6 +35,10 @@
       <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
     <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>{{ 'از کیف پول شما پرداخت شده' if is_prepaid and not package.total.gb else 'این مقدار از سقف خود شما کم شده است' }}</small></span>
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
+    {% if creation.limit %}
+    <li><span class="bc-line-copy"><strong>تعداد زیرمجموعه</strong></span>
+      <span class="bc-line-value">{{ creation.made | num }} از {{ creation.limit | num }}</span></li>
+    {% endif %}
     {% if package.total.gb %}
     <li><span class="bc-line-copy"><strong>سقف خود شما</strong></span>
       <span class="bc-line-value">{{ (package.total.gb - package.passed_on.gb) | num }} گیگ{% if package.total.users %} · {{ (package.total.users - package.passed_on.users) | num }} کاربر{% endif %}</span></li>
@@ -106,7 +110,7 @@
   {% if pager %}{{ list_pager(pager, 'نماینده', 'صفحه‌بندی نمایندگان', list_href({'page': pager.page - 1}), list_href({'page': pager.page + 1})) }}{% endif %}
 </div>
 
-{% if may_create %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن نماینده', tone='brand') }}{% endif %}
+{% if not creation.refusal %}{{ ds_fragment_modal('modal-sub-rep-create', 'resellers', 'افزودن نماینده', tone='brand') }}{% endif %}
 {{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت نماینده', tone='brand') }}
 {{ ds_fragment_modal('modal-sub-rep-tag', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

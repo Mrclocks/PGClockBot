@@ -29,7 +29,6 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
 from app.services.representative_permissions import permission_groups_of
 from app.services.representative_role_follow import follow_family_now
-from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
 from app.services.shop_closing import assert_may_close, handed_over_note, with_note
@@ -208,7 +207,6 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
             "perm_groups": permission_groups_of(profile),
-            "children_switch": await children_switch_state(session, profile) if is_explicit_owner_staff(staff) else None,
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
             if is_payg(profile)
             else None,
@@ -448,11 +446,6 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
         _resync_menu_if_miniapp_changed(profile, miniapp_before)
         if new_pg_role_id is not None:
             await follow_family_now(session, get_pg(), profile.pg_admin_username)
-        if form.get("children_switch_shown") and await children_switch_state(session, profile) is not None:
-            await set_may_create_children(
-                session, int(profile.id), allow=bool(form.get("can_create_children")),
-                actor_is_owner=is_explicit_owner_staff(staff),
-            )
         access_warning = await apply_access_after_save(session, profile, target=pg_access_target)
         if access_warning:
             return _redirect_reseller_edit(user_id, err=access_warning)

@@ -18,14 +18,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import BILLING_MODE_FIXED, GB, is_payg
-from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, LiveLimits, hand_added_in, live_limits_of, with_added
-from app.services.new_shop_children import package_lets_children
+from app.services.package_children import package_children_limit, package_lets_children
 from app.services.package_changes import ScheduledTerms, open_change
 from app.services.package_fit import FamilyNeed, family_blocker, read_family_need
 from app.services.package_offers import (
@@ -60,7 +58,6 @@ from app.services.pg_admin_subscription import (
     renew_subscription,
 )
 from app.services.pg_quota import _as_int
-from app.services.representative_rights import grant_with_package
 from app.services.representative_shares import Share
 from app.services.representative_plan_settings import (
     CHANGE_OFF,
@@ -136,6 +133,10 @@ class PackageChoice:
     @property
     def lets_children(self) -> bool:
         return package_lets_children(self.plan)
+
+    @property
+    def children_limit(self) -> int:
+        return package_children_limit(self.plan)
 
 
 @dataclass(slots=True)
@@ -540,14 +541,7 @@ async def finish_package_change(
     session: AsyncSession, *, owner: BotUser, profile_id: int, target: ResellerPlan, changed: bool, result: dict,
     notify_owner: bool = True,
 ) -> dict:
-    """What follows a paid and applied change: the right of the new package, and the owner's report."""
-    if changed and package_lets_children(target):
-        try:
-            await grant_with_package(session, profile_id)
-        except SQLAlchemyError:
-            # The renewal is paid and applied; the owner can still turn this on for the shop.
-            logger.exception("sub-representative right not granted profile=%s plan=%s", profile_id, target.id)
-            await rollback_quiet(session)
+    """What follows a paid and applied change: the owner's report."""
     out = {**result, "plan_name": target.name, "changed": changed}
     if not notify_owner:
         return out

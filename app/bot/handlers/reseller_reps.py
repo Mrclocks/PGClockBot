@@ -30,9 +30,8 @@ from app.services.principal_child_provisioning import Level2ProvisionRequest, pr
 from app.services.prepaid_shares import PrepaidOffer
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_child_period import MAX_DAYS
-from app.services.representative_creation import SWITCH_OFF
 from app.services.representative_groups import GroupsChanged
-from app.services.representative_rights import staff_may_create_children, staff_may_manage_children
+from app.services.representative_rights import NOT_IN_PACKAGE, staff_may_create_children, staff_may_manage_children
 from app.services.representative_share_changes import MAX_GB, MAX_USERS, Room
 from app.services.representative_shares import ShareError
 from app.services.representative_unification import shop_owner_staff
@@ -324,6 +323,10 @@ async def start_add_representative(
     """Shop hub entry «افزودن نماینده»."""
     staff = await _creator(session, BotContext(db_user, is_reseller_bot, reseller_owner_id))
     if staff is None:
-        await message.answer(SWITCH_OFF)
+        await message.answer(NOT_IN_PACKAGE)
+        return
+    refusal = (await desk.own_creation_state(session, staff)).refusal
+    if refusal is not None:
+        await message.answer(refusal)
         return
     await start_wizard(message, state, session, wizard=CREATE_WIZARD, actor=staff)

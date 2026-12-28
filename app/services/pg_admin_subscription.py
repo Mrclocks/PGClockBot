@@ -1197,16 +1197,37 @@ async def _undo_refused_renewal(
     await session.commit()
 
 
-async def _move_profile_to_plan(session: AsyncSession, pg_username: str, plan_id: int) -> int | None:
-    """Point the shop at the package its subscription moved to; returns the package it had."""
+@dataclass(frozen=True, slots=True)
+class PackageBefore:
+    """What a shop had before a move, to put back when the panel refuses it."""
+
+    plan_id: int
+    kept_children_right: bool | None = False
+
+
+async def _move_profile_to_plan(
+    session: AsyncSession, pg_username: str, plan_id: int, *, kept_children_right: bool | None = False
+) -> PackageBefore | None:
+    """Point the shop at the package its subscription moved to; returns what it had.
+
+    From here on the new package decides about sub-representatives; ``kept_children_right`` puts the earlier right back.
+    """
     profile = await session.scalar(
         select(ResellerProfile).where(ResellerProfile.pg_admin_username == normalize_pg_username(pg_username))
         .order_by(ResellerProfile.id).limit(1)
     )
     if profile is None or is_payg(profile):
         return None
-    previous, profile.plan_id = profile.plan_id, int(plan_id)
-    return int(previous) if previous else None
+    previous = PackageBefore(int(profile.plan_id), profile.can_create_children) if profile.plan_id else None
+    profile.plan_id, profile.can_create_children = int(plan_id), kept_children_right
+    return previous
+
+
+async def put_profile_back(session: AsyncSession, pg_username: str, before: PackageBefore | None) -> None:
+    if before is not None:
+        await _move_profile_to_plan(
+            session, pg_username, before.plan_id, kept_children_right=before.kept_children_right
+        )
 
 
 async def assert_move_fits_owner_budget(session: AsyncSession, sub: PgAdminSubscription, plan: ResellerPlan) -> None:
@@ -1322,9 +1343,9 @@ async def renew_subscription(
     )
     sub.prepaid_gb = 0
     refilled = await queue_refill(session, [uname, *children]) if timed else []
-    old_profile_plan = await _move_profile_to_plan(session, sub.pg_username, int(plan.id)) if moving else None
+    before_move = await _move_profile_to_plan(session, sub.pg_username, int(plan.id)) if moving else None
     change = await record_change(
-        session, sub, from_plan_id=(old_profile_plan or snapshot.plan_id) if moving else int(plan.id), target=plan,
+        session, sub, from_plan_id=(before_move.plan_id if before_move else snapshot.plan_id) if moving else int(plan.id), target=plan,
         way=WAY_RENEWAL if fresh is None else WAY_FRESH, amount=amount or collected, scheduled=scheduled,
     )
     await session.commit()
@@ -1334,8 +1355,7 @@ async def renew_subscription(
         lifted = frozenset(kind for kind in EXTRA_KINDS if moving and lifts_limit(plan, kind))
         outcome = await _apply_renewal_on_panel(session, sub, warnings, refills_volume=timed, lifted=lifted, added=added)
     except _RenewRefused:
-        if old_profile_plan is not None:
-            await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
+        await put_profile_back(session, sub.pg_username, before_move)
         await undo_change(session, change)
         await unmark_order_applied(session, order_id)
         await forget_refill(session, refilled)

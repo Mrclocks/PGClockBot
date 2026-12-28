@@ -23,13 +23,13 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_creation import (
     NAME_TAKEN,
     STATUS_PENDING,
-    SWITCH_OFF,
     ChildProvisionError,
     NewChild,
+    assert_may_add_child,
     create_child,
 )
 from app.services.representative_parent_state import subscription_stopped
-from app.services.representative_rights import may_create_children, staff_may_create_children
+from app.services.representative_rights import NOT_IN_PACKAGE, staff_may_create_children
 from app.services.representative_share_changes import checked_share
 from app.services.representative_shares import ShareError
 from app.services.shop_usernames import wrap_representative_username
@@ -94,7 +94,7 @@ def assert_can_provision_level2_child(staff: Mapping[str, Any] | None) -> None:
     if ctx.depth != DEPTH_ONE or ctx.parent_id is None:
         raise ChildProvisionError(LEVEL_ONE_ONLY, code="not_level1")
     if not staff_may_create_children(staff):
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
 
 
 def _checked_key(raw: str | None) -> str:
@@ -116,8 +116,8 @@ async def _load_parent(session: AsyncSession, staff: Mapping[str, Any]) -> tuple
     if int(parent.depth) != DEPTH_ONE:
         raise ChildProvisionError(LEVEL_ONE_ONLY, code="not_level1")
     profile = await session.get(ResellerProfile, int(parent.reseller_profile_id or 0))
-    if profile is None or not profile.pg_admin_username or not await may_create_children(session, profile):
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+    if profile is None or not profile.pg_admin_username:
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
     if await subscription_stopped(session, profile):
         raise ChildProvisionError(PARENT_STOPPED, code="parent_stopped")
     return parent, profile
@@ -162,6 +162,7 @@ async def _assert_name_is_free(session: AsyncSession, username: str) -> None:
 async def _checked_child(
     session: AsyncSession, request: Level2ProvisionRequest, parent: OrgPrincipal, profile: ResellerProfile, key: str
 ) -> NewChild:
+    await assert_may_add_child(session, int(parent.id))
     password = request.pg_password or generate_compliant_password()
     username, error = validate_credentials(request.pg_username, password, lowercase_username=False)
     if error:

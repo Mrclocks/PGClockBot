@@ -20,7 +20,7 @@ from app.db.models import OrgPrincipal, ResellerProfile
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
 from app.services.bot_links import bot_deep_link
-from app.services.bot_setting_values import parse_bounded_int
+from app.services.numbers import parse_bounded_int
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.list_query import normalize_search_q
@@ -130,7 +130,7 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "sort": listing.sort,
         "q": query,
         "package": await desk.own_package_of(session, staff),
-        "may_create": staff_may_create_children(staff),
+        "creation": await desk.own_creation_state(session, staff),
         "is_prepaid": await desk.offer_for_new(session, staff) is not None,
         "can_hold_shops": may_hold_shops(staff),
         "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in listing.cards]),
