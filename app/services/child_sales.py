@@ -1,7 +1,7 @@
 """Whether a representative sells sub-representation in its own bot, and its settings for it.
 
 Three things must be on: the platform owner's switch, the representative's own, and its package's right to have
-sub-representatives. All three are off for everybody until somebody turns them on.
+sub-representatives. The owner's starts on, so the package decides; the other two are off until somebody turns them on.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from app.services.child_packages import own_profile, packages_of
 from app.services.child_sales_fields import AUTO_KEY, CHILD_SALES_DEFAULTS, SALES_FIELDS, SELL_KEY
 from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE
 from app.services.representative_parent_state import subscription_stopped
-from app.services.representative_plan_fields import CHILD_SALES_KEY
+from app.services.representative_plan_fields import CHILD_SALES_KEY, REPRESENTATIVE_PLAN_DEFAULTS
 from app.services.representative_rights import may_create_children
 from app.services.rich_text import unpack_rich_text
 from app.services.terms import GATE_META
@@ -29,7 +29,7 @@ _ON = frozenset({"1", "true", "yes", "on"})
 TERMS_ON, TERMS_TEXT = GATE_META["buy_reseller"]["enabled"], GATE_META["buy_reseller"]["text"]
 TERMS_MAX = 3000
 TERMS_TOO_LONG = "متن قوانین حداکثر ۳۰۰۰ حرف است"
-NOT_ALLOWED_YET = "فروش زیرمجموعگی را مدیر اصلی هنوز باز نکرده است"
+NOT_ALLOWED_YET = "فروش زیرمجموعگی را مدیر اصلی بسته است"
 VALUE_INVALID = "مقدار این تنظیم درست نیست؛ صفحه را تازه کنید"
 
 
@@ -50,7 +50,7 @@ class SalesState:
 
 async def sales_allowed(session: AsyncSession) -> bool:
     """The owner's own switch, read from the platform also inside a shop's bot."""
-    return (await get_setting(session, CHILD_SALES_KEY, "0", reseller_id=0)).strip().lower() in _ON
+    return (await get_setting(session, CHILD_SALES_KEY, REPRESENTATIVE_PLAN_DEFAULTS[CHILD_SALES_KEY], reseller_id=0)).strip().lower() in _ON
 
 
 async def sales_values(session: AsyncSession, shop_id: int) -> dict[str, str]:

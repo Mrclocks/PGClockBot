@@ -557,7 +557,7 @@
   "checkout_title": "🧾 سفارش #{order_id}",
   "checkout_title_bulk": "🧾 سفارش عمده #{order_id}",
   "child_end_warn_days": "3",
-  "child_sales_allowed": "0",
+  "child_sales_allowed": "1",
   "child_sales_auto": "0",
   "child_sales_on": "0",
   "cleanup_soft_cancel_retired_notice": "0",
