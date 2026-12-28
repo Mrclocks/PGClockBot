@@ -1,9 +1,9 @@
 /* What a staff member does in «فروشگاه» of the Mini App: loads its pages, opens their windows and sends the changes. The
-   markup is in staff-store.js and staff-office.js; windows, forms and sending are the desk's (staff-desk.js, ``kit``). */
+   markup is in staff-store.js; windows, forms and sending are the desk's (staff-desk.js, ``kit``). */
 (function (root) {
   "use strict";
 
-  const { core, render: R, rows, store: S, office: O } = root.PGMini;
+  const { core, render: R, rows, store: S } = root.PGMini;
   const { num } = core;
 
   const BASE = "/api/mini/staff/";
@@ -335,35 +335,6 @@
       return ask({ question: `نود «${node.name}» دوباره وصل شود؟ اتصال کاربران آن چند لحظه قطع می‌شود.`, path: `nodes/${id}/reconnect`, trigger, done: "درخواست اتصال فرستاده شد" });
     }
 
-    /* ---------- the shortcuts of the home ---------- */
-
-    async function openShortcuts() {
-      const seq = openWindow("staff-shortcuts", "میان‌برهای خانه", R.loadingHtml(3), { reopen: openShortcuts });
-      let choice;
-      try {
-        choice = await core.api(BASE + "shortcuts");
-      } catch (err) {
-        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
-        return;
-      }
-      if (seq !== host.state.sheetSeq) return;
-      const hasPanel = !!(host.ops() || {}).panel_base;
-      const items = [...choice.chosen, ...choice.others].filter((item) => hasPanel || !item.path);
-      const draw = () => openWindow("staff-shortcuts", "میان‌برهای خانه", O.shortcutsFormHtml(items, kit.form().draft.keys, choice.limit), { reopen: draw });
-      openForm({ limit: choice.limit, draft: { keys: choice.chosen.map((item) => item.id) } }, draw);
-    }
-
-    function pickShortcut(key) {
-      const { draft, limit } = kit.form() || {};
-      if (!draft || !Array.isArray(draft.keys)) return undefined;
-      if (!draft.keys.includes(key) && draft.keys.length >= limit) return core.toast(`حداکثر ${num(limit)} میان‌بر`, "err");
-      return answer("keys", draft.keys.includes(key) ? draft.keys.filter((k) => k !== key) : [...draft.keys, key]);
-    }
-
-    function submitShortcuts(form, trigger) {
-      return ask({ path: "shortcuts", body: { keys: kit.form().draft.keys }, trigger, done: "میان‌برها ذخیره شد" });
-    }
-
     /* ---------- what the desk routes here ---------- */
 
     const idOf = (el) => {
@@ -393,11 +364,9 @@
       "staff-broadcast-stop": (el) => stopBroadcast(idOf(el), el),
       "staff-node": (el) => openItem(ITEMS.node, idOf(el), opener()),
       "staff-node-reconnect": (el) => reconnectNode(idOf(el), el),
-      "staff-shortcuts": () => openShortcuts(),
-      "staff-shortcut-pick": (el) => pickShortcut(pickOf(el)),
     };
     const forms = {
-      "staff-plan": submitPlan, "staff-code": submitCode, "staff-discount": submitDiscount, "staff-broadcast": submitBroadcast, "staff-shortcuts": submitShortcuts,
+      "staff-plan": submitPlan, "staff-code": submitCode, "staff-discount": submitDiscount, "staff-broadcast": submitBroadcast,
     };
 
     return Object.freeze({ actions, forms, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });

@@ -816,6 +816,8 @@
       webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
     });
 
+    const shortcuts = root.PGMini.createShortcutsDesk(kit);
+
     /* ---------- what app.js routes here ---------- */
 
     const idOf = (el) => {
@@ -874,6 +876,7 @@
       ...childPlans.actions,
       ...childRequests.actions,
       ...store.actions,
+      ...shortcuts.actions,
     };
 
     const withButton = (submit) => (form) => submit(form, form.querySelector("button[type=submit]"));
