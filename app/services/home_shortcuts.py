@@ -116,7 +116,6 @@ def _new_work(reach: _Reach) -> tuple[_Offer, ...]:
 
 def _daily_work(reach: _Reach) -> tuple[_Offer, ...]:
     """Lists people come back to during the day."""
-    people = reach.first("users", "customers")
     subscriptions = "اشتراک‌ها" if "customers" in reach.pages else "کاربران پاسارگارد"
     representatives = "نمایندگان" if "resellers" in reach.pages else "زیرمجموعه‌ها"
     return (
