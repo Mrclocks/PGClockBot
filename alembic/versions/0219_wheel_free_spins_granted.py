@@ -1,7 +1,7 @@
 """How many daily free spins of the lucky wheel a customer was already given today.
 
-Revision ID: 0218_wheel_free_spins_granted
-Revises: 0217_child_applications
+Revision ID: 0219_wheel_free_spins_granted
+Revises: 0218_child_sales_default
 
 Without it a customer whose counters were made today, or whose shop raised the allowance today, was taken for one who had
 already had their free spins. Today's rows start with what they had and used, so an upgrade gives nobody a second
@@ -15,8 +15,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0218_wheel_free_spins_granted"
-down_revision: Union[str, None] = "0217_child_applications"
+revision: str = "0219_wheel_free_spins_granted"
+down_revision: Union[str, None] = "0218_child_sales_default"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

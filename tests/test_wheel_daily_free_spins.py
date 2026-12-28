@@ -133,7 +133,7 @@ class DailyFreeSpinTests(unittest.IsolatedAsyncioTestCase):
 
 class FreeSpinsGrantedMigrationTests(unittest.TestCase):
     def test_today_counts_what_was_given_and_the_upgrade_runs_twice(self) -> None:
-        spec = importlib.util.spec_from_file_location("wheel_granted", ROOT / "alembic/versions/0218_wheel_free_spins_granted.py")
+        spec = importlib.util.spec_from_file_location("wheel_granted", ROOT / "alembic/versions/0219_wheel_free_spins_granted.py")
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         engine = scoped_sync_engine()
