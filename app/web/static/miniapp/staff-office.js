@@ -1,11 +1,11 @@
-/* The representatives and the choice of the home's shortcuts in the staff's Mini App (docs/DESIGN_SYSTEM.md, «مینی‌اپ»).
-   Pure functions that return escaped HTML; staff-desk.js and staff-store-desk.js load the data and send the choice. */
+/* The representatives in the staff's Mini App (docs/DESIGN_SYSTEM.md, «مینی‌اپ»). Pure functions that return escaped
+   HTML; staff-desk.js loads the data. */
 (function (root) {
   "use strict";
 
   const { core, rows, render: R, people: P } = root.PGMini;
   const { esc, num } = core;
-  const { icon, rowHtml, listHtml, moneyHtml, tagsHtml } = rows;
+  const { rowHtml, listHtml, moneyHtml, tagsHtml } = rows;
 
   /* ---------- representatives ---------- */
 
@@ -49,19 +49,5 @@
       + `<div class="btn-row">${P.buttonHtml("staff-customer", r.id, "account", "کیف پول، پیام و دسترسی", "ghost")}</div>`;
   }
 
-  /* ---------- the shortcuts of the home ---------- */
-
-  function shortcutRow(item, on) {
-    return `<button type="button" class="list-row choice-row" data-action="staff-shortcut-pick" data-id="${esc(item.id)}" aria-pressed="${on}"><span class="row-text"><span class="row-title">${esc(item.label)}</span></span>${icon(on ? "check" : "plus", 18)}</button>`;
-  }
-
-  /** ``keys``: what is chosen now, in its order on the home. */
-  function shortcutsFormHtml(items, keys, limit) {
-    const chosen = keys.map((key) => items.find((item) => item.id === key)).filter(Boolean);
-    return `<form data-form="staff-shortcuts"><p class="lead">${esc(`تا ${num(limit)} میان‌بر. به همان ترتیبی که انتخاب می‌کنید در خانه می‌آیند.`)}</p>
-      ${listHtml("در خانه", chosen.map((item) => shortcutRow(item, true)))}${listHtml("بقیه", items.filter((item) => !keys.includes(item.id)).map((item) => shortcutRow(item, false)))}
-      ${P.submitHtml("check", "ذخیره")}</form>`;
-  }
-
-  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml, shortcutsFormHtml });
+  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml });
 })(typeof window === "object" ? window : globalThis);

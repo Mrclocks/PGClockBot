@@ -54,10 +54,13 @@ async def shortcut_viewer(session: AsyncSession, who: MiniStaff) -> dict[str, An
 
 async def shortcut_choice(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
     found = await load_home_shortcuts(session, await shortcut_viewer(session, who), MINIAPP_HOME)
-    return {
-        "chosen": shortcut_items(found.chosen), "others": shortcut_items(found.others),
-        "limit": MAX_SHORTCUTS,
-    }
+    places = {shortcut.key: place for place, shortcut in enumerate(found.offered)}
+
+    def rows(shortcuts: Iterable[Shortcut]) -> list[dict[str, Any]]:
+        # ``place`` is where a row goes back to when it is turned off.
+        return [{**item, "place": places[item["id"]]} for item in shortcut_items(shortcuts)]
+
+    return {"chosen": rows(found.chosen), "others": rows(found.others), "limit": MAX_SHORTCUTS}
 
 
 async def choose_shortcuts(session: AsyncSession, who: MiniStaff, keys: Iterable[str]) -> None:
