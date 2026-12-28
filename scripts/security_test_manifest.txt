@@ -1069,6 +1069,7 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+tests/test_pg_user_quick_renewal.py
 # Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
@@ -1200,3 +1201,4 @@ tests/test_representative_settings_in_bot.py
 tests/test_pg_api_key_dashboard_address.py
 tests/test_hide_shop_button.py
 tests/test_shop_subscriptions.py
+tests/test_subscription_creation.py

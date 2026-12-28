@@ -94,7 +94,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "support_new", "label": "تیکت جدید", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_renew", "label": "تمدید سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_link", "label": "لینک و QR", "group": "زیرمنوها", "default": ""},
-    {"id": "svc_qr_delete", "label": "پاک کردن پیام QR", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_addon", "label": "حجم / زمان سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_wireguard", "label": "فایل WireGuard سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_auto", "label": "تمدید خودکار سرویس", "group": "زیرمنوها", "default": ""},
@@ -249,7 +248,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_plans_aud_users", "label": "پلن‌های کاربران", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_aud_resellers", "label": "پلن‌های نمایندگان", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_add", "label": "افزودن پلن", "group": "منوی ادمین", "default": "primary"},
-    {"id": "adm_plans_view", "label": "مشاهده پلن‌ها", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_categories", "label": "دسته‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_addons", "label": "بسته حجم و زمان (ادمین)", "group": "منوی ادمین", "default": ""},
     # Admin loyalty sub
