@@ -70,7 +70,7 @@ class SidebarMenuOrderTests(unittest.TestCase):
         from tests.test_panel_nav import OWNER
 
         tabs = pg_tabs(build_sidebar(OWNER, path="/pg"), path="/pg")
-        self.assertEqual([tab.label for tab in tabs], ["نمای کلی", "کاربران", "نودها", "ساختار"])
+        self.assertEqual([tab.label for tab in tabs], ["نمای کلی", "نودها", "ساختار"])
 
 
 class PgStaffAccessServiceTests(unittest.TestCase):

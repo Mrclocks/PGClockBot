@@ -257,6 +257,25 @@ class ShortcutTests(StaffStoreCase):
         self.caller = OTHER_OWNER
         self.assertNotIn("plan", [s["id"] for s in (await self.get("shortcuts")).json()["chosen"]])
 
+    async def offered(self) -> dict[str, dict]:
+        found = (await self.get("shortcuts")).json()
+        return {item["id"]: item for item in (*found["chosen"], *found["others"])}
+
+    async def test_the_owner_is_offered_the_pages_of_the_vpn_panel(self) -> None:
+        self.assertNotIn("pg_overview", await self.offered())
+        self.caller = ADMIN
+        offered = await self.offered()
+        self.assertEqual({key: offered[key]["path"] for key in ("pg_overview", "pg_users")}, {"pg_overview": "/pg", "pg_users": "/pg/users"})
+
+    async def test_a_representative_is_offered_their_children_and_the_page_of_their_package(self) -> None:
+        self.assertNotIn("resellers", await self.offered())
+        rights = {"can_create_children": True, "has_children": True}
+        with patch("app.services.miniapp_shortcuts.attach_family_rights", AsyncMock(side_effect=lambda _s, record: {**record, **rights})):
+            offered = await self.offered()
+        self.assertEqual((offered["resellers"]["label"], offered["resellers"]["path"]), ("زیرمجموعه‌ها", ""))
+        # A shop's own Mini App has no screen for the package, so the tile opens the web panel.
+        self.assertEqual(offered["my_subscription"]["path"], "/my-subscription")
+
     async def test_the_choice_of_the_panels_home_is_another_one(self) -> None:
         self.assertTrue(await self.ok("shortcuts", keys=["plan"]))
         owner = await self.session.get(BotUser, OWNER)

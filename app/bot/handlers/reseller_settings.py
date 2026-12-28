@@ -13,7 +13,7 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
-from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, PLATFORM_ONLY_KEYS, menu_items, order_with_item
+from app.services.main_menu_items import ITEM_LABELS, TEXT_SHOP_HIDDEN_MEANS, menu_items, order_with_item
 from app.services.setting_value_preview import value_preview
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
@@ -440,18 +440,14 @@ async def _render_menu_order(
     back: str,
 ) -> None:
     """The shop's main menu: a tap shows (⬜️) or hides (✅) a button, the arrows move it."""
-    from app.bot.keyboards import DEFAULT_MENU_ORDER
+    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order
 
-    with _Scoped(reseller_id):
-        raw = await get_setting(session, "menu_order", reseller_id=reseller_id) or ""
-    order = _shop_menu_order(raw)
+    order = _menu_order(await get_all_settings(session, reseller_id=reseller_id))
     items = menu_items(order, DEFAULT_MENU_ORDER, for_shop=True)
     shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
     for index, key in enumerate(order):
-        if key == ALWAYS_SHOWN:
-            label = InlineKeyboardButton(text=f"🔒 {ITEM_LABELS[key]}", callback_data="res:st:noop")
-        elif key in shown:
+        if key in shown:
             label = InlineKeyboardButton(text=f"✅ {ITEM_LABELS.get(key, key)}", callback_data=f"res:st:menu:rm:{key}")
         else:
             continue
@@ -472,23 +468,9 @@ async def _render_menu_order(
             callback.message,
             "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
             "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
-            "«خرید» همیشه نمایش داده می‌شود (🔒).",
+            + TEXT_SHOP_HIDDEN_MEANS,
             reply_markup=_kb(rows),
         )
-
-
-def _shop_menu_order(raw: str) -> list[str]:
-    """The shop's saved main menu order, with «خرید» always in it."""
-    from app.bot.keyboards import DEFAULT_MENU_ORDER
-
-    order = [
-        key
-        for key in (part.strip() for part in raw.split(","))
-        if key in DEFAULT_MENU_ORDER and key not in PLATFORM_ONLY_KEYS
-    ]
-    if ALWAYS_SHOWN not in order:
-        order.insert(0, ALWAYS_SHOWN)
-    return order
 
 
 def _kb(rows: list[list[InlineKeyboardButton]]) -> InlineKeyboardMarkup:
@@ -1076,14 +1058,12 @@ async def menu_order_edit(
     if err:
         await callback.answer(err, show_alert=True)
         return
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
+    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order, sync_show_flags_for_order
     from app.services.users import set_settings_bulk
 
     parts = (callback.data or "").split(":")
     op = parts[3] if len(parts) > 3 else ""
-    with _Scoped(profile.user_id):
-        raw = await get_setting(session, "menu_order", reseller_id=profile.user_id) or ""
-    order = _shop_menu_order(raw)
+    order = _menu_order(await get_all_settings(session, reseller_id=profile.user_id))
     if op in {"up", "dn"}:
         try:
             idx = int(parts[4])

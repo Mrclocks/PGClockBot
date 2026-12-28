@@ -499,7 +499,7 @@
     <input type="hidden" name="pg_access_shown" value="1" />
     <input type="hidden" name="pg_login_shown" value="1" />
     <div class="ds-rows">
-      {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: این صفحه‌ها را نمی‌بیند.', checked=profile.allow_pg_panel_access) }}
+      {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: فقط «اشتراک‌ها» در «مشتری‌ها» می‌ماند.', checked=profile.allow_pg_panel_access) }}
       {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'بعد از روشن کردن، رمز تازه هم بگذارید.', checked=profile.pg_login_allowed) }}
       {{ ds_switch('share_pg_panel_url', 'ارسال آدرس پنل پاسارگارد', 'فقط وقتی ورودش روشن است فرستاده می‌شود.', checked=profile.share_pg_panel_url) }}
     </div>

@@ -137,7 +137,7 @@ class ShopSettingsTreeTests(unittest.IsolatedAsyncioTestCase):
         callback = MagicMock(data="res:st:menu:add:reseller_apply", answer=AsyncMock())
         with (
             patch.object(reseller_settings, "_gate", AsyncMock(return_value=(SimpleNamespace(user_id=5), None))),
-            patch.object(reseller_settings, "get_setting", AsyncMock(return_value="shop,services")),
+            patch.object(reseller_settings, "get_all_settings", AsyncMock(return_value={"menu_order": "shop,services"})),
             patch("app.services.users.set_settings_bulk", AsyncMock()) as save,
         ):
             await reseller_settings.menu_order_edit(callback, MagicMock(), OWNER)

@@ -3,7 +3,9 @@
 The main menu shows the keys listed in ``menu_order`` (one setting for the customer and the admin
 menu); a key that is not listed is hidden. Showing a key puts it back where the catalog order
 places it among the shown keys, and hiding one removes it, so the rest keep the order the owner
-gave them. «خرید» is always shown. The caller passes the catalog and the current order, so this
+gave them. Hiding «خرید» only takes the button away; buying stays open everywhere else, and
+``show_shop`` tells an order whose owner hid it from an older one that never listed it. One button
+that every customer sees always stays, so the keyboard is never empty. The caller passes the catalog and the current order, so this
 module needs nothing from the bot layer.
 """
 
@@ -18,7 +20,10 @@ from app.services.screen_editor import EditorActor
 from app.services.users import set_settings_bulk
 
 ORDER_SETTING = "menu_order"
-ALWAYS_SHOWN = "shop"
+SHOP_ITEM = "shop"
+SHOW_SHOP_SETTING = "show_shop"
+# In the menu these are shown to every customer; the others wait for a service, a trial or a feature.
+STANDING_KEYS = frozenset({SHOP_ITEM, "wallet", "support"})
 # A shop's bot never offers «درخواست نمایندگی».
 PLATFORM_ONLY_KEYS = frozenset({"reseller_apply"})
 # The main menu screens of the editor whose buttons this module shows and hides.
@@ -34,6 +39,8 @@ ITEM_LABELS: dict[str, str] = {
     "reseller_apply": "نمایندگی",
 }
 TEXT_UNKNOWN_ITEM = "این دکمه در منوی اصلی نیست."
+TEXT_LAST_STANDING = "دست‌کم یکی از «خرید»، «کیف پول» یا «پشتیبانی» باید در منو بماند."
+TEXT_SHOP_HIDDEN_MEANS = "پنهان کردن «خرید» فقط دکمه را برمی‌دارد؛ خرید از مینی‌اپ، لینک‌ها و دکمه‌های پیام‌ها باز می‌ماند."
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +50,21 @@ class MenuItem:
     shown: bool
 
 
+def with_shop_item(order: Sequence[str], show_shop: object) -> list[str]:
+    """*order* as the menu shows it: «خرید» comes first unless it is listed or the owner hid it."""
+    was_hidden = str(show_shop or "").strip() == "0" and not STANDING_KEYS.isdisjoint(order)
+    return list(order) if SHOP_ITEM in order or was_hidden else [SHOP_ITEM, *order]
+
+
+def check_menu_order(order: Sequence[str]) -> None:
+    """Refuse an order that leaves some customer without any button."""
+    if STANDING_KEYS.isdisjoint(order):
+        raise ValueError(TEXT_LAST_STANDING)
+
+
 def choosable_keys(catalog: Sequence[str], *, for_shop: bool) -> list[str]:
     """Keys the actor may show or hide, in catalog order."""
-    return [
-        key for key in catalog
-        if key != ALWAYS_SHOWN and not (for_shop and key in PLATFORM_ONLY_KEYS)
-    ]
+    return [key for key in catalog if not (for_shop and key in PLATFORM_ONLY_KEYS)]
 
 
 def menu_items(current_order: Sequence[str], catalog: Sequence[str], *, for_shop: bool) -> list[MenuItem]:
@@ -68,9 +84,8 @@ def order_with_item(
     order = [item for item in current_order if item != key]
     if for_shop:
         order = [item for item in order if item not in PLATFORM_ONLY_KEYS]
-    if ALWAYS_SHOWN not in order:
-        order.insert(0, ALWAYS_SHOWN)
     if not shown:
+        check_menu_order(order)
         return order
     rank = {item: index for index, item in enumerate(catalog)}
     position = len(order)

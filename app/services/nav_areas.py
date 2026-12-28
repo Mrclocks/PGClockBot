@@ -4,6 +4,9 @@ The sidebar registry (``panel_nav``) stays the one list of pages and their visib
 viewer already holds are gathered into a few areas — «خانه», «مشتری‌ها», «مالی», «فروشگاه» and «تنظیمات» — for the
 desktop sidebar and the phone bar, and into the rows of the «فروشگاه» and «تنظیمات» lists. Every item lands in
 exactly one area; one that no area claims is a row of «تنظیمات», so no page can ever become unreachable.
+
+The PasarGuard users are the subscriptions of the shop's customers, so whoever has a shop finds them in
+«مشتری‌ها» beside the people of the bot, whether or not the other PasarGuard pages are open to them.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ STORE_HREF = "/store"
 SETTINGS_LIST_HREF = "/panel-settings"
 HOME_HREF = "/home"
 PG_STRUCTURE_HREF = "/pg/structure"
+# The PasarGuard users, in the words of a shop.
+SUBSCRIPTIONS = "pg_users"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +84,7 @@ class _AreaSpec:
 _HOME_AREA = _AreaSpec(HOME, "خانه", "home", "orange", ("home", "inbox"), HOME_HREF)
 _WORK_AREAS: tuple[_AreaSpec, ...] = (
     _AreaSpec(CUSTOMERS, "مشتری‌ها", "users", "blue",
-              ("users", "customers", "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
+              ("users", "customers", SUBSCRIPTIONS, "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
     _AreaSpec(FINANCE, "مالی", "coins", "green", ("finance", "shop_overview")),
     _AreaSpec(STORE, "فروشگاه", "shop", "violet", ("plans", "broadcast", MARKETING_KEY), STORE_HREF),
 )
@@ -89,7 +94,8 @@ _PG_PREFIX = "pg_"
 _PEOPLE_PAGES = ("users", "customers")
 
 # Tabs above the pages of the customers area: the page's own name, short enough for three in one strip.
-_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "زیرمجموعه‌ها"}
+_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "زیرمجموعه‌ها",
+               SUBSCRIPTIONS: "اشتراک‌ها"}
 
 
 def _area(spec: _AreaSpec, items: tuple[NavItem, ...], *, path: str) -> NavArea:
@@ -110,7 +116,11 @@ def build_areas(sections: Iterable[NavSection], *, path: str = "") -> tuple[NavA
     """
     items = [item for section in sections for item in section.items]
     by_key = {item.key: item for item in items}
-    pg_items = tuple(item for item in items if item.key.startswith(_PG_PREFIX) and item.key != "pg_tickets")
+    has_people = any(key in by_key for key in _PEOPLE_PAGES)
+    pg_items = tuple(
+        item for item in items
+        if item.key.startswith(_PG_PREFIX) and item.key != "pg_tickets" and not (has_people and item.key == SUBSCRIPTIONS)
+    )
     home_items = tuple(by_key[k] for k in _HOME_AREA.members if k in by_key)
     if pg_items and "pg_tickets" in by_key:
         # A PasarGuard-only colleague: the home address sends them to the overview, which has its own area.
@@ -119,13 +129,13 @@ def build_areas(sections: Iterable[NavSection], *, path: str = "") -> tuple[NavA
     areas = [_area(_HOME_AREA, home_items, path=path)] if home_items else []
     work = []
     for spec in _WORK_AREAS:
-        members = tuple(by_key[key] for key in spec.members if key in by_key)
+        members = tuple(by_key[key] for key in spec.members if key in by_key and (key != SUBSCRIPTIONS or has_people))
         if spec.key == FINANCE and "finance" not in by_key:
             # The shop overview opens from «گزارش»; without the finance pages it stays a row of «تنظیمات».
             continue
         if members:
             work.append(_area(spec, members, path=path))
-    has_shop = any(area.key in (FINANCE, STORE) or by_key.keys() & {"users", "customers"} for area in work)
+    has_shop = has_people or any(area.key in (FINANCE, STORE) for area in work)
     if pg_items and not has_shop:
         areas.append(_area(_PG_AREA, pg_items, path=path))
     areas.extend(work)
@@ -202,6 +212,9 @@ def _pg_items(sections: Iterable[NavSection]) -> dict[str, NavItem]:
 def pg_tabs(sections: Iterable[NavSection], *, path: str = "") -> tuple[BarItem, ...]:
     """The strip above every PasarGuard page: overview, users, nodes and the list of the rest."""
     items = _pg_items(sections)
+    if any(item.key in _PEOPLE_PAGES for section in sections for item in section.items):
+        # The users of someone with a shop are their «اشتراک‌ها», a tab of «مشتری‌ها».
+        items.pop(SUBSCRIPTIONS, None)
     tabs = [
         BarItem(_PG_TAB_LABELS.get(key, items[key].label), items[key].href, items[key].icon, items[key].active)
         for key in _PG_TABS
@@ -300,6 +313,11 @@ class PanelNav:
         return area.label
 
     @property
+    def has_subscriptions(self) -> bool:
+        """The PasarGuard users are the «اشتراک‌ها» tab of this viewer's «مشتری‌ها»."""
+        return any(area.key == CUSTOMERS and any(item.key == SUBSCRIPTIONS for item in area.members) for area in self.areas)
+
+    @property
     def pg_under_settings(self) -> bool:
         return all(area.key != PASARGUARD for area in self.areas)
 
@@ -383,7 +401,7 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
         (_PAYMENT_ROW, "", ""),
     )),
     ("سرور و نگهداری", (
-        ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها، کاربران و ساختار"),
+        ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها و ساختار"),
         (UPDATE_TAB.key, "", ""),
         ("system_settings", "", "بکاپ، دامنه، ظاهر پنل و امنیت"),
         ("tools", "", "پاکسازی، سلامت سیستم و نگهداری"),
@@ -399,7 +417,7 @@ _OTHER_GROUP = "بیشتر"
 # One line for the areas the phone's bar has no place for; an area that is only one page says what that page is.
 _AREA_NOTES = {
     HOME: "آمار امروز و کارهای منتظر",
-    CUSTOMERS: "کاربران، نماینده‌ها و پشتیبانی",
+    CUSTOMERS: "کاربران، اشتراک‌ها و پشتیبانی",
     FINANCE: "گزارش، سفارش و پرداخت",
     STORE: "پلن‌ها، تخفیف و بازاریابی",
     PASARGUARD: "وضعیت سرور، نودها و کاربران",

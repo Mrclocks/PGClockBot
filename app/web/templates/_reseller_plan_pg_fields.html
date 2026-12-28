@@ -36,7 +36,7 @@
 <input type="hidden" name="children_right_shown" value="1" />
 <div class="ds-rows" id="{{ pre }}-provision-switches">
   {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'نماینده‌های تازه؛ خاموش: همهٔ گروه‌ها', plan.limit_to_groups if plan else true, id=pre ~ '-group-limit', hidden=is_system) }}
-  {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: از نماینده پنهان می‌شوند', plan.allow_pg_panel_access if plan else true) }}
+  {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: فقط «اشتراک‌ها» در وب‌پنل می‌ماند', plan.allow_pg_panel_access if plan else true) }}
   {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', plan.pg_login_allowed if plan else false) }}
   {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', 'وقتی ورود به پاسارگارد روشن است', plan.share_pg_panel_url if plan else false) }}
   {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرمجموعه', 'حجمشان از پلن خود نماینده کم می‌شود', plan.can_create_children if plan else false, id=pre ~ '-children') }}

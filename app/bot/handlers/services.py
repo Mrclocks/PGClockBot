@@ -13,6 +13,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.auto_renew_settings import offered_actions
+from app.services.button_styles import normalize_style, resolve_category_button_style
 from app.services.user_errors import domain_error_text
 from app.services.service_period import period_view
 from app.services.catalog_pricing import displayed_quote, price_html, quote_product, sale_price
@@ -373,6 +374,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
             buttons = [[InlineKeyboardButton(
                 text=kb._category_button_label(cat),
                 callback_data=f"svc:autopick:{service_id}:{action}:{cat.id}",
+                style=resolve_category_button_style(ui, cat),
                 icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None) or None,
             )] for cat in menu_categories]
             if uncategorized_fixed_plans(choices):
@@ -393,6 +395,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
     buttons = [[InlineKeyboardButton(
         text=f"{p.name}{' — +' + amount_label(p) if action != 'renew' else ''} — {format_toman(sale_price(p))}",
         callback_data=f"svc:autoset:{service_id}:{action}:{p.id}",
+        style=kb.plan_color(ui, p, categories) if action == "renew" else normalize_style(p.button_style) or None,
         icon_custom_emoji_id=kb.category_icon_for(p, categories),
     )] for p in choices]
     buttons.append([kb.back_button(ui, back_callback)])
@@ -1058,8 +1061,6 @@ async def svc_addon(
     Callbacks: ``svc:addon:{svc_id}`` (kinds) or ``svc:addon:{svc_id}:{kind}``.
     With a single available kind, skip the picker and open that list.
     """
-    from app.services.button_styles import normalize_style
-    from app.services.plan_categories import shop_category_map
     from app.services.service_addons import (
         available_addon_kinds_for_service,
         kind_label,

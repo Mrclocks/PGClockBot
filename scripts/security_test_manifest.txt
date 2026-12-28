@@ -1196,3 +1196,5 @@ tests/test_staff_plan_change.py
 tests/test_staff_plan_screens.py
 tests/test_representative_settings_in_bot.py
 tests/test_pg_api_key_dashboard_address.py
+tests/test_hide_shop_button.py
+tests/test_shop_subscriptions.py
