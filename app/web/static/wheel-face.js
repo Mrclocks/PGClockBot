@@ -11,10 +11,15 @@
   // Neutral slices alternate with the panel's soft brand tint; an odd count ends on the grey third tone.
   const WHEEL_TONES = ["a", "b"];
   const WHEEL_LABEL_MAX = 14;
-  const WHEEL_R = 84;
+  const WHEEL_R = 90;
+
+  /** A prize's name in the panel's digits, however the owner typed it: «100,000» is «۱۰۰٬۰۰۰» and «10%» is «۱۰٪». */
+  function persianFigures(text) {
+    return text.replace(/(\d),(?=\d)/g, "$1٬").replace(/(\d)\s?%/g, "$1٪").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  }
 
   function wheelLabel(text) {
-    const chars = Array.from(String(text || ""));
+    const chars = Array.from(persianFigures(String(text || "")));
     return chars.length > WHEEL_LABEL_MAX ? chars.slice(0, WHEEL_LABEL_MAX - 1).join("") + "…" : chars.join("");
   }
 
@@ -43,12 +48,23 @@
   const WHEEL_LABEL_SIZE = 9;
   const WHEEL_LABEL_MIN = 6;
   // One type size for the whole wheel reads calmer; only a label that cannot fit at it gets smaller.
-  const WHEEL_LABEL_SHARED_MIN = 7;
+  const WHEEL_LABEL_SHARED_MIN = 8.5;
+
+  // How wide Vazirmatn's bold letters run, in ems, measured and rounded up; every other letter takes WHEEL_LETTER_EM.
+  const WHEEL_LETTER_WIDTHS = [[/\u200c/, 0], [/[\s\u0627\u0622\u0644\u06f1٬.,:|()]/, 0.34], [/[\u062f\u0630\u0631\u0632\u0698\u0648\u06f0]/, 0.46], [/[\u0633-\u0636کگ…WM]/, 0.9]];
+  const WHEEL_LETTER_EM = 0.62;
+
+  function wheelLabelEms(label) {
+    return Array.from(label).reduce((sum, c) => {
+      const known = WHEEL_LETTER_WIDTHS.find(([letters]) => letters.test(c));
+      return sum + (known ? known[1] : WHEEL_LETTER_EM);
+    }, 0);
+  }
 
   /** Type size (disc units) that fits ``label`` along the radius and inside a slice of ``step`` degrees. */
   function wheelLabelSize(label, step) {
     const length = WHEEL_LABEL_TO - WHEEL_LABEL_FROM;
-    const byLength = length / (Math.max(1, Array.from(label).length) * 0.56);
+    const byLength = length / Math.max(1, wheelLabelEms(label));
     const byWidth = 2 * WHEEL_LABEL_FROM * Math.tan(Math.min(step, 90) * Math.PI / 360) * 1.1;
     return Math.max(WHEEL_LABEL_MIN, Math.min(WHEEL_LABEL_SIZE, byLength, byWidth));
   }
