@@ -1,0 +1,19 @@
+{% from "_ds.html" import ds_sec, ds_foot, ds_switch %}
+{#- Body of «وصل به مشتری» (pg_user_customer_pages.py). -#}
+<form method="post" action="/pg/users/{{ user_id }}/customer" class="form-stack ds-body" id="pg-user-customer-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('مشتری', extra_class='ds-sec-first') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>اشتراک</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ username }}</bdi></span></li>
+    </ul>
+    <label class="form-field"><span>آیدی عددی یا یوزرنیم تلگرام <span class="ds-req" aria-hidden="true">*</span></span>
+      <input name="customer" required maxlength="64" dir="ltr" autocomplete="off" placeholder="123456789" />
+      <small class="muted">مشتری باید یک بار ربات شما را باز کرده باشد.</small>
+    </label>
+    <label class="form-field"><span>علت <span class="ds-req" aria-hidden="true">*</span></span>
+      <input name="reason" required minlength="3" maxlength="200" autocomplete="off" />
+    </label>
+    <div class="ds-rows">{{ ds_switch('notify', 'پیام به مشتری', 'ربات دلیل را به مشتری می‌گوید', checked=true) }}</div>
+  {% endcall %}
+  {{ ds_foot('وصل کردن') }}
+</form>

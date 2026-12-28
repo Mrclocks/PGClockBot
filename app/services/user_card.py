@@ -35,6 +35,7 @@ DEFAULT_CARD_PAGE = "users"
 # Panel pages whose tables open the card from a customer's name, and the page the card's message form returns to.
 USER_CARD_PAGES: dict[str, str] = {
     "users": "/users",
+    "subscriptions": "/pg/users",
     "resellers": "/resellers",
     "finance": "/finance",
     "tickets": "/tickets",

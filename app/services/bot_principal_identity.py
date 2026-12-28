@@ -32,7 +32,7 @@ from app.services.org_principals import (
     is_owner_principal,
 )
 from app.services.org_scope import visible_principal_ids
-from app.services.pg_panel_access import apply_pg_panel_access
+from app.services.pg_panel_access import apply_pg_panel_access, is_pg_panel_blocked
 from app.services.representative_rights import attach_family_rights
 
 
@@ -55,8 +55,11 @@ def bot_pg_family_resolution_ok(resolution: BotPrincipalResolution | None) -> bo
     - AuthzContext scope is exactly ``{self}`` (no parent/sibling)
     - shop id is this Principal's own shop (never parent/sibling/Owner bot)
     - not Owner / ``pg_is_owner``
+
+    A shop whose «صفحه‌های پاسارگارد» is off has no PasarGuard menu in the bot; its own
+    subscriptions stay in the web panel and in the customer screens.
     """
-    if resolution is None:
+    if resolution is None or is_pg_panel_blocked(resolution.staff):
         return False
     principal = resolution.principal
     if is_owner_principal(principal):

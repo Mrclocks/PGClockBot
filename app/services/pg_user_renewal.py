@@ -1,0 +1,76 @@
+"""Renewing a subscription from its edit window: the new volume and days, and the usage back to zero when asked.
+
+The two are separate writes on the panel, each with its own hold and charge. When the first is saved and the second
+is refused, staff are told exactly that, so nobody pays for or repeats the part that is already done.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.action_reasons import log_reasoned_action
+from app.services.db_safe import rollback_quiet
+from app.services.payg_gate import reset_with_charge
+from app.services.pg_access import staff_user_actions
+from app.services.pg_action_errors import PANEL_FAILURES, panel_error_text
+from app.services.pg_quota import assert_can_mutate_owned_users
+from app.services.pg_user_write import PgUserSaved, edit_pg_user
+
+logger = logging.getLogger(__name__)
+
+RESET_FIELD = "reset_usage"
+RESET_DENIED = "اجازهٔ صفر کردن مصرف را ندارید"
+RENEWAL_REASON = "تمدید اشتراک از پنجرهٔ ویرایش"
+
+
+@dataclass(frozen=True, slots=True)
+class PgUserRenewed:
+    saved: PgUserSaved
+    is_reset: bool = False
+    # Why the usage stayed as it was although staff asked for it; the edit itself is saved.
+    reset_error: str = ""
+
+    @property
+    def message(self) -> str:
+        name = self.saved.username
+        if self.is_reset:
+            done = f"{name} ویرایش و مصرفش صفر شد" if self.saved.is_changed else f"مصرف {name} صفر شد"
+            return f"{done}{self.saved.charged}"
+        return f"{name} ویرایش شد{self.saved.charged}" if self.saved.is_changed else f"{name}: چیزی تغییر نکرد"
+
+
+async def _reset_usage(session: AsyncSession, client: Any, staff: dict, user_id: int) -> str:
+    """Put the usage back to zero; returns the safe words of a refusal, ``""`` when it is done."""
+    try:
+        await assert_can_mutate_owned_users(staff, session=session)
+        await reset_with_charge(session, staff, pg=client, pg_user_id=user_id, now_ts=int(time.time()))
+    except PANEL_FAILURES as exc:
+        # The hold and the charge were settled where they were made.
+        await rollback_quiet(session)
+        logger.warning("usage reset after an edit failed user_id=%s", user_id, exc_info=True)
+        return panel_error_text(exc)
+    await log_reasoned_action(
+        session, staff, action="pg_user_reset_usage", target_type="pg_user", target_id=user_id, reason=RENEWAL_REASON
+    )
+    return ""
+
+
+async def renew_pg_user(
+    session: AsyncSession, client: Any, staff: dict, current: Mapping[str, Any], form: Mapping[str, Any],
+    *, group_ids: Iterable[int] = (),
+) -> PgUserRenewed:
+    """Save the edit form on ``current``, a user the caller has checked to be within the person's reach."""
+    wants_reset = str(form.get(RESET_FIELD) or "") == "1"
+    if wants_reset and not staff_user_actions(staff)["reset_usage"]:
+        raise ValueError(RESET_DENIED)
+    saved = await edit_pg_user(session, client, staff, current, form, group_ids=group_ids)
+    if not wants_reset:
+        return PgUserRenewed(saved)
+    error = await _reset_usage(session, client, staff, int(current["id"]))
+    return PgUserRenewed(saved, is_reset=not error, reset_error=error)

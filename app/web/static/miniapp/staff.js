@@ -130,7 +130,13 @@
     broadcast: { tile: "megaphone", action: "staff-broadcast-new" },
     gift_code: { tile: "gift", action: "staff-code-new" },
     discount: { tile: "discounts", action: "staff-discount-new" },
-    sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, backup: { tile: "download" },
+    my_subscription: { tile: "card", action: "goto", attrs: { view: "subscription" } },
+    resellers: { tile: ["store", "orange"], action: "customers-tab", attrs: ({ rights }) => ({ tab: rights && rights.resellers ? "resellers" : "children" }) },
+    sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, pg_user_new: { tile: ["account", "green"] },
+    pg_overview: { tile: "nodes" }, pg_nodes: { tile: "nodes" }, inbox: { tile: "alert" }, trial_users: { tile: ["timer", "orange"] },
+    campaigns: { tile: ["megaphone", "violet"] }, club: { tile: ["gift", "pink"] }, channels: { tile: ["megaphone", "cyan"] },
+    bot_settings: { tile: "gear" }, payment_settings: { tile: "card" }, staff_actions: { tile: ["receipt", "gray"] },
+    backup: { tile: "download" }, update: { tile: ["refresh", "green"] },
   };
 
   /** The tiles this person chose, in their order. */
@@ -138,7 +144,8 @@
     return (ops.shortcuts || []).map(({ id, label, path }) => {
       const known = SHORTCUTS[id];
       if (!known || (known.needs && !ops[known.needs]) || (path && !ops.panel_base)) return null;
-      return path ? { label, tile: known.tile, action: "open-panel", attrs: { path } } : { ...known, label };
+      return path ? { label, tile: known.tile, action: "open-panel", attrs: { path } }
+        : { ...known, label, attrs: typeof known.attrs === "function" ? known.attrs(ops) : known.attrs };
     }).filter(Boolean);
   }
 
