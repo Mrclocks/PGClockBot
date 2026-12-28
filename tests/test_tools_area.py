@@ -14,7 +14,7 @@ from tests.nav_marks import assert_area_page_open
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 ROW_HREF = re.compile(r'<a class="hub-row" href="([^"]+)"')
-OWNER_TOOLS = ["/service-cleanup", "/finance?tab=orders&amp;settings=cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/settings?tab=backup",
+OWNER_TOOLS = ["/service-cleanup", "/finance?tab=orders&amp;settings=cleanup", "/tools/health", "/tools/maintenance", "/settings?tab=backup",
                "/connection-status"]
 
 
@@ -85,6 +85,29 @@ class ToolsNavigationTests(ToolsAreaHarness):
         await self.grant_shop("dashboard", "orders")
         found = (await self.get(SHOP_SESSION, "/panel-search?q=پاکسازی سرویس")).json()["results"]
         self.assertFalse([hit for hit in found if hit["href"] in ("/service-cleanup", "/tools")])
+
+    async def test_the_trial_reset_belongs_to_the_trial_users(self) -> None:
+        self.assertIn('<a class="hub-row" href="/tools/retrial">', (await self.get(OWNER_SESSION, "/trial-users")).text)
+        page = (await self.get(OWNER_SESSION, "/tools/retrial")).text
+        assert_area_page_open(self, page, "/store", "/trial-users")
+        self.assertIn('<a class="page-back" href="/trial-users"', page)
+        found = (await self.get(OWNER_SESSION, "/panel-search?q=ریست کاربران تست")).json()["results"]
+        self.assertIn("/tools/retrial", [hit["href"] for hit in found])
+
+    async def test_the_password_page_has_one_name_and_one_place(self) -> None:
+        self.assertNotIn('<a class="hub-row" href="/security">', (await self.get(OWNER_SESSION, "/settings?tab=system")).text)
+        page = (await self.get(OWNER_SESSION, "/security")).text
+        assert_area_page_open(self, page, "/panel-settings", "/security")
+        self.assertIn('<a class="page-back" href="/panel-settings"', page)
+        found = (await self.get(OWNER_SESSION, "/panel-search?q=رمز و امنیت")).json()["results"]
+        self.assertIn(("رمز و امنیت", "/security"), [(hit["label"], hit["href"]) for hit in found])
+
+    async def test_representative_plan_pages_lead_to_the_representative_settings(self) -> None:
+        for path, gear in (("/plans?tab=resellers", "/resellers/settings"), ("/plans", "/settings?tab=delivery"),
+                           ("/finance/payg", "/resellers/settings?section=payg")):
+            with self.subTest(path=path):
+                page = (await self.get(OWNER_SESSION, path)).text
+                self.assertRegex(page, rf'<a class="[^"]*page-settings[^"]*" href="{re.escape(gear)}"')
 
     def test_a_bar_saved_with_the_old_cleanup_entry_keeps_its_place(self) -> None:
         self.assertEqual(parse_bar_order("service_cleanup,home"), ("tools", "home"))

@@ -55,6 +55,7 @@ _PATHS: dict[str, str] = {
     "/faq": "faq",
     "/security": "security",
     "/tools": "tools",
+    "/tools/retrial": "trial-users",
     "/service-cleanup": "service-cleanup",
     "/connection-status": "connection-status",
     "/staff-actions": "staff-actions",

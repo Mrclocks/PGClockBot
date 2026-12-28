@@ -45,12 +45,14 @@ class SettingsRowTests(unittest.TestCase):
         self.assertEqual([s.key for s in SECTIONS if not s.description.strip()], [])
 
     def test_the_lists_of_finance_and_support_describe_every_row(self) -> None:
-        flags = dict.fromkeys(("can_finance_settings", "can_receipt_reasons", "can_use_deposits", "can_view_trust",
-                               "export_datasets", "can_pending_orders"), True)
-        for name, values in (("_finance_settings.html", {**flags, "open_finance_settings": "list"}), ("_support_settings.html", {})):
+        flags = dict.fromkeys(("can_finance_settings", "can_receipt_reasons", "can_pending_orders"), True)
+        for name, values, least in (
+            ("_finance_settings.html", {**flags, "open_finance_settings": "list"}, len(flags)),
+            ("_support_settings.html", {}, 5),
+        ):
             rows = HUB_ROW.findall(templates.env.get_template(name).render(**values))
             with self.subTest(page=name):
-                self.assertGreater(len(rows), 4)
+                self.assertGreaterEqual(len(rows), least)
                 self.assertEqual([row for row in rows if not re.search(r'class="hub-desc">[^<\s]', row)], [])
 
     def test_an_area_off_the_phone_bar_is_described_too(self) -> None:

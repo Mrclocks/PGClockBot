@@ -48,6 +48,9 @@ BROADCAST_KEY = "broadcast"
 BROADCAST_HREFS: tuple[str, ...] = ("/broadcast", "/shop-broadcast")
 # Campaigns were merged into group messages: their page lights the group-message entry, not «بازاریابی».
 CAMPAIGNS_HREF = "/campaigns"
+TRIAL_USERS_HREF = "/trial-users"
+# The group reset of trial users opens from their page; its address is from when it was one of the tools.
+RETRIAL_HREF = "/tools/retrial"
 TOOLS_KEY = "tools"
 # The tools entry opens the list of the «ابزار و پاکسازی» area (app/api/tools_pages.py); its pages light it too.
 TOOLS_LIST_HREF = "/tools"
@@ -271,7 +274,7 @@ _SYSTEM_OWNER: tuple[_ItemSpec, ...] = (
 _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
     _DASHBOARD,
     _INBOX,
-    _ItemSpec("account", "حساب و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
+    _ItemSpec("account", "رمز و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
     _ItemSpec("pg_tickets", "پشتیبانی", "/tickets", "ticket", lambda v: v.is_pg_staff, _starts("/tickets"), DOT_TICKETS),
     _TOOLS,
     _STAFF_ACTIONS,
@@ -354,7 +357,7 @@ def _marketing_item(spec: _ItemSpec, viewer: NavViewer, loc: NavLocation) -> Nav
     if not hrefs:
         return None
     paths = (MARKETING_LIST_HREF, *(href.split("?")[0] for href in hrefs))
-    active = any(loc.path.startswith(path) for path in paths)
+    active = any(loc.path.startswith(path) for path in paths) or (TRIAL_USERS_HREF in hrefs and loc.path.startswith(RETRIAL_HREF))
     return NavItem(spec.key, spec.label, MARKETING_LIST_HREF, spec.icon, active)
 
 
@@ -362,7 +365,7 @@ def _tools_item(spec: _ItemSpec, viewer: NavViewer, loc: NavLocation) -> NavItem
     """One entry for the «ابزار و پاکسازی» area when the viewer may open at least one of its tools."""
     if not viewer.tool_links:
         return None
-    active = loc.path.startswith(TOOLS_ACTIVE_PREFIXES)
+    active = loc.path.startswith(TOOLS_ACTIVE_PREFIXES) and not loc.path.startswith(RETRIAL_HREF)
     return NavItem(spec.key, spec.label, spec.href, spec.icon, active, short=spec.short)
 
 

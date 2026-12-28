@@ -18,6 +18,7 @@ from app.services.discount_rule_admin import discount_rule_scope
 from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import gift_code_scope
 from app.services.loyalty_sections import CLUB_PAGES, REFERRAL, can_edit_referral_text
+from app.services.panel_nav import RETRIAL_HREF
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.referral_gift_settings import referral_gift_scope
 from app.services.settings_hub import HubRow, HubSection
@@ -415,6 +416,8 @@ def marketing_store_sections(sections: tuple[MarketingSection, ...]) -> tuple[Hu
 
 def store_row_href(sections: tuple[MarketingSection, ...], path: str, tab: str = "") -> str:
     """The «فروشگاه» row that leads to the marketing page at ``path``; ``""`` when no row does."""
+    if path.startswith(RETRIAL_HREF):
+        return next((s.href for s in sections if s.key == TRIAL_USERS), "")
     if path.startswith("/campaigns"):
         messages = next((s.href for s in sections if s.key in (BROADCAST, SHOP_BROADCAST)), "")
         return messages or next((s.href for s in sections if s.key == CAMPAIGNS), "")

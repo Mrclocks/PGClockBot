@@ -7,7 +7,8 @@
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_switch, ico %}
 {% block title %}
-{%- if open_finance_settings -%}تنظیمات مالی
+{%- if open_finance_settings == 'export' and export_datasets -%}خروجی اکسل
+{%- elif open_finance_settings -%}تنظیمات مالی
 {%- elif finance_tab == 'reports' -%}گزارش مالی
 {%- elif finance_tab == 'waiting' -%}رسیدهای منتظر
 {%- elif finance_tab == 'orders' -%}سفارش‌ها
@@ -27,14 +28,16 @@
 {% endmacro %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
-{% set has_finance_settings = can_finance_settings or can_view_trust or can_use_deposits or export_datasets %}
-{% if has_finance_settings and open_finance_settings %}
-{% if export_datasets %}
+{% if open_finance_settings == 'export' and export_datasets %}
 <script src="/static/finance-export.js?v={{ asset_v('finance-export.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
-{% endif %}
+<div class="ds ds-settings">
+{{ page_header('coins', 'خروجی اکسل', back='/finance?tab=reports', back_label='گزارش مالی') }}
+{% include "_finance_export_form.html" %}
+</div>
+{% elif can_finance_settings and open_finance_settings %}
 {% include "_finance_settings.html" %}
 {% else %}
-{{ page_header('coins', 'مالی', settings='/finance?tab=' ~ finance_tab ~ '&settings=list' if has_finance_settings else none, settings_label='تنظیمات مالی') }}
+{{ page_header('coins', 'مالی', settings='/finance?tab=' ~ finance_tab ~ '&settings=list' if can_finance_settings else none, settings_label='تنظیمات مالی') }}
 
 {{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, counts=work_counts) }}
 
@@ -47,6 +50,9 @@
 {% if overview_href %}{% set _ = report_links.append({'label': 'نمای کلی فروشگاه', 'href': overview_href, 'icon': 'overview'}) %}{% endif %}
 {% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'نمایندگان مصرفی', 'href': '/finance/payg', 'icon': 'payg'}) %}{% endif %}
 {% if finance_access.orders and finance_access.payg %}{% set _ = report_links.append({'label': 'تغییر پلن نمایندگان', 'href': '/finance/packages', 'icon': 'payments'}) %}{% endif %}
+{% if export_datasets %}{% set _ = report_links.append({'label': 'خروجی اکسل', 'href': '/finance?tab=reports&settings=export', 'icon': 'download'}) %}{% endif %}
+{# The deposits have a permission of their own: without «پرداخت‌ها» this is the page that leads to them. #}
+{% if can_use_deposits and not can_payments %}{% set _ = report_links.append({'label': 'واریزها', 'href': '/deposits', 'icon': 'receipt'}) %}{% endif %}
 {% if report_links %}{{ page_links(report_links) }}{% endif %}
 {% include "_finance_reports.html" %}
 
@@ -221,6 +227,10 @@
 </div>
 
 {% elif finance_tab == 'payments' and can_payments %}
+{% set payment_links = [] %}
+{% if can_use_deposits %}{% set _ = payment_links.append({'label': 'واریزها', 'href': '/deposits', 'icon': 'receipt'}) %}{% endif %}
+{% if can_view_trust %}{% set _ = payment_links.append({'label': 'اعتماد مشتریان', 'href': '/trust', 'icon': 'shield-check'}) %}{% endif %}
+{{ page_links(payment_links) }}
 <div class="card card-flush">
   <form method="get" action="/finance" class="search-bar">
     <input type="hidden" name="tab" value="payments" />

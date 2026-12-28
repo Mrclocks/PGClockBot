@@ -118,7 +118,7 @@ def _has_shop(staff: dict) -> bool:
 
 
 def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> str:
-    """The section of «تنظیمات مالی» the address opens; '' leaves the modal closed and «list» opens its list."""
+    """The settings section or the export page the address opens; '' shows the finance tab, «list» the settings list."""
     # A refused export comes back with ``export=1`` and the form's own fields.
     requested = "export" if params.get("export") == "1" else (params.get("settings") or "").strip()
     if requested == "purge":
@@ -181,7 +181,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         can_use_deposits = _has_shop(staff) and can_shop(authz, DEPOSITS_PERMISSION)
         can_purge = staff.get("role") == "admin" or can_shop(authz, "orders_purge")
         open_settings = _settings_section(request.query_params, frozenset(key for key, allowed in {
-            "list": can_finance_settings or can_view_trust or can_use_deposits or export_ctx["export_datasets"],
+            "list": can_finance_settings,
             "payment": can_finance_settings,
             "cleanup": can_finance_settings and can_purge,
             "export": export_ctx["export_datasets"],

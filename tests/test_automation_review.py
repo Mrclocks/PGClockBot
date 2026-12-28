@@ -199,15 +199,16 @@ class AutomationReviewRouteTests(ReviewCase):
 
 
 class AutomationReviewTemplateTests(ReviewCase):
-    async def test_the_reject_reasons_and_customer_trust_are_in_the_finance_settings_only(self):
-        allowed = {"can_payments": True, "can_receipt_reasons": True, "can_view_trust": True}
+    async def test_the_reject_reasons_are_settings_and_the_trust_is_above_the_payments(self):
+        allowed = {"can_payments": True, "can_finance_settings": True, "can_receipt_reasons": True, "can_view_trust": True}
         gear = await self.render(tab="payments", open_finance_settings="list", **allowed)
         page = await self.render(tab="payments", **allowed)
         self.assertIn('href="/finance?tab=payments&amp;settings=list"', page)
-        for href, name in (("/receipt-reasons", "دلیل‌های رد رسید"), ("/trust", "اعتماد مشتریان")):
-            self.assertRegex(gear, rf'(?s)<a class="hub-row" href="{href}">.*?{name}')
-            self.assertNotIn(f'href="{href}"', page)
-            self.assertNotIn(f'href="{href}"', await self.render(tab="payments", open_finance_settings="list", can_payments=True))
+        bare = await self.render(tab="payments", can_payments=True)
+        for href, name, shown, other in (("/receipt-reasons", "دلیل‌های رد رسید", gear, page), ("/trust", "اعتماد مشتریان", page, gear)):
+            self.assertRegex(shown, rf'(?s)<a class="hub-row" href="{href}">.*?{name}')
+            self.assertNotIn(f'href="{href}"', other)
+            self.assertNotIn(f'href="{href}"', bare)
 
     async def render(self, shop_id=2, missing=(), tab="automation", **flags):
         from app.api.app import templates
@@ -222,8 +223,8 @@ class AutomationReviewTemplateTests(ReviewCase):
             finance_access=finance_tab_access(OWNER), work_counts=NO_WORK,
             automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_words=STATE_WORDS, automation_actions=LABELS,
             automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
-            can_finance_settings=False, q="", pager=None, csp_nonce="n", payments=[],
-            **{"can_orders": True, "can_payments": False, **flags},
+            q="", pager=None, csp_nonce="n", payments=[],
+            **{"can_orders": True, "can_payments": False, "can_finance_settings": False, **flags},
         )
 
     async def test_release_form_only_for_clearable_items_and_money_check_only_when_debited(self):

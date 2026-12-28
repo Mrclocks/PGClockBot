@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import recover_session
 from app.services.finance_tabs import TRIAL_USERS_PERMISSION, trial_users_shop_scope
+from app.services.panel_nav import RETRIAL_HREF
 from app.services.person_tags import tags_for_ids
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
@@ -92,6 +93,7 @@ def register_trial_users_pages(
                 "q": search,
                 "can_message": can_shop(authz_from_staff(staff), MANAGE_PERMISSION),
                 "can_block": can_shop(authz_from_staff(staff), MANAGE_PERMISSION) and is_explicit_owner_staff(staff),
+                "retrial_href": RETRIAL_HREF,
                 "can_retrial": can_shop(authz_from_staff(staff), RETRIAL_PERMISSION),
                 "return_to": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
                 "settings_href": trial_settings_href(staff),
