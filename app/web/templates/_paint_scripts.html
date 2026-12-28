@@ -14,6 +14,7 @@
   'payment': ['bank-names.js', 'bank-cards.js'],
   'menu': ['message-buttons.js', 'bot-view.js'],
   'welcome': ['message-buttons.js', 'bot-view.js'],
+  'messages': ['message-buttons.js', 'bot-view.js'],
 } %}
 {% macro settings_tab_scripts(tab, csp_nonce='') -%}
 {{ paint_scripts(TAB_SCRIPTS.get(tab, []), csp_nonce) }}
