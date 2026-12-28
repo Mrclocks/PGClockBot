@@ -28,6 +28,7 @@ from app.db.models import (
 from app.services.payment_settlement import CHANNEL_PSP, complete_psp_return, idem_key_psp
 from app.services.psp_settlement_review import is_in_review
 from app.services.users import clear_settings_cache, set_setting
+from app.services.wallet import get_wallet_balance
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
 AMOUNT = 70_000
@@ -137,6 +138,24 @@ class TonPaysSettlementFlowTests(TonPaysTestBase):
                     )
                 except ValueError:
                     return await session.get(PaymentSettlement, sid)
+
+    async def test_v2_approved_credits_only_original_toman_once(self) -> None:
+        sid = await self._settlement(payload={"merchant_ref": ORDER_ID, "tonpays_version": 2})
+        self.invoice = {"success": True, "data": {
+            "status": "approved", "amount": AMOUNT * 10, "currency": "IRR",
+            "final_amount": AMOUNT * 10 + 50, "paid_amount": AMOUNT * 10 + 50,
+            "order_id": ORDER_ID, "invoice_id": PROVIDER_REF,
+        }}
+        gateway, _, notify, deliver = self._patched(AsyncMock())()
+        with gateway, notify, deliver:
+            async with self.Session() as session:
+                for _ in range(2):
+                    row = await complete_psp_return(
+                        session, provider="tonpays", settlement_id=sid, callback_params={"invoice_id": "spoofed"}
+                    )
+                    self.assertEqual(row.status, SettlementStatus.SETTLED.value)
+                self.assertEqual(await get_wallet_balance(session, self.user_id), AMOUNT)
+                self.assertEqual(self.gateway_calls, 1)
 
     async def test_paid_invoice_with_our_order_id_settles(self) -> None:
         approve = AsyncMock()

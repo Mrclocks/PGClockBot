@@ -467,7 +467,7 @@ async def _checkout_metadata(
     session: AsyncSession, payment: Payment, provider: str, provider_metadata: dict[str, str]
 ) -> dict[str, int | str]:
     metadata: dict[str, int | str] = {"payment_id": int(payment.id), **provider_metadata}
-    if provider == "atlaspay":
+    if provider in {"atlaspay", "tonpays"}:
         # Receipt ownership must come from the payer, never from request data.
         buyer = await session.scalar(select(BotUser.telegram_id).where(BotUser.id == payment.user_id))
         metadata["telegram_id"] = int(buyer or 0)
@@ -1253,6 +1253,9 @@ def _verification_settings(ui: dict, settlement: PaymentSettlement) -> dict[str,
     credentials = _verify_gateway(ui, settlement).adapter_settings()
     if settlement.provider == "atlaspay":
         credentials["atlas_payload"] = settlement.provider_payload or ""
+    if settlement.provider == "tonpays":
+        payload = _load_payload_dict(settlement.provider_payload)
+        credentials["tonpays_version"] = str(payload.get("tonpays_version", 1))
     return credentials
 
 
@@ -1673,7 +1676,7 @@ def _load_payload_dict(raw: str | None) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-_ESSENTIAL_PAYLOAD_KEYS = ("verify", "merchant_ref", "poll_errors", "poll_error_alerted")
+_ESSENTIAL_PAYLOAD_KEYS = ("verify", "merchant_ref", "tonpays_version", "poll_errors", "poll_error_alerted")
 
 
 def _dump_payload_dict(payload: dict[str, Any], *, max_len: int = 4000) -> str:

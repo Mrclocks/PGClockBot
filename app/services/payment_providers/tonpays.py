@@ -1,20 +1,4 @@
-"""TonPays PSP adapter — request, redirect, server-side verify (amounts in Toman).
-
-TonPays merchant API:
-  POST https://tonpays.online/api/v1/invoices/create   X-API-Key + JSON -> invoice_id
-  GET  https://tonpays.online/i/{invoice_id}            browser checkout
-  GET  https://tonpays.online/api/v1/invoices/check/{id} X-API-Key -> status/paid/request_amount
-
-Documented at https://doc.tonpays.online/. ``order_id`` is our reference (unique, at most
-20 characters); ``invoice_id`` is TonPays' own. ``request_amount`` is the amount we asked
-for; ``final_amount`` adds a few toman so each card transfer is unique, so it never equals
-the order amount and is not compared. The payment link comes from the create response:
-``web_invoice_url`` when TonPays returns one, otherwise the Telegram ``invoice_url``.
-
-Verify only succeeds when the provider explicitly confirms a completed, paid
-invoice. The amount is always taken from the provider response, never from the
-webhook body. Unknown / transport failures leave the settlement open for retry.
-"""
+"""TonPays hosted v2 invoices (IRR). Existing v1 invoices still verify in toman."""
 
 from __future__ import annotations
 
@@ -36,7 +20,9 @@ from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
 
-MIN_AMOUNT_TOMAN = 1000
+MIN_AMOUNT_TOMAN = 10_000
+MAX_AMOUNT_TOMAN = 10_000_000
+_INVOICES = "https://api.tonpays.org/api/v2/invoices/"
 _HTTP_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _WEBHOOK_TOLERANCE_SECONDS = 300  # +/- 5 minutes replay window
 _TONPAYS_HOST = "tonpays.online"
@@ -45,11 +31,6 @@ _API_BASE = f"https://{_TONPAYS_HOST}/api/v1/invoices"
 _COMPLETED_STATUSES = frozenset({"completed"})
 _ORDER_ID_MAX_LENGTH = 20
 # Payment links TonPays hands out: its web page or its Telegram invoice bot.
-_CHECKOUT_HOSTS = frozenset({_TONPAYS_HOST, f"pay.{_TONPAYS_HOST}"})
-_TELEGRAM_HOST = "t.me"
-_TELEGRAM_INVOICE_BOT_PATH = "/TonPaysInvoiceBot"
-
-# Customer-safe messages (Persian; never leak provider details to the customer).
 _CUSTOMER_UNAVAILABLE = "درگاه پرداخت در دسترس نیست؛ لطفاً بعداً تلاش کنید."
 _CUSTOMER_REQUEST_FAILED = "درخواست پرداخت ناموفق بود؛ لطفاً مجدداً تلاش کنید."
 _CUSTOMER_BAD_RESPONSE = "پاسخ نامعتبر از درگاه پرداخت دریافت شد."
@@ -89,25 +70,6 @@ def _snippet(text: object, *, limit: int = _body_limit, secrets: tuple[str, ...]
     return redact(raw, limit=limit)
 
 
-def _response_snippet(resp: httpx.Response, *, secrets: tuple[str, ...] = ()) -> str:
-    try:
-        text = resp.text
-    except Exception:  # pragma: no cover - defensive only
-        text = ""
-    return _snippet(text or "", secrets=secrets)
-
-
-def _log_failed(phase: str, resp: httpx.Response, *, secrets: tuple[str, ...] = ()) -> None:
-    ctype = (resp.headers.get("content-type") or "").split(";")[0].strip()
-    logger.warning(
-        "tonpays %s failed status=%s content_type=%s body=%s",
-        phase,
-        resp.status_code,
-        ctype or "-",
-        _response_snippet(resp, secrets=secrets) or "-",
-    )
-
-
 def _safe_int(value: Any, *, field: str) -> int:
     if isinstance(value, bool) or value is None:
         raise ValueError(f"{field} must be an integer")
@@ -130,37 +92,75 @@ def _as_paid(value: object) -> bool:
     return False
 
 
-def _trusted_checkout_url(raw: object) -> str:
-    """The URL when it is an https TonPays page or its Telegram invoice bot, else ""."""
-    url = str(raw or "").strip()
-    try:
+def _checkout_url(data: dict[str, Any], ref: str) -> str:
+    web = data.get("web_invoice_url")
+    if isinstance(web, str) and re.fullmatch(
+        rf"https://pay\.tonpays\.org/i/{re.escape(ref)}\?t=[A-Za-z0-9._~%=-]+", web
+    ):
+        return web
+    bot = data.get("bot_invoice_url")
+    if bot == f"https://t.me/TonPaysInvoiceApp?start={ref}":
+        return bot
+    raise ValueError(_CUSTOMER_BAD_RESPONSE)
+
+
+def _v2_data(response: dict[str, Any]) -> dict[str, Any]:
+    data = response.get("data")
+    return data if response.get("success") is True and isinstance(data, dict) else {}
+
+
+def _matches_amount(data: dict[str, Any], toman: int) -> bool:
+    return data.get("currency") == "IRR" and type(data.get("amount")) is int and data["amount"] == toman * 10
+
+
+def _verify_v2(data: dict[str, Any], ref: str, order: str | int | None, toman: int) -> VerifyResult:
+    invoice = _v2_data(data)
+    if invoice.get("status") != "approved":
+        return VerifyResult(False, ref, message=_CUSTOMER_NOT_PAID)
+    if not order or invoice.get("order_id") != order or invoice.get("invoice_id") != ref:
+        return VerifyResult(False, ref, message=_CUSTOMER_WRONG_INVOICE, review_reason="invoice_mismatch")
+    paid = invoice.get("paid_amount")
+    final = invoice.get("final_amount")
+    if (
+        not _matches_amount(invoice, toman)
+        or type(paid) is not int
+        or type(final) is not int
+        or not paid >= final >= toman * 10
+    ):
+        return VerifyResult(False, ref, message=_CUSTOMER_WRONG_AMOUNT, review_reason="amount_mismatch")
+    return VerifyResult(True, ref, amount=toman, reference=ref, message="verified")
+
+
+def _create_payload(req: CheckoutRequest) -> dict[str, Any]:
+    if req.currency != "IRT" or type(req.amount) is not int or not MIN_AMOUNT_TOMAN <= req.amount <= MAX_AMOUNT_TOMAN:
+        raise ValueError("مبلغ تون‌پیز باید بین ۱۰٬۰۰۰ و ۱۰٬۰۰۰٬۰۰۰ تومان باشد.")
+    if req.settlement_id <= 0:
+        raise ValueError(_CUSTOMER_REQUEST_FAILED)
+    for url, limit in ((req.callback_url, 200), (req.return_url or req.callback_url, 500)):
         parts = urlparse(url)
-    except ValueError:
-        return ""
-    if parts.scheme != "https" or parts.username or parts.password or parts.port not in (None, 443):
-        return ""
-    host = (parts.hostname or "").rstrip(".").lower()
-    if host in _CHECKOUT_HOSTS:
-        return url
-    if host == _TELEGRAM_HOST and parts.path == _TELEGRAM_INVOICE_BOT_PATH:
-        return url
-    return ""
+        if len(url) > limit or parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+            raise ValueError(_CUSTOMER_UNAVAILABLE)
+    payload = {
+        "amount": req.amount * 10,
+        "order_id": f"{req.settlement_id}-{secrets.token_hex(4)}"[-_ORDER_ID_MAX_LENGTH:],
+        "callback_url": req.callback_url,
+        "return_url": req.return_url or req.callback_url,
+    }
+    buyer = str(req.metadata.get("telegram_id") or "")
+    if re.fullmatch(r"[1-9][0-9]{2,63}", buyer):
+        payload["payer"] = buyer
+    return payload
 
 
 def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
     """Verify X-TonPays-Signature: t=<unix>,v1=<hmac_sha256_hex>."""
     if not secret or not signature:
         return False
-    m = re.fullmatch(r"t=(\d+),v1=([0-9a-fA-F]+)", signature.strip())
-    if not m:
+    match = re.fullmatch(r"t=([0-9]{1,12})(?:,\s*v1=[0-9a-fA-F]{64}){1,2}", signature.strip())
+    if not match or abs(time.time() - int(match[1])) > _WEBHOOK_TOLERANCE_SECONDS:
         return False
-    timestamp = int(m.group(1))
-    expected = m.group(2).lower()
-    now = int(time.time())
-    if abs(now - timestamp) > _WEBHOOK_TOLERANCE_SECONDS:
-        return False
-    computed = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(computed, expected)
+    computed = hmac.new(secret.encode(), f"{match[1]}.".encode() + body, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(computed, sig.lower()) for sig in re.findall(r"v1=([0-9a-fA-F]+)", signature))
 
 
 class TonPaysAdapter:
@@ -168,7 +168,8 @@ class TonPaysAdapter:
 
     name = "tonpays"
 
-    def __init__(self, *, api_key: str, webhook_secret: str = "") -> None:
+    def __init__(self, *, api_key: str, webhook_secret: str = "", legacy: bool = False) -> None:
+        self.legacy = legacy
         self.api_key = (api_key or "").strip()
         self.webhook_secret = (webhook_secret or "").strip()
 
@@ -188,73 +189,35 @@ class TonPaysAdapter:
         if not self.api_key:
             logger.warning("tonpays create refused: api key missing")
             raise ValueError(_CUSTOMER_UNAVAILABLE)
-        amount = _safe_int(req.amount, field="amount")
-        if amount < MIN_AMOUNT_TOMAN:
-            raise ValueError(_CUSTOMER_REQUEST_FAILED)
-        settlement_id = _safe_int(req.settlement_id, field="settlement_id")
-        if settlement_id <= 0:
-            raise ValueError(_CUSTOMER_REQUEST_FAILED)
-
-        callback = (req.callback_url or "").strip()
+        payload = _create_payload(req)
         try:
-            parts = urlparse(callback)
-        except ValueError as exc:
-            raise ValueError(_CUSTOMER_REQUEST_FAILED) from exc
-        if parts.scheme != "https" or not parts.netloc or parts.username or parts.password:
-            logger.warning("tonpays create refused: invalid callback url")
-            raise ValueError(_CUSTOMER_UNAVAILABLE)
-
-        # A fresh merchant reference per attempt: a retry reuses the settlement row,
-        # and the gateway may refuse an order id it has already seen.
-        # TonPays caps order_id at 20 characters; keep the random tail if an id is that long.
-        merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"[-_ORDER_ID_MAX_LENGTH:]
-
-        payload = {
-            "amount": amount,
-            "order_id": merchant_ref,
-            "callback_url": callback,
-        }
-        try:
-            resp = await _http().post(
-                f"{_API_BASE}/create",
-                json=payload,
-                headers=self._headers(self.api_key),
-            )
+            resp = await _http().post(_INVOICES, json=payload, headers=self._headers(self.api_key))
         except httpx.HTTPError as exc:
-            logger.warning("tonpays request network error: %s", _snippet(str(exc), secrets=self._secrets()))
             raise ValueError(_CUSTOMER_NETWORK) from exc
-        if resp.status_code >= 400:
-            _log_failed("create", resp, secrets=self._secrets())
+        if resp.status_code != 201:
+            logger.warning("TonPays creation failed HTTP %s", resp.status_code)
             raise ValueError(_CUSTOMER_REQUEST_FAILED)
         try:
-            data = resp.json() if resp.content else {}
+            response = resp.json()
         except ValueError:
-            _log_failed("create", resp, secrets=self._secrets())
             raise ValueError(_CUSTOMER_BAD_RESPONSE) from None
-        if not isinstance(data, dict):
+        data = _v2_data(response) if isinstance(response, dict) else {}
+        ref = data.get("invoice_id")
+        if (
+            not isinstance(ref, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", ref)
+            or data.get("order_id") != payload["order_id"]
+            or not _matches_amount(data, req.amount)
+        ):
             raise ValueError(_CUSTOMER_BAD_RESPONSE)
-
-        result = data.get("data") if isinstance(data.get("data"), dict) else data
-        provider_ref = str(result.get("invoice_id") or "").strip()
-        if not provider_ref:
-            logger.warning("tonpays create: missing invoice id")
-            raise ValueError(_CUSTOMER_REQUEST_FAILED)
-        checkout_url = _trusted_checkout_url(result.get("web_invoice_url")) or _trusted_checkout_url(
-            result.get("invoice_url")
-        )
-        if not checkout_url:
-            logger.warning("tonpays create: no trusted payment link invoice=%s", provider_ref)
-            raise ValueError(_CUSTOMER_REQUEST_FAILED)
-        # Store only safe, needed fields — never the whole raw provider response.
-        safe_raw = {
-            "merchant_ref": merchant_ref,  # Our unique merchant reference for idempotent retries
-            "amount": amount,
-            "status": str(result.get("status") or "").strip()[:32],
-        }
         return CheckoutResult(
-            external_ref=provider_ref,
-            checkout_url=checkout_url,
-            raw=safe_raw,
+            ref,
+            _checkout_url(data, ref),
+            {
+                "merchant_ref": payload["order_id"],
+                "amount": req.amount,
+                "tonpays_version": 2,
+            },
         )
 
     async def verify(
@@ -277,7 +240,7 @@ class TonPaysAdapter:
 
         try:
             resp = await _http().get(
-                self._check_url(invoice_ref),
+                self._check_url(invoice_ref) if self.legacy else f"{_INVOICES}{quote(invoice_ref, safe='')}/",
                 headers=self._headers(self.api_key),
             )
         except httpx.HTTPError as exc:
@@ -288,7 +251,7 @@ class TonPaysAdapter:
             )
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_NETWORK)
         if resp.status_code >= 400:
-            _log_failed("verify", resp, secrets=self._secrets())
+            logger.warning("TonPays inquiry failed HTTP %s", resp.status_code)
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_REQUEST_FAILED)
         try:
             data = resp.json() if resp.content else {}
@@ -297,6 +260,14 @@ class TonPaysAdapter:
         if not isinstance(data, dict):
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
 
+        if not self.legacy:
+            return _verify_v2(data, invoice_ref, expected_invoice_id, expected_amount)
+        return self._verify_legacy(data, invoice_ref, expected_invoice_id, expected_amount)
+
+    @staticmethod
+    def _verify_legacy(
+        data: dict[str, Any], invoice_ref: str, expected_invoice_id: str | int | None, expected_amount: int
+    ) -> VerifyResult:
         result = data.get("data") if isinstance(data.get("data"), dict) else data
         status = str(result.get("status") or "").strip().lower()
         paid = _as_paid(result.get("paid"))
@@ -315,6 +286,8 @@ class TonPaysAdapter:
 
         # request_amount is the order amount we sent; final_amount carries TonPays' unique
         # extra toman, so comparing it would send every paid invoice to review.
+        if "invoice_id" in result and result["invoice_id"] != invoice_ref:
+            return VerifyResult(False, invoice_ref, message=_CUSTOMER_WRONG_INVOICE, review_reason="invoice_mismatch")
         paid_raw = result.get("request_amount")
         if paid_raw is None:
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
@@ -401,4 +374,3 @@ async def verify_tonpays_webhook(
     """Module-level webhook verification used by the settlement route and tests."""
     adapter = TonPaysAdapter(api_key=api_key, webhook_secret=webhook_secret)
     return await adapter.verify_webhook(body=body, signature=signature)
-
