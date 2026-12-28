@@ -12,7 +12,7 @@ from app.api.miniapp_children import Body, GroupId, SwitchBody, run_change
 from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import ID_MAX, staff_errors, staff_member, valid_id
 from app.services import miniapp_child_packages as pages
-from app.services.child_packages import NAME_MAX, TEXT_MAX, PackageValues
+from app.services.child_packages import MAX_ORDER, NAME_MAX, TEXT_MAX, PackageValues
 
 NUMBER_MAX = 10**10
 BASE = "/api/mini/staff/child-plans"
@@ -27,6 +27,8 @@ class PackageBody(Body):
     days: StrictInt = Field(0, ge=0, le=NUMBER_MAX)
     price: StrictInt = Field(0, ge=0, le=NUMBER_MAX)
     category: StrictInt = Field(0, ge=0, le=ID_MAX)
+    # Left out by a page opened before it could be set.
+    sort: StrictInt | None = Field(None, ge=0, le=MAX_ORDER)
     # Left out when the window could not show them: they stay as they are.
     groups: list[GroupId] | None = Field(None, min_length=1, max_length=200)
     permissions: list[str] | None = Field(None, max_length=100)
@@ -34,7 +36,7 @@ class PackageBody(Body):
     def values(self) -> PackageValues:
         return PackageValues(
             name=self.name, description=self.description, gb=self.gb, users=self.users, duration_days=self.days,
-            price=self.price, category_id=self.category or None,
+            price=self.price, category_id=self.category or None, sort_order=self.sort,
             group_ids=None if self.groups is None else tuple(self.groups),
             permissions=None if self.permissions is None else tuple(self.permissions),
         )

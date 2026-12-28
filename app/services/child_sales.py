@@ -6,7 +6,6 @@ sub-representatives. The two switches start on, so the package decides.
 
 from __future__ import annotations
 
-import html
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -16,21 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile
 from app.services.child_offers import misfits, place_refusal
-from app.services.child_packages import own_profile, packages_of
+from app.services.child_packages import own_profile, packages_of, shown_packages
 from app.services.child_sales_fields import AUTO_KEY, CHILD_SALES_DEFAULTS, SALES_FIELDS, SELL_KEY
+from app.services.child_terms import SalesTerms, terms_of
 from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE
 from app.services.representative_parent_state import subscription_stopped
 from app.services.representative_plan_fields import CHILD_SALES_KEY, REPRESENTATIVE_PLAN_DEFAULTS
 from app.services.representative_rights import creation_refusal, may_create_children
-from app.services.rich_text import unpack_rich_text
-from app.services.terms import GATE_META
 from app.services.users import get_setting, get_setting_values, set_settings_bulk
 
 _ON = frozenset({"1", "true", "yes", "on"})
-TERMS_ON, TERMS_TEXT = GATE_META["buy_reseller"]["enabled"], GATE_META["buy_reseller"]["text"]
-TERMS_MAX = 3000
-TERMS_TOO_LONG = "متن قوانین حداکثر ۳۰۰۰ حرف است"
-NOT_ALLOWED_YET = "فروش زیرمجموعگی را مدیر اصلی بسته است"
+NOT_ALLOWED_YET = "فروش پلن زیرمجموعه را مدیر اصلی بسته است"
 IS_TURNED_OFF = "فروش در ربات خاموش است و مشتری دکمهٔ خرید را نمی‌بیند"
 SUBSCRIPTION_STOPPED = "اشتراک شما فعال نیست؛ با تمدید آن، فروش هم باز می‌شود"
 NO_PACKAGE_ON = "هیچ پلن زیرمجموعه‌ای روشن نیست؛ دست‌کم یکی را روشن کنید"
@@ -46,8 +41,8 @@ class SalesState:
     is_allowed: bool
     # Empty while customers are offered something.
     gap: str
-    # What a customer agrees to before asking; empty is no question at all.
-    terms: str = ""
+    # What a customer agrees to before asking.
+    terms: SalesTerms
 
     @property
     def is_on(self) -> bool:
@@ -124,7 +119,7 @@ async def _gap(
         return SUBSCRIPTION_STOPPED
     if not is_on:
         return IS_TURNED_OFF
-    packages = await packages_of(session, int(profile.user_id), active_only=True)
+    packages = await shown_packages(session, int(profile.user_id))
     if not packages:
         return NO_PACKAGE_ON
     if (refusal := await place_refusal(session, profile)) is not None:
@@ -143,25 +138,9 @@ async def sales_state(
     profile = await own_profile(session, staff)
     values, is_allowed = await sales_values(session, int(profile.user_id)), await sales_allowed(session)
     return SalesState(
-        values=values, is_allowed=is_allowed, terms=await _terms(session, int(profile.user_id)),
+        values=values, is_allowed=is_allowed, terms=await terms_of(session, int(profile.user_id)),
         gap=await _gap(session, profile, is_allowed=is_allowed, is_on=values[SELL_KEY] in _ON, reads_panel=reads_panel),
     )
-
-
-async def _terms(session: AsyncSession, shop_id: int) -> str:
-    values = await get_setting_values(session, {TERMS_ON: "0", TERMS_TEXT: ""}, reseller_id=shop_id)
-    return html.unescape(unpack_rich_text(values[TERMS_TEXT])[0] or "") if values[TERMS_ON] in _ON else ""
-
-
-async def save_terms(session: AsyncSession, staff: Mapping[str, Any] | None, text: str) -> SalesState:
-    """The signed-in representative's own terms for its customers' requests; an empty text asks nothing. Commits."""
-    shop_id = int((await own_profile(session, staff)).user_id)
-    clean = text.strip()
-    if len(clean) > TERMS_MAX:
-        raise ValueError(TERMS_TOO_LONG)
-    # Sent to customers as Telegram HTML, so it is kept escaped.
-    await set_settings_bulk(session, {TERMS_TEXT: html.escape(clean), TERMS_ON: "1" if clean else "0"}, reseller_id=shop_id)
-    return await sales_state(session, staff)
 
 
 async def save_sales(session: AsyncSession, staff: Mapping[str, Any] | None, values: Mapping[str, str]) -> SalesState:

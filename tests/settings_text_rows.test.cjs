@@ -6,6 +6,12 @@ const { previewOf, directionOf, DEFAULT_TEXT } = require('../app/web/static/sett
 test('an empty text says that the default one is sent', () => {
   assert.equal(previewOf('  \n '), DEFAULT_TEXT);
   assert.equal(previewOf(null), DEFAULT_TEXT);
+  assert.equal(previewOf('', undefined), DEFAULT_TEXT);
+});
+
+test('an empty text without a default says what the page gives it', () => {
+  assert.equal(previewOf('', 'نوشته نشده'), 'نوشته نشده');
+  assert.equal(previewOf('متن', 'نوشته نشده'), 'متن');
 });
 
 test('the preview is one line without tags', () => {

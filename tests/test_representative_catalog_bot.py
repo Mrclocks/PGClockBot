@@ -11,7 +11,9 @@ from app.bot.handlers import child_apply_bot, reseller, shop
 from app.bot.reseller_catalog import apply_category, apply_home
 from app.db.models import BotUser, ChildPackage, Plan, PlanCategory, ResellerPlan, Role
 from app.services import bot_feedback_texts as feedback
+from app.services.child_applications import UNAVAILABLE
 from app.services.child_packages import PackageValues, offered_groups
+from app.services.child_sales import sales_state
 from tests.postgres_support import PostgresTestCase
 from tests.test_child_applications_bot import BotSalesCase
 
@@ -136,6 +138,12 @@ class ShopPackagesTests(BotSalesCase):
             await session.commit()
             return int(category.id)
 
+    async def card(self, package_id: int) -> MagicMock:
+        async def show(callback, session, _user, **more) -> None:
+            await child_apply_bot.package_card(callback, session, **more)
+
+        return await self.tap(show, f"resapply:plan:{package_id}", state=self.state)
+
     async def test_a_single_category_shows_its_description_and_its_look(self) -> None:
         category_id = await self.category("طلایی", description="توضیح <دسته>", button_style="danger", icon_custom_emoji_id="9")
         await self.put(ChildPackage, self.offer, category_id=category_id, description="توضیح پلن")
@@ -156,6 +164,33 @@ class ShopPackagesTests(BotSalesCase):
             offered = {int(p.id) for group in await offered_groups(session, self.parent.shop_id) for p in group.packages}
         self.assertEqual(offered, {shown, self.offer})
         self.assertNotIn(hidden, offered)
+        # Neither an old button nor the request itself reaches it.
+        callback = await self.card(hidden)
+        self.assertTrue(callback.answer.await_args.kwargs["show_alert"])
+        self.shown.assert_not_awaited()
+        with self.assertRaisesRegex(ValueError, UNAVAILABLE):
+            await self.ask(package_id=hidden)
+
+    async def test_what_is_hidden_with_its_category_does_not_count_as_offered(self) -> None:
+        off, on = await self.category("خاموش"), await self.category("روشن")
+        await self.package(PackageValues(name="پنهان", gb=5, users=5, price=1, category_id=off))
+        await self.put(PlanCategory, off, is_active=False)
+        await self.put(ChildPackage, self.offer, category_id=on, gb=900)
+        async with self.Session() as session:
+            self.assertFalse((await sales_state(session, await self.staff())).is_open)
+
+    async def test_back_from_a_package_returns_to_its_own_list(self) -> None:
+        first, second = await self.category("یک"), await self.category("دو")
+        await self.put(ChildPackage, self.offer, category_id=first)
+        await self.package(PackageValues(name="دیگر", gb=5, users=5, price=1, category_id=second))
+        await self.card(self.offer)
+        self.assertIn(f"resapply:cat:{first}", self.buttons())
+        await self.tap(child_apply_bot.category, f"resapply:cat:{first}")
+        self.assertEqual(set(self.buttons()), {f"resapply:plan:{self.offer}", "resapply:home"})
+        # With one list left, that list is the first screen and leads to the menu.
+        await self.put(PlanCategory, second, is_active=False)
+        await self.tap(child_apply_bot.category, f"resapply:cat:{first}")
+        self.assertIn("menu:home", self.buttons())
 
 
 if __name__ == "__main__":
