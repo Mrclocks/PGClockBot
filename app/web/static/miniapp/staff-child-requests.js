@@ -21,8 +21,8 @@
   }
 
   function listWindowHtml(page) {
-    const settings = listHtml("", [rowHtml({ title: "فروش در ربات", tile: "gear", action: "staff-child-sales" })], "تنظیمات");
-    if (!page.items.length) return R.emptyHtml("receipt", "درخواست بازی نیست.") + settings;
+    const settings = listHtml("", [rowHtml({ title: "تنظیمات زیرمجموعه", tile: "gear", action: "staff-child-sales" })], "تنظیمات");
+    if (!page.items.length) return R.emptyHtml("receipt", "درخواستی نیست.") + settings;
     const turn = (to, icon, label) => P.buttonHtml("staff-child-requests-page", to, icon, label, "ghost");
     const pager = [page.page > 1 && turn(page.page - 1, "back", "قبلی"), page.page < page.pages && turn(page.page + 1, "chevron", "بعدی")].filter(Boolean);
     return listHtml(`${num(page.total)} درخواست`, page.items.map(rowOf), "درخواست‌ها") + (pager.length ? `<div class="btn-row">${pager.join("")}</div>` : "") + settings;
@@ -52,8 +52,10 @@
     return `<form data-form="staff-child-sales">${page.note ? R.noteHtml(page.note) : ""}
       <div class="form-card">${P.checkHtml("on", "فروش پلن زیرمجموعه در ربات", draft.on)}${P.checkHtml("auto", "تأیید خودکار بعد از پرداخت قطعی", draft.auto)}</div>
       ${rows.choicesHtml("یادآوری پایان", page.warn_choices, draft.warn, "staff-child-sales-warn")}
-      <div class="form-card"><label class="form-field"><span>قوانین</span><textarea name="terms" rows="5" maxlength="${Number(page.terms_max) || 3000}" data-input="staff-form">${esc(draft.terms)}</textarea>
-      <span class="muted sm">خریدار پیش از درخواست می‌پذیرد؛ خالی یعنی بدون قوانین.</span></label></div>${P.submitHtml("check", "ذخیره")}</form>`;
+      <div class="form-card">${P.checkHtml("terms_on", "نمایش قوانین پیش از درخواست", draft.terms_on)}<label class="form-field"><span>متن قوانین</span><textarea name="terms" rows="5" maxlength="${Number(page.terms_max) || 3000}" data-input="staff-form">${esc(draft.terms)}</textarea>
+      <span class="muted sm">تا متنی ننویسید چیزی پرسیده نمی‌شود.</span></label>
+      <label class="form-field"><span>متن دکمه موافقت</span><input name="terms_button" maxlength="${Number(page.button_max) || 64}" value="${esc(draft.terms_button)}" data-input="staff-form"></label>
+      ${P.checkHtml("terms_again", "پذیرش دوباره بعد از تغییر متن", draft.terms_again)}</div>${P.submitHtml("check", "ذخیره")}</form>`;
   }
 
   function approveQuestion(item) {
@@ -76,7 +78,7 @@
 
     function openList(page = shownPage) {
       shownPage = page;
-      return C.readWindow(kit, { kind: "staff-child-requests", title: "درخواست‌های زیرمجموعگی", path: `${PATH}?page=${page}`, window: { reopen: () => openList(page) } }, (answer, seq) => {
+      return C.readWindow(kit, { kind: "staff-child-requests", title: "درخواست‌های زیرمجموعه", path: `${PATH}?page=${page}`, window: { reopen: () => openList(page) } }, (answer, seq) => {
         items.clear();
         answer.items.forEach((item) => items.set(item.id, item));
         host.setSheetBody(seq, listWindowHtml(answer));
@@ -85,7 +87,7 @@
 
     function openCard(id) {
       const item = items.get(id);
-      if (item) openWindow("staff-child-request", item.renewal ? "درخواست تمدید" : "درخواست زیرمجموعگی", cardHtml(item), { reopen: () => openCard(id), back: () => openList() });
+      if (item) openWindow("staff-child-request", item.renewal ? "درخواست تمدید" : "درخواست زیرمجموعه", cardHtml(item), { reopen: () => openCard(id), back: () => openList() });
       else openList();
     }
 
@@ -96,9 +98,12 @@
     }
 
     function openSales() {
-      return C.readWindow(kit, { kind: "staff-child-sales", title: "فروش در ربات", path: SALES_PATH, window: { reopen: openSales, back: () => openList() } }, (page) => {
-        const draw = () => openWindow("staff-child-sales", "فروش در ربات", salesHtml(page, kit.form().draft), { reopen: draw, back: () => openList() });
-        openForm({ page, draft: { on: page.on, auto: page.auto, warn: page.warn, terms: page.terms } }, draw);
+      return C.readWindow(kit, { kind: "staff-child-sales", title: "تنظیمات زیرمجموعه", path: SALES_PATH, window: { reopen: openSales, back: () => openList() } }, (page) => {
+        const draw = () => openWindow("staff-child-sales", "تنظیمات زیرمجموعه", salesHtml(page, kit.form().draft), { reopen: draw, back: () => openList() });
+        openForm({ page, draft: {
+          on: page.on, auto: page.auto, warn: page.warn, terms: page.terms,
+          terms_on: page.terms_on, terms_button: page.terms_button, terms_again: page.terms_again,
+        } }, draw);
       });
     }
 
@@ -110,8 +115,8 @@
     }
 
     function submitSales(form, trigger) {
-      const { on, auto, warn, terms } = kit.form().draft;
-      return send({ path: SALES_PATH, body: { on: !!on, auto: !!auto, warn, terms: String(terms || "").trim() }, keyed: false, trigger, done: "ذخیره شد", leave: openSales });
+      const { on, auto, warn, terms, terms_on: isAsked, terms_button: button, terms_again: again } = kit.form().draft;
+      return send({ path: SALES_PATH, body: { on: !!on, auto: !!auto, warn, terms: String(terms || "").trim(), terms_on: !!isAsked, terms_button: String(button || "").trim(), terms_again: !!again }, keyed: false, trigger, done: "ذخیره شد", leave: openSales });
     }
 
     const idOf = (el) => Number(el.getAttribute("data-id")) || 0;

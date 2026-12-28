@@ -16,7 +16,7 @@ const CHILD = {
 };
 const CHILD_REQUEST = { id: 31, name: HOSTILE, handle: "@a", plan: HOSTILE, renewal: false, gigabytes: 20, users: 0, days: 30, price: 5000, username: HOSTILE,
   state: "منتظر تأیید", problem: HOSTILE, cost: 700, created_at: null, can_approve: true, can_reject: true };
-const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
+const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0, sort: 4 };
 const PAGES = {
   store: { counts: { plans: 1, child_plans: 0, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
@@ -32,7 +32,7 @@ const PAGES = {
   "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
   "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
   "child-requests": { items: [CHILD_REQUEST, { ...CHILD_REQUEST, id: 32, can_approve: false, price: 0, cost: 0 }], total: 45, page: 1, pages: 3 },
-  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
+  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, terms_on: true, terms_button: HOSTILE, terms_again: false, button_max: 64, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
   "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
@@ -167,10 +167,11 @@ test("the settings for selling are kept while a choice is made and sent together
   await act("staff-child-sales");
   assert.ok(isSafe(sheet()), "form");
   type(env, "terms", "قانون");
+  type(env, "terms_button", "قبول");
   await act("staff-child-sales-warn", { "data-id": 7 });
   assert.ok(sheet().includes("قانون"));
   await submit(env, "staff-child-sales");
-  assert.deepEqual(posts().map(([, , body]) => JSON.stringify(body)), ['{"on":true,"auto":false,"warn":7,"terms":"قانون"}']);
+  assert.deepEqual(posts().map(([, , body]) => JSON.stringify(body)), ['{"on":true,"auto":false,"warn":7,"terms":"قانون","terms_on":true,"terms_button":"قبول","terms_again":false}']);
 });
 
 test("a package somebody holds has no remove button", async () => {
@@ -198,8 +199,8 @@ test("a package is saved whole, and what the window could not show is left out",
   type(env, "gb", "12");
   await submit(env, "staff-child-plan");
   assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/", ""), JSON.stringify(body)]), [
-    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, category: 0, groups: [1], permissions: ["plans"] })],
-    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"category":0}'],
+    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, sort: 4, category: 0, groups: [1], permissions: ["plans"] })],
+    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"sort":0,"category":0}'],
   ]);
 });
 

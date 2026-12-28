@@ -11,10 +11,11 @@
   /** A Persian line that starts with an emoji or a Latin word («QR …») still reads from the right. */
   function directionOf(text) { return /[\u0600-\u06FF]/.test(text) ? "rtl" : "auto"; }
 
-  /** One line of what the text says, without its tags; an empty text means the default one is sent. */
-  function previewOf(text) {
+  /** One line of what the text says, without its tags; an empty text means the default one is sent, or what
+      ``whenEmpty`` says for a text that has no default. */
+  function previewOf(text, whenEmpty) {
     var line = String(text || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
-    if (!line) return DEFAULT_TEXT;
+    if (!line) return whenEmpty || DEFAULT_TEXT;
     return line.length > PREVIEW_LENGTH ? line.slice(0, PREVIEW_LENGTH - 1).trim() + "…" : line;
   }
 
@@ -76,7 +77,7 @@
 
   function refresh(row, field) {
     var line = row.querySelector("small");
-    line.textContent = previewOf(field.value);
+    line.textContent = previewOf(field.value, field.dataset.emptyText);
     line.dir = directionOf(line.textContent);
   }
 

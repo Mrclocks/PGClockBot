@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.services import child_application_decisions as decisions
 from app.services import child_application_desk as desk
 from app.services import child_sales as sales
+from app.services import child_terms
 from app.services.child_sales_fields import AUTO_KEY, SALES_FIELDS, SELL_KEY, WARN_KEY
 from app.services.gift_codes import utc
 from app.services.formatting import format_toman
@@ -71,8 +72,10 @@ async def reject(session: AsyncSession, who: MiniStaff, request_id: int) -> dict
 def _sales(state: sales.SalesState) -> dict[str, Any]:
     warn = next(field for field in SALES_FIELDS if field.key == WARN_KEY)
     return {
-        "on": state.is_on, "auto": state.values[AUTO_KEY] == "1", "warn": int(state.values[WARN_KEY]), "terms": state.terms,
-        "warn_choices": [{"id": int(value), "label": label} for value, label in warn.choices], "terms_max": sales.TERMS_MAX,
+        "on": state.is_on, "auto": state.values[AUTO_KEY] == "1", "warn": int(state.values[WARN_KEY]), "terms": state.terms.text,
+        "terms_on": state.terms.is_on, "terms_button": state.terms.button, "terms_again": state.terms.asks_again,
+        "button_max": child_terms.BUTTON_MAX,
+        "warn_choices": [{"id": int(value), "label": label} for value, label in warn.choices], "terms_max": child_terms.TERMS_MAX,
         "note": f"{state.gap}." if state.gap else "",
     }
 
@@ -81,8 +84,12 @@ async def sales_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
     return _sales(await sales.sales_state(session, await representative_staff(session, who)))
 
 
-async def save_sales(session: AsyncSession, who: MiniStaff, *, on: bool, auto: bool, warn: int, terms: str) -> dict[str, Any]:
+async def save_sales(
+    session: AsyncSession, who: MiniStaff, *, on: bool, auto: bool, warn: int, terms: str,
+    terms_on: bool | None, terms_button: str | None, terms_again: bool | None,
+) -> dict[str, Any]:
+    """The last three are ``None`` from a page opened before they existed, and then stay as they are."""
     staff = await representative_staff(session, who)
     await sales.save_sales(session, staff, {SELL_KEY: str(int(on)), AUTO_KEY: str(int(auto)), WARN_KEY: str(warn)})
-    await sales.save_terms(session, staff, terms)
+    await child_terms.save_terms(session, staff, terms, is_on=terms_on, button=terms_button, asks_again=terms_again)
     return {"changed": True}
