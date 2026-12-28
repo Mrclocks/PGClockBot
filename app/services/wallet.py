@@ -102,7 +102,7 @@ def _payment_activity_reason(payment: Payment) -> str:
     if note.startswith("renew:"):
         return f"{renewal_label(note, renewal='تمدید سرویس')} #{oid} ({method})"
     if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{oid} ({method})"
+        return f"هزینه {'زیرمجموعگی' if order.reseller_id else 'نمایندگی'} #{oid} ({method})"
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{oid} ({method})"
     if note.startswith("res_pkg:"):

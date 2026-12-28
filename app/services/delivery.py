@@ -92,7 +92,7 @@ def _plan_type_label(order) -> str:
     if note.startswith("renew:"):
         return renewal_label(note, renewal="تمدید")
     if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
-        return "اشتراک نمایندگی"
+        return "زیرمجموعگی" if getattr(order, "reseller_id", None) else "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
         return "فروش عمده"
     if note == "custom" or note.startswith("custom:"):
@@ -634,6 +634,7 @@ async def _deliver_reseller_app_order(
     reply_kb: Any,
 ) -> str:
     from app.db.models import BotUser, ResellerApplicationStatus
+    from app.services.child_application_notices import paid_text  # it reaches this module
     from app.services.resellers import format_credentials_message, get_application
 
     try:
@@ -643,12 +644,19 @@ async def _deliver_reseller_app_order(
     app = await get_application(session, app_id) if app_id else None
     refunded = order.__dict__.get("_reseller_app_refunded")
     if refunded is not None:
+        kind = "زیرمجموعگی" if order.reseller_id else "نمایندگی"
         text = (
-            "ℹ️ این درخواست نمایندگی دیگر باز نبود؛ "
+            f"ℹ️ این درخواست {kind} دیگر باز نبود؛ "
             f"{format_toman(int(refunded), get_settings().currency)} به کیف پول شما برگشت."
         )
         if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
             logger.debug("reseller refund notice failed", exc_info=True)
+        return text
+    if order.reseller_id:
+        # The shop and, once it is done, the buyer are told by the decision itself.
+        text = await paid_text(session, order)
+        if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
+            logger.debug("sub-representative payment notice failed", exc_info=True)
         return text
     creds = order.__dict__.get("_reseller_app_creds")
     if isinstance(creds, dict) and (

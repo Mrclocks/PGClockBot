@@ -1264,6 +1264,11 @@ async def assert_order_deliverable(session: AsyncSession, order: Order) -> None:
     if not order.reseller_id:
         return
     shop_id = int(order.reseller_id)
+    if note.startswith("reseller_app:"):
+        from app.services.child_applications import assert_payable  # imports this module
+
+        await assert_payable(session, order)
+        return
     if is_addon_order_note(note):
         from app.services.service_addons import assert_pack_order_available  # imports this module
 
@@ -1547,7 +1552,7 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("svc_addon:"):
         return f"افزونه سرویس #{order.id}"
     if note.startswith("reseller_app:"):
-        return f"هزینه نمایندگی #{order.id}"
+        return f"هزینه {'زیرمجموعگی' if order.reseller_id else 'نمایندگی'} #{order.id}"
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{order.id}"
     if note.startswith("res_pkg:"):

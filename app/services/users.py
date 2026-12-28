@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,6 +66,7 @@ from app.services.payg_settings import (
     PAYG_NOTICE_DEFAULTS,
     WEB_FIELDS as PAYG_NOTICE_FIELDS,
 )
+from app.services.child_sales_fields import CHILD_SALES_DEFAULTS
 from app.services.representative_plan_fields import (
     GROUP_TITLE as REPRESENTATIVE_PLAN_GROUP,
     REPRESENTATIVE_PLAN_DEFAULTS,
@@ -1405,6 +1406,7 @@ DEFAULT_SETTINGS = {
     "billing_usage_on_credit": "0",
     **PAYG_NOTICE_DEFAULTS,
     **REPRESENTATIVE_PLAN_DEFAULTS,
+    **CHILD_SALES_DEFAULTS,
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -2828,7 +2830,9 @@ async def delete_bot_user(
     apps = list(
         (
             await session.execute(
-                select(ResellerApplication).where(ResellerApplication.user_id == user_id)
+                select(ResellerApplication).where(
+                    or_(ResellerApplication.user_id == user_id, ResellerApplication.shop_id == user_id)
+                )
             )
         ).scalars().all()
     )
@@ -2836,7 +2840,9 @@ async def delete_bot_user(
         app.order_id = None
     await session.flush()
     await session.execute(
-        delete(ResellerApplication).where(ResellerApplication.user_id == user_id)
+        delete(ResellerApplication).where(
+            or_(ResellerApplication.user_id == user_id, ResellerApplication.shop_id == user_id)
+        )
     )
 
     # --- Loyalty / referral / terms / org rows that previously BLOCKED delete ---

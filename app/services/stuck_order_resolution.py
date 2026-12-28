@@ -56,10 +56,16 @@ APPLICATION_APPROVED = (
     "درخواست نمایندگیِ این سفارش تأیید شده و نمایندگی فعال است؛ بازگشت وجه انجام نشد. "
     "اگر لازم است، از «بستن بدون بازگشت وجه» استفاده کنید"
 )
+APPLICATION_IN_PROGRESS = (
+    "حساب این درخواست در حال ساخت است و نتیجهٔ پاسارگارد هنوز معلوم نیست؛ بازگشت وجه انجام نشد. "
+    "کمی بعد دوباره تلاش کنید"
+)
 OPEN_APPLICATION_STATUSES = (
     ResellerApplicationStatus.PENDING_PAYMENT.value,
     ResellerApplicationStatus.AWAITING_APPROVAL.value,
 )
+
+_NOT_REFUNDABLE = (ResellerApplicationStatus.APPROVED.value, ResellerApplicationStatus.PROVISIONING.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,9 +103,11 @@ async def _application(session: AsyncSession, order: Order) -> ResellerApplicati
     if not note.startswith("reseller_app:"):
         return None
     try:
-        return await session.get(ResellerApplication, int(note.split(":", 1)[1]))
+        app_id = int(note.split(":", 1)[1])
     except ValueError:
         return None
+    # Locked, so an approval cannot start between this look and the refund.
+    return await session.get(ResellerApplication, app_id, with_for_update=True, populate_existing=True)
 
 
 async def _assert_refund_safe(session: AsyncSession, order: Order) -> None:
@@ -107,7 +115,9 @@ async def _assert_refund_safe(session: AsyncSession, order: Order) -> None:
         raise ValueError(MUTATION_MAY_BE_APPLIED)
     app = await _application(session, order)
     if app is not None and app.status == ResellerApplicationStatus.APPROVED.value:
-        raise ValueError(APPLICATION_APPROVED)
+        raise ValueError(_application_words(APPLICATION_APPROVED, app.shop_id))
+    if app is not None and app.status == ResellerApplicationStatus.PROVISIONING.value:
+        raise ValueError(APPLICATION_IN_PROGRESS)
 
 
 async def _close_application(session: AsyncSession, order: Order, actor: str) -> None:
@@ -220,7 +230,8 @@ async def refund_closed_application(session: AsyncSession, app: ResellerApplicat
         if user is None:
             raise ValueError(ORDER_NOT_FOUND)
         await credit_wallet(
-            session, user, amount, f"بازگشت هزینه درخواست نمایندگی #{int(app.id)}", shop_id=None, commit=False,
+            session, user, amount, _application_words(f"بازگشت هزینه درخواست نمایندگی #{int(app.id)}", app.shop_id),
+            shop_id=int(app.shop_id) if app.shop_id is not None else None, commit=False,
         )
     _note(payments[-1] if payments else None, f"refunded {amount} to wallet: {reason}")
     await _close_failures(session, order_id, datetime.now(timezone.utc))
@@ -291,19 +302,26 @@ class StuckReason:
 APPLICATION_REASONS = {
     ResellerApplicationStatus.PENDING_PAYMENT.value: "پرداخت شده ولی درخواست نمایندگی هنوز «در انتظار پرداخت» مانده است",
     ResellerApplicationStatus.AWAITING_APPROVAL.value: "پرداخت شده؛ درخواست نمایندگی منتظر تأیید یا ساخت حساب است",
+    ResellerApplicationStatus.PROVISIONING.value: "پرداخت شده؛ نتیجهٔ ساخت یا تمدید در پاسارگارد هنوز معلوم نیست",
     ResellerApplicationStatus.APPROVED.value: "درخواست نمایندگی تأیید شده ولی سفارش بسته نشده است",
     ResellerApplicationStatus.REJECTED.value: "درخواست نمایندگی رد شده ولی پول آن برنگشته است",
     ResellerApplicationStatus.CANCELLED.value: "درخواست نمایندگی لغو شده ولی پول آن برنگشته است",
 }
 
 
-def _order_kind(note: str) -> str:
+def _application_words(text: str, shop_id: int | None) -> str:
+    """A request to a shop is for being its sub-representative, not a representative of the platform."""
+    return text.replace("نمایندگی", "زیرمجموعگی") if shop_id else text
+
+
+def _order_kind(order: Order) -> str:
+    note = (order.note or "").strip()
     if note.startswith("renew:"):
         return renewal_label(note, renewal="تمدید")
     if note.startswith("svc_addon:"):
         return "بستهٔ افزودنی"
     if note.startswith("reseller_app:"):
-        return "درخواست نمایندگی"
+        return _application_words("درخواست نمایندگی", order.reseller_id)
     if note.startswith("res_cap:"):
         return "ظرفیت نمایندگی"
     if note.startswith("res_pkg:"):
@@ -314,7 +332,8 @@ def _order_kind(note: str) -> str:
 def _reason_text(order: Order, app: ResellerApplication | None) -> str:
     note = (order.note or "").strip()
     if note.startswith("reseller_app:"):
-        return APPLICATION_REASONS.get(app.status if app else "", "درخواست نمایندگیِ این سفارش پیدا نشد")
+        reason = APPLICATION_REASONS.get(app.status if app else "", "درخواست نمایندگیِ این سفارش پیدا نشد")
+        return _application_words(reason, order.reseller_id)
     if is_mutation_order_note(note):
         if mutation_may_be_applied(order):
             return "آخرین تلاش برای اعمال در پاسارگارد نتیجهٔ نامعلومی داشت"
@@ -346,10 +365,10 @@ async def describe_stuck_orders(session: AsyncSession, orders: list[Order]) -> d
     for order in orders:
         app = apps.get(app_ids.get(int(order.id), 0))
         out[int(order.id)] = StuckReason(
-            kind=_order_kind((order.note or "").strip()),
+            kind=_order_kind(order),
             reason=_reason_text(order, app),
             can_refund=not mutation_may_be_applied(order)
-            and not (app is not None and app.status == ResellerApplicationStatus.APPROVED.value),
+            and not (app is not None and app.status in _NOT_REFUNDABLE),
             service=services.get(int(order.id)),
         )
     return out

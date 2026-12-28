@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import OrgPrincipal, OrgPrincipalProvision, ResellerProfile
 from app.services.authz import authz_from_staff, has_active_org_principal
+from app.services.child_application_holds import Agreed
 from app.services.child_packages import IS_OFF, PackageTerms, shop_package, terms_of
 from app.services.credential_policy import generate_compliant_password, validate_credentials
 from app.services.db_safe import rollback_quiet
@@ -71,6 +72,8 @@ class Level2ProvisionRequest:
     expected_amount: int | None = None
     # One of the representative's own packages; it decides the volume, users, groups, permissions and time.
     package_id: int | None = None
+    # A request of a customer that is being carried out; it brings its package and what was agreed.
+    agreed: Agreed | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,8 +167,13 @@ async def _assert_name_is_free(session: AsyncSession, username: str) -> None:
 
 
 async def _package_terms(
-    session: AsyncSession, profile: ResellerProfile, package_id: int | None, pg: Any
+    session: AsyncSession, profile: ResellerProfile, request: Level2ProvisionRequest, pg: Any
 ) -> PackageTerms | None:
+    if request.agreed is not None:
+        # An offer turned off after somebody bought it is still given.
+        package = await shop_package(session, int(profile.user_id), request.agreed.package_id)
+        return request.agreed.over(await terms_of(session, profile, package, pg))
+    package_id = request.package_id
     if package_id is None:
         return None
     package = await shop_package(session, int(profile.user_id), package_id)
@@ -185,7 +193,7 @@ async def _checked_child(
         raise ChildProvisionError(error, code="credentials_invalid")
     try:
         username = await wrap_representative_username(session, username)
-        terms = await _package_terms(session, profile, request.package_id, pg)
+        terms = await _package_terms(session, profile, request, pg)
         share = terms.share if terms is not None else checked_share(request.gb, request.users)
     except ShareError as exc:
         raise ChildProvisionError(str(exc), code="share_invalid") from exc
@@ -196,7 +204,7 @@ async def _checked_child(
         parent_principal_id=int(parent.id), parent_shop_id=int(profile.user_id),
         parent_admin=str(profile.pg_admin_username), username=username, password=password, share=share,
         scoped_key=key, note=request.note, group_ids=terms.group_ids if terms is not None else request.group_ids,
-        expected_amount=request.expected_amount, terms=terms,
+        expected_amount=request.expected_amount, terms=terms, agreed=request.agreed,
     )
 
 

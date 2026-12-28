@@ -21,9 +21,10 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
+from app.db.models import BotUser, OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.billing import GB
+from app.services.child_application_holds import Agreed, lock_carried_out
 from app.services.child_packages import PackageTerms, start_period
 from app.services.credential_policy import generate_compliant_password
 from app.services.db_safe import rollback_quiet
@@ -93,6 +94,8 @@ class NewChild:
     expected_amount: int | None = None
     # The parent's package it was made from; its time, groups and permissions are given with the volume.
     terms: PackageTerms | None = None
+    # The paid or approved request it comes from; its buyer becomes the owner of the shop.
+    agreed: Agreed | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,10 +167,13 @@ async def _assert_fits(session: AsyncSession, new: NewChild, use: AdminUse) -> N
     parent = await lock_reseller_profile(session, new.parent_shop_id)
     if parent is None:
         raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
+    if new.agreed is not None:
+        await lock_carried_out(session, new.agreed.application_id)
     # Counted under the parent's lock, so two creations at once cannot both take the last place.
     await assert_may_add_child(session, new.parent_principal_id)
     try:
-        assert_fits_room(new.share, await parent_room(session, parent, use))
+        application_id = new.agreed.application_id if new.agreed is not None else None
+        assert_fits_room(new.share, await parent_room(session, parent, use, except_application=application_id))
     except ShareError as exc:
         raise ChildProvisionError(str(exc), code="no_room") from exc
 
@@ -196,7 +202,9 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
         )
     except PrincipalWebIdentityError as exc:
         raise ChildProvisionError(exc.message, code=exc.code) from exc
-    profile = await attach_shop_package_to_principal(session, child, pg_username=new.username)
+    profile = await attach_shop_package_to_principal(
+        session, child, pg_username=new.username, owner_id=new.agreed.buyer_id if new.agreed is not None else None
+    )
     profile.pg_login_allowed = False
     sub = await write_share(session, profile, new.parent_admin, new.share)
     if new.terms is not None:
@@ -260,7 +268,12 @@ async def _undo(
     username, charge_key = str(row.pg_username), admin_mark(str(row.idempotency_key))
     shop_id = await session.scalar(select(ResellerProfile.user_id).where(ResellerProfile.pg_admin_username == username))
     if shop_id is not None:
+        person = await session.get(BotUser, int(shop_id))
+        customer_of = person.reseller_id if person is not None else None
         await revoke_reseller(session, int(shop_id), delete_pg_admin=False, commit=False, reason=PANEL_REFUSED)
+        if person is not None:
+            # Nothing was sold: whoever asked for it stays the customer of the shop they were with.
+            person.reseller_id = customer_of
     await session.flush()
     await delete_unheld_subscription(session, username)
     await mark_limits_changed(session, parent_admin)

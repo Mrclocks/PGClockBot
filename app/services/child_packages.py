@@ -15,11 +15,11 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, ResellerApplication, ResellerProfile
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.org_principals import DEPTH_ONE
 from app.services.pasarguard import get_pg, parse_group_ids
-from app.services.plan_categories import AUDIENCE_CHILDREN, resolve_category_for_plan_write
+from app.services.plan_categories import AUDIENCE_CHILDREN, list_shop_categories, resolve_category_for_plan_write
 from app.services.representative_child_period import MAX_DAYS
 from app.services.representative_groups import GroupAccess, group_access
 from app.services.representative_permissions import (
@@ -33,7 +33,7 @@ from app.services.representative_permissions import (
 from app.services.representative_rights import staff_may_manage_children
 from app.services.representative_share_changes import checked_share
 from app.services.representative_shares import Share, ShareError
-from app.services.resellers import join_perms, parse_perms
+from app.services.resellers import OPEN_APPLICATION_STATUSES, join_perms, parse_perms
 from app.services.shop_scope import ShopScopeError
 
 NAME_MAX, TEXT_MAX, PACKAGES_MAX = 128, 255, 100
@@ -46,6 +46,7 @@ PRICE_INVALID = "قیمت باید عددی از صفر به بالا باشد"
 DAYS_INVALID = "مدت پلن باید بین ۰ تا ۳۶۵۰ روز باشد"
 TOO_MANY = "حداکثر ۱۰۰ پلن می‌توانید داشته باشید"
 IN_USE = "زیرمجموعه‌ای این پلن را دارد؛ به جای حذف، خاموشش کنید"
+HAS_REQUEST = "برای این پلن درخواست باز هست؛ اول تکلیف آن را روشن کنید یا پلن را خاموش کنید"
 IS_OFF = "این پلن خاموش است"
 GROUPS_GONE = "گروه‌های این پلن دیگر در دسترس شما نیست؛ پلن را ویرایش کنید"
 GROUP_NOT_OFFERED = "یکی از گروه‌های انتخاب‌شده در دسترس شما نیست؛ صفحه را تازه کنید"
@@ -88,6 +89,15 @@ class PackageChoices:
 
 
 @dataclass(frozen=True, slots=True)
+class PackageGroup:
+    """Packages customers may choose from below one category; ``name`` is empty for those without one."""
+
+    category_id: int
+    name: str
+    packages: list[ChildPackage]
+
+
+@dataclass(frozen=True, slots=True)
 class PackageList:
     packages: list[ChildPackage]
     # How many sub-representatives have each package.
@@ -120,6 +130,16 @@ async def packages_of(session: AsyncSession, shop_id: int, *, active_only: bool 
     if active_only:
         query = query.where(ChildPackage.is_active.is_(True))
     return list(await session.scalars(query.order_by(ChildPackage.sort_order, ChildPackage.id).limit(PACKAGES_MAX)))
+
+
+async def offered_groups(session: AsyncSession, shop_id: int) -> list[PackageGroup]:
+    """What the shop offers, below its categories; packages of none, or of one that is off, come last as id 0."""
+    categories = await list_shop_categories(session, reseller_id=int(shop_id), audience=AUDIENCE_CHILDREN)
+    groups = {int(category.id): PackageGroup(int(category.id), category.name, []) for category in categories}
+    others = PackageGroup(0, "", [])
+    for package in await packages_of(session, shop_id, active_only=True):
+        groups.get(int(package.category_id or 0), others).packages.append(package)
+    return [group for group in (*groups.values(), others) if group.packages]
 
 
 async def package_list(session: AsyncSession, staff: Mapping[str, Any] | None) -> PackageList:
@@ -254,6 +274,12 @@ async def delete_package(session: AsyncSession, staff: Mapping[str, Any] | None,
     package = await own_package(session, staff, package_id)
     if await session.scalar(select(PgAdminSubscription.id).where(PgAdminSubscription.child_package_id == package.id).limit(1)):
         raise ShareError(IN_USE)
+    if await session.scalar(
+        select(ResellerApplication.id).where(
+            ResellerApplication.child_package_id == package.id, ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES)
+        ).limit(1)
+    ):
+        raise ShareError(HAS_REQUEST)
     name = package.name
     await session.delete(package)
     await session.commit()

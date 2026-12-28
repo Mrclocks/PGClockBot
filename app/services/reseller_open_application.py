@@ -10,14 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, OrderStatus, ResellerApplication, ResellerApplicationStatus, ResellerPlan
 from app.services.checkout_cancel import CUSTOMER_CANCEL_STATUSES, has_receipt_or_approval, is_customer_cancellable
-from app.services.resellers import OPEN_APPLICATION_STATUSES, release_stale_pending_payment_apps
+from app.services.resellers import OPEN_APPLICATION_STATUSES, RENEWAL_APPLICATION, release_stale_pending_payment_apps
 
 
 @dataclass(frozen=True, slots=True)
 class OpenApplication:
-    """``order_id`` is set only while the customer may still pay it."""
+    """``order_id`` is set only while the customer may still pay it; ``shop_id`` is the shop it was made to."""
 
     id: int
+    shop_id: int | None
+    is_renewal: bool
     plan_name: str
     created_at: datetime
     amount: int
@@ -31,7 +33,7 @@ async def open_application(session: AsyncSession, user_id: int) -> OpenApplicati
         await session.commit()
     row = (await session.execute(
         select(ResellerApplication, ResellerPlan.name, Order)
-        .join(ResellerPlan, ResellerPlan.id == ResellerApplication.plan_id)
+        .outerjoin(ResellerPlan, ResellerPlan.id == ResellerApplication.plan_id)
         .outerjoin(Order, Order.id == ResellerApplication.order_id)
         .where(ResellerApplication.user_id == int(user_id), ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES))
         .order_by(ResellerApplication.id.desc()).limit(1)
@@ -46,7 +48,8 @@ async def open_application(session: AsyncSession, user_id: int) -> OpenApplicati
         and not await has_receipt_or_approval(session, int(order.id))
     )
     return OpenApplication(
-        id=int(application.id), plan_name=str(plan_name or ""), created_at=application.created_at,
+        id=int(application.id), shop_id=application.shop_id, is_renewal=application.kind == RENEWAL_APPLICATION,
+        plan_name=str(application.agreed_name or plan_name or ""), created_at=application.created_at,
         amount=int(order.amount or 0) if order is not None else 0,
         order_id=int(order.id) if is_unpaid else None,
         may_cancel=is_unpaid and await is_customer_cancellable(session, int(order.id)),

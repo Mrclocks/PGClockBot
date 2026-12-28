@@ -12,6 +12,7 @@ from app.bot.edit_mode import with_text_edit_row
 from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
 from app.services.bot_texts import INVOICE
+from app.services.child_applications import offers_child_menu
 from app.services.custom_service_name import needs_service_name
 from app.services.shop_ended import may_open_subscription
 from app.services.service_scope import shop_services_clause
@@ -253,6 +254,9 @@ async def build_main_reply_keyboard(
         pg_features=pg_feats,
         can_manage_representatives=can_reps,
         show_trial=show_trial,
+        show_child_apply=is_reseller_bot and await offers_child_menu(
+            session, db_user, reseller_owner_id, is_preview=as_user
+        ),
     )
     return markup, ui, role
 

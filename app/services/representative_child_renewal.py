@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChildPackage, PgAdminSubscription, ResellerProfile
 from app.services.billing import is_payg
+from app.services.child_application_holds import Agreed, mark_carried_out
 from app.services.child_packages import PackageTerms, start_period, terms_of
 from app.services.prepaid_shares import Purchase
 from app.services.representative_child_period import forget_end, reopen_child
@@ -97,15 +98,16 @@ async def _check(session: AsyncSession, family: Family, package: ChildPackage, g
 
 async def renew_child(
     session: AsyncSession, family: Family, package: ChildPackage, *, generation: int, pg: Any,
-    purchase: Purchase = Purchase(),
+    purchase: Purchase = Purchase(), agreed: Agreed | None = None,
 ) -> Renewed:
     """Start the next period. ``generation`` is the one the form showed, so a repeated form renews once.
 
     Groups and permissions follow only when the package is a new one: what the parent set by hand since the
-    sub-representative got this package stays.
+    sub-representative got this package stays. With ``agreed`` it is a paid request, closed in the same commit.
     """
     parent, is_new = await _check(session, family, package, generation)
     terms = await terms_of(session, parent, package, pg)
+    terms = agreed.over(terms) if agreed is not None else terms
     if is_new:
         # First: it may be refused, and nothing is given or paid yet.
         await _give_groups(session, family, terms, pg)
@@ -118,9 +120,12 @@ async def renew_child(
         ended.append(forget_end(sub))
         if is_new:
             await write_child_permissions(session, family.child_shop_id, terms.permissions)
+        if agreed is not None and not await mark_carried_out(session, agreed.application_id):
+            raise ShareError(ALREADY_DONE)
 
     result = await change_portion(
-        session, family, lambda moment: new_portion(moment, terms.share), pg, purchase, finish=finish
+        session, family, lambda moment: new_portion(moment, terms.share), pg, purchase, finish=finish,
+        application_id=agreed.application_id if agreed is not None else None,
     )
     sub = await _subscription(session, family.child_admin)
     if sub is None:

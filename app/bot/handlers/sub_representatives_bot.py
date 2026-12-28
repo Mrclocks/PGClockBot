@@ -37,10 +37,17 @@ from app.bot.hold_buttons import shop_hold_button
 from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, pager_row
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
-from app.bot.sub_representative_entries import CHILD_PREFIX, PACKAGES_CALLBACK, PANEL_CALLBACK
+from app.bot.sub_representative_entries import (
+    CHILD_PREFIX,
+    PACKAGES_CALLBACK,
+    PANEL_CALLBACK,
+    REQUESTS_CALLBACK,
+    SALES_CALLBACK,
+)
 from app.db.models import BotUser
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops
+from app.services.child_application_desk import own_waiting_count
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
@@ -113,13 +120,18 @@ def list_text(
     return "\n".join(lines) + page_line(page)
 
 
-def list_markup(page: Page[desk.ChildCard], ui: dict[str, str], *, may_create: bool) -> InlineKeyboardMarkup:
+def list_markup(page: Page[desk.ChildCard], ui: dict[str, str], *, may_create: bool, waiting: int = 0) -> InlineKeyboardMarkup:
     rows = kb.pack_long_list([_button(c.username[:40], "view", c.principal_id) for c in page.items])
     if pager := pager_row(page, PANEL_CALLBACK):
         rows.append(pager)
     if may_create:
         rows.append([InlineKeyboardButton(text="➕ زیرمجموعهٔ تازه", callback_data=start_callback(CREATE_WIZARD))])
     rows.append([InlineKeyboardButton(text="📦 پلن‌های زیرمجموعه", callback_data=PACKAGES_CALLBACK)])
+    requests = f"🤝 درخواست‌ها ({format_number(waiting)})" if waiting else "🤝 درخواست‌ها"
+    rows.append([
+        InlineKeyboardButton(text=requests, callback_data=REQUESTS_CALLBACK),
+        InlineKeyboardButton(text="⚙️ فروش در ربات", callback_data=SALES_CALLBACK),
+    ])
     rows.append([kb.back_button(ui, back_callback_for("res_child_pricing"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -175,7 +187,7 @@ async def _show_list(
     pager = listing.pager
     page = Page(items=listing.cards, index=pager["page"] - 1, count=pager["pages"], total=pager["total"])
     creation = await desk.own_creation_state(session, staff)
-    markup = list_markup(page, await get_all_settings(session), may_create=creation.refusal is None)
+    markup = list_markup(page, await get_all_settings(session), may_create=creation.refusal is None, waiting=await own_waiting_count(session, staff))
     text = list_text(page, creation=creation, package=await desk.own_package_of(session, staff))
     await present_nav_panel(message, text=text, inline=markup, state=state)
 

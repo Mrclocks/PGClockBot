@@ -230,12 +230,20 @@ def _free(total: int, live_limit: int, others: int, needed: int) -> int | None:
 
 
 async def parent_room(
-    session: AsyncSession, parent: ResellerProfile, use: AdminUse, *, except_child: str | None = None
+    session: AsyncSession, parent: ResellerProfile, use: AdminUse, *, except_child: str | None = None,
+    except_application: int | None = None,
 ) -> Room:
-    """What the parent can pass on now (to ``except_child``, its present share counts as free)."""
+    """What the parent can pass on now (to ``except_child``, its present share counts as free).
+
+    What open requests hold is not free, except for the request (``except_application``) being carried out.
+    """
+    from app.services.child_application_holds import held_for_applications  # the packages import this module
+
     uname = str(parent.pg_admin_username)
     total = with_added(total_of(await _subscription(session, uname)), use.added)
     others = await shares_passed_on(session, uname, except_child=except_child)
+    held = (await held_for_applications(session, int(parent.user_id), except_id=except_application)).share
+    others = Share(gb=others.gb + held.gb, users=others.users + held.users)
     needed = await needed_by(session, parent, use)
     if is_payg(parent):
         return _payg_room(total, use.limit, others, needed)
@@ -324,39 +332,72 @@ def _assert_period_part(moment: ShareMoment, wanted: Portion) -> None:
         raise ShareError(REFILL_WAITS)
 
 
+@dataclass(frozen=True, slots=True)
+class DecidedShare:
+    """A checked change, read and decided under the locks of both shops; nothing is written yet."""
+
+    child: ResellerProfile
+    moment: ShareMoment
+    portion: Portion
+    # What of its present share the parent's package already gives away.
+    carved: Share
+    paid_gb: int
+
+
+async def _decide(
+    session: AsyncSession, family: Family, choose: ShareChoice, parent_use: AdminUse, child_use: AdminUse,
+    application_id: int | None,
+) -> DecidedShare:
+    parent = await lock_reseller_profile(session, family.parent_shop_id)
+    child = await lock_reseller_profile(session, family.child_shop_id)
+    if parent is None or child is None:
+        raise ShareError(NOT_A_CHILD)
+    moment = ShareMoment(
+        parent=parent, parent_sub=await _subscription(session, family.parent_admin),
+        child_sub=await _subscription(session, family.child_admin), child_use=child_use,
+        needed=_less(await needed_by(session, child, child_use), child_use.added),
+    )
+    portion = choose(moment)
+    _assert_period_part(moment, portion)
+    share, current = portion.total, moment.current.total
+    _assert_child_keeps_enough(share, moment.needed, current)
+    # A volume from before shares existed was never taken out of the parent's package.
+    carved = current if child.shares_parent_package else NOTHING
+    if share.gb > carved.gb or share.users > carved.users or not carved.users:
+        assert_fits_room(share, await parent_room(
+            session, parent, parent_use, except_child=family.child_admin, except_application=application_id
+        ))
+    paid_gb = await paid_gb_of(session, child, current, used_gb=child_use.used_gb, sold_bytes=child_use.sold_bytes)
+    return DecidedShare(child, moment, portion, carved, paid_gb)
+
+
+async def look_ahead(
+    session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, *, application_id: int | None = None
+) -> DecidedShare:
+    """What ``change_portion`` would decide now, or its refusal. The locks stay until the caller commits."""
+    parent_use = await read_admin_use(session, pg, family.parent_admin)
+    child_use = await read_admin_use(session, pg, family.child_admin)
+    return await _decide(session, family, choose, parent_use, child_use, application_id)
+
+
 async def change_portion(
     session: AsyncSession, family: Family, choose: ShareChoice, pg: Any, purchase: Purchase,
-    *, finish: ShareFinish | None = None,
+    *, finish: ShareFinish | None = None, application_id: int | None = None,
 ) -> ShareResult:
     """Decide the share under the locks and commit it, with what ``finish`` adds, in one transaction."""
     await _settle_child_usage(session, family.child_shop_id)
     parent_use = await read_admin_use(session, pg, family.parent_admin)
     child_use = await read_admin_use(session, pg, family.child_admin)
     try:
-        parent = await lock_reseller_profile(session, family.parent_shop_id)
-        child = await lock_reseller_profile(session, family.child_shop_id)
-        if parent is None or child is None:
-            raise ShareError(NOT_A_CHILD)
+        decided = await _decide(session, family, choose, parent_use, child_use, application_id)
+        child, portion, before = decided.child, decided.portion, decided.moment.current
         was_suspended = is_payg(child) and child.billing_suspended_at is not None
-        moment = ShareMoment(
-            parent=parent, parent_sub=await _subscription(session, family.parent_admin),
-            child_sub=await _subscription(session, family.child_admin), child_use=child_use,
-            needed=_less(await needed_by(session, child, child_use), child_use.added),
-        )
-        portion, before, needed = choose(moment), moment.current, moment.needed
-        _assert_period_part(moment, portion)
-        share, current = portion.total, before.total
-        _assert_child_keeps_enough(share, needed, current)
-        # A volume from before shares existed was never taken out of the parent's package.
-        carved = current if child.shares_parent_package else NOTHING
-        if share.gb > carved.gb or share.users > carved.users or not carved.users:
-            assert_fits_room(share, await parent_room(session, parent, parent_use, except_child=family.child_admin))
-        paid_gb = await paid_gb_of(session, child, current, used_gb=child_use.used_gb, sold_bytes=child_use.sold_bytes)
+        share = portion.total
         charge = await buy_share(
-            session, parent, family.child_admin, gb=share.gb, paid_gb=paid_gb, purchase=purchase
+            session, decided.moment.parent, family.child_admin, gb=share.gb, paid_gb=decided.paid_gb, purchase=purchase
         )
-        sub = moment.child_sub
-        if sub is None or carved != current or portion != before or is_payg(child):
+        sub = decided.moment.child_sub
+        if sub is None or decided.carved != before.total or portion != before or is_payg(child):
             sub = await write_share(session, child, family.parent_admin, portion.fixed, period_gb=portion.period_gb)
         if finish is not None:
             await finish(session, sub)

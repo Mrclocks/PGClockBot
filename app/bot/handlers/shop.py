@@ -1814,6 +1814,12 @@ async def navigate_order_pay_back(
         )
         return
 
+    if note.startswith("reseller_app:") and is_reseller_bot and reseller_owner_id:
+        from app.bot.handlers.child_apply_bot import show_child_home
+
+        await show_child_home(message, session, db_user, reseller_owner_id)
+        return
+
     if note.startswith("reseller_app:"):
         from app.bot.handlers.reseller import resapply_home
 
@@ -2096,6 +2102,14 @@ async def pay_wallet_cb(
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
     )
+
+    if order.reseller_id and str(order.note or "").startswith("reseller_app:"):
+        from app.services.child_application_notices import paid_text
+
+        if callback.message:
+            await safe_edit_text(callback.message, await paid_text(session, order), reply_markup=kb.back_home(None))
+            keep_message(callback.message)
+        return
 
     if order.note and str(order.note).startswith("reseller_app:"):
         from app.db.models import ResellerApplicationStatus
