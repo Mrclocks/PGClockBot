@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.finance_tabs import SETTINGS_VIEW
+from app.services.finance_tabs import REPORTS_TAB, SETTINGS_VIEW
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_store_sections, marketing_sections
 from app.services.mobile_bar import DEFAULT_LOOK
@@ -37,8 +37,12 @@ from app.services.updates import local_version, peek_update_cache
 
 def _open_tab(request: Request) -> str:
     """The address's tab; a finance settings page is none of the finance tabs, whatever tab it will lead back to."""
-    if request.url.path == "/finance" and (request.query_params.get("settings") or request.query_params.get("export")):
-        return SETTINGS_VIEW
+    if request.url.path == "/finance":
+        settings = request.query_params.get("settings")
+        if settings == "export" or request.query_params.get("export"):
+            return REPORTS_TAB  # The Excel export opens from «گزارش».
+        if settings:
+            return SETTINGS_VIEW
     return request.query_params.get("tab") or ""
 
 

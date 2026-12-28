@@ -1493,8 +1493,10 @@
   function wheelFacts(w) {
     const facts = [];
     if (Number(w.free_spins_left) > 0) facts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
-    else if (Number(w.spin_cost) > 0) facts.push(`هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}`);
-    else facts.push("چرخش رایگان است");
+    else {
+      if (Number(w.free_spins_daily) > 0) facts.push("چرخش رایگان امروز را زده‌اید");
+      facts.push(Number(w.spin_cost) > 0 ? `هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}` : "چرخش رایگان است");
+    }
     if (Number(w.daily_limit) > 0) facts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
     if (Number(w.min_wallet) > 0) facts.push(`حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`);
     return facts;
@@ -1520,7 +1522,7 @@
     const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
     const prizes = ((data && data.prizes) || []).filter(Boolean);
     const drawn = segments.length > 0;
-    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => `<span class="chip-word">${esc(p)}</span>`).join("")}</div>` : "";
+    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => `<span class="chip-word">${esc(faDigits(p))}</span>`).join("")}</div>` : "";
     const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">' + icon("wheel", 18) + 'بچرخان</button>' : "";
     const blocked = w.can_spin ? "" : `<p role="status">${badge(w.block_reason || "الان امکان چرخش نیست.", "warn")}</p>`;
     return groupHtml(titled ? "گردونه شانس" : "", `<div class="card wheel-card">

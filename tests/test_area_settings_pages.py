@@ -56,12 +56,12 @@ class FinanceSettingsPageTests(unittest.TestCase):
         self.assertEqual((title(html), back(html)), ("تنظیمات مالی", "/finance?tab=orders"))
 
     def test_a_section_with_its_own_page_is_a_link_in_the_list(self) -> None:
-        html = self.finance(can_receipt_reasons=True, can_view_trust=True)
-        self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons", "/trust"])
+        html = self.finance(can_receipt_reasons=True)
+        self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons"])
 
     def test_a_role_with_only_a_linked_section_still_gets_the_list(self) -> None:
-        html = self.finance("trust", can_finance_settings=False, can_view_trust=True)
-        self.assertEqual(rows(html), ["/trust"])
+        html = self.finance("reasons", can_finance_settings=False, can_receipt_reasons=True)
+        self.assertEqual(rows(html), ["/receipt-reasons"])
 
 
 class SupportSettingsPageTests(unittest.TestCase):

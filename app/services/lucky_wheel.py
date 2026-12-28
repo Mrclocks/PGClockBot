@@ -407,7 +407,7 @@ async def _get_or_create_state(
     q = select(LuckyWheelUserState).where(LuckyWheelUserState.user_id == int(user.id), scope_clause)
     if for_update:
         try:
-            q = q.with_for_update()
+            q = q.with_for_update().execution_options(populate_existing=True)
         except Exception:
             logger.debug("_get_or_create_state: ignored failure", exc_info=True)
     state = (await session.execute(q)).scalar_one_or_none()
@@ -417,6 +417,7 @@ async def _get_or_create_state(
         user_id=int(user.id),
         reseller_id=scope,
         free_spins_balance=0,
+        free_spins_granted=0,
         spins_today=0,
         spins_day=_utc_day(),
     )
@@ -439,6 +440,7 @@ async def _get_or_create_state(
                         select(LuckyWheelUserState)
                         .where(LuckyWheelUserState.user_id == int(user.id), scope_clause)
                         .with_for_update()
+                        .execution_options(populate_existing=True)
                     )
                 ).scalar_one()
             except Exception:
@@ -446,13 +448,56 @@ async def _get_or_create_state(
     return state
 
 
+def _free_spins_after_grant(balance: int, granted_today: int, free_spins_daily: int) -> int:
+    """The daily free spins to spend once today's allowance is in: the first grant of a day tops the balance up to the
+    allowance (an unused one does not pile up), and an allowance raised during the day adds only what it was raised by."""
+    if free_spins_daily <= granted_today:
+        return balance
+    return balance + free_spins_daily - granted_today if granted_today else max(balance, free_spins_daily)
+
+
+@dataclass(frozen=True, slots=True)
+class _DayCounters:
+    spins_today: int = 0
+    free_balance: int = 0
+    free_granted: int = 0
+
+
+def _counters_now(state: LuckyWheelUserState | None, *, free_spins_daily: int) -> _DayCounters:
+    """The customer's counters as they stand now, with a new day started and today's allowance given in full."""
+    same_day = state is not None and state.spins_day == _utc_day()
+    granted = int(state.free_spins_granted or 0) if state is not None and same_day else 0
+    balance = int(state.free_spins_balance or 0) if state is not None else 0
+    return _DayCounters(
+        spins_today=int(state.spins_today or 0) if state is not None and same_day else 0,
+        free_balance=_free_spins_after_grant(balance, granted, free_spins_daily),
+        free_granted=max(granted, free_spins_daily),
+    )
+
+
+async def _read_state(session: AsyncSession, user_id: int, scope: int | None) -> LuckyWheelUserState | None:
+    """The customer's row in this shop, only to look at: a reader that wrote it could undo a spin made meanwhile."""
+    scope_clause = (
+        LuckyWheelUserState.reseller_id == int(scope) if scope else LuckyWheelUserState.reseller_id.is_(None)
+    )
+    return (
+        await session.execute(
+            select(LuckyWheelUserState).where(LuckyWheelUserState.user_id == int(user_id), scope_clause)
+        )
+    ).scalar_one_or_none()
+
+
 def _refresh_day_counters(state: LuckyWheelUserState, *, free_spins_daily: int) -> None:
-    today = _utc_day()
-    if state.spins_day != today:
-        state.spins_day = today
-        state.spins_today = 0
-        if free_spins_daily > 0:
-            state.free_spins_balance = max(int(state.free_spins_balance or 0), free_spins_daily)
+    """Start a new day's counters and give what is still missing of today's allowance.
+
+    What was granted is kept on the row, so a customer seen for the first time, or an owner who turns the allowance on
+    during the day, gets it at once, and nobody gets it twice.
+    """
+    now = _counters_now(state, free_spins_daily=free_spins_daily)
+    state.spins_day = _utc_day()
+    state.spins_today = now.spins_today
+    state.free_spins_balance = now.free_balance
+    state.free_spins_granted = now.free_granted
 
 
 async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelStatus:
@@ -473,15 +518,13 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
             block_reason="چرخ شانس غیرفعال است",
         )
     cfg = await get_wheel_settings(session, reseller_id=scope)
-    state = await _get_or_create_state(session, user)
-    _refresh_day_counters(state, free_spins_daily=int(cfg["free_spins_daily"]))
-    await session.flush()
+    state = await _read_state(session, int(user.id), scope)
+    counters = _counters_now(state, free_spins_daily=int(cfg["free_spins_daily"]))
+    cooldown_remaining = spin_wait_remaining(cfg, state.last_spin_at if state else None, now=_utc_now())
 
-    cooldown_remaining = spin_wait_remaining(cfg, state.last_spin_at, now=_utc_now())
-
-    bonus_left = int(state.bonus_spins_balance or 0)
-    free_left = int(state.free_spins_balance or 0) + bonus_left
-    spins_today = int(state.spins_today or 0)
+    bonus_left = int(state.bonus_spins_balance or 0) if state else 0
+    free_left = counters.free_balance + bonus_left
+    spins_today = counters.spins_today
     daily_limit = int(cfg["daily_limit"])
     cost = int(cfg["spin_cost"])
     pts = await points_balance(session, user, scope)
@@ -533,28 +576,12 @@ async def waiting_free_spins(
 ) -> int:
     """Free and won spins the customer can use now, read without touching their row.
 
-    For a badge on a hot path: one indexed read, and a new day's refill is counted the way
+    For a badge on a hot path: one indexed read, and what today still owes is counted the way
     ``_refresh_day_counters`` will apply it on the next spin.
     """
-    scope_clause = (
-        LuckyWheelUserState.reseller_id == int(shop_id) if shop_id else LuckyWheelUserState.reseller_id.is_(None)
-    )
-    row = (
-        await session.execute(
-            select(
-                LuckyWheelUserState.free_spins_balance,
-                LuckyWheelUserState.bonus_spins_balance,
-                LuckyWheelUserState.spins_day,
-            ).where(LuckyWheelUserState.user_id == int(user_id), scope_clause)
-        )
-    ).first()
-    daily = max(0, int(free_spins_daily))
-    if row is None:
-        return daily
-    free, bonus, day = int(row[0] or 0), int(row[1] or 0), row[2]
-    if day != _utc_day() and daily > 0:
-        free = max(free, daily)
-    return free + bonus
+    state = await _read_state(session, user_id, shop_id)
+    counters = _counters_now(state, free_spins_daily=max(0, int(free_spins_daily)))
+    return counters.free_balance + (int(state.bonus_spins_balance or 0) if state else 0)
 
 
 def wallet_floor_message(min_wallet: int) -> str:

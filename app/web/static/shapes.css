@@ -91,25 +91,26 @@ button.ticket:focus-visible { outline: 2px solid var(--shape-ink); outline-offse
 .medals small { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; }
 .medals [data-off] { opacity: .5; }
 
-/* ---- The lucky wheel as the customer sees it (wheel-face.js); the Mini App's own colours are in miniapp.css ---- */
+/* ---- The lucky wheel as the owner sees it on the panel (wheel-face.js). Every rule stays inside .wheel-view: the Mini App
+   loads this file too and draws the same class names with its own rules (miniapp.css). ---- */
 .ds .wheel-view { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
 .wheel-view > p { margin: 0; font-size: var(--fs-2); }
-.wheel-stage { position: relative; width: min(100%, 260px); aspect-ratio: 1; }
-.wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wheel-shadow { fill: var(--foreground); opacity: .1; }
-.wheel-bezel { stroke: var(--line); stroke-width: 1; }
-.wheel-bezel-top { stop-color: var(--bg-card); }
-.wheel-bezel-bottom { stop-color: var(--fill-strong); }
-.wheel-groove, .wheel-face { fill: var(--bg-card); }
-.wheel-seg { stroke: var(--line); stroke-width: .6; }
-.wheel-seg.tone-a { fill: var(--bg-card); }
-.wheel-seg.tone-b { fill: color-mix(in srgb, var(--tile-blue) 24%, var(--bg-card)); }
-.wheel-seg.tone-c { fill: var(--fill); }
-.wheel-label { fill: var(--foreground); font-weight: 700; }
-.wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
-.wheel-dome-in, .wheel-dome-mid, .wheel-dome-out { stop-opacity: 0; }
-.wheel-rim-light { fill: none; }
-.wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
-.wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
-.wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
-.wheel-hub svg { width: 20px; height: 20px; }
+.wheel-view .wheel-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; }
+.wheel-view .wheel-base, .wheel-view .wheel-disc, .wheel-view .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wheel-view .wheel-shadow { fill: var(--foreground); opacity: .1; }
+.wheel-view .wheel-bezel { stroke: var(--line); stroke-width: 1; }
+.wheel-view .wheel-bezel-top { stop-color: var(--bg-card); }
+.wheel-view .wheel-bezel-bottom { stop-color: var(--fill-strong); }
+.wheel-view .wheel-groove, .wheel-view .wheel-face { fill: var(--bg-card); }
+.wheel-view .wheel-seg { stroke: var(--line); stroke-width: .6; }
+.wheel-view .wheel-seg.tone-a { fill: var(--bg-card); }
+.wheel-view .wheel-seg.tone-b { fill: color-mix(in srgb, var(--tile-blue) 24%, var(--bg-card)); }
+.wheel-view .wheel-seg.tone-c { fill: var(--fill); }
+.wheel-view .wheel-label { fill: var(--foreground); font-weight: 700; }
+.wheel-view .wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
+.wheel-view .wheel-dome-in, .wheel-view .wheel-dome-mid, .wheel-view .wheel-dome-out { stop-opacity: 0; }
+.wheel-view .wheel-rim-light { fill: none; }
+.wheel-view .wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
+.wheel-view .wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
+.wheel-view .wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
+.wheel-view .wheel-hub svg { width: 20px; height: 20px; }

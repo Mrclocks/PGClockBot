@@ -13,10 +13,10 @@ from urllib.parse import urlsplit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
-from app.services.panel_nav import TOOLS_KEY, NavViewer, build_sidebar
+from app.services.panel_nav import RETRIAL_HREF, TOOLS_KEY, TRIAL_USERS_HREF, NavViewer, build_sidebar
 from app.services.representative_settings import SECTIONS
 from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.settings_hub import ASSISTANT_TAB, SYSTEM_ICONS, TAB_ICONS, UPDATE_TAB
+from app.services.settings_hub import ASSISTANT_TAB, SECURITY_HREF, SECURITY_LABEL, SYSTEM_ICONS, TAB_ICONS, UPDATE_TAB
 from app.services.settings_search import SettingsSearchEntry, search_settings
 from app.services.settings_tab_groups import BOT_AREA, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, group_settings_tabs
 from app.services.user_search import search_bot_users
@@ -47,6 +47,7 @@ AREA_SETTINGS_LABELS: dict[str, str] = {
 }
 AREA_SETTINGS_ICONS: dict[str, str] = {"payment": "card", "supports": "ticket", "loyalty": "loyalty"}
 PAGES_GROUP = "صفحه‌ها"
+RETRIAL_PERMISSION = "trial_reset"
 SETTINGS_GROUP = "تنظیم‌ها"
 CUSTOMERS_GROUP = "مشتری‌ها"
 
@@ -127,6 +128,7 @@ def _system_entries() -> list[SettingsSearchEntry]:
         ASSISTANT_TAB.key, ASSISTANT_TAB.label, ASSISTANT_TAB.href, tab_where=SETTINGS_LABEL, area=SETTINGS_LABEL,
         icon=SYSTEM_ICONS[ASSISTANT_TAB.key],
     ))
+    entries.append(_entry(SECURITY_LABEL, SETTINGS_LABEL, SECURITY_HREF, "shield"))
     return entries
 
 
@@ -164,6 +166,8 @@ def search_entries(viewer: NavViewer) -> list[SettingsSearchEntry]:
         _entry(label, item.label, href, item.icon, PAGES_GROUP)
         for _, item in items if item.key == TOOLS_KEY for label, href in viewer.tool_links
     ]
+    if TRIAL_USERS_HREF in viewer.marketing_hrefs and (viewer.is_owner or RETRIAL_PERMISSION in viewer.perms):
+        entries.append(_entry("ریست کاربران تست", "کاربران تست", RETRIAL_HREF, "trial", PAGES_GROUP))
     if "bot_settings" in keys:
         entries += _settings_tab_entries(OWNER_SETTINGS_BASE, SETTINGS_TABS, BOT_AREA, "تنظیمات ربات")
         entries += _settings_tab_entries(OWNER_SETTINGS_BASE, SETTINGS_TABS, CUSTOMER_AREA, CUSTOMER_AREA_TITLE)

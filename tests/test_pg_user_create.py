@@ -45,7 +45,7 @@ class PgUserCreateUiTests(unittest.TestCase):
 
         rows = [(row.label, row.href) for section in system_hub_sections() for row in section.rows]
         self.assertIn("/settings?tab=backup", [href for _l, href in rows])
-        self.assertIn("/security", [href for _l, href in rows])
+        self.assertNotIn("/security", [href for _l, href in rows], "the password belongs to «پنل من»")
         self.assertNotIn("آپدیت", [label for label, _h in rows], "it stands on the settings list itself")
 
 

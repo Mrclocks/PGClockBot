@@ -41,7 +41,7 @@ class SettingsSection:
 SECTIONS: tuple[SettingsSection, ...] = (
     SettingsSection("request", "درخواست و ساخت", "applications", "دکمه و قوانین درخواست، نام کاربری و نقش", "reseller_request"),
     SettingsSection("plans", "پلن و تمدید", "plans", "تغییر پلن وسط دوره، دورهٔ بعد و هشدار ظرفیت", "reseller_plans"),
-    SettingsSection("payg", "پلن مصرفی", "payg", "فعال‌سازی، هشدار، سقف مصرف و اعتبار", "billing"),
+    SettingsSection("payg", "قوانین پلن مصرفی", "payg", "فعال‌سازی، هشدار، سقف مصرف و اعتبار", "billing"),
     SettingsSection("shops", "فروشگاه و نشانی‌ها", "shop", "مینی‌اپ و نشانی پنل‌ها"),
 )
 

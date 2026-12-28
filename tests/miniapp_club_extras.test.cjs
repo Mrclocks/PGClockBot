@@ -67,6 +67,7 @@ test("the wheel card escapes prize names and offers one spin button", async () =
   assert.ok(html.includes("گردونه شانس") && html.includes("&lt;img") && !html.includes("<img src=x"));
   assert.equal(html.split('data-action="wheel-spin"').length - 1, 1);
   assert.ok(html.includes("هر چرخش ۱۰ امتیاز"));
+  assert.ok(!html.includes("چرخش رایگان امروز را زده‌اید"), "nothing is said of an allowance the shop does not give");
 });
 
 test("a closed wheel is not drawn and a blocked one says why without a button", async () => {

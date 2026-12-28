@@ -13,7 +13,7 @@
 {% set asked_tab = request.query_params.get('tab') %}
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
 {% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'packs': 'حجم و زمان'} %}
-{% call(slot) page_header('plans', plan_titles[plans_tab], back='/store', back_label='فروشگاه', settings=nav.settings_of('plans') if nav is defined and nav else none, settings_label='تنظیمات تحویل سرویس') %}
+{% call(slot) page_header('plans', plan_titles[plans_tab], back='/store', back_label='فروشگاه', settings=nav.settings_of('reseller_plans' if plans_tab == 'resellers' else 'plans') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی' if plans_tab == 'resellers' else 'تنظیمات تحویل سرویس') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن') }}</button>
   {%- endif %}
