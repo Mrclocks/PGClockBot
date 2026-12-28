@@ -24,6 +24,8 @@ OPS = {
     "rights": {"customers": True, "orders": True, "payments": True, "report": True, "resellers": True}, "has_children": False,
 }
 OPEN = "() => (document.querySelector('.view > .seg [aria-pressed=true]') || { dataset: {} }).dataset.tab"
+# Measured in one step: an arriving answer redraws the view, so an element found first may be gone when it is measured.
+STRIP_TOP = "() => document.querySelector('.view > .seg').getBoundingClientRect().top"
 
 
 class MiniAppTabSwipeTests(unittest.TestCase):
@@ -68,8 +70,8 @@ class MiniAppTabSwipeTests(unittest.TestCase):
 
     def test_a_short_or_downward_drag_and_the_strip_itself_change_nothing(self) -> None:
         self.go("finance")
-        strip = self.page.locator(".view > .seg").bounding_box()
-        for x, by, y in ((100, (60, 0), 500), (100, (60, 190), 400), (100, (190, 0), int(strip["y"] + 20)), (8, (300, 0), 500)):
+        strip_top = self.page.evaluate(STRIP_TOP)
+        for x, by, y in ((100, (60, 0), 500), (100, (60, 190), 400), (100, (190, 0), int(strip_top + 20)), (8, (300, 0), 500)):
             with self.subTest(by=by, y=y):
                 self.assertEqual(self.drag(x, by, y), "waiting")
 
