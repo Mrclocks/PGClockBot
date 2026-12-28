@@ -16,16 +16,17 @@
 {% block title %}زیرمجموعه‌ها{% endblock %}
 {% block content %}
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') %}
-  {%- if slot == 'more' %}
-  <a class="btn btn-ghost" href="/resellers/child-plans">{{ icon('plans', 'more-ico') }}پلن‌های زیرمجموعه</a>
-  {%- elif slot == 'primary' and not creation.refusal %}
+  {%- if slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن زیرمجموعه') }}</button>
   {%- endif %}
 {% endcall %}
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 
-{{ page_links([{'label': 'درخواست‌های زیرمجموعگی', 'href': '/resellers/child-requests', 'icon': 'applications', 'value': ((waiting_requests | fa) ~ ' منتظر') if waiting_requests else ''}]) }}
+{{ page_links([
+  {'label': 'درخواست‌های زیرمجموعگی', 'href': '/resellers/child-requests', 'icon': 'applications', 'value': ((waiting_requests | fa) ~ ' منتظر') if waiting_requests else ''},
+  {'label': 'پلن‌های زیرمجموعه', 'href': '/resellers/child-plans', 'icon': 'plans'},
+]) }}
 
 {% if creation.refusal %}
 <div class="flash warn">{{ creation.refusal }}</div>
