@@ -108,7 +108,7 @@ def package_lines(package: desk.OwnPackage | None) -> list[str]:
 def list_text(
     page: Page[desk.ChildCard], *, creation: CreationState, package: desk.OwnPackage | None = None
 ) -> str:
-    lines = ["👥 <b>زیرمجموعه‌های من</b>", "", *package_lines(package)]
+    lines = ["🤝 <b>زیرمجموعه‌ها</b>", "", *package_lines(package)]
     lines += [
         f"• <code>{html.escape(c.username)}</code> — {_volume(c)}، فروخته {format_number(c.sold_gb)} — {c.status[1]}"
         for c in page.items

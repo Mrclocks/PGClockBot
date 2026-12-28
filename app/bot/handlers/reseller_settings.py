@@ -393,7 +393,7 @@ SECTIONS: dict[str, dict] = {
     },
     # Own shop bot token only — never platform BOT_TOKEN.
     "bot": {
-        "title": "ربات",
+        "title": "اتصال ربات",
         "kind": "bot",
     },
 }

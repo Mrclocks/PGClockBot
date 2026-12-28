@@ -154,6 +154,8 @@ class ColorDefaultsMigrationTests(unittest.TestCase):
 
     def test_every_moved_key_lands_on_the_current_catalog_default(self) -> None:
         for key, (old, new) in self.module.COLOR_MOVES.items():
+            if key == "btn_style_res_stats":  # the button is gone, and its colour with it
+                continue
             with self.subTest(key=key):
                 self.assertEqual(DEFAULT_SETTINGS[key], new)
                 self.assertNotEqual(old, new)

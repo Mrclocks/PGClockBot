@@ -28,6 +28,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
                 "nv:adm:support",
                 "nv:adm:reports",
                 "nv:adm:settings",
+                "inb:l",
                 "nv:adm:pg",
                 "menu:home",
             ],

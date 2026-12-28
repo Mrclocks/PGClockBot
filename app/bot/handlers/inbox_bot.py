@@ -14,7 +14,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK, RESELLERS_HUB_CALLBACK, TICKETS
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, RESELLERS_HUB_CALLBACK, TICKETS
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers import queue_lists
 from app.bot.handlers.stuck_orders import LIST_CALLBACK as DELIVERY_CALLBACK
@@ -23,7 +23,7 @@ from app.bot.inbox_entries import INBOX_CALLBACK, INBOX_ROOT
 from app.bot.nav_inline import with_inline_back
 from app.bot.panel_ticket_entries import PANEL_TICKETS_CALLBACK
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
-from app.bot.reseller_hub_groups import back_callback_for
+from app.bot.reseller_hub_groups import RESELLER_HOME_CALLBACK
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -81,7 +81,7 @@ async def _show(callback: CallbackQuery, session: AsyncSession, staff: dict, ctx
         lines.append("کاری در انتظار شما نیست. ✅")
     if not ctx.get("action_center_ok", True):
         lines.append("⚠️ صف سفارش‌ها و تیکت‌ها خوانده نشد؛ کمی بعد دوباره باز کنید.")
-    back = REPORTS_HUB_CALLBACK if shop_id is None else back_callback_for("res_dash")
+    back = ADMIN_HOME_CALLBACK if shop_id is None else RESELLER_HOME_CALLBACK
     if callback.message:
         markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), await get_all_settings(session), back)
         await safe_edit_text(callback.message, "\n\n".join(lines), reply_markup=markup)
