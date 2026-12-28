@@ -39,7 +39,7 @@ class PagesCase(PostgresTestCase):
             patcher = patch(f"{module}.get_pg", return_value=self.panel)
             patcher.start()
             self.addCleanup(patcher.stop)
-        bot = patch("app.api.sub_representative_pages.platform_bot_username", return_value="main_bot")
+        bot = patch("app.services.representative_login.platform_bot_username", return_value="main_bot")
         bot.start()
         self.addCleanup(bot.stop)
         async with self.Session() as session:
@@ -232,7 +232,16 @@ class RepresentativeTests(PagesCase):
         self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/disable")))
         self.assertIn(self.card(self.child) + "/enable", (await self.call(self.parent, "GET", self.card(self.child))).text)
         self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/enable")))
-        self.assertEqual((await self.call(self.parent, "POST", self.card(self.child) + "/delete")).status_code, 404)
+        self.assertEqual((await self.call(self.parent, "POST", self.card(self.child) + "/explode")).status_code, 404)
+
+    async def test_deleting_needs_a_reason_and_says_what_was_handed_over(self) -> None:
+        with patch("app.services.resellers.assert_platform_may_delete_pg_admins", AsyncMock()):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/delete", reason="x")))
+            self.assertIn("sub", self.panel.admins)
+            self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/delete", reason="not needed")))
+        self.assertNotIn("sub", self.panel.admins)
+        self.assertEqual(self.panel.gb("rep"), 200)
+        self.assertNotIn(self.card(self.child), (await self.call(self.parent, "GET", "/resellers")).text)
 
     async def test_hostile_names_are_escaped(self) -> None:
         from app.db.models import BotUser
@@ -248,9 +257,9 @@ class IsolationTests(PagesCase):
     async def test_nobody_reaches_another_family(self) -> None:
         for member in (self.stranger, self.child):
             self.assertIn((await self.call(member, "GET", self.card(self.child))).status_code, (403, 404))
-            for action in ("share", "groups", "take-back", "login", "disable", "enable"):
+            for action in ("share", "groups", "take-back", "login", "disable", "enable", "delete"):
                 with self.subTest(member=member.pg_username, action=action):
-                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1")
+                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1", reason="not needed")
                     self.assertEqual(response.status_code, 403)
         self.assertEqual((self.panel.gb("sub"), self.panel.admins["sub"]["password"]), (50, ""))
 

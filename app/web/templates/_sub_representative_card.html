@@ -5,8 +5,9 @@
 {#- Body of «مدیریت زیرمجموعه» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
 {% set base = '/resellers/children/' ~ child.principal_id %}
 {% set badge, word = child.status %}
-{% macro action(path, label, icon_name, title, message, danger=false) -%}
-<form method="post" action="{{ base }}/{{ path }}" data-confirm="{{ message }}" data-confirm-title="{{ title }}" data-confirm-label="{{ label }}"{% if danger %} data-confirm-danger="1"{% endif %}>
+{% macro action(path, label, icon_name, title, message, danger=false, reason='') -%}
+<form method="post" action="{{ base }}/{{ path }}" data-confirm="{{ message }}" data-confirm-title="{{ title }}" data-confirm-label="{{ label }}"{% if danger %} data-confirm-danger="1"{% endif %}{% if reason %} data-confirm-reason="1" data-confirm-reason-label="{{ reason }}" data-confirm-reason-name="reason"{% endif %}>
+  {% if reason %}<input type="hidden" name="reason" value="" />{% endif %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <button type="submit" class="btn {{ 'btn-danger' if danger else 'btn-ghost' }}">{{ icon(icon_name, 'btn-ico') }}{{ label }}</button>
 </form>
@@ -80,6 +81,7 @@
       {% else %}
       {{ action('enable', 'فعال کردن', 'check', 'فعال کردن زیرمجموعه', 'فروش و ورود این زیرمجموعه دوباره باز شود؟') }}
       {% endif %}
+      {{ action('delete', 'حذف زیرمجموعه', 'trash', 'حذف زیرمجموعه', remove_effect, danger=true, reason='علت حذف زیرمجموعه') }}
     </div>
   {% endcall %}
 </div>

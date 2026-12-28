@@ -11,8 +11,12 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from sqlalchemy import select
 
 from app.bot import form_wizard
-from app.bot.handlers import reseller_reps, sub_representatives_bot as screens
+from app.bot.handlers import reseller_reps
+from app.bot.handlers import sub_representatives_bot as screens
+from app.bot.list_pages import page_of
+from app.bot.sub_representative_entries import PANEL_CALLBACK
 from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.services import billing_alerts
 from app.services.representative_desk import ChildCard
 from app.services.representative_rights import CreationState
 from app.services.representative_shares import Share
@@ -37,7 +41,7 @@ class BotCase(PostgresTestCase):
                    for m in ("pasarguard", "representative_desk", "pg_panel_access")]
         patches += [
             patch.object(screens, "present_nav_panel", self.shown),
-            patch.object(reseller_reps, "platform_bot_username", return_value="main_bot"),
+            patch("app.services.representative_login.platform_bot_username", return_value="main_bot"),
         ]
         for patcher in patches:
             patcher.start()
@@ -137,7 +141,7 @@ class CardTests(BotCase):
 
     def test_hostile_text_is_escaped(self) -> None:
         card = ChildCard(1, 2, "<b>x", "n", Share(gb=5), 1, True, False, False, False, False, "<i>")
-        for text in (screens.card_text(card), screens.list_text([card], creation=CreationState(1, 0, None))):
+        for text in (screens.card_text(card), screens.list_text(page_of([card], 0, 10), creation=CreationState(1, 0, None))):
             self.assertNotIn("<b>x", text)
         self.assertNotIn("<i>", screens.card_text(card))
 
@@ -224,3 +228,44 @@ class FormTests(BotCase):
             context = form_wizard.BotContext(user, True, self.parent.shop_id)
             self.assertIsNone(await reseller_reps.CREATE_WIZARD.authorize(session, context))
             self.assertIsNotNone(await reseller_reps.SHARE_WIZARD.authorize(session, context))
+
+    async def test_deleting_needs_a_reason_and_only_the_parent_can(self) -> None:
+        initial = {"principal_id": self.child.principal_id}
+        with patch("app.services.resellers.assert_platform_may_delete_pg_admins", AsyncMock()):
+            await self.send(reseller_reps.REMOVE_WIZARD, "not needed", member=self.stranger, initial=initial)
+            self.assertIn("sub", self.panel.admins)
+            await self.send(reseller_reps.REMOVE_WIZARD, "x", "not needed", initial=initial)
+        self.assertNotIn("sub", self.panel.admins)
+        self.assertEqual(self.panel.gb("rep"), 200)
+
+
+class PageTests(BotCase):
+    async def open(self, data: str) -> None:
+        callback = MagicMock(data=data, answer=AsyncMock(), message=MagicMock())
+        async with self.Session() as session:
+            user = await session.get(BotUser, self.parent.shop_id)
+            await screens.open_list_cb(callback, session, user, self.state, is_reseller_bot=True, reseller_owner_id=self.parent.shop_id)
+
+    async def test_a_long_list_is_shown_page_by_page(self) -> None:
+        async with self.Session() as session:
+            for number in range(screens.PAGE_SIZE):
+                await add_member(session, f"kid{number:02d}", parent_id=self.parent.principal_id, gb=1)
+            await session.commit()
+        seen = []
+        for data in (PANEL_CALLBACK, f"{PANEL_CALLBACK}:p:1", f"{PANEL_CALLBACK}:p:99"):
+            await self.open(data)
+            markup = self.shown.await_args.kwargs["inline"]
+            seen.append({item for item in callbacks(markup) if item.startswith("rkid:view:")})
+        self.assertEqual((len(seen[0]), len(seen[1]), seen[2]), (screens.PAGE_SIZE, 1, seen[1]))
+        self.assertFalse(seen[0] & seen[1])
+
+
+class ParentNoticeTests(BotCase):
+    async def test_the_parent_gets_the_way_to_the_card_only_in_its_own_bot(self) -> None:
+        async with self.Session() as session:
+            profile = await session.get(ResellerProfile, self.child.profile_id)
+            self.assertIsNone(await billing_alerts._shop_card_markup(session, profile, self.parent.shop_id))
+            (await session.get(ResellerProfile, self.parent.profile_id)).bot_token = "1:a"
+            await session.flush()
+            markup = await billing_alerts._shop_card_markup(session, profile, self.parent.shop_id)
+        self.assertEqual(callbacks(markup), [self.child_tap("view")])

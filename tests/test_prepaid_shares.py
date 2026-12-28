@@ -357,7 +357,7 @@ class ScreenTests(PrepaidCase):
 
     async def test_the_shop_bot_creates_one_after_showing_the_price(self) -> None:
         values = {"username": "sub_bot", "gb": 20, "users": 0, form_wizard.REQUEST_KEY: "a" * 32}
-        with patch.object(reseller_reps, "platform_bot_username", return_value="main_bot"):
+        with patch("app.services.representative_login.platform_bot_username", return_value="main_bot"):
             note, _card = await self.run_wizard(reseller_reps.CREATE_WIZARD, await self.staff(self.parent), values)
         self.assertIn("20٬000", note)
         self.assertEqual((self.panel.gb("sub_bot"), await self.balance()), (20, 80_000))

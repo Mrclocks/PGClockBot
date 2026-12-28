@@ -49,23 +49,6 @@
       + `<div class="btn-row">${P.buttonHtml("staff-customer", r.id, "account", "کیف پول، پیام و دسترسی", "ghost")}</div>`;
   }
 
-  function childRowsHtml(items) {
-    return listHtml("", items.map((c) => rowHtml({
-      title: c.name || c.username, dir: "auto", sub: c.name ? c.username : "", value: c.gigabytes ? `${num(c.sold)} از ${num(c.gigabytes)} گیگ` : "",
-      word: c.state, wordTone: c.tone, action: "staff-child", attrs: { id: Number(c.id) || 0 },
-    })), "زیرمجموعه‌ها");
-  }
-
-  function childHtml(c, hasPanel) {
-    return P.whoLineHtml(c.name || c.username, [], "") + (c.refusal ? R.noteHtml(c.refusal) : "") + listHtml("", [
-      c.username && R.copyFactHtml("ادمین پاسارگارد", c.username),
-      ...(c.is_payg ? [rowHtml({ title: "نوع حساب", value: "به‌اندازهٔ مصرف", fact: true })] : shareRows(c)),
-      rowHtml({ title: "فروخته‌شده", value: `${num(c.sold)} گیگ`, fact: true }),
-      c.ends_at && rowHtml({ title: "پایان زمان", value: core.formatMoment(c.ends_at), fact: true }),
-      rowHtml({ title: "وضعیت", word: c.state || "فعال", wordTone: c.state ? c.tone : "ok", fact: true }),
-    ], "مشخصات زیرمجموعه") + (hasPanel ? listHtml("در پنل وب", [rowHtml({ title: "تغییر سهم و دسترسی", tile: "external", action: "open-panel", attrs: { path: "/resellers" }, goIcon: "external" })]) : "");
-  }
-
   /* ---------- the shortcuts of the home ---------- */
 
   function shortcutRow(item, on) {
@@ -80,5 +63,5 @@
       ${P.submitHtml("check", "ذخیره")}</form>`;
   }
 
-  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml, childRowsHtml, childHtml, shortcutsFormHtml });
+  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml, shortcutsFormHtml });
 })(typeof window === "object" ? window : globalThis);

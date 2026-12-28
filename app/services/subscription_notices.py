@@ -13,7 +13,7 @@ from sqlalchemy.orm import aliased
 
 from app.config import get_settings
 from app.db.models import BotUser, OrgPrincipal, PackageChange, PgAdminSubscription, ResellerPlan, ResellerProfile
-from app.services.billing_alerts import notify_shop, notify_shop_owner, reseller_row
+from app.services.billing_alerts import CHILD_LABEL, notify_shop, notify_shop_owner, reseller_row
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
@@ -108,7 +108,7 @@ async def _notify_share_end(
     rows = _end_rows(sub)
     await notify_shop(session, profile, NoticeCard(title, rows, notes=[to_fa_digits(note)]))
     await notify_shop_owner(
-        session, profile, NoticeCard(parent_title, [reseller_row(profile), *rows], notes=[SHARE_PARENT_NOTE])
+        session, profile, NoticeCard(parent_title, [reseller_row(profile, CHILD_LABEL), *rows], notes=[SHARE_PARENT_NOTE])
     )
 
 

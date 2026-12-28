@@ -24,7 +24,10 @@
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
       search: "نام یا ربات", icon: "users", empty: "هنوز نماینده‌ای ندارید.", none: "نماینده‌ای پیدا نشد.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید." },
+    children: {
+      view: "customers", url: BASE + "children", next: (list) => ({ page: list.page + 1 }), rows: root.PGMini.children.rowsHtml,
+      icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید.", more: "زیرمجموعه‌های بیشتر",
+    },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
       search: "نام یا شماره", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
@@ -43,7 +46,7 @@
   const PEOPLE_LISTS = { users: "customers", resellers: "resellers", children: "children" };
   // Lists with an order to choose, and how the count over each list reads.
   const SORTED = new Set(["customers", "resellers"]);
-  const COUNTED = { customers: "کاربر", resellers: "نماینده", waiting: "رسید", orders: "سفارش", payments: "پرداخت" };
+  const COUNTED = { customers: "کاربر", resellers: "نماینده", children: "زیرمجموعه", waiting: "رسید", orders: "سفارش", payments: "پرداخت" };
 
   function lastId(list) {
     const last = list.items[list.items.length - 1];
@@ -117,10 +120,12 @@
       if (!list.data) return R.loadingHtml(3);
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
       const order = SORTED.has(name) ? pickLabel(list, "sorts", "sort") : "";
+      const most = list.data.limit ? ` از ${num(list.data.limit)}` : "";
       const line = COUNTED[name]
-        ? rows.countLineHtml(`${num(list.total)} ${COUNTED[name]}`, order && rows.toolHtml(order, "staff-sort", { iconName: "sort" })) : "";
-      if (!list.items.length) return R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
-      return `<div class="group">${line}${spec.rows(list.items)}</div>`
+        ? rows.countLineHtml(`${num(list.total)}${most} ${COUNTED[name]}`, order && rows.toolHtml(order, "staff-sort", { iconName: "sort" })) : "";
+      const closed = list.data.closed ? R.noteHtml(list.data.closed) : "";
+      if (!list.items.length) return closed + R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
+      return closed + `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
     }
 
@@ -363,11 +368,6 @@
     function removeCap(trigger) {
       if (!desk.usage) return undefined;
       return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
-    }
-
-    function openChild(id) {
-      const child = listOf("children").items.find((item) => Number(item.id) === id);
-      if (child) openWindow("staff-child", "زیرمجموعه", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
     }
 
     async function openOrdersOf(id, back) {
@@ -803,8 +803,10 @@
       desk.form.draw();
     }
 
+    const kit = { host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form };
+    const children = root.PGMini.createChildrenDesk(kit);
     const store = root.PGMini.createStoreDesk({
-      host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form,
+      ...kit,
       webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
     });
 
@@ -862,7 +864,7 @@
       "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
       "staff-forgive": (el) => forgiveUsage(el),
       "staff-cap-off": (el) => removeCap(el),
-      "staff-child": (el) => openChild(idOf(el)),
+      ...children.actions,
       ...store.actions,
     };
 
@@ -870,7 +872,7 @@
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
       "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-move": withButton(submitPlan), "staff-void": withButton(submitVoid),
-      ...Object.fromEntries(Object.entries(store.forms).map(([name, submit]) => [name, withButton(submit)])),
+      ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms }).map(([name, submit]) => [name, withButton(submit)])),
     };
 
     const inputs = { "staff-search": typeSearch, "staff-form": typeForm };
@@ -889,6 +891,7 @@
       desk.cards.clear();
       desk.services.clear();
       desk.resellers.clear();
+      children.forget();
       store.forget();
     }
 
@@ -903,6 +906,10 @@
     }
 
     function addButtonHtml() {
+      if (desk.peopleTab === "children") {
+        const { data } = listOf("children");
+        return data && !data.closed ? R.headButtonHtml("plus", "زیرمجموعهٔ جدید", "staff-child-new") : "";
+      }
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 

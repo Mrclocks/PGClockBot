@@ -6,6 +6,12 @@ const { loadMiniApp, trigger, settle, STAFF_NAV, staffDesk } = require("./miniap
 
 const HOSTILE = '<img src=x onerror="1">';
 const PLAN = { id: 3, name: HOSTILE, price: 1000, days: 30, gigabytes: 10, sort: 1, on: true, is_trial: false, category: HOSTILE };
+const CHILD = {
+  id: 9, name: HOSTILE, username: HOSTILE, gigabytes: 10, users: 0, sold: 2, unsold: 8, is_payg: false, state: "", tone: "", refusal: HOSTILE,
+  ends_at: null, is_on: true, in_family: true, has_telegram: false, days: null, earlier_note: "", off_effect: "بسته می‌شود.", remove_effect: HOSTILE,
+  note: "", room: { gb: 40, users: 5 }, offer: null, groups: [{ id: 1, label: HOSTILE, on: true }, { id: 2, label: "B", on: false }],
+  permissions: [{ title: HOSTILE, items: [{ id: "plans", label: HOSTILE, on: true }, { id: "orders", label: "سفارش", on: false }] }],
+};
 const PAGES = {
   store: { counts: { plans: 1, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
@@ -16,7 +22,9 @@ const PAGES = {
   broadcasts: { items: [{ id: 7, text: HOSTILE, audience: HOSTILE, status: "در صف", tone: "", active: true, total: 2, sent: 0, failed: 0 }], closed: "",
     segments: [{ id: "all", label: "همه", hint: "همهٔ کاربران", days: 0, group: "همه" }, { id: "users", label: "مشتریان", hint: HOSTILE, days: 3, group: "همه" }] },
   nodes: { items: [{ id: 8, name: HOSTILE, address: "a.example.com", core: "", state: "قطع", tone: "danger", kind: "err" }], down: 1, waiting: 0, total: 1 },
-  children: { items: [{ id: 9, name: HOSTILE, username: "ali", gigabytes: 10, users: 0, sold: 2, is_payg: false, state: "", tone: "", refusal: HOSTILE }] },
+  children: { items: [{ id: 9, name: HOSTILE, username: "ali", gigabytes: 10, users: 0, sold: 2, is_payg: false, state: "", tone: "", refusal: HOSTILE }], total: 1, page: 1, has_more: false, closed: "", limit: 0, made: 1 },
+  "children/9": CHILD,
+  "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "" },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
   "resellers/10": { id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: 1, sales: 5, wallet: 0, is_payg: false, has_package: true, gigabytes: 0, users: 0, state: "مسدود", bot: "", pg_username: HOSTILE },
   shortcuts: { limit: 2, chosen: [{ id: "plan", label: "پلن‌ها", path: "" }], others: [{ id: "user", label: HOSTILE, path: "" }, { id: "backup", label: "بکاپ", path: "/backup" }] },
@@ -27,7 +35,7 @@ function me() {
     customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0, attention: [], recent: [] } } };
 }
 
-async function boot({ pages = {}, confirm = true, count = 12 } = {}) {
+async function boot({ pages = {}, confirm = true, count = 12, login } = {}) {
   const calls = [];
   const asked = [];
   const answers = { ...PAGES, ...pages };
@@ -39,7 +47,7 @@ async function boot({ pages = {}, confirm = true, count = 12 } = {}) {
       return { status: 200, body: { stats: {}, can_review: false, can_tickets: false, ...desk, rights: { ...desk.rights, resellers: true }, has_children: true,
         shortcuts: [{ id: "plan", label: HOSTILE, path: "" }, { id: "receipts", label: "رسیدها", path: "" }, { id: "unknown", label: "x", path: "" }] } };
     }
-    if (method === "POST") return { status: 200, body: { changed: true } };
+    if (method === "POST") return { status: 200, body: { changed: true, login } };
     if (url.includes("broadcasts/audience")) return { status: 200, body: { count } };
     const name = url.replace("/api/mini/staff/", "").split("?")[0];
     return answers[name] ? { status: 200, body: answers[name] } : { status: 502, body: { detail: "پاسخ نداد" } };
@@ -98,6 +106,66 @@ test("representatives and sub-representatives are lists of «مشتری‌ها»
     assert.ok(isSafe(sheet()), name);
     env.mini.app.closeSheet();
   }
+});
+
+const LOGIN = { username: HOSTILE, password: "p<w", web_url: "https://a.example.com", pg_url: "", telegram_url: "https://t.me/b?start=1", minutes: 15, note: HOSTILE };
+
+test("every window of a sub-representative is safe", async () => {
+  const { act, sheet, open } = await boot();
+  await open("customers");
+  await act("customers-tab", { "data-tab": "children" });
+  for (const name of ["groups", "perms", "remove"]) {
+    await act("staff-child", { "data-id": 9 });
+    await act(`staff-child-${name}`, { "data-id": 9 });
+    assert.ok(isSafe(sheet()), name);
+  }
+  await act("staff-child-new");
+  assert.ok(isSafe(sheet()), "new");
+});
+
+test("each change of a sub-representative sends only its own part", async () => {
+  const { env, act, posts, asked } = await boot();
+  const change = async (name, fields) => {
+    await act("staff-child", { "data-id": 9 });
+    await act(`staff-child-${name}`, { "data-id": 9 });
+    fields.forEach(([field, value]) => type(env, field, value));
+    await submit(env, `staff-child-${name}`);
+  };
+  await change("share", [["gb", "۲۰"], ["users", ""]]);
+  await change("end", [["days", ""]]);
+  await change("groups", []);
+  await change("perms", []);
+  assert.equal(asked.length, 0);
+  await change("remove", [["reason", "بسته شد"]]);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/children/9/", ""), JSON.stringify(body)]), [
+    ["share", '{"gb":20,"users":0}'], ["end", '{"days":null}'], ["groups", '{"groups":[1]}'], ["permissions", '{"permissions":["plans"]}'],
+    ["delete", '{"reason":"بسته شد"}'],
+  ]);
+});
+
+test("volume that costs money names the price first and sends it along", async () => {
+  const offer = { price: 1000, spendable: 90000, paid: 10 };
+  for (const confirm of [false, true]) {
+    const { env, act, posts, asked } = await boot({ confirm, pages: { "children/9": { ...CHILD, room: null, offer } } });
+    await act("staff-child", { "data-id": 9 });
+    await act("staff-child-share", { "data-id": 9 });
+    type(env, "gb", "15");
+    await submit(env, "staff-child-share");
+    assert.ok(asked[0].includes("۵٬۰۰۰"));
+    assert.deepEqual(posts().map(([, , body]) => body.expected_amount), confirm ? [5000] : []);
+  }
+});
+
+test("a new sub-representative shows its login once, escaped", async () => {
+  const { env, act, posts, sheet } = await boot({ login: LOGIN });
+  await act("staff-child-new");
+  type(env, "username", "shop1");
+  type(env, "gb", "5");
+  await submit(env, "staff-child-new");
+  const [, url, body] = posts()[0];
+  assert.deepEqual([url, body.username, body.gb, body.groups, body.key.length], ["/api/mini/staff/children", "shop1", 5, [1], 32]);
+  assert.ok(isSafe(sheet()) && sheet().includes("p&lt;w"));
 });
 
 test("the owner forgives the amount shown and removes a cap, each only after a yes", async () => {
