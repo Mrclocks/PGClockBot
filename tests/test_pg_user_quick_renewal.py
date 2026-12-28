@@ -129,7 +129,7 @@ class QuickRenewalTests(PostgresTestCase):
         self.client.modify_user_by_id.assert_awaited_once()
         self.reset.assert_awaited_once()
         self.assertEqual([(row.action, row.target_id, row.shop_id) for row in await self.rows(ShopStaffAction)],
-                         [("pg_user_renew", 7, 41)])
+                         [("service_renew", 7, 41)])
         self.assertEqual(len(await self.rows(CustomerNotice)), 1)
 
     async def test_another_window_that_saw_the_old_date_is_refused(self) -> None:
