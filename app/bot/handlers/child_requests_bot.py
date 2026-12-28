@@ -46,7 +46,8 @@ REFUNDED = "درخواست رد شد و {amount} به کیف پول خریدار
 ASK_REJECT = "درخواست #{number} رد شود؟ اگر پولی پرداخت شده باشد به کیف پول خریدار در ربات شما برمی‌گردد."
 ASK_APPROVE = "درخواست #{number} تأیید شود؟"
 COST = "هزینهٔ این حجم برای شما {amount} است که از کیف پولتان کم می‌شود و برنمی‌گردد."
-SALES_INTRO = "مشتری‌ها در ربات شما پلن زیرمجموعه می‌خرند."
+SALES_INTRO = "مشتری‌ها در ربات شما پنل فروش می‌خرند و زیرمجموعهٔ شما می‌شوند."
+NOT_ALLOWED_YET = "فروش پنل را مدیر اصلی هنوز باز نکرده است"
 CLOSED_NOTE = "ℹ️ الان به مشتری‌ها نمایش داده نمی‌شود: فروش را روشن کنید و دست‌کم یک پلن روشن داشته باشید."
 # Few enough values to switch in place; more open a picker.
 SWITCH_VALUES = 2
@@ -68,7 +69,7 @@ def _short(card: desk.RequestCard) -> str:
 
 
 def list_text(page: Page[desk.RequestCard]) -> str:
-    lines = ["🤝 <b>درخواست‌های زیرمجموعگی</b>", ""]
+    lines = ["🤝 <b>درخواست‌های پنل فروش</b>", ""]
     lines += [
         f"• <b>{html.escape(card.buyer_name)}</b> — {html.escape(card.package)} — {card.status_label}" for card in page.items
     ] or [EMPTY]
@@ -186,7 +187,7 @@ async def _save_terms(session: AsyncSession, staff: Any, values: dict[str, Any])
 
 
 TERMS_WIZARD = register_wizard(Wizard(
-    key="kidterms", title="قوانین زیرمجموعگی", intro="خریدار پیش از ثبت درخواست این متن را می‌بیند و می‌پذیرد.",
+    key="kidterms", title="قوانین پنل فروش", intro="خریدار پیش از ثبت درخواست این متن را می‌بیند و می‌پذیرد.",
     steps=(Step("terms", "قوانین", "متن قوانین را بفرستید.", parse=_terms, quick=(CLEAR_ANSWER,)),),
     authorize=child_manager, submit=_save_terms, back=lambda _staff: SALES_CALLBACK,
     labels={"terms": lambda value: value or "ندارد"},
@@ -198,11 +199,11 @@ def _value_label(field: SalesField, state: sales.SalesState) -> str:
 
 
 def sales_text(state: sales.SalesState) -> str:
-    lines = ["⚙️ <b>فروش زیرمجموعگی در ربات</b>", SALES_INTRO, ""]
+    lines = ["⚙️ <b>فروش پنل در ربات</b>", SALES_INTRO, ""]
     lines += [f"{field.label}: <b>{_value_label(field, state)}</b>\n<i>{field.note}</i>" for field in SALES_FIELDS]
     lines.append(f"قوانین: <b>{'دارد' if state.terms else 'ندارد'}</b>")
     if not state.is_allowed:
-        lines += ["", f"⚠️ {sales.NOT_ALLOWED_YET}"]
+        lines += ["", f"⚠️ {NOT_ALLOWED_YET}"]
     elif not state.is_open:
         lines += ["", CLOSED_NOTE]
     return "\n".join(lines)
@@ -260,7 +261,8 @@ async def child_requests_cb(
         await run(callback, session, staff, data)
     except (ValueError, PermissionError) as exc:
         await rollback_quiet(session)
-        await callback.answer(domain_error_text(exc), show_alert=True)
+        is_closed = str(exc) == sales.NOT_ALLOWED_YET
+        await callback.answer(NOT_ALLOWED_YET if is_closed else domain_error_text(exc), show_alert=True)
         return
     except (SQLAlchemyError, OSError):
         logger.exception("sub-representative request action failed")

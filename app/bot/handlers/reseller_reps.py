@@ -93,7 +93,7 @@ async def telegram_text(session: AsyncSession, staff: Mapping[str, Any], princip
 def _link_text(url: str) -> str:
     return (
         f"🔗 لینک اتصال تلگرام (تا {format_number(LINK_MINUTES)} دقیقه):\n<code>{html.escape(url)}</code>\n\n"
-        "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این نمایندگی در تلگرام می‌شود."
+        "فقط برای خود زیرمجموعه بفرستید؛ هر کسی آن را باز کند صاحب این پنل فروش در تلگرام می‌شود."
     )
 
 

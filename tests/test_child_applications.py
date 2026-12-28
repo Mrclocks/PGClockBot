@@ -31,7 +31,7 @@ from app.services.child_application_holds import held_for_applications
 from app.services.child_applications import HAS_SHOP, RENEWAL_UNAVAILABLE, SALES_CLOSED, UNAVAILABLE
 from app.services.child_packages import HAS_REQUEST, IS_OFF, PackageValues, delete_package
 from app.services.child_sales import NOT_ALLOWED_YET, sales_state, save_sales
-from app.services.child_sales_fields import SELL_KEY
+from app.services.child_sales_fields import AUTO_KEY, SELL_KEY
 from app.services.org_principals import DEPTH_TWO
 from app.services.pasarguard import PasarGuardError
 from app.services.representative_creation import finish_pending_children
@@ -83,10 +83,17 @@ class AskTests(SalesCase):
         async with self.Session() as session:
             await set_setting(session, CHILD_SALES_KEY, "0", reseller_id=0)
             await set_setting(session, CHILD_SALES_KEY, "1", reseller_id=self.parent.shop_id)
+            await set_setting(session, SELL_KEY, "0", reseller_id=self.parent.shop_id)
             state = await sales_state(session, await self.staff())
             self.assertFalse(state.is_allowed or state.is_open)
             with self.assertRaisesRegex(ValueError, NOT_ALLOWED_YET):
                 await save_sales(session, await self.staff(), {SELL_KEY: "1"})
+
+    async def test_the_other_settings_can_be_saved_while_the_owner_keeps_sales_closed(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, CHILD_SALES_KEY, "0", reseller_id=0)
+            state = await save_sales(session, await self.staff(), {SELL_KEY: "1", AUTO_KEY: "1"})
+        self.assertEqual((state.values[AUTO_KEY], state.is_on, state.is_open), ("1", True, False))
 
     async def test_settings_take_only_their_own_keys_and_values(self) -> None:
         async with self.Session() as session:
@@ -384,6 +391,16 @@ class RenewalTests(SalesCase):
         self.assertEqual(after.renew_generation, self.before.renew_generation + 1)
         self.assertEqual((after.expires_at - self.before.expires_at).days, 30)
         self.assertEqual(await self.funds(), FUNDS - 2 * PRICE)
+
+    async def test_the_shop_is_told_of_a_renewal_only_when_it_did_not_approve_it(self) -> None:
+        app_id = await self.ask_renewal()
+        self.to_shop.reset_mock()
+        await self.put(ResellerApplication, app_id, status="awaiting_approval")
+        async with self.Session() as session:
+            await approve(session, await self.staff(), app_id, reviewer_tg=0)
+        self.assertEqual((self.to_buyer.await_count, self.to_shop.await_count), (1, 0))
+        await self.pay(await self.ask_renewal())
+        self.assertEqual(self.to_shop.await_count, 1)
 
     async def test_a_renewal_is_not_sold_when_the_volume_is_not_there(self) -> None:
         self.panel.admins["ali_shop"]["used_traffic"] = 40 * 1024**3

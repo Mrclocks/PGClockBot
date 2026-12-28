@@ -230,7 +230,7 @@ async def refund_closed_application(session: AsyncSession, app: ResellerApplicat
         if user is None:
             raise ValueError(ORDER_NOT_FOUND)
         await credit_wallet(
-            session, user, amount, _application_words(f"بازگشت هزینه درخواست نمایندگی #{int(app.id)}", app.shop_id),
+            session, user, amount, f"بازگشت هزینه درخواست {'پنل فروش' if app.shop_id else 'نمایندگی'} #{int(app.id)}",
             shop_id=int(app.shop_id) if app.shop_id is not None else None, commit=False,
         )
     _note(payments[-1] if payments else None, f"refunded {amount} to wallet: {reason}")
@@ -311,7 +311,7 @@ APPLICATION_REASONS = {
 
 def _application_words(text: str, shop_id: int | None) -> str:
     """A request to a shop is for being its sub-representative, not a representative of the platform."""
-    return text.replace("نمایندگی", "زیرمجموعگی") if shop_id else text
+    return text.replace("نمایندگی", "زیرمجموعه") if shop_id else text
 
 
 def _order_kind(order: Order) -> str:

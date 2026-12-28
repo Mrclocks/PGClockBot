@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.fsm.context import FSMContext
@@ -12,13 +13,14 @@ from app.bot.handlers import child_apply_bot as buyer
 from app.bot.handlers import child_requests_bot as seller
 from app.bot.handlers import reseller_open_application as open_screen
 from app.bot.menu_nav import build_main_reply_keyboard
-from app.bot.reply_keyboards import BTN_CHILD_APPLY, REPLY_ACTION_RESELLER_APPLY, reply_action_map
+from app.bot.reply_keyboards import BTN_CHILD_APPLY, BTN_CHILD_OWN, REPLY_ACTION_RESELLER_APPLY, reply_action_map
 from app.bot.reseller_apply_name_step import AUTO_PREFIX, ResellerApplyNameStates
-from app.db.models import BotUser, PlanCategory
+from app.db.models import BotUser, PgAdminSubscription, PlanCategory
 from app.services.child_applications import SALES_CLOSED
 from app.services.child_packages import PackageValues
 from app.services.child_sales import sales_state, save_sales, save_terms
 from app.services.child_sales_fields import AUTO_KEY, SELL_KEY
+from app.services.representative_plan_fields import CHILD_SALES_KEY
 from app.services.users import set_setting
 from tests.child_sales_case import FUNDS, SOLD, SalesCase
 from tests.representative_family import Member
@@ -149,6 +151,16 @@ class BuyerTests(BotSalesCase):
             await self.tap(buyer.renew, buyer.RENEW, state=self.state)
         self.assertIn("تمدید", (await self.renewal_title()))
 
+    async def test_one_whose_time_is_over_is_not_called_active(self) -> None:
+        await self.automatic()
+        await self.pay_for(await self.ask(username="ali_shop"))
+        await self.home()
+        self.assertIn("فعال", self.text())
+        await self.put(PgAdminSubscription, (await self.sub("ali_shop")).id, expires_at=datetime.now(timezone.utc) - timedelta(days=1))
+        await self.home()
+        self.assertIn("زمان تمام شده", self.text())
+        self.assertIn(buyer.RENEW, self.buttons())
+
     async def pay_for(self, app_id: int) -> None:
         await SalesCase.pay(self, app_id)
 
@@ -171,9 +183,12 @@ class BuyerTests(BotSalesCase):
         await self.pay_for(await self.ask(username="ali_shop"))
         async with self.Session() as session:
             await set_setting(session, SELL_KEY, "0", reseller_id=self.parent.shop_id)
-        self.assertIn(BTN_CHILD_APPLY, await labels(self.parent, self.buyer), "its own stays in view")
+        own = await labels(self.parent, self.buyer)
+        self.assertIn(BTN_CHILD_OWN, own, "its own stays in view")
+        self.assertNotIn(BTN_CHILD_APPLY, own)
         self.assertNotIn(BTN_CHILD_APPLY, await labels(self.parent, await self.customer(777)))
-        self.assertEqual(reply_action_map("user", ui={}, is_reseller_bot=True)[BTN_CHILD_APPLY], REPLY_ACTION_RESELLER_APPLY)
+        for text in (BTN_CHILD_APPLY, BTN_CHILD_OWN):
+            self.assertEqual(reply_action_map("user", ui={}, is_reseller_bot=True)[text], REPLY_ACTION_RESELLER_APPLY)
         self.assertNotIn(BTN_CHILD_APPLY, reply_action_map("user", ui={}, is_reseller_bot=False))
 
     async def test_the_screens_answer_only_in_a_shops_bot(self) -> None:
@@ -239,6 +254,13 @@ class SellerTests(BotSalesCase):
         self.assertEqual((state.values[AUTO_KEY], state.values["child_end_warn_days"]), ("1", "7"))
         callback = await self.press("srs:2:9")
         self.assertTrue(callback.answer.await_args.kwargs["show_alert"])
+
+    async def test_the_bot_says_in_its_own_words_that_the_owner_has_not_opened_it(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, CHILD_SALES_KEY, "0", reseller_id=0)
+            await set_setting(session, SELL_KEY, "0", reseller_id=self.parent.shop_id)
+        callback = await self.press("srs:0")
+        self.assertEqual(callback.answer.await_args.args[0], seller.NOT_ALLOWED_YET)
 
     async def test_terms_are_saved_escaped_and_cleared(self) -> None:
         async with self.Session() as session:

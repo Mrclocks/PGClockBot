@@ -19,6 +19,7 @@ from app.bot.handlers.reseller_open_application import NO_PAYMENT_METHOD, show_o
 from app.bot.handlers.terms import prompt_terms_if_needed
 from app.bot.menu_nav import present_order_pay
 from app.bot.nav_inline import present_inline_only
+from app.bot.reply_keyboards import BTN_CHILD_APPLY, BTN_CHILD_OWN
 from app.bot.reseller_apply_name_step import (
     AUTO_PREFIX,
     CONFIRM_PREFIX,
@@ -40,7 +41,7 @@ router = Router(name="child_apply_bot")
 
 HOME, RENEW = "resapply:home", "resapply:renew"
 CATEGORY, PACKAGE, BUY = "resapply:cat:", "resapply:plan:", "resapply:buy:"
-TITLE = "🤝 زیرمجموعگی"
+TITLE, OWN_TITLE = BTN_CHILD_APPLY, BTN_CHILD_OWN
 PICK_PACKAGE = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. یکی را انتخاب کنید:"
 PICK_CATEGORY = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. دسته را انتخاب کنید:"
 OTHERS = "سایر پلن‌ها"
@@ -87,14 +88,15 @@ def package_text(package: ChildPackage, *, is_shorter: bool) -> str:
 
 
 def member_text(member: applications.Membership) -> str:
-    lines = [f"وضعیت: <b>{'فعال' if member.is_on else 'غیرفعال'}</b>"]
+    status = "غیرفعال" if not member.is_on else "زمان تمام شده" if member.has_ended else "فعال"
+    lines = [f"وضعیت: <b>{status}</b>"]
     if member.package is not None:
         lines.append(f"پلن: <b>{html.escape(member.package.name)}</b>")
     if member.ends_at is not None:
         lines.append(f"پایان زمان: <b>{format_date(member.ends_at)}</b>")
     if member.package is not None:
         lines.append(f"قیمت تمدید: <b>{_price(member.package.price)}</b>")
-    return format_message(TITLE, "\n".join(lines))
+    return format_message(OWN_TITLE, "\n".join(lines))
 
 
 def _package_rows(packages: Sequence[ChildPackage]) -> list[list[InlineKeyboardButton]]:
@@ -230,7 +232,7 @@ async def _show_result(
         await present_inline_only(callback.message, text=text, inline=kb.back_home(ui))
         return
     summary = format_message(
-        f"🧾 درخواست زیرمجموعگی #{app.id}",
+        f"🧾 درخواست پنل فروش #{app.id}",
         f"پلن: {html.escape(app.agreed_name or '')}\nمبلغ: <b>{_price(int(order.amount))}</b>",
     )
     await present_order_pay(

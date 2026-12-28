@@ -121,7 +121,9 @@ async def save_sales(session: AsyncSession, staff: Mapping[str, Any] | None, val
     choices = {field.key: {value for value, _label in field.choices} for field in SALES_FIELDS}
     if any(key not in choices or value not in choices[key] for key, value in values.items()):
         raise ValueError(VALUE_INVALID)
-    if values.get(SELL_KEY) == "1" and not await sales_allowed(session):
+    is_turned_on = values.get(SELL_KEY) == "1" and (await sales_values(session, shop_id))[SELL_KEY] not in _ON
+    # One that was on before the owner closed the sales stays as it is, so the other settings can still be saved.
+    if is_turned_on and not await sales_allowed(session):
         raise ValueError(NOT_ALLOWED_YET)
     await set_settings_bulk(session, dict(values), reseller_id=shop_id)
     return await sales_state(session, staff)

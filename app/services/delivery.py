@@ -92,7 +92,7 @@ def _plan_type_label(order) -> str:
     if note.startswith("renew:"):
         return renewal_label(note, renewal="تمدید")
     if note.startswith("reseller_app:") or note.startswith("reseller_renew:"):
-        return "زیرمجموعگی" if getattr(order, "reseller_id", None) else "اشتراک نمایندگی"
+        return "پنل فروش" if getattr(order, "reseller_id", None) else "اشتراک نمایندگی"
     if note.startswith("wholesale:") or note == "wholesale":
         return "فروش عمده"
     if note == "custom" or note.startswith("custom:"):
@@ -644,7 +644,7 @@ async def _deliver_reseller_app_order(
     app = await get_application(session, app_id) if app_id else None
     refunded = order.__dict__.get("_reseller_app_refunded")
     if refunded is not None:
-        kind = "زیرمجموعگی" if order.reseller_id else "نمایندگی"
+        kind = "پنل فروش" if order.reseller_id else "نمایندگی"
         text = (
             f"ℹ️ این درخواست {kind} دیگر باز نبود؛ "
             f"{format_toman(int(refunded), get_settings().currency)} به کیف پول شما برگشت."

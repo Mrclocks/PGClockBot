@@ -47,7 +47,7 @@ ELSEWHERE = "یک درخواست دیگر شما هنوز باز است؛ اول
 def application_title(found: OpenApplication) -> str:
     if found.shop_id is None:
         return f"درخواست نمایندگی #{found.id}"
-    return f"{'تمدید' if found.is_renewal else 'درخواست'} زیرمجموعگی #{found.id}"
+    return f"{'تمدید' if found.is_renewal else 'درخواست'} پنل فروش #{found.id}"
 
 
 def application_text(found: OpenApplication) -> str:

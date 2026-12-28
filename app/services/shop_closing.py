@@ -146,7 +146,7 @@ async def _assert_nothing_waits(session: AsyncSession, shops: Iterable[_Shop]) -
             raise ShopNotClosed(HELD_MSG)
         if applications := await waiting_applications(session, shop.shop_id):
             raise ShopNotClosed(
-                f"{applications:,} درخواست زیرمجموعگی یا تمدید هنوز تعیین تکلیف نشده است؛ اول تأیید یا ردشان کنید، بعد حذف کنید."
+                f"{applications:,} درخواست زیرمجموعه یا تمدید هنوز تعیین تکلیف نشده است؛ اول تأیید یا ردشان کنید، بعد حذف کنید."
             )
         payments, orders = await open_work(session, shop.shop_id)
         if payments:

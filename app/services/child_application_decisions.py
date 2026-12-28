@@ -199,6 +199,7 @@ async def _renew(session: AsyncSession, app: ResellerApplication, agreed: Agreed
     done = await renew_child(
         session, family, package, generation=generation, pg=get_pg(), purchase=Purchase(expected), agreed=agreed
     )
+    await session.refresh(app)  # Who approved it was written by the claim.
     await notices.tell_renewed(session, app, done)
 
 
