@@ -189,6 +189,7 @@ def bot_routers() -> list[Router]:
         sub_representatives_bot,
         child_apply_bot,
     child_packages_bot,
+    child_requests_bot,
         assistant,
         command_center,
         command_schedules,

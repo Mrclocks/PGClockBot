@@ -213,7 +213,7 @@ def list_rows() -> list[object]:
 
 async def add_family(session: AsyncSession) -> None:
     """A representative with a sub-representative and packages for it, so that their pages are not only checked empty."""
-    from app.db.models import BotUser, ChildPackage, PgAdminSubscription, PlanCategory, ResellerProfile
+    from app.db.models import BotUser, ChildPackage, Order, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile, ResellerSetting
     from app.services.org_principals import create_principal, ensure_owner_principal
 
     owner = await ensure_owner_principal(session)
@@ -232,6 +232,17 @@ async def add_family(session: AsyncSession) -> None:
                         allow_pg_panel_access=False, allow_volume_oversell=False),
         PgAdminSubscription(pg_username="shop_child", child_package_id=1, base_gb=50, base_users=20, carried_gb=10,
                             started_at=at(-8), renew_generation=1),
+        BotUser(id=61, telegram_id=700000061, username="shiraz_net", full_name="خریدار نمونه", reseller_id=4,
+                referral_code="UIBUY061", created_at=at(-6)),
+        BotUser(id=62, telegram_id=700000062, full_name="فروشگاه با نام خیلی بلند برای دیدن شکستن خط در موبایل", reseller_id=4,
+                referral_code="UIBUY062", created_at=at(-6)),
+        Order(id=81, user_id=61, amount=450_000, status="paid", reseller_id=4, created_at=at(-1)),
+        ResellerApplication(id=11, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="awaiting_approval", requested_username="shiraz_shop", order_id=81,
+                            last_error="حجم آزاد شما کم است.", created_at=at(-1)),
+        ResellerApplication(id=12, user_id=62, shop_id=4, child_package_id=2, agreed_name="طلایی با نام بلند برای دیدن شکستن خط در موبایل",
+                            agreed_gb=150, status="awaiting_approval", created_at=at(-2)),
+        ResellerSetting(reseller_user_id=4, key="child_sales_on", value="1"),
     ]
     for row in rows:
         session.add(row)

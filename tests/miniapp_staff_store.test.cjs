@@ -14,6 +14,8 @@ const CHILD = {
   note: "", room: { gb: 40, users: 5 }, offer: null, groups: [{ id: 1, label: HOSTILE, on: true }, { id: 2, label: "B", on: false }],
   permissions: [{ title: HOSTILE, items: [{ id: "plans", label: HOSTILE, on: true }, { id: "orders", label: "سفارش", on: false }] }],
 };
+const CHILD_REQUEST = { id: 31, name: HOSTILE, handle: "@a", plan: HOSTILE, renewal: false, gigabytes: 20, users: 0, days: 30, price: 5000, username: HOSTILE,
+  state: "منتظر تأیید", problem: HOSTILE, cost: 700, created_at: null, can_approve: true, can_reject: true };
 const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
 const PAGES = {
   store: { counts: { plans: 1, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
@@ -29,6 +31,8 @@ const PAGES = {
   "children/9": CHILD,
   "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
   "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
+  "child-requests": { items: [CHILD_REQUEST, { ...CHILD_REQUEST, id: 32, can_approve: false, price: 0, cost: 0 }], total: 45, page: 1, pages: 3 },
+  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "", is_hidden: false },
   "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
@@ -137,6 +141,36 @@ test("the packages for sub-representatives are safe in every window", async () =
   assert.ok(isSafe(sheet()), "card");
   await act("staff-child-plan-edit", { "data-id": 21 });
   assert.ok(isSafe(sheet()), "form");
+});
+
+test("requests are safe, approved for the shown cost and rejected only after a question", async () => {
+  for (const confirm of [false, true]) {
+    const { act, sheet, asked, posts } = await boot({ confirm });
+    await act("staff-child-requests");
+    assert.ok(isSafe(sheet()) && sheet().includes("staff-child-requests-page"), "list");
+    await act("staff-child-request", { "data-id": 31 });
+    assert.ok(isSafe(sheet()), "card");
+    await act("staff-child-request-approve", { "data-id": 31 });
+    await act("staff-child-requests");
+    await act("staff-child-request-reject", { "data-id": 31 });
+    assert.equal(asked.length, 2);
+    assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/child-requests/", ""), JSON.stringify(body)]),
+      confirm ? [["31/approve", '{"expected_amount":700}'], ["31/reject", "{}"]] : []);
+    await act("staff-child-requests");
+    await act("staff-child-request", { "data-id": 32 });
+    assert.ok(!sheet().includes("staff-child-request-approve"), "an unpaid one cannot be approved");
+  }
+});
+
+test("the settings for selling are kept while a choice is made and sent together", async () => {
+  const { env, act, sheet, posts } = await boot();
+  await act("staff-child-sales");
+  assert.ok(isSafe(sheet()), "form");
+  type(env, "terms", "قانون");
+  await act("staff-child-sales-warn", { "data-id": 7 });
+  assert.ok(sheet().includes("قانون"));
+  await submit(env, "staff-child-sales");
+  assert.deepEqual(posts().map(([, , body]) => JSON.stringify(body)), ['{"on":true,"auto":false,"warn":7,"terms":"قانون"}']);
 });
 
 test("a package somebody holds has no remove button", async () => {

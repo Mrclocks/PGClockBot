@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChildPackage
 from app.services import representative_desk as desk
+from app.services.child_application_desk import own_waiting_count
 from app.services.child_packages import active_packages
 from app.services.gift_codes import utc
 from app.services.miniapp_customers import NotInShop
@@ -80,6 +81,7 @@ async def children_page(session: AsyncSession, who: MiniStaff, *, page: int = 1)
     return {
         "items": [_item(card) for card in found.cards], "total": found.pager["total"], "page": found.pager["page"],
         "has_more": found.pager["has_next"], "closed": creation.refusal or "", "limit": creation.limit, "made": creation.made,
+        "waiting": await own_waiting_count(session, staff),
     }
 
 

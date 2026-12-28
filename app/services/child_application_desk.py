@@ -15,6 +15,7 @@ from app.services.child_application_decisions import cost_of, shop_application
 from app.services.child_applications import waiting_count
 from app.services.child_packages import own_profile
 from app.services.list_query import build_list_pager, list_offset
+from app.services.prepaid_shares import price_for_children
 from app.services.resellers import OPEN_APPLICATION_STATUSES, RENEWAL_APPLICATION
 
 PAGE_SIZE = 20
@@ -92,13 +93,14 @@ async def request_page(
     )
     total = int(await session.scalar(select(func.count(ResellerApplication.id)).where(*mine)) or 0)
     pager = build_list_pager(page=page, page_size=size, fetched=size, total=total)
+    price = await price_for_children(session, profile)
     rows = await session.execute(
         select(ResellerApplication, BotUser, Order.amount)
         .join(BotUser, BotUser.id == ResellerApplication.user_id)
         .outerjoin(Order, Order.id == ResellerApplication.order_id)
         .where(*mine).order_by(_ORDER, ResellerApplication.id).offset(list_offset(pager["page"], size)).limit(size)
     )
-    return RequestPage([_card(app, buyer, amount, 0) for app, buyer, amount in rows], pager)
+    return RequestPage([_card(app, buyer, amount, price * int(app.agreed_gb) if app.status == WAITING else 0) for app, buyer, amount in rows], pager)
 
 
 async def own_waiting_count(session: AsyncSession, staff: Mapping[str, Any] | None) -> int:

@@ -2064,6 +2064,64 @@ async def apply_discount_msg(
         reseller_owner_id=reseller_owner_id,
     )
 
+async def _show_application_paid(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, order: Order) -> None:
+    """What the buyer of (sub-)representation reads once the wallet paid; the platform's reviewers get their card."""
+    if order.reseller_id:
+        from app.services.child_application_notices import paid_text
+
+        if callback.message:
+            await safe_edit_text(callback.message, await paid_text(session, order), reply_markup=kb.back_home(None))
+            keep_message(callback.message)
+        return
+
+    from app.db.models import ResellerApplicationStatus
+    from app.services.resellers import format_credentials_message, get_application
+
+    creds = order.__dict__.get("_reseller_app_creds")
+    try:
+        app_id = int(str(order.note).split(":", 1)[1])
+    except ValueError:
+        app_id = 0
+    app = await get_application(session, app_id) if app_id else None
+    approved = bool(
+        isinstance(creds, dict)
+        or (app and app.status == ResellerApplicationStatus.APPROVED.value)
+    )
+    if callback.message:
+        if isinstance(creds, dict):
+            body = format_credentials_message(creds)
+            await safe_edit_text(
+                callback.message,
+                body,
+                reply_markup=kb.back_home(None),
+            )
+        else:
+            await safe_edit_text(
+                callback.message,
+                format_message(
+                    "✅ پرداخت ثبت شد",
+                    (
+                        "نمایندگی شما فعال شد."
+                        if approved
+                        else "هزینه نمایندگی پرداخت شد.\nدرخواست شما برای تأیید ادمین ارسال شد."
+                    ),
+                ),
+                reply_markup=kb.back_home(None),
+            )
+        keep_message(callback.message)
+    if app_id:
+        stage = ApplicationStage.APPROVED if approved else ApplicationStage.PAID
+        card = await application_notice_card(session, ApplicationNotice(
+            stage, app_id, db_user, order=order,
+            error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
+        ))
+        if approved:
+            await send_to_platform_admins(callback.bot, card, markup=reseller_card_markup(db_user.id))
+        else:
+            review_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
+            await send_review_card(session, callback.bot, card, app_id=app_id, markup=review_kb)
+
+
 @router.callback_query(F.data.startswith("pay:wallet:"))
 async def pay_wallet_cb(
     callback: CallbackQuery,
@@ -2103,62 +2161,8 @@ async def pay_wallet_cb(
         reseller_owner_id=reseller_owner_id,
     )
 
-    if order.reseller_id and str(order.note or "").startswith("reseller_app:"):
-        from app.services.child_application_notices import paid_text
-
-        if callback.message:
-            await safe_edit_text(callback.message, await paid_text(session, order), reply_markup=kb.back_home(None))
-            keep_message(callback.message)
-        return
-
-    if order.note and str(order.note).startswith("reseller_app:"):
-        from app.db.models import ResellerApplicationStatus
-        from app.services.resellers import format_credentials_message, get_application
-
-        creds = order.__dict__.get("_reseller_app_creds")
-        try:
-            app_id = int(str(order.note).split(":", 1)[1])
-        except Exception:
-            app_id = 0
-        app = await get_application(session, app_id) if app_id else None
-        approved = bool(
-            isinstance(creds, dict)
-            or (app and app.status == ResellerApplicationStatus.APPROVED.value)
-        )
-        if callback.message:
-            if isinstance(creds, dict):
-                body = format_credentials_message(creds)
-                await safe_edit_text(
-                    callback.message,
-                    body,
-                    reply_markup=kb.back_home(None),
-                )
-            else:
-                await safe_edit_text(
-                    callback.message,
-                    format_message(
-                        "✅ پرداخت ثبت شد",
-                        (
-                            "نمایندگی شما فعال شد."
-                            if approved
-                            else "هزینه نمایندگی پرداخت شد.\nدرخواست شما برای تأیید ادمین ارسال شد."
-                        ),
-                    ),
-                    reply_markup=kb.back_home(None),
-                )
-            keep_message(callback.message)
-            _ = main_kb
-        if app_id:
-            stage = ApplicationStage.APPROVED if approved else ApplicationStage.PAID
-            card = await application_notice_card(session, ApplicationNotice(
-                stage, app_id, db_user, order=order,
-                error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
-            ))
-            if approved:
-                await send_to_platform_admins(callback.bot, card, markup=reseller_card_markup(db_user.id))
-            else:
-                review_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-                await send_review_card(session, callback.bot, card, app_id=app_id, markup=review_kb)
+    if str(order.note or "").startswith("reseller_app:"):
+        await _show_application_paid(callback, session, db_user, order)
         return
 
     # Clear pay buttons on the checkout bubble; delivery carries the full success card.

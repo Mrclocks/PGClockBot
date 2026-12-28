@@ -41,6 +41,7 @@ USER_CARD_PAGES: dict[str, str] = {
     "trials": "/trial-users",
     "cleanup": "/service-cleanup",
     "applications": "/resellers/applications",
+    "child_requests": "/resellers/child-requests",
     "loyalty": "/loyalty",
     "gifts": "/referral-gifts",
 }

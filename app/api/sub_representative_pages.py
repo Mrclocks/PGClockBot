@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
+from app.services.child_application_desk import own_waiting_count
 from app.services.child_packages import active_packages
 from app.services.db_safe import rollback_quiet
 from app.services.delete_reason import extract_delete_reason
@@ -135,6 +136,7 @@ async def children_page(request: Request, session: AsyncSession, staff: dict[str
         "q": query,
         "package": await desk.own_package_of(session, staff),
         "creation": await desk.own_creation_state(session, staff),
+        "waiting_requests": await own_waiting_count(session, staff),
         "is_prepaid": await desk.offer_for_new(session, staff) is not None,
         "can_hold_shops": may_hold_shops(staff),
         "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in listing.cards]),
