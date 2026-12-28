@@ -1552,7 +1552,7 @@ def wallet_purchase_reason(order: Order) -> str:
     if note.startswith("svc_addon:"):
         return f"افزونه سرویس #{order.id}"
     if note.startswith("reseller_app:"):
-        return f"هزینه {'زیرمجموعگی' if order.reseller_id else 'نمایندگی'} #{order.id}"
+        return f"هزینه {'پنل فروش' if order.reseller_id else 'نمایندگی'} #{order.id}"
     if note.startswith("res_cap:"):
         return f"ظرفیت نمایندگی #{order.id}"
     if note.startswith("res_pkg:"):

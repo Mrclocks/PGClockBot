@@ -63,8 +63,9 @@ from app.services.volume_allocation import lock_reseller_profile
 logger = logging.getLogger(__name__)
 # A TypeVar, not ``def f[T]``: the installer also runs the panel on Python 3.11.
 T = TypeVar("T")
+MENU_BUY, MENU_OWN = "buy", "own"
 
-SALES_CLOSED = "فعلاً درخواست زیرمجموعگی پذیرفته نمی‌شود"
+SALES_CLOSED = "فعلاً پنل فروش ارائه نمی‌شود"
 UNAVAILABLE = "این پلن الان قابل ارائه نیست؛ پلن دیگری انتخاب کنید یا کمی بعد دوباره سر بزنید"
 RENEWAL_UNAVAILABLE = "تمدید الان ممکن نیست؛ کمی بعد دوباره تلاش کنید یا به پشتیبانی پیام بدهید"
 HAS_SHOP = "شما هم‌اکنون نماینده هستید"
@@ -81,6 +82,10 @@ class Membership:
     package: ChildPackage | None
     ends_at: datetime | None
     is_on: bool
+
+    @property
+    def has_ended(self) -> bool:
+        return self.ends_at is not None and self.ends_at <= datetime.now(timezone.utc)
 
 
 async def refusal_for(session: AsyncSession, buyer: BotUser, shop_id: int) -> str | None:
@@ -115,17 +120,17 @@ async def membership_of(session: AsyncSession, buyer_id: int, shop_id: int) -> M
     )
 
 
-async def offers_child_menu(
+async def child_menu(
     session: AsyncSession, buyer: BotUser, shop_id: int | None, *, is_preview: bool = False
-) -> bool:
-    """Whether this customer's menu in the shop's bot has «زیرمجموعگی»: to ask for one, or to see their own."""
+) -> str | None:
+    """What this customer's menu in the shop's bot offers: ``MENU_BUY`` a panel, see their own (``MENU_OWN``), or nothing."""
     if not shop_id:
-        return False
+        return None
     if await selling_shop(session, shop_id) is not None:
         # The representative looking at its own customers' menu has a shop, its customers do not.
         if is_preview or await refusal_for(session, buyer, int(shop_id)) is None:
-            return True
-    return await membership_of(session, int(buyer.id), int(shop_id)) is not None
+            return MENU_BUY
+    return MENU_OWN if await membership_of(session, int(buyer.id), int(shop_id)) is not None else None
 
 
 async def outlives_shop(session: AsyncSession, profile: ResellerProfile, days: int) -> bool:

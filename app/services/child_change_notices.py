@@ -52,7 +52,7 @@ async def tell_renewed(
     session: AsyncSession, shop_id: int, *, package: str, share: Share, ends_at: datetime | None
 ) -> None:
     end = format_date(ends_at, with_time=True) if ends_at else NO_OWN_END
-    await _tell(session, shop_id, "✅ نمایندگی شما تمدید شد", [
+    await _tell(session, shop_id, "✅ پنل فروش شما تمدید شد", [
         NoticeRow("🧾", "پلن", package, verbatim=True),
         NoticeRow("📊", "حجم", f"{format_number(share.gb)} گیگ"),
         NoticeRow("📅", "پایان", end, ltr=ends_at is not None),
@@ -74,7 +74,7 @@ async def tell_permissions(session: AsyncSession, shop_id: int) -> None:
 
 
 async def tell_switched(session: AsyncSession, shop_id: int, *, on: bool) -> None:
-    title, note = ("✅ نمایندگی شما فعال شد", ON_NOTE) if on else ("⛔ نمایندگی شما غیرفعال شد", OFF_NOTE)
+    title, note = ("✅ پنل فروش شما فعال شد", ON_NOTE) if on else ("⛔ پنل فروش شما غیرفعال شد", OFF_NOTE)
     await _tell(session, shop_id, title, note=note)
 
 

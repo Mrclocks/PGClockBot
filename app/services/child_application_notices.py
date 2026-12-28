@@ -33,14 +33,14 @@ from app.services.support_button import support_markup
 logger = logging.getLogger(__name__)
 
 OPEN_CALLBACK = "srq:v:"
-WAITING_NEW, WAITING_RENEWAL = "🤝 درخواست زیرمجموعگی", "🔄 درخواست تمدید زیرمجموعه"
+WAITING_NEW, WAITING_RENEWAL = "🤝 درخواست پنل فروش", "🔄 درخواست تمدید پنل فروش"
 MADE_ALONE = "🤝 زیرمجموعهٔ تازه ساخته شد"
 RENEWED_ALONE = "🔄 زیرمجموعه تمدید شد"
-CREATED_TITLE = "✅ زیرمجموعگی شما فعال شد"
+CREATED_TITLE = "✅ پنل فروش شما فعال شد"
 CREATED_NOTE = "این رمز فقط همین‌جا نشان داده می‌شود؛ ذخیره‌اش کنید و بعد پیام را پاک کنید."
 # Queued instead of the login when the first send fails: the queue keeps plain text, never a password.
-CREATED_RETRY = "زیرمجموعگی شما فعال شد، ولی اطلاعات ورود ارسال نشد. برای گرفتن رمز تازه به پشتیبانی پیام بدهید."
-RENEWED_TITLE, REJECTED_TITLE = "✅ زیرمجموعگی شما تمدید شد", "❌ درخواست شما پذیرفته نشد"
+CREATED_RETRY = "پنل فروش شما فعال شد، ولی اطلاعات ورود ارسال نشد. برای گرفتن رمز تازه به پشتیبانی پیام بدهید."
+RENEWED_TITLE, REJECTED_TITLE = "✅ پنل فروش شما تمدید شد", "❌ درخواست شما پذیرفته نشد"
 REJECTED_TEXT = "درخواست #{number} پذیرفته نشد. در صورت نیاز به پشتیبانی پیام بدهید."
 
 
@@ -115,13 +115,15 @@ async def tell_created(session: AsyncSession, app: ResellerApplication, login: t
 
 @_best_effort
 async def tell_renewed(session: AsyncSession, app: ResellerApplication, done: Renewed) -> None:
+    """The buyer's new end, and a line to the representative when nobody had to approve it."""
     lines = [f"📊 حجم: {format_number(done.share.gb)} گیگ"]
     if done.ends_at is not None:
         lines.append(f"📅 پایان: {format_date(done.ends_at, with_time=True)}")
     await notify_payer(
         session, int(app.user_id), title=RENEWED_TITLE, body="\n".join(lines), shop_id=int(app.shop_id or 0) or None
     )
-    await _tell_shop(session, app, RENEWED_ALONE, notes=[], button=False)
+    if app.reviewed_by is None:
+        await _tell_shop(session, app, RENEWED_ALONE, notes=[], button=False)
 
 
 @_best_effort

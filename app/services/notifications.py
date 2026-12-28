@@ -1181,7 +1181,7 @@ async def _pending_order_detail_rows(
         return addon_details
     note = (order.note or "").strip()
     if note.startswith("reseller_app:"):
-        kind = "درخواست زیرمجموعگی" if order.reseller_id else "درخواست نمایندگی"
+        kind = "درخواست پنل فروش" if order.reseller_id else "درخواست نمایندگی"
         return kind, await _reseller_app_detail_rows(session, note)
     plan = await session.get(Plan, order.plan_id) if order.plan_id else None
     renewed = await renewal_service_label(session, order)
