@@ -151,7 +151,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     # Terms/rules accept buttons — own group (also editable on تنظیمات ← قوانین)
     {"id": "terms_entry", "label": "موافقم (قوانین ورود)", "group": "قوانین", "default": "primary"},
     {"id": "terms_buy_user", "label": "موافقم (قوانین خرید کاربر)", "group": "قوانین", "default": "primary"},
-    {"id": "terms_buy_reseller", "label": "موافقم (قوانین خرید نماینده)", "group": "قوانین", "default": "primary"},
+    {"id": "terms_buy_reseller", "label": "موافقم (قوانین نمایندگی و پنل فروش)", "group": "قوانین", "default": "primary"},
     # Reseller audience plans (admin configures kinds; submenu rows inherit these colors)
     {
         "id": "plan_res_fixed",
@@ -728,7 +728,6 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
         "admin",
         "reseller_apply",
         "reseller_creds",
-        "terms_buy_reseller",
         "plan_res_fixed",
         "plan_res_payg",
         "plan_res_addon_vol",

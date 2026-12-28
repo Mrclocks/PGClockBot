@@ -130,7 +130,7 @@ def list_markup(page: Page[desk.ChildCard], ui: dict[str, str], *, may_create: b
     requests = f"🤝 درخواست‌ها ({format_number(waiting)})" if waiting else "🤝 درخواست‌ها"
     rows.append([
         InlineKeyboardButton(text=requests, callback_data=REQUESTS_CALLBACK),
-        InlineKeyboardButton(text="⚙️ فروش در ربات", callback_data=SALES_CALLBACK),
+        InlineKeyboardButton(text="⚙️ تنظیمات زیرمجموعه", callback_data=SALES_CALLBACK),
     ])
     rows.append([kb.back_button(ui, back_callback_for("res_child_pricing"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)

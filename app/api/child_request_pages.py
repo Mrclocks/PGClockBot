@@ -15,11 +15,23 @@ from app.config import get_settings
 from app.services import child_application_decisions as decisions
 from app.services import child_application_desk as desk
 from app.services import child_sales as sales
-from app.services.child_sales_fields import AUTO_KEY, SALES_FIELDS, SELL_KEY, WARN_KEY
+from app.services.child_application_bulk import REJECT, BulkResult, decide_requests
+from app.services.child_sales_fields import (
+    AUTO_KEY,
+    SELL_KEY,
+    SETTING_SECTIONS,
+    TERMS_BUTTON,
+    TERMS_ON,
+    TERMS_REASKS,
+    TERMS_TEXT,
+    WARN_KEY,
+)
+from app.services.child_terms import save_terms
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
-from app.services.numbers import parse_bounded_int
+from app.services.numbers import parse_bounded_int, to_fa_digits
 from app.services.person_tags import tags_for_ids
+from app.services.table_bulk import parse_bulk_ids
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +45,7 @@ FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کن�
 APPROVED = "انجام شد و به خریدار خبر داده شد"
 APPLYING = "پاسارگارد هنوز تأیید نکرده است؛ نتیجه خودکار پیگیری می‌شود"
 REJECTED, REFUNDED = "درخواست رد شد", "درخواست رد شد و {amount} به کیف پول خریدار برگشت"
+NOTHING_CHOSEN = "هیچ درخواستی انتخاب نشده"
 SAVED = "ذخیره شد"
 SELLING = "روشن شد؛ پلن‌های روشن در ربات شما نمایش داده می‌شوند"
 FORBIDDEN = "forbidden"
@@ -54,6 +67,18 @@ async def _done(session: AsyncSession, url: str, work: Awaitable[str], *, what: 
         await rollback_quiet(session)
         key, text = "err", FAILED
     return RedirectResponse(f"{url}?{key}={quote(text, safe='')}", status_code=303)
+
+
+def _bulk_summary(result: BulkResult, action: str) -> str:
+    """One sentence for the list; ``ValueError`` when nothing was decided."""
+    if not result.done and not result.applying:
+        raise ValueError(result.problem)
+    parts = [
+        f"{to_fa_digits(result.done)} درخواست {'رد' if action == REJECT else 'تأیید'} شد" if result.done else "",
+        f"{to_fa_digits(result.applying)} تا هنوز در پاسارگارد پیگیری می‌شود" if result.applying else "",
+        f"{to_fa_digits(result.failed)} تا انجام نشد: {result.problem}" if result.failed else "",
+    ]
+    return " · ".join(part for part in parts if part)
 
 
 def _flash(request: Request) -> dict[str, Any]:
@@ -107,6 +132,21 @@ def _register_requests(app: FastAPI, *, render: Callable, require_staff: Callabl
         return await _done(session, LIST_URL, reject(), what="rejection")
 
 
+    @app.post(LIST_URL + "/bulk-action")
+    async def decide_child_requests(
+        request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        form = await request.form()
+        action, ids = str(form.get("action") or ""), parse_bulk_ids(form.getlist("ids"))
+
+        async def decide() -> str:
+            if not ids:
+                raise ValueError(NOTHING_CHOSEN)
+            return _bulk_summary(await decide_requests(session, staff, ids, action, reviewer_tg=WEB_REVIEWER), action)
+
+        return await _done(session, LIST_URL, decide(), what="requests")
+
+
 def _register_sales(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
     @app.get(SALES_URL, response_class=HTMLResponse)
     async def child_sales(
@@ -117,8 +157,7 @@ def _register_sales(app: FastAPI, *, render: Callable, require_staff: Callable, 
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=FORBIDDEN) from exc
         return render(request, "child_sales.html", {
-            "staff": staff, "state": state, "fields": {field.key: field for field in SALES_FIELDS},
-            "keys": {"sell": SELL_KEY, "auto": AUTO_KEY, "warn": WARN_KEY}, "terms_max": sales.TERMS_MAX,
+            "staff": staff, "state": state, "sections": SETTING_SECTIONS, "values": {**state.values, **state.terms.as_settings()},
             **_flash(request),
         })
 
@@ -140,11 +179,14 @@ def _register_sales(app: FastAPI, *, render: Callable, require_staff: Callable, 
 
         async def save() -> str:
             # An unticked box is not sent.
-            values = {SELL_KEY: str(form.get(SELL_KEY) or "0"), AUTO_KEY: str(form.get(AUTO_KEY) or "0")}
-            if form.get(WARN_KEY) is not None:
-                values[WARN_KEY] = str(form.get(WARN_KEY))
+            values = {key: str(form.get(f"s_{key}") or "0") for key in (SELL_KEY, AUTO_KEY)}
+            if form.get(f"s_{WARN_KEY}") is not None:
+                values[WARN_KEY] = str(form.get(f"s_{WARN_KEY}"))
             await sales.save_sales(session, staff, values)
-            await sales.save_terms(session, staff, str(form.get("terms") or ""))
+            await save_terms(
+                session, staff, str(form.get(f"s_{TERMS_TEXT}") or ""), button=str(form.get(f"s_{TERMS_BUTTON}") or ""),
+                is_on=form.get(f"s_{TERMS_ON}") == "1", asks_again=form.get(f"s_{TERMS_REASKS}") == "1",
+            )
             return SAVED
 
         return await _done(session, SALES_URL, save(), what="settings")

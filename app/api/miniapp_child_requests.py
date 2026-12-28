@@ -12,7 +12,7 @@ from app.api.miniapp_children import PAGE_MAX, Body, PricedBody, run_change
 from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import staff_errors, staff_member, valid_id
 from app.services import miniapp_child_requests as pages
-from app.services.child_sales import TERMS_MAX
+from app.services.child_terms import BUTTON_MAX, TERMS_MAX
 
 BASE = "/api/mini/staff/child-requests"
 SALES = "/api/mini/staff/child-sales"
@@ -23,6 +23,9 @@ class SalesBody(Body):
     auto: StrictBool
     warn: StrictInt = Field(ge=0, le=365)
     terms: str = Field("", max_length=TERMS_MAX)
+    terms_on: StrictBool | None = None
+    terms_button: str | None = Field(None, max_length=BUTTON_MAX)
+    terms_again: StrictBool | None = None
 
 
 def register_miniapp_child_requests(app: FastAPI, *, get_db: Callable) -> None:
@@ -54,4 +57,5 @@ def register_miniapp_child_requests(app: FastAPI, *, get_db: Callable) -> None:
     async def child_sales_save(body: SalesBody, request: Request, session: AsyncSession = Depends(get_db)):
         return await run_change(session, request, "save sales settings", lambda s, who: pages.save_sales(
             s, who, on=body.on, auto=body.auto, warn=body.warn, terms=body.terms,
+            terms_on=body.terms_on, terms_button=body.terms_button, terms_again=body.terms_again,
         ))

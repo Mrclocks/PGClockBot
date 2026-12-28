@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import page_header, person_tag, row_actions, empty_state, list_pager %}
+{% from "macros.html" import page_header, person_tag, row_actions, empty_state, list_pager, table_select_head, list_select_button, table_select_cell, table_bulk_bar %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {#- What customers asked this representative for (child_request_pages.py). -#}
 {% block title %}درخواست‌های زیرمجموعگی{% endblock %}
 {% block content %}
-{{ page_header('applications', 'درخواست‌های زیرمجموعگی', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') }}
+{{ page_header('applications', 'درخواست‌های زیرمجموعگی', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') }}
 
 <div class="card card-flush">
-  <h2 class="sr-only">درخواست‌های باز</h2>
+  <h2 class="sr-only">فهرست درخواست‌ها</h2>
+  {{ table_bulk_bar('/resellers/child-requests/bulk-action', [
+    {'key': 'approve', 'label': 'تأیید', 'class': 'btn-ok', 'confirm': '{n} درخواست تأیید شوند؟', 'confirm_title': 'تأیید گروهی', 'confirm_label': 'تأیید'},
+    {'key': 'reject', 'label': 'رد', 'class': 'btn-danger', 'confirm': '{n} درخواست رد شوند؟ مبلغ پرداخت‌شده به کیف پول خریدار در ربات شما برمی‌گردد.', 'confirm_title': 'رد گروهی', 'confirm_label': 'رد', 'danger': true},
+  ]) }}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-tap" data-item-list>
+  <table class="table-compact table-list-sm li-tap" data-item-list data-bulk-select>
     <thead>
       <tr>
+        {{ table_select_head() }}
         <th>خریدار</th>
         <th>مبلغ</th>
         <th>پلن</th>
@@ -25,16 +30,18 @@
         <th>هزینه برای شما</th>
         <th>چرا انجام نشد</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ pager.total | num }} درخواست</span></th>
+        <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ pager.total | num }} درخواست</span>{{ list_select_button() }}</th>
       </tr>
     </thead>
     <tbody>
     {% for r in requests %}
-      <tr>
+      {#- An approval that costs the representative money is agreed to one by one, with its amount. #}
+      <tr data-bulk-ops="{% if r.can_approve and not r.cost %}approve,{% endif %}{% if r.can_reject %}reject{% endif %}">
+        {{ table_select_cell(r.id, name=r.buyer_name) }}
         <td class="li-title">{{ user_card_link(r.buyer_id, r.buyer_name, 'child_requests', context='درخواست ' ~ (r.id | num)) }}{{ person_tag((person_tags or {}).get(r.buyer_id)) }}</td>
         <td class="li-value">{% if r.amount %}{{ r.amount | money }} <span class="li-only">تومان</span>{% else %}رایگان{% endif %}</td>
         <td class="li-sub"><span class="li-only">{{ 'تمدید' if r.is_renewal else 'درخواست' }} {{ r.id | num }}</span><span dir="auto">{{ r.package }}</span></td>
-        <td class="li-badge"><span class="badge {{ 'neutral' if r.status == 'pending_payment' else 'pending' }}">{{ 'منتظر تأیید' if r.can_approve else r.status_label }}</span></td>
+        <td class="li-badge"><span class="badge {{ {'approved': 'approved', 'rejected': 'rejected', 'cancelled': 'neutral', 'pending_payment': 'neutral'}.get(r.status, 'pending') }}">{{ 'منتظر تأیید' if r.can_approve else r.status_label }}</span></td>
         <td class="li-wide">{{ r.gb | num }} گیگ</td>
         <td>{% if r.users %}{{ r.users | num }} کاربر{% else %}نامحدود{% endif %}</td>
         <td class="li-wide">{% if r.days %}{{ r.days | num }} روز{% else %}تا پایان اشتراک شما{% endif %}</td>
@@ -63,7 +70,7 @@
         </td>
       </tr>
     {% else %}
-      {{ empty_state('درخواست بازی نیست', 'applications', kind='done', hint='درخواست‌های ربات شما اینجا می‌آید.', colspan=12) }}
+      {{ empty_state('درخواستی نیست', 'applications', kind='done', hint='درخواست‌های ربات شما اینجا می‌آید.', colspan=13) }}
     {% endfor %}
     </tbody>
   </table>

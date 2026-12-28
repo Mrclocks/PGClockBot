@@ -34,7 +34,7 @@
 {% endmacro %}
 
 {% block content %}
-{% call(slot) page_header('plans', 'پلن زیرمجموعه', back='/store' if can_sort else '/resellers', back_label='فروشگاه' if can_sort else 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') %}
+{% call(slot) page_header('plans', 'پلن زیرمجموعه', back='/store' if can_sort else '/resellers', back_label='فروشگاه' if can_sort else 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/new" data-modal-load-target="modal-child-package-body">{{ act_label('افزودن پلن') }}</button>
   {%- endif %}

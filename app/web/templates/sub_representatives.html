@@ -15,7 +15,7 @@
 {%- endmacro %}
 {% block title %}زیرمجموعه‌ها{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='فروش در ربات') %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') %}
   {%- if slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن زیرمجموعه') }}</button>
