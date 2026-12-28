@@ -147,7 +147,7 @@ def _inline_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
             [sample_service(i) for i in range(1, _LONG_LIST_SIZE + 1)], ui
         ),
         "inline.service_actions": lambda: kb.service_actions(7, ui),
-        "inline.support_contacts": lambda: kb.support_contacts_keyboard([contact], ui),
+        "inline.support_contacts": lambda: InlineKeyboardMarkup(inline_keyboard=kb.support_contact_rows([contact], ui)),
         "inline.force_join": lambda: kb.force_join_inline_keyboard("@channel_one\n@channel_two", ui=ui),
         "inline.terms": lambda: kb.terms_inline_keyboard(terms_prompt, ui),
         "inline.order_review": lambda: kb.order_review(42, ui),

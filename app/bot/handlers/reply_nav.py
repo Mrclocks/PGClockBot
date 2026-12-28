@@ -28,7 +28,6 @@ from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.soft_callback import SoftCallback as _SoftCallback
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
-from app.services.button_icons import icon_kwargs
 from app.services.admin_counters import platform_pending_counts
 from app.services.admin_home_summary import payments_blocked, shop_home_lines
 from app.services.authz import shop_feature_allowed
@@ -594,7 +593,6 @@ async def open_support_home(
     from app.services.support_contacts import (
         active_support_contacts,
         parse_support_contacts,
-        support_chat_url,
     )
     from app.services.rich_text import outbound_setting_text
 
@@ -606,23 +604,13 @@ async def open_support_home(
         ui.get("support_text") or default_support,
         title_raw=screen_title_raw(ui, "c.support"),
     )
-    contact_rows: list[list[InlineKeyboardButton]] = []
-    for c in contacts:
-        url = support_chat_url(c.get("telegram") or "")
-        title = c.get("title") or "پشتیبان"
-        if url:
-            icon = icon_kwargs(c)
-            label = f"گفتگو با {title}" if icon else f"💬 گفتگو با {title}"
-            contact_rows.append(
-                [InlineKeyboardButton(text=label[:64], url=url, **icon)]
-            )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SUPPORT, push=push)
     await present_inline_only(
         message,
         text=text,
         inline=support_hub_keyboard(
-            ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+            ui, contact_rows=kb.support_contact_rows(contacts, ui) or None, show_faq=await current_shop_has_faq(session)
         ),
         **send_kw,
     )

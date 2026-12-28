@@ -1561,12 +1561,13 @@ async def res_buy_gb(
         await callback.answer("قیمت هر گیگ برای این پلن صفر است", show_alert=True)
         return
     packs = await buyable_packs_for_plan(session, int(plan.id), KIND_GB)
+    ui = await get_all_settings(session)
     currency = get_settings().currency
     rows = []
     if packs:
         for pack in packs:
             gb = int(pack.amount)
-            style = resolve_extra_pack_button_style(pack.button_style, plan)
+            style = resolve_extra_pack_button_style(pack.button_style, plan, ui=ui)
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -1586,7 +1587,7 @@ async def res_buy_gb(
             await callback.answer("پلهٔ حجم فعالی برای این پلن نیست", show_alert=True)
             return
         for gb in amounts:
-            style = resolve_extra_pack_button_style(None, plan)
+            style = resolve_extra_pack_button_style(None, plan, ui=ui)
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -1712,12 +1713,13 @@ async def res_buy_users(
         await callback.answer("قیمت هر کاربر برای این پلن صفر است", show_alert=True)
         return
     packs = await buyable_packs_for_plan(session, int(plan.id), KIND_USERS)
+    ui = await get_all_settings(session)
     currency = get_settings().currency
     rows = []
     if packs:
         for pack in packs:
             n = int(pack.amount)
-            style = resolve_extra_pack_button_style(pack.button_style, plan)
+            style = resolve_extra_pack_button_style(pack.button_style, plan, ui=ui)
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -1737,7 +1739,7 @@ async def res_buy_users(
             await callback.answer("پلهٔ کاربر فعالی برای این پلن نیست", show_alert=True)
             return
         for n in amounts:
-            style = resolve_extra_pack_button_style(None, plan)
+            style = resolve_extra_pack_button_style(None, plan, ui=ui)
             rows.append(
                 [
                     InlineKeyboardButton(
