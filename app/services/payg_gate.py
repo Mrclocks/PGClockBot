@@ -463,14 +463,33 @@ async def reset_with_charge(
 
     The shop must have room for it, and a PAYG shop pays for it first.
     """
+    return (await reset_and_charges(session, staff, pg=pg, pg_user_id=pg_user_id, now_ts=now_ts))[0]
+
+
+def _unpaid_reset_limit(limit: int, limit_before: int | None) -> int | None:
+    """The volume a reset still sells after an edit that already sold the increase; None when nothing is left to sell."""
+    if limit_before is None or limit_before == limit:
+        return limit
+    if not limit or not limit_before:  # 0 is unlimited: such an edit has sold the whole new volume
+        return None
+    return min(limit, limit_before)
+
+
+async def reset_and_charges(
+    session: AsyncSession, staff: Mapping[str, Any] | None, *, pg: Any, pg_user_id: int, now_ts: int,
+    limit_before: int | None = None,
+) -> tuple[Any, list[ResellerCharge]]:
+    """The reset with what it cost. ``limit_before`` is the volume before an edit that has just charged the increase."""
     current = await pg.get_user_by_id(int(pg_user_id))
     if not isinstance(current, dict):
         raise ProvisionError("کاربر پاسارگارد یافت نشد")
     hold = await hold_usage_reset(
         session, current, shop_id=await shop_of_user(session, staff, current), key=new_hold_key("pg-reset")
     )
-    charges = await charge_staff_edit(
-        session, staff, hold=hold, current=current, data_limit=None, expire_ts=None, reset=True, now_ts=now_ts
+    unpaid = _unpaid_reset_limit(int(current.get("data_limit") or 0), limit_before)
+    charges = [] if unpaid is None else await charge_staff_edit(
+        session, staff, hold=hold, current={**current, "data_limit": unpaid}, data_limit=None, expire_ts=None, reset=True,
+        now_ts=now_ts,
     )
     await session.commit()
     try:
@@ -482,7 +501,7 @@ async def reset_with_charge(
     await grant_volume_hold(session, hold)
     await session.commit()
     await finish_charges(session, charges)
-    return result
+    return result, charges
 
 
 async def switch_user_on(

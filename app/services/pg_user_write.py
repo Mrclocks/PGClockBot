@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import ResellerCharge
 from app.services.credential_policy import validate_pg_username
 from app.services.device_limit import DeviceLimitWrite, device_limit_edit, parse_device_limit_text
 from app.services.pasarguard import (
@@ -82,6 +83,7 @@ class PgUserSaved:
     user_id: int | None = None
     is_changed: bool = True
     charged: str = ""
+    charges: tuple[ResellerCharge, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,4 +269,4 @@ async def edit_pg_user(
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charges(session, charges, exc, panel_touched=True)
         raise
-    return PgUserSaved(username, user_id, charged=charged_note(charges))
+    return PgUserSaved(username, user_id, charged=charged_note(charges), charges=tuple(charges))

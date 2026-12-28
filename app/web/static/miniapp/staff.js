@@ -130,7 +130,7 @@
     broadcast: { tile: "megaphone", action: "staff-broadcast-new" },
     gift_code: { tile: "gift", action: "staff-code-new" },
     discount: { tile: "discounts", action: "staff-discount-new" },
-    my_subscription: { tile: "card", action: "goto", attrs: { view: "subscription" } },
+    my_subscription: { tile: "card" },
     resellers: { tile: ["store", "orange"], action: "customers-tab", attrs: ({ rights }) => ({ tab: rights && rights.resellers ? "resellers" : "children" }) },
     sale: { tile: "coins" }, pg_users: { tile: ["account", "blue"] }, pg_user_new: { tile: ["account", "green"] },
     pg_overview: { tile: "nodes" }, pg_nodes: { tile: "nodes" }, inbox: { tile: "alert" }, trial_users: { tile: ["timer", "orange"] },
