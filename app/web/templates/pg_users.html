@@ -332,6 +332,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <p class="muted">قالبی در دسترس نیست.</p>
         {% endif %}
       </div>
+      {% if can_name_customer %}
+      <label class="form-field">مشتری
+        <input name="customer" maxlength="64" dir="ltr" autocomplete="off" placeholder="123456789" />
+        <small class="muted">اختیاری؛ آیدی عددی یا یوزرنیم تلگرام کسی که ربات {{ 'شما ' if in_shop }}را باز کرده است.</small>
+      </label>
+      <div class="ds-rows">{{ ds_switch('notify_customer', 'پیام به مشتری', 'ربات می‌گوید سرویس تازه‌ای برایش ساخته شد', id='pg-create-notify', checked=true) }}</div>
+      {% endif %}
       <label class="form-field">یادداشت
         <textarea name="note" rows="2" maxlength="500"></textarea>
       </label>

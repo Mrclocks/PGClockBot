@@ -663,6 +663,7 @@
   "notice_text_pg_user_enable": "",
   "notice_text_pg_user_reset_usage": "",
   "notice_text_pg_user_revoke_sub": "",
+  "notice_text_service_created": "",
   "notice_text_service_delete": "",
   "notice_text_service_detach": "",
   "notice_text_service_extend": "",

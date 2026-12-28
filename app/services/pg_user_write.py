@@ -180,6 +180,12 @@ def _created_id(answer: Any) -> int | None:
     return int(found) if found else None
 
 
+def _created_name(answer: Any, asked: str) -> str:
+    """The name on the panel: a template may put its own prefix and suffix around the one that was asked for."""
+    found = answer.get("username") if isinstance(answer, Mapping) else None
+    return str(found or "").strip() or asked
+
+
 async def create_pg_user(
     session: AsyncSession, client: Any, staff: dict, form: Mapping[str, Any], *,
     group_ids: Iterable[int] = (), default_note: str,
@@ -214,7 +220,7 @@ async def create_pg_user(
         await settle_failed_hold(session, hold, exc, panel_touched=True)
         await settle_failed_charge(session, charge, exc, panel_touched=True)
         raise
-    return PgUserSaved(new.username, _created_id(answer), charged=charged_note(charge))
+    return PgUserSaved(_created_name(answer, new.username), _created_id(answer), charged=charged_note(charge))
 
 
 async def _read_change(

@@ -23,6 +23,7 @@ STAFF_ACTION_LABELS: dict[str, str] = {
     "service_delete": "حذف سرویس",
     "service_detach": "جدا شدن سرویس از لیست",
     "service_import_assign": "افزودن سرویس قبلی",
+    "service_created": "ساخت سرویس برای مشتری",
     "pg_user_disable": "غیرفعال شدن سرویس",
     "pg_user_enable": "فعال شدن سرویس",
     "pg_user_reset_usage": "صفر شدن مصرف",
