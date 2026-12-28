@@ -2387,7 +2387,8 @@ function readCsrfToken() {
       function finish(result){
         const r = resolver;
         resolver = null;
-        clearExtraFields();
+        /* Its field stays while the window fades out; emptied here, the question shrank to its two buttons for a
+           moment before it was gone. The next question starts from an empty slot (panelConfirm). */
         if (modal.classList.contains('open')) closeModal(modal);
         /* Cancel / Escape must clear any stray nav clock (e.g. older builds
            that armed on the intercepted submit). Confirmed path arms in
