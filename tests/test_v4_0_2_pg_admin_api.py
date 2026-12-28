@@ -40,8 +40,6 @@ class ModifyAdminByIdTests(unittest.IsolatedAsyncioTestCase):
         async def _req(method, path, **kwargs):
             if "by-id" in path:
                 raise PasarGuardError("gone", 404)
-            if "by-username" in path:
-                raise PasarGuardError("gone", 405)
             return {"username": "Clock"}
 
         client.request = AsyncMock(side_effect=_req)
@@ -50,7 +48,7 @@ class ModifyAdminByIdTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(out["username"], "Clock")
         paths = [c.args[1] for c in client.request.await_args_list]
-        self.assertIn("/api/admin/Clock", paths)
+        self.assertIn("/api/admin/by-username/Clock", paths)
 
 
 class AutoWebOnCreateContract(unittest.TestCase):
