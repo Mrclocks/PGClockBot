@@ -265,7 +265,6 @@ BTN_ADMIN_PLANS_SUB: list[Field] = [
     ("btn_adm_plans_add", "افزودن پلن", "text"),
     ("btn_adm_plans_categories", "دسته‌ها", "text"),
     ("btn_adm_plans_addons", "بسته حجم و زمان", "text"),
-    ("btn_adm_plans_view", "مشاهده پلن‌ها", "text"),
 ]
 
 BTN_ADMIN_MARKETING_SUB: list[Field] = [
