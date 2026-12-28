@@ -12,25 +12,25 @@
   }
 
   /** One order or payment in a list; its state is written only when it is not the usual one. */
-  function moneyRow(item, action) {
+  function moneyRow(item, action, what) {
     return rowHtml({
-      title: item.name, dir: "auto", tagsHtml: tagsHtml(item.tags), sub: sentence(core.formatDateTime(item.created_at), item.subject),
-      valueHtml: moneyHtml(item.amount), word: item.tone ? item.status : "", wordTone: item.tone, action, attrs: { id: Number(item.id) || 0 },
+      title: item.name, dir: "auto", tagsHtml: tagsHtml(item.tags), sub: what,
+      value: core.money(item.amount), word: item.tone ? item.status : "", wordTone: item.tone, action, attrs: { id: Number(item.id) || 0 },
     });
   }
 
   function orderRowsHtml(items) {
-    return listHtml("", items.map((item) => moneyRow(item, "staff-order")), "سفارش‌ها");
+    return listHtml("", items.map((item) => moneyRow(item, "staff-order", sentence(`سفارش ${num(item.id)}`, item.subject))), "سفارش‌ها");
   }
 
   function paymentRowsHtml(items) {
-    return listHtml("", items.map((item) => moneyRow(item, "staff-payment")), "پرداخت‌ها");
+    return listHtml("", items.map((item) => moneyRow(item, "staff-payment", sentence(`پرداخت ${num(item.id)}`, item.is_topup ? "شارژ کیف" : "خرید"))), "پرداخت‌ها");
   }
 
   function receiptRowsHtml(items) {
     return listHtml("", items.map((r) => rowHtml({
-      title: r.payer || "مشتری", dir: "auto", tagsHtml: tagsHtml(r.tags), sub: sentence(core.formatDateTime(r.created_at), r.kind === "topup" ? R.reviewKindText(r) : r.plan_name || "خرید سرویس"),
-      valueHtml: moneyHtml(r.amount), word: r.same_amount ? "هم‌مبلغ" : "", wordTone: "warn", action: "open-review", attrs: { id: Number(r.id) || 0 },
+      title: r.payer || "مشتری", dir: "auto", tagsHtml: tagsHtml(r.tags), sub: sentence(core.formatRelative(r.created_at), r.kind === "topup" ? R.reviewKindText(r) : r.plan_name || "خرید سرویس"),
+      value: core.money(r.amount), word: r.same_amount ? "هم‌مبلغ" : "", wordTone: "warn", action: "open-review", attrs: { id: Number(r.id) || 0 },
     })), "رسیدهای در انتظار");
   }
 
@@ -68,10 +68,11 @@
 
   /* ---------- the report ---------- */
 
+  // ``chart``: the days of the chart, which for today are the week around it.
   const PERIODS = [
-    { id: "day", label: "امروز", before: "دیروز" },
-    { id: "week", label: "این هفته", before: "هفتهٔ قبل" },
-    { id: "month", label: "این ماه", before: "ماه قبل" },
+    { id: "day", label: "امروز", chart: 7, before: "هفتهٔ قبل" },
+    { id: "week", label: "۷ روز", chart: 7, before: "هفتهٔ قبل" },
+    { id: "month", label: "۳۰ روز", chart: 30, before: "ماه قبل" },
   ];
 
   function periodOf(id) {
@@ -80,22 +81,35 @@
 
   function changeHtml(pct, before) {
     if (pct == null || !Number.isFinite(Number(pct))) return "";
-    if (Number(pct) === 0) return badge(`برابر با ${before}`);
-    return badge(`${pct > 0 ? "▲" : "▼"} ${num(Math.abs(pct))}٪ نسبت به ${before}`, pct > 0 ? "ok" : "warn");
+    if (Number(pct) === 0) return badge(`بدون تغییر نسبت به ${before}`);
+    return badge(`${pct > 0 ? "▲" : "▼"} ${num(Math.abs(pct))}٪ نسبت به ${before}`, pct > 0 ? "ok" : "danger");
   }
 
+  // The same drawings as in the panel's report; any other method is an online one.
+  const METHOD_ICONS = Object.freeze({ card: "card", wallet: "wallet", stars: "spark", staff_free: "gift", "—": "help" });
+
+  function methodsHtml(methods, period) {
+    const count = methods.reduce((sum, m) => sum + (Number(m.count) || 0), 0);
+    return rows.shareHtml("روش پرداخت", period, rows.figureHtml(num(count), "پرداخت"), methods.map((m) => ({
+      icon: METHOD_ICONS[m.method] || "globe", title: m.label, sub: `${num(m.count)} پرداخت · ${num(m.share_pct)}٪`, valueHtml: moneyHtml(m.amount), weight: m.amount,
+    })));
+  }
+
+  /** The panel's report: its period, the four figures of it, the chart and the payment methods. */
   function reportHtml(r) {
     const period = periodOf(r.period);
     const change = changeHtml(r.change_pct, period.before);
-    return `<section class="card sales-card" aria-label="فروش ${esc(period.label)}">
-        <span class="sales-head"><span class="card-title">فروش ${esc(period.label)}</span>${rows.toolHtml(period.label, "staff-period", { iconName: "sort" })}</span>
-        <strong class="hero">${moneyHtml(r.total)}</strong>${change ? `<span class="muted sm">${change}</span>` : ""}
-        ${rows.weekChartHtml(r.days, `فروش ${num((r.days || []).length)} روز گذشته`)}</section>`
-      + rows.figuresHtml([
-        { label: "سفارش", value: num(r.orders), sub: `${period.before}: ${num(r.previous_orders)}` },
-        { label: "تمدید", value: num(r.renewals), sub: `${period.before}: ${num(r.previous_renewals)}` },
-      ], "تعداد")
-      + listHtml("روش پرداخت", (r.methods || []).map((m) => rowHtml({ title: m.label, valueHtml: moneyHtml(m.amount), fact: true })));
+    const currency = core.currency();
+    const chart = rows.weekChartHtml(r.days, `فروش ${num(period.chart)} روز اخیر`);
+    return rows.figuresHtml([
+      { label: "درآمد", value: num(r.revenue), unit: currency, sub: "فروش تحویل‌شده" },
+      { label: "فروش موفق", value: num(r.delivered), sub: `از ${num(r.orders)} سفارش ثبت‌شده` },
+      { label: "میانگین هر فروش", value: num(r.avg_order), unit: currency },
+      { label: "کاربر جدید", value: num(r.new_users) },
+    ], "فروش")
+      + `<section class="card sales-card" aria-label="نمودار فروش"><span class="sales-head"><span class="card-title">فروش</span><span class="muted sm">${esc(`${num(period.chart)} روز اخیر`)}</span></span>
+        ${change ? `<span class="muted sm">${change}</span>` : ""}${chart || '<span class="muted sm">هنوز فروشی در این بازه ثبت نشده است.</span>'}</section>`
+      + methodsHtml(r.methods || [], period.label);
   }
 
   function moreHtml(action, name, label, isBusy) {

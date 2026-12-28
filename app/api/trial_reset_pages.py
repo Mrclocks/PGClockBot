@@ -1,4 +1,4 @@
-"""The «ریست کاربران تست» tool page: one row per group with its count, and a reset behind a confirm dialog."""
+"""The «ریست کاربران تست» page, opened from «کاربران تست»: one row per group with its count, and a reset behind a confirm dialog."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.trial_users_pages import RETRIAL_PERMISSION, trial_users_scope
 from app.services.db_safe import recover_session
-from app.services.tools_nav import RETRIAL_HREF
+from app.services.panel_nav import RETRIAL_HREF
 from app.services.trial_reset import (
     RetrialGroupCount,
     parse_confirmed,

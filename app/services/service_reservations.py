@@ -74,16 +74,16 @@ from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
 
-NOT_OFFERED = "رزرو بسته برای این سرویس فعال نیست"
-AUTOMATION_ON = "تمدید خودکار این سرویس روشن است؛ برای رزرو بسته، اول تمدید خودکار را خاموش کنید."
-ALREADY_RESERVED = "این سرویس یک بستهٔ رزروشده دارد؛ برای تغییر، اول رزرو فعلی را لغو کنید."
+NOT_OFFERED = "رزرو پلن برای این سرویس فعال نیست"
+AUTOMATION_ON = "تمدید خودکار این سرویس روشن است؛ برای رزرو پلن، اول تمدید خودکار را خاموش کنید."
+ALREADY_RESERVED = "این سرویس یک پلن رزروشده دارد؛ برای تغییر، اول رزرو فعلی را لغو کنید."
 BUSY = "عملیات دیگری روی این سرویس در حال انجام است؛ کمی بعد دوباره تلاش کنید."
 REVIEW_PENDING = "سفارش خودکار قبلی این سرویس نیاز به بررسی دارد؛ تا تعیین تکلیف، رزرو ممکن نیست."
 PLAN_UNAVAILABLE = "این پلن برای رزرو در دسترس نیست"
 OTHER_CATEGORY_UNSUPPORTED = "این پلن گروه مشخصی در پنل ندارد و برای رزرو از دستهٔ دیگر قابل انتخاب نیست."
 SERVICE_ENDED = "حجم یا زمان این سرویس همین حالا تمام شده است؛ به‌جای رزرو از «تمدید» استفاده کنید."
 SERVICE_DISABLED = "این سرویس غیرفعال است و رزرو برای آن ممکن نیست."
-NEVER_ENDS = "حجم و زمان این سرویس نامحدود است و بستهٔ رزروی هرگز فعال نمی‌شود."
+NEVER_ENDS = "حجم و زمان این سرویس نامحدود است و پلن رزروی هرگز فعال نمی‌شود."
 CODES_OFF = "کد تخفیف غیرفعال است"
 NOT_FOUND = "رزرو فعالی برای این سرویس نیست"
 CANNOT_CANCEL = "این رزرو در حال فعال‌سازی است و دیگر لغو نمی‌شود."
@@ -102,11 +102,12 @@ class ReservationChoice:
     price: int
     category_id: int | None
     other_category: bool
+    button_style: str | None = None
 
 
 @dataclass(slots=True)
 class ReservationScreen:
-    """What the service's «رزرو بسته» screen shows: the open reservation, why none can be made, or the plans."""
+    """What the service's «رزرو پلن» screen shows: the open reservation, why none can be made, or the plans."""
 
     service_id: int
     service_name: str
@@ -227,6 +228,7 @@ async def reservable_choices(
             choices.append(ReservationChoice(
                 plan_id=int(plan.id), name=str(plan.name), price=sale_price(plan),
                 category_id=int(plan.category_id) if plan.category_id is not None else None, other_category=other,
+                button_style=plan.button_style,
             ))
     return choices
 
@@ -404,7 +406,7 @@ async def _pay_locked(
         await session.flush()
         if amount > 0:
             await debit_wallet(
-                session, user, amount, f"رزرو بسته {plan.name} برای سرویس {service.pg_username} (#{reservation.id})",
+                session, user, amount, f"رزرو پلن {plan.name} برای سرویس {service.pg_username} (#{reservation.id})",
                 shop_id=prepared.shop_id, commit=False,
             )
         add_notice(
@@ -444,7 +446,7 @@ async def refund_reservation(session: AsyncSession, reservation: ServiceReservat
     amount = int(reservation.amount)
     if amount > 0:
         await credit_wallet(
-            session, payer, amount, f"برگشت رزرو بسته {reservation.plan_name} (#{reservation.id})",
+            session, payer, amount, f"برگشت رزرو پلن {reservation.plan_name} (#{reservation.id})",
             shop_id=reservation.shop_id, commit=False,
         )
     if reason != CLOSED_BY_CUSTOMER and payer.telegram_id:

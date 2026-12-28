@@ -81,6 +81,12 @@ def _family_rows(*columns: Any) -> tuple[Select[Any], Any, Any]:
     return query, names["child"], names["parent"]
 
 
+def family_admins() -> Select[Any]:
+    """Panel admins of every sub-representative with a share, to use inside another query."""
+    query, child_name, _parent = _family_rows("child")
+    return query.where(child_name.is_not(None))
+
+
 def _name(pg_username: str | None) -> str:
     return (pg_username or "").strip()
 
@@ -112,6 +118,18 @@ async def shares_passed_on(session: AsyncSession, pg_username: str | None, *, ex
         query = query.where(child_name != _name(except_child))
     row = (await session.execute(query)).one()
     return Share(gb=int(row[0]), users=int(row[1]))
+
+
+async def shares_without_limit(session: AsyncSession, pg_username: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Sub-representatives of this admin without a volume limit, and those without a user limit."""
+    sub = aliased(PgAdminSubscription)
+    query, child_name, parent_name = _family_rows("child", sub)
+    query = query.outerjoin(sub, sub.pg_username == child_name).where(parent_name == _name(pg_username))
+    totals = {str(name): total_of(row) for name, row in await session.execute(query.order_by(child_name))}
+    return (
+        tuple(name for name, total in totals.items() if not total.gb),
+        tuple(name for name, total in totals.items() if not total.users),
+    )
 
 
 async def shares_by_parent(session: AsyncSession, pg_usernames: list[str]) -> dict[str, Share]:

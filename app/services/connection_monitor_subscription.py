@@ -13,7 +13,9 @@ from app.services.connection_monitor_types import (
     MAX_CATALOG_ITEMS, MAX_MONITOR_ENDPOINTS, MonitorConfigError, MonitorConfigPlan,
     MonitorEndpoint, MonitorIssue,
 )
-from app.services.connection_monitor_native import NativeProtocolDetails, protocol_details, validate_subscription_outbound
+from app.services.connection_monitor_native import (
+    NativeProtocolDetails, nested_outbound, protocol_details, validate_subscription_outbound,
+)
 
 
 CONFIG_KEY_PATTERN = r"[A-Za-z0-9_-]{43}"
@@ -43,8 +45,9 @@ def _entry(config: object, position: int, occurrences: Counter[str]) -> MonitorC
     if (not isinstance(outbounds, list) or not 1 <= len(outbounds) <= 16
             or not isinstance(outbounds[0], dict) or not isinstance(name, str) or len(name) > 4096):
         raise MonitorConfigError(MonitorIssue.INVALID_CATALOG)
+    outbound = nested_outbound(outbounds[0])
     try:
-        serialized = json.dumps(outbounds[0], sort_keys=True, separators=(",", ":"), allow_nan=False)
+        serialized = json.dumps(outbound, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError, RecursionError):
         raise MonitorConfigError(MonitorIssue.INVALID_CATALOG) from None
     identity = json.dumps([name, serialized], ensure_ascii=True, separators=(",", ":"))
@@ -54,11 +57,11 @@ def _entry(config: object, position: int, occurrences: Counter[str]) -> MonitorC
     key = base64.urlsafe_b64encode(digest).decode().rstrip("=")
     issue = None
     try:
-        validate_subscription_outbound(outbounds[0])
+        validate_subscription_outbound(outbound)
     except MonitorConfigError as exc:
         issue = exc.issue
     label = "".join(char for char in name if ord(char) >= 32 and ord(char) != 127).strip()
-    return MonitorConfigEntry(key, label[:128] or f"کانفیگ {position + 1}", position, serialized, protocol_details(outbounds[0]), issue)
+    return MonitorConfigEntry(key, label[:128] or f"کانفیگ {position + 1}", position, serialized, protocol_details(outbound), issue)
 
 
 def subscription_entries(native_configs: object) -> tuple[MonitorConfigEntry, ...]:

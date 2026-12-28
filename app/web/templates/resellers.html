@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_account_hold_actions.html" import shop_hold_actions %}
-{% from "macros.html" import person_tag, switch, oversell_create_switch, children_right_field, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links, list_pager, server_sort %}
+{% from "_own_price_fields.html" import own_price_fields %}
+{% from "macros.html" import person_tag, switch, oversell_create_switch, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, empty_state, search_submit, nav_tabs, filter_menu, page_links, list_pager, server_sort %}
 {% from "_ds.html" import ds_fragment_modal, ds_perm_groups %}
 {% from "_edit_window.html" import edit_window, edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
@@ -43,11 +44,18 @@
 
 {% if uncapped_children %}
 <div class="flash warn"><p class="flash-copy">
-  این زیرنماینده‌ها سقف حجم ندارند؛ برای محدود کردن رویشان بزنید:
+  این زیرمجموعه‌ها سقف حجم ندارند؛ برای محدود کردن رویشان بزنید:
   {% for c in uncapped_children %}
   <button type="button" class="ds-link-btn" data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
           data-modal-load-target="modal-sub-rep-card-body"><bdi dir="ltr">{{ c.username }}</bdi> (زیر <bdi dir="ltr">{{ c.parent_username }}</bdi>)</button>{% if not loop.last %}، {% endif %}
   {% endfor %}
+</p></div>
+{% endif %}
+
+{% if children_right_keepers %}
+<div class="flash warn"><p class="flash-copy">
+  این نماینده‌ها از قبل اجازهٔ ساخت زیرمجموعه دارند ولی پلنشان ندارد؛ با تغییر پلن برداشته می‌شود:
+  {% for k in children_right_keepers %}<a href="/resellers/{{ k.user_id }}/edit"><bdi dir="ltr">{{ k.username }}</bdi></a>{% if not loop.last %}، {% endif %}{% endfor %}
 </p></div>
 {% endif %}
 
@@ -80,7 +88,7 @@
     {% set level_options = [
       {'label': 'همه', 'href': list_href({'level': '', 'state': ''}), 'active': not wanted.level and not wanted.state},
       {'label': 'نماینده', 'href': list_href({'level': '1'}), 'active': wanted.level == '1'},
-      {'label': 'زیرنماینده', 'href': list_href({'level': '2'}), 'active': wanted.level == '2'},
+      {'label': 'زیرمجموعه', 'href': list_href({'level': '2'}), 'active': wanted.level == '2'},
       {'label': 'بیشتر از سقف حجم', 'href': list_href({'state': 'oversold'}), 'active': wanted.state == 'oversold'},
     ] %}
     {% set filter_groups = [{'title': 'نوع', 'options': level_options}] %}
@@ -140,7 +148,7 @@
         <td class="li-sub">
           {#- On phones line two: what is wrong with the shop, how many users it has, its bot. -#}
           {% if oversold %}<span class="badge rejected">تجاوز از سقف حجم</span>{% endif %}
-          <span class="li-hide">{{ 'PAYG' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
+          <span class="li-hide">{{ 'مصرفی' if (p.billing_mode or 'fixed') == 'payg' else 'ثابت' }}</span>
           {% if usage.get('users_text') %}<span class="li-only"><bdi dir="ltr">{{ usage.get('users_text') | string | fa }}</bdi> کاربر</span>{% endif %}
           <bdi class="li-only" dir="ltr">{% if p.bot_username %}@{{ p.bot_username }}{% else %}{{ telegram_text | string | fa }}{% endif %}</bdi>
         </td>
@@ -197,7 +205,7 @@
           {% if u.id in child_links %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-card"
                     data-modal-load="/resellers/children/{{ child_links[u.id].principal_id }}"
-                    data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرنماینده</button>
+                    data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرمجموعه</button>
           {% endif %}
           {% if can_hold_shops %}
             {{ shop_hold_actions(u.id, shop_holds.get(u.id)) }}
@@ -248,14 +256,14 @@
         <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود. خالی: نام خودکار</small>
       </label>
       <label class="form-field">پلن نمایندگی
-        <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
+        <select name="plan_id" id="create-reseller-plan" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
           {% for p in reseller_plans or [] %}
-          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
+          <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}{% if (p.billing_mode or 'fixed') == 'payg' and p.price_per_gb %} · {{ "\u200e" }}{{ p.price_per_gb | money }} / گیگ{% endif %}</option>
           {% endfor %}
         </select>
       </label>
-      {% if can_set_children_right %}{{ children_right_field() }}{% endif %}
+      {{ own_price_fields(own_price_plans, select='create-reseller-plan') }}
 
       {% if color_tags is defined and color_tags %}
       <div class="form-field">
@@ -286,7 +294,7 @@
             <small class="muted">بدون نقش: نقش آمادهٔ نماینده</small>
           </label>
           <div class="ui-switch-list">
-            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
+            {{ switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', checked=false, help='وقتی ورود به پاسارگارد روشن است') }}
           </div>
           </div>
         </details></div>
@@ -312,7 +320,7 @@
 {% if open_edit %}{{ edit_window_start('reseller', open_edit, flash_ok, flash_err) }}{% endif %}
 
 {{ user_card_modals(return_page='resellers') }}
-{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرنماینده', tone='brand') }}
+{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت زیرمجموعه', tone='brand') }}
 
 {{ ds_fragment_modal('modal-reseller-color', 'reseller-color', 'تگ ریسک', tone='brand') }}
 {% endblock %}

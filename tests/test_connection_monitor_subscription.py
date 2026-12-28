@@ -75,6 +75,48 @@ def test_native_proxy_protocol_fields_are_preserved(configs: list[dict], protoco
         assert details.security == ""
 
 
+def _flat(outbound: dict) -> dict:
+    """The same outbound as PasarGuard 6 writes it: the server straight in ``settings``."""
+    settings = outbound["settings"]
+    if "vnext" in settings:
+        server = dict(settings["vnext"][0])
+        settings = {**server.pop("users")[0], **server}
+    else:
+        settings = settings["servers"][0]
+    return {**outbound, "settings": settings}
+
+
+@pytest.mark.parametrize("protocol", ["vless", "vmess", "trojan", "shadowsocks"])
+def test_a_panel_upgrade_keeps_the_selected_config_and_its_measurement(configs: list[dict], protocol: str) -> None:
+    outbound = configs[0]["outbounds"][0]
+    outbound["protocol"] = protocol
+    if protocol in {"trojan", "shadowsocks"}:
+        outbound["settings"] = {"servers": [{"address": "proxy.example", "port": 443, "password": "synthetic-only", "method": "aes-128-gcm"}]}
+    upgraded = copy.deepcopy(configs)
+    for config in upgraded:
+        config["outbounds"][0] = _flat(config["outbounds"][0])
+    assert upgraded != configs
+    entries = subscription_entries(upgraded)
+    assert entries == subscription_entries(configs)
+    assert all(entry.issue is None and entry.details.port for entry in entries)
+    key = entries[0].config_key
+    before, after = (
+        plan_monitor_configs(native_configs=native, selected_keys=(key,), account_revision="one")
+        for native in (configs, upgraded)
+    )
+    assert before == after and len(after[0].endpoints) == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"port": "443"}, {"port": None}, {"address": None}, {"address": "127.0.0.1/x"}, {"id": "not-a-uuid"}, {"id": None},
+])
+def test_the_flat_shape_is_validated_as_strictly_as_the_nested_one(configs: list[dict], change: dict) -> None:
+    flat = _flat(configs[0]["outbounds"][0])
+    flat["settings"].update(change)
+    configs[0]["outbounds"][0] = flat
+    assert subscription_entries(configs)[0].issue == MonitorIssue.UNSUPPORTED
+
+
 def test_xhttp_tls_details_and_extra_fields_are_preserved_exactly(configs: list[dict]) -> None:
     outbound = configs[1]["outbounds"][0]
     stream = outbound["streamSettings"]

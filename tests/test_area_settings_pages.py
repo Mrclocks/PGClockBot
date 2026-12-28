@@ -33,16 +33,16 @@ HERE = "/finance?tab=orders&amp;settings="
 
 class FinanceSettingsPageTests(unittest.TestCase):
     def finance(self, open_settings: str = "list", **perms: object) -> str:
-        ctx = {"can_finance_settings": True, "can_billing_settings": False, "can_pending_orders": False, **perms}
+        ctx = {"can_finance_settings": True, "can_pending_orders": False, **perms}
         return _render("_finance_settings.html", finance_tab="orders", open_finance_settings=open_settings, values={}, **ctx)
 
     def test_a_role_with_every_section_opens_on_the_list(self) -> None:
-        html = self.finance(can_billing_settings=True, can_pending_orders=True)
-        self.assertEqual(rows(html), [HERE + "payment", HERE + "billing", HERE + "cleanup"])
+        html = self.finance(can_pending_orders=True)
+        self.assertEqual(rows(html), [HERE + "payment", HERE + "cleanup"])
         self.assertEqual((title(html), back(html)), ("تنظیمات مالی", "/finance?tab=orders"))
 
     def test_a_named_section_opens_directly_with_its_title_and_way_back(self) -> None:
-        html = self.finance("cleanup", can_billing_settings=True, can_pending_orders=True)
+        html = self.finance("cleanup", can_pending_orders=True)
         self.assertEqual(rows(html), [])
         self.assertEqual((title(html), back(html)), ("پاکسازی", "/finance?tab=orders&settings=list"))
 
@@ -56,12 +56,12 @@ class FinanceSettingsPageTests(unittest.TestCase):
         self.assertEqual((title(html), back(html)), ("تنظیمات مالی", "/finance?tab=orders"))
 
     def test_a_section_with_its_own_page_is_a_link_in_the_list(self) -> None:
-        html = self.finance(can_receipt_reasons=True, can_view_trust=True)
-        self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons", "/trust"])
+        html = self.finance(can_receipt_reasons=True)
+        self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons"])
 
     def test_a_role_with_only_a_linked_section_still_gets_the_list(self) -> None:
-        html = self.finance("trust", can_finance_settings=False, can_view_trust=True)
-        self.assertEqual(rows(html), ["/trust"])
+        html = self.finance("reasons", can_finance_settings=False, can_receipt_reasons=True)
+        self.assertEqual(rows(html), ["/receipt-reasons"])
 
 
 class SupportSettingsPageTests(unittest.TestCase):

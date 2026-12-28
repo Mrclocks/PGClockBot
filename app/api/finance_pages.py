@@ -49,7 +49,7 @@ from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
 from app.services.order_target_service import renewal_service_labels
 from app.services.stuck_order_resolution import describe_stuck_orders
-from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
+from app.services.users import SETTING_GROUPS, SETTINGS_DOMAIN_REDIRECTS, TAB_SETTING_GROUPS, get_all_settings
 
 logger = logging.getLogger(__name__)
 
@@ -118,13 +118,11 @@ def _has_shop(staff: dict) -> bool:
 
 
 def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> str:
-    """The section of «تنظیمات مالی» the address opens; '' leaves the modal closed and «list» opens its list."""
+    """The settings section or the export page the address opens; '' shows the finance tab, «list» the settings list."""
     # A refused export comes back with ``export=1`` and the form's own fields.
     requested = "export" if params.get("export") == "1" else (params.get("settings") or "").strip()
     if requested == "purge":
         requested = "cleanup"  # the deletion rules moved into the cleanup tab
-    if requested == "billing" and requested not in openable:
-        requested = "payment"
     return requested if requested in openable else ""
 
 
@@ -162,8 +160,10 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             return RedirectResponse("/home", status_code=303)
 
         can_finance_settings = staff.get("role") == "admin" or can_shop(authz, "shop_settings")
-        can_billing_settings = staff.get("role") == "admin"
 
+        if request.query_params.get("settings") == "billing":
+            # The settings of the usage plan sit with the other settings of representatives.
+            return RedirectResponse(SETTINGS_DOMAIN_REDIRECTS["billing"] if is_platform_admin(staff) else "/finance", status_code=303)
         tab = (request.query_params.get("tab") or "").strip()
         if tab == "behavior":
             # The customer-behaviour panel moved to the marketing section.
@@ -181,9 +181,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
         can_use_deposits = _has_shop(staff) and can_shop(authz, DEPOSITS_PERMISSION)
         can_purge = staff.get("role") == "admin" or can_shop(authz, "orders_purge")
         open_settings = _settings_section(request.query_params, frozenset(key for key, allowed in {
-            "list": can_finance_settings or can_view_trust or can_use_deposits or export_ctx["export_datasets"],
+            "list": can_finance_settings,
             "payment": can_finance_settings,
-            "billing": can_finance_settings and can_billing_settings,
             "cleanup": can_finance_settings and can_purge,
             "export": export_ctx["export_datasets"],
         }.items() if allowed))
@@ -194,7 +193,6 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_orders": can_orders,
             "can_payments": can_payments,
             "can_finance_settings": can_finance_settings,
-            "can_billing_settings": can_billing_settings and can_finance_settings,
             "can_receipt_reasons": can_finance_settings and _has_shop(staff),
             "can_view_trust": can_view_trust,
             "can_use_deposits": can_use_deposits,
@@ -224,12 +222,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "values": {},
             "payment_tab_groups": [],
             "payment_groups": {},
-            "billing_tab_groups": [],
-            "billing_groups": {},
             "payment_settings_action": "",
             "blupal_webhook_url": "",
             "blupal_webhook_hint": "",
-            "billing_settings_action": "",
             "cleanup_settings_action": "",
             "soft_cancel_retired_notice": False,
             "soft_cancel_retired_ack_action": "",
@@ -260,20 +255,14 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             # Owner/platform settings only for real Owner. Scoped staff without
             # resolvable shop_owner_id must NOT fall through to Owner settings.
             pay_groups_names, pay_groups = _groups_for_tab("payment")
-            bill_groups_names, bill_groups = _groups_for_tab("billing")
             ctx["payment_tab_groups"] = pay_groups_names
             ctx["payment_groups"] = pay_groups
-            ctx["billing_tab_groups"] = bill_groups_names
-            ctx["billing_groups"] = bill_groups
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
                 _set_webhooks(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
-                )
-                ctx["billing_settings_action"] = (
-                    f"/settings?tab=billing&next={quote(next_base + '&settings=billing')}"
                 )
                 ctx["cleanup_settings_action"] = f"{CLEANUP_SAVE_PATH}?next={quote(next_base + '&settings=cleanup')}"
                 ctx["soft_cancel_retired_ack_action"] = (
@@ -291,7 +280,6 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                     )
-                    ctx["can_billing_settings"] = False
                     ctx["cleanup_settings_action"] = f"{CLEANUP_SAVE_PATH}?next={quote(next_base + '&settings=cleanup')}"
                     ctx["soft_cancel_retired_ack_action"] = (
                         f"{ACK_RETIRED_PATH}?next={quote(next_base + '&settings=payment')}"

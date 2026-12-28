@@ -1,5 +1,6 @@
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import num_stepper, children_right_field %}
+{% from "macros.html" import num_stepper %}
+{% from "_own_price_fields.html" import own_price_fields %}
 {% from "_ds.html" import ds_switch %}
 {% from "_card_rows.html" import card_actions, card_fact, card_group %}
 {% from "_user_card_actions.html" import block_in_shop, delete_user, hold_account %}
@@ -47,15 +48,15 @@
         {% if s.error %}<p class="muted svc-item-err">{{ s.error }}</p>{% endif %}
         {{ service_hold_state(hold) }}
         {% if s.usage %}{{ quota_bar(s.usage, 'حجم') }}{% endif %}
-        <ul class="payg-meta">
+        <ul class="bc-lines">
           <li>
-            <span class="payg-meta-label">مانده زمان</span>
-            <span class="payg-meta-value">{{ s.time_label | fa }}</span>
+            <span class="bc-line-copy"><strong>مانده زمان</strong></span>
+            <span class="bc-line-value">{{ s.time_label | fa }}</span>
           </li>
           {% for row in s.connection %}
           <li>
-            <span class="payg-meta-label">{{ row.label }}</span>
-            <span class="payg-meta-value"><bdi{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</bdi></span>
+            <span class="bc-line-copy"><strong>{{ row.label }}</strong></span>
+            <span class="bc-line-value"><bdi{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</bdi></span>
           </li>
           {% endfor %}
         </ul>
@@ -97,6 +98,9 @@
             <button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}تمدید</button>
           </div>
         </form>
+        {% if s.service.pg_user_id and s.service.remark != 'linked' %}
+        <a class="btn btn-ghost" href="/users/{{ user.id }}/services/{{ s.service.id }}/plan">{{ btn_icon('plans', 'btn-ico') }}تغییر پلن با پرداخت</a>
+        {% endif %}
 {% endif %}
 {% if can_pg_update and not hold %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/extend" class="form-stack"
@@ -225,7 +229,7 @@
 <details class="edit-section ds-fold" id="user-import-service">
   <summary><span class="ds-fold-copy edit-section-head">
     <h3>افزودن سرویس قبلی</h3>
-    <p class="muted">سرویسی که از قبل در پنل هست به «سرویس‌های من» اضافه می‌شود.</p>
+    <p class="muted">سرویسی که از قبل در پنل ساخته شده</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
   <form method="post" action="/users/{{ user.id }}/import-service" class="form-stack"
@@ -442,15 +446,15 @@
     {% if user.role != 'reseller' %}
     {# Only a new reseller takes a package, so the field shows right under the role once «نماینده» is picked. #}
     <label class="form-field" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>پلن نمایندگی
-      <select name="reseller_plan_id" class="select-block">
+      <select name="reseller_plan_id" id="user-{{ user.id }}-package" class="select-block">
         <option value="">— بدون پلن —</option>
         {% for p in reseller_plans or [] %}
-        <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[PAYG] {% else %}[ثابت] {% endif %}{{ p.name }}</option>
+        <option value="{{ p.id }}">{% if (p.billing_mode or 'fixed') == 'payg' %}[مصرفی] {% else %}[ثابت] {% endif %}{{ p.name }}</option>
         {% endfor %}
       </select>
       <small class="muted">نقش، سقف‌ها و دسترسی‌ها از این پلن می‌آید.</small>
     </label>
-    {% if can_set_children_right %}{{ children_right_field(show_when='#user-' ~ user.id ~ '-role:reseller') }}{% endif %}
+    {% if own_price_plans %}<div class="form-stack" data-ds-show-when="#user-{{ user.id }}-role:reseller" hidden>{{ own_price_fields(own_price_plans, select='user-' ~ user.id ~ '-package') }}</div>{% endif %}
     {% endif %}
     <div class="actions">
       <button class="btn" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال نقش</button>
@@ -464,7 +468,7 @@
 <details class="edit-section ds-fold">
   <summary><span class="ds-fold-copy edit-section-head">
     <h3>کاربر دمو</h3>
-    <p class="muted">خرید و پرداخت این کاربر در آمار و گزارش مالی حساب نمی‌شود.</p>
+    <p class="muted">خریدش در آمار و مالی حساب نمی‌شود.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
   <form method="post" action="/users/{{ user.id }}/demo" class="form-stack">

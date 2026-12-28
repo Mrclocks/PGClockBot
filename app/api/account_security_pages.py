@@ -1,4 +1,4 @@
-"""«حساب و امنیت»: the optional second login step and the list of signed-in browsers."""
+"""«رمز و امنیت»: the optional second login step and the list of signed-in browsers."""
 
 from __future__ import annotations
 

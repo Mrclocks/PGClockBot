@@ -29,6 +29,7 @@ from app.services.org_principals import DEPTH_TWO
 from app.services.payg_reconcile import panel_user
 from app.services.representative_shares import mark_limits_changed, total_of
 from app.services.shop_closing_errors import ShopNotClosed
+from app.services.usage_rates import shift_usage_rates
 from app.services.volume_count import forget_recent_count
 
 HOLD_TTL = timedelta(days=1)
@@ -203,6 +204,9 @@ async def _settle(session: AsyncSession, plan: ParentPlan, closed_shop: int, *, 
     await session.execute(delete(VolumeHold).where(VolumeHold.hold_key == _hold_key(closed_shop)))
     parent, sub = await _profile(session, plan.to_shop), await _subscription(session, plan.to_admin)
     if parent is not None and is_payg(parent) and arrived:
+        await shift_usage_rates(
+            session, plan.to_shop, above=int(parent.billing_watermark_bytes or 0), by=arrived
+        )
         await session.execute(
             update(ResellerProfile).where(ResellerProfile.id == parent.id)
             .values(billing_watermark_bytes=func.coalesce(ResellerProfile.billing_watermark_bytes, 0) + arrived)

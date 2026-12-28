@@ -107,8 +107,8 @@
       <label class="form-field" for="discount-value">مقدار کاهش
         <input id="discount-value" name="reduction_value" type="number" data-money-kind="reduction_kind" data-money-value="amount" min="1" max="2000000000" dir="ltr" required>
       </label>
-      <label class="form-field" for="discount-hours" data-ds-show-when="#discount-mode:temporary">مدت (ساعت)
-        <input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr">
+      <label class="form-field" for="discount-hours" data-ds-show-when="#discount-mode:temporary">مدت
+        <span class="ds-unit"><input id="discount-hours" name="duration_hours" type="number" min="1" max="8760" value="24" dir="ltr"><span class="ds-unit-label">ساعت</span></span>
       </label>
     </div>
     <div class="ds-rows">{{ ds_switch('notify', 'خبر به مشتری‌ها', 'پیام تخفیف در ربات فرستاده می‌شود.', checked=true) }}</div>

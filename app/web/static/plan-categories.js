@@ -99,6 +99,7 @@
     try {
       var body = new FormData();
       body.append('name', name);
+      body.append('audience', field.getAttribute('data-plan-category-field') || 'users');
       var style = field.querySelector('[data-plan-category-new-style]');
       body.append('button_style', style && style.value != null ? style.value : 'inherit');
       var res = await root.panelFetch(QUICK_URL, { method: 'POST', body: body });
@@ -122,6 +123,20 @@
     }
   }
 
+  /* The category window: empty for a new one, or filled with the category of the row it was opened from. */
+  function fillWindow(source) {
+    var form = doc.getElementById('plan-category-form');
+    if (!form) return;
+    var read = function (name) { return (source && source.getAttribute(name)) || ''; };
+    var style = form.querySelector('select.btn-color-select');
+    form.action = source ? '/plans/categories/' + read('data-id') + '/edit' : form.getAttribute('data-create-action');
+    doc.getElementById('plan-category-name').value = read('data-name');
+    doc.getElementById('plan-category-desc').value = read('data-description');
+    pick(style, source ? read('data-button-style') : 'inherit');
+    doc.getElementById('plan-category-submit').querySelector('span').textContent = source ? 'ذخیره' : 'ساخت دسته';
+    root.setTimeout(function () { doc.getElementById('plan-category-name').focus(); }, 0);
+  }
+
   doc.addEventListener('click', function (event) {
     var createBtn = event.target.closest('[data-plan-category-create]');
     if (createBtn) {
@@ -134,26 +149,21 @@
     var startIn = event.target.closest('[data-plan-category]');
     if (startIn) {
       var id = startIn.getAttribute('data-plan-category');
-      var selectId = startIn.getAttribute('data-plan-kind') === 'custom' ? 'ucp-place' : 'user-plan-category';
+      var isForResellers = startIn.getAttribute('data-plan-audience') === 'resellers';
+      var selectId = startIn.getAttribute('data-plan-kind') === 'custom' ? 'ucp-place'
+        : isForResellers ? 'reseller-plan-category' : 'user-plan-category';
       root.setTimeout(function () {
         var select = doc.getElementById(selectId);
         if (select && Array.prototype.some.call(select.options, function (o) { return o.value === id; })) pick(select, id);
       }, 0);
       return;
     }
-    // Opened from the plans list, the category form returns there after saving; from the categories tab, to that tab.
-    var opener = event.target.closest('[data-modal-open="modal-plan-categories"]');
-    var back = doc.getElementById('plan-category-back');
-    if (opener && back) back.value = opener.getAttribute('data-category-back') === 'list' ? 'list' : '';
-    // «دستهٔ جدید» / «ساخت دسته»: the categories modal starts as an empty «add» form even after an edit.
-    if (event.target.closest('[data-category-new]')) {
-      root.setTimeout(function () {
-        var cancel = doc.getElementById('plan-category-cancel-edit');
-        if (cancel && !cancel.hidden) cancel.click();
-        var name = doc.getElementById('plan-category-name');
-        if (name) name.focus();
-      }, 0);
-    }
+    // The list the category window is opened from says whose plans the category is for.
+    var opener = event.target.closest('[data-category-for]');
+    var audience = doc.getElementById('plan-category-audience');
+    if (opener && audience) audience.value = opener.getAttribute('data-category-for');
+    var editing = event.target.closest('[data-category-edit]');
+    if (editing || event.target.closest('[data-category-new]')) fillWindow(editing);
   });
 
   // Back from saving a category: bring its group into view and mark it for a moment.

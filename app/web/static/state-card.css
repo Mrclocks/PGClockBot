@@ -2,7 +2,7 @@
    is «is it well?». The update page uses it in a taller form (panel-update.css). */
 :root {
   --state-h: 232px; --state-word: var(--fs-hero);
-  --state-ink: #fff; --state-ink-soft: rgb(255 255 255 / 0.3); --state-pane: rgb(255 255 255 / 0.18); --state-wave: rgb(255 255 255 / 0.1); --state-btn-ink: #14141a;
+  --state-ink: #fff; --state-ink-soft: rgb(255 255 255 / 0.3); --state-pane: rgb(255 255 255 / 0.15); --state-wave: rgb(255 255 255 / 0.1); --state-btn-ink: #14141a;
   /* The lights of each state, top right to the ground colour. */
   --state-brand-a: #7b3ff2; --state-brand-b: #0a6fe0; --state-brand-c: #b92fc6; --state-brand-d: #2a35c9;
   --state-ok-a: #0a805f; --state-ok-b: #0f7196; --state-ok-c: #238338; --state-ok-d: #086a56;

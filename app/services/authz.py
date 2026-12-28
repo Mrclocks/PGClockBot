@@ -308,21 +308,24 @@ def resolve_shop_permissions_from_profile(profile: Any) -> list[str] | None:
       - ``web_permissions is None`` → DEFAULT + core shop keys
       - ``web_permissions == ""`` / empty parse → intentional deny (``[]``)
       - non-empty → parsed + core shop keys via ``with_shop_settings``
+      - a sub-representative never has more than its representative
     Source of truth is ``web_permissions`` (``bot_permissions`` is a mirrored column).
     """
     if not profile or not getattr(profile, "is_active", False):
         return None
     from app.services.resellers import (
         DEFAULT_FEATURE_PERMS,
+        parent_permission_cap,
         parse_perms,
         with_shop_settings,
     )
 
     raw = getattr(profile, "web_permissions", None)
-    if raw is None:
-        return with_shop_settings(parse_perms(DEFAULT_FEATURE_PERMS))
-    parsed = parse_perms(raw)
-    return with_shop_settings(parsed) if parsed else parsed
+    own = parse_perms(DEFAULT_FEATURE_PERMS if raw is None else raw)
+    cap = parent_permission_cap(profile)
+    if cap is not None:
+        own = [key for key in own if key in cap]
+    return with_shop_settings(own) if own else own
 
 
 def authz_from_profile(profile: Any, *, role: str | None = None) -> AuthzContext:

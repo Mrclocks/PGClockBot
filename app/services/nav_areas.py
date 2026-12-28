@@ -4,6 +4,10 @@ The sidebar registry (``panel_nav``) stays the one list of pages and their visib
 viewer already holds are gathered into a few areas — «خانه», «مشتری‌ها», «مالی», «فروشگاه» and «تنظیمات» — for the
 desktop sidebar and the phone bar, and into the rows of the «فروشگاه» and «تنظیمات» lists. Every item lands in
 exactly one area; one that no area claims is a row of «تنظیمات», so no page can ever become unreachable.
+
+The PasarGuard users of a representative are the subscriptions of their own customers, so a shop finds them in
+«مشتری‌ها» beside the people of the bot, whether or not the other PasarGuard pages are open to it. The owner sees the
+users of every shop there, which are not the owner's customers, so for the owner they stay a page of PasarGuard.
 """
 
 from __future__ import annotations
@@ -14,8 +18,9 @@ from typing import Any
 
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
-from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
-from app.services.settings_hub import HubRow, HubSection
+from app.services.panel_nav import CHILD_PLANS_HREF, DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
+from app.services.representative_rights import staff_may_manage_children
+from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, SECURITY_HREF, SECURITY_LABEL, UPDATE_TAB, HubRow, HubSection, own_row
 from app.services.store_state import sells_to_resellers
 
 HOME = "home"
@@ -29,6 +34,8 @@ STORE_HREF = "/store"
 SETTINGS_LIST_HREF = "/panel-settings"
 HOME_HREF = "/home"
 PG_STRUCTURE_HREF = "/pg/structure"
+# The PasarGuard users: the «اشتراک‌ها» of a shop.
+SUBSCRIPTIONS = "pg_users"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +86,7 @@ class _AreaSpec:
 _HOME_AREA = _AreaSpec(HOME, "خانه", "home", "orange", ("home", "inbox"), HOME_HREF)
 _WORK_AREAS: tuple[_AreaSpec, ...] = (
     _AreaSpec(CUSTOMERS, "مشتری‌ها", "users", "blue",
-              ("users", "customers", "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
+              ("users", "customers", SUBSCRIPTIONS, "resellers", "my_resellers", "tickets", "pg_tickets", "outage_support")),
     _AreaSpec(FINANCE, "مالی", "coins", "green", ("finance", "shop_overview")),
     _AreaSpec(STORE, "فروشگاه", "shop", "violet", ("plans", "broadcast", MARKETING_KEY), STORE_HREF),
 )
@@ -87,9 +94,12 @@ _PG_AREA = _AreaSpec(PASARGUARD, "پاسارگارد", "nodes", "cyan", ())
 _SETTINGS_AREA = _AreaSpec(SETTINGS, "تنظیمات", "gear", "gray", (), SETTINGS_LIST_HREF)
 _PG_PREFIX = "pg_"
 _PEOPLE_PAGES = ("users", "customers")
+# The customers page of a shop; the owner's own is «users».
+_SHOP_PEOPLE = "customers"
 
 # Tabs above the pages of the customers area: the page's own name, short enough for three in one strip.
-_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "نمایندگان"}
+_TAB_LABELS = {"users": "کاربران", "customers": "کاربران", "resellers": "نمایندگان", "my_resellers": "زیرمجموعه‌ها",
+               SUBSCRIPTIONS: "اشتراک‌ها"}
 
 
 def _area(spec: _AreaSpec, items: tuple[NavItem, ...], *, path: str) -> NavArea:
@@ -110,7 +120,12 @@ def build_areas(sections: Iterable[NavSection], *, path: str = "") -> tuple[NavA
     """
     items = [item for section in sections for item in section.items]
     by_key = {item.key: item for item in items}
-    pg_items = tuple(item for item in items if item.key.startswith(_PG_PREFIX) and item.key != "pg_tickets")
+    has_people = any(key in by_key for key in _PEOPLE_PAGES)
+    has_subscriptions = _SHOP_PEOPLE in by_key
+    pg_items = tuple(
+        item for item in items
+        if item.key.startswith(_PG_PREFIX) and item.key != "pg_tickets" and not (has_subscriptions and item.key == SUBSCRIPTIONS)
+    )
     home_items = tuple(by_key[k] for k in _HOME_AREA.members if k in by_key)
     if pg_items and "pg_tickets" in by_key:
         # A PasarGuard-only colleague: the home address sends them to the overview, which has its own area.
@@ -119,13 +134,13 @@ def build_areas(sections: Iterable[NavSection], *, path: str = "") -> tuple[NavA
     areas = [_area(_HOME_AREA, home_items, path=path)] if home_items else []
     work = []
     for spec in _WORK_AREAS:
-        members = tuple(by_key[key] for key in spec.members if key in by_key)
+        members = tuple(by_key[key] for key in spec.members if key in by_key and (key != SUBSCRIPTIONS or has_subscriptions))
         if spec.key == FINANCE and "finance" not in by_key:
             # The shop overview opens from «گزارش»; without the finance pages it stays a row of «تنظیمات».
             continue
         if members:
             work.append(_area(spec, members, path=path))
-    has_shop = any(area.key in (FINANCE, STORE) or by_key.keys() & {"users", "customers"} for area in work)
+    has_shop = has_people or any(area.key in (FINANCE, STORE) for area in work)
     if pg_items and not has_shop:
         areas.append(_area(_PG_AREA, pg_items, path=path))
     areas.extend(work)
@@ -202,6 +217,9 @@ def _pg_items(sections: Iterable[NavSection]) -> dict[str, NavItem]:
 def pg_tabs(sections: Iterable[NavSection], *, path: str = "") -> tuple[BarItem, ...]:
     """The strip above every PasarGuard page: overview, users, nodes and the list of the rest."""
     items = _pg_items(sections)
+    if any(item.key == _SHOP_PEOPLE for section in sections for item in section.items):
+        # The users of a representative are their «اشتراک‌ها», a tab of «مشتری‌ها».
+        items.pop(SUBSCRIPTIONS, None)
     tabs = [
         BarItem(_PG_TAB_LABELS.get(key, items[key].label), items[key].href, items[key].icon, items[key].active)
         for key in _PG_TABS
@@ -233,6 +251,8 @@ _GEARS: dict[str, tuple[tuple[str, ...], str, str]] = {
     "users": (_CUSTOMER_SETTINGS, "", ""),
     "resellers": (("system_settings",), "/resellers/settings", ""),
     "plans": (_CUSTOMER_SETTINGS, "", "delivery"),
+    "reseller_plans": (("system_settings",), "/resellers/settings", ""),
+    "payg": (("system_settings",), "/resellers/settings?section=payg", ""),
     "inbox": (_BOT_SETTINGS, "", "notifications"),
     "pg": (("system_settings",), "/settings", "bot"),
 }
@@ -300,6 +320,16 @@ class PanelNav:
         return area.label
 
     @property
+    def has_subscriptions(self) -> bool:
+        """The PasarGuard users are the «اشتراک‌ها» tab of this viewer's «مشتری‌ها»."""
+        return any(area.key == CUSTOMERS and any(item.key == SUBSCRIPTIONS for item in area.members) for area in self.areas)
+
+    @property
+    def has_people(self) -> bool:
+        """The viewer has customers of their own, so a PasarGuard user may be one's service."""
+        return any(item.key in _PEOPLE_PAGES for section in self.sections for item in section.items)
+
+    @property
     def pg_under_settings(self) -> bool:
         return all(area.key != PASARGUARD for area in self.areas)
 
@@ -337,20 +367,22 @@ def hidden_areas(areas: tuple[NavArea, ...], bar: PhoneBar) -> tuple[NavArea, ..
 _PLAN_ROWS: tuple[HubRow, ...] = (
     HubRow("پلن‌ها", "/plans", "", "plans"),
     HubRow("پلن نماینده", "/plans?tab=resellers", "", "resellers"),
+    HubRow("پلن زیرمجموعه", CHILD_PLANS_HREF, "", "resellers"),
     HubRow("حجم و زمان", "/plans?tab=packs", "", "plus"),
 )
 _RESELLER_PLANS_HREF = "/plans?tab=resellers"
 
 
 def store_sections(
-    areas: Iterable[NavArea], marketing: tuple[HubSection, ...], *, reseller_plans: bool = False
+    areas: Iterable[NavArea], marketing: tuple[HubSection, ...], *, reseller_plans: bool = False, child_plans: bool = False
 ) -> tuple[HubSection, ...]:
     """Rows of «فروشگاه»: what is sold, then the marketing sections (``marketing_store_sections``)."""
     store = next((a for a in areas if a.key == STORE), None)
     if store is None:
         return ()
     has_plans = any(item.key == "plans" for item in store.members)
-    rows = tuple(row for row in _PLAN_ROWS if has_plans and (reseller_plans or row.href != _RESELLER_PLANS_HREF))
+    closed = {href for href, is_open in ((_RESELLER_PLANS_HREF, reseller_plans), (CHILD_PLANS_HREF, child_plans)) if not is_open}
+    rows = tuple(row for row in _PLAN_ROWS if has_plans and row.href not in closed)
     head = (HubSection("چیزی که می‌فروشید", rows),) if rows else ()
     return head + marketing
 
@@ -361,6 +393,13 @@ def store_sections(
 _PAYMENT_ROW = "payment_settings"
 _PAYMENT_ROW_OF = frozenset({"bot_settings", "shop_settings"})
 _PAYMENT_SETTINGS = HubRow("پرداخت و کارت بانکی", PAYMENT_SETTINGS_HREF, "کارت، درگاه، ارز دیجیتال و قانون‌های پرداخت", "card")
+
+_SECURITY_ROW = "security"
+# The owner's own pages, which no item of the sidebar registry leads to.
+_OWNER_ROWS = {
+    **{tab.key: own_row(tab) for tab in OWN_TABS},
+    _SECURITY_ROW: HubRow(SECURITY_LABEL, SECURITY_HREF, "نام کاربری، رمز و ورود دومرحله‌ای", "shield"),
+}
 
 # Group, then per item: the row's own label (``""`` keeps the item's) and one line on what is inside.
 _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
@@ -376,16 +415,41 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
         (_PAYMENT_ROW, "", ""),
     )),
     ("سرور و نگهداری", (
-        ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها، کاربران و ساختار"),
-        ("system_settings", "", "بکاپ، آپدیت، دامنه، ظاهر پنل و دستیار"),
+        ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها و ساختار"),
+        (UPDATE_TAB.key, "", ""),
+        ("system_settings", "", "بکاپ، دامنه، ظاهر پنل و پروکسی"),
         ("tools", "", "پاکسازی، سلامت سیستم و نگهداری"),
     )),
     ("پنل من", (
+        (ASSISTANT_TAB.key, "", ""),
         ("staff_actions", "", "چه کسی چه کاری کرده است"),
         ("account", "", "نام کاربری، رمز و ورود دومرحله‌ای"),
+        (_SECURITY_ROW, "", ""),
     )),
 )
 _OTHER_GROUP = "بیشتر"
+# One line for the areas the phone's bar has no place for; an area that is only one page says what that page is.
+_AREA_NOTES = {
+    HOME: "آمار امروز و کارهای منتظر",
+    CUSTOMERS: "کاربران و پشتیبانی",
+    FINANCE: "گزارش، سفارش و پرداخت",
+    STORE: "پلن‌ها، تخفیف و بازاریابی",
+    PASARGUARD: "وضعیت سرور، نودها و کاربران",
+}
+_LONE_PAGE_NOTES = {
+    "users": "مشتری‌ها و سرویس‌هایشان",
+    "customers": "مشتری‌ها و سرویس‌هایشان",
+    "resellers": "نماینده‌ها و پلنشان",
+    "my_resellers": "زیرمجموعه‌ها و سهمشان",
+    "tickets": "پیام‌های مشتری‌ها",
+    "pg_tickets": "پیام‌های مشتری‌ها",
+    "outage_support": "گزارش‌های قطعی",
+}
+
+
+def _area_note(area: NavArea) -> str:
+    lone = area.members[0].key if len(area.members) == 1 else ""
+    return _LONE_PAGE_NOTES.get(lone) or _AREA_NOTES[area.key]
 
 
 def settings_sections(
@@ -398,25 +462,25 @@ def settings_sections(
         missing = hidden_areas(areas, bar)
         if missing:
             sections.append(HubSection("بخش‌های پنل", tuple(
-                HubRow(area.label, area.href, "", area.icon) for area in missing
+                HubRow(area.label, area.href, _area_note(area), area.icon) for area in missing
             )))
     # One row opens PasarGuard; its other pages open from the strip above every PasarGuard page.
     pg_items = [item for key, item in members.items() if key.startswith(_PG_PREFIX)]
     shown: set[str] = {item.key for item in pg_items}
     if pg_items:
         members.setdefault("pg_overview", replace(pg_items[0], key="pg_overview"))
-    has_payment = _PAYMENT_ROW_OF & members.keys() and any(area.key == FINANCE for area in areas)
+    fixed = dict(_OWNER_ROWS) if is_owner else {}
+    if _PAYMENT_ROW_OF & members.keys() and any(area.key == FINANCE for area in areas):
+        fixed[_PAYMENT_ROW] = _PAYMENT_SETTINGS
     for label, specs in _SETTINGS_ROWS:
         rows = []
         for key, own_label, description in specs:
-            if key == _PAYMENT_ROW and has_payment:
-                rows.append(_PAYMENT_SETTINGS)
+            if key in fixed:
+                rows.append(fixed[key])
             item = members.get(key)
             if item is not None:
                 shown.add(key)
                 rows.append(HubRow(own_label or item.label, item.href, description, item.icon))
-        if label == "پنل من" and is_owner:
-            rows.append(HubRow("رمز و امنیت", "/security", "نام کاربری، رمز و ورود دومرحله‌ای", "shield"))
         if rows:
             sections.append(HubSection(label, tuple(rows)))
     rest = tuple(HubRow(item.label, item.href, "", item.icon) for key, item in members.items() if key not in shown)
@@ -426,8 +490,6 @@ def settings_sections(
 
 
 # --- the pages under each area in the sidebar ----------------------------------------------------------------
-
-_SECURITY_HREF = "/security"
 
 
 def _finance_area_pages(area: NavArea, staff: Mapping[str, Any], *, path: str, tab: str) -> tuple[BarItem, ...]:
@@ -446,23 +508,30 @@ def _store_area_pages(
     areas: tuple[NavArea, ...], staff: Mapping[str, Any], marketing: tuple[Any, ...], *, path: str, tab: str
 ) -> tuple[BarItem, ...]:
     """The rows of the «فروشگاه» list; the row that leads to the open page is lit."""
-    hub = store_sections(areas, marketing_store_sections(marketing), reseller_plans=sells_to_resellers(staff))
+    hub = store_sections(
+        areas, marketing_store_sections(marketing),
+        reseller_plans=sells_to_resellers(staff), child_plans=staff_may_manage_children(staff),
+    )
     shown = store_row_href(marketing, path, tab)
     if path.startswith("/resellers/plans"):
         shown = _RESELLER_PLANS_HREF
+    elif path.startswith(CHILD_PLANS_HREF):
+        shown = CHILD_PLANS_HREF
     elif path.startswith("/plans"):
         shown = next((row.href for row in _PLAN_ROWS if row.href == f"/plans?tab={tab}"), "/plans")
     return tuple(BarItem(row.label, row.href, row.icon, row.href == shown) for section in hub for row in section.rows)
 
 
-def _settings_area_pages(areas: tuple[NavArea, ...], *, path: str, is_owner: bool) -> tuple[BarItem, ...]:
+def _settings_area_pages(areas: tuple[NavArea, ...], *, path: str, tab: str, is_owner: bool) -> tuple[BarItem, ...]:
     """The rows of the «تنظیمات» list. One row is lit: the most exact one for the open address."""
     rows = [row for section in settings_sections(areas, is_owner=is_owner) for row in section.rows]
     lit = {item.href for item in areas[-1].members if item.active}
     if any(item.active and item.key.startswith(_PG_PREFIX) for item in areas[-1].members) or path == PG_STRUCTURE_HREF:
         lit.update(row.href for row in rows if row.label == "پاسارگارد")
-    if path.startswith(_SECURITY_HREF) and any(row.href == _SECURITY_HREF for row in rows):
-        lit = {_SECURITY_HREF}
+    # These rows are inside the address of «تنظیمات سیستم», so they are lit in its place.
+    if is_owner:
+        address = f"{path}?tab={tab}"
+        lit = next(({row.href} for row in _OWNER_ROWS.values() if address.startswith(row.href)), lit)
     return tuple(BarItem(row.label, row.href, row.icon, row.href in lit) for row in rows)
 
 
@@ -491,5 +560,5 @@ def area_pages(
         elif area.key == PASARGUARD:
             pages[area.key] = pg_tabs(sections, path=path)
         elif area.key == SETTINGS:
-            pages[area.key] = _settings_area_pages(areas, path=path, is_owner=is_owner)
+            pages[area.key] = _settings_area_pages(areas, path=path, tab=tab, is_owner=is_owner)
     return {key: rows for key, rows in pages.items() if len(rows) > 1}

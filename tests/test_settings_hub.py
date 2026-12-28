@@ -6,20 +6,24 @@ import re
 import unittest
 
 
+from app.services.nav_areas import settings_sections
 from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_hub import (
     SYSTEM_DESCRIPTIONS,
     SYSTEM_ICONS,
     TAB_DESCRIPTIONS,
     TAB_ICONS,
+    UPDATE_TAB,
     hub_sections,
     settings_place,
     system_hub_sections,
     system_settings_groups,
+    with_version,
 )
 from app.services.settings_tab_groups import group_settings_tabs, tabs_with_message_variables
 from app.services.users import PANEL_SETTINGS_TABS, SETTINGS_TABS
 from tests.test_message_variables_entry import OWNER, SHOP_STAFF, _page
+from tests.test_sidebar_pages import OWNER as NAV_OWNER, SHOP as NAV_SHOP, lit, nav_of
 
 SHOP_WITHOUT_SETTINGS = {"role": "reseller", "permissions": [], "bot_user_id": 5}
 
@@ -111,12 +115,13 @@ class SettingsPageTests(unittest.TestCase):
     def system_page(self, query: bytes, tab: str) -> str:
         return _page("settings.html", "/settings", OWNER, query=query, tabs=[], tab=tab, is_panel_settings=True, env_values={})
 
-    def test_system_settings_list_offers_every_system_page_and_security(self) -> None:
+    def test_system_settings_list_offers_every_system_page_but_not_the_password(self) -> None:
         html = self.system_page(b"tab=system", "general")
         hub = html.split('class="settings-hub', 1)[1].split("</main>", 1)[0]
         for key, _label in PANEL_SETTINGS_TABS:
-            self.assertIn(f'href="/settings?tab={key}"', hub)
-        self.assertIn('href="/security"', hub)
+            check = self.assertNotIn if key == "update" else self.assertIn
+            check(f'href="/settings?tab={key}"', hub)
+        self.assertNotIn('href="/security"', hub)
         self.assertNotIn('class="settings-layout"', html)
 
     def test_a_system_page_leads_back_to_the_system_list(self) -> None:
@@ -128,23 +133,48 @@ class SettingsPageTests(unittest.TestCase):
         self.assertNotIn('href="/settings?tab=general"', head)
 
 
+class OwnRowsTests(unittest.TestCase):
+    def sections(self, staff: dict) -> tuple:
+        return settings_sections(nav_of(staff, "/panel-settings").areas, is_owner=staff is NAV_OWNER)
+
+    def test_update_and_the_assistant_stand_on_the_settings_list_of_the_owner_only(self) -> None:
+        groups = {section.label: [row.label for row in section.rows] for section in self.sections(NAV_OWNER)}
+        self.assertEqual(groups["سرور و نگهداری"][:3], ["پاسارگارد", "آپدیت", "تنظیمات سیستم"])
+        self.assertEqual((groups["پنل من"][0], groups["پنل من"][-1]), ("دستیار هوشمند", "رمز و امنیت"))
+        links = [href for _label, href in rows(self.sections(NAV_SHOP))]
+        self.assertFalse({"/settings?tab=update", "/settings/assistant"} & set(links))
+
+    def test_the_open_page_is_the_lit_row(self) -> None:
+        for path, tab, label in (("/settings", "update", "آپدیت"), ("/settings/assistant", "", "دستیار هوشمند"),
+                                 ("/settings", "backup", "تنظیمات سیستم"), ("/security", "", "رمز و امنیت")):
+            with self.subTest(path=path, tab=tab):
+                self.assertEqual(lit(nav_of(NAV_OWNER, path, tab)), [label])
+
+    def test_the_update_row_says_the_version_or_that_a_newer_one_is_out(self) -> None:
+        def update_row(*, is_new: bool) -> tuple[str, bool]:
+            dressed = with_version(self.sections(NAV_OWNER), "1.2.3", is_new=is_new)
+            return next((row.value, row.is_new) for section in dressed for row in section.rows if row.href == UPDATE_TAB.href)
+
+        self.assertEqual(update_row(is_new=False), ("1.2.3", False))
+        self.assertEqual(update_row(is_new=True), ("نسخهٔ تازه", True))
+
+
 class SystemSettingsListTests(unittest.TestCase):
-    def test_rows_follow_the_system_tabs_then_proxy_and_security(self) -> None:
+    def test_rows_follow_the_system_tabs_then_the_proxy(self) -> None:
         hrefs = [href for _label, href in rows(system_hub_sections())]
         self.assertEqual(
-            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS] + ["/settings/assistant", "/settings/proxy", "/security"]
+            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS if key != "update"] + ["/settings/proxy"]
         )
         for section in system_hub_sections():
             for row in section.rows:
                 self.assertTrue(row.description and row.icon, row.label)
 
     def test_every_system_description_belongs_to_a_system_page(self) -> None:
-        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"assistant", "proxy", "security"}
+        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"assistant", "proxy"}
         self.assertLessEqual(set(SYSTEM_DESCRIPTIONS) | set(SYSTEM_ICONS), keys)
 
-    def test_security_is_placed_in_the_system_area(self) -> None:
-        place = settings_place(system_settings_groups("security"), "security")
-        self.assertEqual(place.tab.href, "/security")
+    def test_security_is_not_a_system_page(self) -> None:
+        self.assertIsNone(settings_place(system_settings_groups("security"), "security"))
 
     def test_the_proxy_page_is_placed_in_the_system_area(self) -> None:
         self.assertIn("/settings/proxy", [row.href for section in system_hub_sections() for row in section.rows])

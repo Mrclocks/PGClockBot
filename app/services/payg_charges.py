@@ -30,7 +30,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ChildPricePlan, ResellerCharge, ResellerPlan, ResellerProfile
+from app.db.models import ChildPricePlan, ResellerCharge, ResellerProfile
 from app.py_compat import StrEnum
 from app.services.billing import (
     KIND_CHARGE,
@@ -50,6 +50,8 @@ from app.services.payg_pricing import (
     quote_change,
     rates_from_plan,
 )
+
+from app.services.shop_payg_prices import package_rates, shop_prices
 
 logger = logging.getLogger(__name__)
 
@@ -126,8 +128,7 @@ async def shop_rates(session: AsyncSession, profile: ResellerProfile) -> PaygRat
         if child_plan is None:
             raise PaygPriceError(MISSING_CHILD_PLAN_MESSAGE)
         return rates_from_plan(child_plan)
-    plan = await session.get(ResellerPlan, int(profile.plan_id)) if profile.plan_id else None
-    return rates_from_plan(plan)
+    return (await shop_prices(session, int(profile.user_id))).over(await package_rates(session, profile))
 
 
 async def quote_for_shop(

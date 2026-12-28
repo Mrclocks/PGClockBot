@@ -10,15 +10,22 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus, PaymentVoid
 from app.services.assistant_queries import PAYMENT_STATUS_FA
 from app.services.customer_orders import KIND_PURCHASE, order_kind
-from app.services.dashboard_trend import SalesTrend, change_percent, sales_trend
+from app.services.dashboard_trend import sales_trend
 from app.services.finance_payment_list import payment_list_query
-from app.services.finance_reports import normalize_report_period, report_period_start, shop_payment_method_breakdown
+from app.services.finance_reports import (
+    enrich_period_bucket,
+    normalize_report_period,
+    report_period_start,
+    shop_payment_method_breakdown,
+)
 from app.services.formatting import customer_name, order_status_fa
+from app.services.home_overview import shop_period_stats
 from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.notifications import actor_label_from_staff
@@ -44,10 +51,13 @@ METHOD_LABELS = {PaymentMethod.STAFF_FREE.value: "رایگان مدیر"}
 UNKNOWN_METHOD = "نامشخص"
 # A list says nothing about the usual ending; only what still waits or went wrong is written.
 _ORDER_TONES = {
-    OrderStatus.PENDING.value: "muted", OrderStatus.AWAITING_RECEIPT.value: "muted",
+    OrderStatus.PENDING.value: "warn", OrderStatus.AWAITING_RECEIPT.value: "warn",
     OrderStatus.AWAITING_APPROVAL.value: "warn", OrderStatus.PAID.value: "warn", OrderStatus.DELIVERING.value: "warn",
-    OrderStatus.REJECTED.value: "danger", OrderStatus.CANCELLED.value: "muted",
+    OrderStatus.REJECTED.value: "danger", OrderStatus.CANCELLED.value: "danger",
 }
+# Paid, but the service was never made; the panel calls such an order the same.
+_STUCK = "گیرکرده"
+_STUCK_STATUSES = frozenset({OrderStatus.PAID.value, OrderStatus.DELIVERING.value})
 _PAYMENT_TONES = {
     PaymentStatus.PENDING.value: "warn", PaymentStatus.REJECTED.value: "danger", PaymentStatus.VOIDED.value: "danger",
 }
@@ -76,10 +86,18 @@ def _order_subject(order: Order) -> str:
     return " · ".join(part for part in ("" if kind == KIND_PURCHASE and plan else kind, plan) if part)
 
 
+def _order_status(order: Order) -> str:
+    return _STUCK if order.status in _STUCK_STATUSES and order.service_id is None else order_status_fa(order.status)
+
+
+async def _total(session: AsyncSession, query: Select[Any]) -> int:
+    return int(await session.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0)
+
+
 def _order_item(order: Order, tags: PersonTags) -> dict[str, Any]:
     return {
         "id": int(order.id), **_person(order.user, order.user_id, tags), "subject": _order_subject(order),
-        "amount": int(order.amount or 0), "created_at": _iso(order.created_at), "status": order_status_fa(order.status),
+        "amount": int(order.amount or 0), "created_at": _iso(order.created_at), "status": _order_status(order),
         "tone": _ORDER_TONES.get(order.status, ""), "method": payment_method_fa(order.payment_method, fallback=UNKNOWN_METHOD),
         "service_id": int(order.service_id) if order.service_id else None,
     }
@@ -94,12 +112,14 @@ async def orders_page(
     query = order_list_query(who.shop_id, clean_search(search))
     if customer_id:
         query = query.where(Order.user_id == int(customer_id))
+    # The number over the list is read with its first page only.
+    total = None if before_id else await _total(session, query)
     if before_id:
         query = query.where(Order.id < int(before_id))
     rows = list((await session.scalars(query.limit(PAGE_SIZE + 1))).all())
     shown = rows[:PAGE_SIZE]
     tags = await tags_of(session, staff, [order.user for order in shown])
-    return {"items": [_order_item(order, tags) for order in shown], "has_more": len(rows) > PAGE_SIZE}
+    return {"items": [_order_item(order, tags) for order in shown], "has_more": len(rows) > PAGE_SIZE, "total": total}
 
 
 async def _orders_of(session: AsyncSession, payments: Iterable[Payment], shop_id: int | None) -> dict[int, Order]:
@@ -138,6 +158,7 @@ async def payments_page(session: AsyncSession, who: MiniStaff, *, search: str = 
     query = payment_list_query(who.shop_id, waiting=False)
     if needle:
         query = query.where(payment_search_clause(needle))
+    total = None if before_id else await _total(session, query)
     if before_id:
         query = query.where(Payment.id < int(before_id))
     rows = list((await session.scalars(query.limit(PAGE_SIZE + 1))).all())
@@ -159,7 +180,7 @@ async def payments_page(session: AsyncSession, who: MiniStaff, *, search: str = 
             "method": payment_method_fa(payment.method, fallback=UNKNOWN_METHOD), "note": payment.review_note or "",
             "can_void": may_void and _may_be_voided(payment, order, void), "open_void": _open_void(void),
         })
-    return {"items": items, "has_more": len(rows) > PAGE_SIZE}
+    return {"items": items, "has_more": len(rows) > PAGE_SIZE, "total": total}
 
 
 async def void_payment(
@@ -175,37 +196,23 @@ async def void_payment(
     return STATUS_LABELS.get(void.status, void.status)
 
 
-def _figures(trend: SalesTrend, period: str) -> dict[str, int]:
-    """Sales, orders and renewals of the period and the one before it."""
-    if period == "day":
-        today, yesterday = trend["days"][-1], trend["days"][-2]
-        return {
-            "total": today["revenue"], "previous_total": yesterday["revenue"], "orders": today["orders"],
-            "previous_orders": yesterday["orders"], "renewals": today["renewals"], "previous_renewals": yesterday["renewals"],
-        }
-    return {
-        "total": trend["total"], "previous_total": trend["previous_total"],
-        "orders": sum(day["orders"] for day in trend["days"]), "previous_orders": trend["previous_orders"],
-        "renewals": sum(day["renewals"] for day in trend["days"]), "previous_renewals": trend["previous_renewals"],
-    }
-
-
 async def sales_report(session: AsyncSession, who: MiniStaff, period: str) -> dict[str, Any]:
-    """Delivered sales of today, the last 7 or the last 30 days, against the same time before."""
+    """The figures of the panel's report: its period's sales, and the chart of the last 7 or 30 days with its change."""
     who.require(ORDERS_PERMISSION, PAYMENTS_PERMISSION)
     chosen = normalize_report_period(period)
     trend = await sales_trend(session, reseller_id=who.shop_id, days=30 if chosen == "month" else 7)
     methods = await shop_payment_method_breakdown(
         session, reseller_id=who.shop_id, since=report_period_start(chosen)
     )
-    figures = _figures(trend, chosen)
+    sales = enrich_period_bucket((await shop_period_stats(session, reseller_id=who.shop_id))[chosen])
     return {
-        "period": chosen, **figures, "change_pct": change_percent(figures["total"], figures["previous_total"]),
+        "period": chosen, "change_pct": trend["change_pct"],
+        **{key: int(sales[key]) for key in ("revenue", "delivered", "orders", "avg_order", "new_users")},
         "days": [{"date": day["date"], "weekday": day["weekday"], "revenue": day["revenue"]} for day in trend["days"]],
         "methods": [
             {
                 "label": METHOD_LABELS.get(row["method"]) or payment_method_fa(row["method"], fallback=UNKNOWN_METHOD),
-                "amount": row["amount"], "count": row["count"],
+                "method": row["method"], "amount": row["amount"], "count": row["count"], "share_pct": row["share_pct"],
             }
             for row in methods
         ],

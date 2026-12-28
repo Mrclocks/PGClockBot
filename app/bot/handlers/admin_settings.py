@@ -16,6 +16,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import bot_admin_settings_in_flow, is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner
 from app.bot.nav_input import UNLIMITED_ANSWER, delete_user_message, finish_text_step
+from app.bot.reply_keyboards import customer_menu_order
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
@@ -44,6 +45,7 @@ from app.services.users import (
 )
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
+from app.services.representative_settings import APPLY_ITEM, APPLY_KEY, apply_is_shown, save_apply_switch
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, LEGACY_GROUP_SECTIONS
@@ -58,7 +60,7 @@ from app.services.service_import_config import (
 )
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
-from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, menu_items, set_menu_item_shown
+from app.services.main_menu_items import ITEM_LABELS, TEXT_SHOP_HIDDEN_MEANS, menu_items, set_menu_item_shown
 from app.services.screen_editor import EditorActor
 from app.services.setting_value_preview import value_preview
 from app.services.settings_button_labels import button_label_subs, feature_button_subs
@@ -83,6 +85,7 @@ from app.services.bot_setting_values import (
     parse_bounded_int,
     parse_number_setting,
     select_label,
+    text_quick_answers,
     text_template_hint,
     wants_default_text,
 )
@@ -105,6 +108,10 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
+from app.services.payg_settings import ALERTS_GROUP as PAYG_ALERTS_GROUP, BOT_FIELDS as PAYG_NOTICE_BOT_FIELDS, CREDIT_GROUP as PAYG_CREDIT_GROUP
+from app.services.representative_addresses import ADDRESS_NORMALIZERS, BOT_FIELDS as ADDRESS_BOT_FIELDS, DEFAULT_LABEL
+from app.services.representative_plan_fields import BOT_FIELDS as REPRESENTATIVE_PLAN_BOT_FIELDS
+from app.services.plan_change_settings import BOT_FIELDS as PLAN_CHANGE_BOT_FIELDS
 from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
@@ -122,6 +129,7 @@ from app.services.settings_operation_fields import (
     CRYPTO_WALLET_FIELDS,
     LINK_GATEWAY_FIELDS,
     OPERATIONS_FIELDS,
+    RESELLER_CAPACITY_FIELDS,
     PG_LINK_HEALTH_FIELDS,
     PSP_FIELDS,
     RECEIPT_MATCH_FIELDS,
@@ -138,6 +146,7 @@ from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.receipt_reason_editor import reason_list_rows
+from app.bot.handlers.representative_capacity_bot import capacity_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.settings_groups import back_from_section
 from app.bot.plan_scope_picker import (
@@ -391,6 +400,7 @@ SECTIONS: dict[str, dict] = {
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
             ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
+            ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
         ],
     },
     "buy": {
@@ -399,12 +409,9 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_enabled", "قوانین خرید کاربر", "toggle"),
                 ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
+                ("terms_buy_user_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
@@ -457,7 +464,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
-            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
+            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *PLAN_CHANGE_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
@@ -469,7 +476,7 @@ SECTIONS: dict[str, dict] = {
     # The wheel uses the same keys as the web club page; prizes and the club menu order stay on the web.
     "loyalty": {
         "title": "باشگاه و دعوت",
-        "hint": "چرخ شانس، دعوت دوستان و کد تخفیف.",
+        "hint": "چرخ شانس و دعوت دوستان.",
         "subs": [
             ("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
@@ -477,7 +484,6 @@ SECTIONS: dict[str, dict] = {
                 ("referral_bonus", "پاداش دعوت", "number"),
                 *REFERRAL_REWARD_BOT_FIELDS,
             ]),
-            ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
         ],
     },
     "limits": {
@@ -489,9 +495,9 @@ SECTIONS: dict[str, dict] = {
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
             ]),
             ("terms", "قوانین ورود", [
-                ("terms_entry_enabled", "فعال ورود", "toggle"),
+                ("terms_entry_enabled", "نمایش قوانین ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
+                ("terms_entry_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
                 ("referral_required", "معرف اجباری", "toggle"),
@@ -527,7 +533,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
-                ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
+                ("subordinate_report_enabled", "گزارش زیرمجموعه‌ها", "toggle"),
                 ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
@@ -538,28 +544,36 @@ SECTIONS: dict[str, dict] = {
     },
     RESELLERS_SECTION: {
         "title": "تنظیمات نمایندگان",
-        "hint": "پرداخت اعتباری (PAYG)، نام نماینده و مینی‌اپ فروشگاه‌ها.",
+        "hint": "درخواست و ساخت، پلن و تمدید، پلن مصرفی، فروشگاه و نشانی‌ها.",
         "subs": [
-            # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
-            ("payg", "مدیریت PAYG", [
-                ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
-                ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
-                ("billing_on_empty", "رفتار اتمام موجودی", "select"),
-                ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
-                ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
-            ]),
-            ("payg_credit", "مهلت اعتبار PAYG", [
-                ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
-                ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
-                ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
-                ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
+            # The groups of the web's «تنظیمات نمایندگی», in its order.
+            ("request", "درخواست نمایندگی", [(APPLY_KEY, "نمایش درخواست نمایندگی", "toggle")]),
+            ("resterms", "قوانین خرید نماینده", [
+                ("terms_buy_reseller_enabled", "قوانین خرید نماینده", "toggle"),
+                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
+                ("terms_buy_reseller_reaccept", "پذیرش دوباره بعد از تغییر متن", "toggle"),
             ]),
             ("shopname", "نام نماینده", [
                 ("shop_username_prefix", "پیشوند نام نماینده", "text"),
                 ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
-            ("miniapp_shops", "مینی‌اپ فروشگاه نمایندگان", [
+            ("capacity", "پلن و تمدید", [*REPRESENTATIVE_PLAN_BOT_FIELDS, *RESELLER_CAPACITY_FIELDS]),
+            ("payg", "پلن مصرفی", [
+                ("billing_enabled", "فعال‌سازی پلن مصرفی", "toggle"),
+                ("billing_low_balance", "حداقل موجودی (تومان)", "number"),
+                ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
+                ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
+            ]),
+            ("payg_alerts", PAYG_ALERTS_GROUP, PAYG_NOTICE_BOT_FIELDS),
+            ("payg_credit", PAYG_CREDIT_GROUP, [
+                ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
+                ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
+                ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
+                ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
+            ]),
+            ("miniapp_shops", "فروشگاه و نشانی‌ها", [
                 (MINIAPP_SHOPS_SWITCH, "مینی‌اپ فروشگاه نمایندگان", "toggle"),
+                *ADDRESS_BOT_FIELDS,
             ]),
         ],
     },
@@ -582,9 +596,10 @@ SECTIONS: dict[str, dict] = {
     },
 }
 
-# Settings hub order (and of the reply keyboard's settings buttons).
+# Section order (and of the reply keyboard's settings buttons). «باشگاه و دعوت» has no button of its own:
+# its groups open from «تخفیف و جوایز» and the club (``settings_groups.SUB_MENUS``).
 HUB_ORDER = [
-    "menu", "shop", MESSAGES_SECTION, "pay", "buy", TRIAL_SECTION, "access", "loyalty", "limits", "support",
+    "menu", "shop", MESSAGES_SECTION, "pay", "buy", TRIAL_SECTION, "access", "limits", "support",
     "notify", RESELLERS_SECTION,
 ]
 
@@ -763,7 +778,8 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
     if kind == PLAN_SCOPE_KIND:
         return plan_scope_button("adm:st", key, label, ui.get(key))
     if kind == "toggle":
-        mark = "✅" if on(ui.get(key)) else "⬜️"
+        shown = APPLY_ITEM in customer_menu_order(ui) if key == APPLY_KEY else on(ui.get(key))
+        mark = "✅" if shown else "⬜️"
         return InlineKeyboardButton(text=f"{mark} {label}", callback_data=f"adm:st:tog:{key}")
     if kind == "select":
         current = _select_label(key, ui.get(key))
@@ -771,7 +787,7 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
             text=f"{label}: {current}",
             callback_data=f"adm:st:sel:{key}",
         )
-    raw = ui.get(key)
+    raw = ui.get(key) or (DEFAULT_LABEL if key in ADDRESS_NORMALIZERS else "")
     shown = secret_state(raw) if is_secret(kind) else value_preview(raw, is_number=kind == "number")
     return InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"adm:st:edit:{key}")
 
@@ -868,6 +884,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
+                *capacity_rows(sec_id, sub_id),
             ],
             intro=intro,
         )
@@ -888,9 +905,7 @@ async def _render_menu_order(callback: CallbackQuery, session: AsyncSession, bac
     shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
     for index, key in enumerate(order):
-        if key == ALWAYS_SHOWN:
-            label = InlineKeyboardButton(text=f"🔒 {ITEM_LABELS[key]}", callback_data="adm:st:noop")
-        elif key in shown:
+        if key in shown:
             label = InlineKeyboardButton(text=f"✅ {ITEM_LABELS.get(key, key)}", callback_data=f"adm:st:menu:vis:{key}:0")
         else:
             continue
@@ -910,7 +925,7 @@ async def _render_menu_order(callback: CallbackQuery, session: AsyncSession, bac
         await callback.message.edit_text(
             "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
             "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
-            "«خرید» همیشه نمایش داده می‌شود (🔒).\n"
+            f"{TEXT_SHOP_HIDDEN_MEANS}\n"
             "منوی اصلی ادمین و مشتری یکی است.",
             reply_markup=_kb(rows),
         )
@@ -1162,6 +1177,7 @@ async def _settings_location_panel(
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
+                *capacity_rows(sec_id, sub_id),
             ],
             intro=intro,
         )
@@ -1325,7 +1341,7 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
 
     Returns the reason when the switch may not be turned on (nothing is saved then).
     """
-    new_on = not on(await get_setting(session, key))
+    new_on = not (await apply_is_shown(session) if key == APPLY_KEY else on(await get_setting(session, key)))
     if new_on and key in GATEWAY_ENABLE_CHECKS:
         refusal = await GATEWAY_ENABLE_CHECKS[key](session, {key: "1"}, reseller_id=None)
         if refusal:
@@ -1334,6 +1350,9 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
         if await set_platform_shop_miniapps(session, enabled=new_on):
             # Shop bots' «Open» buttons appear or go away with the switch, as after the web save.
             schedule_shop_menu_sync()
+        return None
+    if key == APPLY_KEY:
+        await save_apply_switch(session, shown=new_on, catalog=kb.DEFAULT_MENU_ORDER, show_flags=kb.sync_show_flags_for_order)
         return None
     await set_setting(session, key, "1" if new_on else "0")
     if key == "trial_enabled":
@@ -1467,7 +1486,7 @@ async def settings_edit_ask(
         cancel_code="adm_set",
         fsm_state=SettingsStates.edit_value,
         edit=True,
-        quick=tuple(QuickAnswer(*answer) for answer in number_quick_answers(key)) if kind == "number" else (),
+        quick=tuple(QuickAnswer(*answer) for answer in (number_quick_answers(key) if kind == "number" else text_quick_answers(key))),
     )
 
 
@@ -1477,6 +1496,8 @@ def _owner_setting_value(key: str, kind: str, text: str, message: Message) -> st
         return text
     if kind == "number":
         return _parse_number_setting(key, text)
+    if wants_default_text(key, text):
+        return ""
     if key in TEXT_NORMALIZERS:
         try:
             return TEXT_NORMALIZERS[key](text)
@@ -1486,8 +1507,6 @@ def _owner_setting_value(key: str, kind: str, text: str, message: Message) -> st
         return normalize_force_join_channel_value(text)
     if key == "receipt_dup_policy":
         return normalize_dup_policy(text)
-    if wants_default_text(key, text):
-        return ""
     return pack_setting_from_message(key, message)
 
 
@@ -1596,15 +1615,9 @@ async def menu_reorder(
         return
     parts = callback.data.split(":")
     direction, idx = parts[3], int(parts[4])
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, REMOVED_MENU_KEYS, sync_show_flags_for_order
+    from app.bot.keyboards import _menu_order, sync_show_flags_for_order
 
-    order = [
-        p.strip()
-        for p in (await get_setting(session, "menu_order") or "").split(",")
-        if p.strip() and p.strip() in DEFAULT_MENU_ORDER and p.strip() not in REMOVED_MENU_KEYS
-    ]
-    if "shop" not in order:
-        order.insert(0, "shop")
+    order = _menu_order(await get_all_settings(session))
     if idx < 0 or idx >= len(order):
         await callback.answer()
         return

@@ -30,6 +30,8 @@
   /* The message box: a control's height and a hairline of room around its round button. */
   --asst-ask-h: var(--dock-h);
   --asst-send: var(--btn-h);
+  /* The head of every window: 46 with 12 above and below. */
+  --asst-head-h: calc(var(--btn-h) + 2 * var(--space-1_5));
   direction: rtl;
   position: fixed;
   z-index: 58;
@@ -57,13 +59,15 @@
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
 .asst-weak .asst-dim::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-win { --sheet-head-glass: var(--sheet-bar); --sheet-head-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
 /* The fine line of every window, over what scrolls in it. */
 .asst-win::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: var(--sheet-edge); pointer-events: none; }
 .asst-win :is(h2, p, dl, dd) { margin: 0; }
 .asst-win svg { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The head of every other window: the title in the middle, a round button at each end. */
-.asst-head { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1_5); }
+/* The head of every other window: the title in the middle, a round button at each end. The chat slides under it, so its
+   ground is the glass of those heads. */
+.asst-head { position: absolute; z-index: 2; inset: 0 0 auto; height: var(--asst-head-h); box-sizing: border-box; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1_5); }
 .asst-head-text { flex: 1 1 auto; min-width: 0; text-align: center; }
 .asst-head h2 { font-size: var(--fs-4); font-weight: 700; }
 .asst-head p { display: flex; align-items: center; justify-content: center; gap: var(--space-1); font-size: var(--fs-2); }
@@ -86,9 +90,26 @@
   .asst-round:hover { background: var(--dock-tint); color: var(--foreground); }
 }
 
+.asst-head::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--sheet-head-glass);
+  box-shadow: var(--sheet-head-foot);
+  -webkit-backdrop-filter: var(--sheet-head-blur);
+  backdrop-filter: var(--sheet-head-blur);
+  pointer-events: none;
+}
+/* The glass of every window's round buttons; the head under them has blurred the chat already. */
+.asst-head .asst-round {
+  background: var(--dock-glass-bg);
+  box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+}
+
 /* Only the log gives way in a long chat. */
 .asst-win > :not(.asst-log) { flex: 0 0 auto; }
-.asst-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1) var(--space-2) var(--space-2); }
+.asst-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--asst-head-h) + var(--space-1)) var(--space-2) var(--space-2); scroll-padding-top: var(--asst-head-h); }
 .asst-log, .asst-log > [data-assistant-lines] { display: flex; flex-direction: column; gap: var(--space-1_5); }
 .asst-log > [data-assistant-lines]:empty { display: none; }
 .asst-msg { max-width: 88%; box-sizing: border-box; padding: var(--space-1_5) var(--space-2); border-radius: var(--inner-radius); font-size: var(--fs-3); line-height: 1.6; overflow-wrap: anywhere; }

@@ -37,9 +37,9 @@ router = Router(name="guides")
 def _item_style(ui: dict, item_style: str | None = None) -> str | None:
     from app.services.button_styles import normalize_style, style_or_none
 
-    if item_style is not None and str(item_style).strip() != "":
-        s = normalize_style(item_style)
-        return s or None
+    if item_style is not None:
+        # An empty style is the owner's «سفید», not a missing choice.
+        return normalize_style(item_style) or None
     return style_or_none(ui, "guides", fallback="primary")
 
 
@@ -112,7 +112,7 @@ def guides_list_keyboard(
             "callback_data": _open_callback(prefix, gid, audience=audience),
             **icon_kwargs(g),
         }
-        st = _item_style(ui, g.get("style") or g.get("button_style"))
+        st = _item_style(ui, g.get("style", g.get("button_style")))
         if st:
             kwargs["style"] = st
         buttons.append(InlineKeyboardButton(**kwargs))

@@ -49,9 +49,11 @@ AUTO_RENEW_FIELDS: list[Field] = list(AUTO_RENEW_BOT_FIELDS)
 OPERATIONS_FIELDS: list[Field] = [
     ("action_center_expire_days", "پنجرهٔ نزدیک انقضا (روز)", "number"),
     ("one_tap_renew_enabled", "دکمهٔ تمدید در هشدارها", "toggle"),
-    ("capacity_warn_pct", "آستانهٔ هشدار ظرفیت (٪)", "number"),
     ("funnel_tracking_enabled", "ثبت رفتار کاربر", "toggle"),
 ]
+
+# Same key as the web «تنظیمات نمایندگی › ظرفیت».
+RESELLER_CAPACITY_FIELDS: list[Field] = [("capacity_warn_pct", "هشدار پر شدن ظرفیت (٪)", "number")]
 
 # Platform-wide: the one panel link is watched once for every shop.
 PG_LINK_HEALTH_FIELDS: list[Field] = [

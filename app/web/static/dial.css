@@ -1,7 +1,7 @@
 /* The dial (DESIGN_SYSTEM.md §6-4): sixty lines that light up with a share of a hundred. As a clock with hands it follows a long job
    inside a coloured card; with a number in its middle it is a result or a quiet job (run_card). Loaded only by the pages that draw one. */
 :root { --job-h: 324px; --dial: 164px; --dial-read: 148px; --job-stage: 22px; --dial-face: rgb(255 255 255 / 0.12); --dial-cut: #000; }
-.job-ops { display: flex; flex-direction: column; align-items: center; margin-block: calc(-1 * var(--space-1)) auto; }
+.job-ops { display: flex; flex-direction: column; align-items: center; margin-block: auto 0; }
 .job-ops[hidden] { display: none; }
 .dial { --dial-ink: var(--state-ink); --dial-ink-soft: var(--state-ink-soft); position: relative; width: var(--dial); height: var(--dial); border-radius: 50%; direction: ltr; }
 .dial::before, .dial::after {
@@ -38,8 +38,9 @@
 .dial-box > strong { margin-top: var(--space-1_5); font-size: var(--fs-row); line-height: 1.6; }
 .dial-box > p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
 
-/* The coloured card of a long job: one height in every state. */
+/* The coloured card of a long job: one height in every state, and as much room over its content as under it. */
 .job-card { height: var(--job-h); }
+.job-card:has(> .job-ops:not([hidden])) { padding-top: var(--box-pad); }
 .job-card[data-running="0"] > .job-ops, .job-card[data-running="1"] > :is(.state-cap, .state-word, .state-note) { display: none; }
 
 /* The card, a notice and the stages of one job, one under another. Once it failed no stage is running any more. */

@@ -17,7 +17,7 @@
 
   function resellerRowsHtml(items) {
     return listHtml("", items.map((r) => rowHtml({
-      title: r.name, dir: "auto", tagsHtml: tagsHtml(r.tags), sub: r.plan, ...resellerNumber(r), word: r.state, wordTone: "danger",
+      title: r.name, dir: "auto", tagsHtml: tagsHtml(r.tags), sub: r.sub, ...resellerNumber(r),
       action: "staff-reseller", attrs: { id: Number(r.id) || 0 },
     })), "نمایندگان");
   }
@@ -38,30 +38,15 @@
       ], "خلاصهٔ نماینده")
       + listHtml("", [
         rowHtml({ title: "کیف پول", valueHtml: moneyHtml(r.wallet), fact: true }),
-        r.plan && rowHtml({ title: "پکیج", valueHtml: `<bdi dir="auto">${esc(r.plan)}</bdi>`, fact: true }),
-        rowHtml({ title: "نوع حساب", value: r.is_payg ? "به‌اندازهٔ مصرف" : r.has_package ? "حجم ثابت" : "بدون پکیج", fact: true }),
+        r.plan && rowHtml({ title: "پلن", valueHtml: `<bdi dir="auto">${esc(r.plan)}</bdi>`, fact: true }),
+        rowHtml({ title: "نوع حساب", value: r.is_payg ? "به‌اندازهٔ مصرف" : r.has_package ? "پلن ثابت" : "بدون پلن", fact: true }),
         ...(r.is_payg || !r.has_package ? [] : shareRows(r)),
         r.ends_at && rowHtml({ title: "پایان", value: core.formatMoment(r.ends_at), fact: true }),
         r.pg_username && R.copyFactHtml("ادمین پاسارگارد", r.pg_username),
         r.bot && R.copyFactHtml("ربات", "@" + r.bot),
+        r.is_payg && rowHtml({ title: "گزارش مصرف", tile: "chart", action: "staff-reseller-usage", attrs: { id: Number(r.id) || 0 } }),
       ], "مشخصات نماینده")
       + `<div class="btn-row">${P.buttonHtml("staff-customer", r.id, "account", "کیف پول، پیام و دسترسی", "ghost")}</div>`;
-  }
-
-  function childRowsHtml(items) {
-    return listHtml("", items.map((c) => rowHtml({
-      title: c.name || c.username, dir: "auto", sub: c.name ? c.username : "", value: c.gigabytes ? `${num(c.sold)} از ${num(c.gigabytes)} گیگ` : "",
-      word: c.state, wordTone: c.tone, action: "staff-child", attrs: { id: Number(c.id) || 0 },
-    })), "زیرنمایندگان");
-  }
-
-  function childHtml(c, hasPanel) {
-    return P.whoLineHtml(c.name || c.username, [], "") + (c.refusal ? R.noteHtml(c.refusal) : "") + listHtml("", [
-      c.username && R.copyFactHtml("ادمین پاسارگارد", c.username),
-      ...(c.is_payg ? [rowHtml({ title: "نوع حساب", value: "به‌اندازهٔ مصرف", fact: true })] : shareRows(c)),
-      rowHtml({ title: "فروخته‌شده", value: `${num(c.sold)} گیگ`, fact: true }),
-      rowHtml({ title: "وضعیت", word: c.state || "فعال", wordTone: c.state ? c.tone : "ok", fact: true }),
-    ], "مشخصات زیرنماینده") + (hasPanel ? listHtml("در پنل وب", [rowHtml({ title: "تغییر سهم و دسترسی", tile: "external", action: "open-panel", attrs: { path: "/resellers" }, goIcon: "external" })]) : "");
   }
 
   /* ---------- the shortcuts of the home ---------- */
@@ -78,5 +63,5 @@
       ${P.submitHtml("check", "ذخیره")}</form>`;
   }
 
-  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml, childRowsHtml, childHtml, shortcutsFormHtml });
+  root.PGMini.office = Object.freeze({ resellerRowsHtml, resellerHtml, shortcutsFormHtml });
 })(typeof window === "object" ? window : globalThis);

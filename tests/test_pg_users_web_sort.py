@@ -5,9 +5,10 @@ import html
 import re
 import unittest
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from app.services.pg_user_list import PgUserQuery, parse_pg_user_query
+from app.services.subscription_customers import SubscriptionCustomer
 from tests.test_pg_role_page_access import SHOP_ADMIN, SHOP_USER, PgRoleCase, RolePanel
 
 READ_USERS = {"users": {"read": True}}
@@ -64,7 +65,7 @@ class PageTests(PgRoleCase):
         self.assertEqual(query["admin"], SHOP_ADMIN)
         self.assertIn('aria-sort="ascending"', _header(response.text, "انقضا"))
         self.assertIn('data-sort-href="/pg/users?q=user"', _header(response.text, "انقضا"))
-        self.assertIn('data-sort-href="/pg/users?q=user&sort=a"', _header(response.text, "نام کاربری"))
+        self.assertIn('data-sort-href="/pg/users?q=user&sort=a"', _header(response.text, "مشتری"))
         self.assertIn('href="/pg/users?q=user&amp;sort=e&amp;page=2"', response.text)
 
     async def test_an_unknown_order_lists_the_newest_first(self) -> None:
@@ -74,6 +75,18 @@ class PageTests(PgRoleCase):
         self.assertEqual(_list_query(panel)["sort"], "-created_at")
         self.assertNotIn("status", _list_query(panel))
         self.assertNotIn("aria-sort", _header(response.text, "انقضا"))
+
+    async def test_a_shops_row_is_titled_by_its_customer_and_a_free_one_by_its_username(self) -> None:
+        panel = self.use_sort_panel()
+        rows = [{**SHOP_USER, "id": number, "username": f"user-{number}"} for number in (1, 2)]
+        panel.get_users = AsyncMock(return_value={"users": rows, "total": len(rows)})
+        holder = SubscriptionCustomer(5, "علی <b>", is_own=True, service_count=3)
+        with patch("app.api.pg_user_pages.customers_of", AsyncMock(return_value={"user-1": holder})):
+            page = (await self.get("/pg/users")).text
+        titled, free = re.findall(r"<tr data-bulk-ops.*?</tr>", page, re.S)[:2]
+        self.assertRegex(titled, r'(?s)li-title.*?data-modal-load="/users/5/card\?from=subscriptions".*?علی &lt;b&gt;</button>')
+        self.assertRegex(titled, r'(?s)li-sub.*?۳ سرویس</span><span class="li-only"><bdi dir="ltr">user-1</bdi>')
+        self.assertRegex(free, r'(?s)li-title.*?user-2')
 
 
 if __name__ == "__main__":

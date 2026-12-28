@@ -64,7 +64,7 @@ class ButtonColorsCatalogSplitTests(unittest.TestCase):
 
 class ButtonColorsAclTests(unittest.TestCase):
     def test_allowed_style_keys_blocks_admin_for_reseller(self):
-        from app.services.button_styles import allowed_style_setting_keys
+        from app.services.button_styles import SHOP_ONLY_STYLES, allowed_style_setting_keys
 
         owner = allowed_style_setting_keys(for_reseller=False)
         shop = allowed_style_setting_keys(for_reseller=True)
@@ -73,7 +73,7 @@ class ButtonColorsAclTests(unittest.TestCase):
         self.assertIn("btn_style_res_orders", shop)
         self.assertIn("btn_style_shop_kind_fixed", shop)
         self.assertNotIn("btn_style_plan_res_payg", shop)
-        self.assertTrue(shop.issubset(owner))
+        self.assertEqual(shop - owner, {f"btn_style_{style_id}" for style_id in SHOP_ONLY_STYLES})
 
     def test_shop_colors_page_lists_only_reseller_allowed_keys(self):
         from app.services.button_styles import (
@@ -144,7 +144,7 @@ class PlanKindInheritanceTests(unittest.TestCase):
             "adm_plans_addons": "منوی ادمین",
             "plan_res_addon_vol": "پلن نمایندگی",
             "plan_res_addon_users": "پلن نمایندگی",
-            "res_add_rep": "منوی نماینده",
+            "res_child_pricing": "منوی نماینده",
             "res_reports": "منوی نماینده",
             "res_plan_categories": "منوی نماینده",
             "res_plan_addons": "منوی نماینده",

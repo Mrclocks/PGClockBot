@@ -50,26 +50,7 @@
   </section>
 
   {% if not shop_mode %}
-  <section class="settings-group">
-  <h2 class="hub-group-title">مینی‌اپ فروشگاه نمایندگان</h2>
-  <div class="card settings-card">
-    <div class="settings-grid">
-      <div class="setting-item full">
-        <label class="toggle-row ui-switch-row">
-          <span class="ui-switch-copy">
-            <strong>مینی‌اپ برای فروشگاه نمایندگان</strong>
-            <small class="muted">نماینده‌های دارای این دسترسی می‌توانند مینی‌اپ فروشگاهشان را روشن کنند.</small>
-          </span>
-          <span class="ui-switch">
-            <input type="checkbox" name="miniapp_shops_enabled" value="1" {% if values.get('miniapp_shops_enabled', '0') in ['1','true','yes','on'] %}checked{% endif %} />
-            <span class="ui-switch-track" aria-hidden="true"></span>
-          </span>
-        </label>
-      </div>
-    </div>
-    <p class="muted update-card-caption">آدرس: {% if miniapp_url %}<code dir="ltr">{{ miniapp_url }}</code>{% else %}هنوز HTTPS فعال نیست{% endif %} · <a href="/settings?tab=ssl#miniapp-domain">تغییر دامنه</a></p>
-  </div>
-  </section>
+  <p class="muted update-card-caption">آدرس: {% if miniapp_url %}<code dir="ltr">{{ miniapp_url }}</code>{% else %}هنوز HTTPS فعال نیست{% endif %} · <a href="/settings?tab=ssl#miniapp-domain">تغییر دامنه</a></p>
   {% endif %}
 
   <div class="actions sticky-actions">

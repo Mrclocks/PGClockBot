@@ -28,7 +28,7 @@ from app.services.order_discounts import LOYALTY_CODE_PREFIX, record_code_discou
 from app.services.orders import _release_discount_code, _reserve_discount_code
 
 INVALID_CODE = "کد تخفیف نامعتبر است"
-RANDOM_CODE_UNSUPPORTED = "این کد برای رزرو بسته قابل استفاده نیست؛ هنگام خرید یا تمدید از آن استفاده کنید."
+RANDOM_CODE_UNSUPPORTED = "این کد برای رزرو پلن قابل استفاده نیست؛ هنگام خرید یا تمدید از آن استفاده کنید."
 
 
 @dataclass(frozen=True, slots=True)

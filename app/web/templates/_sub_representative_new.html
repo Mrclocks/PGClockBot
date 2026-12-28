@@ -1,7 +1,10 @@
 {% from "_ds.html" import ds_sec, ds_foot %}
 {% from "_sub_representative_groups.html" import group_tags %}
 {% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
-{#- Body of «افزودن نماینده» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none. -#}
+{#- Body of «افزودن زیرمجموعه» (sub_representative_pages.py). ``package`` is an OwnPackage, ``groups`` a GroupAccess or none,
+    ``plans`` the packages that are on. -#}
+{#- Shown only without a package: the package has these itself. -#}
+{% set by_hand = ' data-ds-show-when="#sub-rep-package:" hidden' | safe if plans else '' %}
 <form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off" id="sub-rep-create-form"{{ prepaid_attrs(offer, 'کیف پول شما') }}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
@@ -10,22 +13,33 @@
       <input name="username" required dir="ltr" minlength="3" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
       <small class="muted">انگلیسی و عدد؛ بعداً عوض نمی‌شود.</small>
     </label>
-    <div class="ds-grid-2">
+    {% if plans %}
+    <label class="form-field">پلن
+      <select name="package_id" id="sub-rep-package">
+        {% for p in plans %}<option value="{{ p.id }}">{{ p.name }} · {{ p.gb | num }} گیگ{% if offer %} · {{ (p.gb * offer.price_per_gb) | money }} تومان{% endif %}</option>{% endfor %}
+        <option value="">بدون پلن</option>
+      </select>
+    </label>
+    {% if offer %}{% for p in plans %}<input type="hidden" name="expected_{{ p.id }}" value="{{ p.gb * offer.price_per_gb }}" />{% endfor %}{% endif %}
+    {% endif %}
+    <div class="ds-grid-2"{{ by_hand }}>
       <label class="form-field">حجم
-        <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
+        <span class="ds-unit"><input name="gb" type="number"{% if not plans %} required{% endif %} min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
       </label>
       <label class="form-field">تعداد کاربر
-        <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
+        <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}{% if not plans %}required {% endif %}min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
       </label>
     </div>
-    {{ prepaid_note(offer) }}
-    <small class="muted">{% if not offer %}از بستهٔ شما کم می‌شود. {% endif %}رمز بعد از ساخت نشان داده می‌شود.</small>
+    <div{{ by_hand }}>{{ prepaid_note(offer) }}</div>
+    <small class="muted">{% if not offer %}از پلن شما کم می‌شود. {% endif %}رمز بعد از ساخت نشان داده می‌شود.</small>
   {% endcall %}
   {% if groups and groups.is_choosable %}
+  <div{{ by_hand }}>
   {% call ds_sec('گروه‌ها') %}
     {{ group_tags(groups) }}
     <small class="muted">فقط در این گروه‌ها سرویس می‌سازد.</small>
   {% endcall %}
+  </div>
   {% elif groups_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
-  {{ ds_foot('ساخت نماینده') }}
+  {{ ds_foot('ساخت زیرمجموعه') }}
 </form>

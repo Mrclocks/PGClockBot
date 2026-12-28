@@ -28,6 +28,8 @@ NOTICE_SCREEN_PREFIXES: tuple[str, ...] = (
     "adm:order:",
     "adm:resellers:view:",
     "res:user:",
+    # A request to become a sub-representative: its card in the representative's own bot.
+    "srq:v:",
     "cnrv:v:",
     "payvoid:v:",
     "svc:auto:",

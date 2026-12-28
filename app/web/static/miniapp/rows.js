@@ -42,7 +42,12 @@
     book: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/>',
     headset: '<path d="M4 13a8 8 0 0 1 16 0"/><path d="M4 13h3v6H5a1 1 0 0 1-1-1z"/><path d="M20 13h-3v6h2a1 1 0 0 0 1-1z"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
-    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    chart: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+    ticket: '<path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2z"/><path d="M12 9v6"/>',
+    cart: '<path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/>',
+    discounts: '<path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>',
+    failed: '<path d="M12 9v4M12 16h.01"/><circle cx="12" cy="12" r="9"/>',
+    nodes: '<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/>',
     receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
     bell: '<path d="M18 16v-5a6 6 0 0 0-12 0v5l-2 2h16z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
@@ -62,22 +67,27 @@
     play: '<path d="M8 5v14l11-7z"/>',
     swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
     filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
     sort: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
     shield: '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+    globe: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/>',
+    spark: '<path d="M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z"/><path d="M18.5 16v4.5M16.25 18.25h4.5"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
 
   // One colour per kind of section, the same as in the panel's lists.
   const TILE_TONES = {
     home: "orange", receipt: "orange", wheel: "orange",
-    chat: "blue", headset: "blue", users: "blue", book: "blue", pencil: "blue",
-    wallet: "green", coins: "green", card: "green", qr: "green", timer: "green",
+    chat: "blue", ticket: "blue", headset: "blue", users: "blue", book: "blue", pencil: "blue",
+    wallet: "green", coins: "green", card: "green", qr: "green", timer: "green", cart: "green", chart: "green",
     shop: "violet", store: "violet", plans: "violet",
-    gift: "red", megaphone: "red", alert: "red",
-    svc: "cyan", activity: "cyan", download: "cyan", chart: "cyan",
-    tag: "pink",
+    gift: "red", megaphone: "red", alert: "red", failed: "red",
+    svc: "cyan", activity: "cyan", download: "cyan", nodes: "cyan",
+    tag: "pink", discounts: "pink",
   };
 
   /** A section's square: white icon on its colour. ``tile``: the icon, or [icon, colour] where the default is taken. */
@@ -150,6 +160,11 @@
     return figureHtml(num(amount), core.currency());
   }
 
+  /** A value of a list: a figure is large with its small unit; a word («تمام شده») alone is small. */
+  function amountHtml(amount, unit) {
+    return amount ? figureHtml(amount, unit) : `<span class="row-word">${esc(unit || "")}</span>`;
+  }
+
   /**
    * The one row. ``title`` (with its ``tagsHtml`` right after it) and an optional second line, then the value, a state
    * word or a count, and a chevron only when a touch leads on. ``fact`` is a named value (quiet name, strong value)
@@ -196,6 +211,11 @@
     return `<section class="group" aria-label="${esc(label || title)}">${head}${inner}</section>`;
   }
 
+  /** How many a list holds, over it; ``tool`` is a ``toolHtml`` capsule at the line's end. */
+  function countLineHtml(text, tool) {
+    return `<div class="group-head count-line"><h2 class="group-title">${esc(text)}</h2>${tool || ""}</div>`;
+  }
+
   /** The small neutral capsule beside a group's title or inside a notice. */
   function toolHtml(label, action, { iconName, attrs } = {}) {
     return `<button type="button" class="btn ghost sm" data-action="${esc(action)}"${attrText(attrs)}>${iconName ? icon(iconName, 16) : ""}${esc(label)}</button>`;
@@ -203,13 +223,13 @@
 
   /**
    * The header of every screen: the title's capsule, which is the way back too on a screen below a tab (``back`` is
-   * where it leads), and round buttons beside it. ``startHtml`` and ``endHtml`` are ``headButtonHtml`` buttons.
+   * where it leads) with the ``iconName`` of an area, and round buttons beside it. ``startHtml`` and ``endHtml`` are ``headButtonHtml`` buttons.
    */
-  function headHtml({ title, dir, caption, logoHtml, back, startHtml, endHtml }) {
+  function headHtml({ title, dir, caption, logoHtml, iconName, back, startHtml, endHtml }) {
     const name = `<bdi${dir ? ` dir="${dir === "ltr" ? "ltr" : "auto"}"` : ""}>${esc(title)}</bdi>`;
     const heading = back
       ? `<h1><button type="button" class="back-link" data-action="back">${icon("back", 21)}${name}<span class="visually-hidden">، بازگشت به ${esc(back)}</span></button></h1>`
-      : `<h1>${name}</h1>`;
+      : `<h1>${iconName ? icon(iconName, 21) : ""}${name}</h1>`;
     return `<header class="view-head">${startHtml || ""}
       <div class="head-title">${logoHtml || ""}${caption ? `<span class="muted sm">${esc(caption)}</span>` : ""}${heading}</div>
       ${endHtml ? `<span class="head-end">${endHtml}</span>` : ""}
@@ -264,12 +284,12 @@
     return length > fitsSmall ? " is-long" : length > fits ? " is-mid" : "";
   }
 
-  /** A figure in its own small card: what it is, the number, one quiet line. ``items``: { label, value, sub, action, attrs }. */
+  /** A figure in its own small card: what it is, the number, one quiet line. ``items``: { label, value, unit, sub, action, attrs }. */
   function figuresHtml(items, label) {
     const shown = (items || []).filter(Boolean);
     if (!shown.length) return "";
     return `<div class="figures" role="group" aria-label="${esc(label)}">${shown.map((item) => {
-      const inner = `<span class="figure-label">${esc(item.label)}</span><strong class="figure-value${figureClass(item.value, FIGURE_FITS, FIGURE_FITS_SMALL)}"><bdi>${esc(item.value)}</bdi></strong><span class="figure-sub">${esc(item.sub || "")}</span>`;
+      const inner = `<span class="figure-label">${esc(item.label)}</span><strong class="figure-value${figureClass(item.value, FIGURE_FITS, FIGURE_FITS_SMALL)}">${figureHtml(item.value, item.unit)}</strong><span class="figure-sub">${esc(item.sub || "")}</span>`;
       return item.action ? `<button type="button" class="figure" data-action="${esc(item.action)}"${attrText(item.attrs)}>${inner}</button>` : `<div class="figure">${inner}</div>`;
     }).join("")}</div>`;
   }
@@ -333,8 +353,26 @@
     return match ? [match[1], match[2]] : [String(text || ""), ""];
   }
 
+  const PART_TONES = ["blue", "green", "orange", "violet"];
+
+  /**
+   * A figure and what it is made of, the panel's ``share_card`` (DESIGN_SYSTEM.md §6-9): the number, one bar with the share of
+   * each part, and a row for each in the colour of its piece. ``parts``: { icon, title, sub, valueHtml, weight }.
+   */
+  function shareHtml(title, side, valueHtml, parts) {
+    const shown = (parts || []).map((part, i) => ({ ...part, tone: PART_TONES[i] || "gray", weight: Math.max(0, Number(part.weight) || 0) }));
+    if (!shown.length) return "";
+    const whole = shown.reduce((sum, part) => sum + part.weight, 0);
+    const pieces = shown.filter((part) => part.weight);
+    const words = pieces.map((part) => `${part.title} ${num(Math.round((100 * part.weight) / whole))}٪`).join("، ");
+    const bar = pieces.length ? `<span class="share-bar" role="img" aria-label="${esc(`سهم هر بخش: ${words}`)}">${pieces.map((part) => `<i class="is-${part.tone}" style="--w:${part.weight}"></i>`).join("")}</span>` : "";
+    return `<section class="card list-card share-card" aria-label="${esc(title)}">
+      <div class="share-top"><span class="sales-head"><span class="card-title">${esc(title)}</span>${side ? `<span class="muted sm">${esc(side)}</span>` : ""}</span><strong class="hero">${valueHtml}</strong>${bar}</div>
+      ${shown.map((part) => rowHtml({ tile: [part.icon, part.tone], title: part.title, sub: part.sub, valueHtml: part.valueHtml })).join("")}</section>`;
+  }
+
   root.PGMini.rows = Object.freeze({
-    icon, factIcon, badge, tagsHtml, tagLineHtml, searchHtml, choicesHtml, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
-    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, switchRowHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, splitAmount,
+    icon, factIcon, badge, tagsHtml, tagLineHtml, searchHtml, choicesHtml, countHtml, countLineHtml, figureHtml, amountHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, headHtml, headButtonHtml,
+    tabsHtml, shortcutsHtml, figuresHtml, switchHtml, switchRowHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, weekChartHtml, shareHtml, splitAmount,
   });
 })(typeof window === "object" ? window : globalThis);

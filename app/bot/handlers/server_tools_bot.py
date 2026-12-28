@@ -19,8 +19,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
+from app.bot.settings_groups import back_from_door
 from app.bot.tg_utils import safe_edit_text
 from app.bot.upkeep_entries import SERVER_TOOLS_CALLBACK
 from app.db.models import BotUser
@@ -99,7 +99,7 @@ def home_view(groups: tuple[HealthGroup, ...]) -> tuple[str, InlineKeyboardMarku
         ]
     rows = [[_button(tool.label, f"{ROOT}:{code}")] for code, tool in TOOLS.items()]
     rows.append([_button("🔄 تازه‌سازی", SERVER_TOOLS_CALLBACK)])
-    rows.append([kb.back_button(None, BACKUP_PANEL_CALLBACK)])
+    rows.append([kb.back_button(None, back_from_door(SERVER_TOOLS_CALLBACK))])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 

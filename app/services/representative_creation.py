@@ -21,9 +21,11 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
+from app.db.models import BotUser, OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.billing import GB
+from app.services.child_application_holds import Agreed, lock_carried_out
+from app.services.child_packages import PackageTerms, start_period
 from app.services.credential_policy import generate_compliant_password
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, PgCapacityUnreadable, read_hand_added
@@ -35,7 +37,8 @@ from app.services.pg_role_safety import role_risks
 from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, settle_creation
 from app.services.representative_group_roles import GroupError, child_role_id
 from app.services.representative_limits import limits_payload, push_family_limits
-from app.services.representative_rights import may_create_children
+from app.services.representative_permissions import write_child_permissions
+from app.services.representative_rights import NOT_IN_PACKAGE, creation_state
 from app.services.representative_role import safe_copy_of
 from app.services.representative_share_changes import (
     AdminUse,
@@ -57,7 +60,6 @@ STATUS_COMPLETED = "completed"
 RETRY_AFTER = timedelta(minutes=2)
 RETRY_BATCH = 20
 
-SWITCH_OFF = "اجازهٔ ساخت زیرمجموعه برای شما فعال نیست؛ از ادمین اصلی بخواهید آن را روشن کند"
 PANEL_DOWN = "پاسارگارد پاسخ نداد؛ چیزی ساخته نشد. کمی بعد دوباره تلاش کنید"
 PANEL_REFUSED = "پاسارگارد ساخت این نماینده را نپذیرفت و چیزی ساخته نشد"
 NAME_TAKEN = "این نام کاربری از قبل وجود دارد؛ نام دیگری انتخاب کنید"
@@ -90,6 +92,10 @@ class NewChild:
     group_ids: tuple[int, ...] = ()
     # What a PAYG parent confirmed to pay for the volume.
     expected_amount: int | None = None
+    # The parent's package it was made from; its time, groups and permissions are given with the volume.
+    terms: PackageTerms | None = None
+    # The paid or approved request it comes from; its buyer becomes the owner of the shop.
+    agreed: Agreed | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,12 +157,23 @@ async def look_at_panel(session: AsyncSession, pg: Any, new: NewChild) -> PanelV
     return PanelView(use, role_id)
 
 
+async def assert_may_add_child(session: AsyncSession, parent_principal_id: int) -> None:
+    refusal = (await creation_state(session, parent_principal_id)).refusal
+    if refusal is not None:
+        raise ChildProvisionError(refusal, code="not_allowed")
+
+
 async def _assert_fits(session: AsyncSession, new: NewChild, use: AdminUse) -> None:
     parent = await lock_reseller_profile(session, new.parent_shop_id)
-    if parent is None or not await may_create_children(session, parent):
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+    if parent is None:
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
+    if new.agreed is not None:
+        await lock_carried_out(session, new.agreed.application_id)
+    # Counted under the parent's lock, so two creations at once cannot both take the last place.
+    await assert_may_add_child(session, new.parent_principal_id)
     try:
-        assert_fits_room(new.share, await parent_room(session, parent, use))
+        application_id = new.agreed.application_id if new.agreed is not None else None
+        assert_fits_room(new.share, await parent_room(session, parent, use, except_application=application_id))
     except ShareError as exc:
         raise ChildProvisionError(str(exc), code="no_room") from exc
 
@@ -185,9 +202,14 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
         )
     except PrincipalWebIdentityError as exc:
         raise ChildProvisionError(exc.message, code=exc.code) from exc
-    profile = await attach_shop_package_to_principal(session, child, pg_username=new.username)
+    profile = await attach_shop_package_to_principal(
+        session, child, pg_username=new.username, owner_id=new.agreed.buyer_id if new.agreed is not None else None
+    )
     profile.pg_login_allowed = False
-    await write_share(session, profile, new.parent_admin, new.share)
+    sub = await write_share(session, profile, new.parent_admin, new.share)
+    if new.terms is not None:
+        start_period(sub, new.terms, datetime.now(timezone.utc))
+        await write_child_permissions(session, int(profile.user_id), new.terms.permissions)
     return int(child.id), int(provision.id)
 
 
@@ -195,7 +217,7 @@ async def _pay(session: AsyncSession, new: NewChild) -> None:
     """A PAYG parent (locked by ``_assert_fits``) pays for the volume in the same transaction."""
     parent = await lock_reseller_profile(session, new.parent_shop_id)
     if parent is None:
-        raise ChildProvisionError(SWITCH_OFF, code="not_allowed")
+        raise ChildProvisionError(NOT_IN_PACKAGE, code="not_allowed")
     try:
         await buy_share(
             session, parent, new.username, gb=new.share.gb, paid_gb=0,
@@ -246,7 +268,12 @@ async def _undo(
     username, charge_key = str(row.pg_username), admin_mark(str(row.idempotency_key))
     shop_id = await session.scalar(select(ResellerProfile.user_id).where(ResellerProfile.pg_admin_username == username))
     if shop_id is not None:
+        person = await session.get(BotUser, int(shop_id))
+        customer_of = person.reseller_id if person is not None else None
         await revoke_reseller(session, int(shop_id), delete_pg_admin=False, commit=False, reason=PANEL_REFUSED)
+        if person is not None:
+            # Nothing was sold: whoever asked for it stays the customer of the shop they were with.
+            person.reseller_id = customer_of
     await session.flush()
     await delete_unheld_subscription(session, username)
     await mark_limits_changed(session, parent_admin)

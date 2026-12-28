@@ -126,25 +126,27 @@
      stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
      reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
-  /* Glass of the phone header shapes and of the bottom bar's row, and of nothing else: windows and menus are solid
-     (DESIGN_SYSTEM.md §2). Thin at the bottom and thicker at the top, so the colour of the page lives on under it; the
-     blur keeps that colour from reading as words or a lit section, and the page fades out before it gets there
-     (--edge-fade). The edge catches light: brightest where light falls on it from above, faint on the far side. A dark
-     shadow does not show on a dark page, so there the glass is a step lighter than the page. */
-  --dock-glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.46), rgb(30 30 34 / 0.5));
+  /* Glass of the header shapes, of the bottom bar's row and of the round buttons in a window's head, and of nothing
+     else: windows and menus are solid (DESIGN_SYSTEM.md §4). Thin at the bottom and thicker at the top, so the colour
+     of the page lives on under it; the blur keeps that colour from reading as words, and the page fades a little before
+     it gets there (--edge-fade). The edge catches a little light at two opposite corners and is hardly there between
+     them: a white line all round reads as a frame. The dark glass also dims what is under it, so the names on it stay
+     readable over a lit button. A dark shadow does not show on a dark page, so there the glass is a step lighter than
+     the page. */
+  --dock-glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.36), rgb(30 30 34 / 0.38));
   /* What the glass looks like over the bare page: the shapes wear it while they move between pages, and on a device
      without blur. */
   --dock-glass-solid: #222226;
   /* The same glass with more body, for a passing message over a list (toast.css). */
   --toast-glass: rgb(48 48 54 / 0.8);
   /* The live glass over the bare page, as plain colours: what a shape wears while the browser moves its picture. */
-  --dock-glass-still: linear-gradient(180deg, #212125, #0f0f11);
-  --dock-glass-blur: blur(14px) saturate(1.9) brightness(1.12);
+  --dock-glass-still: linear-gradient(180deg, #1a1a1d, #0b0b0d);
+  --dock-glass-blur: blur(8px) saturate(2) brightness(0.85);
   --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
-  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.42), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.2), inset 0 0 6px rgb(255 255 255 / 0.05);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
-  --edge-fade: 86%;
+  --edge-fade: 45%;
   /* Two soft lights behind the pages before entry: the brand's blue at one corner and orange at the other. */
   --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
@@ -260,6 +262,11 @@
   /* The window: modal, menu and drawer, solid; only the page behind it is dimmed and blurred. */
   --sheet-bg: #1c1c1e;
   --sheet-bar: #1c1c1e;
+  /* The head of a window: its own colour, thin enough to show what scrolls under it and still more covering than the
+     glass, so the title is read first. Its foot catches a hair of light, or white cards under it would hide it. */
+  --sheet-head-glass: color-mix(in srgb, var(--sheet-bar) 60%, transparent);
+  --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
   --sheet-box: #2c2c2e;
   --sheet-field: rgb(255 255 255 / 0.09);
   --sheet-fill: rgb(255 255 255 / 0.12);
@@ -281,6 +288,8 @@
   --fs-6: 28px; --fs-hero: 34px;
   --fs-row: 16px;
   --row-h: 60px;
+  /* The closed row of a folding section, with one line under its title or without. */
+  --fold-h: 70px;
   /* Air above and below what a row draws: 14 from the letters themselves. A Persian line keeps more empty room under
      its letters than over them, so a row of a list that ends in small grey text takes less padding there. */
   --row-air: 12px; --row-air-top: 12px; --row-air-end: 7px;
@@ -380,9 +389,18 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   max-width: 100%;
 }
 
-* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-*::-webkit-scrollbar { width: 6px; height: 6px; }
-*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: var(--control-radius); }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--space-2); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: var(--scroll-thumb) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; } }
+/* The sidebar and every window have none: it would cut the glass of their head and take room from one side only. */
+:is(.side, .ui-modal-scroll, .asst-log, .page-head-actions, .page-head > .actions) { scrollbar-width: none; }
+:is(.side, .ui-modal-scroll, .asst-log, .page-head-actions, .page-head > .actions)::-webkit-scrollbar { display: none; }
 
 /* —— Shell: desktop = main + sidebar (physical right for RTL content) —— */
 .shell {
@@ -2239,7 +2257,6 @@ a.btn.btn-danger {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
   overscroll-behavior-x: contain;
 }
 .page-head > .btn,
@@ -4319,7 +4336,6 @@ form.settings-form > .actions.sticky-actions,
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
     overscroll-behavior-x: contain;
   }
   .page-head > .actions > .btn,
@@ -4769,34 +4785,11 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  /*
-    Reserve a track on BOTH inline edges. With dir=rtl, `stable` alone often
-    keeps the gutter on the left while overlay thumbs still paint on the
-    physical right — covering title/close/body. both-edges + a classic
-    webkit track keep the thumb off the copy in LTR and RTL.
-  */
-  scrollbar-gutter: stable both-edges;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
-  /* Stretch to panel edges so the scrollbar sits on the chrome edge,
-     still clipped by the panel's border-radius (fixes Android square overflow). */
+  /* Stretch to the panel's edges, still clipped by its border-radius. */
   margin: calc(-1 * var(--space-3));
-  /* Extra air on every side, matching the inline room for overlay scrollbars. */
+  /* The same air on every side. */
   padding: calc(var(--space-3) + var(--modal-scrollbar-room, 8px));
   box-sizing: border-box;
-}
-.ui-modal-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.ui-modal-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.ui-modal-scroll::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
-  border-radius: var(--control-radius);
-  border: 2px solid transparent;
-  background-clip: content-box;
 }
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   margin: 0;
@@ -4806,8 +4799,7 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   /* Parent panel clips the curve; this box only scrolls. */
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable both-edges;
-  /* Same air on all four sides: the inline inset (with the scrollbar room) is also used
+  /* Same air on all four sides: the inline inset is also used
      above the title/body and below the last block. */
   display: flex;
   flex-direction: column;
@@ -4823,10 +4815,7 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 .ui-modal-panel[data-scroll-shell="1"]:has(> .ui-modal-sticky-save) > .ui-modal-scroll {
   padding-bottom: calc(var(--modal-save-footer-h) + var(--space-2));
 }
-/* Modal scroll uses shared shell padding (+ --modal-scrollbar-room).
-   Extra 14px inset was removed so content width stays consistent while
-   scrollbar-gutter + room keep the thumb off the body. Sticky head bleeds
-   into that padding so the frosted bar stays edge-aligned. */
+/* The sticky head bleeds into the shell's padding, so the frosted bar stays edge-aligned. */
 .ui-modal-panel-lg { width: min(720px, 100%); }
 .ui-modal-panel-xl {
   width: min(720px, 100%);
@@ -5053,7 +5042,6 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.svc-item .payg-meta { margin: 0; }
 .svc-item p.svc-item-id {
   margin: 0;
   font-size: var(--fs-2);
@@ -5162,60 +5150,7 @@ td.byte-size {
   line-height: 1.35;
   white-space: nowrap;
 }
-.payg-meta {
-  list-style: none;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  text-align: right;
-}
-.payg-meta li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-0) var(--space-1_5);
-  text-align: right;
-}
-.payg-meta-label {
-  font-size: var(--fs-2);
-  color: var(--muted-fg);
-}
-.payg-meta-value {
-  font-size: var(--fs-3);
-  font-weight: 600;
-  text-align: right;
-}
-.payg-help {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-2);
-  line-height: 1.45;
-}
-/* Reseller edit: usage/limits and wallet sections share the panel's stat-tile language. */
-.reseller-usage .pg-quota-banner { margin: 0 0 var(--space-2); }
-.reseller-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
-}
-.reseller-stat-grid > .stat { min-height: 76px; margin: 0; }
-.reseller-stat-grid > .stat strong { font-size: var(--fs-4); }
-.reseller-stat-grid > .stat strong span { color: inherit; font: inherit; }
-#reseller-wallet .reseller-stat-grid { grid-template-columns: minmax(0, 1fr); }
 .edit-section > .flash.err:has(.flash-copy) { margin: 0 0 var(--space-2); }
-@media (max-width: 560px) {
-  .reseller-stat-grid { grid-template-columns: minmax(0, 1fr); }
-  .reseller-stat-grid > .stat {
-    min-height: 0;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .reseller-stat-grid > .stat strong { width: auto; text-align: left; }
-}
 .wallet-tx-list {
   list-style: none;
   margin: 0;
@@ -5960,20 +5895,20 @@ html[data-theme="light"] {
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
   --note-tint: 9%;
-  --dock-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.34));
-  --dock-glass-blur: blur(13px) saturate(1.9) brightness(1.03);
+  --dock-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.2));
+  --dock-glass-blur: blur(8px) saturate(2) brightness(1.03);
   --dock-glass-solid: #fdfdfe;
   --toast-glass: rgb(253 253 254 / 0.8);
   --note-btn: #fff;
-  --dock-glass-still: linear-gradient(180deg, #fcfcff, #fbfbff);
+  --dock-glass-still: linear-gradient(180deg, #fbfbff, #fafaff);
   /* White glass on white cards: a dark hairline outside the bright edge and a soft lift keep the shapes standing off
      the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
-  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.85), inset 0 0 8px rgb(255 255 255 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.09);
+  --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.95), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 0 6px rgb(255 255 255 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.09);
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
   --brand-base: #0071e3;
   --brand-deep: #0064cc;
-  --dock-shadow: 0 1px 3px rgb(27 27 43 / 0.06), 0 3px 12px rgb(27 27 43 / 0.13);
+  --dock-shadow: 0 1px 3px rgb(27 27 43 / 0.06), 0 2px 10px rgb(27 27 43 / 0.14);
   --fill: #e5e5ea;
   --fill-strong: #d9d9df;
   --sel-soft: rgb(0 0 0 / 0.06);
@@ -5983,6 +5918,8 @@ html[data-theme="light"] {
   --btn-danger: #d70015;
   --sheet-bg: #f2f2f7;
   --sheet-bar: #f2f2f7;
+  --sheet-head-blur: blur(14px) saturate(1.8);
+  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --sheet-box: #ffffff;
   --sheet-field: rgb(118 118 128 / 0.1);
   --sheet-fill: #e5e5ea;
@@ -6004,8 +5941,6 @@ html[data-theme="light"] {
   --chart-up: #2563eb;
   --wave-1: rgb(97 85 245 / 0.25); --wave-2: rgb(203 48 224 / 0.35); --wave-3: rgb(0 113 227 / 0.55);
 }
-html[data-theme="light"] * { scrollbar-color: var(--scroll-thumb) transparent; }
-html[data-theme="light"] *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
 
 /* Do NOT set background on .side here. Desktop already paints via
    `.side { background: var(--bg-card) }` (--bg-card is #fff in light).
@@ -6061,12 +5996,6 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] {
 }
 html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll {
   background: transparent;
-}
-html[data-theme="light"] .ui-modal-scroll {
-  scrollbar-color: var(--scroll-thumb) transparent;
-}
-html[data-theme="light"] .ui-modal-scroll::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
 }
 
 html[data-theme="light"] .icon-btn,
@@ -8071,37 +8000,9 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
   margin-top: var(--space-1);
   align-items: end;
 }
-.cleanup-run-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-@media (max-width: 640px) {
-  .cleanup-run-actions form,
-  .cleanup-run-actions .btn {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-}
 
-/* Nested reseller subscription extras — same vertical rhythm as .form-stack
-   so the packs “افزودن” row is not flush against نقش پاسارگارد below. */
-#reseller-subscription-extras,
-#edit-subscription-extras {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-}
-#reseller-subscription-extras > .ui-switch-section,
-#edit-subscription-extras > .ui-switch-section {
-  margin: 0;
-}
-#reseller-subscription-extras > .ui-switch-list,
-#edit-subscription-extras > .ui-switch-list {
-  margin: 0;
-}
+/* The folds of a subscription plan stand as far apart as the folds around them. */
+#reseller-subscription-extras { display: flex; flex-direction: column; gap: var(--sec-gap); }
 
 /* Reseller / user plan pack editors — one-line stairs, pay-dest add row. */
 .extra-packs-editor {
@@ -8295,24 +8196,24 @@ td.cell-wrap { white-space: normal; }
 /* Plans grouped by category (plans page). Each group heading is a thin band in the colour of the category's bot
    button, edge to edge, so it never reads as a plan row; its order is the order of the buttons in the bot. The id
    outweighs the phone list rules that centre a full-width cell and grid every row. */
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone] { --plan-cat-tone: var(--muted-fg); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="primary"] { --plan-cat-tone: var(--info); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="success"] { --plan-cat-tone: var(--ok); }
-:is(#plan-category-board > tr, .plan-cat-chips > button)[data-tone="danger"] { --plan-cat-tone: var(--destructive); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, #child-category-board > tr, .plan-cat-chips > button)[data-tone] { --plan-cat-tone: var(--muted-fg); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, #child-category-board > tr, .plan-cat-chips > button)[data-tone="primary"] { --plan-cat-tone: var(--info); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, #child-category-board > tr, .plan-cat-chips > button)[data-tone="success"] { --plan-cat-tone: var(--ok); }
+:is(#plan-category-board > tr, #reseller-category-board > tr, #child-category-board > tr, .plan-cat-chips > button)[data-tone="danger"] { --plan-cat-tone: var(--destructive); }
 /* A list of categories: the name of each stands above a card of its plans, and the rows between two names are one card. */
-#plan-category-board { border-radius: 0; background: none; }
-#plan-category-board > tr:not(.plan-cat-head, .plan-cat-add) { background: var(--bg-card); }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add) > td { padding: 0; border: 0; text-align: right; white-space: normal; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) { border-radius: 0; background: none; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:not(.plan-cat-head, .plan-cat-add) { background: var(--bg-card); }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:is(.plan-cat-head, .plan-cat-add) > td { padding: 0; border: 0; text-align: right; white-space: normal; }
 .plan-cat-cell { padding: var(--space-2_5) 0 var(--space-1); }
-#plan-category-board > tr.plan-cat-head:first-child .plan-cat-cell { padding-top: 0; }
-#plan-category-board > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr.plan-cat-head:first-child .plan-cat-cell { padding-top: 0; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr.plan-cat-add .plan-cat-cell { padding: var(--space-2) 0 0; }
 .plan-cat-head-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-sm-h); padding-inline: var(--card-pad) 0; }
 .plan-cat-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: var(--plan-cat-tone); }
 .plan-cat-name { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 500; }
 .plan-cat-actions { margin-inline-start: auto; display: flex; }
 /* The heading menu is always the round «⋯», on desktop too, whatever width the table has. */
-#plan-category-board .plan-cat-actions .row-actions-toggle--label { display: none; }
-#plan-category-board .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) .plan-cat-actions .row-actions-toggle--label { display: none; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) .plan-cat-actions .row-actions-toggle--icon { display: inline-flex; }
 .plan-cat-note { margin: var(--space-0) 0 0; padding-inline: var(--card-pad); font-size: var(--fs-2); color: var(--muted-fg); }
 .plan-cat-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1_5); }
 .plan-cat-add-btn {
@@ -8333,19 +8234,19 @@ td.cell-wrap { white-space: normal; }
   cursor: pointer;
 }
 .plan-cat-add-btn .ico { width: 16px; height: 16px; }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add) { display: block; padding: 0; }
-#plan-category-board > tr:is(:first-child, .plan-cat-head + tr, .plan-cat-add + tr) { border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
-#plan-category-board > tr:is(:last-child, :has(+ :is(.plan-cat-head, .plan-cat-add))) { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); }
-#plan-category-board > tr:is(.plan-cat-head, .plan-cat-add, .plan-cat-head + tr, .plan-cat-add + tr)::before { content: none; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:is(.plan-cat-head, .plan-cat-add) { display: block; padding: 0; }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:is(:first-child, .plan-cat-head + tr, .plan-cat-add + tr) { border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:is(:last-child, :has(+ :is(.plan-cat-head, .plan-cat-add))) { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); }
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr:is(.plan-cat-head, .plan-cat-add, .plan-cat-head + tr, .plan-cat-add + tr)::before { content: none; }
 
 /* Back from saving a category, its group lights up once in its own colour and fades (opacity only). */
 .plan-cat-head-row { position: relative; }
 /* Landing on a group from its anchor leaves room for the floating header and the bottom bar. */
-#plan-category-board > tr.plan-cat-head {
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr.plan-cat-head {
   scroll-margin-top: calc(var(--hdr-top) + var(--dock-h) + var(--section-gap));
   scroll-margin-bottom: calc(var(--dock-h) + var(--section-gap));
 }
-#plan-category-board > tr.plan-cat-head.is-arrived .plan-cat-head-row::after {
+:is(#plan-category-board, #reseller-category-board, #child-category-board) > tr.plan-cat-head.is-arrived .plan-cat-head-row::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -8359,7 +8260,7 @@ td.cell-wrap { white-space: normal; }
   to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #plan-category-board > tr.plan-cat-head.is-arrived .plan-cat-head-row::after { animation-duration: 1ms; }
+  :is(#plan-category-board, #reseller-category-board, #child-category-board) > tr.plan-cat-head.is-arrived .plan-cat-head-row::after { animation-duration: 1ms; }
 }
 /* Category chips under the plan name: names vary in length, so three across (two on a phone), each cut with an
    ellipsis and named in full by its title. */
@@ -8396,6 +8297,9 @@ td.cell-wrap { white-space: normal; }
 .plan-cat-new-error { flex-basis: 100%; color: var(--destructive-fg); }
 @media (max-width: 480px) {
   .ds .ds-chips.plan-cat-chips { --ds-chip-cols: 2; }
+  /* No room for all three on one line: the name takes its own, the colour and «+» share the next. */
+  .plan-cat-new:has(.plan-cat-new-color) input { flex-basis: 100%; }
+  .plan-cat-new-color { flex: 1 1 0; width: auto; }
 }
 
 /* «کپی شد» is always the success green, whatever the copy control looks like at rest (a token, a link, a button). */

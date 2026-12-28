@@ -6,8 +6,8 @@ const vm = require("node:vm");
 const { webcrypto } = require("node:crypto");
 
 const STATIC = path.join(__dirname, "../app/web/static");
-const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "wheel-face.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
-  "miniapp/staff-people.js", "miniapp/staff-money.js", "miniapp/staff-office.js", "miniapp/staff-store.js",
+const SCRIPTS = ["catalog_price.js", "miniapp/core.js", "miniapp/rows.js", "wheel-face.js", "bank-names.js", "miniapp/render.js", "miniapp/home.js", "miniapp/staff.js",
+  "miniapp/staff-people.js", "miniapp/staff-money.js", "miniapp/staff-office.js", "miniapp/staff-children.js", "miniapp/staff-child-plans.js", "miniapp/staff-child-requests.js", "miniapp/staff-store.js",
   "miniapp/staff-store-desk.js", "miniapp/staff-desk.js",
   "miniapp/onboarding.js", "miniapp/pull.js", "miniapp/app.js"];
 
@@ -127,9 +127,10 @@ const STAFF_NAV = [
 ];
 
 /** The staff desk's payload: ``pending`` receipts and ``tickets`` wait, the web panel has one page for each area. */
-function staffDesk({ pending = 0, tickets = 0, label = "پرداخت‌ها" } = {}) {
+function staffDesk({ pending = 0, delivery = 0, tickets = 0, label = "پرداخت‌ها" } = {}) {
   const work = [
     { key: "pending", count: pending, title: "رسید در انتظار", detail: "تأیید یا رد پرداخت‌ها", path: "/finance?tab=waiting", tone: "warn" },
+    { key: "delivery", count: delivery, title: "تحویل ناموفق", detail: "", path: "/finance?tab=delivery", tone: "err" },
     { key: "tickets", count: tickets, title: "تیکت باز", detail: "پشتیبانی کاربران", path: "/tickets", tone: "info" },
   ].filter((row) => row.count > 0);
   const page = (id, path) => [{ id, label, path }];

@@ -8,16 +8,21 @@ shows a page the role may not open.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.services.settings_tab_groups import SettingsTab, SettingsTabGroup
 from app.services.users import PANEL_SETTINGS_TABS
 
 # ``/settings?tab=system`` is the list of the system settings area; the pages keep their own keys.
 SYSTEM_LIST_TAB = "system"
-SECURITY_TAB = SettingsTab("security", "امنیت", "/security")
 PROXY_TAB = SettingsTab("proxy", "پروکسی خروجی", "/settings/proxy")
+UPDATE_TAB = SettingsTab("update", "آپدیت", "/settings?tab=update")
 ASSISTANT_TAB = SettingsTab("assistant", "دستیار هوشمند", "/settings/assistant")
+# «رمز و امنیت» of every signed-in person: a row of «پنل من», named the same everywhere.
+SECURITY_LABEL = "رمز و امنیت"
+SECURITY_HREF = "/security"
+# Pages of the owner that stand on the «تنظیمات» list itself, not inside the system settings.
+OWN_TABS = (UPDATE_TAB, ASSISTANT_TAB)
 
 # One line per settings page: what you change there, in the words of its own fields.
 TAB_DESCRIPTIONS: dict[str, str] = {
@@ -85,7 +90,6 @@ SYSTEM_DESCRIPTIONS: dict[str, str] = {
     "ssl": "دامنه و گواهی پنل و مینی‌اپ",
     "bot": "توکن ربات و اتصال پاسارگارد",
     "update": "نسخهٔ نصب‌شده و به‌روزرسانی پنل",
-    "security": "هویت ادمین وب و تلگرام، نام کاربری و رمز",
     "proxy": "تلگرام، پاسارگارد و درگاه‌ها",
     "assistant": "مدل هوش مصنوعی و مصرف ماه",
 }
@@ -96,7 +100,6 @@ SYSTEM_ICONS: dict[str, str] = {
     "ssl": "globe",
     "bot": "connection",
     "update": "refresh",
-    "security": "shield",
     "proxy": "nodes",
     "assistant": "spark",
 }
@@ -110,6 +113,8 @@ class HubRow:
     icon: str
     # A short state at the end of the row («۳ روشن»); empty shows none.
     value: str = ""
+    # The state is news worth opening the page for, so its word has the brand's colour.
+    is_new: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,9 +173,25 @@ def settings_place(groups: tuple[SettingsTabGroup, ...], active: str) -> Setting
 
 
 def system_settings_groups(active: str = "") -> tuple[SettingsTabGroup, ...]:
-    """The system settings area as one untitled group: the web panel's own pages and security."""
-    tabs = (*(SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS), ASSISTANT_TAB, PROXY_TAB, SECURITY_TAB)
+    """The system settings area as one untitled group: the web panel's own pages and the proxy, without ``OWN_TABS``."""
+    pages = (SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS if key != UPDATE_TAB.key)
+    tabs = (*pages, PROXY_TAB)
     return (SettingsTabGroup(key="system", label="", tabs=tabs, is_active=any(tab.shows(active) for tab in tabs)),)
+
+
+def own_row(tab: SettingsTab) -> HubRow:
+    """The row of one of ``OWN_TABS`` on the «تنظیمات» list."""
+    return HubRow(tab.label, tab.href, SYSTEM_DESCRIPTIONS[tab.key], SYSTEM_ICONS[tab.key])
+
+
+def with_version(sections: tuple[HubSection, ...], version: str, *, is_new: bool) -> tuple[HubSection, ...]:
+    """The same list with the installed version beside «آپدیت», or the word that a newer one is out."""
+    def dressed(row: HubRow) -> HubRow:
+        if row.href != UPDATE_TAB.href:
+            return row
+        return replace(row, value="نسخهٔ تازه" if is_new else version, is_new=is_new)
+
+    return tuple(replace(section, rows=tuple(dressed(row) for row in section.rows)) for section in sections)
 
 
 def system_hub_sections() -> tuple[HubSection, ...]:

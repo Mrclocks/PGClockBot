@@ -19,6 +19,7 @@ from app.bot.nav_input import CancelEntry, ask_text, register_cancel_code
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
+from app.services.button_styles import resolve_category_button_style
 from app.services.formatting import format_message, format_toman
 from app.services.loyalty import list_available_discounts
 from app.services.plan_categories import shop_category_map
@@ -41,7 +42,7 @@ from app.services.wallet import get_wallet_balance
 
 router = Router(name="service_reservation")
 
-TITLE = "📌 رزرو بسته"
+TITLE = "📌 رزرو پلن"
 EXPLAIN = (
     "سرویس: <code>{name}</code>\n\n"
     "پلنی را انتخاب کنید که بعد از تمام شدن حجم یا زمان این سرویس، یک بار خودکار فعال شود. "
@@ -83,11 +84,12 @@ def _ids(data: str | None, count: int) -> list[int]:
     return [int(p) for p in parts]
 
 
-def _plan_button(service_id: int, choice: ReservationChoice) -> list[InlineKeyboardButton]:
+def _plan_button(service_id: int, choice: ReservationChoice, ui: dict, categories: dict) -> list[InlineKeyboardButton]:
     mark = OTHER_CATEGORY_MARK if choice.other_category else ""
     return [InlineKeyboardButton(
         text=f"{mark}{choice.name} — {format_toman(choice.price)}",
         callback_data=f"svc:rsvq:{service_id}:{choice.plan_id}",
+        style=kb.plan_color(ui, choice, categories),
     )]
 
 
@@ -129,15 +131,17 @@ async def _choose_view(
     if not screen.choices:
         return f"{body}\n\n{NO_PLANS}", [_back(sid, ui)]
     used = _categories_used(screen.choices)
-    if len(used) <= 1:
-        return body, [*(_plan_button(sid, c) for c in screen.choices), _back(sid, ui)]
     categories = await shop_category_map(session)
+    if len(used) <= 1:
+        return body, [*(_plan_button(sid, c, ui, categories) for c in screen.choices), _back(sid, ui)]
     rows = []
     for category_id in used:
         category = categories.get(category_id) if category_id is not None else None
         label = kb._category_button_label(category) if category is not None else UNCATEGORIZED_LABEL
         code = UNCATEGORIZED if category_id is None else str(category_id)
-        rows.append([InlineKeyboardButton(text=label, callback_data=f"svc:rsvc:{sid}:{code}")])
+        rows.append([InlineKeyboardButton(
+            text=label, callback_data=f"svc:rsvc:{sid}:{code}", style=resolve_category_button_style(ui, category)
+        )])
     return f"{body}\n\nابتدا دسته را انتخاب کنید. {OTHER_CATEGORY_MARK}یعنی دستهٔ دیگری غیر از دستهٔ این سرویس.", [*rows, _back(sid, ui)]
 
 
@@ -181,7 +185,8 @@ async def reservation_category(callback: CallbackQuery, session: AsyncSession, d
         await callback.answer(feedback.NO_PLANS_IN_CATEGORY, show_alert=True)
         return
     await callback.answer()
-    rows = [*(_plan_button(service_id, c) for c in plans), _back(service_id, ui, f"svc:rsv:{service_id}")]
+    categories = await shop_category_map(session)
+    rows = [*(_plan_button(service_id, c, ui, categories) for c in plans), _back(service_id, ui, f"svc:rsv:{service_id}")]
     await _edit(callback, EXPLAIN.format(name=html.escape(screen.service_name)), rows)
 
 

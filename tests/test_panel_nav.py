@@ -59,8 +59,8 @@ class SidebarPerRoleTests(unittest.TestCase):
         sections = build_sidebar(RESELLER, path="/home")
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
-        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
-        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
+        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "رمز و امنیت", "گزارش کارکنان"])
+        self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "زیرمجموعه‌ها"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
             self.assertNotIn(owner_only, nav["system"] + nav["shop"])
@@ -83,13 +83,13 @@ class SidebarPerRoleTests(unittest.TestCase):
 
     def test_missing_permission_hides_the_item(self) -> None:
         nav = labels(viewer("reseller", perms=("dashboard",)))
-        for hidden in ("مالی", "پلن‌ها", "پشتیبانی", "تنظیمات فروشگاه", "نمایندگان من", "بازاریابی"):
+        for hidden in ("مالی", "پلن‌ها", "پشتیبانی", "تنظیمات فروشگاه", "زیرمجموعه‌ها", "بازاریابی"):
             self.assertNotIn(hidden, nav["shop"])
 
     def test_pasarguard_staff_sees_only_granted_pages(self) -> None:
         nav = labels(PG_STAFF)
         self.assertNotIn("shop", nav)
-        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "حساب و امنیت", "پشتیبانی"])
+        self.assertEqual(nav["system"], ["خانه", "مرکز اقدام", "رمز و امنیت", "پشتیبانی"])
         self.assertEqual(nav["pg"], ["کاربران", "هاست‌ها"])
 
     def test_no_item_appears_twice_for_any_role(self) -> None:

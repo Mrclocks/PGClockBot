@@ -16,6 +16,8 @@ from app.jobs import scheduler as jobs
 
 OPERATIONS = {
     "billing_tick",
+    # Tells usage representatives when their price changed; opens its own bots.
+    "payg_rate_notices",
     # Closes last month's credit statements and applies the overdue ladder; needs no running bot.
     "credit_cycle",
     # Credits cashback whose hold has passed; needs no running bot.
@@ -51,7 +53,7 @@ OPERATIONS = {
     "admin_subscription_cleanup",
     # Turns held customers and shops off on the panel, and back on at release; needs no running bot.
     "account_holds",
-    "representative_families",
+    "representative_families", "representative_roles",
     # Turns single held services off on the panel, and back on at release; needs no running bot.
     "service_holds",
     # Queues the warnings before an expired service is deleted; needs no running bot.

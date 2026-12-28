@@ -15,10 +15,10 @@
 
   /* ---------- the page ---------- */
 
-  /** The words beside «وضعیت اتصال»: only a node in trouble is written. */
+  /** The words beside «نودها»: only a node in trouble is written. */
   function nodesWords(nodes) {
     if (!nodes) return {};
-    if (nodes.down) return { value: `${num(nodes.down)} نود قطع`, valueTone: "danger" };
+    if (nodes.down) return { value: `${num(nodes.down)} نود خطا`, valueTone: "danger" };
     return nodes.waiting ? { value: `${num(nodes.waiting)} در حال اتصال`, valueTone: "warn" } : {};
   }
 
@@ -30,28 +30,38 @@
     return listHtml(title, items.map((s) => rows.switchRowHtml({ id: `switch-${s.code}`, title: s.label, on: s.on, action: "staff-switch", attrs: { code: s.code } })));
   }
 
-  /** ``nodes``: the panel's nodes once they are read; the page never waits for them. */
-  function storeHtml(store, nodes) {
-    const { counts, switches } = store;
+  /** The state at a row's end, in the panel's words. */
+  function onWord(count) {
+    return count ? `${num(count)} روشن` : "خاموش";
+  }
+
+  /** The panel's own groups and order of «فروشگاه». */
+  function storeHtml({ counts, broadcast }) {
     const has = (key) => Object.prototype.hasOwnProperty.call(counts, key);
-    const html = listHtml("فروش", [
-      has("plans") && pageRow("پلن‌ها", "plans", "plans", { value: num(counts.plans) }),
-      has("discounts") && pageRow("تخفیف‌ها", "tag", "discounts", { value: counts.discounts ? `${num(counts.discounts)} فعال` : "" }),
-      has("gifts") && pageRow("کد هدیه", "gift", "gifts", { value: num(counts.gifts) }),
-    ]) + listHtml("ارتباط", [
-      store.broadcast && pageRow("پیام گروهی", "megaphone", "broadcasts"),
-      store.nodes && pageRow("وضعیت اتصال", "activity", "nodes", nodesWords(nodes)),
-    ]) + switchesHtml("کلیدهای سریع", switches.filter((s) => s.group !== "payment"))
-      + switchesHtml("روش‌های پرداخت", switches.filter((s) => s.group === "payment"));
-    return html || R.emptyHtml("بخشی از فروشگاه برای شما باز نیست.");
+    const html = listHtml("چیزی که می‌فروشید", [
+      has("plans") && pageRow("پلن‌ها", "plans", "plans", { value: onWord(counts.plans) }),
+      has("child_plans") && rowHtml({ title: "پلن زیرمجموعه", tile: "users", action: "staff-child-plans", value: onWord(counts.child_plans) }),
+    ]) + listHtml("پیام و تخفیف", [
+      broadcast && pageRow("پیام گروهی", "megaphone", "broadcasts"),
+      has("discounts") && pageRow("تخفیف‌ها", "discounts", "discounts", { value: onWord(counts.discounts) }),
+      has("gifts") && pageRow("کد هدیه", "gift", "gifts", { value: onWord(counts.gifts) }),
+    ]);
+    return html || R.emptyHtml("lock", "بخشی از فروشگاه برای شما باز نیست.");
+  }
+
+  /** What «تنظیمات» changes here. ``nodes``: the panel's nodes once they are read; the page never waits for them. */
+  function settingsHtml(store, nodes) {
+    return switchesHtml("کلیدهای سریع", store.switches.filter((s) => s.group !== "payment"))
+      + switchesHtml("روش‌های پرداخت", store.switches.filter((s) => s.group === "payment"))
+      + listHtml("سرور", [store.nodes && pageRow("نودها", "nodes", "nodes", nodesWords(nodes))]);
   }
 
   /* ---------- plans ---------- */
 
   function planRow(plan) {
     return rowHtml({
-      title: plan.name, dir: "auto", sub: P.planSizeText(plan), valueHtml: plan.is_trial ? "" : moneyHtml(plan.price),
-      word: plan.on ? (plan.is_trial ? "تست" : "") : "خاموش", action: "staff-plan", attrs: { id: Number(plan.id) || 0 },
+      title: plan.name, dir: "auto", sub: P.planSizeText(plan), value: plan.is_trial ? "رایگان" : core.money(plan.price),
+      word: plan.on ? "" : "خاموش", action: "staff-plan", attrs: { id: Number(plan.id) || 0 },
     });
   }
 
@@ -59,8 +69,8 @@
   function plansHtml(items) {
     const groups = new Map();
     items.forEach((plan) => groups.set(plan.category, [...(groups.get(plan.category) || []), planRow(plan)]));
-    if (groups.size < 2 && groups.has("")) return listHtml("", groups.get(""), "پلن‌ها");
-    return Array.from(groups, ([name, list]) => listHtml(name || "بدون دسته", list)).join("");
+    if (groups.size < 2 && groups.has("")) return listHtml(`${num(items.length)} پلن`, groups.get(""), "پلن‌ها");
+    return Array.from(groups, ([name, list]) => listHtml(name || "بیرون از دسته‌ها", list)).join("");
   }
 
   function onOffHtml(action, id, on, words) {
@@ -94,18 +104,18 @@
   /* ---------- gift codes ---------- */
 
   function codeValueHtml(code) {
-    return code.kind === "wallet" ? moneyHtml(code.amount) : `<bdi>${num(code.percent)}٪</bdi>`;
+    return code.kind === "wallet" ? moneyHtml(code.amount) : `<bdi>${num(code.percent)}٪</bdi> تخفیف`;
   }
 
   function usedText(code) {
-    return code.max_uses ? `${num(code.used)} از ${num(code.max_uses)} استفاده` : `${num(code.used)} استفاده`;
+    return code.max_uses ? `${num(code.used)} از ${num(code.max_uses)} بار` : `${num(code.used)} بار مصرف`;
   }
 
   const stateTone = (state) => (state === "منقضی" || state === "تمام‌شده" ? "warn" : "");
 
   function codesHtml(items) {
-    return listHtml("", items.map((c) => rowHtml({
-      title: c.code, dir: "ltr", sub: sentence(c.kind === "wallet" ? "شارژ کیف پول" : "تخفیف خرید", usedText(c)), valueHtml: codeValueHtml(c),
+    return listHtml(`${num(items.length)} کد`, items.map((c) => rowHtml({
+      title: c.code, dir: "ltr", sub: sentence(c.kind === "wallet" ? "شارژ کیف پول" : "تخفیف خرید", usedText(c)), valueHtml: c.kind === "wallet" ? esc(core.money(c.amount)) : codeValueHtml(c),
       word: c.state, wordTone: stateTone(c.state), action: "staff-code", attrs: { id: Number(c.id) || 0 },
     })), "کدها");
   }
@@ -116,7 +126,7 @@
       rowHtml({ title: "نوع", value: code.kind === "wallet" ? "شارژ کیف پول" : "تخفیف خرید", fact: true }),
       rowHtml({ title: code.kind === "wallet" ? "مبلغ" : "درصد", valueHtml: codeValueHtml(code), fact: true }),
       code.cap && rowHtml({ title: "سقف تخفیف", valueHtml: moneyHtml(code.cap), fact: true }),
-      rowHtml({ title: "استفاده", value: usedText(code).replace(" استفاده", ""), fact: true }),
+      rowHtml({ title: "استفاده", value: usedText(code), fact: true }),
       code.per_user && rowHtml({ title: "برای هر نفر", value: `${num(code.per_user)} بار`, fact: true }),
       rowHtml({ title: "پایان", value: code.ends_at ? core.formatMoment(code.ends_at) : "ندارد", fact: true }),
       code.limited && rowHtml({ title: "شرط خرید", value: "دارد", fact: true }),
@@ -152,11 +162,10 @@
   }
 
   function discountsHtml(items) {
-    const row = (d) => rowHtml({
-      title: d.title, dir: "auto", sub: sentence(d.scope, d.on && d.ends_at ? `تا ${endText(d)}` : ""), valueHtml: reductionHtml(d), action: "staff-discount", attrs: { id: Number(d.id) || 0 },
-    });
-    const ended = items.filter((d) => !d.on);
-    return listHtml(ended.length ? "فعال" : "", items.filter((d) => d.on).map(row), "تخفیف‌های فعال") + listHtml("تمام‌شده", ended.map(row));
+    return listHtml(`${num(items.length)} تغییر قیمت`, items.map((d) => rowHtml({
+      title: d.title, dir: "auto", sub: sentence(d.scope, d.ends_at ? `تا ${endText(d)}` : "دائمی"), valueHtml: d.kind === "percent" ? reductionHtml(d) : esc(core.money(d.value)), word: d.on ? "" : "خاموش",
+      action: "staff-discount", attrs: { id: Number(d.id) || 0 },
+    })), "تخفیف‌ها");
   }
 
   function discountHtml(d) {
@@ -211,10 +220,17 @@
 
   /* ---------- group messages ---------- */
 
+  /** What is unusual about a message: it waits, it stopped, or some never got it. */
+  function broadcastState(b) {
+    if (b.active && b.send_after && Date.parse(b.send_after) > Date.now()) return { word: "زمان‌بندی‌شده", wordTone: "warn" };
+    if (b.tone) return { word: b.status, wordTone: b.tone };
+    return b.failed > 0 ? { word: `${num(b.failed)} ناموفق`, wordTone: "danger" } : {};
+  }
+
   function broadcastsHtml(items) {
-    return listHtml("پیام‌های قبلی", items.map((b) => rowHtml({
-      title: b.text || "بدون متن", dir: "auto", sub: sentence(core.formatDateTime(b.created_at), b.audience),
-      value: b.active || b.tone ? "" : `${num(b.sent)} نفر`, word: b.active || b.tone ? b.status : "", wordTone: b.active ? "ok" : b.tone,
+    return listHtml(`${num(items.length)} پیام`, items.map((b) => rowHtml({
+      title: b.text || "بدون متن", dir: "auto", sub: sentence(b.audience, core.formatDateTime(b.created_at)),
+      valueHtml: `<bdi dir="ltr">${num(b.sent)}/${num(b.total)}</bdi>`, ...broadcastState(b),
       action: "staff-broadcast", attrs: { id: Number(b.id) || 0 },
     })));
   }
@@ -223,7 +239,7 @@
     return `<p class="receipt-text" dir="auto">${esc(b.text || "بدون متن")}</p>` + listHtml("", [
       rowHtml({ title: "گیرنده‌ها", valueHtml: `<bdi dir="auto">${esc(b.audience)}</bdi>`, fact: true }),
       rowHtml({ title: "فرستاده شد", value: `${num(b.sent)} از ${num(b.total)} نفر`, fact: true }),
-      b.failed > 0 && rowHtml({ title: "نرسید", value: `${num(b.failed)} نفر`, valueTone: "warn", fact: true }),
+      b.failed > 0 && rowHtml({ title: "نرسید", value: `${num(b.failed)} نفر`, valueTone: "danger", fact: true }),
       rowHtml({ title: "زمان", value: core.formatMoment(b.send_after || b.created_at), fact: true }),
       rowHtml({ title: "وضعیت", word: b.status, wordTone: b.tone || "ok", fact: true }),
     ], "مشخصات پیام") + (b.active ? `<div class="btn-row">${P.buttonHtml("staff-broadcast-stop", b.id, "cancel", "توقف ارسال", "is-soft-danger")}</div>` : "");
@@ -249,8 +265,8 @@
   /* ---------- nodes ---------- */
 
   function nodesHtml(page) {
-    return listHtml("", page.items.map((n) => rowHtml({
-      title: n.name, dir: "auto", word: n.kind === "ok" ? "" : n.state, wordTone: n.tone, action: "staff-node", attrs: { id: Number(n.id) || 0 },
+    return listHtml(`${num(page.items.length)} نود`, page.items.map((n) => rowHtml({
+      title: n.name, dir: "auto", subHtml: n.address ? `<bdi dir="ltr">${esc(n.address)}</bdi>` : "", word: n.kind === "ok" ? "" : n.state, wordTone: n.tone, action: "staff-node", attrs: { id: Number(n.id) || 0 },
     })), "نودها");
   }
 
@@ -263,7 +279,7 @@
   }
 
   root.PGMini.store = Object.freeze({
-    storeHtml, plansHtml, planHtml, planFormHtml, codesHtml, codeHtml, codeFormHtml, discountsHtml, discountHtml, discountFormHtml, targetLabel, targetsHtml,
+    storeHtml, settingsHtml, plansHtml, planHtml, planFormHtml, codesHtml, codeHtml, codeFormHtml, discountsHtml, discountHtml, discountFormHtml, targetLabel, targetsHtml,
     broadcastsHtml, broadcastHtml, broadcastFormHtml, audienceHtml, segmentsHtml, nodesHtml, nodeHtml,
   });
 })(typeof window === "object" ? window : globalThis);

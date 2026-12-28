@@ -14,9 +14,11 @@ from app.bot import admin_menu
 from app.bot.admin_menu_entries import SupportExtras
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_menu_nav, admin_settings, nav_hubs, reply_nav
+from app.bot.handlers.settings_labels import resolve_sub, sub_back
 from app.bot.nav_inline import (
     admin_backup_hub_keyboard,
     admin_broadcast_hub_keyboard,
+    admin_loyalty_manage_hub_keyboard,
     admin_marketing_hub_keyboard,
     admin_plans_audience_hub_keyboard,
     admin_resellers_hub_keyboard,
@@ -26,10 +28,11 @@ from app.bot.nav_inline import (
 )
 from app.bot.pg_hub import FULL_ACCESS, pg_hub_keyboard
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
-from app.bot.settings_groups import GROUPS, back_from_section
+from app.bot.settings_groups import GROUPS, back_from_door, back_from_section
 from app.services.admin_counters import PendingCounts, platform_pending_counts
 from app.services.admin_home_summary import PAYMENTS_OFF_LINE, admin_home_lines, payments_blocked, today_line
 from app.services.menu_appearance import customized_appearance_count, customized_appearance_line
+from app.services.menu_rows import serialize_layout, setting_key
 from app.services.quick_switches import PAYMENT_METHOD_KEYS
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
@@ -74,8 +77,8 @@ class HomeKeyboardTests(unittest.TestCase):
         rows = _rows(admin_menu.admin_home_keyboard(_ui()))
         self.assertEqual(rows[0], HOME_TOOLS)
         self.assertEqual(rows[1:5], [DOORS[i : i + 2] for i in range(0, 8, 2)])
-        # PasarGuard is the last button and has its row to itself.
-        self.assertEqual(rows[5:], [["nv:adm:pg"], ["menu:home"]])
+        # The action center and PasarGuard close the home.
+        self.assertEqual(rows[5:], [["inb:l", "nv:adm:pg"], ["menu:home"]])
 
     def test_open_work_comes_first_and_only_while_there_is_some(self) -> None:
         quiet = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts()))
@@ -141,12 +144,14 @@ class ScreenParentTests(unittest.TestCase):
         for group in GROUPS:
             self.assertIn(group.callback, hub)
             shown += _callbacks(admin_settings_group_keyboard(group, ui))
+        shown += _callbacks(admin_resellers_hub_keyboard(ui))
         for sec_id in admin_settings.HUB_ORDER:
             target = "adm:st:look" if sec_id == "menu" else f"adm:st:sec:{sec_id}"
             self.assertEqual(shown.count(target), 1, sec_id)
-        for door in ("ed:a:h", "nv:adm:pg", "nv:adm:backup", "qlk:v"):
+        for door in ("ed:a:h", "nv:adm:backup", "scl:h", "opg:h", "ssr:l:0", "srv:h", "qlk:v"):
             self.assertEqual(shown.count(door), 1, door)
-        self.assertNotIn("cmd:h", shown)
+        for elsewhere in ("cmd:h", "nv:adm:pg"):
+            self.assertNotIn(elsewhere, shown)
 
     def test_the_settings_menu_has_five_subjects(self) -> None:
         hub = _callbacks(admin_settings_hub_keyboard(_ui()))
@@ -156,6 +161,43 @@ class ScreenParentTests(unittest.TestCase):
         self.assertEqual(back_from_section("pay"), "adm:st:grp:sale")
         self.assertEqual(back_from_section("support"), "adm:st:grp:customer")
         self.assertEqual(back_from_section("notify"), "nv:adm:settings")
+
+    def test_a_setting_of_one_menu_returns_to_that_menu(self) -> None:
+        self.assertEqual(back_from_section("resellers"), "nv:adm:resellers")
+        self.assertEqual(back_from_section("loyalty"), "nv:adm:marketing")
+        self.assertEqual(sub_back("adm", "loyalty", "invite"), "nv:adm:marketing")
+        self.assertEqual(sub_back("adm", "loyalty", "wheel"), "nv:adm:loy:settings")
+        # A shop keeps «باشگاه و دعوت» in its own settings.
+        self.assertEqual(sub_back("res", "loyalty", "invite"), "res:st:sec:loyalty")
+
+    def test_the_upkeep_screens_return_to_the_system_settings(self) -> None:
+        for door in ("nv:adm:backup", "scl:h", "opg:h", "ssr:l:0", "srv:h"):
+            self.assertEqual(back_from_door(door), "adm:st:grp:system")
+        self.assertEqual(back_from_door("qlk:v"), "adm:st:grp:customer")
+
+    def test_the_discount_code_switch_is_a_payment_setting(self) -> None:
+        old_button = resolve_sub(admin_settings.SECTIONS, "loyalty", "discount")
+        self.assertEqual((old_button[0], old_button[1][2][0][0]), ("pay", "pay_discount_enabled"))
+
+    def test_a_layout_saved_before_the_change_keeps_its_order_and_gains_the_new_buttons(self) -> None:
+        saved = [["nv:adm:reports", "nv:adm:users"], ["nv:adm:pg"]]
+        home = _callbacks(admin_menu.admin_home_keyboard(_ui(**{setting_key("a.home"): serialize_layout(saved)})))
+        self.assertLess(home.index("nv:adm:reports"), home.index("nv:adm:users"))
+        self.assertEqual(sorted(home), sorted(_callbacks(admin_menu.admin_home_keyboard(_ui()))))
+        # The system group no longer holds PasarGuard and gained the upkeep screens.
+        ui = _ui(**{setting_key("a.settings.system"): serialize_layout([["qlk:v", "nv:adm:pg"], ["nv:adm:backup"]])})
+        system = _callbacks(admin_settings_group_keyboard(GROUPS[-1], ui))
+        self.assertEqual(sorted(system), sorted(["nv:adm:backup", "scl:h", "opg:h", "ssr:l:0", "srv:h", "nv:adm:settings"]))
+
+    def test_the_invite_text_is_edited_in_one_place(self) -> None:
+        ui = _ui()
+        self.assertIn("adm:st:sub:loyalty:invite", _callbacks(admin_marketing_hub_keyboard(ui)))
+        self.assertNotIn("nv:adm:loy:reftext", _callbacks(admin_loyalty_manage_hub_keyboard(ui)))
+
+    def test_the_search_places_a_setting_under_the_menu_that_opens_it(self) -> None:
+        paths = {entry.target: entry.path for entry in admin_command_entries(_ui(), admin_settings.SECTIONS) if entry.target.startswith("adm:st:sub:")}
+        self.assertIn("نمایندگان › تنظیمات نمایندگان", paths["adm:st:sub:resellers:payg"])
+        self.assertNotIn("تنظیمات سریع", paths["adm:st:sub:resellers:payg"])
 
     def test_moved_leaves_sit_in_their_new_screens(self) -> None:
         ui = _ui()

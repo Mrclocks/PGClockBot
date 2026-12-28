@@ -179,7 +179,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         reports = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
         settings = [b.text for row in admin_settings_group_keyboard(GROUPS[-1], ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", reports)
-        self.assertIn("💾 بکاپ و نگهداری", settings)
+        self.assertIn("💾 بکاپ", settings)
 
 
 if __name__ == "__main__":

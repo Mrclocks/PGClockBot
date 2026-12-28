@@ -48,6 +48,7 @@ def _wheel_row(status: WheelStatus) -> dict:
         "block_reason": status.block_reason or "",
         "spin_cost": status.spin_cost,
         "free_spins_left": status.free_spins_left,
+        "free_spins_daily": status.free_spins_daily,
         "points": status.points_balance,
         "spins_today": status.spins_today,
         "daily_limit": status.daily_limit,
@@ -110,8 +111,6 @@ def register_miniapp_club_extras(app: FastAPI, *, get_db) -> None:
             "prizes": [p.label for p in pool[:PRIZE_LIST_LIMIT]],
             "segments": wheel_segments(pool),
         }
-        # Reading the status may create the customer's counters; a spin creates them for real.
-        await session.rollback()
         return _no_store(body)
 
     @app.post("/api/mini/club/wheel/spin")

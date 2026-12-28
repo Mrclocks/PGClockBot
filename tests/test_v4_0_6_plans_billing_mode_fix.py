@@ -29,7 +29,7 @@ class ResellerPlansTabRemovedTests(unittest.TestCase):
         self.assertIn("لیست", fn)
 
     def test_unified_plans_still_has_reseller_section(self):
-        html = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
+        html = (ROOT / "app/web/templates/_reseller_plan_board.html").read_text(encoding="utf-8")
         self.assertIn('id="reseller-plans"', html)
         self.assertIn("پلن‌های نمایندگان", html)
         self.assertIn("reseller_plans_err", html)

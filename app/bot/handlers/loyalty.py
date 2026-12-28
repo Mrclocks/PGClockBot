@@ -536,15 +536,15 @@ async def _build_wheel_hub_text(session: AsyncSession, db_user: BotUser) -> tupl
     pool = await list_active_pool(session, reseller_id=current_shop_reseller_id())
     lines = [
         kv_line("⭐", "امتیاز شما", to_fa_digits(status.points_balance)),
-        kv_line("🎟", "هزینه هر چرخش", f"{status.spin_cost} امتیاز" if status.spin_cost else "رایگان"),
-        kv_line("🎁", "چرخش رایگان باقی‌مانده", str(status.free_spins_left)),
+        kv_line("🎟", "هزینه هر چرخش", f"{to_fa_digits(status.spin_cost)} امتیاز" if status.spin_cost else "رایگان"),
+        kv_line("🎁", "چرخش رایگان باقی‌مانده", to_fa_digits(status.free_spins_left)),
     ]
     if status.daily_limit > 0:
         lines.append(
             kv_line(
                 "📅",
                 "چرخش امروز",
-                f"{status.spins_today} / {status.daily_limit}",
+                f"{to_fa_digits(status.spins_today)} از {to_fa_digits(status.daily_limit)}",
             )
         )
     if status.cooldown_remaining > 0:
@@ -1402,10 +1402,10 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
     if result.used_free_spin:
         lines.append(kv_line("🎟", "هزینه", "چرخش رایگان"))
     elif result.cost_points:
-        lines.append(kv_line("🎟", "هزینه", f"{result.cost_points} امتیاز"))
+        lines.append(kv_line("🎟", "هزینه", f"{to_fa_digits(result.cost_points)} امتیاز"))
     else:
         lines.append(kv_line("🎟", "هزینه", "رایگان"))
-    lines.append(kv_line("⭐", "امتیاز باقی‌مانده", str(await _points(session, db_user))))
+    lines.append(kv_line("⭐", "امتیاز باقی‌مانده", to_fa_digits(await _points(session, db_user))))
     if result.discount_code:
         lines.extend(
             [

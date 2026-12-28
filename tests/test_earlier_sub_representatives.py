@@ -137,7 +137,7 @@ class UntouchedTests(EarlierCase):
     async def test_the_list_shows_them_as_working(self) -> None:
         staff = await self.staff()
         async with self.Session() as session:
-            cards = await desk.list_children(session, staff)
+            cards = (await desk.children_page(session, staff, page=1)).cards
         self.assertEqual({c.username: (c.status[1], c.unsold_gb) for c in cards}, {"capped": ("فعال", 0), "free": ("فعال", 0)})
 
 

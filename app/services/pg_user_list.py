@@ -6,8 +6,8 @@ first page. Ownership is checked again on what comes back.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlencode
 
@@ -20,14 +20,21 @@ from app.services.list_query import (
     normalize_search_q,
 )
 from app.services.pasarguard import as_list, user_group_ids, user_subscription_url
-from app.services.pg_user_edit import days_prefill, volume_prefill
+from app.services.pg_user_edit import days_prefill, renewal_refusal, volume_prefill
+from app.services.pg_user_ending import ending_users
 from app.services.pg_user_scope import filter_pg_users_for_staff, is_full_pg_owner
-from app.services.pg_user_sort import DEFAULT_SORT, PG_USERS_PATH, get_sorted_users, parse_pg_user_sort
+from app.services.pg_user_sort import DEFAULT_SORT, PG_USERS_PATH, SORT_EXPIRY, get_sorted_users, parse_pg_user_sort
 
-# The tabs over the list, in the order they are shown.
+# The panel's own statuses, in the order they are shown.
 STATUS_TABS: tuple[str, ...] = ("active", "on_hold", "limited", "expired", "disabled")
+# The list also offers the active users whose time runs out within ``ENDING_DAYS``, which is no status of the panel.
+ENDING = "ending"
+LIST_FILTERS: dict[str, str] = {
+    "active": PG_USER_STATUS_FA["active"], ENDING: "رو به پایان", **{key: PG_USER_STATUS_FA[key] for key in STATUS_TABS[1:]},
+}
 ADMIN_NAME_MAX = 128
 MAX_GROUP_ID = 2**31 - 1
+IdsByName = Callable[[str], Awaitable[list[int]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +85,7 @@ def parse_pg_user_query(params: Mapping[str, str], staff: Mapping[str, Any]) -> 
     admin = str(params.get("admin") or "").strip()[:ADMIN_NAME_MAX]
     return PgUserQuery(
         q=str(params.get("q") or "").strip(),
-        status=status if status in STATUS_TABS else "",
+        status=status if status in LIST_FILTERS else "",
         group=group_id if 0 < group_id <= MAX_GROUP_ID else None,
         admin=admin if may_filter_by_admin(staff) else "",
         sort=parse_pg_user_sort(params.get("sort")),
@@ -87,14 +94,14 @@ def parse_pg_user_query(params: Mapping[str, str], staff: Mapping[str, Any]) -> 
 
 def status_tabs(query: PgUserQuery) -> list[dict[str, Any]]:
     """The «همه / فعال / …» tabs with their links; the other choices stay as they are."""
-    choices = [("", "همه"), *((key, PG_USER_STATUS_FA[key]) for key in STATUS_TABS)]
+    choices = [("", "همه"), *LIST_FILTERS.items()]
     return [{"label": label, "href": query.href(status=key), "active": key == query.status} for key, label in choices]
 
 
 def _panel_params(staff: Mapping[str, Any], query: PgUserQuery) -> dict[str, Any]:
     params: dict[str, Any] = {}
     if query.status:
-        params["status"] = query.status
+        params["status"] = "active" if query.status == ENDING else query.status
     if query.group:
         params["group"] = query.group
     if query.admin:
@@ -116,24 +123,39 @@ def _with_row_fields(user: dict[str, Any]) -> dict[str, Any]:
         "_edit_gb": volume_prefill(user),
         "_edit_days": days_prefill(user),
         "_group_ids": user_group_ids(user),
+        "_can_renew": not renewal_refusal(user),
     }
 
 
-async def _search(pg: Any, params: dict[str, Any], query: PgUserQuery) -> Any:
-    """The panel searches username and note; a number nobody has in either is also tried as a user id."""
+def _found_any(data: Any) -> bool:
+    """Whether the search matched somebody, also when the page asked for lies past the last one."""
+    return bool(as_list(data, "users") or (isinstance(data, dict) and extract_list_total(data)))
+
+
+async def _search(pg: Any, params: dict[str, Any], query: PgUserQuery, ids_by_name: IdsByName | None) -> Any:
+    """The panel searches username and note; what nobody has in either is also tried as a user id and a customer's name."""
     text = normalize_search_q(query.q)
     if not text:
         return await get_sorted_users(pg, params, query.sort)
     data = await get_sorted_users(pg, {**params, "search": text}, query.sort)
-    if text.isascii() and text.isdecimal() and len(text) < 10 and not as_list(data, "users"):
-        return await get_sorted_users(pg, {**params, "ids": [int(text)]}, query.sort)
+    if _found_any(data):
+        return data
+    if text.isascii() and text.isdecimal() and len(text) < 10:
+        data = await get_sorted_users(pg, {**params, "ids": [int(text)]}, query.sort)
+    if not _found_any(data) and ids_by_name is not None and (ids := await ids_by_name(text)):
+        data = await get_sorted_users(pg, {**params, "ids": ids}, query.sort)
     return data
 
 
-async def read_user_page(pg: Any, staff: Mapping[str, Any], query: PgUserQuery, page: int) -> PgUserPage:
+async def read_user_page(
+    pg: Any, staff: Mapping[str, Any], query: PgUserQuery, page: int, *, ids_by_name: IdsByName | None = None
+) -> PgUserPage:
+    """One page of the list; ``ids_by_name`` finds the panel users of the customers a searched name belongs to."""
+    if query.status == ENDING:
+        return await _read_ending_page(pg, staff, query, page, ids_by_name)
     size = DEFAULT_LIST_PAGE_SIZE
     params = {"offset": list_offset(page, size), "limit": size, **_panel_params(staff, query)}
-    data = await _search(pg, params, query)
+    data = await _search(pg, params, query, ids_by_name)
     fetched = as_list(data, "users")
     users = filter_pg_users_for_staff(fetched, staff)
     pager = build_list_pager(
@@ -141,6 +163,21 @@ async def read_user_page(pg: Any, staff: Mapping[str, Any], query: PgUserQuery, 
         total=extract_list_total(data) if isinstance(data, dict) else None, scoped_len=len(users),
     )
     return PgUserPage(users=[_with_row_fields(user) for user in users], pager=pager)
+
+
+async def _read_ending_page(
+    pg: Any, staff: Mapping[str, Any], query: PgUserQuery, page: int, ids_by_name: IdsByName | None
+) -> PgUserPage:
+    """One page of the users that end soon, the soonest first; the panel orders them but cannot cut them by date."""
+    by_end, chosen, size = replace(query, sort=SORT_EXPIRY), _panel_params(staff, query), DEFAULT_LIST_PAGE_SIZE
+
+    async def ask(**window: int) -> Any:
+        return await _search(pg, {**window, **chosen}, by_end, ids_by_name)
+
+    users = filter_pg_users_for_staff(await ending_users(ask), staff)
+    pager = build_list_pager(page=page, page_size=size, fetched=len(users), total=len(users))
+    start = list_offset(pager["page"], size)
+    return PgUserPage(users=[_with_row_fields(user) for user in users[start:start + size]], pager=pager)
 
 
 def empty_user_page(page: int) -> PgUserPage:

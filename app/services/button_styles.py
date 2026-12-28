@@ -36,9 +36,14 @@ STYLE_ALIASES: dict[str, str] = {
     "adm_plan_trial": "shop_kind_trial",
     # «دریافت تست» on the main keyboard takes the trial plan colour, like the home offer button.
     "trial": "shop_kind_trial",
+    # The customer's own panel sits where the buy button was, in its colour.
+    "child_own": "child_apply",
     # Legacy settings hub key (pre-8.2.1 «سرویس و دسترسی») → دسترسی
     "adm_st_service": "adm_st_access",
 }
+
+# Buttons of shops' bots alone: the platform's own colours do not list them.
+SHOP_ONLY_STYLES = frozenset({"child_apply"})
 
 # id must match reply action keys where applicable (shop, services, …).
 BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
@@ -80,6 +85,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "support", "label": "پشتیبانی", "group": "منوی اصلی", "default": "primary"},
     {"id": "loyalty", "label": "باشگاه مشتریان", "group": "منوی اصلی", "default": "success"},
     {"id": "reseller_apply", "label": "درخواست نمایندگی", "group": "منوی اصلی", "default": ""},
+    {"id": "child_apply", "label": "خرید پنل فروش", "group": "منوی اصلی", "default": ""},
     {"id": "reseller", "label": "پنل نماینده", "group": "منوی اصلی", "default": ""},
     {"id": "reseller_creds", "label": "اطلاعات ورود نماینده", "group": "منوی اصلی", "default": ""},
     {"id": "admin", "label": "پنل ادمین", "group": "منوی اصلی", "default": ""},
@@ -88,12 +94,11 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "support_new", "label": "تیکت جدید", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_renew", "label": "تمدید سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_link", "label": "لینک و QR", "group": "زیرمنوها", "default": ""},
-    {"id": "svc_qr_delete", "label": "پاک کردن پیام QR", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_addon", "label": "حجم / زمان سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_wireguard", "label": "فایل WireGuard سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_auto", "label": "تمدید خودکار سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_link_reset", "label": "تغییر لینک اشتراک", "group": "زیرمنوها", "default": ""},
-    {"id": "svc_reserve", "label": "رزرو بسته", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_reserve", "label": "رزرو پلن", "group": "زیرمنوها", "default": ""},
     {"id": "svc_name", "label": "نام‌گذاری سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_freeze", "label": "توقف موقت / ادامهٔ سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_emergency", "label": "سرویس اضطراری", "group": "زیرمنوها", "default": ""},
@@ -145,7 +150,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     # Terms/rules accept buttons — own group (also editable on تنظیمات ← قوانین)
     {"id": "terms_entry", "label": "موافقم (قوانین ورود)", "group": "قوانین", "default": "primary"},
     {"id": "terms_buy_user", "label": "موافقم (قوانین خرید کاربر)", "group": "قوانین", "default": "primary"},
-    {"id": "terms_buy_reseller", "label": "موافقم (قوانین خرید نماینده)", "group": "قوانین", "default": "primary"},
+    {"id": "terms_buy_reseller", "label": "موافقم (قوانین نمایندگی و پنل فروش)", "group": "قوانین", "default": "primary"},
     # Reseller audience plans (admin configures kinds; submenu rows inherit these colors)
     {
         "id": "plan_res_fixed",
@@ -155,7 +160,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     },
     {
         "id": "plan_res_payg",
-        "label": "پلن PAYG نماینده — پیش‌فرض",
+        "label": "پلن مصرفی نماینده — پیش‌فرض",
         "group": "پلن نمایندگی",
         "default": "primary",
     },
@@ -204,7 +209,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_orders", "label": "سفارش‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_payments", "label": "رسیدها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_tickets", "label": "تیکت‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_payg_review", "label": "بازبینی هزینه‌های PAYG", "group": "منوی ادمین", "default": "danger"},
+    {"id": "adm_payg_review", "label": "بازبینی هزینه‌های مصرف", "group": "منوی ادمین", "default": "danger"},
     {"id": "adm_outage_reports", "label": "گزارش قطعی (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans", "label": "فروش و پلن‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_users", "label": "کاربران (ادمین)", "group": "منوی ادمین", "default": ""},
@@ -226,6 +231,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_discounts", "label": "تخفیف‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_funnel", "label": "رفتار کاربر (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_referral_gifts", "label": "هدیهٔ دعوت (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_invite_settings", "label": "پاداش و متن دعوت", "group": "منوی ادمین", "default": ""},
     {"id": "adm_random_discounts", "label": "تخفیف تصادفی (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_discount_rules", "label": "تخفیف خودکار (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_backup", "label": "بکاپ / ریستور (ادمین)", "group": "منوی ادمین", "default": ""},
@@ -242,8 +248,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_plans_aud_users", "label": "پلن‌های کاربران", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_aud_resellers", "label": "پلن‌های نمایندگان", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_add", "label": "افزودن پلن", "group": "منوی ادمین", "default": "primary"},
-    {"id": "adm_plans_view", "label": "مشاهده پلن‌ها", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_plans_categories", "label": "برچسب دسته (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_plans_categories", "label": "دسته‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_addons", "label": "بسته حجم و زمان (ادمین)", "group": "منوی ادمین", "default": ""},
     # Admin loyalty sub
     {"id": "adm_loy_overview", "label": "نمای کلی باشگاه", "group": "باشگاه ادمین", "default": ""},
@@ -251,7 +256,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_loy_rewards", "label": "جوایز باشگاه (ادمین)", "group": "باشگاه ادمین", "default": ""},
     {"id": "adm_loy_tiers", "label": "سطوح باشگاه", "group": "باشگاه ادمین", "default": ""},
     {"id": "adm_loy_settings", "label": "تنظیمات باشگاه", "group": "باشگاه ادمین", "default": ""},
-    {"id": "adm_loy_ref_text", "label": "متن دعوت باشگاه", "group": "باشگاه ادمین", "default": ""},
     # PasarGuard sub
     {"id": "connection_status_admin", "label": "تست و وضعیت اتصال", "group": "پاسارگارد", "default": "primary"},
     {"id": "pg_stats", "label": "نمای کلی پاسارگارد", "group": "پاسارگارد", "default": ""},
@@ -269,7 +273,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_stg_bot", "label": "تنظیمات: گروه ظاهر و متن‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_stg_sale", "label": "تنظیمات: گروه فروش و پرداخت", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_stg_customer", "label": "تنظیمات: گروه مشتری و سرویس", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_stg_system", "label": "تنظیمات: گروه سیستم و نمایندگان", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_stg_system", "label": "تنظیمات: گروه سیستم و نگهداری", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_menu", "label": "تنظیمات: ظاهر و دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_shop", "label": "تنظیمات: فروشگاه و ربات", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_texts", "label": "تنظیمات: متن پیام‌ها", "group": "تنظیمات ادمین", "default": ""},
@@ -277,12 +281,11 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_st_buy", "label": "تنظیمات: خرید", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_trial", "label": "تنظیمات: اکانت تست", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_access", "label": "تنظیمات: امکانات سرویس مشتری", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_loyalty", "label": "تنظیمات: باشگاه و دعوت", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_limits", "label": "تنظیمات: ورود و عضویت", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_support", "label": "تنظیمات: پشتیبانی و آموزش", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_notify", "label": "تنظیمات: اعلان‌ها", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_resellers", "label": "تنظیمات: نمایندگان", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_backup", "label": "تنظیمات: بکاپ و نگهداری", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_resellers", "label": "تنظیمات نمایندگان", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_backup", "label": "تنظیمات: بکاپ", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_labels", "label": "ظاهر و دکمه‌ها: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_colors", "label": "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_find", "label": "تنظیمات: جستجو", "group": "تنظیمات ادمین", "default": "primary"},
@@ -308,15 +311,13 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_grp_account", "label": "گروه حساب من", "group": "منوی نماینده", "default": ""},
     {"id": "res_dash", "label": "داشبورد نماینده", "group": "منوی نماینده", "default": ""},
     {"id": "res_users", "label": "مشتریان نماینده", "group": "منوی نماینده", "default": ""},
-    {"id": "res_add_rep", "label": "افزودن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_billing", "label": "کیف پول PAYG", "group": "منوی نماینده", "default": ""},
+    {"id": "res_billing", "label": "کیف پول", "group": "منوی نماینده", "default": ""},
     {"id": "res_reports", "label": "گزارش مالی (نماینده)", "group": "منوی نماینده", "default": ""},
-    {"id": "res_stats", "label": "آمار", "group": "منوی نماینده", "default": ""},
     {"id": "res_orders", "label": "سفارش‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_payments", "label": "رسیدها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_plans", "label": "پلن‌های فروش", "group": "منوی نماینده", "default": ""},
     {"id": "res_plan_add", "label": "افزودن پلن نماینده", "group": "منوی نماینده", "default": "primary"},
-    {"id": "res_plan_categories", "label": "برچسب دسته (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_plan_categories", "label": "دسته‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_plan_addons", "label": "بسته حجم/زمان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_renew", "label": "تمدید ظرفیت نماینده", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_buy_gb", "label": "خرید حجم نماینده", "group": "منوی نماینده", "default": ""},
@@ -328,7 +329,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_referral_gifts", "label": "هدیهٔ دعوت (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_random_discounts", "label": "تخفیف تصادفی (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_discount_rules", "label": "تخفیف خودکار (نماینده)", "group": "منوی نماینده", "default": ""},
-    {"id": "res_child_pricing", "label": "زیرمجموعه‌های من", "group": "منوی نماینده", "default": ""},
+    {"id": "res_child_pricing", "label": "زیرمجموعه‌ها", "group": "منوی نماینده", "default": ""},
     {"id": "res_trial_users", "label": "کاربران تست (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_staff_audit", "label": "گزارش کارکنان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_quick_links", "label": "لینک‌های سریع (نماینده)", "group": "منوی نماینده", "default": ""},
@@ -734,7 +735,7 @@ def catalog_item_allowed_for_reseller(item: dict[str, str]) -> bool:
 def allowed_style_setting_keys(*, for_reseller: bool = False) -> set[str]:
     """btn_style_* keys a role may persist — blocks admin-key smuggling into ResellerSetting."""
     if not for_reseller:
-        return {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG}
+        return {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG if item["id"] not in SHOP_ONLY_STYLES}
     return {
         f"btn_style_{item['id']}"
         for item in BUTTON_STYLE_CATALOG
@@ -748,6 +749,8 @@ def grouped_catalog(*, for_reseller: bool = False) -> list[tuple[str, list[dict[
     current_name = ""
     current_items: list[dict[str, str]] = []
     for item in BUTTON_STYLE_CATALOG:
+        if item["id"] in SHOP_ONLY_STYLES and not for_reseller:
+            continue
         if for_reseller and not catalog_item_allowed_for_reseller(item):
             continue
         g = item["group"]

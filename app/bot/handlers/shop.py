@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
-from app.services.catalog_descriptions import description_html, with_category_intro, with_descriptions
+from app.services.catalog_descriptions import category_plans_body, description_html, with_category_intro, with_descriptions
 from app.services.plan_hwid import plan_device_label
 from app.services.plan_start import customer_start_label
 from app.services.service_scope import list_customer_services
@@ -29,6 +29,7 @@ from app.services.plan_categories import (
     plans_in_category,
     shop_categories_for_menu,
     shop_category_map,
+    single_menu_category,
     uncategorized_fixed_plans,
 )
 from app.services.custom_plan_offer import available_custom_scope
@@ -104,7 +105,7 @@ router = Router(name="shop")
 logger = logging.getLogger(__name__)
 
 CUSTOM_UNAVAILABLE = "پلن دلخواه در دسترس نیست"
-CATEGORY_PICK_TEXT = "یکی از پلن‌ها را انتخاب کنید:"
+CATEGORY_PICK_TEXT = feedback.PICK_PLAN_BELOW
 CATEGORY_CUSTOM_ONLY_TEXT = "حجم و مدت سرویس را خودتان انتخاب کنید:"
 WHOLESALE_PICK_CATEGORY = "ابتدا دستهٔ سرویس را انتخاب کنید:"
 WHOLESALE_PICK_PLAN = "ابتدا نوع سرویس (پلن) را انتخاب کنید:"
@@ -351,16 +352,6 @@ def _shop_picker_copy(*, use_categories: bool) -> tuple[str, str]:
         "نوع پلن:",
     )
 
-def single_menu_category(categories: list | None, *, include_uncategorized: bool):
-    """The one category the shop menu would list, or None.
-
-    With a single category (and no «سایر» for plans without one) a category step only adds a
-    tap, so the shop opens on that category's plans instead.
-    """
-    cats = list(categories or [])
-    return cats[0] if len(cats) == 1 and not include_uncategorized else None
-
-
 async def _single_category_shop_screen(
     session: AsyncSession,
     ui: dict,
@@ -605,7 +596,9 @@ async def shop_category_pick(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            format_message(title, _category_plans_body(cat_map.get(cat_id), plans)),
+            format_message(html.escape(title), category_plans_body(
+                cat_map.get(cat_id), plans, prompt=CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT,
+            )),
             reply_markup=kb.plans_keyboard(
                 plans,
                 ui,
@@ -617,12 +610,6 @@ async def shop_category_pick(
                 extra_rows=sale_rows,
             ),
         )
-
-def _category_plans_body(category: object | None, plans: list) -> str:
-    """Body of a category's plan list: the category's description, then the pick prompt and plan notes."""
-    body = with_descriptions(CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT, plans)
-    note = description_html(category) if category is not None else ""
-    return f"{note}\n\n{body}" if note else body
 
 async def _category_sale_rows(
     session: AsyncSession, ui: dict, category_id: int | None, *, has_plans: bool
@@ -1814,6 +1801,12 @@ async def navigate_order_pay_back(
         )
         return
 
+    if note.startswith("reseller_app:") and is_reseller_bot and reseller_owner_id:
+        from app.bot.handlers.child_apply_bot import show_child_home
+
+        await show_child_home(message, session, db_user, reseller_owner_id)
+        return
+
     if note.startswith("reseller_app:"):
         from app.bot.handlers.reseller import resapply_home
 
@@ -2058,6 +2051,64 @@ async def apply_discount_msg(
         reseller_owner_id=reseller_owner_id,
     )
 
+async def _show_application_paid(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, order: Order) -> None:
+    """What the buyer of (sub-)representation reads once the wallet paid; the platform's reviewers get their card."""
+    if order.reseller_id:
+        from app.services.child_application_notices import paid_text
+
+        if callback.message:
+            await safe_edit_text(callback.message, await paid_text(session, order), reply_markup=kb.back_home(None))
+            keep_message(callback.message)
+        return
+
+    from app.db.models import ResellerApplicationStatus
+    from app.services.resellers import format_credentials_message, get_application
+
+    creds = order.__dict__.get("_reseller_app_creds")
+    try:
+        app_id = int(str(order.note).split(":", 1)[1])
+    except ValueError:
+        app_id = 0
+    app = await get_application(session, app_id) if app_id else None
+    approved = bool(
+        isinstance(creds, dict)
+        or (app and app.status == ResellerApplicationStatus.APPROVED.value)
+    )
+    if callback.message:
+        if isinstance(creds, dict):
+            body = format_credentials_message(creds)
+            await safe_edit_text(
+                callback.message,
+                body,
+                reply_markup=kb.back_home(None),
+            )
+        else:
+            await safe_edit_text(
+                callback.message,
+                format_message(
+                    "✅ پرداخت ثبت شد",
+                    (
+                        "نمایندگی شما فعال شد."
+                        if approved
+                        else "هزینه نمایندگی پرداخت شد.\nدرخواست شما برای تأیید ادمین ارسال شد."
+                    ),
+                ),
+                reply_markup=kb.back_home(None),
+            )
+        keep_message(callback.message)
+    if app_id:
+        stage = ApplicationStage.APPROVED if approved else ApplicationStage.PAID
+        card = await application_notice_card(session, ApplicationNotice(
+            stage, app_id, db_user, order=order,
+            error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
+        ))
+        if approved:
+            await send_to_platform_admins(callback.bot, card, markup=reseller_card_markup(db_user.id))
+        else:
+            review_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
+            await send_review_card(session, callback.bot, card, app_id=app_id, markup=review_kb)
+
+
 @router.callback_query(F.data.startswith("pay:wallet:"))
 async def pay_wallet_cb(
     callback: CallbackQuery,
@@ -2097,54 +2148,8 @@ async def pay_wallet_cb(
         reseller_owner_id=reseller_owner_id,
     )
 
-    if order.note and str(order.note).startswith("reseller_app:"):
-        from app.db.models import ResellerApplicationStatus
-        from app.services.resellers import format_credentials_message, get_application
-
-        creds = order.__dict__.get("_reseller_app_creds")
-        try:
-            app_id = int(str(order.note).split(":", 1)[1])
-        except Exception:
-            app_id = 0
-        app = await get_application(session, app_id) if app_id else None
-        approved = bool(
-            isinstance(creds, dict)
-            or (app and app.status == ResellerApplicationStatus.APPROVED.value)
-        )
-        if callback.message:
-            if isinstance(creds, dict):
-                body = format_credentials_message(creds)
-                await safe_edit_text(
-                    callback.message,
-                    body,
-                    reply_markup=kb.back_home(None),
-                )
-            else:
-                await safe_edit_text(
-                    callback.message,
-                    format_message(
-                        "✅ پرداخت ثبت شد",
-                        (
-                            "نمایندگی شما فعال شد."
-                            if approved
-                            else "هزینه نمایندگی پرداخت شد.\nدرخواست شما برای تأیید ادمین ارسال شد."
-                        ),
-                    ),
-                    reply_markup=kb.back_home(None),
-                )
-            keep_message(callback.message)
-            _ = main_kb
-        if app_id:
-            stage = ApplicationStage.APPROVED if approved else ApplicationStage.PAID
-            card = await application_notice_card(session, ApplicationNotice(
-                stage, app_id, db_user, order=order,
-                error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
-            ))
-            if approved:
-                await send_to_platform_admins(callback.bot, card, markup=reseller_card_markup(db_user.id))
-            else:
-                review_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-                await send_review_card(session, callback.bot, card, app_id=app_id, markup=review_kb)
+    if str(order.note or "").startswith("reseller_app:"):
+        await _show_application_paid(callback, session, db_user, order)
         return
 
     # Clear pay buttons on the checkout bubble; delivery carries the full success card.

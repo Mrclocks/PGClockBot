@@ -14,6 +14,8 @@ from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
 from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KEEP_KEY as BACKUP_KEEP_KEY
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.representative_plan_fields import END_WARN_CHOICES, END_WARN_KEY
+from app.services.representative_addresses import ADDRESS_HINT, ADDRESS_NORMALIZERS, DEFAULT_LABEL
 from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
 from app.services.settings_operation_fields import PSP_LINK_MODE_CHOICES, PSP_LINK_MODE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
@@ -22,7 +24,7 @@ from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
-from app.services.numbers import normalize_number_text, to_fa_digits
+from app.services.numbers import parse_bounded_int, to_fa_digits
 from app.services.payment_providers import cardpay
 from app.services.service_import_config import (
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
@@ -43,6 +45,7 @@ from app.services.service_transfer_settings import TRANSFER_BOUNDS
 from app.services.service_reservation_settings import RESERVATION_BOUNDS
 from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
+from app.services.payg_settings import WARN_HOURS, WARN_HOURS_CHOICES
 from app.services.ticket_rules import TICKET_RULE_BOUNDS
 from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
@@ -99,7 +102,8 @@ RECEIPT_DUP_POLICY_KEY = "receipt_dup_policy"
 
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     # The web offers one value only; the bot shows it and explains instead of cycling.
-    "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
+    WARN_HOURS: WARN_HOURS_CHOICES,
+    END_WARN_KEY: END_WARN_CHOICES,
     # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
     RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),
     RECEIPT_MODE_KEY: RECEIPT_MODE_CHOICES,
@@ -161,25 +165,16 @@ def number_quick_answers(key: str) -> tuple[tuple[str, str], ...]:
     return tuple(answers)
 
 
+def text_quick_answers(key: str) -> tuple[tuple[str, str], ...]:
+    """One-tap answers of a text setting: back to the built-in address."""
+    return ((f"↩️ نشانی {DEFAULT_LABEL}", DEFAULT_LABEL),) if key in ADDRESS_NORMALIZERS else ()
+
+
 def number_range_hint(key: str) -> str:
     """The Persian hint for a bounded number field."""
     low, high = NUMBER_BOUNDS[key]
     hint = f"یک عدد صحیح بین {low} و {high} بفرستید"
     return hint + (f" یا «{UNLIMITED_LABEL}»." if key in NUMBER_UNLIMITED_VALUES else ".")
-
-
-def parse_bounded_int(raw: str, low: int, high: int) -> int:
-    """Whole number in ``[low, high]``; rejects decimals, NaN, infinity, exponents and out-of-range values."""
-    text = normalize_number_text(raw)
-    if not text or text in {".", "-", "+"} or any(ch in text for ch in ".eE"):
-        raise ValueError("not an integer")
-    try:
-        value = int(text)
-    except ValueError:
-        raise ValueError("not an integer") from None
-    if value < low or value > high:
-        raise ValueError("out of range")
-    return value
 
 
 def parse_number_setting(key: str, text: str) -> str:
@@ -227,7 +222,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | {
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | ADDRESS_NORMALIZERS.keys() | {
     "user_alert_time_text",
     "user_alert_traffic_text",
     "first_connect_text",
@@ -243,6 +238,8 @@ def wants_default_text(key: str, text: str | None) -> bool:
 
 def text_template_hint(key: str, *, actor: str = "owner") -> str:
     """Extra prompt lines for a text template: its placeholders and how to restore the default."""
+    if key in ADDRESS_NORMALIZERS:
+        return ADDRESS_HINT
     names = template_variable_specs(actor).get(key) or {}
     lines = []
     if names:
@@ -254,6 +251,7 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
 
 
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
+    **ADDRESS_NORMALIZERS,
     MINIAPP_NOTICE: normalize_notice,
     TOPUP_PRESETS_KEY: normalize_topup_presets,
     "cardpay_base_url": cardpay.normalize_base_url,

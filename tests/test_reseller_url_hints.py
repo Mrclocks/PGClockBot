@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.services.representative_settings import RepresentativeUrls
+from app.services.representative_settings import RepresentativeUrls, settings_section
 from tests.test_message_variables_entry import OWNER, _page
 
 DEFAULT_PANEL = "https://panel-default.example:9000"
@@ -13,7 +13,8 @@ DEFAULT_PG = "https://pg-default.example/dashboard"
 
 
 def render(*, custom_panel: str = "") -> str:
-    html = _page("reseller_settings.html", "/resellers/settings", OWNER, urls=RepresentativeUrls(
+    html = _page("reseller_settings.html", "/resellers/settings", OWNER, section=settings_section("shops"),
+                 shops_switch="miniapp_shops_enabled", urls=RepresentativeUrls(
         panel=custom_panel or DEFAULT_PANEL, custom_panel=custom_panel, default_panel=DEFAULT_PANEL,
         pg_panel=DEFAULT_PG, custom_pg_panel="", default_pg_panel=DEFAULT_PG, show_apply=True,
     ))

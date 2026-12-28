@@ -9,11 +9,12 @@ from aiogram.types import MessageEntity
 
 from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
 from app.bot.nav_inline import (
+    admin_settings_group_keyboard,
     admin_broadcast_hub_keyboard,
-    admin_backup_hub_keyboard,
     admin_users_hub_keyboard,
     reseller_group_hub_keyboard,
 )
+from app.bot.settings_groups import GROUPS
 from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 from app.services.button_styles import CATALOG_BY_ID, allowed_style_setting_keys
 from app.services.rich_text import pack_rich_text
@@ -56,7 +57,7 @@ class RenamedLabelTests(unittest.TestCase):
         )
         self.assertEqual(_button(admin_users_hub_keyboard(ui), "tru:l:all:0").text, "تست‌ها")
         self.assertEqual(_button(admin_reports_hub_keyboard(ui), "saud:l:0").text, "کارنامه")
-        self.assertEqual(_button(admin_backup_hub_keyboard(ui), "ssr:l:0").text, "سرویس بی‌فروشگاه")
+        self.assertEqual(_button(admin_settings_group_keyboard(GROUPS[-1], ui), "ssr:l:0").text, "سرویس بی‌فروشگاه")
         self.assertEqual(_button(admin_broadcast_hub_keyboard(ui), "bch:l").text, "ارسال‌های قبلی")
 
     def test_the_pasarguard_hub_shows_the_renamed_labels(self) -> None:

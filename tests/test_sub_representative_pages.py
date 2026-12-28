@@ -12,11 +12,12 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.child_package_pages import register_child_package_pages
 from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_pages import register_reseller_pages
 from app.api.reseller_subscription_pages import register_reseller_subscription_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
-from app.db.models import BotUser, OrgPrincipal, OrgPrincipalWebIdentity, PgAdminSubscription, ResellerProfile
+from app.db.models import BotUser, ChildPackage, OrgPrincipal, OrgPrincipalWebIdentity, PgAdminSubscription, ResellerProfile
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
 from app.services.pasarguard import PasarGuardError
 from app.services.representative_rights import attach_family_rights
@@ -25,8 +26,10 @@ from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import Member, add_member
 
-PANEL_USERS = ("app.services.pasarguard", "app.services.representative_desk", "app.services.pg_panel_access",
+PANEL_USERS = ("app.services.pasarguard", "app.services.child_packages", "app.services.representative_desk", "app.services.pg_panel_access",
                "app.api.representative_role_pages")
+
+PLANS = "/resellers/child-plans"
 
 
 class PagesCase(PostgresTestCase):
@@ -39,7 +42,7 @@ class PagesCase(PostgresTestCase):
             patcher = patch(f"{module}.get_pg", return_value=self.panel)
             patcher.start()
             self.addCleanup(patcher.stop)
-        bot = patch("app.api.sub_representative_pages.platform_bot_username", return_value="main_bot")
+        bot = patch("app.services.representative_login.platform_bot_username", return_value="main_bot")
         bot.start()
         self.addCleanup(bot.stop)
         async with self.Session() as session:
@@ -79,6 +82,7 @@ class PagesCase(PostgresTestCase):
             return staff
 
         app = FastAPI()
+        register_child_package_pages(app, render=render, require_staff=require, get_db=get_db)
         register_sub_representative_pages(app, render=render, require_staff=require, get_db=get_db)
         register_representative_role_pages(app, require_admin=require_admin, get_db=get_db)
         register_reseller_subscription_pages(app, render=render, require_staff=require, get_db=get_db)
@@ -128,6 +132,42 @@ class RepresentativeTests(PagesCase):
         self.assertEqual(again.status_code, 303)
         self.assertNotIn(password, unquote(again.headers["location"]))
         self.assertEqual(self.panel.gb("new_shop"), 20)
+
+    async def test_only_its_parent_gives_a_child_an_end_and_a_bad_number_changes_nothing(self) -> None:
+        async def end() -> object:
+            async with self.Session() as session:
+                return await session.scalar(
+                    select(PgAdminSubscription.expires_at).where(PgAdminSubscription.pg_username == "sub")
+                )
+
+        before = await end()
+        for member, days in ((self.stranger, "10"), (self.child, "10"), (self.parent, "x"), (self.parent, "99999")):
+            with self.subTest(member=member.pg_username, days=days):
+                await self.call(member, "POST", f"{self.card(self.child)}/end", days=days)
+                self.assertEqual(await end(), before)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"{self.card(self.child)}/end", days="10")))
+        self.assertIsNotNone(await end())
+        await self.call(self.parent, "POST", f"{self.card(self.child)}/end", days="")
+        self.assertIsNone(await end())
+
+    async def test_permissions_are_the_parents_own_and_only_it_changes_them(self) -> None:
+        async def saved() -> str | None:
+            async with self.Session() as session:
+                return (await session.get(ResellerProfile, self.child.profile_id)).web_permissions
+
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.parent.profile_id)).web_permissions = "dashboard,plans,tickets"
+            await session.commit()
+        page = (await self.call(self.parent, "GET", self.card(self.child))).text
+        self.assertIn('name="perm_plans"', page)
+        self.assertNotIn('name="perm_payments"', page)
+        url, before = f"{self.card(self.child)}/permissions", await saved()
+        for member, key in ((self.stranger, "perm_plans"), (self.child, "perm_plans"), (self.parent, "perm_payments")):
+            with self.subTest(member=member.pg_username, key=key):
+                await self.call(member, "POST", url, **{key: "1"})
+                self.assertEqual(await saved(), before)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", url, perm_plans="1")))
+        self.assertEqual(await saved(), "dashboard,plans")
 
     async def test_ids_and_levels_in_the_form_change_nothing(self) -> None:
         await self.call(
@@ -196,7 +236,16 @@ class RepresentativeTests(PagesCase):
         self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/disable")))
         self.assertIn(self.card(self.child) + "/enable", (await self.call(self.parent, "GET", self.card(self.child))).text)
         self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/enable")))
-        self.assertEqual((await self.call(self.parent, "POST", self.card(self.child) + "/delete")).status_code, 404)
+        self.assertEqual((await self.call(self.parent, "POST", self.card(self.child) + "/explode")).status_code, 404)
+
+    async def test_deleting_needs_a_reason_and_says_what_was_handed_over(self) -> None:
+        with patch("app.services.resellers.assert_platform_may_delete_pg_admins", AsyncMock()):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/delete", reason="x")))
+            self.assertIn("sub", self.panel.admins)
+            self.assertIn("ok=", self.said(await self.call(self.parent, "POST", self.card(self.child) + "/delete", reason="not needed")))
+        self.assertNotIn("sub", self.panel.admins)
+        self.assertEqual(self.panel.gb("rep"), 200)
+        self.assertNotIn(self.card(self.child), (await self.call(self.parent, "GET", "/resellers")).text)
 
     async def test_hostile_names_are_escaped(self) -> None:
         from app.db.models import BotUser
@@ -208,13 +257,116 @@ class RepresentativeTests(PagesCase):
             self.assertNotIn("<script>x</script>", (await self.call(self.parent, "GET", path)).text)
 
 
+class PackageTests(PagesCase):
+    async def package(self, **changes: object) -> int:
+        self.said(await self.call(self.parent, "POST", PLANS, **{
+            "name": "نقره‌ای", "gb": "20", "users": "0", "duration_days": "30", "price": "1000",
+            "groups_shown": "1", "group": "1", **changes,
+        }))
+        async with self.Session() as session:
+            return int(await session.scalar(select(func.max(ChildPackage.id))))
+
+    async def test_a_package_is_made_listed_changed_and_removed(self) -> None:
+        package = await self.package(name="<b>x</b>")
+        page = (await self.call(self.parent, "GET", PLANS)).text
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", page)
+        self.assertNotIn("<b>x</b>", page)
+        form = await self.call(self.parent, "GET", f"{PLANS}/{package}")
+        self.assertIn('value="20"', form.text)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"{PLANS}/{package}", name="طلایی", gb="30")))
+        self.assertIn("خاموش", self.said(await self.call(self.parent, "POST", f"{PLANS}/{package}/toggle")))
+        async with self.Session() as session:
+            row = await session.get(ChildPackage, package)
+            self.assertEqual((row.name, row.gb, row.is_active), ("طلایی", 30, False))
+        self.assertIn("طلایی", self.said(await self.call(self.parent, "POST", f"{PLANS}/{package}/delete")))
+
+    async def test_bad_values_come_back_as_a_message(self) -> None:
+        for wrong in ({"gb": "0"}, {"gb": "1.5"}, {"price": "-1"}, {"name": ""}):
+            values = {"name": "الف", "gb": "5", **wrong}
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", PLANS, **values)))
+        self.assertIn("err=", self.said(await self.call(self.parent, "POST", PLANS, name="الف", gb="5", groups_shown="1")))
+
+    async def test_others_reach_no_package(self) -> None:
+        package = await self.package()
+        for path in ("", "/toggle", "/delete"):
+            answer = await self.call(self.stranger, "POST", f"{PLANS}/{package}{path}", name="x", gb="1")
+            self.assertIn("err=", self.said(answer))
+        self.assertEqual((await self.call(self.stranger, "GET", f"{PLANS}/{package}")).status_code, 404)
+        for member in (self.child, None):
+            self.assertEqual((await self.call(member, "GET", PLANS)).status_code, 403)
+            self.assertEqual((await self.call(member, "POST", PLANS, name="x", gb="1")).status_code, 403)
+
+    async def test_the_place_in_the_bot_is_saved_and_kept_when_a_form_does_not_ask_it(self) -> None:
+        package = await self.package(sort_order="7")
+        await self.call(self.parent, "POST", f"{PLANS}/{package}", name="الف", gb="5")
+        async with self.Session() as session:
+            self.assertEqual((await session.get(ChildPackage, package)).sort_order, 7)
+        for wrong in ("-1", "x", "100001"):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", f"{PLANS}/{package}", name="الف", gb="5", sort_order=wrong)))
+
+    async def test_chosen_packages_change_together_and_a_held_one_stays(self) -> None:
+        first, held = await self.package(), await self.package(name="دوم")
+        async with self.Session() as session:
+            sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "sub"))
+            sub.child_package_id = held
+            await session.commit()
+
+        async def states() -> dict[int, bool]:
+            async with self.Session() as session:
+                return {row.id: row.is_active for row in await session.scalars(select(ChildPackage))}
+
+        both = {"ids": [str(first), str(held)]}
+        self.assertIn("err=", self.said(await self.call(self.stranger, "POST", f"{PLANS}/bulk-action", action="toggle", **both)))
+        self.assertEqual((await self.call(self.child, "POST", f"{PLANS}/bulk-action", action="toggle", **both)).status_code, 403)
+        self.assertEqual(await states(), {first: True, held: True})
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", action="toggle", **both)))
+        self.assertEqual(await states(), {first: False, held: False})
+        said = self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", action="delete", **both))
+        self.assertIn("۱ پلن حذف شد · ۱ پلن نه", said)
+        self.assertEqual(await states(), {held: False})
+        for form in ({"action": "drop", **both}, {"action": "delete"}):
+            self.assertIn("err=", self.said(await self.call(self.parent, "POST", f"{PLANS}/bulk-action", **form)))
+
+    async def test_it_is_a_tab_of_the_plans_only_for_whoever_may_open_them(self) -> None:
+        self.assertNotIn("plans-kinds", (await self.call(self.parent, "GET", PLANS)).text)
+        staff = await self.staff(self.parent)
+        with patch.object(self, "staff", AsyncMock(return_value=staff | {"permissions": ["dashboard", "plans"]})):
+            page = (await self.call(self.parent, "GET", PLANS)).text
+        self.assertIn(f'<a href="{PLANS}" class="active" aria-current="page">', page)
+        self.assertIn('href="/plans?tab=packs"', page)
+
+    async def test_a_sub_representative_is_made_with_a_package_and_renewed(self) -> None:
+        package = await self.package()
+        self.assertIn(f'<option value="{package}">', (await self.call(self.parent, "GET", "/resellers/children/new")).text)
+        made = await self.call(
+            self.parent, "POST", "/resellers/children", username="fresh", idempotency_key="k" * 32, package_id=str(package),
+        )
+        self.assertEqual(made.status_code, 200, made.headers.get("location"))
+        async with self.Session() as session:
+            child = await session.scalar(select(OrgPrincipal.id).where(OrgPrincipal.pg_username == "fresh"))
+        card = await self.call(self.parent, "GET", f"/resellers/children/{child}")
+        self.assertIn("نقره‌ای", card.text)
+        renew = {"package_id": str(package), "generation": "1"}
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", f"/resellers/children/{child}/renew", **renew)))
+        self.assertIn("err=", self.said(await self.call(self.parent, "POST", f"/resellers/children/{child}/renew", **renew)))
+        foreign = await self.call(self.stranger, "POST", f"/resellers/children/{child}/renew", **renew)
+        self.assertEqual(foreign.status_code, 403)
+
+    async def test_volume_for_this_period_is_saved_apart(self) -> None:
+        answer = await self.call(self.parent, "POST", self.card(self.child) + "/share", gb="50", users="0", period_gb="15")
+        self.assertIn("ok=", self.said(answer))
+        async with self.Session() as session:
+            sub = await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == "sub"))
+            self.assertEqual((sub.base_gb, sub.carried_gb), (50, 15))
+
+
 class IsolationTests(PagesCase):
     async def test_nobody_reaches_another_family(self) -> None:
         for member in (self.stranger, self.child):
             self.assertIn((await self.call(member, "GET", self.card(self.child))).status_code, (403, 404))
-            for action in ("share", "groups", "take-back", "login", "disable", "enable"):
+            for action in ("share", "groups", "take-back", "login", "disable", "enable", "delete"):
                 with self.subTest(member=member.pg_username, action=action):
-                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1")
+                    response = await self.call(member, "POST", f"{self.card(self.child)}/{action}", gb="1", groups_shown="1", group="1", reason="not needed")
                     self.assertEqual(response.status_code, 403)
         self.assertEqual((self.panel.gb("sub"), self.panel.admins["sub"]["password"]), (50, ""))
 
@@ -290,17 +442,6 @@ class OwnerTests(PagesCase):
         self.panel.modify_admin_role = AsyncMock(side_effect=RuntimeError("secret detail"))
         self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
         self.assertNotIn("secret", self.said(await self.call(None, "POST", "/resellers/roles/5/make-safe")))
-
-    async def test_the_edit_form_carries_the_switch_only_where_it_can_be_on(self) -> None:
-        for member, shown in ((self.parent, True), (self.child, False)):
-            page = await self.call(None, "GET", f"/resellers/{member.shop_id}/edit?fragment=1")
-            self.assertEqual(page.status_code, 200)
-            self.assertEqual('name="can_create_children"' in page.text, shown)
-        async with self.Session() as session:
-            (await session.get(ResellerProfile, self.parent.profile_id)).billing_mode = "payg"
-            await session.commit()
-        page = await self.call(None, "GET", f"/resellers/{self.parent.shop_id}/edit?fragment=1")
-        self.assertNotIn('name="can_create_children"', page.text)
 
 
 class OwnShareTests(PagesCase):

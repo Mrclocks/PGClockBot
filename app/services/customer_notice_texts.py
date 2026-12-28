@@ -18,10 +18,12 @@ KEY_PREFIX = "notice_text_"
 # Notices about something staff did, with the reason they gave.
 STAFF_ACTION_LABELS: dict[str, str] = {
     "service_renew": "تمدید سرویس",
+    "service_plan_change": "تغییر پلن سرویس توسط مدیریت",
     "service_extend": "تغییر مانده سرویس",
     "service_delete": "حذف سرویس",
     "service_detach": "جدا شدن سرویس از لیست",
     "service_import_assign": "افزودن سرویس قبلی",
+    "service_created": "ساخت سرویس برای مشتری",
     "pg_user_disable": "غیرفعال شدن سرویس",
     "pg_user_enable": "فعال شدن سرویس",
     "pg_user_reset_usage": "صفر شدن مصرف",

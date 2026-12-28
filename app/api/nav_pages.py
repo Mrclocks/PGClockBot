@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.finance_tabs import SETTINGS_VIEW
+from app.services.finance_tabs import REPORTS_TAB, SETTINGS_VIEW
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_store_sections, marketing_sections
 from app.services.mobile_bar import DEFAULT_LOOK
@@ -28,14 +28,21 @@ from app.services.nav_areas import (
     store_sections,
 )
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.settings_hub import with_version
+from app.services.representative_rights import staff_may_manage_children
 from app.services.store_state import sells_to_resellers, store_values, with_values
 from app.services.tools_nav import tool_sections
+from app.services.updates import local_version, peek_update_cache
 
 
 def _open_tab(request: Request) -> str:
     """The address's tab; a finance settings page is none of the finance tabs, whatever tab it will lead back to."""
-    if request.url.path == "/finance" and (request.query_params.get("settings") or request.query_params.get("export")):
-        return SETTINGS_VIEW
+    if request.url.path == "/finance":
+        settings = request.query_params.get("settings")
+        if settings == "export" or request.query_params.get("export"):
+            return REPORTS_TAB  # The Excel export opens from «گزارش».
+        if settings:
+            return SETTINGS_VIEW
     return request.query_params.get("tab") or ""
 
 
@@ -59,7 +66,8 @@ def register_nav_pages(app: FastAPI, *, render: Callable, require_staff: Callabl
     ) -> HTMLResponse:
         nav = nav_for_request(request, staff)
         hub = store_sections(
-            nav.areas, marketing_store_sections(marketing_sections(staff)), reseller_plans=sells_to_resellers(staff)
+            nav.areas, marketing_store_sections(marketing_sections(staff)),
+            reseller_plans=sells_to_resellers(staff), child_plans=staff_may_manage_children(staff),
         )
         if not hub:
             raise HTTPException(status_code=403, detail="دسترسی به فروشگاه ندارید")
@@ -70,6 +78,8 @@ def register_nav_pages(app: FastAPI, *, render: Callable, require_staff: Callabl
     async def settings_list(request: Request, staff: dict = Depends(require_staff)) -> HTMLResponse:
         nav = nav_for_request(request, staff)
         hub = settings_sections(nav.areas, bar=nav.bar, is_owner=bool(is_explicit_owner_staff(staff)))
+        # Only what the last check found: opening the list never waits for the network.
+        hub = with_version(hub, local_version(), is_new=bool((peek_update_cache() or {}).get("update_available")))
         return render(request, "panel_settings.html", {"staff": staff, "nav": nav, "hub": hub})
 
     @app.get(PG_STRUCTURE_HREF, response_class=HTMLResponse)

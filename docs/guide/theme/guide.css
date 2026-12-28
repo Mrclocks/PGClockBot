@@ -12,8 +12,8 @@
   --link: #1757c4;
   --sheet: #f2f2f7;
   --sheet-box: #fff;
-  --glass: rgba(255, 255, 255, 0.5);
-  --glass-line: inset 1px 1px 0.5px -0.5px #fff, inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(0, 0, 0, 0.09);
+  --glass: rgba(255, 255, 255, 0.31);
+  --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.95), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.75), 0 0 0 0.5px rgba(0, 0, 0, 0.09);
   --lift: 0 1px 3px rgba(27, 27, 43, 0.06), 0 3px 12px rgba(27, 27, 43, 0.13);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
   --blue: #0071e3; --green: #2fb350; --orange: #f08300; --violet: #6155f5; --cyan: #00a5cc; --gray: #8e8e93; --red: #ff383c;
@@ -41,8 +41,8 @@
     --link: #5cb8ff;
     --sheet: #1c1c1e;
   --sheet-box: #2c2c2e;
-    --glass: rgba(50, 50, 56, 0.5);
-    --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.42), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.2);
+    --glass: rgba(50, 50, 56, 0.35);
+    --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.3), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.16);
     --lift: 0 2px 12px rgba(0, 0, 0, 0.4);
     --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
     --blue: #0071e3; --green: #30b854; --orange: #ff9500; --violet: #6d6af0; --cyan: #00b5dc; --red: #ff4245;
@@ -60,14 +60,24 @@
   --link: #5cb8ff;
   --sheet: #1c1c1e;
   --sheet-box: #2c2c2e;
-  --glass: rgba(50, 50, 56, 0.5);
-  --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.42), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.2);
+  --glass: rgba(50, 50, 56, 0.35);
+  --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.3), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.16);
   --lift: 0 2px 12px rgba(0, 0, 0, 0.4);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
   --blue: #0071e3; --green: #30b854; --orange: #ff9500; --violet: #6d6af0; --cyan: #00b5dc; --red: #ff4245;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Scrollbars (DESIGN_SYSTEM.md, «نوار اسکرول»): a thread of 4 in a track of 8, with a mouse only. A phone keeps the system's
+   own, which shows while it moves. `scrollbar-width` is for Firefox alone: elsewhere it brings back the thick bar of the system. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { margin: var(--edge); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--r-pill); background: color-mix(in srgb, var(--sub) 40%, transparent) content-box; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sub) 40%, transparent) transparent; } }
+
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--top) + var(--bar-h) + 24px); }
 body {
   margin: 0;
@@ -106,8 +116,8 @@ body::before {
   height: var(--bar-h);
   border-radius: var(--r-pill);
   background: var(--glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.9);
-  backdrop-filter: blur(14px) saturate(1.9);
+  -webkit-backdrop-filter: blur(8px) saturate(2);
+  backdrop-filter: blur(8px) saturate(2);
   box-shadow: var(--glass-line), var(--lift);
 }
 .guide-round, .guide-search-toggle, .guide-search-close, .guide-nav-close { display: grid; flex: none; place-items: center; width: var(--bar-h); height: var(--bar-h); padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }

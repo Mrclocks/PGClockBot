@@ -41,7 +41,7 @@ class ResellerEditUsageTests(unittest.TestCase):
         self.assertEqual(html.count("نماینده به‌خاطر موجودی صفر مسدود است"), 1)
         self.assertIn("۴۰٬۰۰۰", html.split("نماینده به‌خاطر موجودی صفر مسدود است")[1].split("</div>")[0])
         self.assertNotIn("آستانه هشدار", html)
-        self.assertEqual(html.count('class="reseller-stat-grid"'), 1)
+        self.assertEqual(html.count("<strong>نرخ هر گیگ</strong>"), 1)
 
     def test_active_payg_reseller_has_no_warning(self) -> None:
         html = _render(payg=True)

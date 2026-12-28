@@ -237,26 +237,48 @@ class FinanceExportRouteTests(RoutesHarness):
             await session.commit()
         return {**SHOP_SESSION, "permissions": list(perms)}
 
-    async def test_the_finance_settings_open_on_the_export(self) -> None:
+    async def test_the_export_is_a_page_of_the_reports(self) -> None:
         for query in ("?export=1", "?settings=export"):
             page = await self.finance(OWNER_SESSION, query)
             self.assertIn("data-finance-export", page)
-            self.assertRegex(page, r'<a class="page-back" href="/finance\?tab=[a-z]+(&amp;|&)settings=list"')
+            self.assertRegex(page, r'<a class="page-back" href="/finance\?tab=reports"')
+        self.assertIn('href="/finance?tab=reports&amp;settings=export"', await self.finance(OWNER_SESSION, "?tab=reports"))
 
     async def test_the_list_address_opens_the_settings_list_with_the_receipt_pages(self) -> None:
         page = await self.finance(OWNER_SESSION, "?settings=list")
         self.assertIn('<a class="hub-row" href="/receipt-reasons">', page)
-        self.assertIn('<a class="hub-row" href="/trust">', page)
+        for moved in ("/trust", "/deposits"):
+            self.assertNotIn(f'<a class="hub-row" href="{moved}">', page)
         self.assertNotIn("data-finance-export", page)
 
     async def test_an_exporter_without_shop_settings_reaches_only_the_export(self) -> None:
         shop = await self.shop_with("dashboard", "orders", "finance_export")
         self.assertIn("data-finance-export", await self.finance(shop, "?settings=export"))
-        self.assertIn("data-finance-export", await self.finance(shop, "?settings=list"), "one section opens at once")
+        self.assertIn("settings=export", await self.finance(shop, "?tab=reports"))
+        self.assertNotIn("settings=list", await self.finance(shop, "?settings=list"), "the settings are not theirs")
         page = await self.finance(shop, "?settings=payment")
         self.assertNotIn('name="s_pay_card_enabled"', page)
         self.assertNotIn('href="/receipt-reasons"', page)
         self.assertNotIn('href="/trust"', page)
+
+    async def test_the_deposits_and_the_trust_stand_above_the_payments(self) -> None:
+        page = await self.finance(OWNER_SESSION, "?tab=payments")
+        for href in ("/deposits", "/trust"):
+            self.assertIn(f'<a class="hub-row" href="{href}">', page)
+
+    async def test_deposits_without_the_payments_open_from_the_reports(self) -> None:
+        shop = await self.shop_with("dashboard", "orders", "deposits")
+        page = await self.finance(shop, "?tab=reports")
+        self.assertIn('<a class="hub-row" href="/deposits">', page)
+        self.assertNotIn('href="/trust"', page)
+        both = await self.shop_with("dashboard", "orders", "payments", "deposits")
+        self.assertNotIn('<a class="hub-row" href="/deposits">', await self.finance(both, "?tab=reports"))
+        self.assertIn('<a class="hub-row" href="/deposits">', await self.finance(both, "?tab=payments"))
+
+    async def test_a_person_without_the_right_sees_neither_row(self) -> None:
+        page = await self.finance(await self.shop_with("dashboard", "orders"), "?tab=reports")
+        for href in ('href="/deposits"', 'href="/trust"', "settings=export"):
+            self.assertNotIn(href, page)
 
     async def test_staff_without_any_section_get_no_settings_button(self) -> None:
         page = await self.finance(await self.shop_with("dashboard", "orders"), "?settings=list")

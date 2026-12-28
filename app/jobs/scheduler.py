@@ -31,7 +31,7 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_holds import run_service_holds
-from app.jobs.representative_families import run_representative_families
+from app.jobs.representative_families import run_representative_families, run_representative_roles
 from app.jobs.restore_review_job import run_restore_review
 from app.jobs.reward_followups import run_reward_followups
 from app.jobs.service_transfers import run_service_transfers
@@ -43,6 +43,7 @@ from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
+from app.jobs.payg_rate_notices import run_payg_rate_notices
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_bulk_changes import run_pg_bulk_changes
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -598,8 +599,13 @@ async def run_pg_admin_subscription_tick() -> None:
     try:
         async with SessionLocal() as session:
             from app.services.billing_suspend import finish_pending_suspensions
+            from app.services.package_schedule import apply_due_changes
             from app.services.pg_admin_subscription import run_subscription_expiry_tick
 
+            # First: a period that starts now must not be closed as an ended one.
+            moved = await apply_due_changes(session)
+            if any(moved.values()):
+                logger.info("packages chosen for the next period: %s", moved)
             stats = await run_subscription_expiry_tick(session)
             await finish_pending_suspensions(session)
             if stats.get("expired") or stats.get("warned") or stats.get("errors"):
@@ -824,6 +830,8 @@ def start_background_scheduler() -> None:
     """Run financial and maintenance jobs as soon as the database is ready."""
     jobs = (
         ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
+        # Prices the owner or a parent representative changed; three small queries when nothing did.
+        ("payg_rate_notices", run_payg_rate_notices, {"minutes": 1}, 120),
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
         ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
@@ -865,6 +873,8 @@ def start_background_scheduler() -> None:
         ("shop_closing", run_shop_closing_job, {"minutes": 1}, 120),
         # Unconfirmed limits of representative families, and sub-representatives of stopped representatives.
         ("representative_families", run_representative_families, {"minutes": 2}, 240),
+        # Roles and groups of sub-representatives after their representative got a narrower one; two panel reads.
+        ("representative_roles", run_representative_roles, {"minutes": 10}, 600),
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),

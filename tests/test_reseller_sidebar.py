@@ -1,4 +1,4 @@
-"""A shop owner's «اشتراک من» and «نمایندگان من» sit in the bot section of the sidebar."""
+"""A shop owner's «اشتراک من» and «زیرمجموعه‌ها» sit in the bot section of the sidebar."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ RESELLER = {"role": "reseller", "permissions": ["dashboard", "shop_settings"]}
 class ResellerSidebarTests(unittest.TestCase):
     def test_subscription_is_second_and_representatives_follow_customers_in_the_bot_section(self) -> None:
         nav = sidebar(staff=RESELLER, identity={"kind": "reseller", "can_add_representative": True})
-        self.assertEqual(nav["bot"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
+        self.assertEqual(nav["bot"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "زیرمجموعه‌ها"])
         self.assertNotIn("اشتراک من", nav["web"])
-        self.assertNotIn("نمایندگان من", nav["web"])
+        self.assertNotIn("زیرمجموعه‌ها", nav["web"])
 
     def test_representatives_need_the_right_to_add_them(self) -> None:
         nav = sidebar(staff=RESELLER, identity={"kind": "reseller", "can_add_representative": False})
-        self.assertNotIn("نمایندگان من", nav["bot"] + nav["web"])
+        self.assertNotIn("زیرمجموعه‌ها", nav["bot"] + nav["web"])
         self.assertIn("اشتراک من", nav["bot"])
 
     def test_the_owner_has_no_package_of_their_own(self) -> None:

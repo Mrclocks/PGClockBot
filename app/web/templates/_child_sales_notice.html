@@ -1,0 +1,11 @@
+{#- Why customers are not shown the packages (``sales``: SalesState), with the switch when that is all that is missing. -#}
+{% if sales.gap %}
+<div class="flash {{ 'info' if sales.can_turn_on else 'warn' }}" role="status"><p class="flash-copy">{{ sales.gap }}.</p>
+  {%- if sales.can_turn_on %}
+  <form method="post" action="/resellers/child-sales/on">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn btn-ghost btn-sm" type="submit">روشن کردن</button>
+  </form>
+  {%- endif %}
+</div>
+{% endif %}

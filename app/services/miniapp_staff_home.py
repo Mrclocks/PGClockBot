@@ -18,11 +18,10 @@ from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.db_safe import rollback_quiet
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF
 from app.services.home_shortcuts import MINIAPP_HOME, load_home_shortcuts
-from app.services.miniapp_shortcuts import shortcut_items
+from app.services.miniapp_shortcuts import shortcut_items, shortcut_viewer
 from app.services.miniapp_staff import MiniStaff, StaffDenied
-from app.services.miniapp_staff_actor import desk_staff
 from app.services.nav_work_counts import NO_WORK, WorkCounts, work_counts_for
-from app.services.representative_rights import attach_family_rights, staff_may_manage_children
+from app.services.representative_rights import staff_may_manage_children
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +49,8 @@ STORE_PAGES: tuple[WebPage, ...] = (
     WebPage("nodes", "مدیریت نودها", "/pg/nodes", ""),
 )
 SETTINGS_PAGES: tuple[WebPage, ...] = (
-    WebPage("payment", "درگاه و کارت بانکی", PAYMENT_SETTINGS_HREF, PAYMENT_SETTINGS_HREF, "shop_settings"),
-    WebPage("texts", "متن‌ها و منوی ربات", "/settings", "/shop-settings", "shop_settings"),
+    WebPage("payment", "پرداخت و کارت بانکی", PAYMENT_SETTINGS_HREF, PAYMENT_SETTINGS_HREF, "shop_settings"),
+    WebPage("texts", "تنظیمات ربات", "/settings", "/shop-settings", "shop_settings"),
     WebPage("resellers", "دسترسی نمایندگان", "/resellers", ""),
     WebPage("backup", "بکاپ و آپدیت", "/settings?tab=backup", ""),
 )
@@ -114,13 +113,13 @@ def staff_rights(staff: MiniStaff) -> dict[str, bool]:
 async def _office(session: AsyncSession, staff: MiniStaff) -> dict[str, Any]:
     """The chosen shortcuts and whether this person has sub-representatives; a closed shop has neither."""
     try:
-        record = await desk_staff(session, staff)
+        record = await shortcut_viewer(session, staff)
     except StaffDenied:
         return {"shortcuts": [], "has_children": False}
     chosen = (await load_home_shortcuts(session, record, MINIAPP_HOME)).chosen
     return {
         "shortcuts": shortcut_items(chosen),
-        "has_children": staff.shop_id is not None and staff_may_manage_children(await attach_family_rights(session, record)),
+        "has_children": staff.shop_id is not None and staff_may_manage_children(record),
     }
 
 

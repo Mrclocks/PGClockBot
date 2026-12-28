@@ -47,27 +47,39 @@
   {% if pg_limits.traffic %}{{ quota_bar(pg_limits.traffic, 'حجم') }}{% endif %}
   {% if pg_limits.users %}{{ quota_bar(pg_limits.users, 'کاربران') }}{% endif %}
   {% if pg_limits.username or pg_limits.role_name or pg_limits.lifetime_text %}
-  <ul class="payg-meta">
+  <ul class="bc-lines">
     {% if pg_limits.username %}
     <li>
-      <span class="payg-meta-label">ادمین</span>
-      <span class="payg-meta-value"><bdi dir="ltr">{{ pg_limits.username }}</bdi></span>
+      <span class="bc-line-copy"><strong>ادمین</strong></span>
+      <span class="bc-line-value"><bdi dir="ltr">{{ pg_limits.username }}</bdi></span>
     </li>
     {% endif %}
     {% if pg_limits.role_name %}
     <li>
-      <span class="payg-meta-label">نقش</span>
-      <span class="payg-meta-value"><bdi>{{ pg_limits.role_name }}</bdi></span>
+      <span class="bc-line-copy"><strong>نقش</strong></span>
+      <span class="bc-line-value"><bdi>{{ pg_limits.role_name }}</bdi></span>
     </li>
     {% endif %}
     {% if pg_limits.lifetime_text %}
     <li>
-      <span class="payg-meta-label">مصرف کل از ابتدا{% if is_payg %} · مبنای صورتحساب{% endif %}</span>
-      <span class="payg-meta-value num-ratio">{{ pg_limits.lifetime_text | fa }}</span>
+      <span class="bc-line-copy"><strong>مصرف کل از ابتدا{% if is_payg %} · مبنای صورتحساب{% endif %}</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_limits.lifetime_text | fa }}</span>
     </li>
     {% endif %}
   </ul>
   {% endif %}
+  </div>
+</details>
+{% endif %}
+{% if package_door %}
+<details class="edit-section ds-fold">
+  <summary><span class="ds-fold-copy edit-section-head">
+    <h3>پلن</h3>
+    <p class="muted"><bdi>{{ package_door.name }}</bdi></p>
+  </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
+  <div class="edit-section-body">
+    <p class="muted">با صورت‌حساب، از کیف پول نماینده یا رایگان عوض می‌شود.</p>
+    <div class="actions"><a class="btn btn-ghost" href="/resellers/{{ user.id }}/package">{{ btn_icon('refresh', 'btn-ico') }}تغییر پلن</a></div>
   </div>
 </details>
 {% endif %}
@@ -79,41 +91,41 @@
     <p class="muted">مقدار را بنویسید و کاهش یا افزایش را بزنید.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <ul class="payg-meta">
+  <ul class="bc-lines">
     <li>
-      <span class="payg-meta-label">انقضا</span>
-      <span class="payg-meta-value">{% if pg_subscription.expires_at %}{{ pg_subscription.expires_at | datetime }}{% else %}نامحدود{% endif %}</span>
+      <span class="bc-line-copy"><strong>انقضا</strong></span>
+      <span class="bc-line-value">{% if pg_subscription.expires_at %}{{ pg_subscription.expires_at | datetime }}{% else %}نامحدود{% endif %}</span>
     </li>
     <li>
-      <span class="payg-meta-label">حجم کل</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.total_gb_text | fa }}</span>
+      <span class="bc-line-copy"><strong>حجم کل</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.total_gb_text | fa }}</span>
     </li>
     <li>
-      <span class="payg-meta-label">حجم اضافه</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.extra_gb_text | fa }}</span>
+      <span class="bc-line-copy"><strong>حجم اضافه</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.extra_gb_text | fa }}</span>
     </li>
     {% if pg_subscription.alloc_ratio_text %}
     <li>
-      <span class="payg-meta-label">تخصیص / سقف</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_ratio_text | fa }}</span>
+      <span class="bc-line-copy"><strong>تخصیص / سقف</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.alloc_ratio_text | fa }}</span>
     </li>
     <li>
-      <span class="payg-meta-label">واگذارشده به زیرنماینده‌ها</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.alloc_children_text | fa }}</span>
+      <span class="bc-line-copy"><strong>واگذارشده به زیرمجموعه‌ها</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.alloc_children_text | fa }}</span>
     </li>
     {% endif %}
     <li>
-      <span class="payg-meta-label">کاربران کل</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.total_users_text | fa }}</span>
+      <span class="bc-line-copy"><strong>کاربران کل</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.total_users_text | fa }}</span>
     </li>
     <li>
-      <span class="payg-meta-label">کاربران اضافه</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.extra_users_text | fa }}</span>
+      <span class="bc-line-copy"><strong>کاربران اضافه</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.extra_users_text | fa }}</span>
     </li>
     {% if pg_subscription.can_sync %}
     <li>
-      <span class="payg-meta-label">سقف فعلی در پاسارگارد</span>
-      <span class="payg-meta-value num-ratio">{{ pg_subscription.live_gb_text | fa }} · {{ pg_subscription.live_users_text | fa }}</span>
+      <span class="bc-line-copy"><strong>سقف فعلی در پاسارگارد</strong></span>
+      <span class="bc-line-value num-ratio">{{ pg_subscription.live_gb_text | fa }} · {{ pg_subscription.live_users_text | fa }}</span>
     </li>
     {% endif %}
   </ul>
@@ -125,7 +137,7 @@
   {% endif %}
   {% if pg_subscription.alloc_uncapped_children %}
   <div class="flash warn">
-    زیرنماینده‌های بدون سقف حجم:
+    زیرمجموعه‌های بدون سقف حجم:
     <ul class="muted">
       {% for c in pg_subscription.alloc_uncapped_children %}
       <li>فروشگاه {{ c.shop_id | fa }} · <bdi dir="ltr">{{ c.pg_username }}</bdi></li>
@@ -188,12 +200,9 @@
     <p class="muted">مبلغ را بنویسید و کاهش یا افزایش را بزنید.</p>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <div class="reseller-stat-grid">
-    <div class="stat">
-      <div class="stat-top"><span>موجودی کیف پول</span></div>
-      <strong><span dir="ltr">{{ (user.wallet_balance or 0) | money }}</span> تومان</strong>
-    </div>
-  </div>
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>موجودی کیف پول</strong></span><span class="bc-line-value"><span dir="ltr">{{ (user.wallet_balance or 0) | money }}</span> تومان</span></li>
+  </ul>
   {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
   {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup', 'موجودی این نماینده تغییر کند؟', nonce=topup_nonce, note_max=200) }}
   </div>
@@ -213,21 +222,12 @@
     </div>
   </span><span class="ds-fold-chev" aria-hidden="true">{{ btn_icon('chev-down') }}</span></summary>
   <div class="edit-section-body">
-  <div class="reseller-stat-grid">
-    <div class="stat">
-      <div class="stat-top"><span>سقف اعتبار</span></div>
-      <strong><span dir="ltr">{{ credit.usage.limit | money }}</span> تومان</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top"><span>استفاده‌شده</span></div>
-      <strong><span dir="ltr">{{ credit.usage.used | money }}</span> تومان · <span dir="ltr">{{ credit.usage.percent | num }}٪</span></strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top"><span>قابل استفاده</span></div>
-      <strong><span dir="ltr">{{ credit.usage.available | money }}</span> تومان</strong>
-    </div>
-  </div>
-  <p class="muted payg-help">کیف پول تا این مبلغ می‌تواند منفی شود.</p>
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>سقف اعتبار</strong></span><span class="bc-line-value"><span dir="ltr">{{ credit.usage.limit | money }}</span> تومان</span></li>
+    <li><span class="bc-line-copy"><strong>استفاده‌شده</strong></span><span class="bc-line-value"><span dir="ltr">{{ credit.usage.used | money }}</span> تومان · <span dir="ltr">{{ credit.usage.percent | num }}٪</span></span></li>
+    <li><span class="bc-line-copy"><strong>قابل استفاده</strong></span><span class="bc-line-value"><span dir="ltr">{{ credit.usage.available | money }}</span> تومان</span></li>
+  </ul>
+  <p class="muted">کیف پول تا این مبلغ می‌تواند منفی شود.</p>
   <form method="post" action="/resellers/{{ user.id }}/credit" class="form-stack">
     <div class="form-row">
       <label class="form-field">سقف اعتبار
@@ -301,7 +301,7 @@
 <details class="edit-section ds-fold">
   <summary><span class="ds-fold-copy edit-section-head">
     <div class="edit-section-title">
-      <h3>پلن مصرفی (PAYG)</h3>
+      <h3>پلن مصرفی</h3>
       {% if profile.billing_suspended_at %}
       <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
       {% else %}
@@ -313,26 +313,56 @@
   {% if profile.billing_suspended_at %}
   <div class="flash err" role="alert">
     <div class="flash-copy">
+      {% if profile.billing_suspend_reason == 'cap' %}
+      <strong>سقف مصرفی که خود نماینده گذاشته پر شده است</strong>
+      <span>خودش در «گزارش مصرف» عوضش می‌کند؛ شما هم می‌توانید همان‌جا آن را بردارید.</span>
+      {% else %}
       <strong>نماینده به‌خاطر موجودی صفر مسدود است</strong>
       <span>با شارژ دست‌کم <b><span dir="ltr">{{ (min_unsuspend or 0) | money }}</span> تومان</b> مسدودی برداشته می‌شود. این وضعیت از سوییچ «نماینده فعال» جداست.</span>
+      {% endif %}
     </div>
   </div>
   {% endif %}
-  <div class="reseller-stat-grid">
-    <div class="stat">
-      <div class="stat-top"><span>موجودی کیف پول</span></div>
-      <strong><span dir="ltr">{{ (wallet_balance or user.wallet_balance or 0) | money }}</span> تومان</strong>
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>موجودی کیف پول</strong></span><span class="bc-line-value"><span dir="ltr">{{ (wallet_balance or user.wallet_balance or 0) | money }}</span> تومان</span></li>
+    <li><span class="bc-line-copy"><strong>نرخ هر گیگ</strong></span><span class="bc-line-value num-ratio"><span dir="ltr">{{ (billing_rate or 0) | money }}</span> تومان / گیگ</span></li>
+    <li><span class="bc-line-copy"><strong>آخرین مصرف صورتحساب‌شده</strong></span><span class="bc-line-value num-ratio">{{ (profile.billing_watermark_bytes or 0) | bytes }}</span></li>
+  </ul>
+  <p class="muted">هزینهٔ ترافیک هم از همین کیف پول کم می‌شود.</p>
+  {% if can_see_payg_usage %}<div class="actions"><a class="btn btn-ghost" href="/finance/payg/{{ user.id }}">{{ btn_icon('pulse', 'btn-ico') }}گزارش مصرف</a></div>{% endif %}
+  {% if own_prices and own_prices.fields %}
+  {% if own_prices.can_edit %}
+  <h4 class="edit-section-sub">نرخ اختصاصی</h4>
+  <form method="post" action="/resellers/{{ user.id }}/payg-prices" class="form-stack">
+    <div class="ds-grid-2">
+      {% for field in own_prices.fields %}
+      <label class="form-field">{{ field.label }}
+        <span class="ds-unit"><input name="own_{{ field.name }}" type="number" data-money min="1" inputmode="numeric" dir="ltr" value="{{ field.value if field.value is not none else '' }}" /><span class="ds-unit-label">تومان</span></span>
+        <small class="muted">خالی: قیمت پلن{% if field.package is none %} (ممنوع){% else %}، <span dir="ltr">{{ field.package | money }}</span>{% endif %}</small>
+      </label>
+      {% endfor %}
     </div>
-    <div class="stat">
-      <div class="stat-top"><span>نرخ پلن</span></div>
-      <strong class="num-ratio"><span dir="ltr">{{ (billing_rate or 0) | money }}</span> تومان / گیگ</strong>
-    </div>
-    <div class="stat">
-      <div class="stat-top"><span>آخرین مصرف صورتحساب‌شده</span></div>
-      <strong class="num-ratio">{{ (profile.billing_watermark_bytes or 0) | bytes }}</strong>
-    </div>
+    <p class="muted">{% if own_prices.bills_usage %}مصرف قبل از تغییر با نرخ قبلی حساب می‌شود.{% else %}از فروش بعدی حساب می‌شود.{% endif %}</p>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ نرخ</button></div>
+  </form>
+  {% endif %}
+  {% if own_prices.history %}
+  <div class="wallet-tx-block">
+    <header class="edit-section-head"><h4 class="edit-section-sub">تغییرهای نرخ</h4></header>
+    <ul class="wallet-tx-list">
+      {% for change in own_prices.history %}
+      <li class="wallet-tx-item">
+        <div class="wallet-tx-main"><span class="muted wallet-tx-reason">{{ change.text }}</span></div>
+        <div class="wallet-tx-side">
+          <span class="mono muted" dir="ltr">{{ change.created_at | date if change.created_at else '' }}</span>
+          {% if change.changed_by %}<bdi>{{ change.changed_by }}</bdi>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
-  <p class="muted payg-help">هزینهٔ ترافیک هم از همین کیف پول کم می‌شود.</p>
+  {% endif %}
+  {% endif %}
   {% from "_wallet_adjust_form.html" import wallet_adjust_form %}
   {{ wallet_adjust_form('/resellers/' ~ user.id ~ '/billing-topup',
        'موجودی این نماینده تغییر کند؟ اگر صفر شود، سرویس همهٔ کاربرانش همان لحظه قطع می‌شود.',
@@ -369,7 +399,7 @@
       <li class="wallet-tx-item">
         <div class="wallet-tx-main">
           <span class="mono wallet-tx-amount {% if tx.amount < 0 %}is-debit{% else %}is-credit{% endif %}" dir="ltr">{{ tx.amount | money }}</span>
-          <span class="muted wallet-tx-reason">{{ {'topup': 'شارژ', 'usage': 'مصرف', 'adjustment': 'تنظیم دستی'}.get(tx.kind, tx.kind or '—') }}{% if tx.note %} · {{ tx.note }}{% endif %}</span>
+          <span class="muted wallet-tx-reason">{{ {'topup': 'شارژ', 'usage': 'مصرف', 'adjustment': 'تنظیم دستی', 'forgiven': 'بخشیده‌شده'}.get(tx.kind, tx.kind or '—') }}{% if tx.note %} · {{ tx.note }}{% endif %}</span>
         </div>
         <div class="wallet-tx-side">
           <span class="mono muted">{{ tx.id | fa }}</span>
@@ -390,10 +420,6 @@
   {% call ds_sec('حساب') %}
     <div class="ds-rows">
       {{ ds_switch('is_active', 'نماینده فعال', ('کامل غیرفعال شده؛ از فهرست نمایندگان روشن کنید' if shop_held else ''), checked=profile.is_active) }}
-      {% if children_switch is not none %}
-      <input type="hidden" name="children_switch_shown" value="1" />
-      {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرنماینده', ('از کیف پولش کم می‌شود.' if is_payg else 'از بستهٔ خودش کم می‌شود.') ~ ' زیرنماینده‌های فعلی می‌مانند.', checked=children_switch) }}
-      {% endif %}
       {% if owner_can_toggle_oversell and not is_payg %}
       <input type="hidden" name="volume_oversell_shown" value="1" />
       {{ ds_switch('allow_volume_oversell', 'فروش بیش از سقف حجم', 'خاموش: جمع حجم سرویس‌ها از سقف اشتراک بیشتر نمی‌شود.', checked=profile.allow_volume_oversell) }}
@@ -402,7 +428,7 @@
     <label class="form-field">حالت پرداخت
       <select name="billing_mode" id="reseller-edit-billing" class="select-block">
         <option value="fixed" {% if (profile.billing_mode or 'fixed') == 'fixed' %}selected{% endif %}>ثابت</option>
-        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی (PAYG)</option>
+        <option value="payg" {% if profile.billing_mode == 'payg' %}selected{% endif %}>مصرفی</option>
       </select>
     </label>
     {#- Asked for only when the mode is really being changed; the server refuses a change without it. -#}
@@ -414,7 +440,7 @@
   {% call ds_sec('سطح دسترسی', side=perms_reset, flush=true) %}
     <div id="reseller-edit-perms" data-ds-perms>
       <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن · ربات و وب یکسان</span></div>
-      {{ ds_perm_groups(feature_perm_groups(), checked_keys=selected_perms) }}
+      {{ ds_perm_groups(perm_groups, checked_keys=selected_perms) }}
     </div>
   {% endcall %}
 
@@ -473,9 +499,9 @@
     <input type="hidden" name="pg_access_shown" value="1" />
     <input type="hidden" name="pg_login_shown" value="1" />
     <div class="ds-rows">
-      {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در پنل و ربات', 'خاموش: این صفحه‌ها را نمی‌بیند.', checked=profile.allow_pg_panel_access) }}
-      {{ ds_switch('pg_login_allowed', 'ورود به خود پاسارگارد', 'بعد از روشن کردن، رمز تازه هم بگذارید.', checked=profile.pg_login_allowed) }}
-      {{ ds_switch('share_pg_panel_url', 'ارسال لینک پاسارگارد', 'فقط وقتی ورودش روشن است فرستاده می‌شود.', checked=profile.share_pg_panel_url) }}
+      {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: فقط «اشتراک‌ها» در «مشتری‌ها» می‌ماند.', checked=profile.allow_pg_panel_access) }}
+      {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'بعد از روشن کردن، رمز تازه هم بگذارید.', checked=profile.pg_login_allowed) }}
+      {{ ds_switch('share_pg_panel_url', 'ارسال آدرس پنل پاسارگارد', 'فقط وقتی ورودش روشن است فرستاده می‌شود.', checked=profile.share_pg_panel_url) }}
     </div>
   {% endcall %}
 

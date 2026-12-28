@@ -18,31 +18,39 @@
   const LISTS = {
     customers: {
       view: "customers", url: BASE + "customers", next: (list) => ({ page: list.page + 1 }), rows: P.customerRowsHtml,
-      search: "نام، آیدی، شماره…", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
+      search: "نام، آیدی، شماره یا لینک…", icon: "users", empty: "هنوز کاربری ندارید.", none: "کاربری پیدا نشد.", more: "کاربران بیشتر",
     },
     resellers: {
       view: "customers", url: BASE + "resellers", next: (list) => ({ page: list.page + 1 }), rows: O.resellerRowsHtml,
-      empty: "هنوز نماینده‌ای ندارید.", more: "نمایندگان بیشتر",
+      search: "نام یا ربات", icon: "users", empty: "هنوز نماینده‌ای ندارید.", none: "نماینده‌ای پیدا نشد.", more: "نمایندگان بیشتر",
     },
-    children: { view: "customers", url: BASE + "children", rows: O.childRowsHtml, empty: "هنوز زیرنماینده‌ای ندارید." },
+    children: {
+      view: "customers", url: BASE + "children", next: (list) => ({ page: list.page + 1 }), rows: root.PGMini.children.rowsHtml,
+      above: (data) => rows.listHtml("", [
+        rows.rowHtml({ title: "درخواست‌های زیرمجموعه", tile: "receipt", value: data && data.waiting ? `${core.num(data.waiting)} منتظر` : "", action: "staff-child-requests" }),
+        rows.rowHtml({ title: "پلن‌های زیرمجموعه", tile: "plans", action: "staff-child-plans" }),
+      ], "پلن‌ها و درخواست‌ها"),
+      icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید.", more: "زیرمجموعه‌های بیشتر",
+    },
     waiting: {
       view: "finance", url: "/api/mini/review", next: (list) => ({ after: lastId(list) }), rows: M.receiptRowsHtml,
-      search: "نام یا مبلغ", empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
+      search: "نام یا شماره", icon: ["check", "green"], empty: "رسیدی در انتظار بررسی نیست.", none: "رسیدی پیدا نشد.", more: "رسیدهای بعدی",
     },
     orders: {
       view: "finance", url: BASE + "orders", next: (list) => ({ before: lastId(list) }), rows: M.orderRowsHtml,
-      search: "نام یا شماره", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
+      search: "نام، پلن یا شماره", icon: "cart", empty: "هنوز سفارشی ثبت نشده است.", none: "سفارشی پیدا نشد.", more: "سفارش‌های قدیمی‌تر",
     },
     payments: {
       view: "finance", url: BASE + "payments", next: (list) => ({ before: lastId(list) }), rows: M.paymentRowsHtml,
-      search: "نام یا شماره", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
+      search: "نام، مبلغ یا شماره", icon: "card", empty: "هنوز پرداختی ثبت نشده است.", none: "پرداختی پیدا نشد.", more: "پرداخت‌های قدیمی‌تر",
     },
   };
 
   // The tabs of «مشتری‌ها» that show one of the lists.
   const PEOPLE_LISTS = { users: "customers", resellers: "resellers", children: "children" };
-  // Lists with an order to choose, and how their count reads.
-  const SORTED = { customers: "کاربر", resellers: "نماینده" };
+  // Lists with an order to choose, and how the count over each list reads.
+  const SORTED = new Set(["customers", "resellers"]);
+  const COUNTED = { customers: "کاربر", resellers: "نماینده", children: "زیرمجموعه", waiting: "رسید", orders: "سفارش", payments: "پرداخت" };
 
   function lastId(list) {
     const last = list.items[list.items.length - 1];
@@ -92,7 +100,9 @@
       try {
         const data = await core.api(spec.url + queryText({ q, ...list.picks, ...(more ? spec.next(list) : {}) }));
         next = {
-          status: "ready", data, page: Number(data.page) || 1, total: Number(data.total) || 0, has_more: !!data.has_more,
+          status: "ready", data, page: Number(data.page) || 1, has_more: !!data.has_more,
+          // A later page of a long list does not count it again.
+          total: more && data.total == null ? list.total : Number(data.total) || 0,
           items: more ? list.items.concat(data.items || []) : data.items || [],
         };
       } catch (err) {
@@ -113,10 +123,13 @@
       if (list.status === "error") return R.errorHtml(list.error, "staff-list-retry");
       if (!list.data) return R.loadingHtml(3);
       const filtered = !!list.q || Object.values(list.picks).some(Boolean);
-      const line = SORTED[name] ? P.countLineHtml(`${num(list.total)} ${SORTED[name]}`, pickLabel(list, "sorts", "sort"))
-        : name === "waiting" && list.items.length ? P.countLineHtml(`${num(list.total)} رسید`) : "";
-      if (!list.items.length) return R.emptyHtml(filtered ? spec.none : spec.empty);
-      return `<div class="group">${line}${spec.rows(list.items)}</div>`
+      const order = SORTED.has(name) ? pickLabel(list, "sorts", "sort") : "";
+      const most = list.data.limit ? ` از ${num(list.data.limit)}` : "";
+      const line = COUNTED[name]
+        ? rows.countLineHtml(`${num(list.total)}${most} ${COUNTED[name]}`, order && rows.toolHtml(order, "staff-sort", { iconName: "sort" })) : "";
+      const above = (list.data.closed ? R.noteHtml(list.data.closed) : "") + (spec.above ? spec.above(list.data) : "");
+      if (!list.items.length) return above + R.emptyHtml(filtered ? ["search", "gray"] : spec.icon, filtered ? spec.none : spec.empty);
+      return above + `<div class="group">${line}${spec.rows(list.items)}</div>`
         + (list.has_more || list.status === "more" ? M.moreHtml("staff-more", name, spec.more, list.status === "more") : "");
     }
 
@@ -154,18 +167,24 @@
       return (ops && ops.rights) || {};
     }
 
+    /** The panel's tabs, in its order. */
     function peopleTabs(ops) {
       return [
         rights().customers && { id: "users", label: "کاربران" },
-        ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
         rights().resellers && { id: "resellers", label: "نمایندگان" },
-        ops.has_children && { id: "children", label: "زیرنمایندگان" },
+        ops.has_children && { id: "children", label: "زیرمجموعه‌ها" },
+        ops.can_tickets && { id: "support", label: "پشتیبانی", count: workOf(ops, "tickets") },
       ].filter(Boolean);
     }
 
     function workOf(ops, key) {
       const row = (ops.work || []).find((item) => item.key === key);
       return row ? Number(row.count) || 0 : 0;
+    }
+
+    /** Everything that waits in «مالی», as the panel counts it: the receipts and what is done in the web panel. */
+    function moneyWork(ops) {
+      return (ops.work || []).reduce((sum, row) => sum + (row.key === "tickets" ? 0 : Number(row.count) || 0), 0);
     }
 
     /** The open tab when this person has it, else their first one. */
@@ -181,13 +200,13 @@
     function customersHtml(ops, supportHtml) {
       const tabs = peopleTabs(ops);
       desk.peopleTab = openTab(tabs, desk.peopleTab);
-      if (!tabs.length) return R.emptyHtml("این بخش برای شما باز نیست.");
+      if (!tabs.length) return R.emptyHtml("lock", "این بخش برای شما باز نیست.");
       return tabsHtml(tabs, desk.peopleTab, "customers-tab", "بخش‌های مشتری‌ها") + (desk.peopleTab === "support" ? supportHtml() : listHtml(PEOPLE_LISTS[desk.peopleTab]));
     }
 
     function moneyTabs(ops) {
       return [
-        ops.can_review && { id: "waiting", label: "منتظر", count: workOf(ops, "pending") },
+        ops.can_review && { id: "waiting", label: "منتظر", count: moneyWork(ops) },
         rights().orders && { id: "orders", label: "سفارش‌ها" },
         rights().payments && { id: "payments", label: "پرداخت‌ها" },
         rights().report && { id: "report", label: "گزارش" },
@@ -198,7 +217,7 @@
     function financeHtml(ops, othersHtml) {
       const tabs = moneyTabs(ops);
       desk.moneyTab = openTab(tabs, desk.moneyTab);
-      if (!tabs.length) return R.emptyHtml("این بخش برای شما باز نیست.");
+      if (!tabs.length) return R.emptyHtml("lock", "این بخش برای شما باز نیست.");
       const strip = tabsHtml(tabs, desk.moneyTab, "finance-tab", "بخش‌های مالی");
       if (desk.moneyTab === "report") return strip + reportHtml();
       return strip + listHtml(desk.moneyTab) + (desk.moneyTab === "waiting" ? othersHtml : "");
@@ -221,8 +240,9 @@
     function reportHtml() {
       if (!desk.report) loadReport();
       const report = desk.report;
-      if (report.status === "error") return R.errorHtml(report.error, "staff-list-retry");
-      return report.data ? M.reportHtml(report.data) : R.loadingHtml(3);
+      const periods = rows.tabsHtml(M.PERIODS, desk.period, "staff-period", "بازهٔ زمانی");
+      if (report.status === "error") return periods + R.errorHtml(report.error, "staff-list-retry");
+      return periods + (report.data ? M.reportHtml(report.data) : R.loadingHtml(3));
     }
 
     async function loadReport() {
@@ -236,15 +256,11 @@
       if (desk.report === report && host.state.view === "finance" && desk.moneyTab === "report") host.render();
     }
 
-    function openPeriods() {
-      openWindow("staff-period", "بازهٔ گزارش", rows.choicesHtml("", M.PERIODS, desk.period, "staff-period-pick"), { reopen: openPeriods });
-    }
-
     function pickPeriod(id) {
       if (!M.PERIODS.some((p) => p.id === id)) return;
       desk.period = id;
-      host.closeSheet();
       loadReport();
+      host.render();
     }
 
     /* ---------- the filter and the order of the customers ---------- */
@@ -260,7 +276,7 @@
     function openSort() {
       const name = currentList();
       const { data } = listOf(name);
-      if (data && SORTED[name]) openWindow("staff-sort", name === "resellers" ? "ترتیب نمایندگان" : "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
+      if (data && SORTED.has(name)) openWindow("staff-sort", name === "resellers" ? "ترتیب نمایندگان" : "ترتیب کاربران", rows.choicesHtml("", data.sorts, data.sort, "staff-sort-pick"), { reopen: openSort });
     }
 
     function pick(changes, name = "customers") {
@@ -327,9 +343,35 @@
       });
     }
 
-    function openChild(id) {
-      const child = listOf("children").items.find((item) => Number(item.id) === id);
-      if (child) openWindow("staff-child", "زیرنماینده", O.childHtml(child, !!(host.ops() || {}).panel_base), { reopen: () => openChild(id) });
+    async function openResellerUsage(id, back) {
+      if (!id) return;
+      const seq = openWindow("staff-reseller-usage", "گزارش مصرف", R.loadingHtml(3), { reopen: () => openResellerUsage(id, back), back });
+      try {
+        const report = await core.api(BASE + "resellers/" + id + "/usage");
+        desk.usage = { id, back, report };
+        host.setSheetBody(seq, R.usageReportHtml(report));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
+    /** One change on the report that is open; the report is read again afterwards. */
+    async function changeUsage({ question, path, body, done, trigger }) {
+      const { id, back } = desk.usage;
+      if (!(await core.confirmAction(question))) return;
+      await send({ path: `resellers/${id}/${path}`, body, keyed: false, trigger, done, leave: () => openResellerUsage(id, back) });
+    }
+
+    function forgiveUsage(trigger) {
+      const owed = desk.usage && desk.usage.report.unbilled;
+      if (!owed) return undefined;
+      return changeUsage({ question: `${owed.text} بخشیده شود؟ این کار برگشت ندارد.`, path: "forgive",
+        body: { start: owed.start, end: owed.end }, done: "بخشیده شد", trigger });
+    }
+
+    function removeCap(trigger) {
+      if (!desk.usage) return undefined;
+      return changeUsage({ question: "سقف مصرف این نماینده برداشته شود؟", path: "cap-off", done: "سقف برداشته شد", trigger });
     }
 
     async function openOrdersOf(id, back) {
@@ -339,7 +381,7 @@
       try {
         const data = await core.api(BASE + "orders" + queryText({ customer: id }));
         desk.theirOrders = data.items || [];
-        host.setSheetBody(seq, data.items.length ? M.orderRowsHtml(data.items) : R.emptyHtml("سفارشی پیدا نشد."));
+        host.setSheetBody(seq, data.items.length ? M.orderRowsHtml(data.items) : R.emptyHtml("receipt", "سفارشی پیدا نشد."));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }
@@ -370,7 +412,7 @@
       if (found.status === "error") return R.errorHtml(found.error);
       const html = (found.customers.length ? rows.groupHtml("کاربران", P.customerRowsHtml(found.customers)) : "")
         + (found.orders.length ? rows.groupHtml("سفارش‌ها", M.orderRowsHtml(found.orders)) : "");
-      return html || R.emptyHtml("چیزی پیدا نشد.");
+      return html || R.emptyHtml(["search", "gray"], "چیزی پیدا نشد.");
     }
 
     function openSearch() {
@@ -535,7 +577,7 @@
         }
         unanswered.delete(path);
         core.haptic("ok");
-        core.toast(res && res.changed === false ? ALREADY_SENT : done, "ok", about);
+        core.toast(res && res.changed === false ? ALREADY_SENT : (res && res.message) || done, "ok", about);
         if (after) after(res);
         if (seq === host.state.sheetSeq) leave(res);
       });
@@ -640,7 +682,7 @@
       try {
         const data = await core.api(BASE + "assignable-plans");
         desk.form = { id, back, plans: data.items || [] };
-        host.setSheetBody(seq, desk.form.plans.length ? P.assignHtml(desk.form.plans) : R.emptyHtml("پلن فعالی برای ساخت سرویس نیست."));
+        host.setSheetBody(seq, desk.form.plans.length ? P.assignHtml(desk.form.plans) : R.emptyHtml("plans", "پلن فعالی برای ساخت سرویس نیست."));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }
@@ -665,6 +707,47 @@
       if (!hasReason(draft)) return undefined;
       const service = desk.services.get(id);
       return send({ path: `services/${id}/renew`, body: { reason: draft.reason }, trigger, done: "سرویس تمدید شد", about: service && service.username, after: () => changed("customers"), leave: () => finish(back) });
+    }
+
+    /** The plans of one service, read anew every time so the prices are today's. */
+    async function openPlans(id, back) {
+      const reopen = () => openPlans(id, back);
+      const seq = openWindow("staff-moves", "تغییر پلن", R.loadingHtml(3), { reopen, back });
+      desk.plans = null;
+      try {
+        const data = await core.api(BASE + `services/${id}/plans`);
+        desk.plans = { id, back, ...data };
+        host.setSheetBody(seq, P.planListHtml(data, id));
+      } catch (err) {
+        host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
+      }
+    }
+
+    function chosenPlan(id, planId) {
+      return (desk.plans && desk.plans.id === id && desk.plans.plans.find((one) => one.id === planId)) || null;
+    }
+
+    function pickPlan(id, planId) {
+      const plan = chosenPlan(id, planId);
+      if (plan) host.setSheetBody(host.state.sheetSeq, P.planWaysHtml(plan, id));
+    }
+
+    function openPlanPay(id, planId, wayName) {
+      const plan = chosenPlan(id, planId);
+      const way = plan && plan.ways.find((one) => one.way === wayName);
+      if (!way) return;
+      const { back, wallet } = desk.plans;
+      const draw = () => openWindow("staff-move", "تغییر پلن", P.planPayHtml(desk.form), { reopen: draw, back: () => openPlans(id, back) });
+      openForm({ id, back, plan, way, wallet, modes: way.payments, draft: { mode: way.payments[0] } }, draw);
+    }
+
+    function submitPlan(form, trigger) {
+      const { id, back, plan, way, draft } = desk.form;
+      if (!hasReason(draft)) return undefined;
+      return send({
+        path: `services/${id}/plan`, trigger, done: "پلن عوض شد", after: () => changed("customers"), leave: () => finish(back),
+        body: { plan_id: plan.id, way: way.way, payment: draft.mode, amount: way.amount, reason: draft.reason },
+      });
     }
 
     function openLeft(id, back) {
@@ -724,8 +807,12 @@
       desk.form.draw();
     }
 
+    const kit = { host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form };
+    const children = root.PGMini.createChildrenDesk(kit);
+    const childPlans = root.PGMini.createChildPlansDesk(kit);
+    const childRequests = root.PGMini.createChildRequestsDesk(kit);
     const store = root.PGMini.createStoreDesk({
-      host, send, openForm, openWindow, finish, opener, changed, form: () => desk.form,
+      ...kit,
       webPageHtml: (id) => root.PGMini.staff.webPageHtml(host.ops(), id),
     });
 
@@ -749,8 +836,7 @@
       "staff-color-pick": (el) => pick({ only: "", color: pickOf(el) }),
       "staff-sort": () => openSort(),
       "staff-sort-pick": (el) => pick({ sort: pickOf(el) }, currentList()),
-      "staff-period": () => openPeriods(),
-      "staff-period-pick": (el) => pickPeriod(pickOf(el)),
+      "staff-period": (el) => pickPeriod(el.getAttribute("data-tab")),
       "staff-customer": (el) => openCustomer(idOf(el), opener()),
       "staff-customer-new": () => openNewCustomer(),
       "staff-orders-of": (el) => openOrdersOf(idOf(el), opener()),
@@ -771,6 +857,9 @@
       "staff-service-on": (el) => release(`services/${idOf(el)}/switch`, "این سرویس دوباره روشن شود؟", "سرویس روشن شد", opener(), el),
       "staff-renew": (el) => openRenew(idOf(el), opener()),
       "staff-left": (el) => openLeft(idOf(el), opener()),
+      "staff-moves": (el) => openPlans(idOf(el), desk.plans && desk.plans.id === idOf(el) && host.state.sheet && host.state.sheet.kind === "staff-moves" ? desk.plans.back : opener()),
+      "staff-move-pick": (el) => pickPlan(idOf(el), Number(el.getAttribute("data-plan"))),
+      "staff-move-way": (el) => openPlanPay(idOf(el), Number(el.getAttribute("data-plan")), el.getAttribute("data-way")),
       "staff-void": (el) => openVoid(idOf(el), opener()),
       "staff-void-resume": (el) => resumeVoid(idOf(el), el),
       "open-review": (el) => openReview(idOf(el)),
@@ -778,15 +867,20 @@
       "review-reject": (el) => pickRejectReason(idOf(el), opener()),
       "review-reject-with": (el) => rejectReview(idOf(el), el.getAttribute("data-ref"), el),
       "staff-reseller": (el) => openReseller(idOf(el), opener()),
-      "staff-child": (el) => openChild(idOf(el)),
+      "staff-reseller-usage": (el) => openResellerUsage(idOf(el), opener()),
+      "staff-forgive": (el) => forgiveUsage(el),
+      "staff-cap-off": (el) => removeCap(el),
+      ...children.actions,
+      ...childPlans.actions,
+      ...childRequests.actions,
       ...store.actions,
     };
 
     const withButton = (submit) => (form) => submit(form, form.querySelector("button[type=submit]"));
     const forms = {
       "staff-purse": withButton(submitPurse), "staff-reason": withButton(submitReasoned), "staff-message": withButton(submitMessage),
-      "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-void": withButton(submitVoid),
-      ...Object.fromEntries(Object.entries(store.forms).map(([name, submit]) => [name, withButton(submit)])),
+      "staff-new-customer": withButton(submitNewCustomer), "staff-renew": withButton(submitRenew), "staff-left": withButton(submitLeft), "staff-move": withButton(submitPlan), "staff-void": withButton(submitVoid),
+      ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms, ...childPlans.forms, ...childRequests.forms }).map(([name, submit]) => [name, withButton(submit)])),
     };
 
     const inputs = { "staff-search": typeSearch, "staff-form": typeForm };
@@ -805,6 +899,7 @@
       desk.cards.clear();
       desk.services.clear();
       desk.resellers.clear();
+      children.forget();
       store.forget();
     }
 
@@ -819,11 +914,15 @@
     }
 
     function addButtonHtml() {
+      if (desk.peopleTab === "children") {
+        const { data } = listOf("children");
+        return data && !data.closed ? R.headButtonHtml("plus", "زیرمجموعهٔ جدید", "staff-child-new") : "";
+      }
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 
     return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
-      storeHtml: store.storeHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
+      storeHtml: store.storeHtml, settingsHtml: store.settingsHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
   }
 
   root.PGMini.createStaffDesk = createDesk;

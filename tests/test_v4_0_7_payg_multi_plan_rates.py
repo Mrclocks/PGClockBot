@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
-from tests.template_source import template_with_includes
-from tests.postgres_support import scoped_async_engine
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from app.services.billing import usage_price_per_gb
+from app.services.shop_payg_prices import ShopPrices
 from tests.api_sources import family_source
+from tests.postgres_support import scoped_async_engine
+from tests.test_edit_forms_design import plan as saved_plan
+from tests.test_edit_forms_design import render
+from tests.test_plan_modal_design import render_reseller_form
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,17 +36,17 @@ class PaygPlanModelTests(unittest.TestCase):
 
 class PaygPlanUiTests(unittest.TestCase):
     def test_create_modal_has_payg_rate_and_groups(self):
-        html = template_with_includes("plans.html")
+        html = render_reseller_form()
         self.assertIn("reseller-price-per-gb-field", html)
         self.assertIn('name="price_per_gb"', html)
         self.assertIn('id="reseller-groups"', html)
         self.assertIn("نرخ هر گیگ", html)
 
     def test_edit_has_payg_rate(self):
-        html = (ROOT / "app/web/templates/reseller_plan_edit.html").read_text(encoding="utf-8")
+        html = render("reseller_plan_edit.html", plan=saved_plan())
         self.assertIn('name="price_per_gb"', html)
         self.assertIn('id="edit-groups"', html)
-        self.assertIn("switch_chip", html)
+        self.assertIn('name="group_1"', html)
 
     def test_crud_wires_price_per_gb(self):
         src = family_source("reseller_pages")
@@ -122,10 +129,15 @@ class PaygRateResolveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.reseller_user_id, 9)
         self.assertEqual(ctx.plan_id, 42)
 
-    def test_tick_uses_rate_context_for_profile(self):
-        src = (ROOT / "app/services/billing.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def tick_reseller_usage") : src.find("async def maybe_warn_low_balance")]
-        self.assertIn("rate_context_for_profile", fn)
+    def test_usage_is_priced_by_the_shops_own_package(self):
+        profile = SimpleNamespace(user_id=9, plan_id=42)
+        resolve = AsyncMock(return_value=1300)
+        with (
+            patch("app.services.billing.shop_prices", AsyncMock(return_value=ShopPrices())),
+            patch("app.services.billing.resolve_price_per_gb", resolve),
+        ):
+            self.assertEqual(asyncio.run(usage_price_per_gb(AsyncMock(), profile)), 1300)
+        self.assertEqual((resolve.await_args.args[1].reseller_user_id, resolve.await_args.args[1].plan_id), (9, 42))
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PgAdminSubscription, ResellerPlan, ResellerProfile
+from app.services.numbers import to_fa_digits
 from app.services.pg_admin_subscription import (
     PLAN_KIND_CURRENT_CAPACITY,
     STATUS_ACTIVE,
@@ -145,3 +146,15 @@ async def repair_current_capacity_snapshots(session: AsyncSession) -> RepairRepo
     return RepairReport(
         fixed=fixed, unreadable=unreadable, unlimited=unlimited, plan_linked=plan_linked
     )
+
+
+def repair_summary(report: RepairReport) -> str:
+    """What a run did, in the words the owner reads in the panel and in the bot."""
+    text = f"{to_fa_digits(report.fixed)} نماینده اصلاح شد"
+    if report.plan_linked:
+        text += f"؛ پلن {to_fa_digits(report.plan_linked)} اشتراک از پروفایل نوشته شد"
+    if report.unreadable:
+        text += f"؛ {to_fa_digits(report.unreadable)} مورد از پاسارگارد خوانده نشد"
+    if report.fixed + report.unreadable + report.plan_linked >= REPAIR_BATCH:
+        text += "؛ برای بقیه دوباره بزنید"
+    return text

@@ -66,14 +66,14 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "adm:resellers:list:", "adm:resellers:view:", "adm:resellers:svcs:",
     "adm:order:", "adm:cancel:view:", "adm:resapp:view:",
     "res:users:", "res:user:", "res:cancel:view:",
-    "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
+    "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "srq:v:", "tru:l:", "saud:l:",
     "svc:auto:",
     # The customer's own order: paying and cancelling are buttons of their own.
     "myord:v:",
     # The reservation screen shows the open reservation or the plans; paying needs a confirm.
     "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.
-    "svc:renew:", "svc:addon:",
+    "svc:renew:", "svc:addon:", "svc:pc:", "svc:pcp:",
     # The gift's service picker and its confirmation change nothing until «تأیید و اعمال».
     "rg:u:", "rg:c:",
 )

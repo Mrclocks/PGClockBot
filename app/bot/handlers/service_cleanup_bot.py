@@ -17,11 +17,11 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.admin_menu_entries import BACKUP_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_inline import with_inline_back
 from app.bot.service_cleanup_entries import CLEANUP_RULE_CALLBACK, SERVICE_CLEANUP_CALLBACK
+from app.bot.settings_groups import back_from_door
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -51,7 +51,7 @@ from app.services.users import get_all_settings
 router = Router(name="service_cleanup_bot")
 
 PERMISSION = "service_cleanup"
-PLATFORM_BACK = BACKUP_HUB_CALLBACK
+PLATFORM_BACK = back_from_door(SERVICE_CLEANUP_CALLBACK)
 SHOP_BACK = "nv:res:grp:customers"
 EXEMPT_CALLBACK = "scl:x"
 HOLD_DAY_CHOICES: tuple[int, ...] = (3, 7, 14, 30)

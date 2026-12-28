@@ -7,7 +7,7 @@ assert.deepEqual(addPlanDefaults(true, "users", ""), { audience: "users", kind: 
 assert.deepEqual(addPlanDefaults(true, "resellers", ""), { audience: "resellers", kind: "fixed" });
 
 // A redirect anchor inside the reseller panel keeps its kind.
-assert.deepEqual(addPlanDefaults(true, "users", "#reseller-plans-payg"), { audience: "resellers", kind: "payg" });
+assert.deepEqual(addPlanDefaults(true, "users", "#reseller-plans"), { audience: "resellers", kind: "fixed" });
 assert.deepEqual(addPlanDefaults(true, "resellers", "#reseller-plans-addons"), { audience: "resellers", kind: "addon_volume" });
 assert.deepEqual(addPlanDefaults(true, "resellers", "#user-service-addons"), { audience: "resellers", kind: "fixed" });
 

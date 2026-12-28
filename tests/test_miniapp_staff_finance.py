@@ -22,6 +22,26 @@ class ListTests(MiniAppStaffCase):
             self.assertEqual(([item["id"] for item in first["items"]], first["has_more"]), ([42, 41], True))
             self.assertEqual((await self.get("orders?before=41")).json()["has_more"], False)
 
+    async def test_the_first_page_says_how_many_there_are(self) -> None:
+        self.session.add_all([Order(id=40 + i, user_id=CUSTOMER, plan_id=50, amount=1_000 + i, status="delivered", reseller_id=OWNER) for i in range(3)])
+        await self.session.commit()
+        with patch("app.services.miniapp_finance.PAGE_SIZE", 2):
+            self.assertEqual((await self.get("orders")).json()["total"], 4)
+            self.assertIsNone((await self.get("orders?before=41")).json()["total"], "a later page does not count again")
+        self.assertEqual((await self.get("orders?q=1002")).json()["total"], 1)
+        self.assertEqual((await self.get("payments")).json()["total"], len(await self.ids("payments")))
+
+    async def test_an_order_paid_without_a_service_is_called_stuck_as_in_the_panel(self) -> None:
+        self.session.add_all([
+            Order(id=40, user_id=CUSTOMER, amount=1, status="paid", reseller_id=OWNER),
+            Order(id=41, user_id=CUSTOMER, amount=1, status="awaiting_receipt", reseller_id=OWNER),
+            Order(id=42, user_id=CUSTOMER, amount=1, status="cancelled", reseller_id=OWNER),
+        ])
+        await self.session.commit()
+        orders = {item["id"]: item for item in (await self.get("orders")).json()["items"]}
+        self.assertEqual(orders[40]["status"], "گیرکرده")
+        self.assertEqual((orders[41]["tone"], orders[42]["tone"]), ("warn", "danger"))
+
     async def test_a_usual_ending_has_no_tone_and_a_problem_has(self) -> None:
         self.session.add_all([
             Order(id=40, user_id=CUSTOMER, amount=1, status="rejected", reseller_id=OWNER),
@@ -51,7 +71,7 @@ class VoidTests(MiniAppStaffCase):
         self.assertEqual(await self.purse(), 100_000)
         notify.assert_awaited_once()
         item = (await self.get("payments")).json()["items"][0]
-        self.assertEqual((item["status"], item["can_void"]), ("باطل‌شده", False))
+        self.assertEqual((item["status"], item["can_void"]), ("ابطال‌شده", False))
 
 
     async def test_a_void_the_panel_did_not_answer_is_finished_later_with_the_same_choices(self) -> None:
@@ -83,15 +103,16 @@ class ReportTests(MiniAppStaffCase):
         ])
         await self.session.commit()
         week = (await self.get("report?period=week")).json()
-        self.assertEqual((week["total"], week["previous_total"], week["change_pct"]), (125_000, 50_000, 150))
-        self.assertEqual((week["orders"], week["previous_orders"], week["renewals"], week["previous_renewals"]), (2, 1, 1, 0))
+        self.assertEqual((week["revenue"], week["delivered"], week["avg_order"], week["change_pct"]), (125_000, 2, 62_500, 150))
+        self.assertEqual(week["orders"], 3, "a cancelled order was registered too")
         self.assertEqual({row["label"]: row["amount"] for row in week["methods"]}, {"کارت به کارت": 100_000, "کیف پول": 25_000})
+        self.assertEqual({row["method"]: row["share_pct"] for row in week["methods"]}, {"card": 80, "wallet": 20})
         day = (await self.get("report?period=day")).json()
-        self.assertEqual((day["total"], day["previous_total"], day["change_pct"], len(day["days"])), (125_000, 0, None, 7))
+        self.assertEqual((day["revenue"], day["change_pct"], len(day["days"])), (125_000, 150, 7), "one day is told beside its week")
         month = (await self.get("report?period=month")).json()
-        self.assertEqual((month["total"], len(month["days"])), (175_000, 30))
+        self.assertEqual((month["revenue"], len(month["days"])), (175_000, 30))
         self.caller = ADMIN
-        self.assertEqual((await self.get("report")).json()["total"], 0)
+        self.assertEqual((await self.get("report")).json()["revenue"], 0)
 
 
 del MiniAppStaffCase

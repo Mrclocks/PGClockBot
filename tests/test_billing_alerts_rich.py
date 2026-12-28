@@ -13,6 +13,7 @@ from app.services.billing_alerts import (
     BILLING_SCREEN_CALLBACK,
     TickIssue,
     notify_credit_use,
+    LowBalance,
     notify_low_balance,
     notify_statement,
     report_tick_issue,
@@ -61,7 +62,7 @@ class BillingAlertCardTests(unittest.IsolatedAsyncioTestCase):
         return item
 
     async def test_low_balance_says_the_balance_and_the_warning_level_to_both(self) -> None:
-        await notify_low_balance(self.session, self.profile, 50_000, 40_000)
+        await notify_low_balance(self.session, self.profile, LowBalance(40_000, 50_000))
         reseller, owner = self._to(RESELLER_CHAT), self._to(OWNER_CHAT)
         self.assertIn("۴۰٬۰۰۰", _rows(reseller["rich"])["💰 موجودی فعلی"].replace(",", "٬"))
         self.assertNotIn("🤝 نماینده", _rows(reseller["rich"]), "the reseller is not told their own name")

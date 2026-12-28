@@ -1,4 +1,4 @@
-"""«فروشگاه» of the Mini App: how much of everything the shop sells is there, and its on/off settings.
+"""«فروشگاه» of the Mini App and the switches of its «تنظیمات»: what the shop sells and its on/off settings.
 
 The switches are the command center's own (``quick_switches``), written through the same service, so a timer that would
 put one back is cancelled and the change is in the staff log.
@@ -12,12 +12,14 @@ from typing import Any
 from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import CatalogDiscount, ChargeCode, Plan
+from app.db.models import CatalogDiscount, ChargeCode, ChildPackage, Plan
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.gift_codes import GIFT_CODES_PERMISSION
+from app.services.miniapp_shortcuts import shortcut_viewer
 from app.services.miniapp_staff import NO_PERMISSION, MiniStaff, StaffDenied
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.quick_switches import PAYMENT_METHOD_KEYS, QuickSwitch, needs_confirmation, switches_for
+from app.services.representative_rights import staff_may_manage_children
 from app.services.staff_audit import actor_from_staff
 from app.services.switch_schedule import set_switch_by_hand
 from app.services.users import get_all_settings, on
@@ -39,13 +41,18 @@ def running_discount(now: datetime) -> ColumnElement[bool]:
 
 
 def _counts(who: MiniStaff) -> dict[str, ScalarSelect[int]]:
-    """Section to the query that counts it, for the sections this person may open."""
+    """Section to how many of it are on, counted as in the panel, for the sections this person may open."""
     shop_id = who.shop_id
-    plans = exclude_custom_order_plans(select(func.count(Plan.id)).where(_of_shop(Plan.owner_reseller_id, shop_id)))
+    plans = exclude_custom_order_plans(select(func.count(Plan.id)).where(
+        _of_shop(Plan.owner_reseller_id, shop_id), Plan.is_active.is_(True), Plan.is_trial.is_(False)
+    ))
     discounts = select(func.count(CatalogDiscount.id)).where(
         _of_shop(CatalogDiscount.reseller_id, shop_id), running_discount(datetime.now(timezone.utc))
     )
-    codes = select(func.count(ChargeCode.id)).where(_of_shop(ChargeCode.reseller_id, shop_id))
+    codes = select(func.count(ChargeCode.id)).where(
+        _of_shop(ChargeCode.reseller_id, shop_id), ChargeCode.is_active.is_(True),
+        or_(ChargeCode.expires_at.is_(None), ChargeCode.expires_at > func.now()),
+    )
     offered = (("plans", PLANS_PERMISSION, plans), ("discounts", DISCOUNTS_PERMISSION, discounts),
                ("gifts", GIFT_CODES_PERMISSION, codes))
     return {key: query.scalar_subquery() for key, permission, query in offered if who.can(permission)}
@@ -69,8 +76,12 @@ def _switch_item(switch: QuickSwitch, values: dict[str, str]) -> dict[str, Any]:
 
 
 async def store_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
-    """What this person may open in the shop, how many are in each, and the switches with what turning one asks."""
+    """What this person may open in the shop, how many are on in each, and the switches with what turning one asks."""
     counts = _counts(who)
+    if who.shop_id is not None and staff_may_manage_children(await shortcut_viewer(session, who)):
+        counts["child_plans"] = select(func.count(ChildPackage.id)).where(
+            ChildPackage.owner_shop_id == who.shop_id, ChildPackage.is_active.is_(True)
+        ).scalar_subquery()
     numbers = (await session.execute(select(*counts.values()))).one() if counts else ()
     switches = switches_of(who)
     values = await get_all_settings(session, reseller_id=who.shop_id) if switches else {}

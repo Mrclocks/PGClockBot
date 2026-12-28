@@ -10,7 +10,7 @@ function measureLayout() {
   const CARD_ROW = 48;
   // A button at the foot of a card's box (card_row_act) is a button, not a row.
   const isCardRow = (el) => Boolean(el.closest('.card-rows')) && !el.closest('.card-row-act');
-  const CARD_GAP = 20, CARD_PAD = 16;
+  const CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();
   const css = (el) => getComputedStyle(el);
@@ -20,7 +20,7 @@ function measureLayout() {
     return `${el.tagName.toLowerCase()}${names ? '.' + names : ''} «${words}»`;
   };
   const add = (rule, text, el) => { const line = `${text} ${el ? label(el) : ''}`.trim(); found.set(rule + line, { rule, text: line }); };
-  const FIELD_PAD = 16;
+  const FIELD_PAD = 16, FIELD_NAME_GAP = 5;
   const shown = (el) => {
     const box = rect(el);
     return box.width > 2 && box.height > 2 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -114,6 +114,48 @@ function measureLayout() {
     if (next && Math.abs(next.gap - CARD_GAP) > 1) add('GAP', `${next.gap.toFixed(0)}px after ${label(card)} before`, next.other);
   }
 
+  // A closed section is one height whether or not a line stands under its title, so a list of them is even.
+  for (const summary of all.filter((el) => el.matches('.ds-fold > summary'))) {
+    if (Math.abs(rect(summary).height - FOLD_ROW) > 1) add('FOLD', `${rect(summary).height.toFixed(0)}px`, summary);
+  }
+
+  // On a phone a button with nothing beside it fills the line of its box.
+  if (innerWidth < 900) {
+    const beside = 'button, a, input, select, textarea, strong, small, p, span';
+    for (const button of all.filter((el) => el.matches('.btn') && !el.closest('table, .flash, .ds-note, .li-tool, .empty-state, .ds-acc-note, .page-head, .hub-row'))) {
+      const card = button.closest('.sub-pack, .edit-section, .ds-card, .settings-card, .card');
+      if (!card) continue;
+      const style = css(card), box = rect(button), line = Math.min(rect(card).width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), rect(card).width - 2 * CARD_PAD);
+      const alone = ![...card.querySelectorAll(beside)].some((el) => el !== button && !button.contains(el) && !el.contains(button) && shown(el)
+        && rect(el).width > 4 && rect(el).top < box.bottom - 6 && rect(el).bottom > box.top + 6);
+      if (alone && box.width < line - 4) add('ALONE', `${box.width.toFixed(0)}px in a line of ${line.toFixed(0)}px`, button);
+    }
+  }
+
+  // The box a choice opens («دلخواه») is the next row of its card: as far from the choices as any two rows.
+  for (const group of all.filter((el) => el.matches('[data-ds-other-field]'))) {
+    const field = document.querySelector(group.dataset.dsOtherField), was = field.hidden;
+    field.hidden = false;
+    const gap = rect(field).top - rect(group).bottom;
+    field.hidden = was;
+    if (Math.abs(gap - ROW_GAP) > 1) add('OPENED', `${gap.toFixed(0)}px under`, group);
+  }
+
+  // A name with no second line stands on the middle of its list row.
+  for (const row of all.filter((el) => el.matches('.table-list-sm.li-tap > tbody > tr'))) {
+    const name = row.querySelector(':scope > td.li-title'), second = row.querySelector(':scope > td.li-sub');
+    if (!name || !shown(name) || (second && shown(second) && textBoxes(second).length)) continue;
+    const words = textBoxes(name);
+    if (!words.length) continue;
+    const off = (Math.min(...words.map((b) => b.top)) + Math.max(...words.map((b) => b.bottom))) / 2 - (rect(row).top + rect(row).bottom) / 2;
+    if (Math.abs(off) > 3) add('MIDDLE', `${off.toFixed(0)}px off the middle of its row`, name);
+  }
+
+  // Every row of a settings list says in one line what is behind it; a list of states («فروشگاه») says the state instead.
+  for (const row of all.filter((el) => el.matches('.settings-hub:not(.status-hub) a.hub-row'))) {
+    if (!row.closest('.settings-hub').querySelector('.hub-value') && !row.querySelector('.hub-desc')?.textContent.trim()) add('NOTE', 'no line under the name', row);
+  }
+
   // The buttons at the bottom of a window stand on the same edges as its boxes.
   const foot = windowOpen && !windowOpen.matches('.ds-dialog') && all.find((el) => el.matches('.ds-foot-btns'));
   const body = foot && all.find((el) => el.matches('.ds-card, .fold-list') && !foot.contains(el));
@@ -132,13 +174,23 @@ function measureLayout() {
   }
 
   // Fields side by side start on one line.
-  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper');
+  const boxOf = (field) => field.querySelector(':scope > input:not([type=hidden], [type=checkbox], [type=radio]), :scope > .ui-select, :scope > textarea, :scope > .num-stepper, :scope > .pw-field');
   const fields = all.filter((el) => el.matches('label, .form-field') && boxOf(el) && shown(boxOf(el)));
   for (const field of fields) {
     const next = field.nextElementSibling;
     if (!fields.includes(next) || Math.abs(rect(field).top - rect(next).top) > 1) continue;
     const off = rect(boxOf(field)).top - rect(boxOf(next)).top;
     if (Math.abs(off) > 1) add('PAIR', `${off.toFixed(0)}px between ${label(field)} and`, next);
+  }
+
+  // The name of a field keeps 8 above its box; the line box of the name takes up to three of them.
+  for (const field of fields) {
+    const box = rect(boxOf(field));
+    // A name beside its box (a settings line) is not above it.
+    const names = textBoxes(field).filter((line) => line.bottom <= box.top + 4 && line.left < box.right && line.right > box.left);
+    if (!names.length) continue;
+    const room = box.top - Math.max(...names.map((line) => line.bottom));
+    if (room < FIELD_NAME_GAP) add('NAME', `${room.toFixed(0)}px above its box`, field);
   }
 
   // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.

@@ -13,6 +13,8 @@ from app.services.connection_monitor_validation import static_hostname
 
 
 PROXY_PROTOCOLS = frozenset({"vless", "vmess", "trojan", "shadowsocks"})
+# These keep their server under ``vnext`` with a user list; the others under ``servers``.
+_USER_LIST_PROTOCOLS = frozenset({"vless", "vmess"})
 TRANSPORTS = frozenset({"tcp", "raw", "ws", "grpc", "gun", "xhttp", "splithttp", "http", "h2", "httpupgrade", "kcp", "quic"})
 FORBIDDEN_FIELDS = frozenset({
     "proxySettings", "sendThrough", "dialerProxy", "certificates", "certificateFile", "keyFile", "masterKeyLog",
@@ -29,6 +31,25 @@ class NativeProtocolDetails:
     port: int | None
 
 
+def nested_outbound(payload: dict[str, Any]) -> dict[str, Any]:
+    """The outbound with its server under ``vnext``/``servers``; other shapes are returned unchanged.
+
+    PasarGuard 6 writes the server straight into ``settings``, PasarGuard 5 nests it. Xray reads both
+    the same way, so one shape here keeps a config's identity, and the owner's selection, across a
+    panel upgrade.
+    """
+    protocol, settings = payload.get("protocol"), payload.get("settings")
+    if not isinstance(protocol, str) or protocol not in PROXY_PROTOCOLS or not isinstance(settings, dict):
+        return payload
+    if "address" not in settings or "vnext" in settings or "servers" in settings:
+        return payload
+    if protocol not in _USER_LIST_PROTOCOLS:
+        return {**payload, "settings": {"servers": [settings]}}
+    server = {key: settings[key] for key in ("address", "port") if key in settings}
+    user = {key: value for key, value in settings.items() if key not in server}
+    return {**payload, "settings": {"vnext": [{**server, "users": [user]}]}}
+
+
 def protocol_details(payload: dict[str, Any]) -> NativeProtocolDetails:
     protocol = payload.get("protocol")
     protocol = protocol if isinstance(protocol, str) and protocol in PROXY_PROTOCOLS else "unknown"
@@ -41,7 +62,7 @@ def protocol_details(payload: dict[str, Any]) -> NativeProtocolDetails:
     security = security if isinstance(security, str) and security in {"tls", "reality"} else ""
     settings = payload.get("settings")
     settings = settings if isinstance(settings, dict) else {}
-    servers = settings.get("vnext" if protocol in {"vless", "vmess"} else "servers", [])
+    servers = settings.get("vnext" if protocol in _USER_LIST_PROTOCOLS else "servers", [])
     server = servers[0] if isinstance(servers, list) and servers and isinstance(servers[0], dict) else {}
     port = server.get("port")
     return NativeProtocolDetails(protocol, transport, security, port if type(port) is int and 1 <= port <= 65535 else None)
@@ -86,7 +107,7 @@ def _secret(value: object) -> str:
 
 
 def _validate_server(settings: dict[str, Any], protocol: str) -> None:
-    server = _single_item(settings.get("vnext" if protocol in {"vless", "vmess"} else "servers"))
+    server = _single_item(settings.get("vnext" if protocol in _USER_LIST_PROTOCOLS else "servers"))
     address, port = server.get("address"), server.get("port")
     if not isinstance(address, str) or type(port) is not int or not 1 <= port <= 65535:
         raise _unsupported()
@@ -94,7 +115,7 @@ def _validate_server(settings: dict[str, Any], protocol: str) -> None:
         static_hostname(address)
     except ValueError:
         raise _unsupported() from None
-    if protocol in {"vless", "vmess"}:
+    if protocol in _USER_LIST_PROTOCOLS:
         user = _single_item(server.get("users"))
         try:
             UUID(_secret(user.get("id")))

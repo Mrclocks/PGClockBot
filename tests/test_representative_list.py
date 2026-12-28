@@ -144,5 +144,5 @@ class OwnChildrenTests(PagesCase):
 
     async def test_the_page_shows_the_total_and_the_way_on(self) -> None:
         text = (await self.call(self.parent, "GET", "/resellers?q=kid&sort=a")).text
-        self.assertIn("۳ نماینده", text)
+        self.assertIn("۳ زیرمجموعه", text)
         self.assertIn('aria-sort="ascending"', text)

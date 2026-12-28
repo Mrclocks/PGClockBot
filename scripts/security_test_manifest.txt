@@ -120,6 +120,7 @@ tests/test_on_hold_service_display.py
 tests/test_owner_bypass_guards.py
 tests/test_order_delivery_scope.py
 tests/test_pg_admin_exact_lookup.py
+tests/test_pasarguard_admin_routes.py
 tests/test_pg_admin_web_gate.py
 tests/test_pg_gate_outage_grace.py
 tests/test_pg_groups_inbound_tag_allowlist.py
@@ -555,6 +556,16 @@ tests/test_sub_representative_purchases.py
 tests/test_sub_representative_pages.py
 tests/test_representative_warnings.py
 tests/test_representative_access.py
+tests/test_miniapp_children.py
+tests/test_miniapp_child_packages.py
+tests/test_child_packages.py
+tests/test_child_packages_bot.py
+tests/test_child_applications.py
+tests/test_child_applications_bot.py
+tests/test_child_request_pages.py
+tests/test_sub_representative_journey.py
+tests/test_representative_catalog_bot.py
+tests/test_child_sales_outages.py
 tests/test_representative_creation.py
 tests/test_prepaid_shares.py
 tests/test_representative_groups.py
@@ -598,7 +609,6 @@ tests/test_magic_links_bot_token.py
 tests/test_mobile_bar.py
 tests/test_settings_hub.py
 tests/test_marketing_list.py
-tests/test_area_settings_pages.py
 tests/test_empty_state.py
 tests/test_dashboard_layout.py
 tests/test_pg_capability_probe_credentials.py
@@ -1060,6 +1070,7 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+tests/test_pg_user_quick_renewal.py
 # Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
@@ -1095,6 +1106,8 @@ tests/test_finance_desks.py
 tests/test_representative_cascade.py
 tests/test_representative_passwords.py
 tests/test_representative_shares.py
+tests/test_family_periods.py
+tests/test_family_permissions.py
 tests/test_representative_tickets.py
 tests/test_shop_access_retry.py
 tests/test_ended_shop_renews.py
@@ -1127,6 +1140,7 @@ tests/test_assistant_pages.py
 tests/test_assistant_bot.py
 tests/test_assistant_window.py
 tests/test_plan_children_right.py
+tests/test_reseller_open_application.py
 
 # «منتظر» in «مالی»: only this shop's receipts, orders and wallet top-ups alike, counted by the home page's rule.
 tests/test_finance_waiting_receipts.py
@@ -1166,3 +1180,28 @@ tests/test_sale_readiness.py
 tests/test_refused_sales.py
 tests/test_representative_list.py
 tests/test_miniapp_purchase_key.py
+tests/test_reseller_apply_switch.py
+tests/test_package_fit.py
+tests/test_payg_rate_changes.py
+tests/test_shop_payg_prices.py
+tests/test_package_upgrade.py
+tests/test_owner_package_change.py
+tests/test_service_plan_change.py
+tests/test_package_schedule.py
+tests/test_package_change_report.py
+tests/test_first_own_prices.py
+tests/test_payg_rate_notices.py
+tests/test_payg_runway.py
+tests/test_payg_usage_report.py
+tests/test_payg_usage_cap.py
+tests/test_payg_forgive.py
+tests/test_representative_plan_settings.py
+tests/test_staff_plan_change.py
+tests/test_staff_plan_screens.py
+tests/test_representative_settings_in_bot.py
+tests/test_pg_api_key_dashboard_address.py
+tests/test_hide_shop_button.py
+tests/test_shop_subscriptions.py
+# Lucky wheel: the daily free spins are given once a day, in full, and each shop's stay its own.
+tests/test_wheel_daily_free_spins.py
+tests/test_subscription_creation.py

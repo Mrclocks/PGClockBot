@@ -31,6 +31,10 @@ class ResellerApplyAttachTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
+                "app.bot.handlers.reseller_open_application.show_open_application",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
                 "app.bot.menu_nav.build_main_reply_keyboard",
                 new=AsyncMock(return_value=("MAIN", None, None)),
             ),
@@ -48,18 +52,8 @@ class ResellerApplyAttachTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(return_value=[MagicMock()]),
             ),
             patch(
-                "app.bot.handlers.reseller._resapply_picker_copy",
-                new=AsyncMock(
-                    return_value=(
-                        "درخواست نمایندگی",
-                        "ابتدا <b>دسته</b> را از دکمه‌های زیر پیام انتخاب کنید.",
-                        True,
-                    )
-                ),
-            ),
-            patch(
-                "app.bot.handlers.reseller._resapply_home_keyboard",
-                new=AsyncMock(return_value=markup),
+                "app.bot.handlers.reply_nav.apply_home",
+                new=AsyncMock(return_value=("درخواست نمایندگی", markup)),
             ),
             patch(
                 "app.bot.handlers.reply_nav.nav.set_nav_level",

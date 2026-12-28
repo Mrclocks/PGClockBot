@@ -20,6 +20,7 @@ from app.services.home_shortcuts import (
     load_home_shortcuts,
     save_home_shortcuts,
 )
+from app.services.resellers import DEFAULT_FEATURE_PERMS
 from tests.postgres_support import PostgresTestCase, scoped_sync_engine
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
@@ -78,6 +79,21 @@ class ChoiceTests(PostgresTestCase):
         self.assertEqual(await self.chosen(OWNER), everything[:MAX_SHORTCUTS])
 
 
+class OfferTests(unittest.TestCase):
+    def test_the_owner_is_offered_the_server_and_a_shop_its_subscriptions(self) -> None:
+        owner = {s.key: s.label for s in available_shortcuts({**OWNER, "pg_permissions": ["pg_overview", "pg_users", "pg_nodes"]})}
+        self.assertEqual((owner["pg_overview"], owner["pg_users"], owner["pg_nodes"]), ("پاسارگارد", "کاربران پاسارگارد", "نودها"))
+        seller = {**shop(5, "dashboard"), "pg_permissions": ["pg_users"], "pg_user_actions": {"create": True}}
+        self.assertLessEqual({"pg_users", "pg_user_new"}, set(keys(available_shortcuts(seller))))
+        self.assertIn("اشتراک‌ها", [s.label for s in available_shortcuts(seller)])
+        self.assertNotIn("pg_user_new", keys(available_shortcuts({**seller, "pg_user_actions": {"read": True}})))
+
+    def test_a_page_outside_the_persons_rights_is_not_offered(self) -> None:
+        offered = set(keys(available_shortcuts(shop(5, "tickets"))))
+        self.assertFalse(offered & {"pg_overview", "pg_nodes", "pg_users", "pg_user_new", "resellers", "update", "backup",
+                                    "bot_settings", "payment_settings", "campaigns"})
+
+
 class ColumnTests(unittest.TestCase):
     def test_no_row_has_more_than_four_or_is_left_with_one_tile(self) -> None:
         available = available_shortcuts(OWNER)
@@ -121,12 +137,11 @@ class RouteTests(RoutesHarness):
     async def test_every_shortcut_opens_a_page_that_has_the_window_it_names(self) -> None:
         for session in (OWNER_SESSION, SHOP_SESSION):
             page = (await self.call(session, "GET", "/home")).text
-            offered = [s for s in available_shortcuts(OWNER) if f'value="{s.key}"' in page]
+            staff = OWNER if session is OWNER_SESSION else shop(5, *DEFAULT_FEATURE_PERMS.split(","))
+            offered = [s for s in available_shortcuts(staff) if f'value="{s.key}"' in page]
             self.assertTrue(offered)
             for shortcut in offered:
                 path, _, window = shortcut.href.partition("#")
-                if session is SHOP_SESSION and shortcut.key == "broadcast":
-                    path = "/shop-broadcast"
                 with self.subTest(role=session["role"], key=shortcut.key):
                     answer = await self.call(session, "GET", path)
                     self.assertEqual(answer.status_code, 200)

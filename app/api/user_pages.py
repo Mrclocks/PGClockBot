@@ -37,6 +37,7 @@ from app.services.person_tags import tags_of
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.service_import_assign import may_assign_existing_services
 from app.services.resellers import list_active_reseller_plans
+from app.services.shop_payg_prices import plans_by_price
 from app.services.shop_membership import assert_customer_in_staff_scope
 from app.services.shop_scope import (
     ShopScopeError,
@@ -353,6 +354,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             session, int(user_id), limit=20, shop_id=shop_scope
         )
         plans = await list_catalog_plans(session, staff, include_trial=False)
+        reseller_plans = await list_active_reseller_plans(session) if is_explicit_owner_staff(staff) else []
         pg_acts = customer_service_actions(staff)
         can_pg_create = bool(pg_acts.get("create"))
         can_pg_update = bool(pg_acts.get("update"))
@@ -384,10 +386,8 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             **(await shop_block_form_context(session, staff, user)),
             **(await customer_hold_form_context(session, staff, user)),
             "plans": plans,
-            "can_set_children_right": is_explicit_owner_staff(staff),
-            "reseller_plans": (
-                await list_active_reseller_plans(session) if is_explicit_owner_staff(staff) else []
-            ),
+            "reseller_plans": reseller_plans,
+            "own_price_plans": plans_by_price(reseller_plans),
             "format_toman": format_toman,
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),

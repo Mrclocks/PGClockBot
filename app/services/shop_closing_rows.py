@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,8 @@ from app.services.wallet import credit_wallet, debit_wallet
 WALLET_BATCH = 200
 # Nobody paid these yet; a receipt or a gateway payment on its way stops the closing before they are dropped.
 # A refused order may be paid again and keeps its chosen service name reserved, so it ends too.
+# Paid and not finished: whoever delivers them has the shop and the customer in hand.
+ORDERS_ON_THEIR_WAY = ("paid", "delivering")
 UNPAID_ORDERS = ("pending", "awaiting_receipt", "awaiting_approval", "rejected")
 
 # The customer's own things: the shop that takes the customer over goes on with them.
@@ -63,20 +65,21 @@ ENDS_WITH_REPRESENTATIVE = frozenset({
 STAYS_WITH_SHOP = frozenset({
     "account_holds", "assistant_actions", "assistant_messages", "assistant_models", "assistant_usage",
     "broadcast_logs", "broadcast_unreachable", "cashback_budgets", "cashback_rules", "catalog_discounts",
-    "channel_post_drafts", "channel_posts", "charge_codes", "child_price_plans", "connection_monitor_snapshots",
+    "channel_post_drafts", "channel_posts", "charge_codes", "child_packages", "child_price_plans", "connection_monitor_snapshots",
     "connection_monitor_states", "connection_monitor_targets", "coupon_programs", "credit_events",
     "credit_statements", "customer_trust_events", "discount_budgets", "discount_rules", "entry_approvals",
     "faq_items", "funnel_events", "loyalty_discount_entitlements", "loyalty_rewards", "lucky_wheel_prizes",
     "lucky_wheel_spins", "lucky_wheel_user_state", "marketing_preferences", "message_button_presets",
-    "order_discounts", "outage_incidents", "outage_reports", "owner_telegram_links", "panel_tickets",
+    "order_discounts", "outage_incidents", "outage_reports", "owner_telegram_links", "package_changes", "panel_tickets",
     "payg_panel_snapshots", "payment_settlements", "pg_bulk_jobs", "plan_categories", "points_rules",
     "points_transactions", "purchase_contacts", "random_discount_draws", "random_discount_reservations",
     "random_discounts", "receipt_reject_reasons", "reseller_billing_rates", "reseller_billing_transactions",
-    "reseller_charges", "reseller_settings", "service_addon_packs", "service_import_offer_dismissals",
-    "shop_broad_campaign_days", "shop_channels", "shop_credit_accounts", "shop_points", "shop_points_adjust_days",
+    "reseller_applications", "reseller_charges", "reseller_settings", "service_addon_packs", "service_import_offer_dismissals",
+    "shop_broad_campaign_days", "shop_channels", "shop_credit_accounts", "shop_payg_prices", "shop_points", "shop_points_adjust_days",
+    "shop_rate_notices",
     "shop_staff_actions", "shop_targeted_message_days", "shop_wallet_adjust_days", "switch_reverts",
     "targeted_campaigns", "terms_acceptances", "ticket_canned_replies", "ticket_categories", "trial_claims",
-    "volume_holds", "wallet_transactions",
+    "usage_rate_marks", "volume_holds", "wallet_transactions",
 })
 
 
@@ -158,8 +161,8 @@ async def move_wallets(session: AsyncSession, shop_id: int, to_shop: int | None,
             moved.amount += int(balance)
 
 
-async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
-    """(receipts or gateway payments on their way, paid orders not delivered) that belong to this shop."""
+def payment_on_its_way() -> Any:
+    """A payment somebody still answers: its receipt was sent, or a gateway may confirm it any moment."""
     paying = select(m.PaymentSettlement.payment_id).where(
         m.PaymentSettlement.status.in_(("created", "awaiting", "settling")),
         or_(
@@ -167,18 +170,35 @@ async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
             m.PaymentSettlement.created_at > func.now() - func.make_interval(0, 0, 0, 0, 1),
         ),
     )
+    return and_(
+        m.Payment.status == "pending",
+        or_(m.Payment.receipt_at.is_not(None), m.Payment.receipt_file_id.is_not(None), m.Payment.id.in_(paying)),
+    )
+
+
+async def open_work(session: AsyncSession, shop_id: int) -> tuple[int, int]:
+    """(receipts or gateway payments on their way, paid orders not delivered) that belong to this shop."""
     payments = await session.scalar(
         select(func.count()).select_from(m.Payment).outerjoin(m.Order, m.Order.id == m.Payment.order_id).where(
-            m.Payment.status == "pending",
-            or_(m.Payment.wallet_shop_id == shop_id, m.Order.reseller_id == shop_id),
-            or_(m.Payment.receipt_at.is_not(None), m.Payment.receipt_file_id.is_not(None), m.Payment.id.in_(paying)),
+            payment_on_its_way(), or_(m.Payment.wallet_shop_id == shop_id, m.Order.reseller_id == shop_id),
         )
     )
     orders = await session.scalar(
         select(func.count()).select_from(m.Order)
-        .where(m.Order.reseller_id == shop_id, m.Order.status.in_(("paid", "delivering")))
+        .where(m.Order.reseller_id == shop_id, m.Order.status.in_(ORDERS_ON_THEIR_WAY))
     )
     return int(payments or 0), int(orders or 0)
+
+
+async def waiting_applications(session: AsyncSession, shop_id: int) -> int:
+    """Requests to this shop, or its own request for its next period, that somebody must still decide."""
+    app = m.ResellerApplication
+    return int(await session.scalar(
+        select(func.count()).select_from(app).where(
+            app.shop_id.is_not(None), or_(app.shop_id == shop_id, app.user_id == shop_id),
+            app.status.in_(("awaiting_approval", "provisioning")),
+        )
+    ) or 0)
 
 
 async def drop_unpaid(session: AsyncSession, shop_id: int) -> None:

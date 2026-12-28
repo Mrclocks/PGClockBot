@@ -16,6 +16,13 @@ from app.services.button_styles import get_button_style
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_LABEL_KEY, TRIAL_MENU_KEY
+from app.services.shop_menu_order import (
+    CHILD_ITEM,
+    CHILD_LABEL_KEY,
+    CHILD_MENU_DEFAULTS,
+    CHILD_OWN_ACTION,
+    CHILD_OWN_LABEL_KEY,
+)
 
 # Bind helpers/constants from keyboards after that module has defined them
 # (keyboards imports this module mid-file, once primitives exist).
@@ -107,6 +114,10 @@ REPLY_ACTION_PG_TEMPLATE = _k.REPLY_ACTION_PG_TEMPLATE
 REPLY_ACTION_PG_USERS = _k.REPLY_ACTION_PG_USERS
 REPLY_ACTION_RESELLER = _k.REPLY_ACTION_RESELLER
 REPLY_ACTION_RESELLER_APPLY = _k.REPLY_ACTION_RESELLER_APPLY
+# A shop's bot: the customer asks this shop for sub-representation, or sees the one they have.
+CHILD_ACTIONS = {CHILD_ITEM: CHILD_LABEL_KEY, CHILD_OWN_ACTION: CHILD_OWN_LABEL_KEY}
+BTN_CHILD_APPLY = CHILD_MENU_DEFAULTS[CHILD_LABEL_KEY]
+BTN_CHILD_OWN = CHILD_MENU_DEFAULTS[CHILD_OWN_LABEL_KEY]
 REPLY_ACTION_RES_ADD_REP = _k.REPLY_ACTION_RES_ADD_REP
 REPLY_ACTION_RES_PREVIEW = _k.REPLY_ACTION_RES_PREVIEW
 REPLY_ACTION_RES_ST_PANEL = _k.REPLY_ACTION_RES_ST_PANEL
@@ -132,6 +143,8 @@ RETIRED_ADMIN_SETTINGS_LABELS: dict[str, str] = {
     "متن دکمه‌ها": "adm_st_labels",
     "📚 آموزش اتصال": "adm_st_guides",
     "آموزش اتصال": "adm_st_guides",
+    # The invite text is edited from «🤝 پاداش و متن دعوت» in the rewards menu.
+    "📝 متن دعوت": REPLY_ACTION_ADM_LOY_REF_TEXT,
 }
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
@@ -200,6 +213,19 @@ def _trial_entries(key: str, ui: dict | None, *, show_trial: bool) -> list[tuple
     if key != TRIAL_MENU_KEY or not show_trial:
         return []
     return [(TRIAL_MENU_KEY, _t(ui, TRIAL_LABEL_KEY))]
+
+
+def _child_entry(action: str, ui: dict | None) -> tuple[str, str]:
+    label_key = CHILD_ACTIONS[action]
+    return action, _t(ui, label_key) or CHILD_MENU_DEFAULTS[label_key]
+
+
+def _with_child_entry(entries: list[tuple[str, str]], action: str, ui: dict | None) -> list[tuple[str, str]]:
+    """The panel button where the shop's order puts it, and at the end for somebody who keeps it though it is hidden."""
+    order = _menu_order(ui)
+    before = set(order[: order.index(CHILD_ITEM)]) if CHILD_ITEM in order else set(order)
+    position = max((index + 1 for index, (key, _text) in enumerate(entries) if key in before), default=0)
+    return [*entries[:position], _child_entry(action, ui), *entries[position:]]
 
 
 def _reply_user_entries(
@@ -401,7 +427,6 @@ def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
         ("adm_st_buy", _t(ui, "btn_adm_st_buy")),
         ("adm_st_trial", _t(ui, "btn_adm_st_trial")),
         ("adm_st_access", _t(ui, "btn_adm_st_access")),
-        ("adm_st_loyalty", _t(ui, "btn_adm_st_loyalty")),
         ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
@@ -574,7 +599,6 @@ def _admin_loyalty_submenu_entries(ui: dict | None = None, *, include_tiers: boo
     entries.extend(
         [
             (REPLY_ACTION_ADM_LOY_SETTINGS, _t(ui, "btn_adm_loy_settings")),
-            (REPLY_ACTION_ADM_LOY_REF_TEXT, _t(ui, "btn_adm_loy_ref_text")),
         ]
     )
     return entries
@@ -609,7 +633,6 @@ def _reseller_capacity_entries(profile=None, ui: dict | None = None) -> list[tup
 
 
 _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
-    ("stats", "res_stats", "btn_res_stats"),
     ("plans", "res_plans", "btn_res_plans"),
     ("orders", "res_orders", "btn_res_orders"),
     ("payments", "res_payments", "btn_res_payments"),
@@ -643,7 +666,6 @@ def _reseller_submenu_entries(
         entries.append(("res_dash", _t(ui, "btn_res_dash")))
         entries.append(("res_users", _t(ui, "btn_res_users")))
     if can_add_representative:
-        entries.append((REPLY_ACTION_RES_ADD_REP, _t(ui, "btn_res_add_rep")))
         entries.append(("res_child_pricing", _t(ui, "btn_res_child_pricing")))
     # PAYG billing wallet — only when mode is payg
     try:
@@ -760,7 +782,8 @@ def _default_reply_rows(
             button = _pack_reply_button(action, text, ui)
             if button is not None:
                 row.append(button)
-                actions[id(button)] = action
+                # Both states of the panel button share one place in the saved rows.
+                actions[id(button)] = CHILD_ITEM if action == CHILD_OWN_ACTION else action
         if row:
             rows.append(row)
     return rows, actions
@@ -812,16 +835,19 @@ def _submenu_footer(ui: dict | None = None) -> list[tuple[str, str]]:
 _MAIN_MENU_SCREENS = {Role.USER.value: "c.main", Role.ADMIN.value: "a.main"}
 
 
-def customer_menu_buttons(ui: dict | None, *, for_shop: bool) -> list[tuple[str, str, str]]:
+def customer_menu_buttons(ui: dict | None, *, for_shop: bool, with_child: bool = False) -> list[tuple[str, str, str]]:
     """Every main-menu button a customer can get with these settings, as (key, text, colour).
 
     For the panel's live view of the menu: a button the owner has not put in the menu yet is here too, and a
-    feature that is off is not. ``for_shop`` leaves out what a shop's own bot never offers.
+    feature that is off is not. ``for_shop`` leaves out what a shop's own bot never offers, and ``with_child`` adds the
+    panels a shop may sell.
     """
     full = {**(ui or {}), "menu_order": ",".join(_k.DEFAULT_MENU_ORDER)}
     entries = _reply_user_entries(
         Role.USER.value, has_services=True, ui=full, show_reseller_apply=not for_shop, show_trial=True
     )
+    if with_child:
+        entries.append(_child_entry(CHILD_ITEM, ui))
     return [(key, text.strip(), get_button_style(ui, key)) for key, text in entries if (text or "").strip()]
 
 
@@ -845,6 +871,7 @@ def main_reply_keyboard(
     can_manage_representatives: bool = True,
     preview_exit_action: str | None = None,
     show_trial: bool = False,
+    child_action: str | None = None,
 ) -> ReplyKeyboardMarkup:
     """Primary navigation reply keyboard (level 0, Option B).
 
@@ -875,6 +902,8 @@ def main_reply_keyboard(
         profile=None if as_user else profile,
         show_trial=show_trial,
     )
+    if child_action:
+        entries = _with_child_entry(entries, child_action, ui)
     if as_user and preview_exit_action:
         exit_label = (
             _t(ui, "btn_adm_exit_preview") or "🛠 بازگشت به پنل ادمین"
@@ -1004,6 +1033,14 @@ def reply_action_map(
     mapping[BTN_RESTART] = REPLY_ACTION_HOME
     mapping["شروع مجدد"] = REPLY_ACTION_HOME
     mapping["🏠 شروع مجدد"] = REPLY_ACTION_HOME
+    if is_reseller_bot:
+        for action, label_key in CHILD_ACTIONS.items():
+            mapping[CHILD_MENU_DEFAULTS[label_key]] = action
+            mapping[_child_entry(action, ui)[1].strip()] = action
+
+    # «خرید» on a keyboard sent before the owner hid it still opens the shop.
+    if shop_label := (_t(ui, "btn_shop") or "").strip():
+        mapping[shop_label] = REPLY_ACTION_SHOP
 
     # Platform admin tools only on the main (non-reseller) bot
     platform_admin = (

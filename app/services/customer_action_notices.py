@@ -72,10 +72,12 @@ BULK_NOTICE_LIMIT = 500  # one bulk action notifies at most this many services
 NOTICE_RECIPIENT_LIMIT = 5  # one panel user is linked to a handful of local rows at most
 ACTION_NOTICE_TITLES = {
     "service_renew": "🔄 سرویس شما تمدید شد",
+    "service_plan_change": "🔄 پلن سرویس شما عوض شد",
     "service_extend": "⚙️ مانده سرویس شما تغییر کرد",
     "service_delete": "🗑 سرویس شما حذف شد",
     "service_detach": "📤 سرویس از لیست شما جدا شد",
     "service_import_assign": "➕ سرویس قبلی به «سرویس‌های من» شما اضافه شد",
+    "service_created": "➕ سرویس تازه‌ای برای شما ساخته شد",
     "pg_user_disable": "⛔ سرویس شما غیرفعال شد",
     "pg_user_enable": "✅ سرویس شما فعال شد",
     "pg_user_reset_usage": "♻️ مصرف سرویس شما صفر شد",
@@ -149,7 +151,7 @@ SERVICE_GONE_ACTIONS = frozenset(
     {"cleanup_deleted", "cleanup_volume_deleted", "cleanup_detached", "service_delete", "pg_user_delete", "service_detach", ORDER_EXPIRED}
 )
 # The customer needs their service list (a new link, a service now in the list) more than support.
-SERVICES_ONLY_ACTIONS = frozenset({"pg_user_revoke_sub", "service_import_assign"})
+SERVICES_ONLY_ACTIONS = frozenset({"pg_user_revoke_sub", "service_import_assign", "service_created"})
 
 
 def notice_text(action: str, *, service_name: str, reason: str) -> str:

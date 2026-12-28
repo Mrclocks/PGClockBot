@@ -60,13 +60,13 @@ class ShopChromeReplyTests(unittest.TestCase):
         self.assertIn("⬅️ بازگشت", sflat)
 
     def test_support_contacts_url_only(self):
-        from app.bot.keyboards import support_contacts_keyboard
+        from app.bot.keyboards import support_contact_rows
 
-        kb = support_contacts_keyboard(
+        rows = support_contact_rows(
             [{"title": "Support", "telegram": "@support_bot"}],
             {"btn_back": "⬅️ بازگشت"},
         )
-        texts = [b.text for row in kb.inline_keyboard for b in row]
+        texts = [b.text for row in rows for b in row]
         self.assertTrue(any("Support" in t for t in texts))
         self.assertFalse(any("تیکت" in t for t in texts))
         self.assertFalse(any("بازگشت" in t for t in texts))

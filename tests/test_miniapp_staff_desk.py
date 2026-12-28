@@ -72,6 +72,7 @@ class DeskCase(unittest.IsolatedAsyncioTestCase):
             return await session.scalar(select(BotUser).where(BotUser.id == self.caller_id))
 
         self.patches = [
+            patch("app.services.bot_principal_identity._admin_ids_set", return_value=frozenset({901})),
             patch("app.api.miniapp_staff_desk.load_mini_user", AsyncMock(side_effect=load_user)),
             patch("app.services.miniapp_auth.is_bot_platform_admin", side_effect=lambda u: u.role == "admin"),
             patch("app.api.miniapp_staff_desk.open_notify_bot_for_user", self.open_bot),
@@ -113,7 +114,8 @@ class PlatformDeskTests(DeskCase):
     async def test_the_admin_lists_platform_tickets_by_tab_never_a_shops(self) -> None:
         waiting = (await self.client.get("/api/mini/desk/tickets")).json()
         self.assertEqual([t["id"] for t in waiting["items"]], [10])
-        self.assertEqual(waiting["items"][0]["customer"], "علی رضایی")
+        self.assertEqual((waiting["items"][0]["customer"], waiting["total"]), ("علی رضایی", 1))
+        self.assertIn("tags", waiting["items"][0])
         answered = (await self.client.get("/api/mini/desk/tickets?tab=answered")).json()
         self.assertEqual([t["id"] for t in answered["items"]], [11])
         self.assertEqual((await self.client.get("/api/mini/desk/tickets?tab=closed")).status_code, 400)
@@ -122,10 +124,10 @@ class PlatformDeskTests(DeskCase):
         self.session.add_all([Ticket(user_id=CUSTOMER, subject=f"t{i}", status="open") for i in range(16)])
         await self.session.commit()
         first = (await self.client.get("/api/mini/desk/tickets")).json()
-        self.assertEqual(len(first["items"]), 15)
+        self.assertEqual((len(first["items"]), first["total"]), (15, 17))
         second = (await self.client.get(f"/api/mini/desk/tickets?before={first['next_before']}")).json()
         self.assertEqual(len(second["items"]), 2)
-        self.assertIsNone(second["next_before"])
+        self.assertEqual((second["next_before"], second["total"]), (None, None))
         self.assertFalse({t["id"] for t in first["items"]} & {t["id"] for t in second["items"]})
 
     async def test_the_thread_shows_notes_marked_and_fills_canned_replies(self) -> None:

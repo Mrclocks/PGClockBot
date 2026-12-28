@@ -65,6 +65,13 @@ BTN_MAIN_MENU: list[Field] = [
     ("btn_wholesale", "فروش عمده", "text"),
 ]
 
+# Only a shop's bot sells sub-representation, so the platform's own settings do not list these.
+BTN_CHILDREN: list[Field] = [
+    ("btn_child_apply", "خرید پنل فروش", "text"),
+    ("btn_child_own", "پنل فروش من", "text"),
+]
+SHOP_ONLY_GROUP = "دکمه‌های فروش زیرمجموعه"
+
 BTN_WALLET_SUB: list[Field] = [
     ("btn_wallet_topup", "شارژ کیف پول", "text"),
     ("btn_wallet_tx", "تراکنش‌ها", "text"),
@@ -120,7 +127,7 @@ BTN_ADMIN_OPS: list[Field] = [
     ("btn_adm_tickets", "تیکت‌ها", "text"),
     ("btn_adm_plans", "فروش و پلن‌ها", "text"),
     ("btn_adm_pg", "پاسارگارد", "text"),
-    ("btn_adm_payg_review", "بازبینی هزینه‌های PAYG", "text"),
+    ("btn_adm_payg_review", "بازبینی هزینه‌های مصرف", "text"),
     ("btn_adm_outage_reports", "گزارش قطعی", "text"),
 ]
 
@@ -210,7 +217,7 @@ BTN_ADMIN_SETTINGS_TOP: list[Field] = [
     ("btn_adm_stg_bot", "تنظیمات: گروه ظاهر و متن‌ها", "text"),
     ("btn_adm_stg_sale", "تنظیمات: گروه فروش و پرداخت", "text"),
     ("btn_adm_stg_customer", "تنظیمات: گروه مشتری و سرویس", "text"),
-    ("btn_adm_stg_system", "تنظیمات: گروه سیستم و نمایندگان", "text"),
+    ("btn_adm_stg_system", "تنظیمات: گروه سیستم و نگهداری", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
@@ -224,12 +231,11 @@ BTN_ADMIN_SETTINGS_SUB: list[Field] = [
 
 BTN_ADMIN_SETTINGS_MORE: list[Field] = [
     ("btn_adm_st_access", "تنظیمات: امکانات سرویس مشتری", "text"),
-    ("btn_adm_st_loyalty", "تنظیمات: باشگاه و دعوت", "text"),
     ("btn_adm_st_limits", "تنظیمات: ورود و عضویت", "text"),
     ("btn_adm_st_support", "تنظیمات: پشتیبانی و آموزش", "text"),
     ("btn_adm_st_notify", "تنظیمات: اعلان‌ها", "text"),
-    ("btn_adm_st_resellers", "تنظیمات: نمایندگان", "text"),
-    ("btn_adm_st_backup", "تنظیمات: بکاپ و نگهداری", "text"),
+    ("btn_adm_st_resellers", "تنظیمات نمایندگان", "text"),
+    ("btn_adm_st_backup", "تنظیمات: بکاپ", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_GROUPS: list[Field] = [
@@ -256,9 +262,8 @@ BTN_ADMIN_PLANS_SUB: list[Field] = [
     ("btn_adm_plans_aud_users", "پلن‌های کاربران", "text"),
     ("btn_adm_plans_aud_resellers", "پلن‌های نمایندگان", "text"),
     ("btn_adm_plans_add", "افزودن پلن", "text"),
-    ("btn_adm_plans_categories", "برچسب دسته", "text"),
+    ("btn_adm_plans_categories", "دسته‌ها", "text"),
     ("btn_adm_plans_addons", "بسته حجم و زمان", "text"),
-    ("btn_adm_plans_view", "مشاهده پلن‌ها", "text"),
 ]
 
 BTN_ADMIN_MARKETING_SUB: list[Field] = [
@@ -274,6 +279,7 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
 
 BTN_ADMIN_REWARDS_MORE: list[Field] = [
     ("btn_adm_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_adm_invite_settings", "پاداش و متن دعوت", "text"),
     ("btn_adm_random_discounts", "تخفیف تصادفی", "text"),
     ("btn_adm_discount_rules", "تخفیف خودکار", "text"),
 ]
@@ -295,7 +301,7 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),
-    ("btn_svc_reserve", "رزرو بسته", "text"),
+    ("btn_svc_reserve", "رزرو پلن", "text"),
     ("btn_svc_name", "نام‌گذاری سرویس", "text"),
 ]
 
@@ -308,8 +314,8 @@ BTN_HOLD: list[Field] = [
     ("btn_hold_release", "فعال‌سازی دوباره", "text"),
 ]
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
-    ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
-    ("btn_adm_plans_kind_res_payg", "اشتراک PAYG", "text"),
+    ("btn_adm_plans_kind_res_fixed", "پلن ثابت", "text"),
+    ("btn_adm_plans_kind_res_payg", "پلن مصرفی", "text"),
     ("btn_adm_plans_kind_res_addon_vol", "بسته حجم", "text"),
     ("btn_adm_plans_kind_res_addon_users", "بسته کاربر", "text"),
 ]
@@ -320,12 +326,10 @@ BTN_ADMIN_LOYALTY_SUB: list[Field] = [
     ("btn_adm_loy_rewards", "جوایز", "text"),
     ("btn_adm_loy_tiers", "سطوح", "text"),
     ("btn_adm_loy_settings", "تنظیمات باشگاه", "text"),
-    ("btn_adm_loy_ref_text", "متن دعوت", "text"),
 ]
 
 BTN_RESELLER_GROUPS: list[Field] = [
     ("btn_res_grp_customers", "گروه مشتریان", "text"),
-    ("btn_res_grp_reps", "گروه نمایندگان", "text"),
     ("btn_res_grp_sales", "گروه فروش و پلن‌ها", "text"),
     ("btn_res_grp_rewards", "گروه تخفیف و جوایز", "text"),
     ("btn_res_grp_reports", "گروه گزارش‌ها", "text"),
@@ -344,9 +348,7 @@ BTN_RESELLER_TOOLS: list[Field] = [
 BTN_RESELLER_HUB: list[Field] = [
     ("btn_res_dash", "داشبورد", "text"),
     ("btn_res_users", "مشتریان من", "text"),
-    ("btn_res_add_rep", "افزودن نماینده", "text"),
     ("btn_res_reports", "گزارش مالی", "text"),
-    ("btn_res_stats", "آمار", "text"),
     ("btn_res_plans", "پلن‌های فروش", "text"),
     ("btn_res_orders", "سفارش‌های مشتریان", "text"),
     ("btn_res_payments", "رسیدهای در انتظار", "text"),
@@ -357,7 +359,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
     ("btn_res_loyalty", "باشگاه مشتریان", "text"),
     ("btn_res_broadcast", "پیام گروهی", "text"),
     ("btn_res_settings", "تنظیمات فروشگاه", "text"),
-    ("btn_res_billing", "کیف پول PAYG", "text"),
+    ("btn_res_billing", "کیف پول", "text"),
     ("btn_res_addon_packs", "بسته‌های حجم/کاربر", "text"),
     ("btn_res_renew", "تمدید سرویس", "text"),
     ("btn_res_deposits", "واریزها", "text"),
@@ -365,7 +367,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.
 BTN_RESELLER_HUB_EXTRA: list[Field] = [
-    ("btn_res_child_pricing", "زیرمجموعه‌های من", "text"),
+    ("btn_res_child_pricing", "زیرمجموعه‌ها", "text"),
     ("btn_res_cashback", "کش‌بک", "text"),
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
@@ -394,7 +396,7 @@ BTN_CHANNELS: list[Field] = [
 
 BTN_RESELLER_PLANS_SUB: list[Field] = [
     ("btn_res_plan_add", "پلن جدید", "text"),
-    ("btn_res_plan_categories", "برچسب دسته", "text"),
+    ("btn_res_plan_categories", "دسته‌ها", "text"),
     ("btn_res_plan_addons", "بسته حجم/زمان", "text"),
 ]
 
@@ -418,7 +420,7 @@ BTN_RESELLER_SETTINGS_MORE: list[Field] = [
     ("btn_res_st_limits", "ورود و عضویت", "text"),
     ("btn_res_st_support", "پشتیبانی و آموزش", "text"),
     ("btn_res_st_notify", "اعلان‌ها", "text"),
-    ("btn_res_st_bot", "ربات", "text"),
+    ("btn_res_st_bot", "اتصال ربات", "text"),
 ]
 
 # Admin submenu labels: platform-only like the admin hub labels above.
@@ -520,6 +522,11 @@ def feature_button_subs(*, include_platform: bool) -> list[tuple[str, str, list[
     return [sub for sub in subs if sub[2]]
 
 
+def shop_only_button_subs() -> list[tuple]:
+    """Button labels that exist in shops' bots alone."""
+    return [("btn_children", SHOP_ONLY_GROUP, BTN_CHILDREN)]
+
+
 def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     """Telegram shop-section subsections for button label editing."""
     pairs: list[tuple[str, str, list[Field]]] = [
@@ -598,7 +605,7 @@ def label_audience(sub_id: str) -> str:
 
 def button_label_subs(*, include_platform: bool) -> list[tuple[str, str, list[Field]]]:
     """Every button-label group of the bot settings (owner-only appearance groups included)."""
-    extra = appearance_button_subs() if include_platform else []
+    extra = appearance_button_subs() if include_platform else shop_only_button_subs()
     return [*shop_button_subs(include_platform=include_platform), *extra]
 
 
@@ -609,7 +616,8 @@ def label_subs_for(audience: str, subs: list[tuple[str, str, list[Field]]]) -> l
 def all_btn_field_keys(*, include_platform: bool) -> frozenset[str]:
     """Every btn_* label key exposed via shop_button_subs + pay button lists."""
     keys: set[str] = set()
-    for _, _, fields in shop_button_subs(include_platform=include_platform):
+    own = [] if include_platform else shop_only_button_subs()
+    for _, _, fields in (*shop_button_subs(include_platform=include_platform), *own):
         keys.update(f[0] for f in fields)
     for group in (
         BTN_PAY_WALLET_DISCOUNT,

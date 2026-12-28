@@ -23,6 +23,7 @@ from app.db.models import Base
 from app.services.cashback_rules import CashbackSettings
 from app.services.finance_tabs import finance_tab_access
 from app.services.representative_desk import ChildCard
+from app.services.representative_rights import CreationState
 from app.services.representative_shares import Share
 from tests.postgres_support import scoped_async_engine
 
@@ -115,7 +116,7 @@ def _pages(filled: bool) -> dict[str, str]:
         "report": page("payg_report.html", "/finance/payg", OWNER, rows=[row] if filled else [],
                        finance_access=finance_tab_access(OWNER)),
         "children": page("sub_representatives.html", "/resellers", L1, children=[child] if filled else [], q="",
-                         may_create=True, package=None, shop_holds={}, can_hold_shops=False, idempotency_key="k"),
+                         creation=CreationState(1, 0, None), package=None, shop_holds={}, can_hold_shops=False, idempotency_key="k"),
     }
 
 

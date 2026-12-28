@@ -4,7 +4,7 @@
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {% from "_finance_tabs.html" import finance_tabs, waiting_tools %}
 {% from "_waiting_empty.html" import waiting_empty %}
-{% block title %}رزرو بسته{% endblock %}
+{% block title %}رزرو پلن{% endblock %}
 {% block content %}
 {{ page_header('coins', 'مالی') }}
 {{ finance_tabs('reservations', finance_access, counts=work_counts) }}
@@ -16,7 +16,7 @@
   <div class="table-wrap">
   <table class="table-compact table-list-sm li-tap" data-item-list id="waiting-list">
     <thead><tr>
-      <th>کاربر</th><th>بسته</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
+      <th>کاربر</th><th>پلن</th><th>سرویس</th><th>سفارش</th><th>مبلغ</th><th>وضعیت</th><th class="col-actions"></th>
       <th class="li-head" scope="col"><span class="li-count">{{ rows | length | fa }} رزرو</span></th>
     </tr></thead>
     <tbody>
@@ -34,7 +34,7 @@
       <td class="col-actions">
         {% if r.status == 'reserved' %}
         {% call row_actions() %}
-    <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو بسته" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
+    <form method="post" action="/reservations/{{ r.id }}/cancel" data-confirm="این رزرو لغو شود؟ مبلغ {{ r.amount|money }} تومان به کیف پول مشتری برمی‌گردد و مشتری خبردار می‌شود." data-confirm-title="لغو رزرو پلن" data-confirm-danger="1" data-confirm-label="لغو و برگشت مبلغ">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn-danger" type="submit">{{ icon('cancel', 'btn-ico') }}لغو و برگشت مبلغ</button>
     </form>

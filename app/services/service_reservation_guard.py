@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ServiceReservation
 from app.services.service_reservation_settings import OPEN_STATUSES
 
-AUTOMATION_BLOCKED = "این سرویس بستهٔ رزروشده دارد؛ اول رزرو را لغو کنید و بعد تمدید خودکار را روشن کنید."
+AUTOMATION_BLOCKED = "این سرویس پلن رزروشده دارد؛ اول رزرو را لغو کنید و بعد تمدید خودکار را روشن کنید."
 
 
 async def has_open_reservation(session: AsyncSession, service_id: int) -> bool:

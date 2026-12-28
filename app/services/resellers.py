@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, inspect, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -23,6 +23,7 @@ from app.services.shop_usernames import (
     load_shop_username_affixes,
 )
 from app.db.models import (
+    PARENT_HAS_DEFAULTS,
     BotUser,
     Order,
     OrderStatus,
@@ -54,9 +55,17 @@ from app.services.pg_admin_roles import (
 from app.services.pg_role_ceiling import new_admin_data_limit
 from app.services.deposit_ledger import move_deposits_to_platform
 from app.services.representative_group_roles import plan_group_limit, plan_role_id
-from app.services.new_shop_children import new_shop_may_create_children, package_lets_children
+from app.services.package_children import package_children_limit, package_lets_children
 from app.services.representative_role import default_role_id
 from app.services.shop_closing_errors import ShopNotClosed
+from app.services.shop_payg_prices import (
+    FirstPrices,
+    add_first_prices,
+    drop_own_prices,
+    rate_lines,
+    shop_prices,
+)
+from app.services.usage_rates import restart_usage_rates
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.renewal_carry import plan_carries_unused
@@ -102,7 +111,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("trust_adjust", "امتیاز اعتماد: ثبت رسید جعلی، برگرداندن و تغییر دستی"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
-    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
+    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرمجموعه با همهٔ سرویس‌ها"),
     ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("outage_reports", "گزارش قطعی مشتریان"),
@@ -114,7 +123,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("orders_purge", "حذف کامل سفارش‌ها و پرداخت‌ها"),
     ("finance_export", "خروجی اکسل سفارش‌ها، پرداخت‌ها و کیف پول"),
     ("emergency_service", "تأیید سرویس اضطراری مشتری"),
-    ("reservations", "رزرو بسته مشتریان: مشاهده و لغو با برگشت مبلغ"),
+    ("reservations", "رزرو پلن مشتریان: مشاهده و لغو با برگشت مبلغ"),
     ("service_cleanup", "پاکسازی خودکار سرویس‌های منقضی"),
     ("miniapp", "مینی‌اپ فروشگاه برای مشتریان"),
     ("free_checkout", "دریافت رایگان سفارش خود توسط مالک فروشگاه"),
@@ -250,6 +259,17 @@ def parse_perms(raw: str | None) -> list[str]:
         if key in allowed and key not in out:
             out.append(key)
     return out
+
+
+def parent_permission_cap(profile: object) -> frozenset[str] | None:
+    """What the representative above this sub-representative may do, the most it can have; None for level 1."""
+    state = inspect(profile, raiseerr=False)
+    # Not read from the database yet: the shop is being made right now, with permissions checked by its maker.
+    is_new = state is not None and "parent_permissions" in state.unloaded
+    above = None if is_new else getattr(profile, "parent_permissions", None)
+    if not isinstance(above, str):
+        return None
+    return frozenset(parse_perms(DEFAULT_FEATURE_PERMS if above == PARENT_HAS_DEFAULTS else above))
 
 
 def with_shop_settings(perms: list[str] | None) -> list[str]:
@@ -611,7 +631,7 @@ def normalize_reseller_billing_mode(raw: str | None) -> str:
 def reseller_billing_mode_label(mode: str | None) -> str:
     from app.services.billing import BILLING_MODE_PAYG
 
-    return "PAYG" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
+    return "مصرفی" if normalize_reseller_billing_mode(mode) == BILLING_MODE_PAYG else "ثابت"
 
 
 def reseller_plan_mode_of(plan: ResellerPlan | None) -> str:
@@ -692,7 +712,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
             "کاربر اضافه در تمدید: <b>" + ("حفظ می‌شود" if keep_users else "پاک می‌شود") + "</b>"
         )
     if package_lets_children(plan):
-        lines.append("ساخت زیرنماینده: <b>دارد</b>")
+        limit = package_children_limit(plan)
+        lines.append(f"ساخت زیرمجموعه: <b>{f'تا {limit} نفر' if limit else 'دارد'}</b>")
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
         f"گروه‌های پاسارگارد: <code>{html.escape(groups) if groups else '—'}</code>"
@@ -819,6 +840,7 @@ async def make_reseller(
     issue_setup_token: bool = False,
     confirm_mode_change: bool = False,
     watermark_bytes: int | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> ResellerProfile:
     user.role = Role.RESELLER.value
     result = await session.execute(
@@ -851,6 +873,7 @@ async def make_reseller(
                 if profile.is_active:
                     assert_mode_change_confirmed(change.previous, mode, confirmed=confirm_mode_change)
                 apply_mode_fields(profile, mode, watermark_bytes=watermark_bytes)
+                await restart_usage_rates(session, int(user.id))
                 mode_change = change
         if pg_admin_username is not None:
             profile.pg_admin_username = pg_admin_username
@@ -864,6 +887,8 @@ async def make_reseller(
             profile.web_password_hash = web_password_hash
         profile.web_permissions = perms
         profile.bot_permissions = perms
+        if profile.plan_id != plan_id:
+            profile.can_create_children = False  # From here on the new package decides.
         profile.plan_id = plan_id
         profile.is_active = True
     else:
@@ -883,6 +908,11 @@ async def make_reseller(
             allow_volume_oversell=False,
         )
         session.add(profile)
+        # The same person may have been a representative before; that one's traffic and prices are not this one's.
+        await restart_usage_rates(session, int(user.id))
+        await drop_own_prices(session, int(user.id))
+    if first_prices is not None:
+        add_first_prices(session, int(user.id), first_prices)
 
     if issue_setup_token:
         # Legacy flag: web credentials unlock the panel; bot token is set in web dashboard.
@@ -921,7 +951,9 @@ async def make_reseller(
     return profile
 
 
-_OPEN_APPLICATION_STATUSES = frozenset(
+# Packs of extra volume or users that a representative adds to its package; any other kind is a package.
+PACK_PLAN_KINDS = frozenset({"addon_volume", "addon_users"})
+OPEN_APPLICATION_STATUSES = frozenset(
     {
         ResellerApplicationStatus.PENDING_PAYMENT.value,
         ResellerApplicationStatus.AWAITING_APPROVAL.value,
@@ -929,6 +961,9 @@ _OPEN_APPLICATION_STATUSES = frozenset(
         ResellerApplicationStatus.PROVISIONING.value,
     }
 )
+
+# ``ResellerApplication.kind`` of a sub-representative that pays for its next period.
+RENEWAL_APPLICATION = "renewal"
 
 # What staff may still reject: during ``provisioning`` the panel admin may already exist.
 _DECIDABLE_APPLICATION_STATUSES = frozenset(
@@ -1028,7 +1063,7 @@ async def cancel_application_for_order(
     return app
 
 
-async def _check_requested_username(session: AsyncSession, raw: str | None) -> str | None:
+async def check_requested_username(session: AsyncSession, raw: str | None) -> str | None:
     """Refuse a name already used or asked for in another open application.
 
     The panel is asked too, but only approval needs it to answer: approval checks again.
@@ -1046,7 +1081,7 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
         select(ResellerApplication.id)
         .where(
             func.lower(ResellerApplication.requested_username) == username,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+            ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
         )
         .limit(1)
     )
@@ -1055,12 +1090,18 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
     return username
 
 
-async def _assert_no_open_application(session: AsyncSession, user_id: int) -> None:
+async def lock_applicant(session: AsyncSession, user_id: int) -> None:
+    """Two taps at once would open, and charge for, two applications: the second waits here and is refused."""
+    await session.execute(select(BotUser.id).where(BotUser.id == int(user_id)).with_for_update())
+    await assert_no_open_application(session, int(user_id))
+
+
+async def assert_no_open_application(session: AsyncSession, user_id: int) -> None:
     open_id = await session.scalar(
         select(ResellerApplication.id)
         .where(
             ResellerApplication.user_id == user_id,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+            ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
         )
         .limit(1)
     )
@@ -1098,32 +1139,28 @@ async def create_application(
     # Clear orphan pending_payment rows (order cancelled/rejected) before the lock check.
     await release_stale_pending_payment_apps(session, user_id=int(user.id))
 
-    await _assert_no_open_application(session, int(user.id))
-    username = await _check_requested_username(session, requested_username)
-    # Two taps at once would open, and charge for, two applications: the second waits here.
-    await session.execute(select(BotUser.id).where(BotUser.id == int(user.id)).with_for_update())
-    await _assert_no_open_application(session, int(user.id))
+    await assert_no_open_application(session, int(user.id))
+    username = await check_requested_username(session, requested_username)
+    await lock_applicant(session, int(user.id))
+    app = ResellerApplication(user_id=user.id, plan_id=plan.id, requested_username=username, note=note)
+    return app, await save_application(session, app, amount=int(plan.price))
 
-    app = ResellerApplication(
-        user_id=user.id,
-        plan_id=plan.id,
-        requested_username=username,
-        note=note,
-        status=(
-            ResellerApplicationStatus.PENDING_PAYMENT.value
-            if plan.price > 0
-            else ResellerApplicationStatus.AWAITING_APPROVAL.value
-        ),
-    )
+
+async def save_application(session: AsyncSession, app: ResellerApplication, *, amount: int) -> Order | None:
+    """Store a new application with the order that pays for it, when it costs something. Commits."""
+    app.status = (
+        ResellerApplicationStatus.PENDING_PAYMENT if amount > 0 else ResellerApplicationStatus.AWAITING_APPROVAL
+    ).value
     session.add(app)
     await session.flush()
 
     order = None
-    if plan.price > 0:
+    if amount > 0:
         order = Order(
-            user_id=user.id,
+            user_id=app.user_id,
+            reseller_id=app.shop_id,
             plan_id=None,
-            amount=plan.price,
+            amount=amount,
             status=OrderStatus.PENDING.value,
             note=f"reseller_app:{app.id}",
         )
@@ -1135,17 +1172,18 @@ async def create_application(
     await session.refresh(app)
     if order:
         await session.refresh(order)
-    return app, order
+    return order
 
 
 async def get_application(session: AsyncSession, app_id: int) -> ResellerApplication | None:
+    """An application to the platform; one made to a shop is that shop's alone (``child_applications``)."""
     result = await session.execute(
         select(ResellerApplication)
         .options(
             selectinload(ResellerApplication.user),
             selectinload(ResellerApplication.plan),
         )
-        .where(ResellerApplication.id == app_id)
+        .where(ResellerApplication.id == app_id, ResellerApplication.shop_id.is_(None))
     )
     return result.scalar_one_or_none()
 
@@ -1163,6 +1201,7 @@ async def list_applications(
             selectinload(ResellerApplication.user),
             selectinload(ResellerApplication.plan),
         )
+        .where(ResellerApplication.shop_id.is_(None))
         .order_by(ResellerApplication.id.desc())
         .limit(limit)
     )
@@ -1180,7 +1219,7 @@ async def list_open_applications(
     """Apps that block a new apply: awaiting payment or awaiting admin review."""
     return await list_applications(
         session,
-        statuses=list(_OPEN_APPLICATION_STATUSES),
+        statuses=OPEN_APPLICATION_STATUSES,
         limit=limit,
     )
 
@@ -1196,6 +1235,8 @@ async def _refund_unservable_application(
     from app.services.stuck_order_resolution import refund_closed_application
 
     closed = app.status in _CLOSED_APPLICATION_STATUSES
+    if not closed and app.kind == RENEWAL_APPLICATION:
+        return False
     if not closed and app.status in _DECIDABLE_APPLICATION_STATUSES:
         profile = await get_reseller_profile(session, int(app.user_id))
         if profile is None or not profile.is_active or not (profile.pg_admin_username or "").strip():
@@ -1248,6 +1289,13 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
         app.status = ResellerApplicationStatus.AWAITING_APPROVAL.value
         await session.commit()
         await session.refresh(app)
+
+    if app.shop_id is not None:
+        # Local import: the sub-representative services import this module.
+        from app.services.child_application_decisions import carry_out_paid
+
+        await carry_out_paid(session, app, order)
+        return app
 
     if app.status == ResellerApplicationStatus.AWAITING_APPROVAL.value:
         try:
@@ -1328,14 +1376,14 @@ async def provision_reseller(
     panel_base_url: str = "",
     reuse_existing: bool = False,
     shop_username: str | None = None,
-    may_create_children: bool | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> dict:
     """Activate reseller: PG admin + web panel creds + optional bot-token setup link.
 
     Manual grant paths keep ``reuse_existing=False`` so an already-active shop raises
     instead of silently returning without secrets. Approve retries pass ``True``.
     ``shop_username`` is the admin's chosen login; empty means a generated one.
-    ``may_create_children`` is the owner's choice for this shop; None follows the package.
+    ``first_prices`` are its own PAYG prices, chosen by the owner; None follows the package.
     """
     from app.services.pasarguard import get_pg
     from app.services.pg_admin_subscription import (
@@ -1493,12 +1541,12 @@ async def provision_reseller(
             plan_id=plan.id if plan else None,
             billing_mode=plan_billing,
             issue_setup_token=True,
+            first_prices=first_prices,
         )
         profile.share_pg_panel_url = share_pg
         profile.allow_pg_panel_access = allow_pg_access
         profile.pg_login_allowed = allow_pg_login
         profile.panel_login_paused = False
-        profile.can_create_children = new_shop_may_create_children(plan, may_create_children)
         await session.commit()
     except Exception as e:
         if pg_username:
@@ -1532,6 +1580,10 @@ async def provision_reseller(
         "permissions": perms,
         "plan_name": (plan.name if plan else None) or None,
         "billing_mode": plan_billing,
+        "rate_lines": (
+            rate_lines(plan, await shop_prices(session, int(user.id)))
+            if plan is not None and plan_billing == "payg" else []
+        ),
     }
 
 
@@ -1554,7 +1606,9 @@ def format_credentials_message(creds: dict) -> str:
         lines.append(f"📦 <b>پلن</b>\n{plan_name}")
         lines.append("")
     if billing == "payg":
-        lines.append("💳 <b>نوع</b>\nPAYG")
+        lines.append("💳 <b>نوع</b>\nمصرفی")
+        if creds.get("rate_lines"):
+            lines += ["", "💱 <b>نرخ شما</b>", *creds["rate_lines"]]
     else:
         lines.append("📦 <b>نوع</b>\nثابت")
     lines.append("")
@@ -1769,7 +1823,8 @@ async def complete_reseller_setup(
     profile.setup_token = None
     profile.setup_token_expires = None
     profile.setup_completed_at = datetime.now(timezone.utc)
-    profile.web_permissions = normalize_feature_perms(profile.web_permissions)
+    if profile.web_permissions is None:  # An empty list is the owner's «nothing»; finishing the setup keeps it.
+        profile.web_permissions = normalize_feature_perms(None)
     profile.bot_permissions = profile.web_permissions
     profile.can_approve_receipts = "payments" in parse_perms(profile.web_permissions)
     await session.commit()
@@ -2020,14 +2075,12 @@ async def provision_existing_pg_admin(
     web_permissions: str | None = None,
     share_pg_panel_url: bool | None = None,
     confirm_mode_change: bool = False,
-    may_create_children: bool | None = None,
 ) -> tuple[ResellerProfile | None, str | None, str | None]:
     """Grant web + shop access to an existing PG admin using a reseller plan.
 
     Creates/updates a ResellerProfile linked to ``pg_username`` (no new PG admin).
     Refuses when a PgStaffAccess row exists (Phase D2 — no automatic conversion).
     Optional ``web_permissions`` overrides the plan defaults (same keys as create-reseller).
-    ``may_create_children`` None follows the plan for a new shop and leaves an existing one as it is.
     Returns ``(profile, setup_hint, error)``.
     """
     from app.services.pg_staff_access import (
@@ -2115,8 +2168,10 @@ async def provision_existing_pg_admin(
         BillingModeChangeError,
         assert_mode_change_confirmed,
         normalize_mode,
+        settle_usage_before_leaving,
         starting_watermark,
     )
+    from app.services.prepaid_carry import remember_prepaid_volume  # billing imports this module
 
     plan_mode = reseller_plan_mode_of(plan)
     watermark_bytes: int | None = None
@@ -2126,6 +2181,9 @@ async def provision_existing_pg_admin(
             assert_mode_change_confirmed(current_mode, plan_mode, confirmed=confirm_mode_change)
         if plan_mode == "payg" and (current is None or current_mode != "payg"):
             watermark_bytes = await starting_watermark(pg_u)
+        if plan_mode != "payg" and current is not None:
+            await settle_usage_before_leaving(session, current)
+            await remember_prepaid_volume(session, current)
     except BillingModeChangeError as exc:
         return None, None, str(exc)
 
@@ -2210,8 +2268,6 @@ async def provision_existing_pg_admin(
         # Store operator note on profile via unused field if present; else ignore
         pass
     profile.is_active = True
-    if current is None or may_create_children is not None:
-        profile.can_create_children = new_shop_may_create_children(plan, may_create_children)
     allow_pg_access = plan_allows_pg_panel_access(plan)
     if share_pg_panel_url is not None:
         share_pg = bool(share_pg_panel_url)
@@ -2278,7 +2334,6 @@ async def convert_staff_to_reseller(
     plan_id: int,
     password: str = "",
     note: str = "",
-    may_create_children: bool | None = None,
 ) -> tuple[ResellerProfile | None, str | None, str | None]:
     """Owner-approved explicit migration: pg_staff → reseller (one web path).
 
@@ -2324,7 +2379,6 @@ async def convert_staff_to_reseller(
         password=pwd,
         plan_id=plan_id,
         note=note or "converted from pg_staff",
-        may_create_children=may_create_children,
     )
     if err and profile is None:
         # Staff delete was flushed but not committed; restore prior state.
@@ -2461,18 +2515,20 @@ async def _provision_for_application(
     plan: ResellerPlan,
     panel_base_url: str,
     requested_username: str | None,
+    first_prices: FirstPrices | None,
 ) -> dict:
     """Use the applicant's name while it is free; once taken, a generated name, said in the message."""
     if requested_username:
         try:
             return await provision_reseller(
                 session, user=user, plan=plan, panel_base_url=panel_base_url,
-                reuse_existing=True, shop_username=requested_username,
+                reuse_existing=True, shop_username=requested_username, first_prices=first_prices,
             )
         except UsernameTakenError:
             logger.warning("requested shop username no longer free user_id=%s", user.id)
     creds = await provision_reseller(
         session, user=user, plan=plan, panel_base_url=panel_base_url, reuse_existing=True,
+        first_prices=first_prices,
     )
     creds["requested_username_unavailable"] = bool(requested_username)
     return creds
@@ -2485,10 +2541,14 @@ async def approve_application(
     reviewer_tg: int | None,
     panel_base_url: str = "",
     admin_note: str | None = None,
+    first_prices: FirstPrices | None = None,
 ) -> dict:
-    """Approve a reseller application once: claim → provision → mark approved."""
+    """Approve a reseller application once: claim → provision → mark approved.
+
+    ``first_prices`` are the applicant's own PAYG prices, chosen by the owner while approving.
+    """
     user = await session.get(BotUser, app.user_id)
-    plan = await session.get(ResellerPlan, app.plan_id)
+    plan = await session.get(ResellerPlan, app.plan_id) if app.plan_id and app.shop_id is None else None
     if not user or not plan:
         raise ValueError("کاربر یا پلن یافت نشد")
     if (
@@ -2517,7 +2577,7 @@ async def approve_application(
     try:
         creds = await _provision_for_application(
             session, user=user, plan=plan, panel_base_url=panel_base_url,
-            requested_username=app.requested_username,
+            requested_username=app.requested_username, first_prices=first_prices,
         )
     except PanelOutcomeUnknown:
         # The panel admin may exist: keep ``provisioning`` so only a retry after
@@ -2610,7 +2670,7 @@ PANEL_ADMIN_DELETE_FAILED_MSG = (
 
 
 PANEL_ADMIN_DELETE_PARTIAL_MSG = (
-    "ادمین پاسارگارد این نمایندگی حذف شد، ولی حذف ادمین یکی از زیرنماینده‌ها انجام نشد؛ "
+    "ادمین پاسارگارد این نمایندگی حذف شد، ولی حذف ادمین یکی از زیرمجموعه‌ها انجام نشد؛ "
     "نمایندگی در پنل باقی ماند. تا دوباره تلاش نکنید ربات این فروشگاه به پاسارگارد وصل نمی‌شود. "
     "همین حالا دوباره تلاش کنید."
 )
@@ -2734,6 +2794,8 @@ async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: in
         update(ResellerApplication)
         .where(
             ResellerApplication.user_id == int(user_id),
+            # One made to a shop may be paid: it is refunded or carried out there, never closed without a word.
+            ResellerApplication.shop_id.is_(None),
             ResellerApplication.status.in_(_CLOSED_ON_REVOKE_STATUSES),
         )
         .values(
@@ -2923,4 +2985,5 @@ async def notify_reseller_revoked(
 async def count_waiting_applications(session: AsyncSession) -> int:
     """Requests to become a reseller that wait for a yes or a no."""
     waiting = ResellerApplication.status == ResellerApplicationStatus.AWAITING_APPROVAL.value
-    return int(await session.scalar(select(func.count(ResellerApplication.id)).where(waiting)) or 0)
+    to_platform = ResellerApplication.shop_id.is_(None)
+    return int(await session.scalar(select(func.count(ResellerApplication.id)).where(waiting, to_platform)) or 0)

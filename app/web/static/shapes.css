@@ -1,8 +1,10 @@
 /* Things drawn as what they are (DESIGN_SYSTEM.md §6-7): the bank card money is sent to, the ticket of a gift code, the paper of a
-   receipt and the medal of a club level. Loaded only by the pages that show one. */
+   receipt and the medal of a club level. Loaded only by the pages that show one,
+   and by the Mini App; the two number the large text sizes differently, so a shape keeps its own. */
 :root {
   --shape-ink: #fff; --shape-pane: rgb(255 255 255 / 0.2); --shape-line: rgb(255 255 255 / 0.45); --shape-cut: #000;
   --bank-h: 188px; --ticket-h: 164px; --ticket-side: 116px; --ticket-notch: 11px; --shape-max: 420px;
+  --shape-number: 22px; --shape-code: 28px; --shape-copy-h: 34px;
   --bank-a: #7b3ff2; --bank-b: #0a6fe0; --bank-c: #b92fc6; --bank-d: #2a35c9;
   --ticket-a: #c42bdc; --ticket-b: #4a3be0; --ticket-d: #7a2ad0;
   --shape-off-a: #5b6478; --shape-off-b: #4a5a78; --shape-off-d: #454b5e;
@@ -25,10 +27,15 @@
 .bank-card.is-off::before { background: radial-gradient(70% 70% at 10% 5%, var(--shape-off-a), transparent), radial-gradient(80% 70% at 95% 10%, var(--shape-off-b), transparent); }
 .bank-card > span { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-3); font-weight: 600; line-height: 1.5; }
 .bank-card > span > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-card > .bank-card-number { justify-content: center; direction: ltr; font-size: var(--fs-5); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+.bank-card > .bank-card-number { justify-content: center; direction: ltr; font-size: var(--shape-number); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
 @media (max-width: 374px) { .bank-card > .bank-card-number { font-size: var(--fs-4); } }
 .bank-card-pill { flex: none; padding: var(--space-0) var(--space-1_5); border-radius: var(--control-radius); background: var(--shape-pane); font-size: var(--fs-2); }
 .bank-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* «کپی» on a card or a ticket whose touch copies what is written on it. */
+.shape-copy {
+  display: inline-flex; align-items: center; align-self: flex-start; gap: var(--space-0); box-sizing: border-box; height: var(--shape-copy-h); padding: 0 var(--space-1_5);
+  border-radius: var(--control-radius); background: var(--shape-pane); font-size: var(--fs-2); font-weight: 600; pointer-events: none;
+}
 
 /* ---- A ticket: what it is and its code, the notch line, what it gives ---- */
 .ticket {
@@ -42,11 +49,20 @@
 .ticket.is-off::before { background: radial-gradient(70% 80% at 90% 0, var(--shape-off-a), transparent), radial-gradient(80% 80% at 10% 100%, var(--shape-off-b), transparent); }
 .ticket small { font-size: var(--fs-2); font-weight: 600; line-height: 1.5; }
 .ticket-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2); }
-.ticket-main > b { direction: ltr; text-align: right; font-size: var(--fs-6); line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere; }
+.ticket-main > b { direction: ltr; text-align: right; font-size: var(--shape-code); line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere; }
 .ticket-main > b.is-long { font-size: var(--fs-4); }
 .ticket-side { flex: none; box-sizing: border-box; width: var(--ticket-side); margin: var(--space-2) 0; padding: 0 var(--space-1); display: grid; place-content: center; border-inline-start: 2px dashed var(--shape-line); text-align: center; }
-.ticket-side > b { font-size: var(--fs-6); line-height: 1.3; }
+.ticket-side > b { font-size: var(--shape-code); line-height: 1.3; }
 .ticket-side > b.is-long { font-size: var(--fs-4); }
+/* A won code of eleven letters stays on one line, in the narrow result window of the wheel too. */
+@media (max-width: 374px) {
+  button.ticket { --ticket-side: 84px; }
+  button.ticket b { font-size: var(--fs-4); }
+  button.ticket b.is-long { font-size: var(--fs-2); letter-spacing: 0; }
+}
+
+button.ticket { padding: 0; border: 0; font: inherit; text-align: start; cursor: pointer; }
+button.ticket:focus-visible { outline: 2px solid var(--shape-ink); outline-offset: -6px; }
 
 /* ---- A receipt: paper torn along its foot ---- */
 .paper {
@@ -75,25 +91,26 @@
 .medals small { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; }
 .medals [data-off] { opacity: .5; }
 
-/* ---- The lucky wheel as the customer sees it (wheel-face.js); the Mini App's own colours are in miniapp.css ---- */
+/* ---- The lucky wheel as the owner sees it on the panel (wheel-face.js). Every rule stays inside .wheel-view: the Mini App
+   loads this file too and draws the same class names with its own rules (miniapp.css). ---- */
 .ds .wheel-view { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
 .wheel-view > p { margin: 0; font-size: var(--fs-2); }
-.wheel-stage { position: relative; width: min(100%, 260px); aspect-ratio: 1; }
-.wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wheel-shadow { fill: var(--foreground); opacity: .1; }
-.wheel-bezel { stroke: var(--line); stroke-width: 1; }
-.wheel-bezel-top { stop-color: var(--bg-card); }
-.wheel-bezel-bottom { stop-color: var(--fill-strong); }
-.wheel-groove, .wheel-face { fill: var(--bg-card); }
-.wheel-seg { stroke: var(--line); stroke-width: .6; }
-.wheel-seg.tone-a { fill: var(--bg-card); }
-.wheel-seg.tone-b { fill: color-mix(in srgb, var(--tile-blue) 24%, var(--bg-card)); }
-.wheel-seg.tone-c { fill: var(--fill); }
-.wheel-label { fill: var(--foreground); font-weight: 700; }
-.wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
-.wheel-dome-in, .wheel-dome-mid, .wheel-dome-out { stop-opacity: 0; }
-.wheel-rim-light { fill: none; }
-.wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
-.wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
-.wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
-.wheel-hub svg { width: 20px; height: 20px; }
+.wheel-view .wheel-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; }
+.wheel-view .wheel-base, .wheel-view .wheel-disc, .wheel-view .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wheel-view .wheel-shadow { fill: var(--foreground); opacity: .1; }
+.wheel-view .wheel-bezel { stroke: var(--line); stroke-width: 1; }
+.wheel-view .wheel-bezel-top { stop-color: var(--bg-card); }
+.wheel-view .wheel-bezel-bottom { stop-color: var(--fill-strong); }
+.wheel-view .wheel-groove, .wheel-view .wheel-face { fill: var(--bg-card); }
+.wheel-view .wheel-seg { stroke: var(--line); stroke-width: .6; }
+.wheel-view .wheel-seg.tone-a { fill: var(--bg-card); }
+.wheel-view .wheel-seg.tone-b { fill: color-mix(in srgb, var(--tile-blue) 24%, var(--bg-card)); }
+.wheel-view .wheel-seg.tone-c { fill: var(--fill); }
+.wheel-view .wheel-label { fill: var(--foreground); font-weight: 700; }
+.wheel-view .wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
+.wheel-view .wheel-dome-in, .wheel-view .wheel-dome-mid, .wheel-view .wheel-dome-out { stop-opacity: 0; }
+.wheel-view .wheel-rim-light { fill: none; }
+.wheel-view .wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
+.wheel-view .wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
+.wheel-view .wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
+.wheel-view .wheel-hub svg { width: 20px; height: 20px; }

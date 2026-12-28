@@ -78,6 +78,7 @@ class SubScreenBackTests(unittest.IsolatedAsyncioTestCase):
             patch.object(reseller, "_capacity_context",
                          new=AsyncMock(return_value=(5, MagicMock(pg_admin_username="a"), plan, MagicMock()))),
             patch.object(reseller, "safe_edit_text", new=edit),
+            patch.object(reseller, "get_all_settings", new=AsyncMock(return_value={})),
             patch("app.services.reseller_capacity.plan_allows_buy_extra", return_value=True),
             patch("app.services.reseller_capacity.plan_extra_gb_price", return_value=1000),
             patch("app.services.reseller_capacity.plan_extra_user_price", return_value=500),

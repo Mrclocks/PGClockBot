@@ -24,8 +24,7 @@ from app.services.billing import (
     WalletShortfall,
     is_payg,
     payg_spendable_for_charges,
-    rate_context_for_profile,
-    resolve_price_per_gb,
+    usage_price_per_gb,
 )
 from app.services.credit_statements import LadderStep, shop_restriction
 from app.services.formatting import format_number, format_toman
@@ -42,6 +41,7 @@ from app.services.payg_pricing import (
     rates_from_plan,
 )
 from app.services.representative_shares import Share, ShareError
+from app.services.shop_payg_prices import shop_prices
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +92,8 @@ async def price_for_children(session: AsyncSession, profile: ResellerProfile) ->
         if rates.basis != BASIS_TRAFFIC:
             return 0
         if rates.charge_upfront:
-            return rates.price_per_gb
-    return await resolve_price_per_gb(session, rate_context_for_profile(profile))
+            return (await shop_prices(session, int(profile.user_id))).over(rates).price_per_gb
+    return await usage_price_per_gb(session, profile)
 
 
 async def paid_gb_of(
@@ -134,19 +134,14 @@ def _assert_amount_was_shown(purchase: Purchase, amount: int) -> None:
         ))
 
 
-async def buy_share(
-    session: AsyncSession, parent: ResellerProfile, child_admin: str, *, gb: int, paid_gb: int, purchase: Purchase,
-    request_key: str = "",
-) -> ResellerCharge | None:
-    """Charge the PAYG parent for the part of ``gb`` it has not paid yet; the caller commits it with the share.
-
-    The caller holds the parent's profile lock. None when nothing is charged. Without ``request_key``
-    the charge is final at once: the share is then in the database and the panel only follows it.
-    """
+async def _share_quote(
+    session: AsyncSession, parent: ResellerProfile, *, gb: int, paid_gb: int, by_owner: bool = False
+) -> ChargeQuote | None:
+    """What the unpaid part of ``gb`` costs this parent now, or why it may not buy; None when nothing is charged."""
     if not is_payg(parent):
         return None
     price = await price_for_children(session, parent)
-    if not price and purchase.by_owner:
+    if not price and by_owner:
         return None  # The platform owner gives its own volume, as before.
     if gb < paid_gb:
         raise ShareError(ONLY_MORE)
@@ -156,7 +151,39 @@ async def buy_share(
         raise ShareError(NO_PRICE)
     if await shop_restriction(session, int(parent.user_id)) >= LadderStep.NO_CREATE:
         raise ShareError(OVERDUE)
-    quote = _quote(price, gb - paid_gb)
+    return _quote(price, gb - paid_gb)
+
+
+async def share_cost(
+    session: AsyncSession, parent: ResellerProfile, *, gb: int, paid_gb: int = 0, waiting_gb: int = 0
+) -> int:
+    """What the parent will be charged for this share; ``ShareError`` when it cannot pay it.
+
+    ``waiting_gb`` is volume other requests will buy from the same wallet before it.
+    """
+    quote = await _share_quote(session, parent, gb=gb, paid_gb=paid_gb)
+    if quote is None:
+        return 0
+    spendable = await payg_spendable_for_charges(session, parent)
+    if quote.amount + waiting_gb * int(quote.price_per_gb) > spendable:
+        raise ShareError(to_fa_digits(
+            f"اعتبار کیف پول کافی نیست: هزینهٔ این حجم {format_toman(quote.amount)} است"
+        ))
+    return int(quote.amount)
+
+
+async def buy_share(
+    session: AsyncSession, parent: ResellerProfile, child_admin: str, *, gb: int, paid_gb: int, purchase: Purchase,
+    request_key: str = "",
+) -> ResellerCharge | None:
+    """Charge the PAYG parent for the part of ``gb`` it has not paid yet; the caller commits it with the share.
+
+    The caller holds the parent's profile lock. None when nothing is charged. Without ``request_key``
+    the charge is final at once: the share is then in the database and the panel only follows it.
+    """
+    quote = await _share_quote(session, parent, gb=gb, paid_gb=paid_gb, by_owner=purchase.by_owner)
+    if quote is None:
+        return None
     _assert_amount_was_shown(purchase, quote.amount)
     request = ChargeRequest(
         request_key=request_key or f"share:{new_request_key()}",

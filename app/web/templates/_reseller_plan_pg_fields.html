@@ -1,0 +1,47 @@
+{# The «اتصال پاسارگارد» part of a representative plan: its groups, its role and what the representative may open there.
+   One block for the create window and the edit page, so both ask the same things in the same order. ``pre`` starts the
+   element ids; without ``plan`` the switches stand at their suggested state. ``is_system`` is the plan of an existing
+   PasarGuard admin, whose groups and role stay what they are. #}
+{% from "_ds.html" import ds_switch, ds_unlimited, ico %}
+{% macro reseller_plan_pg_fields(pre, groups, pg_roles, hint='', hint_payg='', plan=none, group_ids=(), is_system=false) -%}
+<div class="form-field" id="{{ pre }}-groups"{% if is_system %} hidden{% endif %}>
+  <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
+  <div class="ds-tags" data-ds-require-one data-ds-label="گروه‌های پاسارگارد">
+    {% for g in groups or [] %}
+    <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if g.get('id')|string in group_ids %} checked{% endif %} />{{ ico('check') }}<bdi>{{ g.get('name') or g.get('id') }}</bdi></label>
+    {% else %}
+    <span class="muted">گروه‌ها نیامد؛ اتصال پاسارگارد را بررسی کنید.</span>
+    {% endfor %}
+  </div>
+</div>
+{% set role_id = plan.pg_role_id if plan else none %}
+<label class="form-field" id="{{ pre }}-role-field"{% if is_system %} hidden{% endif %}><span class="ds-label-text">نقش پاسارگارد</span>
+  <select name="pg_role_id" id="{{ pre }}-pg-role"{% if is_system %} disabled{% endif %}>
+    <option value="ready"{% if not role_id %} selected{% endif %}>نقش آمادهٔ نماینده (پیشنهادی)</option>
+    {% if role_id and role_id not in pg_roles | map(attribute='id') | list %}
+    <option value="{{ role_id }}" selected>نقش فعلی ({{ role_id | fa }})</option>
+    {% endif %}
+    {% for r in pg_roles %}
+    <option value="{{ r.id }}"{% if role_id == r.id %} selected{% endif %}>{{ r.label }}</option>
+    {% endfor %}
+  </select>
+  {% if hint and not is_system %}<small class="muted">{{ hint }}</small>{% endif %}
+  {% if hint_payg and not is_system %}<small class="muted" data-ds-show-when="#{{ pre }}-billing-mode:payg"{% if not plan or plan.billing_mode != 'payg' %} hidden{% endif %}>{{ hint_payg }}</small>{% endif %}
+</label>
+{% if is_system %}<p class="muted">نقش همان ادمین می‌ماند.</p>{% endif %}
+{% if plan %}
+<input type="hidden" name="group_limit_shown" value="1" />
+<input type="hidden" name="pg_login_shown" value="1" />
+{% endif %}
+<input type="hidden" name="children_right_shown" value="1" />
+<div class="ds-rows" id="{{ pre }}-provision-switches">
+  {{ ds_switch('limit_to_groups', 'محدود به همین گروه‌ها', 'نماینده‌های تازه؛ خاموش: همهٔ گروه‌ها', plan.limit_to_groups if plan else true, id=pre ~ '-group-limit', hidden=is_system) }}
+  {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'خاموش: فقط «اشتراک‌ها» در وب‌پنل می‌ماند', plan.allow_pg_panel_access if plan else true) }}
+  {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'پیشنهادی: خاموش', plan.pg_login_allowed if plan else false) }}
+  {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل پاسارگارد', 'وقتی ورود به پاسارگارد روشن است', plan.share_pg_panel_url if plan else false) }}
+  {{ ds_switch('can_create_children', 'اجازهٔ ساخت زیرمجموعه', 'حجمشان از پلن خود نماینده کم می‌شود', plan.can_create_children if plan else false, id=pre ~ '-children') }}
+</div>
+<div data-ds-show-when="#{{ pre }}-children:1"{% if not plan or not plan.can_create_children %} hidden{% endif %}>
+  {{ ds_unlimited('حداکثر تعداد زیرمجموعه', 'max_children', pre ~ '-max-children', 'نفر', plan.max_children if plan else 0) }}
+</div>
+{%- endmacro %}

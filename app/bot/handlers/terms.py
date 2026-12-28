@@ -145,6 +145,10 @@ async def terms_accept(
                 await shop_handlers.custom_buy(callback, session, db_user, state)
             elif resume == "shop:wholesale:buy":
                 await shop_handlers.wholesale_buy(callback, session, db_user, state)
+        elif resume.startswith("resapply:buy:") and is_reseller_bot and reseller_owner_id:
+            from app.bot.handlers.child_apply_bot import child_buy
+
+            await child_buy(callback, session, db_user, state, reseller_owner_id)
         elif resume.startswith("resapply:buy:"):
             from app.bot.handlers import reseller as reseller_handlers
 

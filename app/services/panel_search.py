@@ -13,12 +13,14 @@ from urllib.parse import urlsplit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
-from app.services.panel_nav import TOOLS_KEY, NavViewer, build_sidebar
+from app.services.panel_nav import RETRIAL_HREF, TOOLS_KEY, TRIAL_USERS_HREF, NavViewer, build_sidebar
+from app.services.representative_settings import SECTIONS
 from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.settings_hub import SYSTEM_ICONS, TAB_ICONS
+from app.services.settings_hub import ASSISTANT_TAB, SECURITY_HREF, SECURITY_LABEL, SYSTEM_ICONS, TAB_ICONS, UPDATE_TAB
 from app.services.settings_search import SettingsSearchEntry, search_settings
 from app.services.settings_tab_groups import BOT_AREA, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, group_settings_tabs
 from app.services.user_search import search_bot_users
+from app.services.settings_button_labels import SHOP_ONLY_GROUP
 from app.services.users import (
     PANEL_SETTINGS_TABS,
     PLATFORM_ONLY_SETTING_GROUPS,
@@ -35,15 +37,17 @@ CUSTOMERS_PATH = "/users"
 OWNER_SETTINGS_BASE = "/settings"
 SHOP_SETTINGS_BASE = "/shop-settings"
 SYSTEM_SETTINGS_LABEL = "تنظیمات سیستم"
+SETTINGS_LABEL = "تنظیمات"
+REPRESENTATIVE_SETTINGS_LABEL = "تنظیمات نمایندگی"
 # Settings kept beside the page they belong to, at the address they redirect to.
 AREA_SETTINGS_LABELS: dict[str, str] = {
     "payment": "تنظیمات مالی",
-    "billing": "پلن مصرفی (PAYG)",
     "supports": "تنظیمات پشتیبانی",
     "loyalty": "تنظیمات دعوت دوستان",
 }
-AREA_SETTINGS_ICONS: dict[str, str] = {"payment": "card", "billing": "payg", "supports": "ticket", "loyalty": "loyalty"}
+AREA_SETTINGS_ICONS: dict[str, str] = {"payment": "card", "supports": "ticket", "loyalty": "loyalty"}
 PAGES_GROUP = "صفحه‌ها"
+RETRIAL_PERMISSION = "trial_reset"
 SETTINGS_GROUP = "تنظیم‌ها"
 CUSTOMERS_GROUP = "مشتری‌ها"
 
@@ -70,7 +74,7 @@ def _entry(label: str, where: str, href: str, icon: str = "", group: str = SETTI
 
 
 def _field_labels(tab_key: str, *, for_shop: bool = False) -> list[str]:
-    hidden = PLATFORM_ONLY_SETTING_GROUPS if for_shop else frozenset()
+    hidden = PLATFORM_ONLY_SETTING_GROUPS if for_shop else frozenset({SHOP_ONLY_GROUP})
     return [
         str(field[1])
         for group_name in TAB_SETTING_GROUPS.get(tab_key, [])
@@ -115,10 +119,16 @@ def _system_entries() -> list[SettingsSearchEntry]:
     entries: list[SettingsSearchEntry] = []
     for key, label in PANEL_SETTINGS_TABS:
         href = f"{OWNER_SETTINGS_BASE}?tab={key}"
+        where = SETTINGS_LABEL if key == UPDATE_TAB.key else SYSTEM_SETTINGS_LABEL
         entries.extend(_tab_entries(
-            key, label, href, tab_where=SYSTEM_SETTINGS_LABEL, area=SYSTEM_SETTINGS_LABEL,
+            key, label, href, tab_where=where, area=where,
             icon=SYSTEM_ICONS.get(key, "gear"),
         ))
+    entries.extend(_tab_entries(
+        ASSISTANT_TAB.key, ASSISTANT_TAB.label, ASSISTANT_TAB.href, tab_where=SETTINGS_LABEL, area=SETTINGS_LABEL,
+        icon=SYSTEM_ICONS[ASSISTANT_TAB.key],
+    ))
+    entries.append(_entry(SECURITY_LABEL, SETTINGS_LABEL, SECURITY_HREF, "shield"))
     return entries
 
 
@@ -130,6 +140,17 @@ def _area_settings_entries(page_labels: dict[str, str]) -> list[SettingsSearchEn
         page = page_labels.get(urlsplit(href).path)
         if page:
             entries.extend(_tab_entries(key, label, href, tab_where=page, area=page, icon=AREA_SETTINGS_ICONS[key]))
+    return entries
+
+
+def _representative_entries() -> list[SettingsSearchEntry]:
+    """The sections of «تنظیمات نمایندگی», which only the Owner opens."""
+    entries: list[SettingsSearchEntry] = []
+    for section in SECTIONS:
+        entries.extend(_tab_entries(
+            section.tab, section.label, section.href, tab_where=REPRESENTATIVE_SETTINGS_LABEL,
+            area=REPRESENTATIVE_SETTINGS_LABEL, icon=section.icon,
+        ))
     return entries
 
 
@@ -145,6 +166,8 @@ def search_entries(viewer: NavViewer) -> list[SettingsSearchEntry]:
         _entry(label, item.label, href, item.icon, PAGES_GROUP)
         for _, item in items if item.key == TOOLS_KEY for label, href in viewer.tool_links
     ]
+    if TRIAL_USERS_HREF in viewer.marketing_hrefs and (viewer.is_owner or RETRIAL_PERMISSION in viewer.perms):
+        entries.append(_entry("ریست کاربران تست", "کاربران تست", RETRIAL_HREF, "trial", PAGES_GROUP))
     if "bot_settings" in keys:
         entries += _settings_tab_entries(OWNER_SETTINGS_BASE, SETTINGS_TABS, BOT_AREA, "تنظیمات ربات")
         entries += _settings_tab_entries(OWNER_SETTINGS_BASE, SETTINGS_TABS, CUSTOMER_AREA, CUSTOMER_AREA_TITLE)
@@ -156,6 +179,7 @@ def search_entries(viewer: NavViewer) -> list[SettingsSearchEntry]:
             SHOP_SETTINGS_BASE, RESELLER_SETTINGS_TABS, CUSTOMER_AREA, CUSTOMER_AREA_TITLE, for_shop=True
         )
     if "system_settings" in keys:
+        entries += _representative_entries()
         entries += _system_entries()
     return entries
 
