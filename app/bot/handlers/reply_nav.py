@@ -2494,7 +2494,6 @@ async def reply_main_nav(
         "adm_st_notify",
         "adm_st_texts",
         "adm_st_trial",
-        "adm_st_loyalty",
         "adm_st_resellers",
         kb.REPLY_ACTION_REV_OK,
         kb.REPLY_ACTION_REV_NO,

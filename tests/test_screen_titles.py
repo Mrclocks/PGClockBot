@@ -48,7 +48,7 @@ OLD_HEADINGS = {
     "a.users": "👥 <b>کاربران ربات</b>",
     "a.resellers": "🤝 <b>نمایندگان</b>",
     "a.settings": "⚙️ <b>تنظیمات سریع</b>",
-    "a.backup": "💾 <b>بکاپ و نگهداری</b>",
+    "a.backup": "💾 <b>بکاپ</b>",
     "a.broadcast": "📢 <b>پیام گروهی</b>",
     "a.broadcast.new": "✍️ <b>پیام جدید</b>",
     "a.plans": "📦 <b>فروش و پلن‌ها</b>",
@@ -70,9 +70,8 @@ GROUP_TITLES = {
     "a.settings.bot": "🎨 ظاهر و متن‌ها",
     "a.settings.sale": "💳 فروش و پرداخت",
     "a.settings.customer": "👥 مشتری و سرویس",
-    "a.settings.system": "🖥 سیستم و نمایندگان",
+    "a.settings.system": "🖥 سیستم و نگهداری",
     "r.customers": "👥 مشتریان",
-    "r.reps": "🤝 نمایندگان",
     "r.sales": "📦 فروش و پلن‌ها",
     "r.rewards": "🎁 تخفیف و جوایز",
     "r.reports": "📊 گزارش‌ها",
@@ -149,7 +148,7 @@ class MenuRendersTitleTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers.admin_backup import _hub_text
 
         text = _hub_text([], dict(DEFAULT_SETTINGS))
-        self.assertEqual(text.count("بکاپ و نگهداری</b>"), 1)
+        self.assertEqual(text.count("بکاپ</b>"), 1)
         self.assertTrue(text.startswith(OLD_HEADINGS["a.backup"]))
 
 

@@ -161,8 +161,9 @@ class ColorDefaultsMigrationTests(unittest.TestCase):
             self.assertEqual((self._platform(conn), self._shops(conn)), before)
 
     def test_every_moved_key_lands_on_the_current_catalog_default(self) -> None:
-        # The button of this one is gone, and its colour with it.
-        moves = {key: move for key, move in self.module.COLOR_MOVES.items() if key != "btn_style_adm_plans_view"}
+        # The buttons of these are gone, and their colours with them.
+        gone = {"btn_style_adm_plans_view", "btn_style_res_stats"}
+        moves = {key: move for key, move in self.module.COLOR_MOVES.items() if key not in gone}
         for key, (old, new) in moves.items():
             with self.subTest(key=key):
                 self.assertEqual(DEFAULT_SETTINGS[key], new)

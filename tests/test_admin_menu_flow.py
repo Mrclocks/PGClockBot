@@ -46,8 +46,8 @@ class BackButtonTests(_AdminFlow):
     async def test_the_command_center_returns_to_the_admin_home(self) -> None:
         await self.assert_back_to(("cmd:h",), "پنل ادمین")
 
-    async def test_the_server_screen_returns_to_its_settings_group(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "adm:st:grp:system", "nv:adm:pg"), "سیستم و نمایندگان")
+    async def test_the_backup_screen_returns_to_its_settings_group(self) -> None:
+        await self.assert_back_to(("nv:adm:settings", "adm:st:grp:system", "nv:adm:backup"), "سیستم و نگهداری")
 
     async def test_button_texts_return_to_the_appearance_screen(self) -> None:
         await self.assert_back_to(("nv:adm:settings", "adm:st:grp:bot", "adm:st:look", "adm:st:sec:labels"), "ظاهر و دکمه‌ها")
@@ -60,6 +60,28 @@ class BackButtonTests(_AdminFlow):
             path = ("nv:adm:settings", f"adm:st:grp:{group}", f"adm:st:sec:{section}")
             await self.assert_back_to(path, title)
             await self.assert_back_to(path[:2], "تنظیمات")
+
+    async def test_upkeep_screens_return_to_the_system_settings(self) -> None:
+        for door in ("scl:h", "opg:h", "ssr:l:0", "srv:h"):
+            with self.subTest(door=door):
+                await self.assert_back_to(("nv:adm:settings", "adm:st:grp:system", door), "سیستم و نگهداری")
+
+    async def test_settings_of_one_menu_return_to_that_menu(self) -> None:
+        await self.assert_back_to(("nv:adm:resellers", "adm:st:sec:resellers"), "نمایندگان")
+        await self.assert_back_to(("nv:adm:marketing", "adm:st:sub:loyalty:invite"), "تخفیف و جوایز")
+        await self.assert_back_to(("nv:adm:settings", "adm:st:grp:customer", "qlk:v"), "مشتری و سرویس")
+        await self.assert_back_to(("inb:l",), "پنل ادمین")
+
+    async def test_buttons_of_earlier_menus_still_open_their_screen(self) -> None:
+        for data, title in (
+            ("adm:st:sec:loyalty", "باشگاه و دعوت"),
+            ("adm:st:sub:loyalty:discount", "کد تخفیف"),
+            ("nv:adm:loy:reftext", "دعوت"),
+        ):
+            with self.subTest(data=data):
+                await self.open()
+                await self.sim._tap(self.panel(), data)
+                self.assertIn(title, self.panel().text)
 
     async def test_every_door_returns_to_the_admin_home(self) -> None:
         await self.sim.type(ADMIN_PANEL)
@@ -84,12 +106,12 @@ class ScreenTextTests(_AdminFlow):
 
     async def test_the_backup_screen_is_titled_like_its_button_and_has_no_empty_placeholder(self) -> None:
         await self.open("nv:adm:settings", "adm:st:grp:system", "nv:adm:backup")
-        self.assertIn("بکاپ و نگهداری", self.title())
+        self.assertIn("بکاپ", self.title())
         self.assertIn("هنوز بکاپی ساخته نشده", self.panel().text)
         self.assertNotIn("adm:backup", self.callbacks())
 
     async def test_the_pasarguard_door_opens_without_pasarguard_access(self) -> None:
-        await self.open("nv:adm:settings", "adm:st:grp:system", "nv:adm:pg")
+        await self.open("nv:adm:pg")
         self.assert_one_screen()
         self.assertIn("پاسارگارد", self.title())
         self.assertIn("پاسارگارد در دسترس نیست", self.panel().text)

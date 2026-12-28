@@ -13,7 +13,7 @@ class BotSettingsHubIATests(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "limits", "support", "notify", "resellers"],
         )
         self.assertNotIn("service", SECTIONS)
         self.assertIn("access", SECTIONS)
@@ -36,7 +36,7 @@ class BotSettingsHubIATests(unittest.TestCase):
             ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "bot"],
         )
         self.assertEqual(SECTIONS["notify"]["title"], "اعلان‌ها")
-        self.assertEqual(SECTIONS["bot"]["title"], "ربات")
+        self.assertEqual(SECTIONS["bot"]["title"], "اتصال ربات")
         labels = [lab for _, lab in _reseller_settings_submenu_entries()]
         self.assertEqual(
             labels,
@@ -52,7 +52,7 @@ class BotSettingsHubIATests(unittest.TestCase):
                 "🔐 ورود و عضویت",
                 "🎧 پشتیبانی و آموزش",
                 "🔔 اعلان‌ها",
-                "🤖 ربات",
+                "🤖 اتصال ربات",
             ],
         )
 

@@ -37,6 +37,22 @@ class RetiredDefaultRefreshTests(MonitorDatabaseCase):
             ui = await get_all_settings(session)
         self.assertEqual(ui["btn_adm_hub_product"], "📦 محصولات من")
 
+    async def test_renamed_menu_labels_follow_unless_the_admin_changed_them(self) -> None:
+        old = {
+            "btn_adm_stg_system": "🖥 سیستم و نمایندگان",
+            "btn_adm_st_backup": "💾 بکاپ و نگهداری",
+            "btn_adm_st_resellers": "🤝 تنظیمات نمایندگان",
+            "btn_res_child_pricing": "👥 زیرمجموعه‌های من",
+        }
+        async with self.Session() as session:
+            session.add_all([Setting(key=key, value=value) for key, value in old.items()])
+            session.add(Setting(key="btn_res_st_bot", value="🤖 ربات من"))
+            await session.commit()
+            ui = await get_all_settings(session)
+        for key in old:
+            self.assertEqual(ui[key], DEFAULT_SETTINGS[key])
+        self.assertEqual(ui["btn_res_st_bot"], "🤖 ربات من")
+
     async def test_each_shop_follows_only_its_own_stored_value(self) -> None:
         async with self.Session() as session:
             session.add_all([

@@ -144,7 +144,7 @@ class PlanKindInheritanceTests(unittest.TestCase):
             "adm_plans_addons": "منوی ادمین",
             "plan_res_addon_vol": "پلن نمایندگی",
             "plan_res_addon_users": "پلن نمایندگی",
-            "res_add_rep": "منوی نماینده",
+            "res_child_pricing": "منوی نماینده",
             "res_reports": "منوی نماینده",
             "res_plan_categories": "منوی نماینده",
             "res_plan_addons": "منوی نماینده",

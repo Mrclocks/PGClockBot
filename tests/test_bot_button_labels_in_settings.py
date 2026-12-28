@@ -137,7 +137,7 @@ class BotSettingsHubIATestsRegression(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "limits", "support", "notify", "resellers"],
         )
         self.assertNotIn("service", HUB_ORDER)
 

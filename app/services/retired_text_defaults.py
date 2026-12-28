@@ -24,11 +24,17 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_res_st_limits": ("محدودیت", "ورود و عضویت"),
     "btn_res_st_buy": ("قوانین خرید", "🧾 قوانین خرید"),
     "btn_res_st_notify": ("اعلان‌ها",),
-    "btn_res_st_bot": ("ربات",),
+    "btn_res_st_bot": ("ربات", "🤖 ربات"),
     "faq_text": ("❓ حجم تمام شد چه کنم؟\nاز بخش سرویس‌ها → تمدید.\n\n❓ لینک کار نمی‌کند؟\nQR یا لینک را دوباره از سرویس‌های من بگیرید.",),
     "payment_reject_text": ("پرداخت شما رد شد. اگر اشتباهی رخ داده با پشتیبانی در تماس باشید.",),
     # The price lists for sub-representatives gave way to the screen that manages them.
-    "btn_res_child_pricing": ("🏷 قیمت زیرمجموعه",),
+    "btn_res_child_pricing": ("🏷 قیمت زیرمجموعه", "👥 زیرمجموعه‌های من"),
+    # The cleanups left the backup screen, and the reseller settings moved to the resellers menu.
+    "btn_adm_stg_system": ("🖥 سیستم و نمایندگان",),
+    "btn_adm_st_backup": ("💾 بکاپ و نگهداری",),
+    "btn_adm_st_resellers": ("🤝 تنظیمات نمایندگان",),
+    "screen_title_a_settings_system": ("🖥 سیستم و نمایندگان",),
+    "screen_caption_r_reports": ("داشبورد، گزارش مالی، آمار، رفتار کاربران و کار کارکنان.",),
     "btn_adm_users_search": ("🔎 جستجو با آیدی تلگرام",),
     # The audience always included resellers; «عادی» suggested it did not.
     "btn_bc_aud_users": ("👥 کاربران عادی",),
@@ -86,7 +92,7 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_title_a_marketing": ("🎯 بازاریابی",),
     "screen_title_a_pg": ("🖥 عملیات پاسارگارد", "🖥 سرور و اتصال"),
     "screen_title_a_plans": ("💎 پلن‌ها",),
-    "screen_title_a_backup": ("💾 بکاپ / ریستور",),
+    "screen_title_a_backup": ("💾 بکاپ / ریستور", "💾 بکاپ و نگهداری"),
     "screen_caption_a_marketing": ("باشگاه مشتریان، پیام گروهی، کد هدیه و کمپین‌ها.",),
     "screen_caption_a_pg": ("یک بخش را از دکمه‌های زیر انتخاب کنید.", "وضعیت اتصال و عملیات پاسارگارد."),
     "screen_caption_a_plans": (
@@ -100,11 +106,9 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     # The shop panel home became six groups and two direct entries, named like the admin panel.
     "btn_res_dash": ("🏠 خانه نماینده",),
     "btn_res_funnel": ("📊 رفتار کاربر",),
-    "btn_res_stats": ("📊 آمار",),
     "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
     "btn_adm_plans_categories": ("🏷 برچسب دسته",),
     "btn_res_plan_categories": ("🏷 برچسب دسته",),
-    "screen_caption_r_reps": ("نمایندگان زیرمجموعه و قیمت فروش به آن‌ها.",),
     "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
     "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
     # One name per thing: a plan is what is bought, a usage plan is billed by use.

@@ -143,6 +143,8 @@ RETIRED_ADMIN_SETTINGS_LABELS: dict[str, str] = {
     "متن دکمه‌ها": "adm_st_labels",
     "📚 آموزش اتصال": "adm_st_guides",
     "آموزش اتصال": "adm_st_guides",
+    # The invite text is edited from «🤝 پاداش و متن دعوت» in the rewards menu.
+    "📝 متن دعوت": REPLY_ACTION_ADM_LOY_REF_TEXT,
 }
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
@@ -425,7 +427,6 @@ def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
         ("adm_st_buy", _t(ui, "btn_adm_st_buy")),
         ("adm_st_trial", _t(ui, "btn_adm_st_trial")),
         ("adm_st_access", _t(ui, "btn_adm_st_access")),
-        ("adm_st_loyalty", _t(ui, "btn_adm_st_loyalty")),
         ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
@@ -598,7 +599,6 @@ def _admin_loyalty_submenu_entries(ui: dict | None = None, *, include_tiers: boo
     entries.extend(
         [
             (REPLY_ACTION_ADM_LOY_SETTINGS, _t(ui, "btn_adm_loy_settings")),
-            (REPLY_ACTION_ADM_LOY_REF_TEXT, _t(ui, "btn_adm_loy_ref_text")),
         ]
     )
     return entries
@@ -633,7 +633,6 @@ def _reseller_capacity_entries(profile=None, ui: dict | None = None) -> list[tup
 
 
 _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
-    ("stats", "res_stats", "btn_res_stats"),
     ("plans", "res_plans", "btn_res_plans"),
     ("orders", "res_orders", "btn_res_orders"),
     ("payments", "res_payments", "btn_res_payments"),
@@ -667,7 +666,6 @@ def _reseller_submenu_entries(
         entries.append(("res_dash", _t(ui, "btn_res_dash")))
         entries.append(("res_users", _t(ui, "btn_res_users")))
     if can_add_representative:
-        entries.append((REPLY_ACTION_RES_ADD_REP, _t(ui, "btn_res_add_rep")))
         entries.append(("res_child_pricing", _t(ui, "btn_res_child_pricing")))
     # PAYG billing wallet — only when mode is payg
     try:

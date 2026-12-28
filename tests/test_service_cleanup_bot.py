@@ -10,8 +10,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy import func, select
 
 from app.bot.handlers import service_cleanup_bot as view
-from app.bot.nav_inline import admin_backup_hub_keyboard, reseller_group_hub_keyboard
+from app.bot.nav_inline import admin_settings_group_keyboard, reseller_group_hub_keyboard
 from app.bot.service_cleanup_entries import SERVICE_CLEANUP_CALLBACK
+from app.bot.settings_groups import GROUPS
 from app.db.models import ShopStaffAction, UserService
 from app.services import bot_feedback_texts as feedback
 from app.services.service_cleanup import CleanupPolicy, save_policy
@@ -147,9 +148,9 @@ class ActionTests(CleanupBotCase):
 
 
 class HubEntryTests(CleanupBotCase):
-    async def test_the_admin_backup_hub_and_a_permitted_shop_offer_the_cleanup(self) -> None:
+    async def test_the_admin_system_settings_and_a_permitted_shop_offer_the_cleanup(self) -> None:
         ui = dict(DEFAULT_SETTINGS)
-        self.assertIn(SERVICE_CLEANUP_CALLBACK, callbacks(admin_backup_hub_keyboard(ui)))
+        self.assertIn(SERVICE_CLEANUP_CALLBACK, callbacks(admin_settings_group_keyboard(GROUPS[-1], ui)))
         entries = [("res_users", "👥 مشتریان")]
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
             with patch("app.bot.nav_inline.has_bot_perm", side_effect=lambda _p, key: key == "service_cleanup"):
