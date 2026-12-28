@@ -18,13 +18,16 @@
     });
   }
 
-  function listWindowHtml(items) {
-    const add = `<div class="btn-row">${P.buttonHtml("staff-child-plan-new", 0, "plus", "پلن جدید")}</div>`;
-    if (!items.length) return R.emptyHtml("plans", "هنوز پلنی برای زیرمجموعه نساخته‌اید.") + add;
+  function listWindowHtml(page) {
+    const { items } = page;
+    const open = page.can_turn_on ? P.buttonHtml("staff-child-sales", 0, "gear", "فروش در ربات", "ghost") : "";
+    const note = page.note ? R.noteHtml(page.note) : "";
+    const add = `<div class="btn-row">${open}${P.buttonHtml("staff-child-plan-new", 0, "plus", "پلن جدید")}</div>`;
+    if (!items.length) return note + R.emptyHtml("plans", "هنوز پلنی برای زیرمجموعه نساخته‌اید.") + add;
     const groups = new Map();
     items.forEach((plan) => groups.set(plan.category, [...(groups.get(plan.category) || []), planRow(plan)]));
     const named = groups.size > 1 || !groups.has("");
-    return Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("") + add;
+    return note + Array.from(groups, ([name, list]) => listHtml(named ? name || "بیرون از دسته‌ها" : `${num(items.length)} پلن`, list, "پلن‌ها")).join("") + add;
   }
 
   function cardHtml(plan) {
@@ -84,7 +87,7 @@
       return C.readWindow(kit, { kind: "staff-child-plans", title: "پلن‌های زیرمجموعه", path: PATH, window: { reopen: () => openList(back), back } }, (page, seq) => {
         plans.clear();
         page.items.forEach((plan) => plans.set(plan.id, plan));
-        host.setSheetBody(seq, listWindowHtml(page.items));
+        host.setSheetBody(seq, listWindowHtml(page));
       });
     }
 

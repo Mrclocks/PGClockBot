@@ -32,7 +32,8 @@ from app.services.billing import is_payg
 from app.services.child_application_holds import HOLD_TIME, KIND_NEW, NOT_OPEN, held_for_applications
 from app.services.child_application_notices import tell_shop_waiting
 from app.services.child_packages import IS_OFF, shop_package, terms_of
-from app.services.child_sales import selling_shop
+from app.services.child_offers import place_refusal
+from app.services.child_sales import open_shop, selling_shop
 from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.package_children import ANY_NUMBER
@@ -52,6 +53,7 @@ from app.services.representative_share_changes import (
 from app.services.representative_shares import Share, ShareError
 from app.services.reseller_access import is_representative
 from app.services.resellers import (
+    OPEN_APPLICATION_STATUSES,
     RENEWAL_APPLICATION,
     assert_no_open_application,
     check_requested_username,
@@ -66,6 +68,7 @@ T = TypeVar("T")
 MENU_BUY, MENU_OWN = "buy", "own"
 
 SALES_CLOSED = "فعلاً پنل فروش ارائه نمی‌شود"
+NO_ROOM_NOW = "الان جایی برای پنل فروش تازه نیست؛ کمی بعد دوباره سر بزنید"
 UNAVAILABLE = "این پلن الان قابل ارائه نیست؛ پلن دیگری انتخاب کنید یا کمی بعد دوباره سر بزنید"
 RENEWAL_UNAVAILABLE = "تمدید الان ممکن نیست؛ کمی بعد دوباره تلاش کنید یا به پشتیبانی پیام بدهید"
 HAS_SHOP = "شما هم‌اکنون نماینده هستید"
@@ -97,6 +100,11 @@ async def refusal_for(session: AsyncSession, buyer: BotUser, shop_id: int) -> st
     return None
 
 
+def is_onlooker(buyer: BotUser, shop_id: int) -> bool:
+    """The platform's admin or the shop's owner: sees what customers see, and is refused only when buying."""
+    return buyer.role == Role.ADMIN.value or int(buyer.id) == int(shop_id)
+
+
 async def membership_of(session: AsyncSession, buyer_id: int, shop_id: int) -> Membership | None:
     """The buyer's own sub-representation below exactly this shop."""
     parent = select(OrgPrincipal.id).join(ResellerProfile, ResellerProfile.id == OrgPrincipal.reseller_profile_id).where(
@@ -120,16 +128,27 @@ async def membership_of(session: AsyncSession, buyer_id: int, shop_id: int) -> M
     )
 
 
+async def _has_open_request(session: AsyncSession, buyer_id: int, shop_id: int) -> bool:
+    return bool(await session.scalar(
+        select(ResellerApplication.id).where(
+            ResellerApplication.user_id == int(buyer_id), ResellerApplication.shop_id == int(shop_id),
+            ResellerApplication.status.in_(OPEN_APPLICATION_STATUSES),
+        ).limit(1)
+    ))
+
+
 async def child_menu(
     session: AsyncSession, buyer: BotUser, shop_id: int | None, *, is_preview: bool = False
 ) -> str | None:
     """What this customer's menu in the shop's bot offers: ``MENU_BUY`` a panel, see their own (``MENU_OWN``), or nothing."""
     if not shop_id:
         return None
-    if await selling_shop(session, shop_id) is not None:
-        # The representative looking at its own customers' menu has a shop, its customers do not.
-        if is_preview or await refusal_for(session, buyer, int(shop_id)) is None:
+    if is_preview or is_onlooker(buyer, int(shop_id)) or await refusal_for(session, buyer, int(shop_id)) is None:
+        # An open request keeps its button, so it can still be paid or cancelled.
+        if await _has_open_request(session, int(buyer.id), int(shop_id)):
             return MENU_BUY
+        parent = await selling_shop(session, shop_id)
+        return MENU_BUY if parent is not None and await place_refusal(session, parent) is None else None
     return MENU_OWN if await membership_of(session, int(buyer.id), int(shop_id)) is not None else None
 
 
@@ -230,7 +249,7 @@ async def open_request(
 
 async def open_renewal(session: AsyncSession, buyer: BotUser, shop_id: int) -> tuple[ResellerApplication, Order | None]:
     """Pay for the next period of the package the buyer already has below this shop. Commits."""
-    if await selling_shop(session, shop_id) is None:
+    if await open_shop(session, shop_id) is None:
         raise ValueError(SALES_CLOSED)
     member = await membership_of(session, int(buyer.id), shop_id)
     if member is None or member.package is None or not member.is_on:
@@ -264,7 +283,8 @@ async def assert_payable(session: AsyncSession, order: Order) -> None:
     if app is None or app.status != ResellerApplicationStatus.PENDING_PAYMENT.value:
         raise ValueError(NOT_OPEN)
     app_id, shop_id, share = int(app.id), int(app.shop_id or 0), Share(gb=app.agreed_gb, users=app.agreed_users)
-    parent = await selling_shop(session, shop_id)
+    # A renewal goes on with a package that is not offered to others any more.
+    parent = await open_shop(session, shop_id)
     package = await session.get(ChildPackage, app.child_package_id) if app.child_package_id else None
     if parent is None or package is None:
         raise ValueError(SALES_CLOSED)

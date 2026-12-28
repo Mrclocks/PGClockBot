@@ -559,7 +559,7 @@
   "child_end_warn_days": "3",
   "child_sales_allowed": "1",
   "child_sales_auto": "0",
-  "child_sales_on": "0",
+  "child_sales_on": "1",
   "cleanup_soft_cancel_retired_notice": "0",
   "connection_guides": "[]",
   "connection_status_account_prompt": "فقط نام کاربری یک کاربر تست موجود در پاسارگارد را بفرستید؛ مثلاً MattDev. این کاربر باید جدا از سرویس مشتری باشد. لینک، توکن یا رمز عبور نفرستید.",

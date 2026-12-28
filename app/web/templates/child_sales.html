@@ -7,11 +7,7 @@
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('applications', 'فروش زیرمجموعگی', back='/resellers', back_label='زیرمجموعه‌ها') }}
-{% if not state.is_allowed %}
-<div class="flash warn">{{ not_allowed }}.</div>
-{% elif state.is_on and not state.is_open %}
-<div class="flash warn">هنوز به مشتری نشان داده نمی‌شود؛ دست‌کم یک پلن زیرمجموعه روشن کنید.</div>
-{% endif %}
+{% if state.gap %}<div class="flash warn" role="status">{{ state.gap }}.</div>{% endif %}
 <form method="post" action="/resellers/child-sales" class="form-stack ds-body settings-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% call ds_sec('فروش', extra_class='ds-sec-first') %}

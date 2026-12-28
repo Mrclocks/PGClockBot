@@ -26,6 +26,7 @@ class SalesCase(PackageCase):
         self.to_buyer, self.to_shop = AsyncMock(return_value=True), AsyncMock()
         for patcher in (
             patch("app.services.child_applications.get_pg", return_value=self.panel),
+            patch("app.services.child_offers.get_pg", return_value=self.panel),
             patch("app.services.child_application_decisions.get_pg", return_value=self.panel),
             patch("app.services.child_application_notices.notify_payer", self.to_buyer),
             patch("app.services.child_application_notices.notify_shop", self.to_shop),

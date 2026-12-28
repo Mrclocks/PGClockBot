@@ -9,7 +9,7 @@ from app.services.representative_plan_fields import END_WARN_CHOICES
 SELL_KEY = "child_sales_on"
 AUTO_KEY = "child_sales_auto"
 WARN_KEY = "child_end_warn_days"
-CHILD_SALES_DEFAULTS: dict[str, str] = {SELL_KEY: "0", AUTO_KEY: "0", WARN_KEY: "3"}
+CHILD_SALES_DEFAULTS: dict[str, str] = {SELL_KEY: "1", AUTO_KEY: "0", WARN_KEY: "3"}
 
 
 @dataclass(frozen=True, slots=True)

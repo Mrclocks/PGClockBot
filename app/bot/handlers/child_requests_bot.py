@@ -48,7 +48,6 @@ ASK_APPROVE = "درخواست #{number} تأیید شود؟"
 COST = "هزینهٔ این حجم برای شما {amount} است که از کیف پولتان کم می‌شود و برنمی‌گردد."
 SALES_INTRO = "مشتری‌ها در ربات شما پنل فروش می‌خرند و زیرمجموعهٔ شما می‌شوند."
 NOT_ALLOWED_YET = "فروش پنل را مدیر اصلی بسته است"
-CLOSED_NOTE = "ℹ️ الان به مشتری‌ها نمایش داده نمی‌شود: فروش را روشن کنید و دست‌کم یک پلن روشن داشته باشید."
 # Few enough values to switch in place; more open a picker.
 SWITCH_VALUES = 2
 
@@ -205,7 +204,7 @@ def sales_text(state: sales.SalesState) -> str:
     if not state.is_allowed:
         lines += ["", f"⚠️ {NOT_ALLOWED_YET}"]
     elif not state.is_open:
-        lines += ["", CLOSED_NOTE]
+        lines += ["", f"ℹ️ {state.gap}."]
     return "\n".join(lines)
 
 

@@ -15,6 +15,7 @@ from app.db.models import ChildPackage
 from app.services import child_packages as packages
 from app.services.authz import authz_from_staff, can_shop
 from app.services.button_styles import CATEGORY_BUTTON_STYLE_OPTIONS
+from app.services.child_sales import sales_state
 from app.services.db_safe import rollback_quiet
 from app.services.numbers import parse_bounded_int
 from app.services.plan_categories import AUDIENCE_CHILDREN, list_categories
@@ -114,12 +115,13 @@ def _register_views(app: FastAPI, *, render: Callable, require_staff: Callable, 
     ) -> Response:
         try:
             listing = await packages.package_list(session, staff)
+            sales = await sales_state(session, staff, reads_panel=False)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=FORBIDDEN) from exc
         categories = await list_categories(session, staff, audience=AUDIENCE_CHILDREN)
         ui = await get_all_settings(session, reseller_id=staff.get("bot_user_id"))
         return render(request, "child_packages.html", {
-            "staff": staff, "packages": listing.packages, "holders": listing.holders,
+            "staff": staff, "packages": listing.packages, "holders": listing.holders, "sales": sales,
             "board": build_plan_board(listing.packages, categories, ui=ui, audience=AUDIENCE_CHILDREN),
             "category_style_options": CATEGORY_BUTTON_STYLE_OPTIONS, "can_sort": can_shop(authz_from_staff(staff), "plans"),
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),
