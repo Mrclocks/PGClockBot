@@ -38,7 +38,8 @@ from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_action_claims import ClaimedAction, run_once
 from app.services.staff_audit import actor_from_staff
 
-ACTION = "pg_user_renew"
+# The name in the staff log and of the customer's message.
+ACTION = "service_renew"
 DAY_CHOICES = (30, 60, 90)
 PLANS_SHOWN = 100
 BY_PLAN = "plan"
@@ -135,5 +136,5 @@ async def renew_quickly(
     )
     if not is_first:
         return None
-    await notify_customers(session, targets, action="service_renew", reason="")
+    await notify_customers(session, targets, action=ACTION, reason="")
     return done[0]
