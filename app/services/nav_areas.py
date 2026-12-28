@@ -18,7 +18,8 @@ from typing import Any
 
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
-from app.services.panel_nav import DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
+from app.services.panel_nav import CHILD_PLANS_HREF, DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
+from app.services.representative_rights import staff_may_manage_children
 from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, UPDATE_TAB, HubRow, HubSection, own_row
 from app.services.store_state import sells_to_resellers
 
@@ -364,20 +365,22 @@ def hidden_areas(areas: tuple[NavArea, ...], bar: PhoneBar) -> tuple[NavArea, ..
 _PLAN_ROWS: tuple[HubRow, ...] = (
     HubRow("پلن‌ها", "/plans", "", "plans"),
     HubRow("پلن نماینده", "/plans?tab=resellers", "", "resellers"),
+    HubRow("پلن زیرمجموعه", CHILD_PLANS_HREF, "", "resellers"),
     HubRow("حجم و زمان", "/plans?tab=packs", "", "plus"),
 )
 _RESELLER_PLANS_HREF = "/plans?tab=resellers"
 
 
 def store_sections(
-    areas: Iterable[NavArea], marketing: tuple[HubSection, ...], *, reseller_plans: bool = False
+    areas: Iterable[NavArea], marketing: tuple[HubSection, ...], *, reseller_plans: bool = False, child_plans: bool = False
 ) -> tuple[HubSection, ...]:
     """Rows of «فروشگاه»: what is sold, then the marketing sections (``marketing_store_sections``)."""
     store = next((a for a in areas if a.key == STORE), None)
     if store is None:
         return ()
     has_plans = any(item.key == "plans" for item in store.members)
-    rows = tuple(row for row in _PLAN_ROWS if has_plans and (reseller_plans or row.href != _RESELLER_PLANS_HREF))
+    closed = {href for href, is_open in ((_RESELLER_PLANS_HREF, reseller_plans), (CHILD_PLANS_HREF, child_plans)) if not is_open}
+    rows = tuple(row for row in _PLAN_ROWS if has_plans and row.href not in closed)
     head = (HubSection("چیزی که می‌فروشید", rows),) if rows else ()
     return head + marketing
 
@@ -503,10 +506,15 @@ def _store_area_pages(
     areas: tuple[NavArea, ...], staff: Mapping[str, Any], marketing: tuple[Any, ...], *, path: str, tab: str
 ) -> tuple[BarItem, ...]:
     """The rows of the «فروشگاه» list; the row that leads to the open page is lit."""
-    hub = store_sections(areas, marketing_store_sections(marketing), reseller_plans=sells_to_resellers(staff))
+    hub = store_sections(
+        areas, marketing_store_sections(marketing),
+        reseller_plans=sells_to_resellers(staff), child_plans=staff_may_manage_children(staff),
+    )
     shown = store_row_href(marketing, path, tab)
     if path.startswith("/resellers/plans"):
         shown = _RESELLER_PLANS_HREF
+    elif path.startswith(CHILD_PLANS_HREF):
+        shown = CHILD_PLANS_HREF
     elif path.startswith("/plans"):
         shown = next((row.href for row in _PLAN_ROWS if row.href == f"/plans?tab={tab}"), "/plans")
     return tuple(BarItem(row.label, row.href, row.icon, row.href == shown) for section in hub for row in section.rows)

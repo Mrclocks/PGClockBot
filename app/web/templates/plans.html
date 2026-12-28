@@ -3,6 +3,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, act_label, modal_title, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, empty_state, list_find, row_state %}
 {% from "_plan_category_rows.html" import category_head, category_add_row, category_rest_head %}
+{% from "_plans_kinds.html" import plans_kinds %}
 {% block title %}پلن‌ها{% endblock %}
 {# The page's own warning says the reason and what it means for plans, so the general one is not repeated above it. #}
 {% block pg_notice %}{% if not pg_error %}{{ super() }}{% endif %}{% endblock %}
@@ -18,11 +19,7 @@
   {%- endif %}
 {% endcall %}
 
-<nav class="section-tabs plans-kinds" aria-label="پلن‌ها">
-  {% for key, label in [('users', 'پلن‌ها'), ('resellers', 'پلن نماینده'), ('packs', 'حجم و زمان')] if key in plan_tabs %}
-  <a href="/plans{{ '' if key == 'users' else '?tab=' ~ key }}"{% if key == plans_tab %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
-</nav>
+{{ plans_kinds(plan_tabs + (['children'] if sells_to_children else []), plans_tab) }}
 
 {# flash_ok / flash_err rendered once in base.html #}
 {% if pg_error %}<div class="flash warn">{{ (pg_error | string).rstrip('. ') }}. پلن ذخیره می‌شود ولی سرویس تحویل نمی‌شود.</div>{% endif %}

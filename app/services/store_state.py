@@ -17,6 +17,7 @@ from app.db.models import (
     CatalogDiscount,
     ChargeCode,
     DiscountRule,
+    ChildPackage,
     Plan,
     RandomDiscount,
     ResellerPlan,
@@ -26,6 +27,7 @@ from app.db.models import (
 from app.services.cashback import cashback_enabled
 from app.services.loyalty import loyalty_enabled
 from app.services.numbers import to_fa_digits
+from app.services.panel_nav import CHILD_PLANS_HREF
 from app.services.settings_hub import HubRow, HubSection
 from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id
 
@@ -61,6 +63,7 @@ def _count_queries(shop_id: int | None) -> dict[str, Select]:
         "plans": _count(_of_shop(Plan.owner_reseller_id, shop_id), Plan.is_active.is_(True), Plan.is_trial.is_(False)),
         "packs": _count(_of_shop(ServiceAddonPack.owner_reseller_id, shop_id), ServiceAddonPack.is_active.is_(True)),
         "reseller_plans": _count(ResellerPlan.is_active.is_(True)),
+        "child_plans": _count(ChildPackage.owner_shop_id == shop_key, ChildPackage.is_active.is_(True)),
         "cashback": _count(_of_shop(CashbackRule.shop_id, shop_id), CashbackRule.enabled.is_(True)),
         "channels": _count(ShopChannel.shop_key == shop_key, ShopChannel.status == "active"),
         **discounts,
@@ -86,6 +89,7 @@ async def store_values(session: AsyncSession, staff: Mapping[str, Any]) -> dict[
     return {
         PLANS_HREF: _on(row["plans"]),
         RESELLER_PLANS_HREF: _on(row["reseller_plans"]),
+        CHILD_PLANS_HREF: _on(row["child_plans"]),
         PACKS_HREF: _on(row["packs"]) if row["packs"] else "",
         CASHBACK_HREF: "روشن" if cashback_on else "خاموش",
         CLUB_HREF: "روشن" if await loyalty_enabled(session, reseller_id=shop_id) else "خاموش",
