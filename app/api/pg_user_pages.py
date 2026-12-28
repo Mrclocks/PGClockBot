@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -57,7 +58,7 @@ from app.services.provision_gate import (
 )
 from app.services.redact import user_safe_error
 from app.services.service_freeze_guard import close_freezes_of_pg_user
-from app.services.subscription_customers import customers_of, linkable_usernames
+from app.services.subscription_customers import customers_of, linkable_usernames, panel_ids_of_customers
 from app.services.subscription_link_store import staff_link_scope, store_revoked_link
 
 logger = logging.getLogger(__name__)
@@ -115,7 +116,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             # PasarGuard's own user form fills its pickers from the simple lists
             # (templates.read_simple, groups.read_simple), not the full pages.
             data, templates_raw, groups_raw = await asyncio.gather(
-                read_user_page(pg, staff, query, page) if can_list_users else _no_user_page(page),
+                read_user_page(pg, staff, query, page, ids_by_name=partial(panel_ids_of_customers, session, staff)) if can_list_users else _no_user_page(page),
                 pg.get_user_templates_simple(),
                 pg.get_groups_simple(),
                 return_exceptions=True,
