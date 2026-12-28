@@ -1,4 +1,4 @@
-{# The category groups of a plans list, for the plans of customers and of representatives alike: a heading per category
+{# The category groups of a plans list, for the plans of customers, representatives and sub-representatives alike: a heading per category
    and the row that adds one. ``audience`` says whose plans the list holds. #}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import row_actions %}
@@ -15,7 +15,7 @@
       {% if not c.is_active %}<span class="badge neutral">خاموش</span>{% endif %}
       <span class="plan-cat-actions">
       {% if c.is_active %}
-      <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-plan-unified" data-plan-audience="{{ audience }}" data-plan-kind="fixed" data-plan-category="{{ c.id }}" aria-label="پلن جدید در دستهٔ {{ c.name }}">{{ icon('plus', 'btn-ico') }}پلن</button>
+      <button type="button" class="btn btn-sm btn-ghost" {% if audience == 'children' %}data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/new?category={{ c.id }}" data-modal-load-target="modal-child-package-body"{% else %}data-modal-open="modal-plan-unified" data-plan-audience="{{ audience }}" data-plan-kind="fixed" data-plan-category="{{ c.id }}"{% endif %} aria-label="پلن جدید در دستهٔ {{ c.name }}">{{ icon('plus', 'btn-ico') }}پلن</button>
       {% endif %}
       {% call row_actions() %}
         <button type="button" class="btn btn-ghost btn-sm"

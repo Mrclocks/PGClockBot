@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
+from app.services.child_packages import active_packages
 from app.services.db_safe import rollback_quiet
 from app.services.delete_reason import extract_delete_reason
 from app.services.formatting import format_number
@@ -56,6 +57,7 @@ SAVED = "حجم و تعداد کاربر ذخیره شد"
 GROUPS_SAVED = "گروه‌ها ذخیره شد: {names}. سرویس‌های قبلی مشتریان در گروه خودشان می‌مانند"
 BROKEN_PLANS = "؛ {count} پلن فعال این فروشگاه به گروه دیگری وصل است و خرید تازه از آن تحویل نمی‌شود، گروه آن‌ها را عوض کنید"
 PERMISSIONS_SAVED = "دسترسی‌ها ذخیره شد"
+RENEWED = "زیرمجموعه تمدید شد"
 END_SAVED = "زمان ذخیره شد"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
@@ -93,9 +95,10 @@ def _number(form: Mapping[str, Any], name: str) -> int:
         raise ShareError(BAD_NUMBER) from None
 
 
-def _expected_amount(form: Mapping[str, Any]) -> int | None:
-    """The price the form showed; None for a form that showed none."""
-    return _number(form, "expected_amount") if form.get("expected_amount") else None
+def _expected_amount(form: Mapping[str, Any], package_id: int | None = None) -> int | None:
+    """The price the form showed, for the chosen package or the typed volume; None for a form that showed none."""
+    name = f"expected_{package_id}" if package_id else "expected_amount"
+    return _number(form, name) if form.get(name) else None
 
 
 def _groups(form: Any) -> tuple[int, ...]:
@@ -180,7 +183,8 @@ def register_sub_representative_pages(app: FastAPI, *, render: Callable, require
     _register_creation(app, render=render, require_staff=require_staff, get_db=get_db)
     _register_card(app, render=render, require_staff=require_staff, get_db=get_db)
     _register_access(app, require_staff=require_staff, get_db=get_db)
-    _register_actions(app, render=render, require_staff=require_staff, get_db=get_db)
+    _register_actions(app, require_staff=require_staff, get_db=get_db)
+    _register_lifecycle(app, render=render, require_staff=require_staff, get_db=get_db)
 
 
 def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
@@ -200,6 +204,7 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
         return render(request, "_sub_representative_new.html", {
             "staff": staff, "package": package, "idempotency_key": secrets.token_hex(16),
             "groups": groups, "groups_error": groups_error, "offer": await desk.offer_for_new(session, staff),
+            "plans": await active_packages(session, staff),
         })
 
     @app.post(BASE_URL)
@@ -209,10 +214,12 @@ def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callabl
         form = await request.form()
 
         async def create() -> Response:
+            package_id = _number(form, "package_id") or None
             result = await provision_level2_child(session, staff, Level2ProvisionRequest(
                 pg_username=str(form.get("username") or ""), idempotency_key=str(form.get("idempotency_key") or ""),
                 gb=_number(form, "gb"), users=_number(form, "users"), pg_password=str(form.get("password") or ""),
-                group_ids=_groups(form), expected_amount=_expected_amount(form),
+                group_ids=() if package_id else _groups(form), package_id=package_id,
+                expected_amount=_expected_amount(form, package_id),
             ))
             if not result.created:
                 return _back(ok="این زیرمجموعه قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
@@ -241,10 +248,13 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         except ShareError as exc:
             offer, room_error = None, room_error or str(exc)
         groups, groups_error = await _group_access(desk.groups_of(session, family))
+        plans = await desk.packages_for(session, family, card.package_id)
         return render(request, "_sub_representative_card.html", {
+            "plan_prices": {plan.id: desk.renewal_price(offer, card, plan) for plan in plans} if offer else {},
             "staff": staff, "child": card, "room": room, "room_error": room_error,
             "groups": groups, "groups_error": groups_error, "offer": offer,
             "permissions": await desk.permissions_of(session, family), "remove_effect": desk.REMOVE_EFFECT,
+            "plans": plans, "renew_effect": desk.RENEW_EFFECT,
             "wallet": "کیف پول نمایندهٔ بالادست" if is_explicit_owner_staff(staff) else "کیف پول شما",
         })
 
@@ -281,7 +291,7 @@ def _register_access(app: FastAPI, *, require_staff: Callable, get_db: Callable)
         return await _guarded(session, save(), what="permissions")
 
 
-def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+def _register_actions(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
     @app.post(CARD_URL + "/share")
     async def save_share(
         request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
@@ -293,10 +303,28 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
             result = await desk.change_share(
                 session, staff, principal_id, gb=_number(form, "gb"), users=_number(form, "users"),
                 expected_amount=_expected_amount(form),
+                period_gb=_number(form, "period_gb") if "period_gb" in form else None,
             )
             return _back(ok=SAVED if result.applied else SAVED + APPLYING)
 
         return await _guarded(session, save(), what="share")
+
+    @app.post(CARD_URL + "/renew")
+    async def renew(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def start() -> Response:
+            package_id = _number(form, "package_id")
+            done = await desk.renew(
+                session, staff, principal_id, package_id=package_id, generation=_number(form, "generation"),
+                expected_amount=_expected_amount(form, package_id),
+            )
+            return _back(ok=RENEWED if done.applied else RENEWED + APPLYING)
+
+        return await _guarded(session, start(), what="renewal")
 
     @app.post(CARD_URL + "/end")
     async def save_end(
@@ -322,6 +350,8 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
 
         return await _guarded(session, take(), what="take-back")
 
+
+def _register_lifecycle(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
     @app.post(CARD_URL + "/login")
     async def new_login(
         request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),

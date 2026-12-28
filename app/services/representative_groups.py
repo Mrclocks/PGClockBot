@@ -60,6 +60,10 @@ class GroupAccess:
     def summary(self) -> str:
         return "، ".join(choice.name for choice in self.choices if choice.chosen) or "—"
 
+    def with_chosen(self, group_ids: Collection[int]) -> GroupAccess:
+        """The same choices with exactly these ticked."""
+        return GroupAccess(tuple(GroupChoice(c.id, c.name, c.id in group_ids) for c in self.choices))
+
 
 @dataclass(frozen=True, slots=True)
 class GroupsChanged:

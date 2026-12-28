@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.form_wizard import BotContext, start_callback, start_wizard
+from app.bot.handlers.child_renewal_bot import renewal_wizard
 from app.bot.handlers.reseller_reps import (
     CREATE_WIZARD,
     END_WIZARD,
@@ -27,6 +28,7 @@ from app.bot.handlers.reseller_reps import (
     REMOVE_WIZARD,
     SHARE_WIZARD,
     assert_form_opens,
+    child_manager,
     child_staff,
     login_text,
     telegram_text,
@@ -35,7 +37,7 @@ from app.bot.hold_buttons import shop_hold_button
 from app.bot.list_pages import PAGE_SUFFIX, Page, page_line, page_number, pager_row
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
-from app.bot.sub_representative_entries import CHILD_PREFIX, PANEL_CALLBACK
+from app.bot.sub_representative_entries import CHILD_PREFIX, PACKAGES_CALLBACK, PANEL_CALLBACK
 from app.db.models import BotUser
 from app.services import representative_desk as desk
 from app.services.account_hold_actions import may_hold_shops
@@ -43,8 +45,8 @@ from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_number
 from app.services.principal_lifecycle import PrincipalLifecycleError
-from app.services.representative_shares import Share
 from app.services.representative_rights import CreationState, staff_may_manage_children
+from app.services.representative_shares import Share
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 
@@ -117,6 +119,7 @@ def list_markup(page: Page[desk.ChildCard], ui: dict[str, str], *, may_create: b
         rows.append(pager)
     if may_create:
         rows.append([InlineKeyboardButton(text="➕ زیرمجموعهٔ تازه", callback_data=start_callback(CREATE_WIZARD))])
+    rows.append([InlineKeyboardButton(text="📦 پلن‌های زیرمجموعه", callback_data=PACKAGES_CALLBACK)])
     rows.append([kb.back_button(ui, back_callback_for("res_child_pricing"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -132,6 +135,10 @@ def card_text(card: desk.ChildCard) -> str:
         f"سقف کاربر: <b>{users}</b>",
         f"تلگرام: {'وصل است' if card.has_telegram else 'وصل نیست'}",
     ]
+    if card.package_name:
+        lines.append(f"پلن: <b>{html.escape(card.package_name)}</b>")
+    if card.period_gb:
+        lines.append(f"فقط برای این دوره: <b>{format_number(card.period_gb)} گیگ</b>")
     if card.ends_at:
         lines.append(f"پایان زمان: <b>{format_date(card.ends_at)}</b>")
     if card.earlier_note:
@@ -145,7 +152,7 @@ def card_markup(card: desk.ChildCard, *, may_hold: bool = False) -> InlineKeyboa
     pid = card.principal_id
     rows = [[_button("📦 تغییر حجم و کاربر", "ask_share" if card.earlier_note else "share", pid)]]
     if card.in_family:
-        rows.append([_button("⏳ زمان", "end", pid)])
+        rows.append([_button("🔄 تمدید", "renew", pid), _button("⏳ زمان", "end", pid)])
     rows.append([_button("🧩 گروه‌ها", "groups", pid), _button("🛡 دسترسی‌ها", "perms", pid)])
     if card.unsold_gb:
         rows.append([_button("↩️ پس گرفتن حجم نفروخته", "ask_back", pid)])
@@ -251,7 +258,11 @@ async def _ask(callback: CallbackQuery, session: AsyncSession, staff: dict, pid:
 
 
 # Actions that open a form; each form checks the sub-representative again when it is saved.
-FORMS = {"share": SHARE_WIZARD, "groups": GROUPS_WIZARD, "end": END_WIZARD, "perms": PERMISSIONS_WIZARD, "remove": REMOVE_WIZARD}
+RENEW_WIZARD = renewal_wizard("kidren", child_manager, lambda _staff: PANEL_CALLBACK)
+FORMS = {
+    "share": SHARE_WIZARD, "groups": GROUPS_WIZARD, "end": END_WIZARD, "perms": PERMISSIONS_WIZARD, "remove": REMOVE_WIZARD,
+    "renew": RENEW_WIZARD,
+}
 Action = Callable[[CallbackQuery, AsyncSession, dict, int], Awaitable[None]]
 ACTIONS: dict[str, Action] = {
     "view": _show_card, "back": _take_back, "login": _login, "link": _link, "off": _off, "on": _on,
@@ -270,7 +281,7 @@ async def _run(
         await ACTIONS[action](callback, session, staff, pid)
 
 
-@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|end|groups|perms|remove|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
+@router.callback_query(F.data.regexp(rf"^{CHILD_PREFIX}:(view|share|renew|end|groups|perms|remove|link|on|(ask_)?(back|login|off)|ask_share):\d{{1,9}}$"))
 async def child_action_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,

@@ -29,7 +29,7 @@ class ChildrenCase(PostgresTestCase):
         self.launched = int(time.time())
         self.sent = AsyncMock()
         patches = [patch(f"app.services.{m}.get_pg", return_value=self.panel)
-                   for m in ("pasarguard", "representative_desk", "pg_panel_access")]
+                   for m in ("pasarguard", "representative_desk", "pg_panel_access", "child_packages")]
         patches += [
             patch("app.services.representative_login.platform_bot_username", return_value="main_bot"),
             patch("app.api.miniapp_staff_access.load_mini_user", AsyncMock(side_effect=self._caller)),
@@ -80,6 +80,7 @@ class ChildrenCase(PostgresTestCase):
 
 CHANGES = {
     "/share": {"gb": 20, "users": 0}, "/take-back": {}, "/end": {"days": 5}, "/groups": {"groups": [1]}, "/permissions": {"permissions": []},
+    "/renew": {"plan": 1, "generation": 0},
     "/login": {}, "/link": {}, "/switch": {"on": False}, "/delete": {"reason": "not needed"},
 }
 

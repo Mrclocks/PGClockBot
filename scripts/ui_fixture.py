@@ -21,6 +21,10 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 ADMIN_USER = "uiadmin"
 ADMIN_PASSWORD = "Ui-Regression-Only-9f3c2b"
@@ -148,7 +152,8 @@ def list_rows() -> list[object]:
                       allow_buy_extra=False, extra_gb_price=0, extra_month_price=0)
     rows: list[object] = [
         PlanCategory(id=40, name="نمایندگی ثابت", audience="resellers", button_style="success", is_active=True),
-        ResellerPlan(id=90, name="نمایندگی برنزی", category_id=40, price=2_000_000, is_active=True),
+        ResellerPlan(id=90, name="نمایندگی برنزی", category_id=40, price=2_000_000, included_gb=500,
+                     can_create_children=True, is_active=True),
         ResellerPlan(id=91, name="نمایندگی مصرفی", billing_mode="payg", price_per_gb=1000, is_active=True),
         BotUser(id=3, telegram_id=700000003, username="shop_payg", full_name="فروشگاه مصرفی", role="reseller",
                 wallet_balance=180_000, referral_code="UISHOP02", created_at=at(-45)),
@@ -206,6 +211,36 @@ def list_rows() -> list[object]:
     return rows
 
 
+async def add_family(session: AsyncSession) -> None:
+    """A representative with a sub-representative and packages for it, so that their pages are not only checked empty."""
+    from app.db.models import BotUser, ChildPackage, PgAdminSubscription, PlanCategory, ResellerProfile
+    from app.services.org_principals import create_principal, ensure_owner_principal
+
+    owner = await ensure_owner_principal(session)
+    parent = await create_principal(
+        session, parent_id=owner.id, depth=1, pg_username="shop_fixed", reseller_profile_id=3, bot_user_id=4,
+    )
+    rows = [
+        PlanCategory(id=41, name="همکاری ماهانه", audience="children", owner_reseller_id=4, button_style="primary", is_active=True),
+        ChildPackage(id=1, owner_shop_id=4, category_id=41, name="نقره‌ای", price=450_000, gb=50, users=20, duration_days=30),
+        ChildPackage(id=2, owner_shop_id=4, name="طلایی با نام بلند برای دیدن شکستن خط در موبایل", price=1_250_000, gb=150,
+                     is_active=False),
+        PgAdminSubscription(pg_username="shop_fixed", plan_id=90, base_gb=500, started_at=at(-10)),
+        BotUser(id=5, telegram_id=700000005, username="shop_child", full_name="زیرمجموعهٔ نمونه", role="reseller",
+                referral_code="UISHOP04", created_at=at(-8)),
+        ResellerProfile(id=4, user_id=5, is_active=True, pg_admin_username="shop_child", shares_parent_package=True,
+                        allow_pg_panel_access=False, allow_volume_oversell=False),
+        PgAdminSubscription(pg_username="shop_child", child_package_id=1, base_gb=50, base_users=20, carried_gb=10,
+                            started_at=at(-8), renew_generation=1),
+    ]
+    for row in rows:
+        session.add(row)
+        await session.flush()
+    await create_principal(
+        session, parent_id=parent.id, depth=2, pg_username="shop_child", reseller_profile_id=4, bot_user_id=5,
+    )
+
+
 async def seed() -> None:
     from sqlalchemy import text
 
@@ -221,12 +256,13 @@ async def seed() -> None:
         for row in list_rows():
             session.add(row)
             await session.flush()
+        await add_family(session)
         await session.commit()
         # Rows were inserted with fixed ids: move each sequence past them so the app can add more.
         for table in ("bot_users", "reseller_profiles", "plans", "orders", "payments", "user_services", "tickets",
                       "ticket_messages", "reseller_plans", "reseller_applications", "cashback_rules", "discount_rules",
                       "random_discounts", "outage_incidents", "broadcast_logs", "shop_channels", "channel_posts",
-                      "charge_codes"):
+                      "charge_codes", "plan_categories", "child_packages"):
             await session.execute(text(
                 f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table}))"
             ))

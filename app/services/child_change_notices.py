@@ -48,6 +48,17 @@ async def tell_share(session: AsyncSession, shop_id: int, share: Share) -> None:
     ])
 
 
+async def tell_renewed(
+    session: AsyncSession, shop_id: int, *, package: str, share: Share, ends_at: datetime | None
+) -> None:
+    end = format_date(ends_at, with_time=True) if ends_at else NO_OWN_END
+    await _tell(session, shop_id, "✅ نمایندگی شما تمدید شد", [
+        NoticeRow("🧾", "پلن", package, verbatim=True),
+        NoticeRow("📊", "حجم", f"{format_number(share.gb)} گیگ"),
+        NoticeRow("📅", "پایان", end, ltr=ends_at is not None),
+    ])
+
+
 async def tell_end(session: AsyncSession, shop_id: int, ends_at: datetime | None) -> None:
     end = format_date(ends_at, with_time=True) if ends_at else NO_OWN_END
     await _tell(session, shop_id, "⏳ زمان شما تغییر کرد", [NoticeRow("📅", "پایان", end, ltr=ends_at is not None)])

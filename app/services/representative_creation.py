@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.billing import GB
+from app.services.child_packages import PackageTerms, start_period
 from app.services.credential_policy import generate_compliant_password
 from app.services.db_safe import rollback_quiet
 from app.services.hand_added import NONE_ADDED, HandAdded, PgCapacityUnreadable, read_hand_added
@@ -35,6 +36,7 @@ from app.services.pg_role_safety import role_risks
 from app.services.prepaid_shares import Purchase, alert_parent_credit, buy_share, settle_creation
 from app.services.representative_group_roles import GroupError, child_role_id
 from app.services.representative_limits import limits_payload, push_family_limits
+from app.services.representative_permissions import write_child_permissions
 from app.services.representative_rights import NOT_IN_PACKAGE, creation_state
 from app.services.representative_role import safe_copy_of
 from app.services.representative_share_changes import (
@@ -89,6 +91,8 @@ class NewChild:
     group_ids: tuple[int, ...] = ()
     # What a PAYG parent confirmed to pay for the volume.
     expected_amount: int | None = None
+    # The parent's package it was made from; its time, groups and permissions are given with the volume.
+    terms: PackageTerms | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,7 +198,10 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
         raise ChildProvisionError(exc.message, code=exc.code) from exc
     profile = await attach_shop_package_to_principal(session, child, pg_username=new.username)
     profile.pg_login_allowed = False
-    await write_share(session, profile, new.parent_admin, new.share)
+    sub = await write_share(session, profile, new.parent_admin, new.share)
+    if new.terms is not None:
+        start_period(sub, new.terms, datetime.now(timezone.utc))
+        await write_child_permissions(session, int(profile.user_id), new.terms.permissions)
     return int(child.id), int(provision.id)
 
 

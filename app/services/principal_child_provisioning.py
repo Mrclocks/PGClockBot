@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import OrgPrincipal, OrgPrincipalProvision, ResellerProfile
 from app.services.authz import authz_from_staff, has_active_org_principal
+from app.services.child_packages import IS_OFF, PackageTerms, shop_package, terms_of
 from app.services.credential_policy import generate_compliant_password, validate_credentials
 from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE, get_principal
@@ -59,7 +60,8 @@ class Level2ProvisionRequest:
 
     pg_username: str
     idempotency_key: str
-    gb: int
+    # Used only without a package.
+    gb: int = 0
     users: int = 0
     pg_password: str = ""
     note: str | None = None
@@ -67,6 +69,8 @@ class Level2ProvisionRequest:
     group_ids: tuple[int, ...] = ()
     # The price a PAYG representative saw and confirmed for the volume.
     expected_amount: int | None = None
+    # One of the representative's own packages; it decides the volume, users, groups, permissions and time.
+    package_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,8 +163,20 @@ async def _assert_name_is_free(session: AsyncSession, username: str) -> None:
         raise ChildProvisionError(NAME_TAKEN, code="pg_username_taken")
 
 
+async def _package_terms(
+    session: AsyncSession, profile: ResellerProfile, package_id: int | None, pg: Any
+) -> PackageTerms | None:
+    if package_id is None:
+        return None
+    package = await shop_package(session, int(profile.user_id), package_id)
+    if not package.is_active:
+        raise ShareError(IS_OFF)
+    return await terms_of(session, profile, package, pg)
+
+
 async def _checked_child(
-    session: AsyncSession, request: Level2ProvisionRequest, parent: OrgPrincipal, profile: ResellerProfile, key: str
+    session: AsyncSession, request: Level2ProvisionRequest, parent: OrgPrincipal, profile: ResellerProfile, key: str,
+    pg: Any,
 ) -> NewChild:
     await assert_may_add_child(session, int(parent.id))
     password = request.pg_password or generate_compliant_password()
@@ -169,7 +185,8 @@ async def _checked_child(
         raise ChildProvisionError(error, code="credentials_invalid")
     try:
         username = await wrap_representative_username(session, username)
-        share = checked_share(request.gb, request.users)
+        terms = await _package_terms(session, profile, request.package_id, pg)
+        share = terms.share if terms is not None else checked_share(request.gb, request.users)
     except ShareError as exc:
         raise ChildProvisionError(str(exc), code="share_invalid") from exc
     except ValueError as exc:
@@ -178,8 +195,8 @@ async def _checked_child(
     return NewChild(
         parent_principal_id=int(parent.id), parent_shop_id=int(profile.user_id),
         parent_admin=str(profile.pg_admin_username), username=username, password=password, share=share,
-        scoped_key=key, note=request.note, group_ids=request.group_ids,
-        expected_amount=request.expected_amount,
+        scoped_key=key, note=request.note, group_ids=terms.group_ids if terms is not None else request.group_ids,
+        expected_amount=request.expected_amount, terms=terms,
     )
 
 
@@ -197,8 +214,9 @@ async def provision_level2_child(
     if earlier is not None:
         return earlier
     try:
-        new = await _checked_child(session, request, parent, profile, key)
-        principal_id, confirmed = await create_child(session, new, get_pg())
+        pg = get_pg()
+        new = await _checked_child(session, request, parent, profile, key, pg)
+        principal_id, confirmed = await create_child(session, new, pg)
     except ChildProvisionError:
         # A double tap sends the same form twice at once; the slower one finds what the first just made.
         twin = await _made_meanwhile(session, key, staff or {})

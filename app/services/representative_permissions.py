@@ -59,7 +59,8 @@ def first_permissions(parent: ResellerProfile | None) -> str:
     return join_perms([key for key in usual if key in offered])
 
 
-def _offered_groups(offered: Collection[str]) -> tuple[FeaturePermGroup, ...]:
+def offered_permission_groups(offered: Collection[str]) -> tuple[FeaturePermGroup, ...]:
+    """The switches among ``offered``, in the display groups of every permission form."""
     groups = []
     for group in feature_perm_groups():
         perms = tuple(perm for perm in group.perms if perm.key in offered and perm.key != ALWAYS_ON)
@@ -71,7 +72,7 @@ def _offered_groups(offered: Collection[str]) -> tuple[FeaturePermGroup, ...]:
 def permission_groups_of(profile: ResellerProfile) -> tuple[FeaturePermGroup, ...] | list[FeaturePermGroup]:
     """The switches of one shop's edit page: everything for level 1, the parent's own for a sub-representative."""
     cap = parent_permission_cap(profile)
-    return feature_perm_groups() if cap is None else _offered_groups(cap)
+    return feature_perm_groups() if cap is None else offered_permission_groups(cap)
 
 
 async def _profile(session: AsyncSession, shop_id: int) -> ResellerProfile:
@@ -87,7 +88,7 @@ async def permission_access(session: AsyncSession, family: Family) -> Permission
     child = await _profile(session, family.child_shop_id)
     offered = parent_permission_cap(child) or frozenset()
     has = resolve_shop_permissions_from_profile(child) if child.is_active else parse_perms(child.web_permissions)
-    return PermissionAccess(_offered_groups(offered), frozenset(has or ()) & offered)
+    return PermissionAccess(offered_permission_groups(offered), frozenset(has or ()) & offered)
 
 
 async def set_child_permissions(session: AsyncSession, family: Family, keys: Collection[str]) -> PermissionAccess:
@@ -96,11 +97,15 @@ async def set_child_permissions(session: AsyncSession, family: Family, keys: Col
     offered = permissions_to_pass_on(await _profile(session, family.parent_shop_id)) | {ALWAYS_ON}
     if not chosen <= offered:
         raise ShareError(NOT_OFFERED)
-    saved = join_perms(chosen)
-    await session.execute(
-        update(ResellerProfile).where(ResellerProfile.user_id == family.child_shop_id)
-        .values(web_permissions=saved, bot_permissions=saved, can_approve_receipts="payments" in chosen)
-        .execution_options(synchronize_session=False)
-    )
+    await write_child_permissions(session, family.child_shop_id, join_perms(chosen))
     await session.commit()
     return await permission_access(session, family)
+
+
+async def write_child_permissions(session: AsyncSession, child_shop_id: int, saved: str) -> None:
+    """Store permissions that were already cut to the parent's own; the caller commits."""
+    await session.execute(
+        update(ResellerProfile).where(ResellerProfile.user_id == int(child_shop_id))
+        .values(web_permissions=saved, bot_permissions=saved, can_approve_receipts="payments" in parse_perms(saved))
+        .execution_options(synchronize_session=False)
+    )

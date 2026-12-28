@@ -123,6 +123,20 @@
     }
   }
 
+  /* The category window: empty for a new one, or filled with the category of the row it was opened from. */
+  function fillWindow(source) {
+    var form = doc.getElementById('plan-category-form');
+    if (!form) return;
+    var read = function (name) { return (source && source.getAttribute(name)) || ''; };
+    var style = form.querySelector('select.btn-color-select');
+    form.action = source ? '/plans/categories/' + read('data-id') + '/edit' : form.getAttribute('data-create-action');
+    doc.getElementById('plan-category-name').value = read('data-name');
+    doc.getElementById('plan-category-desc').value = read('data-description');
+    pick(style, source ? read('data-button-style') : 'inherit');
+    doc.getElementById('plan-category-submit').querySelector('span').textContent = source ? 'ذخیره' : 'ساخت دسته';
+    root.setTimeout(function () { doc.getElementById('plan-category-name').focus(); }, 0);
+  }
+
   doc.addEventListener('click', function (event) {
     var createBtn = event.target.closest('[data-plan-category-create]');
     if (createBtn) {
@@ -148,15 +162,8 @@
     var opener = event.target.closest('[data-category-for]');
     var audience = doc.getElementById('plan-category-audience');
     if (opener && audience) audience.value = opener.getAttribute('data-category-for');
-    // «دستهٔ جدید» / «ساخت دسته»: the categories modal starts as an empty «add» form even after an edit.
-    if (event.target.closest('[data-category-new]')) {
-      root.setTimeout(function () {
-        var cancel = doc.getElementById('plan-category-cancel-edit');
-        if (cancel && !cancel.hidden) cancel.click();
-        var name = doc.getElementById('plan-category-name');
-        if (name) name.focus();
-      }, 0);
-    }
+    var editing = event.target.closest('[data-category-edit]');
+    if (editing || event.target.closest('[data-category-new]')) fillWindow(editing);
   });
 
   // Back from saving a category: bring its group into view and mark it for a moment.

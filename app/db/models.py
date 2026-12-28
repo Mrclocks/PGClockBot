@@ -2467,6 +2467,37 @@ class ResellerPlanExtraPack(Base):
     plan: Mapped["ResellerPlan"] = relationship(back_populates="extra_packs")
 
 
+class ChildPackage(Base):
+    """What a representative offers its sub-representatives: volume, users, time, groups, permissions and a price.
+
+    Its own table, so nothing that lists the owner's packages (``ResellerPlan``) can show or sell one of these.
+    Groups and permissions are cut to what the representative has at the moment they are given.
+    """
+
+    __tablename__ = "child_packages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
+    category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("plan_categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128))
+    description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    price: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    gb: Mapped[int] = mapped_column(Integer)
+    users: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))  # 0: any number
+    # 0: as long as the representative's own package.
+    duration_days: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # NULL: every group the representative has; else comma-separated PasarGuard group ids.
+    pg_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # NULL: the usual permissions of a new sub-representative; else a comma-separated list.
+    permissions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class PgAdminSubscription(Base):
     """Shared time+capacity clock for a PasarGuard admin (reseller and/or pg_staff)."""
 
@@ -2486,6 +2517,10 @@ class PgAdminSubscription(Base):
     plan_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("reseller_plans.id"), nullable=True, index=True
     )
+    # The package a sub-representative has from its representative; it is renewed with it.
+    child_package_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("child_packages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     # active | expired | revoked
     access_status: Mapped[str] = mapped_column(String(16), default="active", index=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -2498,6 +2533,8 @@ class PgAdminSubscription(Base):
     extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
     # What this period has besides the package and never pays for: unused volume of the last one, less what
     # customers of a deleted sub-representative had used of its share. Replaced at each renewal.
+    # A sub-representative has here the volume for this period only; it ends when its representative's renewal
+    # has emptied its counter.
     carried_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     # Volume its sub-representatives hold that it paid for per gigabyte; the first package it moves to gets it on top.
     prepaid_gb: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))

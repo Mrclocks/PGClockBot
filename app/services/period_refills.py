@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PgAdminSubscription
+from app.services.hand_added import HandAdded, read_hand_added
+from app.services.representative_limits import push_family_limits
+from app.services.representative_shares import mark_limits_changed, parent_admin_of
 from app.services.pg_read_cache import uncached_reads
 
 logger = logging.getLogger(__name__)
@@ -54,8 +58,15 @@ async def _used_bytes(pg: Any, pg_username: str) -> int | None:
     return max(0, int(admin.get("used_traffic") or 0))
 
 
-async def refill(session: AsyncSession, pg: Any, pg_username: str) -> None:
-    """Reset one flagged admin and clear its flag; raises, with the flag kept, when the panel does not confirm."""
+async def refill(
+    session: AsyncSession, pg: Any, pg_username: str, *, parent_added: HandAdded | None = None
+) -> None:
+    """Reset one flagged admin and clear its flag; raises, with the flag kept, when the panel does not confirm.
+
+    ``parent_added`` is what the representative above had by hand before the renewal that empties this counter;
+    read here when the caller does not know.
+    """
+    ending = await _ending_period(session, pg, pg_username, parent_added)
     saved = await session.scalar(
         select(PgAdminSubscription.refill_from_bytes)
         .where(PgAdminSubscription.pg_username == pg_username, PgAdminSubscription.refill_pending.is_(True))
@@ -71,7 +82,41 @@ async def refill(session: AsyncSession, pg: Any, pg_username: str) -> None:
         await session.commit()
         await pg.reset_admin_usage(pg_username)
     await forget_refill(session, [pg_username])
+    if ending is None:
+        await session.commit()
+        return
+    # Not before the counter is empty: a lower limit under the old usage would stop the customers. The
+    # sub-representative is lowered here, before its representative's own limit goes up again.
+    await session.execute(
+        update(PgAdminSubscription).where(PgAdminSubscription.pg_username == pg_username)
+        .values(carried_gb=0).execution_options(synchronize_session=False)
+    )
+    await mark_limits_changed(session, ending.parent, pg_username)
     await session.commit()
+    await push_family_limits(session, ending.parent, pg, added=ending.added)
+
+
+@dataclass(frozen=True, slots=True)
+class _EndingPeriod:
+    """A sub-representative whose volume for the old period only goes back to its representative."""
+
+    parent: str
+    # What the two had by hand, on top of what is recorded.
+    added: dict[str, HandAdded]
+
+
+async def _ending_period(
+    session: AsyncSession, pg: Any, pg_username: str, parent_added: HandAdded | None
+) -> _EndingPeriod | None:
+    parent = await parent_admin_of(session, pg_username)
+    period_gb = await session.scalar(
+        select(PgAdminSubscription.carried_gb).where(PgAdminSubscription.pg_username == pg_username)
+    )
+    if parent is None or not period_gb:
+        return None
+    if parent_added is None:
+        parent_added = await read_hand_added(session, pg, parent)
+    return _EndingPeriod(parent, {parent: parent_added, pg_username: await read_hand_added(session, pg, pg_username)})
 
 
 async def finish_pending_refills(session_factory: Callable[[], Any], pg: Any) -> list[str]:

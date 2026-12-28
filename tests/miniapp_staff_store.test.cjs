@@ -9,9 +9,12 @@ const PLAN = { id: 3, name: HOSTILE, price: 1000, days: 30, gigabytes: 10, sort:
 const CHILD = {
   id: 9, name: HOSTILE, username: HOSTILE, gigabytes: 10, users: 0, sold: 2, unsold: 8, is_payg: false, state: "", tone: "", refusal: HOSTILE,
   ends_at: null, is_on: true, in_family: true, has_telegram: false, days: null, earlier_note: "", off_effect: "بسته می‌شود.", remove_effect: HOSTILE,
+  fixed: 10, period: 0, plan: HOSTILE, has_period: false, generation: 4, renew_effect: "دورهٔ تازه.",
+  plans: [{ id: 21, label: HOSTILE, gigabytes: 20, days: 30, amount: null }, { id: 22, label: "طلایی", gigabytes: 50, days: 0, amount: null }],
   note: "", room: { gb: 40, users: 5 }, offer: null, groups: [{ id: 1, label: HOSTILE, on: true }, { id: 2, label: "B", on: false }],
   permissions: [{ title: HOSTILE, items: [{ id: "plans", label: HOSTILE, on: true }, { id: "orders", label: "سفارش", on: false }] }],
 };
+const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
 const PAGES = {
   store: { counts: { plans: 1, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
@@ -24,7 +27,10 @@ const PAGES = {
   nodes: { items: [{ id: 8, name: HOSTILE, address: "a.example.com", core: "", state: "قطع", tone: "danger", kind: "err" }], down: 1, waiting: 0, total: 1 },
   children: { items: [{ id: 9, name: HOSTILE, username: "ali", gigabytes: 10, users: 0, sold: 2, is_payg: false, state: "", tone: "", refusal: HOSTILE }], total: 1, page: 1, has_more: false, closed: "", limit: 0, made: 1 },
   "children/9": CHILD,
-  "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "" },
+  "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
+  "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
+  "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
+  "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
   "resellers/10": { id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: 1, sales: 5, wallet: 0, is_payg: false, has_package: true, gigabytes: 0, users: 0, state: "مسدود", bot: "", pg_username: HOSTILE },
   shortcuts: { limit: 2, chosen: [{ id: "plan", label: "پلن‌ها", path: "" }], others: [{ id: "user", label: HOSTILE, path: "" }, { id: "backup", label: "بکاپ", path: "/backup" }] },
@@ -114,13 +120,99 @@ test("every window of a sub-representative is safe", async () => {
   const { act, sheet, open } = await boot();
   await open("customers");
   await act("customers-tab", { "data-tab": "children" });
-  for (const name of ["groups", "perms", "remove"]) {
+  for (const name of ["renew", "groups", "perms", "remove"]) {
     await act("staff-child", { "data-id": 9 });
     await act(`staff-child-${name}`, { "data-id": 9 });
     assert.ok(isSafe(sheet()), name);
   }
   await act("staff-child-new");
   assert.ok(isSafe(sheet()), "new");
+});
+
+test("the packages for sub-representatives are safe in every window", async () => {
+  const { act, sheet } = await boot();
+  await act("staff-child-plans");
+  assert.ok(isSafe(sheet()) && sheet().includes("خاموش"), "list");
+  await act("staff-child-plan", { "data-id": 21 });
+  assert.ok(isSafe(sheet()), "card");
+  await act("staff-child-plan-edit", { "data-id": 21 });
+  assert.ok(isSafe(sheet()), "form");
+});
+
+test("a package somebody holds has no remove button", async () => {
+  const { act, sheet } = await boot();
+  for (const [id, removable] of [[21, true], [22, false]]) {
+    await act("staff-child-plans");
+    await act("staff-child-plan", { "data-id": id });
+    assert.equal(sheet().includes("staff-child-plan-remove"), removable, String(id));
+  }
+});
+
+test("a package is saved whole, and what the window could not show is left out", async () => {
+  const { env, act, posts } = await boot();
+  await act("staff-child-plans");
+  await act("staff-child-plan-edit", { "data-id": 21 });
+  type(env, "name", "نقره‌ای");
+  type(env, "users", "۵");
+  await act("staff-child-plan-category", { "data-id": 0 });
+  await submit(env, "staff-child-plan");
+  await act("staff-child-plan-new");
+  type(env, "name", "تازه");
+  type(env, "days", "");
+  await submit(env, "staff-child-plan");
+  assert.equal(posts().length, 1, "no volume, nothing is sent");
+  type(env, "gb", "12");
+  await submit(env, "staff-child-plan");
+  assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/", ""), JSON.stringify(body)]), [
+    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, category: 0, groups: [1], permissions: ["plans"] })],
+    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"category":0}'],
+  ]);
+});
+
+test("switching and removing a package ask first", async () => {
+  for (const confirm of [false, true]) {
+    const { act, posts, asked } = await boot({ confirm });
+    await act("staff-child-plans");
+    await act("staff-child-plan-switch", { "data-id": 21 });
+    await act("staff-child-plans");
+    await act("staff-child-plan-remove", { "data-id": 21 });
+    assert.equal(asked.length, 2);
+    assert.deepEqual(posts().map(([, url]) => url.replace("/api/mini/staff/child-plans/", "")), confirm ? ["21/switch", "21/delete"] : []);
+  }
+});
+
+test("a renewal sends the chosen package, the renewal it was opened for and the price shown", async () => {
+  const plans = CHILD.plans.map((plan) => ({ ...plan, amount: plan.id * 1000 }));
+  for (const [pages, body, questions] of [
+    [{}, { plan: 22, generation: 4 }, 0],
+    [{ "children/9": { ...CHILD, plans } }, { plan: 22, generation: 4, expected_amount: 22000 }, 1],
+  ]) {
+    const { env, act, posts, asked } = await boot({ pages });
+    await act("staff-child", { "data-id": 9 });
+    await act("staff-child-renew", { "data-id": 9 });
+    await act("staff-child-pick-plan", { "data-id": 22 });
+    await submit(env, "staff-child-renew");
+    assert.deepEqual([JSON.stringify(posts()[0][2]), asked.length], [JSON.stringify(body), questions]);
+  }
+});
+
+test("the volume of one period is sent beside the fixed one, only where it can be given", async () => {
+  const { env, act, posts } = await boot({ pages: { "children/9": { ...CHILD, has_period: true, gigabytes: 14, period: 4 } } });
+  await act("staff-child", { "data-id": 9 });
+  await act("staff-child-share", { "data-id": 9 });
+  type(env, "period", "۶");
+  await submit(env, "staff-child-share");
+  assert.equal(JSON.stringify(posts()[0][2]), '{"gb":10,"users":0,"period_gb":6}');
+});
+
+test("a sub-representative made with a package sends the package and nothing typed by hand", async () => {
+  const { env, act, posts, sheet } = await boot({ login: LOGIN });
+  await act("staff-child-new");
+  assert.ok(!sheet().includes('name="gb"'));
+  type(env, "username", "shop2");
+  await submit(env, "staff-child-new");
+  const { key, ...body } = posts()[0][2];
+  assert.deepEqual([JSON.stringify(body), key.length], ['{"username":"shop2","plan":21}', 32]);
 });
 
 test("each change of a sub-representative sends only its own part", async () => {
@@ -160,6 +252,7 @@ test("volume that costs money names the price first and sends it along", async (
 test("a new sub-representative shows its login once, escaped", async () => {
   const { env, act, posts, sheet } = await boot({ login: LOGIN });
   await act("staff-child-new");
+  await act("staff-child-pick-plan", { "data-id": 0 });
   type(env, "username", "shop1");
   type(env, "gb", "5");
   await submit(env, "staff-child-new");

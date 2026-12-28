@@ -185,7 +185,7 @@ class FormTests(BotCase):
         self.assertNotIn("new_shop", self.panel.admins)
 
     async def test_the_share_form_changes_the_share(self) -> None:
-        await self.send(reseller_reps.SHARE_WIZARD, "80", "0", initial={"principal_id": self.child.principal_id})
+        await self.send(reseller_reps.SHARE_WIZARD, "80", "0", "0", initial={"principal_id": self.child.principal_id})
         self.assertEqual(self.panel.gb("sub"), 80)
 
     async def test_the_time_form_sets_and_clears_only_the_own_childs_end(self) -> None:

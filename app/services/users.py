@@ -3037,8 +3037,9 @@ async def delete_bot_user(
         await session.execute(delete(Plan).where(Plan.id.in_(plan_ids)))
     # Shop catalog labels / add-on packs (FK owner_reseller_id → bot_users, no CASCADE).
     # PAYG shops often have these; without cleanup DELETE bot_users raises IntegrityError.
-    from app.db.models import PlanCategory, ServiceAddonPack
+    from app.db.models import ChildPackage, PlanCategory, ServiceAddonPack
 
+    await session.execute(delete(ChildPackage).where(ChildPackage.owner_shop_id == user_id))
     await session.execute(
         delete(PlanCategory).where(PlanCategory.owner_reseller_id == user_id)
     )

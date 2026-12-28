@@ -16,7 +16,9 @@
 {% block title %}زیرمجموعه‌ها{% endblock %}
 {% block content %}
 {% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها') %}
-  {%- if slot == 'primary' and not creation.refusal %}
+  {%- if slot == 'more' %}
+  <a class="btn btn-ghost" href="/resellers/child-plans">{{ icon('plans', 'more-ico') }}پلن‌های زیرمجموعه</a>
+  {%- elif slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن زیرمجموعه') }}</button>
   {%- endif %}

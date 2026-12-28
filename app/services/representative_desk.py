@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     BotUser,
+    ChildPackage,
     OrgPrincipal,
     OrgPrincipalProvision,
     PgAdminSubscription,
@@ -28,9 +29,11 @@ from app.services.child_change_notices import (
     tell_groups,
     tell_new_login,
     tell_permissions,
+    tell_renewed,
     tell_share,
     tell_switched,
 )
+from app.services.child_packages import IS_OFF, packages_of, shop_package
 from app.services.delete_reason import delete_reason_too_short
 from app.services.list_query import build_list_pager, fold_search_text, ilike_pattern, list_offset
 from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
@@ -47,6 +50,7 @@ from app.services.principal_l2_lifecycle import (
 )
 from app.services.representative_access import close_login, renew_password
 from app.services.representative_child_period import set_child_end
+from app.services.representative_child_renewal import Renewed, renew_child
 from app.services.representative_creation import STATUS_PENDING
 from app.services.representative_groups import GroupAccess, GroupsChanged, group_access, set_child_groups
 from app.services.representative_parent_state import ChildState, child_state, children_query
@@ -58,11 +62,12 @@ from app.services.representative_share_changes import (
     ShareResult,
     load_family,
     parent_room,
+    portion_of,
     read_admin_use,
     set_child_share,
     take_back_unsold,
 )
-from app.services.representative_shares import Share, shares_passed_on, total_of
+from app.services.representative_shares import Share, ShareError, shares_passed_on, total_of
 from app.services.resellers import notify_reseller_revoked, revoke_reseller
 from app.services.shop_closing import handed_over_note
 from app.services.user_search import bot_user_search_clause, clean_handle, folded_column
@@ -86,6 +91,9 @@ EARLIER_OUTSIDE = (
 REMOVE_EFFECT = (
     "پنل، ربات و ورود این زیرمجموعه حذف می‌شود و برگشت ندارد. مشتریان، سرویس‌ها و کیف پولشان بدون تغییر به "
     "نمایندهٔ بالادست می‌رسند و حجم مصرف‌نشده آزاد می‌شود."
+)
+RENEW_EFFECT = (
+    "زمان پلن به زمان مانده اضافه می‌شود. اگر از دورهٔ قبلش خودتان تمدید نکرده باشید، حجم پلن هم از حجم آزاد شما کم می‌شود."
 )
 REASON_NEEDED = "علت حذف را بنویسید (حداقل ۳ کاراکتر)؛ برای خود زیرمجموعه فرستاده می‌شود"
 
@@ -115,6 +123,16 @@ class ChildCard:
     # Its own end, given by its parent; None: it works for as long as its parent's package does.
     ends_at: datetime | None = None
     has_ended: bool = False
+    # The part of the share that goes back when its parent's own renewal empties the counters.
+    period_gb: int = 0
+    package_id: int | None = None
+    package_name: str = ""
+    # Counts its renewals; a renewal form sends back the one it showed.
+    generation: int = 0
+
+    @property
+    def fixed_gb(self) -> int:
+        return self.share.gb - self.period_gb
 
     @property
     def unsold_gb(self) -> int:
@@ -174,7 +192,7 @@ async def _sold_bytes(session: AsyncSession, shop_ids: list[int]) -> dict[int, i
     return {int(shop_id): int(total) for shop_id, total in rows} | await committed_by_shop(session, shop_ids)
 
 
-def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: bool, now: datetime) -> ChildCard:
+def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: bool, package: str, now: datetime) -> ChildCard:
     child, principal, sub, parent = row[0], row[1], row[2], row[4]
     return ChildCard(
         principal_id=int(principal.id), shop_id=int(child.user_id), username=str(child.pg_admin_username or ""),
@@ -183,7 +201,18 @@ def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: boo
         is_pending=pending, is_payg=is_payg(child), has_telegram=not needs_owner_link(user),
         refusal=state.sale_refusal(), in_family=state.in_family, is_prepaid=parent is not None and is_payg(parent),
         ends_at=state.own_end, has_ended=state.in_family and state.own_ended,
+        period_gb=portion_of(sub).period_gb if state.in_family else 0,
+        package_id=sub.child_package_id if sub is not None else None, package_name=package,
+        generation=int(sub.renew_generation or 0) if sub is not None else 0,
     )
+
+
+async def _package_names(session: AsyncSession, package_ids: set[int | None]) -> dict[int | None, str]:
+    wanted = [package_id for package_id in package_ids if package_id is not None]
+    if not wanted:
+        return {}
+    rows = await session.execute(select(ChildPackage.id, ChildPackage.name).where(ChildPackage.id.in_(wanted)))
+    return {package_id: name for package_id, name in rows}
 
 
 async def _cards(session: AsyncSession, rows: list[Any]) -> list[ChildCard]:
@@ -197,9 +226,11 @@ async def _cards(session: AsyncSession, rows: list[Any]) -> list[ChildCard]:
         OrgPrincipalProvision.principal_id.in_([int(row[1].id) for row in rows]),
         OrgPrincipalProvision.status == STATUS_PENDING,
     )))
+    packages = await _package_names(session, {row[2].child_package_id for row in rows if row[2] is not None})
     return [
         _card(row, child_state(row, now), users[int(row[0].user_id)], sold.get(int(row[0].user_id), 0),
-              pending=int(row[1].id) in pending, now=now)
+              pending=int(row[1].id) in pending,
+              package=packages.get(row[2].child_package_id, "") if row[2] is not None else "", now=now)
         for row in rows
     ]
 
@@ -370,13 +401,13 @@ async def room_for(
 
 async def change_share(
     session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, gb: object, users: object,
-    expected_amount: int | None = None,
+    expected_amount: int | None = None, period_gb: object = None,
 ) -> ShareResult:
     """Save the share; ``expected_amount`` is the price a PAYG parent's form showed for the added volume."""
     family = await managed_family(session, staff, principal_id)
     purchase = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {})))
     before = await _share_of(session, family)
-    result = await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase)
+    result = await set_child_share(session, family, gb=gb, users=users, pg=get_pg(), purchase=purchase, period_gb=period_gb)
     return await _shared(session, family, before, result)
 
 
@@ -390,6 +421,37 @@ async def _shared(session: AsyncSession, family: Family, before: Share, result: 
     if result.share != before:
         await tell_share(session, family.child_shop_id, result.share)
     return result
+
+
+async def packages_for(session: AsyncSession, family: Family, current_id: int | None = None) -> list[ChildPackage]:
+    """The packages this sub-representative can be renewed with: its own first, then every other one that is on."""
+    packages = [p for p in await packages_of(session, family.parent_shop_id) if p.is_active or p.id == current_id]
+    return sorted(packages, key=lambda package: package.id != current_id)
+
+
+async def package_of_parent(session: AsyncSession, family: Family, package_id: int) -> ChildPackage:
+    return await shop_package(session, family.parent_shop_id, package_id)
+
+
+def renewal_price(offer: PrepaidOffer, card: ChildCard, package: ChildPackage) -> int:
+    """What a PAYG parent pays for the next period: the package's volume, and what the share has not paid yet."""
+    return offer.amount_for(card.share.gb + int(package.gb))
+
+
+async def renew(
+    session: AsyncSession, staff: Mapping[str, Any] | None, principal_id: int, *, package_id: object, generation: int,
+    expected_amount: int | None = None,
+) -> Renewed:
+    """Start the next period with one of the parent's packages; the same form sent twice renews once."""
+    family = await managed_family(session, staff, principal_id)
+    card = await child_card(session, family)
+    package = await package_of_parent(session, family, package_id)
+    if not package.is_active and package.id != card.package_id:
+        raise ShareError(IS_OFF)
+    purchase, name = Purchase(expected_amount, by_owner=is_explicit_owner_staff(dict(staff or {}))), package.name
+    done = await renew_child(session, family, package, generation=generation, pg=get_pg(), purchase=purchase)
+    await tell_renewed(session, family.child_shop_id, package=name, share=done.share, ends_at=done.ends_at)
+    return done
 
 
 async def change_end(

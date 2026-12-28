@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, act_label, row_actions, empty_state %}
+{% from "_ds.html" import ds_fragment_modal %}
+{% from "_plan_category_rows.html" import category_head, category_add_row, category_rest_head %}
+{#- «پلن‌های زیرمجموعه»: what a representative offers its sub-representatives (child_package_pages.py). -#}
+{% block title %}پلن‌های زیرمجموعه{% endblock %}
+
+{% macro package_row(p, tone='') %}
+{% set held = holders.get(p.id, 0) %}
+<tr data-state="{{ 'on' if p.is_active else 'off' }}"{% if tone %} data-tone="{{ tone }}"{% endif %}>
+  <td class="li-title"><span dir="auto">{{ p.name }}</span></td>
+  <td class="li-value">{% if p.price %}{{ p.price | money }} تومان{% else %}رایگان{% endif %}</td>
+  <td class="li-sub"><span>{{ p.gb | num }} گیگ · {% if p.duration_days %}{{ p.duration_days | num }} روز{% else %}بدون پایان جدا{% endif %}{% if held %} · {{ held | num }} زیرمجموعه{% endif %}</span></td>
+  <td class="li-badge">{% if p.is_active %}<span class="badge active">روشن</span>{% else %}<span class="badge neutral">خاموش</span>{% endif %}</td>
+  <td class="col-actions">
+    {% call row_actions() %}
+      <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/{{ p.id }}" data-modal-load-target="modal-child-package-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
+      <form method="post" action="/resellers/child-plans/{{ p.id }}/toggle">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}{{ 'خاموش کردن' if p.is_active else 'روشن کردن' }}</button>
+      </form>
+      {% if not held %}
+      <form method="post" action="/resellers/child-plans/{{ p.id }}/delete" data-confirm="این پلن حذف شود؟" data-confirm-title="حذف پلن" data-confirm-danger="1" data-confirm-label="حذف پلن">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+      </form>
+      {% endif %}
+    {% endcall %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% block content %}
+{% call(slot) page_header('plans', 'پلن‌های زیرمجموعه', back='/resellers', back_label='زیرمجموعه‌ها') %}
+  {%- if slot == 'primary' %}
+  <button type="button" class="btn" data-modal-open="modal-child-package" data-modal-load="/resellers/child-plans/new" data-modal-load-target="modal-child-package-body">{{ act_label('افزودن پلن') }}</button>
+  {%- endif %}
+{% endcall %}
+
+<div class="card card-flush">
+  <h2 class="sr-only">پلن‌های زیرمجموعه</h2>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm li-tap">
+    <thead>
+      <tr>
+        <th>نام</th>
+        <th>قیمت</th>
+        <th>چه می‌دهد</th>
+        <th>وضعیت</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ packages | length | num }} پلن</span></th>
+      </tr>
+    </thead>
+    <tbody id="child-category-board">
+    {% if not packages and not board.has_categories %}
+      {{ empty_state('هنوز پلنی برای زیرمجموعه نساخته‌اید.', 'plans', hint='حجم، مدت و قیمت را یک بار بنویسید و هنگام ساخت انتخابش کنید.', colspan=5) }}
+    {% endif %}
+    {% for g in board.groups %}
+      {% if can_sort %}{{ category_head(g, loop.first, loop.last, audience='children', colspan=5) }}{% else %}
+      <tr class="plan-cat-head" data-tone="{{ g.tone }}"><td colspan="5"><div class="plan-cat-cell"><div class="plan-cat-head-row"><span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-name" dir="auto">{{ g.category.name }}</span></div></div></td></tr>
+      {% endif %}
+      {% for p in g.plans %}{{ package_row(p, g.tone) }}{% endfor %}
+    {% endfor %}
+    {% if board.has_categories and board.other_plans %}{{ category_rest_head(board, 'child-cat-other', 5) }}{% endif %}
+    {% for p in board.other_plans %}{{ package_row(p) }}{% endfor %}
+    {% if can_sort %}{{ category_add_row('children', 5) }}{% endif %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{{ ds_fragment_modal('modal-child-package', 'plans', 'پلن زیرمجموعه', tone='brand') }}
+{% if can_sort %}{% include "_plan_category_modal.html" %}{% endif %}
+<script src="/static/plan-categories.js?v={{ asset_v('plan-categories.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}
