@@ -59,6 +59,7 @@ from app.services.service_actions_page import (
 from app.services.settings_hub import (
     SYSTEM_LIST_TAB,
 )
+from app.services.settings_button_labels import SHOP_ONLY_GROUP
 from app.services.settings_tab_groups import (
     area_page_tab,
     group_settings_tabs,
@@ -220,7 +221,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             tab = "welcome"
 
         values = await get_all_settings(session)
-        tab_groups = TAB_SETTING_GROUPS.get(tab, [])
+        tab_groups = [name for name in TAB_SETTING_GROUPS.get(tab, []) if name != SHOP_ONLY_GROUP]
         groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
         # Texts edited in the bot may be packed with premium emoji; fields show their plain text.
         from app.services.rich_text import prepare_settings_values_for_web

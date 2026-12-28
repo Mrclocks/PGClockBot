@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from app.bot.handlers import admin_settings, reseller_settings
-from app.bot.keyboards import DEFAULT_MENU_ORDER
+from app.bot.keyboards import DEFAULT_MENU_ORDER, SHOP_MENU_ORDER
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.main_menu_items import ITEM_LABELS
 
@@ -24,7 +24,7 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(re.search(r"[A-Za-z]", label), label)
 
     def test_every_shop_menu_item_has_a_persian_label(self) -> None:
-        for key in DEFAULT_MENU_ORDER:
+        for key in SHOP_MENU_ORDER:
             if key in SHOP_HIDDEN_KEYS:
                 continue
             with self.subTest(key=key):
@@ -60,6 +60,7 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
         callback = SimpleNamespace(message=object())
         with (
             patch.object(reseller_settings, "get_all_settings", AsyncMock(return_value={"menu_order": "services,shop"})),
+            patch.object(reseller_settings, "shop_catalog", AsyncMock(return_value=SHOP_MENU_ORDER)),
             patch.object(reseller_settings, "safe_edit_text", AsyncMock()) as edit,
         ):
             await reseller_settings._render_menu_order(callback, object(), 5, back="res:st:sec:menu")

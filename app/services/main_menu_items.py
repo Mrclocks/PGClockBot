@@ -16,7 +16,9 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.representative_rights import level_one_may_create
 from app.services.screen_editor import EditorActor
+from app.services.shop_menu_order import CHILD_ITEM, child_flag
 from app.services.users import set_settings_bulk
 
 ORDER_SETTING = "menu_order"
@@ -37,10 +39,15 @@ ITEM_LABELS: dict[str, str] = {
     "support": "پشتیبانی",
     "loyalty": "باشگاه",
     "reseller_apply": "نمایندگی",
+    CHILD_ITEM: "خرید پنل فروش",
 }
 TEXT_UNKNOWN_ITEM = "این دکمه در منوی اصلی نیست."
 TEXT_LAST_STANDING = "دست‌کم یکی از «خرید»، «کیف پول» یا «پشتیبانی» باید در منو بماند."
 TEXT_SHOP_HIDDEN_MEANS = "پنهان کردن «خرید» فقط دکمه را برمی‌دارد؛ خرید از مینی‌اپ، لینک‌ها و دکمه‌های پیام‌ها باز می‌ماند."
+TEXT_CHILD_MEANS = (
+    "«خرید پنل فروش» وقتی به مشتری نشان داده می‌شود که پلن زیرمجموعهٔ قابل خرید داشته باشید؛ "
+    "کسی که درخواست باز یا پنل فروش دارد، دکمه‌اش را حتی پس از پنهان کردن هم می‌بیند."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +74,13 @@ def choosable_keys(catalog: Sequence[str], *, for_shop: bool) -> list[str]:
     return [key for key in catalog if not (for_shop and key in PLATFORM_ONLY_KEYS)]
 
 
+async def shop_catalog(session: AsyncSession, shop_id: int, catalog: Sequence[str]) -> list[str]:
+    """The buttons this shop may put in its menu: selling panels needs the right to have sub-representatives."""
+    if await level_one_may_create(session, shop_id):
+        return list(catalog)
+    return [key for key in catalog if key != CHILD_ITEM]
+
+
 def menu_items(current_order: Sequence[str], catalog: Sequence[str], *, for_shop: bool) -> list[MenuItem]:
     """Shown keys first in their own order, then the hidden ones in catalog order."""
     choosable = choosable_keys(catalog, for_shop=for_shop)
@@ -83,7 +97,7 @@ def order_with_item(
         raise ValueError(TEXT_UNKNOWN_ITEM)
     order = [item for item in current_order if item != key]
     if for_shop:
-        order = [item for item in order if item not in PLATFORM_ONLY_KEYS]
+        order = [item for item in order if item in choosable_keys(catalog, for_shop=True)]
     if not shown:
         check_menu_order(order)
         return order
@@ -115,6 +129,6 @@ async def set_menu_item_shown(
     order = order_with_item(current_order, catalog, key=key, shown=shown, for_shop=actor.for_reseller)
     payload = {ORDER_SETTING: ",".join(order), **show_flags(order)}
     if actor.for_reseller:
-        payload["show_reseller_apply"] = "0"
+        payload |= {"show_reseller_apply": "0", **child_flag(order, catalog)}
     await set_settings_bulk(session, payload, reseller_id=actor.settings_scope)
     return order

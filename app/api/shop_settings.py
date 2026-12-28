@@ -14,6 +14,7 @@ from starlette.datastructures import UploadFile
 
 from app.api.bot_view import bot_view
 from app.api.first_lists import first_lists
+from app.bot.keyboards import SHOP_MENU_ORDER
 from app.config import DATA_DIR
 from app.db.models import ResellerProfile
 from app.api.safe_next import safe_internal_next
@@ -36,7 +37,17 @@ from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.entry_approval_config import GROUP_TITLE as ENTRY_APPROVAL_GROUP, PERMISSION as ENTRY_APPROVAL_PERM
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.secret_box import reveal_bot_token
-from app.services.main_menu_items import SHOW_SHOP_SETTING, TEXT_SHOP_HIDDEN_MEANS, check_menu_order, with_shop_item
+from app.services.main_menu_items import (
+    ITEM_LABELS,
+    SHOW_SHOP_SETTING,
+    TEXT_CHILD_MEANS,
+    TEXT_SHOP_HIDDEN_MEANS,
+    check_menu_order,
+    shop_catalog,
+    with_shop_item,
+)
+from app.services.representative_rights import staff_may_create_children
+from app.services.shop_menu_order import CHILD_ITEM, child_flag
 from app.services.miniapp_main_app import main_app_guide
 from app.services.miniapp_shop import (
     SHOP_SWITCH,
@@ -120,15 +131,15 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             url += f"&msg={quote(msg)}"
         return RedirectResponse(url, status_code=303)
 
-    def _menu_tab_context(values: dict) -> dict:
-        from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
+    def _menu_tab_context(values: dict, catalog: list[str]) -> dict:
+        from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER
 
         order_raw = values.get("menu_order") or ",".join(DEFAULT_ACTIVE_MENU_ORDER)
         order = [p.strip() for p in order_raw.split(",") if p.strip()]
         if "referral" in order and "loyalty" not in order:
             order = ["loyalty" if k == "referral" else k for k in order]
         order = [k for k in order if k != "referral"]
-        order = [k for k in order if k in DEFAULT_MENU_ORDER and k != "reseller_apply"]
+        order = [k for k in order if k in catalog and k != "reseller_apply"]
         order = with_shop_item(order, values.get(SHOW_SHOP_SETTING))
         catalog_meta = {
             "connection_status": {"label": "وضعیت اتصال", "required": False},
@@ -139,6 +150,8 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             "support": {"label": "پشتیبانی", "required": False},
             "loyalty": {"label": "باشگاه مشتریان", "required": False},
         }
+        if CHILD_ITEM in catalog:
+            catalog_meta[CHILD_ITEM] = {"label": ITEM_LABELS[CHILD_ITEM], "required": False}
 
         items = []
         for key in order:
@@ -162,7 +175,8 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS,
+                "child_item_means": TEXT_CHILD_MEANS if CHILD_ITEM in catalog else ""}
 
     def _rid(staff: dict) -> int | None:
         """Server-side shop tenant only (session → shop_owner_id). Never form/query."""
@@ -295,9 +309,9 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
 
         ctx.update(await first_lists(session, staff, tab))
         if tab in {"menu", "welcome"}:
-            ctx["bot_view"] = bot_view(values, for_shop=True)
+            ctx["bot_view"] = bot_view(values, for_shop=True, with_child=staff_may_create_children(staff))
         if tab == "menu":
-            ctx.update(_menu_tab_context(values))
+            ctx.update(_menu_tab_context(values, await shop_catalog(session, rid, SHOP_MENU_ORDER)))
         elif tab in {"terms", "limits", "guides"}:
             from app.services.button_styles import STYLE_OPTIONS
 
@@ -668,18 +682,13 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
     ):
         if _is_owner_settings_actor(staff):
             return RedirectResponse("/settings", status_code=303)
-        from app.bot.keyboards import DEFAULT_MENU_ORDER
-
         rid = _rid(staff)
         if not rid:
             return _deny_scope()
         form = await request.form()
         order = [p.strip() for p in str(form.get("menu_order") or "").split(",") if p.strip()]
-        order = [
-            k
-            for k in order
-            if k in DEFAULT_MENU_ORDER and k not in {"reseller_apply", "miniapp"}
-        ]
+        catalog = await shop_catalog(session, rid, SHOP_MENU_ORDER)
+        order = [k for k in order if k in catalog and k not in {"reseller_apply", "miniapp"}]
         try:
             check_menu_order(order)
         except ValueError as exc:
@@ -688,7 +697,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         from app.bot.keyboards import sync_show_flags_for_order
         from app.services.users import set_settings_bulk
 
-        payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order)}
+        payload = {"menu_order": ",".join(order), **sync_show_flags_for_order(order), **child_flag(order, catalog)}
         payload["show_reseller_apply"] = "0"
         payload["show_miniapp"] = "0"
         payload.update(chat_cleanup_payload(form))

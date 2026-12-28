@@ -138,15 +138,20 @@ async def _has_open_request(session: AsyncSession, buyer_id: int, shop_id: int) 
 
 
 async def child_menu(
-    session: AsyncSession, buyer: BotUser, shop_id: int | None, *, is_preview: bool = False
+    session: AsyncSession, buyer: BotUser, shop_id: int | None, *, is_preview: bool = False, is_hidden: bool = False
 ) -> str | None:
-    """What this customer's menu in the shop's bot offers: ``MENU_BUY`` a panel, see their own (``MENU_OWN``), or nothing."""
+    """What this customer's menu in the shop's bot offers: ``MENU_BUY`` a panel, see their own (``MENU_OWN``), or nothing.
+
+    ``is_hidden``: the shop took the button off its menu. That stops the offer; whoever has a request or a panel keeps theirs.
+    """
     if not shop_id:
         return None
     if is_preview or is_onlooker(buyer, int(shop_id)) or await refusal_for(session, buyer, int(shop_id)) is None:
         # An open request keeps its button, so it can still be paid or cancelled.
         if await _has_open_request(session, int(buyer.id), int(shop_id)):
             return MENU_BUY
+        if is_hidden:
+            return None
         parent = await selling_shop(session, shop_id)
         return MENU_BUY if parent is not None and await place_refusal(session, parent) is None else None
     return MENU_OWN if await membership_of(session, int(buyer.id), int(shop_id)) is not None else None

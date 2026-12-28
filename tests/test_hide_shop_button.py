@@ -10,6 +10,7 @@ from app.bot import keyboards as kb
 from app.bot.handlers import admin_settings, reseller_settings
 from app.services.main_menu_items import TEXT_LAST_STANDING
 from app.services.representative_settings import save_apply_switch
+from app.services.shop_menu_order import CHILD_ITEM
 from app.services.shop_bundle import export_shop_bundle, import_shop_bundle
 from app.services.users import clear_settings_cache, get_all_settings, set_settings_bulk
 from tests.test_custom_service_name_web_setting import SHOP_ID, CustomServiceNameHarness
@@ -25,7 +26,8 @@ class HideShopTests(CustomServiceNameHarness):
             return await get_all_settings(session, reseller_id=shop_id or 0)
 
     async def _order(self, shop_id: int | None) -> list[str]:
-        return kb._menu_order(await self._ui(shop_id))
+        # «خرید پنل فروش» stays listed until a shop hides it (test_shop_child_button); these tests are about «خرید».
+        return [key for key in kb._menu_order(await self._ui(shop_id)) if key != CHILD_ITEM]
 
     async def test_each_web_page_hides_it_in_its_own_bot_only_and_shows_it_again(self) -> None:
         for shop_id, other in ((None, SHOP_ID), (SHOP_ID, None)):

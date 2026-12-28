@@ -33,6 +33,7 @@ from app.py_compat import StrEnum
 from app.bot.settings_groups import GROUPS as SETTINGS_GROUPS
 from app.services.button_styles import CATALOG_IDS, setting_key
 from app.services.lucky_wheel import parse_submenu_order
+from app.services.shop_menu_order import CHILD_ITEM
 from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS
 from app.services.users import DEFAULT_SETTINGS
 from app.services.screen_titles import SCREEN_TITLE_DEFAULTS
@@ -97,6 +98,11 @@ class ScreenButton:
         return self.label_key is not None or self.style_id is not None
 
 
+def _child_sample(ui: dict[str, str]) -> str | None:
+    """The panel button of a shop that has it in its menu, so the editor can rename, colour and move it."""
+    return CHILD_ITEM if CHILD_ITEM in kb._menu_order(ui) else None
+
+
 def _customer_screens() -> list[ScreenSpec]:
     def customer(
         screen_id: str, title: str, build: Callable[[ScreenContext], Markup], reopen: str
@@ -109,7 +115,7 @@ def _customer_screens() -> list[ScreenSpec]:
         customer(
             "c.main",
             "منوی اصلی",
-            lambda ctx: rk.main_reply_keyboard("user", has_services=True, ui=ctx.ui, show_trial=True),
+            lambda ctx: rk.main_reply_keyboard("user", has_services=True, ui=ctx.ui, show_trial=True, child_action=_child_sample(ctx.ui)),
             "menu:home",
         ),
         customer("c.wallet", "کیف پول", lambda ctx: hubs.wallet_hub_keyboard(ctx.ui), "nv:w:home"),

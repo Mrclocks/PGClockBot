@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.reply_keyboards import CHILD_ACTIONS
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
 from app.bot.form_wizard import BotContext
@@ -2741,7 +2742,7 @@ async def reply_main_nav(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
-    elif action == kb.REPLY_ACTION_RESELLER_APPLY:
+    elif action == kb.REPLY_ACTION_RESELLER_APPLY or action in CHILD_ACTIONS:
         await open_reseller_apply(
             message,
             session,
