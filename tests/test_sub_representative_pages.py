@@ -146,6 +146,25 @@ class RepresentativeTests(PagesCase):
         await self.call(self.parent, "POST", f"{self.card(self.child)}/end", days="")
         self.assertIsNone(await end())
 
+    async def test_permissions_are_the_parents_own_and_only_it_changes_them(self) -> None:
+        async def saved() -> str | None:
+            async with self.Session() as session:
+                return (await session.get(ResellerProfile, self.child.profile_id)).web_permissions
+
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.parent.profile_id)).web_permissions = "dashboard,plans,tickets"
+            await session.commit()
+        page = (await self.call(self.parent, "GET", self.card(self.child))).text
+        self.assertIn('name="perm_plans"', page)
+        self.assertNotIn('name="perm_payments"', page)
+        url, before = f"{self.card(self.child)}/permissions", await saved()
+        for member, key in ((self.stranger, "perm_plans"), (self.child, "perm_plans"), (self.parent, "perm_payments")):
+            with self.subTest(member=member.pg_username, key=key):
+                await self.call(member, "POST", url, **{key: "1"})
+                self.assertEqual(await saved(), before)
+        self.assertIn("ok=", self.said(await self.call(self.parent, "POST", url, perm_plans="1")))
+        self.assertEqual(await saved(), "dashboard,plans")
+
     async def test_ids_and_levels_in_the_form_change_nothing(self) -> None:
         await self.call(
             self.parent, "POST", "/resellers/children", username="new_shop", gb="5", idempotency_key="k" * 8,

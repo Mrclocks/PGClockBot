@@ -66,6 +66,7 @@ from app.services.reseller_package import (
     read_admin_usage,
     renew_package,
 )
+from app.services.representative_role_follow import follow_family_now
 from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import join_perms
 from app.services.switched_off import ADMIN_OFF
@@ -78,9 +79,8 @@ OWNER_ONLY = "پلن نماینده را فقط مالک عوض می‌کند"
 WAY_CLOSED = "این تغییر دیگر ممکن نیست؛ صفحه را دوباره باز کنید"
 NOT_FOUND = "پلن پیدا نشد"
 PAYG_HAS_NO_PACKAGE = "نمایندهٔ مصرفی پلن دوره‌ای ندارد"
-CHILDREN_KEEP_ROLE = "این پلن نقش یا گروه‌های دیگری در پاسارگارد دارد ؛ برای نماینده‌ای که زیرنماینده دارد ممکن نیست"
 ROLE_NOT_SET = "پلن عوض شد ولی نقش تازه در پاسارگارد ثبت نشد؛ از ویرایش نماینده «ذخیره» را بزنید"
-RIGHTS_NOTE = "دسترسی‌ها و نقش نماینده هم مطابق این پلن می‌شود."
+RIGHTS_NOTE = "دسترسی‌ها و نقش نماینده هم مطابق این پلن می‌شود و زیرمجموعه‌هایش از آن بیشتر نمی‌مانند."
 # Always open to a representative, like when it is made.
 CORE_PERMISSIONS = ("dashboard", "shop_settings")
 
@@ -203,14 +203,11 @@ async def owner_change_view(session: AsyncSession, profile: ResellerProfile) -> 
         )
         if may_start_fresh(current, sub, now):
             unused = await unused_percent(session, sub, usage.used_bytes, added)
-    has_children = bool(await child_admins_of(session, uname))
     choices = []
     for plan in (await _subscription_plans(session))[:PACKAGE_LIST_LIMIT]:
         if current is not None and int(plan.id) == int(current.id):
             continue
         blocked, ways = owner_blocker(current, plan), []
-        if blocked is None and has_children and _changes_role(current, plan):
-            blocked = CHILDREN_KEEP_ROLE
         if blocked is None:
             ways = [_way_of_offer(offer) for offer in owner_offers(current, plan, sub, now, unused_percent=unused)]
             ways.append(_renewal_way(plan, sub))
@@ -256,8 +253,6 @@ async def _new_rights(
         wanted = plan_permissions(target)
         permissions = (*sorted(wanted), *(key for key in CORE_PERMISSIONS if key not in wanted))
     if _changes_role(current, target):
-        if await child_admins_of(session, _pg_username(profile)):
-            raise ValueError(CHILDREN_KEEP_ROLE)
         client = get_pg()
         chosen = int(target.pg_role_id) if target.pg_role_id else await default_role_id(client)
         try:
@@ -288,6 +283,7 @@ async def _apply_rights(session: AsyncSession, profile_id: int, rights: _NewRigh
     except (PasarGuardError, httpx.HTTPError, OSError):
         logger.warning("role of the new package not set admin=%s role=%s", uname, rights.role_id, exc_info=True)
         return ROLE_NOT_SET
+    await follow_family_now(session, get_pg(), uname)
     return None
 
 

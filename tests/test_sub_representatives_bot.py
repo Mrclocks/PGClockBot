@@ -199,6 +199,17 @@ class FormTests(BotCase):
         await self.send(reseller_reps.END_WIZARD, "0", initial=initial)
         self.assertIsNone(await end())
 
+    async def test_the_permission_form_saves_what_is_on_and_opens_for_nobody_else(self) -> None:
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.parent.profile_id)).web_permissions = "dashboard,plans,tickets"
+            await session.commit()
+        await self.send(reseller_reps.PERMISSIONS_WIZARD, initial={"principal_id": self.child.principal_id})
+        async with self.Session() as session:
+            saved = (await session.get(ResellerProfile, self.child.profile_id)).web_permissions
+        self.assertEqual(saved, "dashboard,plans,tickets")
+        refused = await self.tap(self.child_tap("perms"), self.stranger)
+        self.assertTrue(refused.answer.await_args.kwargs["show_alert"])
+
     async def test_the_share_form_refuses_a_foreign_child(self) -> None:
         await self.send(
             reseller_reps.SHARE_WIZARD, "80", "0", member=self.stranger, initial={"principal_id": self.child.principal_id}

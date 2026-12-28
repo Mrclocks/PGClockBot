@@ -44,6 +44,7 @@ USERNAME_MAX = 64
 PENDING = "⏳ پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند."
 NO_GROUP_CHOICE = "گروه‌ها از پاسارگارد خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 ONE_GROUP = "نمایندهٔ بالادست فقط یک گروه دارد؛ گروه دیگری برای انتخاب نیست"
+NO_PERMISSIONS = "نمایندهٔ بالادست دسترسی دیگری ندارد که بدهد"
 EXPECTED_AMOUNT = "_expected_amount"
 PRICE_UNKNOWN = "هزینهٔ این حجم الان از پاسارگارد حساب نشد؛ «ثبت» را نزنید و کمی بعد دوباره تلاش کنید."
 KEEP_SAFE = "این رمز فقط همین‌جا نشان داده می‌شود. پیام را برای خود نماینده بفرستید و بعد پاک کنید."
@@ -161,6 +162,20 @@ async def change_child_groups(session: AsyncSession, staff: Any, values: dict[st
     return html.escape(groups_saved_text(done))
 
 
+async def permission_choices(session: AsyncSession, staff: Any, values: dict[str, Any]) -> list[Choice]:
+    family = await desk.managed_family(session, staff, int(values["principal_id"]))
+    access = await desk.permissions_of(session, family)
+    return [Choice(perm.key, perm.label, perm.key in access.chosen) for perm in access.choices]
+
+
+async def change_child_permissions(session: AsyncSession, staff: Any, values: dict[str, Any]) -> str:
+    try:
+        await desk.change_permissions(session, staff, int(values["principal_id"]), values.get("permissions") or [])
+    except PrincipalLifecycleError as exc:
+        raise ValueError(exc.message) from exc
+    return "دسترسی‌ها ذخیره شد و از همین حالا در پنل و رباتش اعمال می‌شود."
+
+
 def groups_saved_text(done: GroupsChanged) -> str:
     text = f"گروه‌های این نماینده: {done.names}. سرویس‌های قبلی مشتریانش در گروه خودشان می‌مانند."
     if done.broken_plans:
@@ -249,6 +264,10 @@ GROUP_STEP = Step(
     "groups", "گروه‌ها", "این نماینده به کدام گروه‌ها دسترسی داشته باشد؟ روشن‌ها را انتخاب و «ادامه» را بزنید.",
     load_choices=group_choices, multi=True,
 )
+PERMISSION_STEP = Step(
+    "permissions", "دسترسی‌ها", "به کدام بخش‌ها دسترسی داشته باشد؟ فقط دسترسی‌های نمایندهٔ بالادست اینجاست. روشن‌ها را انتخاب و «ادامه» را بزنید.",
+    load_choices=permission_choices, multi=True,
+)
 _SHARE_STEPS = share_steps("پلن خود شما")
 SHARE_LABELS = {"gb": format_number, "users": lambda value: format_number(value) if value else "نامحدود"}
 
@@ -278,17 +297,24 @@ GROUPS_WIZARD = register_wizard(Wizard(
 ))
 
 
+PERMISSIONS_WIZARD = register_wizard(Wizard(
+    key="kidperm", title="دسترسی‌های زیرمجموعه", steps=(PERMISSION_STEP,),
+    authorize=_manager, submit=change_child_permissions, back=lambda _staff: PANEL_CALLBACK,
+))
+
 END_WIZARD = register_wizard(Wizard(
     key="kidend", title="زمان زیرمجموعه", steps=(END_STEP,),
     authorize=_manager, submit=change_child_end, back=lambda _staff: PANEL_CALLBACK, labels=END_LABELS,
 ))
 
 
-async def assert_groups_choosable(session: AsyncSession, staff: Mapping[str, Any], principal_id: int) -> None:
-    """Say before the form opens why there is nothing to choose, or that the panel is silent."""
-    access = await desk.groups_of(session, await desk.managed_family(session, staff, principal_id))
-    if len(access.choices) < 2:
+async def assert_form_opens(session: AsyncSession, staff: Mapping[str, Any], action: str, principal_id: int) -> None:
+    """Refuse a foreign sub-representative before a form opens, and say why there is nothing to choose."""
+    family = await desk.managed_family(session, staff, principal_id)
+    if action == "groups" and len((await desk.groups_of(session, family)).choices) < 2:
         raise ValueError(ONE_GROUP)
+    if action == "perms" and not (await desk.permissions_of(session, family)).choices:
+        raise ValueError(NO_PERMISSIONS)
 
 
 async def start_add_representative(

@@ -27,6 +27,8 @@ from app.services.pg_connection_form import PgConnectionError, verify_admin_api_
 from app.services.person_tags import representative_tags
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
+from app.services.representative_permissions import permission_groups_of
+from app.services.representative_role_follow import follow_family_now
 from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_panel_switches import apply_access_after_save, apply_access_before_save
@@ -205,6 +207,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
+            "perm_groups": permission_groups_of(profile),
             "children_switch": await children_switch_state(session, profile) if is_explicit_owner_staff(staff) else None,
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
             if is_payg(profile)
@@ -443,6 +446,8 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
             await sync_reseller_bot_runtime(profile)
         _resync_menu_if_miniapp_changed(profile, miniapp_before)
+        if new_pg_role_id is not None:
+            await follow_family_now(session, get_pg(), profile.pg_admin_username)
         if form.get("children_switch_shown") and await children_switch_state(session, profile) is not None:
             await set_may_create_children(
                 session, int(profile.id), allow=bool(form.get("can_create_children")),

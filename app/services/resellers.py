@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, inspect, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -23,6 +23,7 @@ from app.services.shop_usernames import (
     load_shop_username_affixes,
 )
 from app.db.models import (
+    PARENT_HAS_DEFAULTS,
     BotUser,
     Order,
     OrderStatus,
@@ -258,6 +259,17 @@ def parse_perms(raw: str | None) -> list[str]:
         if key in allowed and key not in out:
             out.append(key)
     return out
+
+
+def parent_permission_cap(profile: object) -> frozenset[str] | None:
+    """What the representative above this sub-representative may do, the most it can have; None for level 1."""
+    state = inspect(profile, raiseerr=False)
+    # Not read from the database yet: the shop is being made right now, with permissions checked by its maker.
+    is_new = state is not None and "parent_permissions" in state.unloaded
+    above = None if is_new else getattr(profile, "parent_permissions", None)
+    if not isinstance(above, str):
+        return None
+    return frozenset(parse_perms(DEFAULT_FEATURE_PERMS if above == PARENT_HAS_DEFAULTS else above))
 
 
 def with_shop_settings(perms: list[str] | None) -> list[str]:
@@ -1793,7 +1805,8 @@ async def complete_reseller_setup(
     profile.setup_token = None
     profile.setup_token_expires = None
     profile.setup_completed_at = datetime.now(timezone.utc)
-    profile.web_permissions = normalize_feature_perms(profile.web_permissions)
+    if profile.web_permissions is None:  # An empty list is the owner's «nothing»; finishing the setup keeps it.
+        profile.web_permissions = normalize_feature_perms(None)
     profile.bot_permissions = profile.web_permissions
     profile.can_approve_receipts = "payments" in parse_perms(profile.web_permissions)
     await session.commit()

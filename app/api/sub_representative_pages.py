@@ -55,6 +55,7 @@ FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کن�
 SAVED = "حجم و تعداد کاربر ذخیره شد"
 GROUPS_SAVED = "گروه‌ها ذخیره شد: {names}. سرویس‌های قبلی مشتریان در گروه خودشان می‌مانند"
 BROKEN_PLANS = "؛ {count} پلن فعال این فروشگاه به گروه دیگری وصل است و خرید تازه از آن تحویل نمی‌شود، گروه آن‌ها را عوض کنید"
+PERMISSIONS_SAVED = "دسترسی‌ها ذخیره شد"
 END_SAVED = "زمان ذخیره شد"
 TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
 APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
@@ -188,6 +189,7 @@ async def _room_text(session: AsyncSession, card: desk.ChildCard, family: Any) -
 def register_sub_representative_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
     _register_creation(app, render=render, require_staff=require_staff, get_db=get_db)
     _register_card(app, render=render, require_staff=require_staff, get_db=get_db)
+    _register_access(app, require_staff=require_staff, get_db=get_db)
     _register_actions(app, render=render, require_staff=require_staff, get_db=get_db)
 
 
@@ -252,8 +254,41 @@ def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, g
         return render(request, "_sub_representative_card.html", {
             "staff": staff, "child": card, "room": room, "room_error": room_error,
             "groups": groups, "groups_error": groups_error, "offer": offer,
+            "permissions": await desk.permissions_of(session, family),
             "wallet": "کیف پول نمایندهٔ بالادست" if is_explicit_owner_staff(staff) else "کیف پول شما",
         })
+
+
+def _register_access(app: FastAPI, *, require_staff: Callable, get_db: Callable) -> None:
+    """What a sub-representative may reach: groups on the panel, sections here."""
+
+    @app.post(CARD_URL + "/groups")
+    async def save_groups(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def save() -> Response:
+            done = await desk.change_groups(session, staff, principal_id, _groups(form))
+            broken = BROKEN_PLANS.format(count=format_number(done.broken_plans)) if done.broken_plans else ""
+            return _back(ok=GROUPS_SAVED.format(names=done.names) + broken)
+
+        return await _guarded(session, save(), what="groups")
+
+    @app.post(CARD_URL + "/permissions")
+    async def save_permissions(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def save() -> Response:
+            keys = [name.removeprefix("perm_") for name in form if name.startswith("perm_")]
+            await desk.change_permissions(session, staff, principal_id, keys)
+            return _back(ok=PERMISSIONS_SAVED)
+
+        return await _guarded(session, save(), what="permissions")
 
 
 def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
@@ -285,20 +320,6 @@ def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable
             return _back(ok=END_SAVED)
 
         return await _guarded(session, save(), what="end")
-
-    @app.post(CARD_URL + "/groups")
-    async def save_groups(
-        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
-        session: AsyncSession = Depends(get_db),
-    ) -> Response:
-        form = await request.form()
-
-        async def save() -> Response:
-            done = await desk.change_groups(session, staff, principal_id, _groups(form))
-            broken = BROKEN_PLANS.format(count=format_number(done.broken_plans)) if done.broken_plans else ""
-            return _back(ok=GROUPS_SAVED.format(names=done.names) + broken)
-
-        return await _guarded(session, save(), what="groups")
 
     @app.post(CARD_URL + "/take-back")
     async def take_back(

@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_sec, ds_foot %}
+{% from "_ds.html" import ds_sec, ds_foot, ds_perm_groups %}
 {% from "_sub_representative_groups.html" import group_tags %}
 {% from "_sub_representative_prepaid.html" import prepaid_attrs, prepaid_note %}
 {#- Body of «مدیریت نماینده» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
@@ -58,10 +58,19 @@
       {% if groups.reaches_more %}<div class="ds-note">{{ icon('info') }}<span>با ذخیره، فقط گروه‌های انتخاب‌شده برایش می‌ماند.</span></div>{% endif %}
       {{ group_tags(groups) }}
       <small class="muted">سرویس‌های قبلی در گروه خودشان می‌مانند.</small>
-      <button type="submit" class="btn btn-ghost">ذخیرهٔ گروه‌ها</button>
+      <div class="actions"><button type="submit" class="btn btn-ghost">{{ icon('group', 'btn-ico') }}ذخیرهٔ گروه‌ها</button></div>
     {% endcall %}
   </form>
   {% elif groups_error and not room_error %}<small class="muted">{{ groups_error }}</small>{% endif %}
+  {% if permissions.groups %}
+  <form method="post" action="{{ base }}/permissions" class="form-stack" id="sub-rep-permissions-form" data-ds-perms>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% call ds_sec('دسترسی‌ها', fold='از دسترسی‌های نمایندهٔ بالادست') %}
+      {{ ds_perm_groups(permissions.groups, checked_keys=permissions.chosen) }}
+      <div class="actions"><button type="submit" class="btn btn-ghost">{{ icon('security', 'btn-ico') }}ذخیرهٔ دسترسی‌ها</button></div>
+    {% endcall %}
+  </form>
+  {% endif %}
   {% call ds_sec('کارهای دیگر') %}
     <div class="actions">
       {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'سهم مصرف‌نشدهٔ این نماینده برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}

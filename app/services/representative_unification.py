@@ -23,8 +23,8 @@ from app.services.org_principals import (
 from app.services.org_scope import visible_principal_ids
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_creation import ChildProvisionError
+from app.services.representative_permissions import first_permissions
 from app.services.representative_rights import staff_may_manage_children
-from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.shop_payg_prices import drop_own_prices
 
 
@@ -104,6 +104,12 @@ async def assert_live_parent_for_child(
     return parent
 
 
+async def _shop_above(session: AsyncSession, child: OrgPrincipal) -> ResellerProfile | None:
+    """The shop of the representative above a sub-representative; None for level 1."""
+    parent = await session.get(OrgPrincipal, int(child.parent_id)) if int(child.depth) == DEPTH_TWO else None
+    return await session.get(ResellerProfile, int(parent.reseller_profile_id)) if parent and parent.reseller_profile_id else None
+
+
 async def attach_shop_package_to_principal(
     session: AsyncSession,
     child: OrgPrincipal,
@@ -125,7 +131,7 @@ async def attach_shop_package_to_principal(
     if str(child.status) != STATUS_ACTIVE:
         raise ChildProvisionError("Principal فرزند فعال نیست", code="inactive_child")
 
-    from app.services.resellers import get_or_create_pg_linked_bot_user, normalize_feature_perms
+    from app.services.resellers import get_or_create_pg_linked_bot_user
 
     user = await get_or_create_pg_linked_bot_user(session, pg_username)
     user.role = Role.RESELLER.value
@@ -136,7 +142,7 @@ async def attach_shop_package_to_principal(
             select(ResellerProfile).where(ResellerProfile.user_id == int(user.id))
         )
     ).scalar_one_or_none()
-    perms = normalize_feature_perms(DEFAULT_FEATURE_PERMS)
+    perms = first_permissions(await _shop_above(session, child))
     if existing is None:
         profile = ResellerProfile(
             user_id=int(user.id),
