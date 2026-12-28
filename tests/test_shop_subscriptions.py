@@ -17,7 +17,8 @@ from app.services.nav_areas import CUSTOMERS, panel_nav, settings_sections
 from app.services.pg_user_renewal import RESET_DENIED, renew_pg_user
 from app.services.pg_user_write import PgUserSaved
 from app.services.service_import import ImportOutcome
-from app.services.subscription_customers import customers_of, link_to_customer, linkable_usernames
+from app.services.pg_user_list import PgUserQuery, read_user_page
+from app.services.subscription_customers import customers_of, link_to_customer, linkable_usernames, panel_ids_of_customers
 from tests.postgres_support import PostgresTestCase, add_shop_users
 from tests.test_pg_role_page_access import PgRoleCase
 from tests.test_service_import_assign import OTHER_SHOP, OWNER, REASON, SHOP, AssignCase
@@ -105,6 +106,14 @@ class NavigationTests(unittest.TestCase):
         rows = [row.href for section in settings_sections(nav.areas) for row in section.rows]
         self.assertFalse([href for href in rows if href.startswith("/pg")], rows)
 
+    def test_the_owner_keeps_them_in_the_panel_area(self) -> None:
+        nav = panel_nav({"role": "admin", "permissions": ["dashboard"], "pg_permissions": ["pg_overview", "pg_users"]}, {},
+                        is_owner=True, path="/pg/users")
+        self.assertFalse(nav.has_subscriptions)
+        self.assertTrue(nav.has_people)
+        self.assertNotIn("/pg/users", [tab.href for tab in nav.customer_tabs])
+        self.assertIn("/pg/users", [tab.href for tab in nav.pg_tabs])
+
     def test_without_that_page_there_is_no_tab(self) -> None:
         self.assertEqual(self.labels({**self.PEOPLE, "pg_permissions": []}), ["کاربران", "پشتیبانی"])
 
@@ -142,6 +151,60 @@ class CustomerNamesTests(PostgresTestCase):
 
     async def test_the_platform_reads_a_shops_customer_without_a_card_to_open(self) -> None:
         self.assertFalse((await self.names(OWNER))["ali_30"].is_own)
+
+    async def add_services(self, *shops: int | None) -> None:
+        async with self.Session() as session:
+            session.add_all([UserService(bot_user_id=1, plan_id=1, pg_username=f"more_{n}", pg_user_id=70 + n, shop_id=shop)
+                             for n, shop in enumerate(shops)])
+            await session.commit()
+
+    async def test_the_count_is_of_the_services_of_that_shop_alone(self) -> None:
+        shop = {"role": "reseller", "bot_user_id": 41, "permissions": ["dashboard"]}
+        await self.add_services(42, None)
+        self.assertEqual((await self.names(shop))["ali_30"].count_text, "")
+        await self.add_services(41, 41)
+        self.assertEqual((await self.names(shop))["ali_30"].count_text, "۳ سرویس")
+        self.assertEqual((await self.names(OWNER))["ali_30"].count_text, "۳ سرویس")
+
+    async def test_a_name_finds_only_the_panel_users_of_the_own_shop(self) -> None:
+        await self.add_services(41, 42, None)
+        async with self.Session() as session:
+            async def found(staff: dict, text: str) -> list[int]:
+                return await panel_ids_of_customers(session, staff, text)
+
+            shop = {"role": "reseller", "bot_user_id": 41, "permissions": ["dashboard"]}
+            self.assertEqual(await found(shop, "علی"), [70])
+            self.assertEqual(await found({**shop, "bot_user_id": 42}, "علی"), [71])
+            self.assertEqual(await found(OWNER, "علی"), [72])
+            self.assertEqual(await found(shop, "رضا"), [])
+            self.assertEqual(await found(shop, "%"), [])
+            self.assertEqual(await found({"role": "pg_staff"}, "علی"), [])
+
+
+class NameSearchTests(unittest.IsolatedAsyncioTestCase):
+    STAFF = {"role": "reseller", "pg_admin_username": "shop-admin"}
+
+    async def search(self, text: str, answers: list[dict], ids: list[int]) -> tuple[list[dict], AsyncMock]:
+        panel = AsyncMock()
+        panel.get_users.side_effect = answers
+        by_name = AsyncMock(return_value=ids)
+        await read_user_page(panel, self.STAFF, PgUserQuery(q=text), 1, ids_by_name=by_name)
+        return [call.kwargs for call in panel.get_users.await_args_list], by_name
+
+    async def test_a_name_the_panel_does_not_know_is_looked_up_among_the_customers(self) -> None:
+        asked, _ = await self.search("علی", [{"users": [], "total": 0}, {"users": [], "total": 0}], [7, 9])
+        self.assertEqual((asked[1]["ids"], asked[1]["admin"]), ([7, 9], "shop-admin"))
+        self.assertNotIn("search", asked[1])
+
+    async def test_a_username_the_panel_finds_is_not_looked_up(self) -> None:
+        found = {"users": [{"id": 1, "username": "ali", "admin": {"username": "shop-admin"}}], "total": 1}
+        asked, by_name = await self.search("ali", [found], [7])
+        self.assertEqual(len(asked), 1)
+        by_name.assert_not_awaited()
+
+    async def test_nobody_by_that_name_asks_the_panel_once(self) -> None:
+        asked, _ = await self.search("علی", [{"users": [], "total": 0}], [])
+        self.assertEqual(len(asked), 1)
 
 
 class LinkTests(AssignCase):

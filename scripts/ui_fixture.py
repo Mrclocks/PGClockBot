@@ -244,6 +244,8 @@ async def add_family(session: AsyncSession) -> None:
                 referral_code="UIBUY062", created_at=at(-6)),
         UserService(id=95, bot_user_id=61, plan_id=1, pg_user_id=901, pg_username="ali_home", shop_id=4,
                     shop_needs_review=False, created_at=at(-5)),
+        UserService(id=96, bot_user_id=61, plan_id=1, pg_user_id=903, pg_username="reza.office", shop_id=4,
+                    shop_needs_review=False, created_at=at(-4)),
         Order(id=81, user_id=61, amount=450_000, status="paid", reseller_id=4, created_at=at(-1)),
         ResellerApplication(id=11, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
                             agreed_days=30, status="awaiting_approval", requested_username="shiraz_shop", order_id=81,

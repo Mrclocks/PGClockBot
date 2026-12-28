@@ -35,7 +35,7 @@ def lit(nav: PanelNav) -> list[str]:
 class SidebarPagesTests(unittest.TestCase):
     def test_the_owner_sees_the_pages_of_every_area(self) -> None:
         nav = nav_of(OWNER, "/home")
-        self.assertEqual(rows(nav, "customers"), ["کاربران", "اشتراک‌ها", "نمایندگان", "پشتیبانی"])
+        self.assertEqual(rows(nav, "customers"), ["کاربران", "نمایندگان", "پشتیبانی"])
         self.assertEqual(rows(nav, "finance"), ["منتظر", "سفارش‌ها", "پرداخت‌ها", "گزارش"])
         self.assertEqual(rows(nav, "store")[:4], ["پلن‌ها", "پلن نماینده", "حجم و زمان", "پیام گروهی"])
         self.assertIn("پاسارگارد", rows(nav, "settings"))
@@ -44,7 +44,7 @@ class SidebarPagesTests(unittest.TestCase):
 
     def test_the_open_page_is_the_only_lit_row(self) -> None:
         for path, tab, label in (
-            ("/users", "", "کاربران"), ("/pg/users", "", "اشتراک‌ها"), ("/tickets", "", "پشتیبانی"),
+            ("/users", "", "کاربران"), ("/pg/users", "", "پاسارگارد"), ("/tickets", "", "پشتیبانی"),
             ("/finance", "", "منتظر"), ("/finance", "delivery", "منتظر"), ("/finance", "orders", "سفارش‌ها"),
             ("/finance/payg", "", "گزارش"), ("/emergency", "", "منتظر"),
             ("/plans", "", "پلن‌ها"), ("/plans", "packs", "حجم و زمان"), ("/resellers/plans/3", "", "پلن نماینده"),
