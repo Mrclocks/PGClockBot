@@ -177,7 +177,7 @@ def _refused(reason: Reason) -> AssignRefused:
     return AssignRefused(STAFF_REASON_LABELS.get(reason.value) or UNKNOWN_REFUSAL, reason)
 
 
-async def _target_shop(session: AsyncSession, staff: Mapping[str, Any], user: BotUser) -> int | None:
+async def assignable_shop(session: AsyncSession, staff: Mapping[str, Any], user: BotUser) -> int | None:
     """The shop staff act for, after checking permission, customer scope and customer state.
 
     Raises ``PermissionError``, ``ShopScopeError`` or ``AssignRefused``.
@@ -230,7 +230,7 @@ async def verify_lookup(
 async def _checked_lookup(
     session: AsyncSession, staff: Mapping[str, Any], user: BotUser, lookup: ServiceLookup
 ) -> tuple[int | None, ImportSettings, VerifiedService]:
-    shop_id = await _target_shop(session, staff, user)
+    shop_id = await assignable_shop(session, staff, user)
     config = read_settings(await get_all_settings(session, reseller_id=shop_id))
     # End the read transaction before the panel calls; the session does not expire on commit.
     await session.commit()
