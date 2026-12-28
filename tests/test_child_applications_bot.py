@@ -76,7 +76,7 @@ class BuyerTests(BotSalesCase):
             category_id = int(category.id)
         inside = await self.package(PackageValues(name="الف", gb=5, users=5, price=1, category_id=category_id))
         await self.home()
-        self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:0", "menu:home"])
+        self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:none", "menu:home"])
         async with self.Session() as session:
             callback = MagicMock(data=f"resapply:cat:{category_id}", answer=AsyncMock())
             await buyer.category(callback, session, self.parent.shop_id)

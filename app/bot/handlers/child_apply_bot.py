@@ -29,7 +29,10 @@ from app.bot.reseller_apply_name_step import (
 )
 from app.config import get_settings
 from app.db.models import BotUser, ChildPackage, Order, ResellerApplication
+from app.services import bot_feedback_texts as feedback
 from app.services import child_applications as applications
+from app.services.button_styles import resolve_category_button_style
+from app.services.catalog_descriptions import category_picker_body, category_plans_body, with_category_intro, with_descriptions
 from app.services.child_offers import offered_now
 from app.services.child_packages import PackageGroup, shop_package
 from app.services.child_sales import open_shop, selling_shop
@@ -43,10 +46,9 @@ router = Router(name="child_apply_bot")
 HOME, RENEW = "resapply:home", "resapply:renew"
 CATEGORY, PACKAGE, BUY = "resapply:cat:", "resapply:plan:", "resapply:buy:"
 TITLE, OWN_TITLE = BTN_CHILD_APPLY, BTN_CHILD_OWN
-PICK_PACKAGE = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. یکی را انتخاب کنید:"
-PICK_CATEGORY = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. دسته را انتخاب کنید:"
+WHAT_IT_IS = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید."
 ONLOOKER = "👁 این چیزی است که مشتری می‌بیند؛ با حساب شما خرید انجام نمی‌شود."
-OTHERS = "سایر پلن‌ها"
+OTHERS = "سایر"
 SHORTER = "⚠️ ممکن است این پلن زودتر از مدتش تمام شود؛ قبل از خرید از پشتیبانی بپرسید."
 SENT = "درخواست #{number} برای تأیید فرستاده شد و نتیجه همین‌جا برایتان می‌آید."
 
@@ -101,15 +103,25 @@ def member_text(member: applications.Membership) -> str:
     return format_message(OWN_TITLE, "\n".join(lines))
 
 
-def _package_rows(packages: Sequence[ChildPackage]) -> list[list[InlineKeyboardButton]]:
-    return [[_button(f"{p.name[:40]} — {_price(p.price)}", f"{PACKAGE}{int(p.id)}")] for p in packages]
+def _package_rows(group: PackageGroup, ui: dict[str, str]) -> list[list[InlineKeyboardButton]]:
+    """The packages in their category's colour and icon, like the plans of the customers' shop."""
+    icon = group.category.icon_custom_emoji_id if group.category is not None else None
+    style = resolve_category_button_style(ui, group.category)
+    return kb.plan_rows([
+        kb._ikb(f"{p.name[:40]} — {_price(p.price)}", callback_data=f"{PACKAGE}{int(p.id)}", style=style, icon_custom_emoji_id=icon)
+        for p in group.packages
+    ], ui)
 
 
-def _choices(groups: Sequence[PackageGroup]) -> tuple[str, list[list[InlineKeyboardButton]]]:
+def _choices(groups: Sequence[PackageGroup], ui: dict[str, str]) -> tuple[str, list[list[InlineKeyboardButton]]]:
     """The categories when there are several, otherwise the packages themselves."""
-    if len(groups) > 1:
-        return PICK_CATEGORY, [[_button(group.name or OTHERS, f"{CATEGORY}{group.category_id}")] for group in groups]
-    return PICK_PACKAGE, [row for group in groups for row in _package_rows(group.packages)]
+    if len(groups) == 1:
+        only = groups[0]
+        body = with_descriptions(feedback.PICK_PLAN_BELOW, only.packages)
+        return with_category_intro(only.category, body), _package_rows(only, ui)
+    categories = [group.category for group in groups if group.category is not None]
+    rows = kb.category_rows(ui, categories, prefix=CATEGORY, include_uncategorized=len(categories) < len(groups))
+    return category_picker_body(categories), rows
 
 
 async def _may_renew(session: AsyncSession, shop_id: int, member: applications.Membership) -> bool:
@@ -141,7 +153,8 @@ async def show_child_home(message: Message, session: AsyncSession, db_user: BotU
         await present_inline_only(message, text=member_text(member), inline=_markup(rows, ui, "menu:home"))
         return
     try:
-        text, rows = _choices(await _offer(session, db_user, shop_id))
+        choices, rows = _choices(await _offer(session, db_user, shop_id), ui)
+        text = f"{WHAT_IT_IS}\n\n{choices}"
     except ValueError as exc:
         await present_inline_only(message, text=format_message(TITLE, str(exc)), inline=_markup([], ui, "menu:home"))
         return
@@ -154,12 +167,13 @@ async def _show_category(message: Message, session: AsyncSession, shop_id: int, 
     parent = await selling_shop(session, shop_id)
     if parent is None:
         raise ValueError(applications.SALES_CLOSED)
-    group = next((g for g in await offered_now(session, parent) if g.category_id == category_id), None)
+    group = next((g for g in await offered_now(session, parent) if (int(g.category.id) if g.category is not None else 0) == category_id), None)
     if group is None:
         raise ValueError(applications.UNAVAILABLE)
     ui = await get_all_settings(session)
-    text = format_message(html.escape(group.name or OTHERS), PICK_PACKAGE)
-    await present_inline_only(message, text=text, inline=_markup(_package_rows(group.packages), ui, HOME))
+    title = html.escape(group.category.name) if group.category is not None else OTHERS
+    text = format_message(title, category_plans_body(group.category, group.packages, prompt=feedback.PICK_PLAN_BELOW))
+    await present_inline_only(message, text=text, inline=_markup(_package_rows(group, ui), ui, HOME))
 
 
 async def _offered(session: AsyncSession, shop_id: int, package_id: int) -> tuple[ChildPackage, bool]:
