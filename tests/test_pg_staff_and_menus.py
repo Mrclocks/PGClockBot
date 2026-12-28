@@ -65,12 +65,15 @@ class SidebarMenuOrderTests(unittest.TestCase):
         )
 
     def test_pg_tabs_order(self):
-        from app.services.nav_areas import pg_tabs
+        from app.services.nav_areas import panel_nav, pg_tabs
         from app.services.panel_nav import build_sidebar
         from tests.test_panel_nav import OWNER
 
         tabs = pg_tabs(build_sidebar(OWNER, path="/pg"), path="/pg")
-        self.assertEqual([tab.label for tab in tabs], ["نمای کلی", "کاربران", "نودها", "ساختار"])
+        self.assertEqual([tab.label for tab in tabs], ["نمای کلی", "نودها", "ساختار"])
+        # The panel users of someone with a shop are «اشتراک‌ها» of «مشتری‌ها».
+        customers = panel_nav(OWNER, {}, is_owner=True, path="/pg/users").customer_tabs
+        self.assertIn(("اشتراک‌ها", "/pg/users"), [(tab.label, tab.href) for tab in customers])
 
 
 class PgStaffAccessServiceTests(unittest.TestCase):
