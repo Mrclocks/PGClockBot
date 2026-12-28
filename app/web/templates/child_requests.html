@@ -3,9 +3,9 @@
 {% from "macros.html" import page_header, person_tag, row_actions, empty_state, list_pager, table_select_head, list_select_button, table_select_cell, table_bulk_bar %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {#- What customers asked this representative for (child_request_pages.py). -#}
-{% block title %}درخواست‌های زیرمجموعگی{% endblock %}
+{% block title %}درخواست زیرمجموعه{% endblock %}
 {% block content %}
-{{ page_header('applications', 'درخواست‌های زیرمجموعگی', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') }}
+{{ page_header('applications', 'درخواست زیرمجموعه', back='/resellers', back_label='زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') }}
 
 <div class="card card-flush">
   <h2 class="sr-only">فهرست درخواست‌ها</h2>

@@ -27,7 +27,7 @@
     children: {
       view: "customers", url: BASE + "children", next: (list) => ({ page: list.page + 1 }), rows: root.PGMini.children.rowsHtml,
       above: (data) => rows.listHtml("", [
-        rows.rowHtml({ title: "درخواست‌های زیرمجموعگی", tile: "receipt", value: data && data.waiting ? `${core.num(data.waiting)} منتظر` : "", action: "staff-child-requests" }),
+        rows.rowHtml({ title: "درخواست‌های زیرمجموعه", tile: "receipt", value: data && data.waiting ? `${core.num(data.waiting)} منتظر` : "", action: "staff-child-requests" }),
         rows.rowHtml({ title: "پلن‌های زیرمجموعه", tile: "plans", action: "staff-child-plans" }),
       ], "پلن‌ها و درخواست‌ها"),
       icon: "users", empty: "هنوز زیرمجموعه‌ای ندارید.", more: "زیرمجموعه‌های بیشتر",

@@ -18,7 +18,7 @@ WEB_FIELDS: list[tuple] = [
     (CHANGE_KEY, "تغییر پلن وسط دوره", "toggle", "نماینده خودش پلن را عوض می‌کند؛ مالک همیشه می‌تواند."),
     (NEXT_KEY, "انتخاب پلن برای دورهٔ بعد", "toggle", "پول و تغییر، هر دو با شروع دورهٔ بعد."),
     (END_WARN_KEY, "هشدار پایان اشتراک", "select", "پیش از پایان دوره در ربات فرستاده می‌شود.", list(END_WARN_CHOICES)),
-    (CHILD_SALES_KEY, "فروش زیرمجموعگی", "toggle", "نماینده پلن‌های زیرمجموعه را در ربات خودش می‌فروشد."),
+    (CHILD_SALES_KEY, "فروش پلن زیرمجموعه", "toggle", "نماینده پلن‌های زیرمجموعه را در ربات خودش می‌فروشد."),
 ]
 # The bots call what is sold there «پنل فروش»; the panel names it after who the buyer becomes.
 _BOT_LABELS = {CHILD_SALES_KEY: "فروش پنل توسط نماینده"}

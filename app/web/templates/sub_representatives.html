@@ -24,7 +24,7 @@
 {{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
 
 {{ page_links([
-  {'label': 'درخواست‌های زیرمجموعگی', 'href': '/resellers/child-requests', 'icon': 'applications', 'value': ((waiting_requests | fa) ~ ' منتظر') if waiting_requests else ''},
+  {'label': 'درخواست‌های زیرمجموعه', 'href': '/resellers/child-requests', 'icon': 'applications', 'value': ((waiting_requests | fa) ~ ' منتظر') if waiting_requests else ''},
   {'label': 'پلن‌های زیرمجموعه', 'href': '/resellers/child-plans', 'icon': 'plans'},
 ]) }}
 

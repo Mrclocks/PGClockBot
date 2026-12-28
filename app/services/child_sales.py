@@ -25,7 +25,7 @@ from app.services.representative_rights import creation_refusal, may_create_chil
 from app.services.users import get_setting, get_setting_values, set_settings_bulk
 
 _ON = frozenset({"1", "true", "yes", "on"})
-NOT_ALLOWED_YET = "فروش زیرمجموعگی را مدیر اصلی بسته است"
+NOT_ALLOWED_YET = "فروش پلن زیرمجموعه را مدیر اصلی بسته است"
 IS_TURNED_OFF = "فروش در ربات خاموش است و مشتری دکمهٔ خرید را نمی‌بیند"
 SUBSCRIPTION_STOPPED = "اشتراک شما فعال نیست؛ با تمدید آن، فروش هم باز می‌شود"
 NO_PACKAGE_ON = "هیچ پلن زیرمجموعه‌ای روشن نیست؛ دست‌کم یکی را روشن کنید"

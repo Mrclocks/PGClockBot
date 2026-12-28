@@ -78,7 +78,7 @@
 
     function openList(page = shownPage) {
       shownPage = page;
-      return C.readWindow(kit, { kind: "staff-child-requests", title: "درخواست‌های زیرمجموعگی", path: `${PATH}?page=${page}`, window: { reopen: () => openList(page) } }, (answer, seq) => {
+      return C.readWindow(kit, { kind: "staff-child-requests", title: "درخواست‌های زیرمجموعه", path: `${PATH}?page=${page}`, window: { reopen: () => openList(page) } }, (answer, seq) => {
         items.clear();
         answer.items.forEach((item) => items.set(item.id, item));
         host.setSheetBody(seq, listWindowHtml(answer));
@@ -87,7 +87,7 @@
 
     function openCard(id) {
       const item = items.get(id);
-      if (item) openWindow("staff-child-request", item.renewal ? "درخواست تمدید" : "درخواست زیرمجموعگی", cardHtml(item), { reopen: () => openCard(id), back: () => openList() });
+      if (item) openWindow("staff-child-request", item.renewal ? "درخواست تمدید" : "درخواست زیرمجموعه", cardHtml(item), { reopen: () => openCard(id), back: () => openList() });
       else openList();
     }
 
