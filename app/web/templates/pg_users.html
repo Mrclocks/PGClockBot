@@ -3,8 +3,9 @@
 {% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_fragment_modal, ds_switch %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
-{#- For someone with a shop these are the subscriptions of their customers, a tab of «مشتری‌ها» (nav_areas.py). -#}
+{#- For a representative these are the subscriptions of their customers, a tab of «مشتری‌ها» (nav_areas.py). -#}
 {% set in_shop = (nav|default({})).has_subscriptions %}
+{% set has_people = (nav|default({})).has_people %}
 {% set noun = 'اشتراک' if in_shop else 'کاربر' %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
@@ -41,7 +42,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     <input type="hidden" name="{{ name }}" value="{{ value }}" />
     {% endfor %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام کاربری…" autocomplete="off" />
+      <input name="q" value="{{ q or '' }}" placeholder="{{ 'نام مشتری یا اشتراک…' if in_shop else 'نام کاربری یا مشتری…' if has_people else 'نام کاربری…' }}" autocomplete="off" />
     </label>
     {{ search_submit() }}
     {{ filter_menu([{'title': 'وضعیت', 'options': status_tabs}], 'وضعیت ' ~ ('اشتراک‌ها' if in_shop else 'کاربران')) }}
@@ -71,15 +72,15 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   ]) }}
   {% endif %}
   <div class="table-wrap">
-  <table class="table-compact table-list-sm li-tap" data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
+  <table class="table-compact table-list-sm li-tap"{% if in_shop %} data-item-list{% endif %} data-sortable{% if can_disable or can_enable or can_reset or can_revoke or can_delete %} data-bulk-select{% endif %}>
     <thead>
       <tr>
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{{ table_select_head() }}{% endif %}
-        <th {{ server_sort('a', 'نام', 'ascending', 3) }}>نام کاربری</th>
+        <th {{ server_sort('a', 'نام اشتراک' if in_shop else 'نام', 'ascending', 3) }}>{{ 'مشتری' if in_shop else 'نام کاربری' }}</th>
         <th data-sort-type="text">وضعیت</th>
         <th {{ server_sort('u', 'بیشترین مصرف', 'descending', 2) }}>حجم</th>
         <th class="col-hide-sm" {{ server_sort('e', 'زودترین انقضا', 'ascending', 1) }}>انقضا</th>
-        {% if in_shop %}<th class="col-hide-sm" data-sort-type="text">مشتری</th>{% endif %}
+        {% if has_people %}<th class="col-hide-sm" data-sort-type="text">{{ 'نام اشتراک' if in_shop else 'مشتری' }}</th>{% endif %}
         {% if is_admin %}<th class="col-hide-sm" data-sort-type="text">ادمین مالک</th>{% endif %}
         <th class="col-actions"></th>
         <th class="li-head" scope="col"><span class="li-count" data-select-count>{{ users | length | num }} {{ noun }}</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>{{ list_select_button() }}</th>
@@ -103,8 +104,12 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
-        <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}">
-          {%- if can_modify and uid -%}
+        {#- A shop knows people, not usernames: the row carries the customer's name, and the username follows it. #}
+        {% set by_name = in_shop and customer %}
+        <td class="{{ '' if by_name else 'mono ' }}li-title" data-sort-value="{{ u.get('username') or '' }}">
+          {%- if by_name -%}
+          {{ user_card_link(customer.user_id, customer.name, 'subscriptions', title=true, context='اشتراک ' ~ (u.get('username') or '')) }}
+          {%- elif can_modify and uid -%}
           <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ u.get('username') or uid }}" {{ edit_opener(u, uid, gids) }}>{{ u.get('username') or '—' }}</button>
           {%- else -%}
           <bdi dir="ltr">{{ u.get('username') or '—' }}</bdi>
@@ -122,19 +127,22 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% endif %}
         </td>
         <td class="mono reseller-quota-cell li-sub" data-sort-value="{{ u.get('used_traffic') if u.get('used_traffic') is not none else '' }}">
+          {% if by_name %}{% if customer.count_text %}<span class="li-only">{{ customer.count_text }}</span>{% endif %}<bdi class="li-only" dir="ltr">{{ u.get('username') }}</bdi>{% endif %}
           <span class="byte-size reseller-quota-line">
           {% if u.get('data_limit') %}
             {{ (u.get('used_traffic') or 0) | bytes_ratio(u.get('data_limit')) }}
           {% elif u.get('used_traffic') is not none %}
             {{ u.get('used_traffic') | bytes }}
           {% endif %}
-          </span>{% if customer %}<span class="li-only" dir="auto">{{ customer.name }}</span>{% endif %}
+          </span>{% if customer and not in_shop %}<span class="li-only" dir="auto">{{ customer.name }}</span>{% endif %}
         </td>
         <td class="mono muted col-hide-sm li-value" data-sort-value="{{ days_left if days_left is not none else 9999 }}">
           <span class="li-only">{% if days_left is not none %}{% if days_left > 0 %}{{ days_left | fa }} روز{% endif %}{% elif u.get('status') != 'on_hold' %}بدون پایان{% endif %}</span><span class="li-hide">
           {% if u.get('_expire_text') %}{{ u.get('_expire_text') | fa }}{% elif u.get('expire') %}{{ u.get('expire') | expire }}{% elif u.get('expire_date') %}{{ u.get('expire_date') | expire }}{% endif %}</span>
         </td>
         {% if in_shop %}
+        <td class="col-hide-sm mono">{% if customer %}<bdi dir="ltr">{{ u.get('username') }}</bdi>{% endif %}</td>
+        {% elif has_people %}
         <td class="col-hide-sm" data-sort-value="{{ customer.name if customer else '' }}">
           {%- if customer and customer.is_own -%}
           {{ user_card_link(customer.user_id, customer.name, 'subscriptions', context='اشتراک ' ~ (u.get('username') or '')) }}
@@ -228,7 +236,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% endif %}
 </div>
 
-{% if in_shop %}{{ user_card_modals(return_page='subscriptions') }}{% endif %}
+{% if has_people %}{{ user_card_modals(return_page='subscriptions') }}{% endif %}
 {% if linkable %}{{ ds_fragment_modal('modal-pg-user-customer', 'user', 'وصل به مشتری') }}{% endif %}
 {% if can_change_owner %}{{ ds_fragment_modal('modal-pg-user-owner', 'reseller', 'تغییر مالک کاربر') }}{% endif %}
 

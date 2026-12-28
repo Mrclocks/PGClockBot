@@ -82,9 +82,10 @@ class ChoiceTests(PostgresTestCase):
 class OfferTests(unittest.TestCase):
     def test_the_owner_is_offered_the_server_and_a_shop_its_subscriptions(self) -> None:
         owner = {s.key: s.label for s in available_shortcuts({**OWNER, "pg_permissions": ["pg_overview", "pg_users", "pg_nodes"]})}
-        self.assertEqual((owner["pg_overview"], owner["pg_users"], owner["pg_nodes"]), ("پاسارگارد", "اشتراک‌ها", "نودها"))
+        self.assertEqual((owner["pg_overview"], owner["pg_users"], owner["pg_nodes"]), ("پاسارگارد", "کاربران پاسارگارد", "نودها"))
         seller = {**shop(5, "dashboard"), "pg_permissions": ["pg_users"], "pg_user_actions": {"create": True}}
         self.assertLessEqual({"pg_users", "pg_user_new"}, set(keys(available_shortcuts(seller))))
+        self.assertIn("اشتراک‌ها", [s.label for s in available_shortcuts(seller)])
         self.assertNotIn("pg_user_new", keys(available_shortcuts({**seller, "pg_user_actions": {"read": True}})))
 
     def test_a_page_outside_the_persons_rights_is_not_offered(self) -> None:
