@@ -7,12 +7,13 @@ from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote
 
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, CustomerNotice, ResellerProfile
 from app.services import subscription_creation
 from app.services.customer_action_notices import notice_text
 from app.services.pg_user_write import PgUserSaved
-from app.services.service_import_assign import NO_PERMISSION
+from app.services.service_import_assign import ServiceLookup
 from app.services.subscription_creation import LINK_FAILED, CreatedSubscription, create_subscription
 from tests.bot_pg_case import BotPgCase
 from tests.test_pg_role_page_access import PgRoleCase
@@ -52,6 +53,28 @@ class CreateForCustomerTests(AssignCase):
         self.assertEqual((made.customer, made.warning), ("", ""))
         self.assertEqual((await self.rows(), await self.rows(CustomerNotice)), ([], []))
 
+    async def test_the_right_to_attach_older_services_is_not_needed_for_a_new_one(self) -> None:
+        staff = {**SHOP, "permissions": ["customer_services"]}
+        self.assertFalse((await self.make("106", staff=staff)).warning)
+        self.assertEqual([row.bot_user_id for row in await self.rows()], [6])
+        with self.assertRaises(PermissionError):
+            await self.assign(6, ServiceLookup("username", "shop-two"), staff=staff, expected=22)
+
+    async def test_a_creation_that_rolled_the_session_back_still_reaches_the_customer(self) -> None:
+        async def create(session: AsyncSession, *_args: object, **_kwargs: object) -> PgUserSaved:
+            await session.rollback()
+            return PgUserSaved("shop-one", 21)
+
+        self.create.side_effect = create
+        self.assertEqual((await self.make("106")).warning, "")
+
+    async def test_the_warning_offers_only_what_the_person_can_do(self) -> None:
+        self.create.return_value = PgUserSaved("shop-one", None)
+        self.assertIn("وصل به مشتری", (await self.make("106")).warning)
+        limited = (await self.make("106", staff={**SHOP, "permissions": ["customer_services"]})).warning
+        self.assertNotIn("«وصل به مشتری»", limited)
+        self.assertIn("لینک", limited)
+
     async def test_the_message_can_be_left_out(self) -> None:
         await self.make("106", notify=False)
         self.assertEqual((len(await self.rows()), await self.rows(CustomerNotice)), (1, []))
@@ -65,7 +88,7 @@ class CreateForCustomerTests(AssignCase):
             (OTHER_SHOP, "106"),  # a customer of shop 5
             (OWNER, "110"), (SHOP, "999"), (SHOP, "@nobody_here"), (SHOP, "<b>"),
             (SHOP, "107"),  # blocked
-            ({**SHOP, "permissions": ["customer_services"]}, "106"),
+            ({**SHOP, "permissions": ["service_import_assign"]}, "106"),
         )
         for staff, customer in refused:
             with self.subTest(staff=staff["username"], customer=customer), self.assertRaises(ValueError):
@@ -105,13 +128,8 @@ class WebFormTests(PgRoleCase):
         async with self.engine.begin() as conn:
             await conn.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(web_permissions=permissions))
 
-    async def test_the_field_needs_the_right_to_link_and_a_forged_one_is_refused(self) -> None:
+    async def test_the_field_is_offered_with_the_usual_rights_of_a_shop(self) -> None:
         await self.allow("dashboard,customer_services")
-        self.assertNotIn('name="customer"', (await self.get("/pg/users")).text)
-        answer = await self.post("/pg/users", {**NEW_USER, "customer": "106"})
-        self.assertIn(NO_PERMISSION, unquote(answer.headers["location"].replace("+", " ")))
-        self.assertEqual(self.panel.writes, [])
-        await self.allow("dashboard,customer_services,service_import_assign")
         self.assertIn('name="customer"', (await self.get("/pg/users")).text)
 
     async def test_a_warning_is_shown_beside_the_success(self) -> None:

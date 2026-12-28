@@ -58,8 +58,7 @@ from app.services.provision_gate import (
 )
 from app.services.redact import user_safe_error
 from app.services.service_freeze_guard import close_freezes_of_pg_user
-from app.services.service_import_assign import may_assign_existing_services
-from app.services.subscription_creation import create_subscription
+from app.services.subscription_creation import create_subscription, may_name_customer
 from app.services.subscription_customers import customers_of, linkable_usernames, panel_ids_of_customers
 from app.services.subscription_link_store import staff_link_scope, store_revoked_link
 
@@ -200,7 +199,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 form_modal=form_modal,
                 form_uid=form_uid,
                 can_create=actions["create"],
-                can_name_customer=may_assign_existing_services(staff),
+                can_name_customer=may_name_customer(staff),
                 can_custom_create=can_custom,
                 can_template_create=can_template,
                 require_template=require_template,

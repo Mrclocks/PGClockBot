@@ -25,8 +25,7 @@ from app.services.pg_user_write import (
     offered_groups,
 )
 from app.services.plans_catalog import filter_templates_for_staff
-from app.services.service_import_assign import may_assign_existing_services
-from app.services.subscription_creation import create_subscription
+from app.services.subscription_creation import create_subscription, may_name_customer
 
 GROUP_PREFIX = "group_"
 NO_WAY_TO_CREATE = "نقش شما فقط ساخت از قالب را مجاز می‌داند و قالبی در دسترس شما نیست"
@@ -89,7 +88,7 @@ async def _load_new(ctx: PgContext) -> FormView:
         *_mode_field(modes),
         Field("template_id", "قالب", CHOICE, choices, empty="انتخاب نشده", when=_TEMPLATE_ONLY),
         *_group_field(groups, _CUSTOM_ONLY), *_limit_fields(_CUSTOM_ONLY),
-        *([_CUSTOMER] if may_assign_existing_services(staff) else []), _NOTE,
+        *([_CUSTOMER] if may_name_customer(staff) else []), _NOTE,
     )
     values = {"mode": modes[0], "template_id": choices[0].value if len(choices) == 1 else ""}
     back = PG_USERS_CALLBACK if staff_user_actions(staff)["read"] else PG_HUB_CALLBACK

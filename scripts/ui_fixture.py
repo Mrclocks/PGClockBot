@@ -145,7 +145,6 @@ def list_rows() -> list[object]:
         UserService,
     )
 
-    from app.services.resellers import DEFAULT_FEATURE_PERMS
     from app.services.secret_box import encrypt_secret
     from app.services.web_auth import hash_password
 
@@ -167,7 +166,6 @@ def list_rows() -> list[object]:
         ResellerProfile(id=3, user_id=4, plan_id=90, is_active=True, pg_admin_username="shop_fixed",
                         pg_admin_password_enc=encrypt_secret("ui-panel-password"),
                         web_username="uishopfixed", web_password_hash=password_hash, setup_completed_at=at(-44),
-                        web_permissions=f"{DEFAULT_FEATURE_PERMS},service_import_assign",
                         allow_pg_panel_access=False, allow_volume_oversell=False),
         ResellerPlan(id=92, name="نمایندگی نقره‌ای", price=3_000_000, included_gb=500, is_active=True),
         *(ResellerBillingTransaction(reseller_user_id=3, kind="usage", amount=-4_000 * n, bytes_delta=4 * n * 1024**3,

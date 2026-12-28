@@ -108,6 +108,8 @@ class AssignRequest:
     expected_panel_user_id: int
     reason: str
     notify_customer: bool = False
+    # Made by the same staff a moment ago, so it is not an existing service that needs the right to attach one.
+    is_just_created: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,12 +179,15 @@ def _refused(reason: Reason) -> AssignRefused:
     return AssignRefused(STAFF_REASON_LABELS.get(reason.value) or UNKNOWN_REFUSAL, reason)
 
 
-async def assignable_shop(session: AsyncSession, staff: Mapping[str, Any], user: BotUser) -> int | None:
+async def assignable_shop(
+    session: AsyncSession, staff: Mapping[str, Any], user: BotUser, *, is_just_created: bool = False
+) -> int | None:
     """The shop staff act for, after checking permission, customer scope and customer state.
 
     Raises ``PermissionError``, ``ShopScopeError`` or ``AssignRefused``.
     """
-    if not may_assign_existing_services(staff):
+    may_assign = may_manage_customer_services if is_just_created else may_assign_existing_services
+    if not may_assign(dict(staff)):
         raise PermissionError(NO_PERMISSION)
     shop_id = resolve_shop_scope_id(dict(staff))
     await assert_customer_in_staff_scope(session, dict(staff), user)
@@ -228,9 +233,10 @@ async def verify_lookup(
 
 
 async def _checked_lookup(
-    session: AsyncSession, staff: Mapping[str, Any], user: BotUser, lookup: ServiceLookup
+    session: AsyncSession, staff: Mapping[str, Any], user: BotUser, lookup: ServiceLookup, *,
+    is_just_created: bool = False,
 ) -> tuple[int | None, ImportSettings, VerifiedService]:
-    shop_id = await assignable_shop(session, staff, user)
+    shop_id = await assignable_shop(session, staff, user, is_just_created=is_just_created)
     config = read_settings(await get_all_settings(session, reseller_id=shop_id))
     # End the read transaction before the panel calls; the session does not expire on commit.
     await session.commit()
@@ -293,7 +299,9 @@ async def assign_existing_service(
     (the bot passes its Telegram label); by default it comes from the web session in ``staff``.
     """
     user_id, telegram_id = int(user.id), user.telegram_id
-    shop_id, config, verified = await _checked_lookup(session, staff, user, request.lookup)
+    shop_id, config, verified = await _checked_lookup(
+        session, staff, user, request.lookup, is_just_created=request.is_just_created
+    )
     if verified.panel_id != int(request.expected_panel_user_id):
         raise AssignRefused(CHANGED)
     try:
