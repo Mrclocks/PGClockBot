@@ -56,28 +56,23 @@ class BotApplyFlowTests(unittest.TestCase):
         src = (ROOT / "app/bot/handlers/reseller.py").read_text(encoding="utf-8")
         self.assertIn('F.data == "resapply:home"', src)
         self.assertIn('F.data.startswith("resapply:mode:")', src)
-        self.assertIn("resapply:mode:fixed", src)
-        self.assertIn("resapply:mode:payg", src)
         self.assertIn("format_reseller_plan_apply_detail", src)
         # Paid path must inject FSMContext
         buy = src[src.find("async def resapply_buy") : src.find("async def resapply_buy") + 800]
         self.assertIn("state: FSMContext", buy)
 
     def test_apply_home_starts_with_mode_when_no_categories(self):
-        from app.bot.handlers import reseller
+        from app.bot import reseller_catalog
 
-        async def _plans(_session, billing_mode=None):
-            return [MagicMock()] * {None: 3, "fixed": 2, "payg": 1}[billing_mode]
+        async def _plans(_session):
+            return [MagicMock(billing_mode=mode, plan_kind="subscription", category_id=None) for mode in ("fixed", "fixed", "payg")]
 
         async def _run():
             with (
-                patch.object(reseller, "list_active_reseller_plans", _plans),
-                patch(
-                    "app.services.plan_categories.reseller_categories_for_menu",
-                    AsyncMock(return_value=[]),
-                ),
+                patch.object(reseller_catalog, "list_active_reseller_plans", _plans),
+                patch.object(reseller_catalog, "reseller_categories_for_menu", AsyncMock(return_value=[])),
             ):
-                return await reseller._resapply_home_keyboard(AsyncMock(), {})
+                return (await reseller_catalog.apply_home(AsyncMock(), {}))[1]
 
         markup = asyncio.run(_run())
         callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]

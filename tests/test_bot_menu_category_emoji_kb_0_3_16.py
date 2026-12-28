@@ -157,26 +157,22 @@ class PcmLastingKeyboardGuards(unittest.TestCase):
 
 class ResellerApplyCategoryKeyboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_home_keyboard_shows_categories(self):
-        from app.bot.handlers.reseller import _resapply_home_keyboard
+        from app.bot.reseller_catalog import apply_home
 
-        cats = [_cat(id=7, name="ویژه", button_style="success")]
-        plans = [_plan(id=1, category_id=7)]
+        cats = [_cat(id=7, name="ویژه", button_style="success"), _cat(id=8, name="ساده")]
+        plans = [_plan(id=1, category_id=7), _plan(id=2, category_id=8)]
         session = MagicMock()
         with (
             patch(
-                "app.bot.handlers.reseller.list_active_reseller_plans",
+                "app.bot.reseller_catalog.list_active_reseller_plans",
                 new=AsyncMock(return_value=plans),
             ),
             patch(
-                "app.services.plan_categories.reseller_categories_for_menu",
+                "app.bot.reseller_catalog.reseller_categories_for_menu",
                 new=AsyncMock(return_value=cats),
             ),
-            patch(
-                "app.services.plan_categories.uncategorized_reseller_plans",
-                return_value=[],
-            ),
         ):
-            markup = await _resapply_home_keyboard(session, {})
+            _text, markup = await apply_home(session, {})
         cbs = [b.callback_data for row in markup.inline_keyboard for b in row]
         self.assertIn("resapply:cat:7", cbs)
         self.assertIn("menu:home", cbs)

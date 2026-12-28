@@ -15,7 +15,7 @@ from typing import Any, Literal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, ResellerApplication, ResellerProfile
+from app.db.models import ChildPackage, OrgPrincipal, PgAdminSubscription, PlanCategory, ResellerApplication, ResellerProfile
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE
@@ -95,10 +95,9 @@ class PackageChoices:
 
 @dataclass(frozen=True, slots=True)
 class PackageGroup:
-    """Packages customers may choose from below one category; ``name`` is empty for those without one."""
+    """Packages customers may choose from below one category; ``category`` is None for those without one."""
 
-    category_id: int
-    name: str
+    category: PlanCategory | None
     packages: list[ChildPackage]
 
 
@@ -147,13 +146,19 @@ async def packages_of(session: AsyncSession, shop_id: int, *, active_only: bool 
 
 
 async def offered_groups(session: AsyncSession, shop_id: int) -> list[PackageGroup]:
-    """What the shop offers, below its categories; packages of none, or of one that is off, come last as id 0."""
+    """What the shop offers, below its categories; packages without one come last.
+
+    As in the customers' shop, a package waits with its category while that is off, and categories count only when
+    one of them has a package.
+    """
     categories = await list_shop_categories(session, reseller_id=int(shop_id), audience=AUDIENCE_CHILDREN)
-    groups = {int(category.id): PackageGroup(int(category.id), category.name, []) for category in categories}
-    others = PackageGroup(0, "", [])
-    for package in await packages_of(session, shop_id, active_only=True):
-        groups.get(int(package.category_id or 0), others).packages.append(package)
-    return [group for group in (*groups.values(), others) if group.packages]
+    packages = await packages_of(session, shop_id, active_only=True)
+    groups = [
+        PackageGroup(category, own) for category in categories
+        if (own := [package for package in packages if package.category_id == category.id])
+    ]
+    others = [package for package in packages if package.category_id is None] if groups else packages
+    return [*groups, PackageGroup(None, others)] if others else groups
 
 
 async def package_list(session: AsyncSession, staff: Mapping[str, Any] | None) -> PackageList:
