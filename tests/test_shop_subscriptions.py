@@ -197,8 +197,8 @@ class RenewalTests(PostgresTestCase):
         await super().asyncSetUp()
         await add_shop_users(self.Session, 41)
         self.edit = AsyncMock(return_value=PgUserSaved("ali", 7, charged=""))
-        self.reset = AsyncMock()
-        for name, mock in (("edit_pg_user", self.edit), ("reset_with_charge", self.reset),
+        self.reset = AsyncMock(return_value=({}, []))
+        for name, mock in (("edit_pg_user", self.edit), ("reset_and_charges", self.reset),
                            ("assert_can_mutate_owned_users", AsyncMock())):
             patcher = patch.object(pg_user_renewal, name, mock)
             patcher.start()
