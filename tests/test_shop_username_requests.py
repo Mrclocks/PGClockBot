@@ -330,7 +330,7 @@ class ApplyButtonOpensNameStepTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_apply_button_asks_for_a_username_and_opens_nothing_yet(self) -> None:
         from app.bot.handlers import reseller
 
-        plan = SimpleNamespace(id=3, name="p")
+        plan = SimpleNamespace(id=3, name="p", price=0)
         ask, create = AsyncMock(), AsyncMock()
         callback = SimpleNamespace(data="resapply:buy:3", answer=AsyncMock(), message=SimpleNamespace())
         with patch.multiple(
@@ -340,6 +340,7 @@ class ApplyButtonOpensNameStepTests(unittest.IsolatedAsyncioTestCase):
             list_active_reseller_plans=AsyncMock(return_value=[plan]),
             get_all_settings=AsyncMock(return_value={}),
             ask_requested_username=ask,
+            show_open_application=AsyncMock(return_value=False),
             create_application=create,
         ), patch("app.bot.handlers.terms.prompt_terms_if_needed", AsyncMock(return_value=False)):
             await reseller.resapply_buy(callback, AsyncMock(), SimpleNamespace(id=7, role="user"), AsyncMock())

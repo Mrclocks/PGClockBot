@@ -59,6 +59,7 @@ from app.bot.view_switch import rich_switch, with_keyboard_switch
 from app.bot.customer_list_screen import SHOP_LIST, customer_list_screen, parse_list_callback
 from app.services.customer_list import customer_page
 from app.services.users_ops import bot_user_alert_flags, build_user_ops_row, load_services_by_user_ids
+from app.bot.handlers.reseller_open_application import NO_PAYMENT_METHOD, show_open_application
 from app.bot.reseller_apply_name_step import ask_requested_username
 from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
@@ -1092,6 +1093,9 @@ async def resapply_home(
     if deny:
         await callback.answer(deny, show_alert=True)
         return
+    if await show_open_application(callback.message, session, db_user):
+        await callback.answer()
+        return
     all_plans = await list_active_reseller_plans(session)
     await callback.answer()
     if not all_plans:
@@ -1304,6 +1308,9 @@ async def resapply_buy(
     if deny:
         await callback.answer(deny, show_alert=True)
         return
+    if await show_open_application(callback.message, session, db_user):
+        await callback.answer()
+        return
     ui = await get_all_settings(session)
     from app.bot.handlers.terms import prompt_terms_if_needed
 
@@ -1322,6 +1329,9 @@ async def resapply_buy(
     plan = plans.get(plan_id)
     if not plan:
         await callback.answer("این پلن پیدا نشد", show_alert=True)
+        return
+    if plan.price > 0 and not kb.any_checkout_method_enabled(ui):
+        await callback.answer(NO_PAYMENT_METHOD, show_alert=True)
         return
     await callback.answer()
     if callback.message:
@@ -1349,6 +1359,11 @@ async def submit_reseller_application(
     if deny or not plan:
         await callback.answer(deny or "این پلن پیدا نشد", show_alert=True)
         return False
+    ui = await get_all_settings(session)
+    # Checked before the application exists: one that cannot be paid would only block the next.
+    if plan.price > 0 and not kb.any_checkout_method_enabled(ui):
+        await callback.answer(NO_PAYMENT_METHOD, show_alert=True)
+        return False
     try:
         app, order = await create_application(
             session, user=db_user, plan=plan, requested_username=requested_username
@@ -1357,7 +1372,6 @@ async def submit_reseller_application(
         await callback.answer(user_safe_error(e), show_alert=True)
         return False
 
-    ui = await get_all_settings(session)
     await callback.answer()
     mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan))
     if order is None:
@@ -1380,15 +1394,6 @@ async def submit_reseller_application(
                 app.id, user_id=db_user.id, own_prices=is_payg_plan(plan)
             )),
         )
-        return True
-
-    if not kb.any_checkout_method_enabled(ui):
-        if callback.message:
-            await safe_edit_text(
-                callback.message,
-                format_message("⚠️ پرداخت غیرفعال", "روش پرداختی فعال نیست. با پشتیبانی تماس بگیرید."),
-                reply_markup=kb.back_home(ui),
-            )
         return True
 
     summary = format_message(

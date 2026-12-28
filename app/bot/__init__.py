@@ -152,6 +152,7 @@ def bot_routers() -> list[Router]:
         pay_picker_back,
         custom_service_name,
         reseller_apply_name,
+        reseller_open_application,
         service_freeze,
         ticket_canned_bot,
         finance_export_bot,
@@ -351,6 +352,7 @@ def bot_routers() -> list[Router]:
         custom_service_name.router,
         # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
         reseller_apply_name.router,
+        reseller_open_application.router,
         service_freeze.router,
         ticket_canned_bot.router,
         finance_export_bot.router,

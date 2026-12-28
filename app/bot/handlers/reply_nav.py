@@ -728,6 +728,7 @@ async def open_reseller_apply(
         _resapply_home_keyboard,
         _resapply_picker_copy,
     )
+    from app.bot.handlers.reseller_open_application import show_open_application
     from app.bot.menu_nav import build_main_reply_keyboard
     from app.services.resellers import list_active_reseller_plans
 
@@ -747,6 +748,8 @@ async def open_reseller_apply(
         return
     if db_user.role == Role.ADMIN.value:
         await message.answer("ادمین نیاز به درخواست ندارد.", reply_markup=main_kb)
+        return
+    if await show_open_application(message, session, db_user):
         return
     all_plans = await list_active_reseller_plans(session)
     if not all_plans:

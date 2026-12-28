@@ -31,6 +31,10 @@ class ResellerApplyAttachTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
+                "app.bot.handlers.reseller_open_application.show_open_application",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
                 "app.bot.menu_nav.build_main_reply_keyboard",
                 new=AsyncMock(return_value=("MAIN", None, None)),
             ),
